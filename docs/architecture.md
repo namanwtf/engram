@@ -17,7 +17,9 @@
 ## Modules
 
 - `:core` is plain Kotlin. It has no Android types, so it runs in JVM unit tests.
-  - `crypto/` AEAD file format (STREAM, 64 KiB chunks), HKDF, sealed box (ECIES P-256), recovery phrase, export format.
+  - `crypto/` AEAD file format (STREAM, 64 KiB chunks, streamed both ways), HKDF, sealed box (ECIES P-256), recovery phrase.
+  - `export/` the export file (docs/export-format.md): header and record codec, `Exporter` (streams the memory out), `Restorer`
+    (streams it into an empty memory and rebuilds everything derived).
   - `db/` `SqlDb` interface, schema and migrations.
   - `store/` `MemoryStore`: capture, event log, items, graph, corrections, forget, audit, metrics.
   - `extract/` rules (dates in English/Hindi/Hinglish, promises, questions, bookings, people, amounts).
@@ -87,3 +89,16 @@ day and shown on the Privacy screen.
 Suggest (a card with a reason), draft (text prepared inside Engram), act with one tap (an action that hands off to the system:
 share sheet, calendar insert; the user taps send in the target app). The fourth step, acting alone under a user rule with undo
 and a log, is not built.
+
+## Export and restore
+
+```
+ Privacy: Export ──► re-check (biometric / screen lock) ──► type phrase ──► check against the recovery wrap ──► system picker (CREATE_DOCUMENT)
+          ──► Exporter: header + STREAM-AEAD body (rows paged, files 64 KiB at a time) ──► the chosen document
+ First screen: Restore ──► system picker (OPEN_DOCUMENT) ──► type phrase ──► header check ──► new vault (same phrase)
+          ──► Restorer, one transaction: rows ──► re-analysis (facts, links, FTS, vectors) ──► cards + card states ──► files under new keys
+          ──► consents (offs only) ──► audit row          any failure: roll back, delete files, delete the new vault
+```
+
+Both run in a coroutine of the open session, in the foreground, with progress and cancel; no job, no service.
+

@@ -59,7 +59,9 @@ document is written before the code it constrains. If the code and this text dis
         ├── db key      → SQLCipher raw key (the database file is ciphertext, page by page)
         ├── file key    → wraps each file's own random 256-bit key (the key itself sits in the database row)
         ├── inbox key   → wraps the private half of the sealed-inbox key pair
-        └── (no other keys: the export file is encrypted under the recovery key; caches are memory only)
+        └── (no other keys: caches are memory only)
+
+ Recovery key RK ── HKDF(RK, salt = random export id, "engram/export/v1") ──► export key (one per export file; see below)
 ```
 
 - **The master key is never stored in the clear.** At rest it exists only wrapped by the Keystore key and wrapped by the
@@ -84,6 +86,34 @@ document is written before the code it constrains. If the code and this text dis
 - **Keystore invalidation**: if Android deletes the Keystore key (factory reset; and, only in the planned Strong lock mode whose key
   requires device authentication, removing or changing the screen lock), the wrapped MK is useless. The recovery phrase is the way back. The onboarding makes writing it down a step, not an option
   buried in settings.
+
+## Export and restore
+
+The format is in `docs/export-format.md`; the choices are decisions D40 to D46.
+
+- **What the file is.** One file the person saves where they choose, through Android's file picker (no storage permission). A short
+  plain header (format, schema, the time of the export, a random export id, how the key is derived, a 16-byte key check value), then
+  one STREAM-AEAD body under the export key, whose every chunk also authenticates the header. Visible without the phrase: that it is an
+  Engram export, when it was made, its size. Nothing else.
+- **Who can read it.** Anyone who has the file **and** the recovery phrase; nobody without the phrase (256 bits behind it, so the key
+  check value does not help a guess). It does not need the phone, its Keystore or the app lock. That is the point of it (a lost
+  phone), and the reason to keep the file and the phrase apart.
+- **Making one.** The person passes the biometric or screen-lock check again and types the 17 words. The vault does not keep the
+  phrase (D23), so Engram checks the words by unwrapping its stored recovery copy of the master key and comparing it with the open master
+  key; only then does it open the picker. The recovery key is held in memory until the export ends and is then zeroed (also when the
+  memory locks). The file is written by a coroutine of the open session, streamed: nothing in clear text is written anywhere but into the
+  encrypting stream that goes to the chosen document. A cancel, a failure or a lock stops it and deletes the unfinished document.
+  An audit row records that an export was written (not where).
+- **Restoring one.** Only into a new, empty memory (D42). The phrase is checked against the header before anything is made; then a new
+  vault is created whose recovery wrap uses the same phrase, and the file is read in one database transaction. Damage anywhere
+  (a changed byte in the header or body, chunks reordered, dropped or added, a file cut short at any point, an oversize part, a record out
+  of order) rolls everything back, deletes the files written so far and deletes the new vault. The restored text is data: it is only ever
+  bound as a parameter of an INSERT; derived data (search indexes, vectors, automatic facts, cards) is rebuilt by Engram's own analysis,
+  not taken from the file. A restore never switches a capture source on and never approves another app (D43).
+- **While a picker is open** the auto-lock waits up to two minutes even with "lock at once" (D45); screen-off still locks.
+- **Not verified without a phone**: the Storage Access Framework providers (some cloud providers keep their own copies or versions of a
+  file, and an unfinished file Engram deletes may survive there), the biometric re-check, and the SQLCipher side of a large restore
+  (the JVM tests use plain SQLite; an instrumented test is compiled and runs on the emulators in CI).
 
 ## Capture while locked: the sealed inbox
 
@@ -129,7 +159,7 @@ locked, but a locked Engram has no keys in memory. So:
 - **Text read from pictures** (OCR) is stored in the `recognized_text` table of the encrypted database, indexed in the same
   FTS5 table and embedded like the item's own text, and deleted with the item.
 - **Backups**: `allowBackup=false` and data-extraction rules exclude everything from cloud backup and device transfer. The
-  only way data leaves is the user-initiated encrypted export.
+  only way data leaves is the user-initiated encrypted export (above), written to a place the person picks.
 
 ## Imported models
 
@@ -178,7 +208,9 @@ forgotten. A kept notification carries a source key too (its app, Android's key 
 forgotten on its own is not kept again when its app posts the same notification after Engram's process restarted. Forgetting a
 source deletes these hashes and its consent rows before the file is compacted, and is audited even when there was nothing to forget.
 Forgetting the notification or the calendar source also switches it off and removes its list of apps or calendars, so
-nothing returns on its own. The audit log records *that* a forget happened (not its content). Tests
+nothing returns on its own. The audit log records *that* a forget happened (not its content). **A forget does not reach an export file** made before it: Engram
+handed that file over and cannot find it again. The Privacy screen says so next to the export button; old exports are the person's to
+delete (D46). Tests
 (`ForgetTest`) prove that after a forget the text appears nowhere in the database file, in the FTS tables, in the vector
 index or in the files directory. Honest limit: flash storage may keep an old *encrypted* copy of a page or file until the controller reuses the block. For
 files that copy is useless because its random key lived only in the deleted (and securely deleted, vacuumed) database row. For
@@ -386,6 +418,8 @@ rooted by its owner who knows this is fine; a phone that is rooted by an attacke
 - Lock mode STANDARD (device-bound key, app-level biometric gate) is the default today; see above.
 - A fresh install of the same app on a rooted phone could be tampered with by whoever installs it. Verify the release
   certificate fingerprint (published in the release notes).
+- An export file plus the recovery phrase is the whole memory, readable anywhere. A forget does not reach exports made before it.
+  Where the file is kept (a cloud folder, a USB stick) is the person's choice and outside Engram's control.
 - Embedding vectors approximate the text they come from. They are stored only inside the encrypted database.
 - The model files come from third parties: we record the licence of every one and pin their SHA-256 (`docs/models.md`). None is
   pinned yet, so in this version the user's typed confirmation of the publisher's hash is the only check; see "Imported models".

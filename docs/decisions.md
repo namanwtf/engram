@@ -464,3 +464,48 @@ be loaded, or that fails while running, ends the run with every job still queued
 not about memory marks the file broken. Problems of one picture (too little memory, a missing or damaged file) count a try, 3 at
 most, so they neither block the queue nor loop. Failed OCR jobs go back to the queue when the installed models change.
 
+
+## 2026-12-12 (export, import and recovery)
+
+Numbered from D40: other branches in flight use D25 to D30, and this keeps the numbers from colliding when they are merged.
+
+**D40. One versioned export file, encrypted under the recovery key.** `ENGX`, a format byte and a short plain-text header (format,
+schema, time, random export id, key derivation, key check) followed by one STREAM-AEAD body (the 64 KiB chunk format of attachments)
+whose every chunk also authenticates the whole header. The body key is HKDF-SHA-256 of the recovery key with the export id as salt and
+its own label (`engram/export/v1`), never the database or file key. The body is length-prefixed records (event log, items, people,
+corrections, consents, card states, files in 64 KiB pieces) so it can be streamed both ways and reused later by a sync (none is built).
+The check value in the header tells a wrong phrase from a damaged file. See docs/export-format.md.
+
+**D41. The phrase is typed at export time.** The vault keeps neither the phrase nor anything made from it after setup (D23), so there
+is no "already unwrapped" recovery key to use. Keeping one would make every unlocked session able to write a file that opens with the
+phrase alone. Instead the person proves who they are (biometric or screen lock), types the 17 words, and Engram checks them by
+unwrapping its stored recovery copy of the master key and comparing it with the open master key (constant-time) before it asks where to
+save. The recovery key lives in memory from that check to the end of the export, and is zeroed then or when the memory locks.
+
+**D42. Restore goes into a new, empty memory only.** No merge (two event logs and two sets of corrections have no obvious right answer)
+and no replace of a memory that holds anything (one mistyped tap would destroy it). From the first screen, "Restore from an export"
+makes a new vault whose recovery wrap uses the export's phrase, so the same 17 words open the restored memory, and counts the phrase as
+checked. From the Privacy screen the option exists only while the memory is empty (nothing kept, nothing waiting): it deletes that empty
+vault and opens the restore step. The phrase is checked against the file before any vault is made; a restore that fails for any reason
+rolls back and deletes the new vault.
+
+**D43. A restore never switches a capture source on.** An "off" in the export stays off; every other source starts at a new memory's
+default (screenshots, notifications, calendar, other apps: off). Approvals of other apps are not exported. The person switches sources
+on again on the next setup screen, each through its own permission flow. The audit log and the counters are not carried over (they
+describe the old phone); the restore itself is written to the new audit log, and an export to the old one.
+
+**D44. Derived data is made again, not imported.** Full-text rows, vectors, automatic facts and links and the cards are rebuilt by
+running the same analysis as at capture; only what the person made or judged (confirmed, corrected, rejected facts and links, renames
+and merges, promises marked done) is taken from the file, and derived rows found in a file are skipped. Card decisions are matched to
+the rebuilt cards by an anchor (the item, the promise's words, the booking's value and position). Cost: a restore takes as long as
+analysing every item once, and a card whose anchor changed with a newer extractor comes back as new.
+
+**D45. A system screen opened by Engram is not "leaving" for up to two minutes.** The file picker for an export or a restore and the
+screen-lock check before an export put another activity on top of Engram. With "lock at once" chosen, that would lock the memory before
+the picker returned. While such a screen is open the auto-lock waits at least two minutes; locking on screen-off still applies, and
+leaving Engram any other way is unchanged. During the export itself the normal auto-lock applies, and a lock stops the export and
+deletes the unfinished file.
+
+**D46. Forgetting does not reach an export, and Engram says so.** An export is a copy handed to the person; Engram cannot find or
+delete it later. The Privacy screen says, next to the export button, that a later forget does not reach a file already made, and the
+threat model lists it. A test proves both sides: an export taken before a forget restores the forgotten item, one taken after does not.
