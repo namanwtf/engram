@@ -3,6 +3,7 @@ package io.github.namanwtf.engram
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.namanwtf.engram.core.db.Schema
+import io.github.namanwtf.engram.core.inbox.Envelope
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewCapture
@@ -10,10 +11,12 @@ import io.github.namanwtf.engram.core.store.SearchFilter
 import io.github.namanwtf.engram.vault.SqlCipherDb
 import io.github.namanwtf.engram.vault.Vault
 import io.github.namanwtf.engram.vault.VaultState
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -100,5 +103,64 @@ class VaultInstrumentedTest {
         v.destroy()
         assertEquals(VaultState.UNINITIALIZED, v.state.value)
         assertFalse(File(ctx.filesDir, "engram.db").exists())
+    }
+
+    @Test fun lockReturnsAtOnceAndUnlockWaitsForTheClose() {
+        val v = Vault(ctx)
+        v.create()
+        v.session!!.store.capture(NewCapture(CaptureSource.MANUAL, ItemKind.NOTE, "Renew the passport before March", createdAt = System.currentTimeMillis()))
+        // lock and unlock again and again without waiting: the file is never open twice, never used after it was closed
+        repeat(8) {
+            v.lock()
+            assertEquals(VaultState.LOCKED, v.state.value)
+            assertNull(v.session)
+            v.unlock()
+            assertEquals(VaultState.UNLOCKED, v.state.value)
+            assertNotNull(v.session)
+        }
+        assertEquals(1L, v.session!!.store.itemCount())
+        // several lock calls from several threads at once leave it locked, and it opens again afterwards
+        val threads = List(4) { Thread { repeat(5) { v.lock() } } }
+        threads.forEach { it.start() }; threads.forEach { it.join() }
+        assertEquals(VaultState.LOCKED, v.state.value)
+        v.unlock()
+        assertEquals(1L, v.session!!.store.itemCount())
+        v.destroy()
+    }
+
+    @Test fun destroyGoesStraightToUninitialized() {
+        val v = Vault(ctx)
+        v.create()
+        val seen = java.util.Collections.synchronizedList(ArrayList<VaultState>())
+        kotlinx.coroutines.runBlocking {
+            // an unconfined collector sees every value as it is set (no conflation)
+            val job = launch(kotlinx.coroutines.Dispatchers.Unconfined) { v.state.collect { seen.add(it) } }
+            v.destroy()
+            job.cancel()
+        }
+        assertEquals(listOf(VaultState.UNLOCKED, VaultState.UNINITIALIZED), seen.toList())
+    }
+
+    @Test fun purgeInboxRemovesWaitingEnvelopesBySource() {
+        val v = Vault(ctx)
+        v.create()
+        val pub = File(ctx.filesDir, "vault/inbox.pub").readBytes()
+        val inbox = File(ctx.filesDir, "inbox")
+        fun put(name: String, source: CaptureSource) {
+            // written straight to the directory so nothing drains it: the same file a locked capture would have left
+            File(inbox, name).writeBytes(Envelope.seal(pub, NewCapture(source, ItemKind.NOTE, "waiting", createdAt = System.currentTimeMillis())))
+        }
+        put("a.env", CaptureSource.SCREENSHOT)
+        put("b.env", CaptureSource.MANUAL)
+        put("c.env", CaptureSource.SCREENSHOT)
+        assertEquals(2, v.purgeInbox(CaptureSource.SCREENSHOT))
+        assertEquals(listOf("b.env"), inbox.listFiles { f -> f.name.endsWith(".env") }!!.map { it.name })
+        assertEquals(1, v.pendingInbox.value)
+        // while locked there is no key: a source-wise purge refuses, a purge of everything works
+        v.lock()
+        try { v.purgeInbox(CaptureSource.MANUAL); fail("needs the unlocked vault") } catch (_: Exception) { }
+        assertEquals(1, v.purgeInbox(null))
+        assertEquals(0, v.pendingInbox.value)
+        v.destroy()
     }
 }

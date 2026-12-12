@@ -33,6 +33,11 @@ class AppPrefs(context: Context) {
         get() = p.getLong("last_screenshot_added", 0L)
         set(v) { p.edit().putLong("last_screenshot_added", v).apply() }
 
+    /** The system photo-access request has been shown at least once (so a "no" that Android no longer asks about can be told from a first time). */
+    var photoAccessAsked: Boolean
+        get() = p.getBoolean("photo_access_asked", false)
+        set(v) { p.edit().putBoolean("photo_access_asked", v).apply() }
+
     /**
      * A plain copy of which capture sources are on, so a share, a tile tap or the screenshot watcher can refuse a capture while the vault is
      * locked (the real consent lives in the encrypted database and is checked again when the inbox is opened). It holds on/off flags only.

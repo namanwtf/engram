@@ -2,6 +2,7 @@ package io.github.namanwtf.engram.vault
 
 import android.content.Context
 import io.github.namanwtf.engram.AppPrefs
+import io.github.namanwtf.engram.capture.ScreenshotWatcher
 import io.github.namanwtf.engram.core.Ids
 import io.github.namanwtf.engram.core.crypto.Aead
 import io.github.namanwtf.engram.core.crypto.CryptoException
@@ -18,7 +19,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.Callable
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 
 enum class VaultState { UNINITIALIZED, LOCKED, UNLOCKED }
 
@@ -38,13 +41,20 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     private val dbFile = File(context.filesDir, "engram.db")
     private val blobDir = File(context.filesDir, "blobs")
     private val keystore = KeystoreWrapper()
-    private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "engram-inbox").apply { isDaemon = true } }
+    /** One thread for the inbox and for closing a locked session, so the two never overlap and a close always runs after the work it interrupted. */
+    private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "engram-vault").apply { isDaemon = true } }
 
     private val _state = MutableStateFlow(if (File(root, "vault.ok").exists()) VaultState.LOCKED else VaultState.UNINITIALIZED)
     val state: StateFlow<VaultState> = _state
 
     @Volatile var session: Session? = null
         private set
+
+    /** Bumped by every [lock]; an unlock that finds it changed while it was opening locks again. */
+    @Volatile private var lockCount = 0
+
+    /** The close of the last session that was locked, queued on [worker]. Anything that opens or deletes the files waits for it. */
+    @Volatile private var closing: Future<*>? = null
 
     private val _inboxCount = MutableStateFlow(countInbox())
     /** Envelopes waiting to be opened (shown while locked: "3 things are waiting"). */
@@ -74,7 +84,8 @@ class Vault(private val context: Context, private val clock: () -> Long = System
             open(keys) // the database must open before the vault counts as created
             writeAtomic(File(root, "vault.ok"), "1".toByteArray()) // last: its presence means every file above is complete
         } catch (e: Throwable) {
-            lockLocked()
+            closeNow(detach(emit = false))
+            _state.value = VaultState.UNINITIALIZED
             root.listFiles()?.forEach { it.delete() }
             File(context.filesDir, "engram.db").delete()
             keys.wipe()
@@ -91,8 +102,10 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     @Synchronized fun unlock() {
         if (_state.value == VaultState.UNLOCKED) return
         check(_state.value == VaultState.LOCKED) { "no vault" }
+        val before = lockCount
         val master = try { keystore.unwrap(File(root, "mk.ks").readBytes()) } catch (e: Exception) { throw KeyLostException(e) }
         open(VaultKeys(master))
+        if (lockCount != before) lock() // a lock was asked for while this was opening (screen off): it still applies
     }
 
     /** Opens the vault with the recovery phrase (a new phone, a reset Keystore) and re-wraps the master key with a fresh device key. */
@@ -100,27 +113,57 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         val entropy = Recovery.fromPhrase(phrase) ?: return false
         val rec = File(root, "mk.rec").takeIf { it.exists() }?.readBytes() ?: return false
         val master = try { VaultKeys.unwrapFromRecovery(rec, entropy) } catch (_: CryptoException) { return false }
-        lockLocked()
+        closeNow(detach(emit = true))
         keystore.delete(); keystore.ensureKey()
         writeAtomic(File(root, "mk.ks"), keystore.wrap(master))
         open(VaultKeys(master))
         return true
     }
 
-    @Synchronized fun lock() = lockLocked()
+    /**
+     * Locks the memory. Never blocks the caller (it is called from the main thread): the vault is LOCKED and [session] is null when this
+     * returns, so no new work can start, and the database is closed and the keys are zeroed on the worker thread as soon as the work
+     * that was in flight (a VACUUM, an envelope being stored) lets go. [unlock], [recover], [create] and [destroy] wait for that close.
+     */
+    fun lock() {
+        lockCount++
+        closeLater(detach(emit = true))
+    }
 
-    private fun lockLocked() {
-        val s = session ?: return
-        session = null // new work stops here; an envelope that is being stored finishes first (it holds the store lock)
+    /** Takes the session out of use. Short, never waits on the store or on the Vault monitor; safe from any thread. */
+    private fun detach(emit: Boolean): Session? = synchronized(stateLock) {
+        val s = session ?: return null
+        session = null // new work stops here
+        if (emit) _state.value = VaultState.LOCKED
+        s
+    }
+
+    private val stateLock = Any()
+
+    private fun closeLater(s: Session?) {
+        if (s != null) closing = worker.submit { closeSession(s) }
+    }
+
+    /** Closes and wipes now, on the calling thread (which must not be the main thread). Used where the files are about to change. */
+    private fun closeNow(s: Session?) {
+        awaitClose()
+        if (s != null) closeSession(s)
+    }
+
+    private fun closeSession(s: Session) {
+        // an envelope that is being stored finishes first (it holds the store lock); then nothing can touch the database again
         synchronized(s.store.lock) {
             runCatching { s.store.close() }
             runCatching { s.db.close() }
             s.keys.wipe()
         }
-        _state.value = VaultState.LOCKED
     }
 
+    /** Waits until the last locked session has been closed, so the database file is never open twice. */
+    private fun awaitClose() { runCatching { closing?.get() } }
+
     private fun open(keys: VaultKeys) {
+        awaitClose() // the file may still be open from the session that was just locked
         var db: SqlCipherDb? = null
         try {
             db = SqlCipherDb.open(dbFile, keys.db)
@@ -128,9 +171,11 @@ class Vault(private val context: Context, private val clock: () -> Long = System
             val store = MemoryStore(db, keys, FileBlobStore(blobDir))
             store.open()
             runCatching { store.forgetter.compactIfNeeded() } // a forget that could not finish compacting last time
-            session = Session(keys, db, store)
             mirrorConsents(store)
-            _state.value = VaultState.UNLOCKED
+            synchronized(stateLock) {
+                session = Session(keys, db, store)
+                _state.value = VaultState.UNLOCKED
+            }
         } catch (e: Throwable) {
             runCatching { db?.close() }
             keys.wipe()
@@ -139,10 +184,16 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         drainAsync()
     }
 
-    /** Copies the on/off state of each capture source to plain preferences so outside entry points can refuse while locked. */
+    /**
+     * Copies the on/off state of each capture source to plain preferences so outside entry points (share, tile, the screenshot watcher)
+     * can refuse while locked. Called when the memory opens and after every change of a consent, so the copy never lags the database.
+     * A screenshot consent that arrives without a position (a recovered vault on a new phone) starts watching from now, not from the past.
+     */
     fun mirrorConsents(store: MemoryStore = session!!.store) {
         val prefs = AppPrefs(context)
         CaptureSource.entries.forEach { prefs.setSourceOn(it.wire, store.consents.isEnabled(it.wire)) }
+        if (store.consents.isEnabled(CaptureSource.SCREENSHOT.wire) && prefs.lastScreenshotAdded == 0L) prefs.lastScreenshotAdded = clock() / 1000
+        runCatching { ScreenshotWatcher.schedule(context) } // arms the job when the source is on and the job is not waiting (no-op otherwise)
     }
 
     // ---- the sealed inbox -----------------------------------------------------------------------------------------------
@@ -205,6 +256,38 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         return stored
     }
 
+    /**
+     * Deletes envelopes that are still waiting in the inbox, so "forget" also reaches what was captured and not yet filed. With no
+     * [source], every pending envelope goes (no key needed). The capture source is inside the sealed payload (the file name and size
+     * say nothing), so with a [source] each envelope is opened with the inbox key and only those from that source are deleted; that
+     * needs the unlocked vault (throws [IllegalStateException] when locked). Envelopes that cannot be opened are left alone: they are
+     * rejected at the next drain. Runs on the worker thread, after any drain in progress, and waits for it. Returns how many were deleted.
+     */
+    fun purgeInbox(source: CaptureSource? = null): Int = worker.submit(Callable { purge(source) }).get()
+
+    private fun purge(source: CaptureSource?): Int {
+        val files = inboxDir.listFiles { x -> x.name.endsWith(".env") || x.name.endsWith(".env.failed") }.orEmpty()
+        var deleted = 0
+        if (source == null) {
+            for (f in files) if (f.delete()) deleted++
+        } else {
+            val s = session ?: throw IllegalStateException("locked")
+            val pub = File(root, "inbox.pub").readBytes()
+            val priv = Aead.open(s.keys.inbox, File(root, "inbox.key").readBytes(), INBOX_AAD)
+            try {
+                for (f in files) {
+                    val capture = try {
+                        if (f.length() > MAX_ENVELOPE_BYTES) null else Envelope.open(priv, pub, f.readBytes())
+                    } catch (_: Exception) { null }
+                    if (capture != null && capture.source == source && f.delete()) deleted++
+                }
+            } finally { priv.fill(0) }
+        }
+        failures.clear()
+        _inboxCount.value = countInbox()
+        return deleted
+    }
+
     private fun countInbox() = inboxDir.listFiles { x -> x.name.endsWith(".env") }?.size ?: 0
 
     /** Writes to a temporary file, forces it to disk, then renames (so a power cut leaves the old file or the new one, never half). */
@@ -216,7 +299,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
 
     /** Deletes everything (the vault, the database, files and the inbox) and the device key. Used by "forget everything and start over". */
     @Synchronized fun destroy() {
-        lockLocked()
+        closeNow(detach(emit = false)) // no LOCKED state on the way: the screens go from the open memory straight to the first screen
         File(root, "vault.ok").delete() // first: from here on the vault no longer counts as existing, whatever happens next
         listOf(root, inboxDir, blobDir).forEach { d -> d.listFiles()?.forEach { it.delete() } }
         listOf("engram.db", "engram.db-journal", "engram.db-wal", "engram.db-shm").forEach { File(context.filesDir, it).delete() }
