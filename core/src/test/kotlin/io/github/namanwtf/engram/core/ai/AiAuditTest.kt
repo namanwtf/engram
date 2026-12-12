@@ -58,7 +58,7 @@ class AiAuditTest {
         val other = f.note("The bike lock is in the hall drawer")
         val plan = (AiFlow.plan(AiTask.SUMMARIZE, f.store.itemsByIds(listOf(id, other)), AiSettings(AiMode.ON_DEVICE)) as AiOutcome.Ok).value
         AiAudit.record(f.store.audit, "io.github.namanwtf.atom", AiTask.SUMMARIZE, plan.privacy, plan.packed, AiWhere.ON_DEVICE, "ok")
-        val pending = (AiAudit.begin(f.store, "io.github.namanwtf.atom", AiTask.ANSWER, plan.privacy, plan.packed) as AiOutcome.Ok).value
+        val pending = (AiAudit.begin(f.store, "io.github.namanwtf.atom", plan) as AiOutcome.Ok).value
         f.store.forgetter.forgetItem(id)
         assertTrue(pending.watch.forgotten, "the request still on its way is told, so it does not hand the items over")
         assertEquals(0L, f.db.count("SELECT COUNT(*) FROM items WHERE id = ?", listOf(id)))
@@ -81,7 +81,7 @@ class AiAuditTest {
         val f = StoreFixture()
         val a = f.note("Train to Jaipur on the 14th")
         val plan = (AiFlow.plan(AiTask.ANSWER, f.store.itemsByIds(listOf(a)), AiSettings(AiMode.ON_DEVICE), "when?") as AiOutcome.Ok).value
-        val row = (AiAudit.begin(f.store, "io.github.namanwtf.atom", plan.task, plan.privacy, plan.packed) as AiOutcome.Ok).value
+        val row = (AiAudit.begin(f.store, "io.github.namanwtf.atom", plan) as AiOutcome.Ok).value
         assertFalse(row.watch.forgotten)
         val before = f.store.audit.get(row.rowId)!!
         assertEquals(AiAudit.PENDING, AiAudit.parse(before.detail)!!.result)
@@ -98,7 +98,7 @@ class AiAuditTest {
         val f = StoreFixture()
         val a = f.note("Dentist on Tuesday")
         val plan = (AiFlow.plan(AiTask.SUMMARIZE, f.store.itemsByIds(listOf(a)), AiSettings(AiMode.ON_DEVICE)) as AiOutcome.Ok).value
-        val row = (AiAudit.begin(f.store, "io.github.namanwtf.atom", plan.task, plan.privacy, plan.packed) as AiOutcome.Ok).value
+        val row = (AiAudit.begin(f.store, "io.github.namanwtf.atom", plan) as AiOutcome.Ok).value
         AiAudit.finish(f.store, row, handedOver = false, where = null, result = "cancelled")
         val r = f.store.audit.get(row.rowId)!!
         val e = AiAudit.parse(r.detail)!!
@@ -115,17 +115,41 @@ class AiAuditTest {
         val b = f.note("Pick up the parcel on Monday")
         val plan = (AiFlow.plan(AiTask.ANSWER, f.store.itemsByIds(listOf(a, b)), AiSettings(AiMode.ON_DEVICE), "where?") as AiOutcome.Ok).value
         f.store.forgetter.forgetItem(a)
-        val r = AiAudit.begin(f.store, "io.github.namanwtf.atom", plan.task, plan.privacy, plan.packed)
+        val r = AiAudit.begin(f.store, "io.github.namanwtf.atom", plan)
         assertEquals(AiErrorKind.FORGOTTEN, (r as AiOutcome.Err).error.kind)
         assertEquals(0, f.store.audit.list(20).count { it.action == AuditAction.AI_GENERATE }, "no row with the forgotten id")
         for (e in f.store.audit.list(50)) assertFalse(a in e.detail)
+    }
+
+    @Test fun anItemMarkedSensitiveAfterPlanningIsNotLoggedOrSent() {
+        val f = StoreFixture()
+        val a = f.note("The water bill is due on the 20th")
+        val plan = (AiFlow.plan(AiTask.SUMMARIZE, f.store.itemsByIds(listOf(a)), AiSettings(AiMode.ON_DEVICE)) as AiOutcome.Ok).value
+        f.store.updateItem(a, sensitivity = io.github.namanwtf.engram.core.model.Sensitivity.SENSITIVE)
+        val r = AiAudit.begin(f.store, "io.github.namanwtf.atom", plan)
+        assertEquals(AiErrorKind.CHANGED, (r as AiOutcome.Err).error.kind)
+        assertEquals(0, f.store.audit.list(20).count { it.action == AuditAction.AI_GENERATE })
+    }
+
+    @Test fun anItemThatIsNowPersonalIsNotSentWithTheSwitchOff() {
+        val f = StoreFixture()
+        val a = f.note("Dinner on Saturday at 8")
+        val off = (AiFlow.plan(AiTask.SUMMARIZE, f.store.itemsByIds(listOf(a)), AiSettings(AiMode.ON_DEVICE, includePersonal = false)) as AiOutcome.Ok).value
+        // the item as it is when the row is written: personal (here, another plan's view of it with a sender)
+        val personal = f.note("Dinner on Saturday at 8, see you", sender = "Asha")
+        val stale = off.copy(packed = off.packed.copy(items = off.packed.items.map { it.copy(id = personal) }))
+        assertEquals(AiErrorKind.CHANGED, (AiAudit.begin(f.store, "io.github.namanwtf.atom", stale) as AiOutcome.Err).error.kind)
+        assertEquals(0, f.store.audit.list(20).count { it.action == AuditAction.AI_GENERATE })
+        // with the switch on the same item may go
+        val on = stale.copy(settings = AiSettings(AiMode.ON_DEVICE, includePersonal = true))
+        assertTrue(AiAudit.begin(f.store, "io.github.namanwtf.atom", on) is AiOutcome.Ok)
     }
 
     @Test fun aFinishedRequestIsNoLongerWatched() {
         val f = StoreFixture()
         val a = f.note("The spare umbrella is with the guard")
         val plan = (AiFlow.plan(AiTask.SUMMARIZE, f.store.itemsByIds(listOf(a)), AiSettings(AiMode.ON_DEVICE)) as AiOutcome.Ok).value
-        val p = (AiAudit.begin(f.store, "io.github.namanwtf.atom", plan.task, plan.privacy, plan.packed) as AiOutcome.Ok).value
+        val p = (AiAudit.begin(f.store, "io.github.namanwtf.atom", plan) as AiOutcome.Ok).value
         AiAudit.finish(f.store, p, handedOver = true, where = AiWhere.ON_DEVICE, result = "ok")
         f.store.forgetter.forgetItem(a)
         assertFalse(p.watch.forgotten)

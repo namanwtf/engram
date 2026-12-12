@@ -50,6 +50,8 @@ enum class AiErrorKind(val wire: String) {
     LOCKED("locked"),
     /** An item of the request was forgotten after it was planned, so nothing was sent. */
     FORGOTTEN("forgotten"),
+    /** An item of the request may no longer be sent (now sensitive, or personal with that switch off), so nothing was sent. */
+    CHANGED("changed"),
 }
 
 /** [where]: for [AiErrorKind.PRIVACY_BROKEN], where the provider says it ran (kept in the audit row). */

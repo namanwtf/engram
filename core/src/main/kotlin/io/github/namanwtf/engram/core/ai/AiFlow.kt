@@ -15,6 +15,8 @@ data class AiPlan(
     val packed: AiPacker.Packed,
     /** Items offered that were not sent: sensitive, personal with that switch off, empty, or over the budget. */
     val skipped: Int,
+    /** The settings the plan was made under: [AiAudit.begin] applies the same rule again to the items as they are then. */
+    val settings: AiSettings,
 )
 
 /**
@@ -32,7 +34,7 @@ object AiFlow {
         val packed = AiPacker.pack(allowed)
         if (packed.items.isEmpty()) return AiOutcome.Err(AiErrorKind.NOTHING_TO_SEND)
         val request = AiProtocol.generateRequest(CALL_ID, task, question, packed.items, privacy, deadlineMs) ?: return AiOutcome.Err(AiErrorKind.TOO_LARGE)
-        return AiOutcome.Ok(AiPlan(task, privacy, CALL_ID, request, packed, items.size - packed.items.size))
+        return AiOutcome.Ok(AiPlan(task, privacy, CALL_ID, request, packed, items.size - packed.items.size, settings))
     }
 
     fun finish(plan: AiPlan, response: String): AiOutcome<AiAnswer> =
@@ -97,14 +99,18 @@ object AiAudit {
 
     /**
      * The row written before [packed] is handed to [provider]: it names what is about to go. Under the store's lock, so no forget runs
-     * in between: when an item of the plan is gone already, no row is written and the answer is [AiErrorKind.FORGOTTEN] (nothing may be
-     * sent). From here until [finish], a forget of one of the items marks the returned watch, and the client does not hand over.
+     * in between: when an item of the plan is gone already, no row is written and the answer is [AiErrorKind.FORGOTTEN]; when an item
+     * may no longer be sent under the plan's settings (it was marked sensitive, or is now personal with that switch off), likewise and
+     * [AiErrorKind.CHANGED]. Nothing may be sent then. From here until [finish], a forget of one of the items marks the returned watch,
+     * and the client does not hand over.
      */
-    fun begin(store: MemoryStore, provider: String, task: AiTask, privacy: AiPrivacy, packed: AiPacker.Packed): AiOutcome<AiPending> =
+    fun begin(store: MemoryStore, provider: String, plan: AiPlan): AiOutcome<AiPending> =
         synchronized(store.lock) {
-            val ids = packed.ids.distinct()
-            if (store.itemsByIdsLight(ids).size != ids.size) return AiOutcome.Err(AiErrorKind.FORGOTTEN)
-            val row = record(store.audit, provider, task, privacy, packed, null, PENDING)
+            val ids = plan.packed.ids.distinct()
+            val now = store.itemsByIdsLight(ids)
+            if (now.size != ids.size) return AiOutcome.Err(AiErrorKind.FORGOTTEN)
+            if (!now.all { AiEligibility.mayUse(it, plan.settings) }) return AiOutcome.Err(AiErrorKind.CHANGED)
+            val row = record(store.audit, provider, plan.task, plan.privacy, plan.packed, null, PENDING)
             AiOutcome.Ok(AiPending(row, AiInFlight.watch(ids)))
         }
 
