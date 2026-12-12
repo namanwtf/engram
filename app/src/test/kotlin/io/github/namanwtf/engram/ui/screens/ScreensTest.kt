@@ -29,6 +29,7 @@ import io.github.namanwtf.engram.ui.item.ItemDetailContent
 import io.github.namanwtf.engram.ui.state.AuthProblem
 import io.github.namanwtf.engram.ui.lock.LockContent
 import io.github.namanwtf.engram.ui.onboarding.FirstRunContent
+import io.github.namanwtf.engram.ui.settings.BackupActions
 import io.github.namanwtf.engram.ui.settings.BackupContent
 import io.github.namanwtf.engram.ui.privacy.ExportContent
 import io.github.namanwtf.engram.ui.state.ExportStage
@@ -215,7 +216,7 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
 
     @Composable
     private fun Backup(view: BackupView) {
-        BackupContent(view, noScreenLock = false, onBack = {}, onShow = {}, onMakeNew = {}, onCopy = {}, onSaved = {}, onHide = {}) {
+        BackupContent(view, noScreenLock = false, onBack = {}, actions = object : BackupActions {}) {
             ExportContent(ExportStage.Idle, loaded = true, empty = false, restoreAsking = false, onExport = {}, onCancel = {}, onDismiss = {}, onRestore = {})
         }
     }

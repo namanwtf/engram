@@ -24,6 +24,7 @@ import io.github.namanwtf.engram.capture.SourceAccess
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.ui.EngramHost
 import io.github.namanwtf.engram.ui.EngramRoot
+import io.github.namanwtf.engram.ui.common.SensitiveClip
 import io.github.namanwtf.engram.ui.common.hardenAgainstOverlays
 import io.github.namanwtf.engram.ui.state.FlowAction
 import io.github.namanwtf.engram.ui.state.MainViewModel
@@ -65,6 +66,9 @@ class MainActivity : FragmentActivity(), EngramHost {
     /** The Backup screen shows the words (D100). */
     private val showingWords = MutableStateFlow(false)
 
+    /** Between onPause and onResume (see [onPause]). */
+    private var paused = false
+
     /** A field for typing the backup words is on screen: always secure, whatever the setting (D106). */
     private val typingWords = MutableStateFlow(false)
 
@@ -76,11 +80,13 @@ class MainActivity : FragmentActivity(), EngramHost {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         lifecycleScope.launch {
-            combine(engram.hideInScreenshots, showingWords, typingWords) { hide, words, typing -> (hide && !words) || typing }.collect { applySecure(it) }
+            combine(engram.hideInScreenshots, showingWords, typingWords) { hide, words, typing -> secureFor(hide, words, typing) }
+                // while paused the window only ever becomes more secure: the words hidden on pause must not lift it before the recents picture
+                .collect { if (!paused || it) applySecure(it) }
         }
         openFromReminder(intent)
         setContent { EngramRoot(activity = this, host = this) }
-        // the Privacy screen has buttons that confirm other apps' requests (forget, card actions): a window drawn on top must not be able to tap them
+        // Settings has buttons that confirm other apps' requests (forget, card actions): a window drawn on top must not be able to tap them
         window.hardenAgainstOverlays()
     }
 
@@ -95,6 +101,8 @@ class MainActivity : FragmentActivity(), EngramHost {
         model.controller.pendingOpen.value = id
         intent.removeExtra(Reminders.EXTRA_ITEM)
     }
+
+    private fun secureFor(hide: Boolean, words: Boolean, typing: Boolean) = (hide && !words) || typing
 
     private fun applySecure(secure: Boolean) {
         if (secure) window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
@@ -117,14 +125,26 @@ class MainActivity : FragmentActivity(), EngramHost {
 
     override fun onResume() {
         super.onResume()
+        paused = false
+        // onPause may have made the window secure for the words; back in front, the setting decides again
+        applySecure(secureFor(engram.hideInScreenshots.value, showingWords.value, typingWords.value))
         model.sources.onHostResumed() // back from Android's settings: look at the access again
     }
 
     override fun onPause() {
-        // leaving while the words are shown: make the window secure again before Android takes the recents picture
-        if (showingWords.value && engram.hideInScreenshots.value) applySecure(true)
+        // leaving while the words are shown: the window is made secure before Android takes the recents picture, whatever the
+        // setting, so the picture is blank (below Android 13 there is no other way; 13+ also has setRecentsScreenshotEnabled). The
+        // Backup screen hides the words on the same pause.
+        paused = true
+        if (showingWords.value) applySecure(true)
         super.onPause()
         model.sources.onHostLeft()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        SensitiveClip.inFront = hasFocus
+        if (hasFocus) SensitiveClip.onFocus(this) // Android lets an app look at the clipboard only while it has the focus
     }
 
     override fun pickPicture() {

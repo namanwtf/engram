@@ -1,12 +1,5 @@
 package io.github.namanwtf.engram.ui.settings
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.os.Build
-import android.os.Handler
-import android.os.Looper
-import android.os.PersistableBundle
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,22 +11,26 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +41,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
@@ -52,10 +51,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.ui.LocalEngramHost
 import io.github.namanwtf.engram.ui.common.ReadableBox
+import io.github.namanwtf.engram.ui.common.SecureDialog
+import io.github.namanwtf.engram.ui.common.SensitiveClip
 import io.github.namanwtf.engram.ui.common.SectionHeader
 import io.github.namanwtf.engram.ui.common.ScreenFrame
 import io.github.namanwtf.engram.ui.lock.AuthAvailability
 import io.github.namanwtf.engram.ui.lock.AuthOutcome
+import io.github.namanwtf.engram.ui.lock.checkOwner
+import io.github.namanwtf.engram.ui.lock.phoneHasNoScreenLock
 import io.github.namanwtf.engram.ui.lock.rememberDeviceAuth
 import io.github.namanwtf.engram.engram
 import io.github.namanwtf.engram.ui.privacy.ExportSection
@@ -64,12 +67,28 @@ import io.github.namanwtf.engram.ui.state.ExportStage
 import io.github.namanwtf.engram.ui.state.SessionModels
 import io.github.namanwtf.engram.ui.state.BackupView
 import io.github.namanwtf.engram.ui.theme.Spacing
+import kotlinx.coroutines.delay
+
+/** What the Backup page can be asked to do; every action does nothing by default (the screenshot tests use that). */
+interface BackupActions {
+    fun show() {}
+    fun makeNew() {}
+    fun confirmNew() {}
+    fun cancelNew() {}
+    fun type() {}
+    fun keep(phrase: String) {}
+    fun cancelTyping() {}
+    fun copy(words: List<String>) {}
+    fun saved() {}
+    fun hide() {}
+}
 
 /**
  * Settings > Backup: the backup words (D100), then export and restore (D106). The words show only after a fresh screen-lock check (on a
- * phone with no screen lock at all, after a tap and an honest line, D20). While they are shown, screenshots are allowed (the recents
- * picture stays blank); leaving the screen hides them. One screen-lock prompt serves the page (Android keeps one callback per screen):
- * the answer goes to whichever question is open, restore first, then export, then the words.
+ * phone with no screen lock at all, after a tap and an honest line, D20; a screen with no prompt to show fails the check). While they are
+ * shown, screenshots are allowed (the recents picture stays blank) and the screenshot watcher skips what is taken; pausing the app or
+ * leaving the screen hides them. One screen-lock prompt serves the page (Android keeps one callback per screen): the answer goes to
+ * whichever question is open, restore first, then export, then the words.
  */
 @Composable
 fun BackupScreen(models: SessionModels, onBack: (() -> Unit)?) {
@@ -94,37 +113,50 @@ fun BackupScreen(models: SessionModels, onBack: (() -> Unit)?) {
             }
         }
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { noLock = auth?.availability() == AuthAvailability.NO_SCREEN_LOCK }
-    // leaving the screen (or the app) hides the words; screenshots are allowed only while they are on it
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { model.hide() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        noLock = if (auth == null) phoneHasNoScreenLock(context) else auth.availability() == AuthAvailability.NO_SCREEN_LOCK
+    }
+    // pausing (the recents screen, another app on top) hides the words before Android can take the recents picture
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { model.hide() }
     val shown = view is BackupView.Shown
     DisposableEffect(shown) {
         host.allowScreenshots(shown)
         onDispose { host.allowScreenshots(false) }
     }
-    DisposableEffect(Unit) { onDispose { model.hide() } }
+    // the record the screenshot watcher reads is renewed while the words stay on screen
+    LaunchedEffect(shown) {
+        while (shown) { delay(WORDS_RENEW_MS); model.stillShown() }
+    }
+    DisposableEffect(Unit) { onDispose { model.leave() } }
 
     fun check(newWords: Boolean) {
         model.ask(newWords)
-        val a = auth
-        // D20: with no screen lock at all there is nobody to ask; looked at again at the tap
-        if (a == null || a.availability() == AuthAvailability.NO_SCREEN_LOCK) model.onAuth(ok = true, failed = false)
-        else a.authenticate(title, subtitle) { context.engram.allowSystemScreen() }
+        auth.checkOwner(context, title, subtitle, beforeSystemScreen = { context.engram.allowSystemScreen() },
+            proceed = { model.onAuth(ok = true, failed = false) },
+            fail = { model.onAuth(ok = false, failed = true) },
+        )
     }
 
-    BackupContent(
-        view = view,
-        noScreenLock = noLock,
-        onBack = onBack,
-        onShow = { check(false) },
-        onMakeNew = { check(true) },
-        onCopy = { words -> copySensitive(context, words.joinToString(" ")) },
-        onSaved = { model.saved(); model.hide() },
-        onHide = model::hide,
-    ) {
+    val actions = remember(model, auth) {
+        object : BackupActions {
+            override fun show() = check(false)
+            override fun makeNew() = model.askMakeNew()
+            override fun confirmNew() { model.confirmedNew(); check(true) }
+            override fun cancelNew() = model.cancelMakeNew()
+            override fun type() = model.startTyping()
+            override fun keep(phrase: String) = model.keepTyped(phrase)
+            override fun cancelTyping() = model.cancelTyping()
+            override fun copy(words: List<String>) = SensitiveClip.copy(context, words.joinToString(" "))
+            override fun saved() { model.saved(); model.hide() }
+            override fun hide() = model.hide()
+        }
+    }
+    BackupContent(view = view, noScreenLock = noLock, onBack = onBack, actions = actions) {
         ExportSection(export, privacyState, privacy, auth)
     }
 }
+
+private const val WORDS_RENEW_MS = 60_000L
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -132,11 +164,7 @@ fun BackupContent(
     view: BackupView,
     noScreenLock: Boolean,
     onBack: (() -> Unit)?,
-    onShow: () -> Unit,
-    onMakeNew: () -> Unit,
-    onCopy: (List<String>) -> Unit,
-    onSaved: () -> Unit,
-    onHide: () -> Unit,
+    actions: BackupActions,
     more: @Composable () -> Unit = {},
 ) {
     var copied by remember { mutableStateOf(false) }
@@ -158,19 +186,22 @@ fun BackupContent(
                 when (view) {
                     BackupView.Hidden -> {
                         if (noScreenLock) Text(stringResource(R.string.backup_no_lock), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Button(onClick = onShow, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                        Button(onClick = actions::show, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
                             Icon(Icons.Outlined.Visibility, contentDescription = null)
                             Text(stringResource(R.string.backup_show), Modifier.padding(start = Spacing.s))
                         }
                     }
                     BackupView.Loading -> CircularProgressIndicator()
-                    BackupView.None -> {
+                    BackupView.None, BackupView.ConfirmNew, is BackupView.Typing -> {
                         Text(stringResource(R.string.backup_none), style = MaterialTheme.typography.bodyMedium)
-                        Button(onClick = onMakeNew, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.backup_make)) }
+                        Button(onClick = actions::type, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.backup_type)) }
+                        OutlinedButton(onClick = actions::makeNew, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.backup_make)) }
+                        if (view == BackupView.ConfirmNew) ConfirmNewDialog(actions)
+                        if (view is BackupView.Typing) TypeWordsDialog(view, actions)
                     }
                     BackupView.Failed -> {
                         Text(stringResource(R.string.backup_failed), color = MaterialTheme.colorScheme.error)
-                        OutlinedButton(onClick = onShow, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_try_again)) }
+                        OutlinedButton(onClick = actions::show, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_try_again)) }
                     }
                     is BackupView.Shown -> {
                         val spoken = view.words.mapIndexed { i, w -> "${i + 1} $w" }.joinToString(", ")
@@ -185,15 +216,15 @@ fun BackupContent(
                             }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                            OutlinedButton(onClick = { onCopy(view.words); copied = true }, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) {
+                            OutlinedButton(onClick = { actions.copy(view.words); copied = true }, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) {
                                 Icon(Icons.Outlined.ContentCopy, contentDescription = null)
                                 Text(stringResource(R.string.action_copy), Modifier.padding(start = Spacing.s))
                             }
-                            Button(onClick = onSaved, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) { Text(stringResource(R.string.backup_saved)) }
+                            Button(onClick = actions::saved, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) { Text(stringResource(R.string.backup_saved)) }
                         }
                         if (copied) Text(stringResource(R.string.backup_copied), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(stringResource(R.string.backup_screenshot_ok), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextButton(onClick = onHide, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.backup_hide)) }
+                        TextButton(onClick = actions::hide, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.backup_hide)) }
                     }
                 }
             }
@@ -203,28 +234,53 @@ fun BackupContent(
     }
 }
 
-private const val CLIP_LABEL = "engram-backup-words"
-private const val CLEAR_AFTER_MS = 60_000L
+/** "Make new words": the old words stop working, so this is said before anything is made. */
+@Composable
+private fun ConfirmNewDialog(actions: BackupActions) {
+    AlertDialog(
+        onDismissRequest = actions::cancelNew,
+        title = { Text(stringResource(R.string.backup_new_title)) },
+        text = { Text(stringResource(R.string.backup_new_body)) },
+        confirmButton = {
+            TextButton(onClick = actions::confirmNew, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.backup_make)) }
+        },
+        dismissButton = {
+            TextButton(onClick = actions::cancelNew, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_cancel)) }
+        },
+    )
+}
 
-/**
- * Copies the words, marked sensitive (Android 13+ keeps them out of the clipboard preview and the keyboard's suggestions), and clears
- * the clipboard after a minute if it still holds them. Android may not let a background app look at the clipboard; then it is cleared
- * anyway, so the words do not stay there.
- */
-fun copySensitive(context: Context, text: String) {
-    val cm = context.getSystemService(ClipboardManager::class.java) ?: return
-    val clip = ClipData.newPlainText(CLIP_LABEL, text)
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        clip.description.extras = PersistableBundle().apply { putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true) }
-    }
-    cm.setPrimaryClip(clip)
-    val app = context.applicationContext
-    Handler(Looper.getMainLooper()).postDelayed({
-        val manager = app.getSystemService(ClipboardManager::class.java) ?: return@postDelayed
-        val label = runCatching { manager.primaryClipDescription?.label?.toString() }.getOrNull()
-        if (label == null || label == CLIP_LABEL) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) runCatching { manager.clearPrimaryClip() }
-            else runCatching { manager.setPrimaryClip(ClipData.newPlainText("", "")) }
-        }
-    }, CLEAR_AFTER_MS)
+/** Typing the words of a memory made by 0.1.0, to keep them. Blank in screenshots whatever the setting (D106). */
+@Composable
+private fun TypeWordsDialog(view: BackupView.Typing, actions: BackupActions) {
+    // kept only in this composition: never in saved state
+    var phrase by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = { if (!view.checking) actions.cancelTyping() },
+        properties = SecureDialog,
+        title = { Text(stringResource(R.string.backup_type_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                Text(stringResource(R.string.backup_type_body))
+                OutlinedTextField(
+                    value = phrase,
+                    onValueChange = { phrase = it },
+                    label = { Text(stringResource(R.string.recovery_field)) },
+                    isError = view.wrong,
+                    supportingText = { if (view.wrong) Text(stringResource(R.string.backup_type_wrong)) },
+                    minLines = 3,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { actions.keep(phrase) }, enabled = phrase.isNotBlank() && !view.checking, modifier = Modifier.heightIn(min = Spacing.minTouch)) {
+                Text(stringResource(R.string.backup_keep))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = actions::cancelTyping, enabled = !view.checking, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_cancel)) }
+        },
+    )
 }
