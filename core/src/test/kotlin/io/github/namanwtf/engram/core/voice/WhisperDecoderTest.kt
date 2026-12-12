@@ -11,27 +11,33 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * A model that plays back scripted logits. [script] gets the 0-based step of the current window and the tokens fed so far in that
- * window, and returns the logits; every encode and every step is recorded.
+ * A model that plays back scripted logits. [script] gets the window (one per encode), the 0-based step within that window (counted
+ * across the window's decoder runs: step 0 is the language step, step 1 the prompt) and the tokens fed so far in that window, and returns
+ * the logits; every encode, run and step is recorded.
  */
 class FakeWhisper(private val script: (window: Int, step: Int, fed: List<Int>) -> FloatArray) : WhisperModel {
-    val fed = ArrayList<List<Int>>()   // per window: every token fed, in order
-    val steps = ArrayList<List<IntArray>>()
+    val fed = ArrayList<MutableList<Int>>()   // per window: every token fed, in order
+    val steps = ArrayList<MutableList<IntArray>>() // per window: every step call, across its runs
+    val runs = ArrayList<MutableList<List<IntArray>>>() // per window: the calls of each run
     var encodes = 0
     var closedRuns = 0
 
     override fun encode(mel: FloatArray): EncodedAudio {
         check(mel.size == 80 * 3000)
         encodes++
+        fed += ArrayList<Int>(); steps += ArrayList<IntArray>(); runs += ArrayList<List<IntArray>>()
         return object : EncodedAudio { override fun close() = Unit }
     }
 
     override fun decoder(audio: EncodedAudio): DecoderRun {
-        val window = fed.size
-        val all = ArrayList<Int>(); val calls = ArrayList<IntArray>()
-        fed += all; steps += calls
+        val window = encodes - 1
+        val all = fed[window]; val calls = steps[window]
+        val mine = ArrayList<IntArray>(); runs[window] += mine
         return object : DecoderRun {
-            override fun step(tokens: IntArray): FloatArray { calls += tokens; all += tokens.toList(); return script(window, calls.size - 1, all) }
+            override fun step(tokens: IntArray): FloatArray {
+                check(mine.isEmpty() || tokens.size == 1) { "a cached step gets one token" }
+                calls += tokens; mine += tokens; all += tokens.toList(); return script(window, calls.size - 1, all)
+            }
             override fun close() { closedRuns++ }
         }
     }
@@ -60,10 +66,12 @@ class WhisperDecoderTest {
         val m = says(1, 2)
         val r = WhisperDecoder(tok).decode(m, mel)!!
         assertEquals(" call mom", tok.decode(r.tokens)); assertEquals("call mom", r.text)
-        val calls = m.steps.single().map { it.toList() }
-        assertEquals(listOf(listOf(sot), listOf(en, transcribe, noTs), listOf(1), listOf(2)), calls)
-        assertFalse(r.truncated)
-        assertEquals(1, m.closedRuns)
+        // a throwaway run for the language, then a fresh run (no cache) with the full four-token prompt, then one token per step
+        val runs = m.runs.single().map { run -> run.map { it.toList() } }
+        assertEquals(listOf(listOf(listOf(sot)), listOf(listOf(sot, en, transcribe, noTs), listOf(1), listOf(2))), runs)
+        assertFalse(r.truncated); assertFalse(r.hitTokenLimit)
+        assertEquals(2, m.closedRuns)
+        assertEquals(1, m.encodes, "the encoder runs once per window")
     }
 
     @Test fun detectsHindiFromTheLanguageLogits() {
@@ -79,7 +87,7 @@ class WhisperDecoderTest {
         assertEquals("hi", WhisperDecoder(tok).decode(m, mel)!!.language)
         val forced = FakeWhisper { _, _, _ -> FakeWhisper.prefer(eot) }
         val r = WhisperDecoder(tok, DecodeOptions(forcedLanguage = "en")).decode(forced, mel)!!
-        assertEquals("en", r.language); assertEquals(listOf(en, transcribe, noTs), forced.steps.single()[1].toList())
+        assertEquals("en", r.language); assertEquals(listOf(sot, en, transcribe, noTs), forced.steps.single()[1].toList())
     }
 
     @Test fun specialTokensAreNeverChosen() {
@@ -111,7 +119,7 @@ class WhisperDecoderTest {
         val m = FakeWhisper { _, step, _ -> if (step == 0) FakeWhisper.prefer(en) else FakeWhisper.prefer(1 + (n++ % 5)) }
         val r = WhisperDecoder(tok, DecodeOptions(maxTokens = 7)).decode(m, mel)!!
         assertEquals(7, r.tokens.size)
-        assertTrue(r.truncated)
+        assertTrue(r.truncated); assertTrue(r.hitTokenLimit)
         assertEquals(1 + 1 + 6, m.steps.single().size) // sot, prompt, then a step for every token but the last
     }
 
@@ -120,7 +128,7 @@ class WhisperDecoderTest {
         val r = WhisperDecoder(tok, DecodeOptions(maxTokens = 100)).decode(m, mel)!!
         assertEquals(listOf(1, 2), r.tokens)
         assertEquals("call mom", r.text)
-        assertTrue(r.truncated)
+        assertTrue(r.truncated); assertFalse(r.hitTokenLimit, "a loop is not more speech")
     }
 
     @Test fun confidenceIsTheMeanProbabilityOfTheChosenTokens() {
@@ -152,7 +160,32 @@ class WhisperDecoderTest {
         var stop = false
         val m = FakeWhisper { _, step, _ -> if (step == 0) FakeWhisper.prefer(en) else { if (step == 3) stop = true; FakeWhisper.prefer(1) } }
         assertNull(WhisperDecoder(tok, DecodeOptions(maxTokens = 50)).decode(m, mel) { stop })
-        assertEquals(1, m.closedRuns, "the decoder run is closed when stopped")
+        assertEquals(2, m.closedRuns, "both decoder runs are closed when stopped")
+    }
+
+    @Test fun theSuppressListsAreApplied() {
+        // " call" (1) is the best token but suppressed; " mom" (2) is best on the first step but begin-suppressed
+        val m = FakeWhisper { _, step, _ ->
+            when (step) {
+                0 -> FakeWhisper.prefer(en)
+                1 -> FakeWhisper.prefer(1, 20f, mapOf(2 to 15f, 3 to 10f))
+                2 -> FakeWhisper.prefer(1, 20f, mapOf(2 to 15f))
+                else -> FakeWhisper.prefer(eot)
+            }
+        }
+        assertEquals(listOf(3, 2), WhisperDecoder(tok, DecodeOptions(suppress = setOf(1), beginSuppress = setOf(2))).decode(m, mel)!!.tokens)
+        // <|endoftext|> can never be suppressed for good, or decoding would never end
+        val e = FakeWhisper { _, step, _ -> if (step == 0) FakeWhisper.prefer(en) else if (step == 1) FakeWhisper.prefer(1) else FakeWhisper.prefer(eot) }
+        assertEquals(listOf(1), WhisperDecoder(tok, DecodeOptions(suppress = setOf(eot))).decode(e, mel)!!.tokens)
+    }
+
+    @Test fun theTokenLimitFitsWhispersContext() {
+        assertEquals(440, DecodeOptions().maxTokens)
+        var n = 0
+        val m = FakeWhisper { _, step, _ -> if (step == 0) FakeWhisper.prefer(en) else FakeWhisper.prefer(1 + (n++ % 7)) }
+        val r = WhisperDecoder(tok, DecodeOptions(maxTokens = 10_000, maxRepeats = 1_000)).decode(m, mel)!!
+        assertEquals(WhisperDecoder.MAX_TEXT_TOKENS, r.tokens.size)
+        assertTrue(4 + r.tokens.size - 1 <= 448, "every position fed fits the 448-token context")
     }
 
     @Test fun repeatTail() {
@@ -214,4 +247,29 @@ class TranscriberTest {
         assertNull(Transcriber(m, tok).transcribe(tone(65), shouldStop = { windows >= 1 }, onWindow = { d, _ -> windows = d }))
         assertEquals(1, m.encodes)
     }
+
+    @Test fun aWindowThatHitsTheTokenLimitIsDecodedAgainInHalves() {
+        // the full window runs out of tokens; each half then says "call mom" and ends
+        var n = 0
+        val m = FakeWhisper { window, step, _ ->
+            when {
+                step == 0 -> FakeWhisper.prefer(12)
+                window == 0 -> FakeWhisper.prefer(1 + (n++ % 5))
+                else -> FakeWhisper.prefer(listOf(1, 2).getOrElse(step - 1) { 10 })
+            }
+        }
+        val r = Transcriber(m, tok, DecodeOptions(maxTokens = 20, maxRepeats = 100)).transcribe(tone(30))!!
+        assertEquals(3, m.encodes)
+        assertEquals("call mom call mom", r.text)
+    }
+
+    @Test fun textThatStillDoesNotFitIsMarkedNotDropped() {
+        var n = 0
+        val m = FakeWhisper { _, step, _ -> if (step == 0) FakeWhisper.prefer(12) else FakeWhisper.prefer(1 + (n++ % 5)) }
+        val r = Transcriber(m, tok, DecodeOptions(maxTokens = 10, maxRepeats = 100)).transcribe(tone(30))!!
+        assertEquals(1 + 2 + 4, m.encodes) // the window, its halves, their quarters
+        assertEquals(4, Regex(" …").findAll(r.text).count(), r.text)
+        assertTrue(r.text.endsWith(" …"))
+    }
 }
+

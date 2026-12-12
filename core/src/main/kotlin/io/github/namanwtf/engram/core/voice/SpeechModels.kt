@@ -44,8 +44,8 @@ data class WhisperConfig(
     val minRamMb: Long,
     /** Languages the language detection chooses between. Whisper knows 99; Engram is built for English and Hindi. */
     val languages: List<String> = listOf("en", "hi"),
-    /** Text tokens per 30-second window (Whisper's own default: half its 448-token context). */
-    val maxTokens: Int = 224,
+    /** Text tokens per 30-second window: Whisper's 448-token context less the prompt and a margin (a window that needs more is split). */
+    val maxTokens: Int = WhisperDecoder.MAX_TEXT_TOKENS,
 ) {
     fun past(layer: Int, kind: String, kv: String) = pastPattern.replace("{layer}", layer.toString()).replace("{kind}", kind).replace("{kv}", kv)
     fun present(layer: Int, kind: String, kv: String) = presentPattern.replace("{layer}", layer.toString()).replace("{kind}", kind).replace("{kv}", kv)

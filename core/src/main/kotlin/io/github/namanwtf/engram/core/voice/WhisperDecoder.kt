@@ -19,7 +19,10 @@ interface WhisperModel : AutoCloseable {
 interface EncodedAudio : AutoCloseable
 
 interface DecoderRun : AutoCloseable {
-    /** Feeds [tokens] (the whole prompt on the first call, one token after that) and returns the logits of the last position. */
+    /**
+     * Feeds [tokens] and returns the logits of the last position. The first call of a run gets the whole prompt and starts with an empty
+     * key/value cache (the uncached branch); every later call gets exactly one token and uses the cache.
+     */
     fun step(tokens: IntArray): FloatArray
 }
 
@@ -37,6 +40,8 @@ data class WindowResult(
     val skipped: Boolean,
     /** True when decoding stopped at the token limit or a repetition loop instead of at `<|endoftext|>`. */
     val truncated: Boolean,
+    /** True when it stopped because [DecodeOptions.maxTokens] was reached: the window may hold more speech than was written. */
+    val hitTokenLimit: Boolean = false,
 )
 
 data class DecodeOptions(
@@ -44,52 +49,61 @@ data class DecodeOptions(
     val languages: List<String> = listOf("en", "hi"),
     /** Skip detection and use this language. */
     val forcedLanguage: String? = null,
-    val maxTokens: Int = 224,
+    /** Text tokens per window. Whisper's context is 448 positions; the 4-token prompt and a margin leave [WhisperDecoder.MAX_TEXT_TOKENS]. */
+    val maxTokens: Int = WhisperDecoder.MAX_TEXT_TOKENS,
     /** Whisper's own rule for silence: drop a window when P(no speech) is above this and the mean log-probability below [logProbThreshold]. */
     val noSpeechThreshold: Float = 0.6f,
     val logProbThreshold: Double = -1.0,
     /** Stop when the last tokens are the same n-gram (n up to 10) repeated this many times; the repeats are cut. */
     val maxRepeats: Int = 4,
-    /** More token ids never to emit (a model's `suppress_tokens` list, for example). */
+    /** More token ids never to emit (a model's `suppress_tokens` list, or Whisper's non-speech symbols; see [Suppression]). */
     val suppress: Set<Int> = emptySet(),
+    /** Token ids never to emit as the first token (`begin_suppress_tokens`), on top of `<|endoftext|>` and the lone space. */
+    val beginSuppress: Set<Int> = emptySet(),
 )
 
 /**
  * Greedy decoding of one window, as Whisper does it at temperature 0 without timestamps:
- * prompt `<|startoftranscript|>`, detect the language from the logits after it (only between [DecodeOptions.languages]), then
- * `<|lang|> <|transcribe|> <|notimestamps|>`; at each step suppress every special token except `<|endoftext|>` (and, on the first
- * step, `<|endoftext|>` and a lone space), take the most likely token, stop at `<|endoftext|>` or the token limit.
+ * a throwaway decoder step on `<|startoftranscript|>` alone gives the language (chosen only between [DecodeOptions.languages]) and the
+ * probability of no speech; then a fresh decoder (no cache) gets the full prompt `<|startoftranscript|> <|lang|> <|transcribe|>
+ * <|notimestamps|>` in one step, and one token per step after that, as every export traces it. At each step every special token except
+ * `<|endoftext|>` (timestamps included) and the [DecodeOptions.suppress] list are suppressed, and on the first step `<|endoftext|>`, a
+ * lone space and [DecodeOptions.beginSuppress] too; the most likely token is taken, until `<|endoftext|>` or the token limit.
  */
 class WhisperDecoder(private val tokenizer: WhisperTokenizer, private val options: DecodeOptions = DecodeOptions()) {
     private val languageIds: List<Pair<String, Int>> = options.languages.mapNotNull { l -> tokenizer.language(l)?.let { l to it } }
+    private val maxTokens = options.maxTokens.coerceIn(1, MAX_TEXT_TOKENS)
 
     fun decode(model: WhisperModel, mel: FloatArray, shouldStop: () -> Boolean = { false }): WindowResult? {
         model.encode(mel).use { audio ->
+            val first = model.decoder(audio).use { it.step(intArrayOf(tokenizer.startOfTranscript)) }
+            val noSpeech = tokenizer.noSpeech?.let { softmaxAt(first, it) } ?: 0f
+            val (lang, langP) = pickLanguage(first)
+            if (shouldStop()) return null
+            val prompt = listOfNotNull(tokenizer.startOfTranscript, lang?.let { tokenizer.language(it) }, tokenizer.transcribe, tokenizer.noTimestamps).toIntArray()
             model.decoder(audio).use { run ->
-                val first = run.step(intArrayOf(tokenizer.startOfTranscript))
-                val noSpeech = tokenizer.noSpeech?.let { softmaxAt(first, it) } ?: 0f
-                val (lang, langP) = pickLanguage(first)
-                val prompt = listOfNotNull(lang?.let { tokenizer.language(it) }, tokenizer.transcribe, tokenizer.noTimestamps).toIntArray()
                 var logits = run.step(prompt)
                 val out = ArrayList<Int>()
                 var sumLogP = 0.0
                 var sumP = 0.0
                 var ended = false
-                for (i in 0 until options.maxTokens) {
+                var looped = false
+                for (i in 0 until maxTokens) {
                     if (shouldStop()) return null
                     val (tok, logP) = pick(logits, first = i == 0)
                     if (tok == tokenizer.endOfText) { ended = true; break }
                     out += tok; sumLogP += logP; sumP += exp(logP)
                     val cut = repeatTail(out)
-                    if (cut > 0) { repeat(cut) { out.removeAt(out.size - 1) }; break }
-                    if (i < options.maxTokens - 1) logits = run.step(intArrayOf(tok))
+                    if (cut > 0) { repeat(cut) { out.removeAt(out.size - 1) }; looped = true; break }
+                    if (i < maxTokens - 1) logits = run.step(intArrayOf(tok))
                 }
                 val n = out.size
                 val avgLogP = if (n == 0) 0.0 else sumLogP / n
                 val meanP = if (n == 0) 0f else (sumP / n).toFloat()
                 val silent = noSpeech > options.noSpeechThreshold && avgLogP < options.logProbThreshold
                 val text = if (silent) "" else tokenizer.decode(out).trim()
-                return WindowResult(text, if (silent) emptyList() else out, lang, langP, meanP, avgLogP, noSpeech, silent || n == 0, !ended)
+                return WindowResult(text, if (silent) emptyList() else out, lang, langP, meanP, avgLogP, noSpeech, silent || n == 0, !ended,
+                    hitTokenLimit = !ended && !looped && !silent)
             }
         }
     }
@@ -120,9 +134,9 @@ class WhisperDecoder(private val tokenizer: WhisperTokenizer, private val option
     }
 
     private fun allowed(id: Int, first: Boolean): Boolean {
-        if (id in options.suppress) return false
         if (id == tokenizer.endOfText) return !first
-        if (first && id == tokenizer.blank) return false
+        if (id in options.suppress) return false
+        if (first && (id == tokenizer.blank || id in options.beginSuppress)) return false
         return !tokenizer.isSpecial(id)
     }
 
@@ -147,6 +161,11 @@ class WhisperDecoder(private val tokenizer: WhisperTokenizer, private val option
         for (v in logits) z += exp((v - top).toDouble())
         return (exp((logits[id] - top).toDouble()) / z).toFloat()
     }
+
+    companion object {
+        /** Whisper's text context is 448 positions; the prompt takes 4, and a few are kept free. */
+        const val MAX_TEXT_TOKENS = 440
+    }
 }
 
 /** The text of a whole voice note. */
@@ -164,6 +183,9 @@ data class TranscriptResult(
  * Cuts a voice note into 30-second windows and decodes each. Windows are not overlapped (without timestamps Whisper cannot say where a
  * word cut at the boundary ends), so a word that falls on a boundary may be lost or doubled. Digital silence is skipped without running
  * the model, and so is a tail shorter than [MIN_TAIL_SAMPLES] after a full window.
+ *
+ * A window whose text reaches the token limit (very fast speech) is decoded again in two halves, and a half that still reaches it in
+ * two quarters, so nothing is cut off; if even a quarter is cut off, its text ends with "…" so the cut is visible, never silent.
  */
 class Transcriber(
     private val model: WhisperModel,
@@ -184,9 +206,11 @@ class Transcriber(
         windows.forEachIndexed { i, w ->
             if (shouldStop()) return null
             if (rms(samples, w) < SILENCE_RMS) { skipped++; onWindow(i + 1, windows.size); return@forEachIndexed }
-            val r = decoder.decode(model, mel.compute(samples, w.first), shouldStop) ?: return null
-            if (r.skipped) skipped++ else {
-                texts += r.text
+            val pieces = decodeRange(samples, w, 0, shouldStop) ?: return null
+            if (pieces.all { it.skipped }) skipped++
+            for (r in pieces) {
+                if (r.skipped) continue
+                texts += if (r.hitTokenLimit) r.text + " …" else r.text
                 r.language?.let { langs[it] = (langs[it] ?: 0) + r.tokens.size }
                 probSum += r.meanProbability.toDouble() * r.tokens.size
                 tokenCount += r.tokens.size
@@ -202,12 +226,27 @@ class Transcriber(
         )
     }
 
+    /** The results of [range], split in halves (up to [MAX_SPLITS] times) while the text does not fit the token limit. */
+    private fun decodeRange(samples: FloatArray, range: IntRange, depth: Int, shouldStop: () -> Boolean): List<WindowResult>? {
+        val len = range.last - range.first + 1
+        val r = decoder.decode(model, mel.compute(samples, range.first, len), shouldStop) ?: return null
+        if (!r.hitTokenLimit || depth >= MAX_SPLITS || len < 2 * MIN_SPLIT_SAMPLES) return listOf(r)
+        val mid = range.first + len / 2
+        val a = decodeRange(samples, range.first until mid, depth + 1, shouldStop) ?: return null
+        val b = decodeRange(samples, mid..range.last, depth + 1, shouldStop) ?: return null
+        return a + b
+    }
+
     companion object {
         const val WINDOW = LogMel.N_SAMPLES
         /** 0.3 s. */
         const val MIN_TAIL_SAMPLES = LogMel.SAMPLE_RATE * 3 / 10
         /** About -60 dBFS: below this a window is taken as silence. */
         const val SILENCE_RMS = 0.001
+        /** A full window may be split into halves, and each half into quarters (7.5 s), but not further. */
+        const val MAX_SPLITS = 2
+        /** A piece shorter than 2 s is never split. */
+        const val MIN_SPLIT_SAMPLES = LogMel.SAMPLE_RATE * 2
 
         /** Sample ranges of the windows of an [n]-sample note. */
         fun windows(n: Int): List<IntRange> {

@@ -26,9 +26,9 @@ class LogMel(val nMels: Int = N_MELS) {
     private val window = DoubleArray(N_FFT) { 0.5 - 0.5 * cos(2 * PI * it / N_FFT) } // torch.hann_window(400), periodic
     private val fft = Fft(N_FFT)
 
-    /** Mel power (before the log) of the 30-second window that starts at [offset]: [nMels] x [N_FRAMES]. */
-    fun melPower(samples: FloatArray, offset: Int = 0): FloatArray {
-        val len = (samples.size - offset).coerceIn(0, N_SAMPLES)
+    /** Mel power (before the log) of the 30-second window that starts at [offset]: [nMels] x [N_FRAMES]. Only [length] samples are taken; the rest is silence. */
+    fun melPower(samples: FloatArray, offset: Int = 0, length: Int = N_SAMPLES): FloatArray {
+        val len = minOf(samples.size - offset, length).coerceIn(0, N_SAMPLES)
         val audio = FloatArray(N_SAMPLES) // pad_or_trim
         System.arraycopy(samples, offset.coerceAtMost(samples.size), audio, 0, len)
         val out = FloatArray(nMels * N_FRAMES)
@@ -50,8 +50,8 @@ class LogMel(val nMels: Int = N_MELS) {
         return out
     }
 
-    /** The model input for the window that starts at [offset]. */
-    fun compute(samples: FloatArray, offset: Int = 0): FloatArray = normalize(melPower(samples, offset))
+    /** The model input for the window that starts at [offset] (at most [length] samples of it, padded with silence to 30 seconds). */
+    fun compute(samples: FloatArray, offset: Int = 0, length: Int = N_SAMPLES): FloatArray = normalize(melPower(samples, offset, length))
 
     companion object {
         const val SAMPLE_RATE = 16_000

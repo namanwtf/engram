@@ -77,4 +77,23 @@ class WhisperTokenizerTest {
         assertEquals(17, t.noTimestamps)
         assertFailsWith<IllegalArgumentException> { WhisperTokenizer.fromJson("""{"model":{"vocab":{"a":0}}}""") } // no special tokens
     }
+
+    @Test fun aHostileTokenizerIsRefused() {
+        val special = "\"<|endoftext|>\":10,\"<|startoftranscript|>\":11,\"<|transcribe|>\":12,\"<|notimestamps|>\":13"
+        // an id that would make the table gigabytes, a negative id, a token that is not a number
+        assertFailsWith<IllegalArgumentException> { WhisperTokenizer.fromJson("""{"model":{"vocab":{$special,"a":2000000000}}}""") }
+        assertFailsWith<IllegalArgumentException> { WhisperTokenizer.fromJson("""{"model":{"vocab":{$special,"a":-1}}}""") }
+        assertFailsWith<IllegalArgumentException> { WhisperTokenizer.fromJson("""{"model":{"vocab":{$special,"a":"x"}}}""") }
+        assertFailsWith<IllegalArgumentException> { WhisperTokenizer.fromJson("""{"model":{"vocab":{$special}},"added_tokens":[{"id":5}]}""") }
+        assertFailsWith<IllegalArgumentException> { WhisperTokenizer.fromJson("""{"model":{"vocab":[1,2]}}""") }
+        assertFailsWith<IllegalArgumentException> { WhisperTokenizer.fromJson("not json") }
+        // characters outside GPT-2's byte table (here Devanagari written as itself) are kept as UTF-8, not an index error
+        val t = WhisperTokenizer.fromJson("""{"model":{"vocab":{$special,"नम":3,"\uffff":4}}}""")
+        assertEquals("नम\uffff", t.decode(listOf(3, 4)))
+    }
+
+    @Test fun timestampsAreFoundByName() {
+        assertEquals(setOf(18), tok.timestamps())
+    }
 }
+

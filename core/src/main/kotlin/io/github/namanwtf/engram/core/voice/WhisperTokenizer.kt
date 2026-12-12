@@ -22,9 +22,12 @@ class WhisperTokenizer(vocab: Map<String, Int>, added: Map<String, Int> = emptyM
     private val addedIds: Set<Int> = added.values.toSet()
 
     init {
+        // a hostile tokenizer.json must not make this allocate gigabytes: Whisper's vocabulary has 51,865 ids
+        require(byName.size <= MAX_ID + 1) { "the tokenizer has too many tokens" }
+        for ((_, id) in byName) require(id in 0..MAX_ID) { "token id $id out of range" }
         val maxId = byName.values.maxOrNull() ?: -1
         idToToken = arrayOfNulls(maxId + 1)
-        for ((t, id) in byName) if (id >= 0) idToToken[id] = t
+        for ((t, id) in byName) idToToken[id] = t
     }
 
     val size: Int get() = idToToken.size
@@ -58,16 +61,26 @@ class WhisperTokenizer(vocab: Map<String, Int>, added: Map<String, Int> = emptyM
             if (isSpecial(id)) continue
             val t = token(id) ?: continue
             for (ch in t) {
-                val b = UNICODE_TO_BYTE[ch.code]
+                val b = if (ch.code < UNICODE_TO_BYTE.size) UNICODE_TO_BYTE[ch.code] else -1
                 if (b >= 0) bytes.write(b) else bytes.write(ch.toString().toByteArray(Charsets.UTF_8))
             }
         }
         return String(bytes.toByteArray(), Charsets.UTF_8)
     }
 
+    /** The timestamp tokens `<|0.00|>` … `<|30.00|>`. */
+    fun timestamps(): Set<Int> = byName.filterKeys { TIMESTAMP.matches(it) }.values.toSet()
+
+    /** The id of the single token whose text is exactly [text] (its UTF-8 bytes in GPT-2 characters), if the vocabulary has one. */
+    fun idOfText(text: String): Int? = id(tokenString(text))
+
     private fun need(name: String): Int = id(name) ?: throw IllegalArgumentException("the tokenizer has no $name token")
 
     companion object {
+        /** The largest token id accepted (four times Whisper's vocabulary). */
+        const val MAX_ID = 1 shl 18
+        private val TIMESTAMP = Regex("""<\|\d{1,2}\.\d{2}\|>""")
+
         /** GPT-2's bytes_to_unicode, inverted: char code -> byte, or -1. */
         private val UNICODE_TO_BYTE: IntArray = IntArray(512) { -1 }.also { inv ->
             val bs = ((('!'.code)..('~'.code)) + (('¡'.code)..('¬'.code)) + (('®'.code)..('ÿ'.code))).toMutableList()
@@ -83,17 +96,25 @@ class WhisperTokenizer(vocab: Map<String, Int>, added: Map<String, Int> = emptyM
         /** Encodes [text] as one vocabulary token string (its UTF-8 bytes in GPT-2 characters); for tests and tools. */
         fun tokenString(text: String): String = text.toByteArray(Charsets.UTF_8).joinToString("") { byteChar(it.toInt() and 0xff).toString() }
 
-        /** Reads a Hugging Face tokenizer.json: `model.vocab` and `added_tokens`. */
+        /** Reads a Hugging Face tokenizer.json: `model.vocab` and `added_tokens`. Anything malformed is an [IllegalArgumentException]. */
         fun fromJson(text: String): WhisperTokenizer {
-            val root = Json.parseToJsonElement(text).jsonObject
-            val model = root["model"]?.jsonObject ?: throw IllegalArgumentException("tokenizer.json has no model")
-            val vocab = (model["vocab"] as? JsonObject ?: throw IllegalArgumentException("tokenizer.json has no vocabulary"))
-                .mapValues { it.value.jsonPrimitive.int }
-            val added = root["added_tokens"]?.jsonArray?.associate { e ->
-                val o = e.jsonObject
-                o["content"]!!.jsonPrimitive.content to o["id"]!!.jsonPrimitive.int
-            }.orEmpty()
-            return WhisperTokenizer(vocab, added)
+            try {
+                val root = Json.parseToJsonElement(text).jsonObject
+                val model = root["model"]?.jsonObject ?: throw IllegalArgumentException("tokenizer.json has no model")
+                val vocab = (model["vocab"] as? JsonObject ?: throw IllegalArgumentException("tokenizer.json has no vocabulary"))
+                    .mapValues { it.value.jsonPrimitive.int }
+                val added = root["added_tokens"]?.jsonArray?.associate { e ->
+                    val o = e.jsonObject
+                    val content = o["content"]?.jsonPrimitive?.content ?: throw IllegalArgumentException("an added token has no content")
+                    val id = o["id"]?.jsonPrimitive?.int ?: throw IllegalArgumentException("an added token has no id")
+                    content to id
+                }.orEmpty()
+                return WhisperTokenizer(vocab, added)
+            } catch (e: IllegalArgumentException) {
+                throw e
+            } catch (e: Exception) {
+                throw IllegalArgumentException("tokenizer.json cannot be read", e)
+            }
         }
     }
 }
