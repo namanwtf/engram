@@ -61,7 +61,9 @@ document is written before the code it constrains. If the code and this text dis
         ├── inbox key   → wraps the private half of the sealed-inbox key pair
         └── (no other keys: caches are memory only)
 
- Recovery key RK ── HKDF(RK, salt = random export id, "engram/export/v1") ──► export key (one per export file; see below)
+ Phrase entropy ── HKDF("engram/recovery/v1") ──► Recovery key RK (AES-GCM key of the recovery wrap mk.rec, nothing else)
+                └─ HKDF("engram/export-root/v1") ──► export root ── HKDF(salt = random export id, "engram/export/v1") ──► export key
+                                                                    (one per export file; see below)
 ```
 
 - **The master key is never stored in the clear.** At rest it exists only wrapped by the Keystore key and wrapped by the
@@ -89,7 +91,7 @@ document is written before the code it constrains. If the code and this text dis
 
 ## Export and restore
 
-The format is in `docs/export-format.md`; the choices are decisions D40 to D46.
+The format is in `docs/export-format.md`; the choices are decisions D40 to D47.
 
 - **What the file is.** One file the person saves where they choose, through Android's file picker (no storage permission). A short
   plain header (format, schema, the time of the export, a random export id, how the key is derived, a 16-byte key check value), then
@@ -100,20 +102,36 @@ The format is in `docs/export-format.md`; the choices are decisions D40 to D46.
   phone), and the reason to keep the file and the phrase apart.
 - **Making one.** The person passes the biometric or screen-lock check again and types the 17 words. The vault does not keep the
   phrase (D23), so Engram checks the words by unwrapping its stored recovery copy of the master key and comparing it with the open master
-  key; only then does it open the picker. The recovery key is held in memory until the export ends and is then zeroed (also when the
-  memory locks). The file is written by a coroutine of the open session, streamed: nothing in clear text is written anywhere but into the
-  encrypting stream that goes to the chosen document. A cancel, a failure or a lock stops it and deletes the unfinished document.
-  An audit row records that an export was written (not where).
+  key; only then does it open the picker. The export root (not the recovery key: a sibling from the same entropy under its own label,
+  so the key of `mk.rec` is used for nothing else) is held in memory until the export ends and is then zeroed (also when the memory
+  locks); derived key bytes are zeroed as soon as the AES key object holds its own copy. The file is written by a coroutine of the open
+  session, streamed: nothing in clear text is written anywhere but into the encrypting stream that goes to the chosen document. Once
+  the document is closed Engram reads it back from its place and authenticates every chunk and record before it counts the export as
+  done; a cancel, a failure, a lock or a file that does not read back deletes the document. An audit row records that an export was
+  written and checked (not where); it is written only after the read-back.
+- **What cannot be zeroed.** The 17 words the person types (to export or to restore) live in a Compose text field as Kotlin `String`
+  values, which are immutable: Engram drops its references when the dialog or screen closes but cannot overwrite them, and they stay in
+  the process heap until the garbage collector reuses that memory. The same holds for the keyboard app's own buffers. Byte arrays made
+  from the words (the entropy, the keys) are zeroed by Engram. This is a residual risk for an attacker who can read the memory of the
+  running app, who could read the open memory anyway.
 - **Restoring one.** Only into a new, empty memory (D42). The phrase is checked against the header before anything is made; then a new
   vault is created whose recovery wrap uses the same phrase, and the file is read in one database transaction. Damage anywhere
   (a changed byte in the header or body, chunks reordered, dropped or added, a file cut short at any point, an oversize part, a record out
   of order) rolls everything back, deletes the files written so far and deletes the new vault. The restored text is data: it is only ever
   bound as a parameter of an INSERT; derived data (search indexes, vectors, automatic facts, cards) is rebuilt by Engram's own analysis,
-  not taken from the file. A restore never switches a capture source on and never approves another app (D43).
-- **While a picker is open** the auto-lock waits up to two minutes even with "lock at once" (D45); screen-off still locks.
+  not taken from the file. A value Engram does not know (an item kind, a sensitivity, a direction, a state, a file kind or type) is
+  refused as damage, never read as a default, so a crafted file cannot lower an item's sensitivity. A restore never switches a
+  capture source on: it sets every one off but typed notes, the share sheet and tile included, and never approves another app (D43).
+  While it runs the new vault does not drain its inbox, so a share that arrives meanwhile waits sealed and is filed afterwards
+  (D47). Replacing an empty memory by a restore from Privacy asks for the screen lock first.
+- **While a picker is open** (or the screen-lock confirmation, where the biometric prompt cannot be used) the auto-lock waits up to two
+  minutes even with "lock at once" (D45); screen-off still locks. When the picker answers while Engram is still in the background, the
+  normal delay applies again from when Engram was left.
 - **Not verified without a phone**: the Storage Access Framework providers (some cloud providers keep their own copies or versions of a
-  file, and an unfinished file Engram deletes may survive there), the biometric re-check, and the SQLCipher side of a large restore
-  (the JVM tests use plain SQLite; an instrumented test is compiled and runs on the emulators in CI).
+  file, and an unfinished file Engram deletes may survive there; a provider that hands back a cached copy on read-back would make the
+  check prove less), the biometric re-check, the lock grace on a real activity stack, the "no file picker" path, a full disk during a
+  restore on a real phone, and the SQLCipher side of a large restore (the JVM tests use plain SQLite; an instrumented test is compiled
+  and runs on the emulators in CI).
 
 ## Capture while locked: the sealed inbox
 

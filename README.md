@@ -15,7 +15,7 @@ no cloud and no usage cap.
   badges, and batches low-priority things for when you look.
 - **Yours.** The database and files are encrypted with keys derived from a master key that is in memory only while Engram is unlocked (see the threat model for what a rooted phone can still do). Forgetting an item removes it from the log,
   files, graph, search indexes and caches. You can export everything, encrypted, and restore it into a new memory with a 17-word recovery phrase (a restore
-  never switches a capture source on, and a forget does not reach an export you made earlier).
+  switches every capture source off, and a forget does not reach an export you made earlier).
 
 ## What it captures (each source is off until you turn it on)
 
@@ -52,7 +52,7 @@ What could be verified (links are the sources; nothing else is claimed):
 | --- | --- |
 | Repository, CI (build, tests, lint, manifest check that forbids network access, guards), Cosmos Link spec | in the repository |
 | Crypto formats, encrypted store schema, event log, search, graph, cards, forget (JVM-tested) | being merged in small pull requests |
-| Encrypted export and restore with the recovery phrase ([format](docs/export-format.md)): format, streaming export and restore JVM-tested; the screens (Privacy, first run) are built and not yet tried on a phone | in the repository |
+| Encrypted export and restore with the recovery phrase ([format](docs/export-format.md)): format, streaming export, read-back check and restore JVM-tested; the screens (Privacy, first run) are built and not yet tried on a phone | in the repository |
 | Android vault, SQLCipher, capture sources, screens, Cosmos Link provider, release workflow | planned, in order |
 
 See [docs/decisions.md](docs/decisions.md), [docs/threat-model.md](docs/threat-model.md) (the design the code is held to) and

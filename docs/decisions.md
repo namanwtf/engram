@@ -469,10 +469,13 @@ most, so they neither block the queue nor loop. Failed OCR jobs go back to the q
 
 Numbered from D40: D25 is on main and other branches in flight use numbers up to D30, so starting at D40 keeps them from colliding when they are merged.
 
-**D40. One versioned export file, encrypted under the recovery key.** `ENGX`, a format byte and a short plain-text header (format,
-schema, time, random export id, key derivation, key check) followed by one STREAM-AEAD body (the 64 KiB chunk format of attachments)
-whose every chunk also authenticates the whole header. The body key is HKDF-SHA-256 of the recovery key with the export id as salt and
-its own label (`engram/export/v1`), never the database or file key. The body is length-prefixed records (event log, items, people,
+**D40. One versioned export file, encrypted under a key from the recovery phrase.** `ENGX`, a format byte and a short plain-text
+header (format, schema, time, random export id, key derivation, key check) followed by one STREAM-AEAD body (the 64 KiB chunk format of
+attachments) whose every chunk also authenticates the whole header. The export root is HKDF-SHA-256 of the phrase's entropy under its
+own label (`engram/export-root/v1`); the body key is HKDF-SHA-256 of that root with the export id as salt and the label
+`engram/export/v1`. The root is deliberately not the recovery key (`engram/recovery/v1`), which is the AES-GCM key of the vault's
+recovery wrap `mk.rec`: one key, one use. It is never the database or file key either. (An earlier draft of this branch derived the
+export key from the recovery key; it was changed before the format shipped, so format 1 has only the separated derivation.) The body is length-prefixed records (event log, items, people,
 corrections, consents, card states, files in 64 KiB pieces) so it can be streamed both ways and reused later by a sync (none is built).
 The check value in the header tells a wrong phrase from a damaged file. See docs/export-format.md.
 
@@ -480,7 +483,9 @@ The check value in the header tells a wrong phrase from a damaged file. See docs
 is no "already unwrapped" recovery key to use. Keeping one would make every unlocked session able to write a file that opens with the
 phrase alone. Instead the person proves who they are (biometric or screen lock), types the 17 words, and Engram checks them by
 unwrapping its stored recovery copy of the master key and comparing it with the open master key (constant-time) before it asks where to
-save. The recovery key lives in memory from that check to the end of the export, and is zeroed then or when the memory locks.
+save. The export root lives in memory from that check to the end of the export, and is zeroed then or when the memory locks. The typed
+phrase itself is a Kotlin `String` in the text field and cannot be zeroed (see the threat model); it is never saved. Once written and
+closed, the file is read back from its place and authenticated from end to end before the export counts as done and is logged.
 
 **D42. Restore goes into a new, empty memory only.** No merge (two event logs and two sets of corrections have no obvious right answer)
 and no replace of a memory that holds anything (one mistyped tap would destroy it). From the first screen, "Restore from an export"
@@ -489,8 +494,11 @@ checked. From the Privacy screen the option exists only while the memory is empt
 vault and opens the restore step. The phrase is checked against the file before any vault is made; a restore that fails for any reason
 rolls back and deletes the new vault.
 
-**D43. A restore never switches a capture source on.** An "off" in the export stays off; every other source starts at a new memory's
-default (screenshots, notifications, calendar, other apps: off). Approvals of other apps are not exported. The person switches sources
+**D43. A restore never switches a capture source on; it switches every one off.** Every capture source except a note typed in
+Engram (which needs no switch) is set off at the end of a restore, whatever the export says: screenshots, notifications, calendar and
+other apps, and also the share sheet and the tile, which a new memory would have on. So the restore screen's sentence "every way of
+capturing starts off" is true as written; a test checks every source, and an app test checks that every switch the app shows is in
+that list. A per-app switch (one app's notifications) is carried only when it is off. Approvals of other apps are not exported. The person switches sources
 on again on the next setup screen, each through its own permission flow. The audit log and the counters are not carried over (they
 describe the old phone); the restore itself is written to the new audit log, and an export to the old one.
 
@@ -500,12 +508,22 @@ and merges, promises marked done) is taken from the file, and derived rows found
 the rebuilt cards by an anchor (the item, the promise's words, the booking's value and position). Cost: a restore takes as long as
 analysing every item once, and a card whose anchor changed with a newer extractor comes back as new.
 
-**D45. A system screen opened by Engram is not "leaving" for up to two minutes.** The file picker for an export or a restore and the
-screen-lock check before an export put another activity on top of Engram. With "lock at once" chosen, that would lock the memory before
-the picker returned. While such a screen is open the auto-lock waits at least two minutes; locking on screen-off still applies, and
-leaving Engram any other way is unchanged. During the export itself the normal auto-lock applies, and a lock stops the export and
+**D45. A system screen opened by Engram is not "leaving" for up to two minutes.** The file picker for an export or a restore and, where
+the in-app biometric prompt cannot be used, the screen-lock confirmation screen put another activity on top of Engram. With "lock at
+once" chosen, that would lock the memory before the picker returned. While such a screen is open the auto-lock waits at least two
+minutes; locking on screen-off still applies, and leaving Engram any other way is unchanged. The biometric prompt (Android 11 and up)
+is drawn over Engram without stopping it, so it gets no grace. When the system screen answers while Engram is still in the background,
+the two-minute timer is replaced by the person's own delay counted from when Engram was left (or the lock falls at once when that is
+used up or the delay is "at once"); a picker that cannot be opened ends the grace and says so. The timing is a plain class
+(`LockTiming`) with its own tests. During the export itself the normal auto-lock applies, and a lock stops the export and
 deletes the unfinished file.
 
 **D46. Forgetting does not reach an export, and Engram says so.** An export is a copy handed to the person; Engram cannot find or
 delete it later. The Privacy screen says, next to the export button, that a later forget does not reach a file already made, and the
 threat model lists it. A test proves both sides: an export taken before a forget restores the forgotten item, one taken after does not.
+
+**D47. A restore holds the inbox, and replacing an empty memory asks for the screen lock.** Between making the new vault and the
+restore's own "is it empty" check, a share from another app could land in the memory and make the restore fail (and the capture be
+deleted with the failed vault). So while a restore runs, the new vault's sealed inbox is not drained; what arrived meanwhile is filed
+when the restore is in. Deleting an empty memory from Privacy to restore in its place asks for the screen lock (or fingerprint, face)
+first, like the export does.

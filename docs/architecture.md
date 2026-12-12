@@ -94,10 +94,12 @@ and a log, is not built.
 
 ```
  Privacy: Export ──► re-check (biometric / screen lock) ──► type phrase ──► check against the recovery wrap ──► system picker (CREATE_DOCUMENT)
-          ──► Exporter: header + STREAM-AEAD body (rows paged, files 64 KiB at a time) ──► the chosen document
- First screen: Restore ──► system picker (OPEN_DOCUMENT) ──► type phrase ──► header check ──► new vault (same phrase)
+          ──► Exporter: header + STREAM-AEAD body (rows paged, files 64 KiB at a time) ──► the chosen document, closed
+          ──► read back from the document and authenticated end to end (Exporter.verify) ──► audit row ──► "done, checked"
+ First screen: Restore ──► system picker (OPEN_DOCUMENT) ──► type phrase ──► header check ──► new vault (same phrase, inbox held)
           ──► Restorer, one transaction: rows ──► re-analysis (facts, links, FTS, vectors) ──► cards + card states ──► files under new keys
-          ──► consents (offs only) ──► audit row          any failure: roll back, delete files, delete the new vault
+          ──► every capture source off but typed notes ──► audit row ──► inbox released
+          any failure: roll back, delete files, delete the new vault (reasons kept apart: unreadable, no room, damaged, ...)
 ```
 
 Both run in a coroutine of the open session, in the foreground, with progress and cancel; no job, no service.

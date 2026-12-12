@@ -30,8 +30,9 @@ Exactly these lines, in this order, each ending in `\n`. A reader refuses a miss
 | `created` | milliseconds since 1970 (UTC) when the export started |
 | `export_id` | 16 random bytes, hex: names this export, and salts its key |
 | `kdf` | `hkdf-sha256` |
-| `key` | `recovery`: the key is derived from the recovery key |
-| `info` | `engram/export/v1`: the HKDF label |
+| `key` | `recovery-phrase`: the key is derived from the entropy of the recovery phrase |
+| `root_info` | `engram/export-root/v1`: the HKDF label of the export root |
+| `info` | `engram/export/v1`: the HKDF label of the export key |
 | `chunk` | `65536`: the plaintext chunk size of the body |
 | `check` | 16 bytes, hex: `HKDF-SHA-256(export key, no salt, "engram/export/check/v1", 16)` |
 
@@ -42,12 +43,17 @@ holds no content and no key. It does show the time of the export, the size of th
 
 ```
 entropy      = the 256 bits behind the 17-word recovery phrase (core/.../crypto/Recovery.kt)
-recovery key = HKDF-SHA-256(entropy, no salt, "engram/recovery/v1")          (the key that also wraps the master key)
-export key   = HKDF-SHA-256(recovery key, salt = export_id, "engram/export/v1")
+export root  = HKDF-SHA-256(entropy, no salt, "engram/export-root/v1")
+export key   = HKDF-SHA-256(export root, salt = export_id, "engram/export/v1")
 chunk key    = HKDF-SHA-256(export key, salt = stream salt, "engram/stream/v1")  (inside StreamAead, as for every file)
+
+(for comparison, not used by an export:
+recovery key = HKDF-SHA-256(entropy, no salt, "engram/recovery/v1")          the AES-GCM key of the vault's recovery wrap, mk.rec)
 ```
 
-The export key is never the database key or the file key, and it is different for every export (the export id is random). The vault
+The export root and the recovery key are siblings: both come straight from the entropy under their own labels, so neither is
+derived from the other and an export key says nothing about the key that wraps the master key in `mk.rec`. The export key is never
+the database key or the file key, and it is different for every export (the export id is random). The vault
 keeps neither the phrase nor the recovery key (decisions D23), so the person types the phrase when exporting; Engram checks it by
 unwrapping its stored recovery copy of the master key and comparing with the open master key before writing anything (D41).
 
@@ -79,7 +85,7 @@ type (1 byte) | length (4 bytes, big endian) | payload (length bytes)
 | --- | --- | --- |
 | 1 | ROW | table code (1 byte), then fields |
 | 2 | FILE_BEGIN | fields: `id, item_id, kind, mime, size, created_at` |
-| 3 | FILE_DATA | raw bytes of the file, 1 to 65,536 |
+| 3 | FILE_DATA | raw bytes of the file: the record length is the number of bytes, 1 to 65,536 (the writer fills each piece up to 65,536 as far as the stored file gives them, so pieces may be shorter; a reader takes any length in that range) |
 | 4 | FILE_END | empty |
 | 127 | END | fields: one integer, the number of ROW and FILE_BEGIN records |
 
@@ -89,6 +95,12 @@ A record is at most 4 MiB (an item's text is at most 256,000 characters); FILE_D
 **Fields**: a 2-byte count, then per field a tag and a value: `0` null; `1` signed 64-bit integer (big endian); `2` IEEE double
 (big endian bits); `3` text as a 4-byte length and UTF-8 bytes. The count and every type must match the column list below
 exactly; anything else is damage.
+
+**Known values**: a reader refuses (as damage, never by falling back to a default) an item `kind` other than `note, message,
+screenshot, photo, voice, web, event, other`; a `sensitivity` (items and events) other than `general, personal, sensitive`; a
+`direction` other than `incoming, outgoing, self`; an item `state` other than `active, done, archived`; a file `kind` other than
+`image, audio, file`; a `mime` that is not `type/subtype` of letters, digits and `!#$&^_.+-` (at most 127 characters); an `image`
+file whose mime is not `image/...` or an `audio` file whose mime is not `audio/...`. A sensitivity is never lowered by a restore.
 
 **Order**: ROW records in ascending table code, rows of one table in the writer's insertion order; then the files, each as
 FILE_BEGIN, its FILE_DATA pieces in order, FILE_END; then END; then the end of the stream. Anything out of order, a FILE_DATA outside
@@ -128,12 +140,33 @@ Restore goes into a **new, empty memory only** (D42); it never merges and never 
    promise is done, is not brought back).
 5. Store each file under a new random key and a new name, encrypting it while it is read. A picture or voice note without text is
    queued for OCR or transcription again.
-6. Consents: a source that was **off** in the export stays off. Nothing is switched **on**: every other source starts at a new
-   memory's default (sources that act without a gesture are off). Approvals of other apps (Cosmos Link) are not in the file. (D43)
+6. Consents: nothing is switched **on**. Every capture source except a note typed in Engram itself is set **off** at the end,
+   whatever the export says (the share sheet and the tile too, so the restore screen's "every way of capturing starts off" is
+   true); a per-app switch (the notifications of one app) is carried only when it is off. Approvals of other apps (Cosmos Link)
+   are not in the file. (D43)
 7. On END: check the record count, then read to the end of the stream (this authenticates the last chunk). Write an audit row.
 
+While a restore runs the new vault holds its sealed inbox: a capture that arrives meanwhile (a share from another app) waits there
+and is filed once the restore is in, so it can neither make the memory "not empty" half-way nor be mixed into the restore.
+
 If any step fails (wrong phrase, damage, truncation, oversize, out of order, cancel, the memory locking) the transaction is rolled
-back, the files written so far are deleted, and on the phone the new vault is deleted too.
+back, the files written so far are deleted, and on the phone the new vault is deleted too. The reasons are kept apart: the file
+could not be read (`UNREADABLE`), the phone could not store the result, most often for lack of room (`NO_ROOM`), the file is damaged
+(`DAMAGED`), and so on; the restore screen says which.
+
+## What an export does after writing (format 1)
+
+1. Write the file to the document the person chose and close it. Progress counts steps: `total` = the rows to write (per table, with
+   the same filters as the writer) + one per file + the number of 64 KiB pieces the files take (`ceil(sum of sizes / 65,536)`);
+   `done` counts the same steps, so it reaches `total` at END.
+2. Open the document again and read it back (`Exporter.verify`): the header must carry the export id just written, the key check
+   must match, every chunk must authenticate in order, every record must be well formed up to END with the right count, and nothing
+   may follow. Progress is the bytes read back against the bytes written.
+3. Only then write the audit row and show the export as done ("read back and checked"). If any step fails or is cancelled, the
+   document is deleted again.
+
+A file kept in the memory that cannot be read back while exporting is reported apart (`STORED_DAMAGED`), not as a failure to write
+the target.
 
 Not in the file: the audit log and the counters (they describe this phone), Cosmos Link approvals, pending confirmations, jobs, the
 search indexes, vectors, automatic facts and cards (all made again), keys, and captures still waiting in the sealed inbox (they are
