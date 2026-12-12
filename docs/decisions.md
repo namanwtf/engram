@@ -467,7 +467,7 @@ most, so they neither block the queue nor loop. Failed OCR jobs go back to the q
 
 ## 2026-12-12 (export, import and recovery)
 
-Numbered from D40: other branches in flight use D25 to D30, and this keeps the numbers from colliding when they are merged.
+Numbered from D40: D25 is on main and other branches in flight use numbers up to D30, so starting at D40 keeps them from colliding when they are merged.
 
 **D40. One versioned export file, encrypted under the recovery key.** `ENGX`, a format byte and a short plain-text header (format,
 schema, time, random export id, key derivation, key check) followed by one STREAM-AEAD body (the 64 KiB chunk format of attachments)

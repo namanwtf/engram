@@ -130,7 +130,10 @@ class ExportMemoryTest {
         val back = b.getItem(item)!!.attachments.single()
         assertEquals(size, back.size)
         val d = MessageDigest.getInstance("SHA-256")
-        b.openAttachment(back.id)!!.use { s -> val buf = ByteArray(65536); while (true) { val k = s.read(buf); if (k < 0) break; d.update(buf, 0, k) } }
+        b.openAttachment(back.id)!!.copyTo(object : OutputStream() {
+            override fun write(x: Int) = d.update(x.toByte())
+            override fun write(buf: ByteArray, off: Int, len: Int) = d.update(buf, off, len)
+        })
         assertContentEquals(gen.digest.digest(), d.digest())
     }
 

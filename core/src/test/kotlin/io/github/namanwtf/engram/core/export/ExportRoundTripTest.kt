@@ -76,7 +76,7 @@ class ExportRoundTripTest {
         val att = b.store.getItem(a.ids["photo"]!!)!!.attachments
         assertEquals(listOf("image", "audio"), att.map { it.kind })
         assertContentEquals(photo, b.store.readAttachment(att[0].id))
-        assertContentEquals(voice, b.store.openAttachment(att[1].id)!!.use { it.readBytes() })
+        assertContentEquals(voice, java.io.ByteArrayOutputStream().also { b.store.openAttachment(att[1].id)!!.copyTo(it) }.toByteArray())
         assertTrue(b.blobs.blobs.keys.intersect(a.f.blobs.blobs.keys).isEmpty())
         assertEquals(2, b.db.count("SELECT COUNT(*) FROM jobs WHERE state = 'pending'")) // OCR and transcription wait again
 
