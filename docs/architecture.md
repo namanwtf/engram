@@ -10,7 +10,7 @@
                                                                                  ├─► graph (entities, links, commitments)  provenance + confidence
                                                                                  ├─► indexes (FTS5, vectors)
                                                                                  └─► cards (reply_owed, follow_up, travel)
- UI (Home, Timeline, Search, People, Item, Privacy)  ◄──────── MemoryStore ────────┘
+ UI (Home: For you / Everything, Item, Settings)  ◄────────── MemoryStore ────────┘
  Cosmos Link provider  ◄────────── same MemoryStore, behind trust + consent + audit
 ```
 
@@ -22,7 +22,8 @@
     (streams it into an empty memory and rebuilds everything derived).
   - `db/` `SqlDb` interface, schema and migrations.
   - `store/` `MemoryStore`: capture, event log, items, graph, corrections, forget, audit, metrics.
-  - `extract/` rules (dates in English/Hindi/Hinglish, promises, questions, bookings, people, amounts).
+  - `extract/` rules (dates in English/Hindi/Hinglish, promises, questions, bookings, people, amounts) and `GistRules`, the title and
+    one-line summary of every capture (D103).
   - `search/` tokenizer, hashing embedder, vector index, hybrid ranking (full text + vectors + recency + graph).
   - `cards/` card generation with reasons.
   - `link/` Cosmos Link JSON-RPC handler, trust policy, tools.
@@ -38,6 +39,7 @@
 | Source | Trigger | Consent keys | Access |
 | --- | --- | --- | --- |
 | Share sheet, tile, typed note | the person's gesture | `share`, `tile`, `manual` (on by default) | none |
+| Pictures you add | the person picks one in the capture sheet (system photo picker) | `camera` (on by default) | none (the picker grants that one picture) |
 | Screenshots | JobScheduler content trigger on MediaStore | `screenshot` | photos (runtime) |
 | Notifications | `EngramNotificationListener` callbacks only (component disabled while off) | `notification` and `notification:<package>` | notification access (settings page; restricted settings on sideloaded Android 13+) |
 | Calendar | memory opened, source or calendar switched on, "Read now" (no background job) | `calendar` and `calendar:<id>` | calendar (runtime, read only) |
@@ -59,7 +61,8 @@ once). An item forgotten on its own leaves the hash of its source key in `source
 
 ## Data model (v1)
 
-`events` (append-only; a re-import adds an `update` entry), `items` (with `source_key`, `source_hash` since schema 2),
+`events` (append-only; a re-import adds an `update` entry), `items` (with `source_key`, `source_hash` since schema 2; `auto_title`,
+`auto_summary`, `gist_v` made by the rules and the person's own `summary` since schema 5),
 `source_tombstones` (schema 2), `transcripts` (schema 3: the origin of a voice note's text), `attachments`, `extractions`, `entities`, `entity_aliases`, `links`, `commitments`,
 `embeddings`, `items_fts`, `cards`, `audit`, `capture_consents`, `link_consents`, `metrics`, `jobs`, `meta`. Every derived row
 points back to the event or item it came from (`provenance`) with a `confidence` and a `user_state`
@@ -80,9 +83,28 @@ entities named in the query. Each result carries a snippet and the reason it mat
 
 ## Attention budget
 
-No notification is posted for activity. Cards live on Home and in Cosmos Link `cards.list`. Low-priority items (below a
-threshold) are grouped in a "later" list. Counters of cards shown, acted on, dismissed and prepared-while-quiet are kept per
-day and shown on the Privacy screen.
+No notification is posted for activity. The only notification is a reminder the person set on an item (D104: an inexact
+`AlarmManager` alarm, `ReminderReceiver`, one generic line). Cards live in Home's "For you" and in Cosmos Link `cards.list`.
+Low-priority items (below a threshold) are grouped in a "later" list. Counters of cards shown, acted on, dismissed and
+prepared-while-quiet are kept per day and shown in Settings > Privacy.
+
+## Screens (0.2.0)
+
+```
+ first run: "Start" ──► Vault.create() (backup words kept sealed, D100) ──► Home        "Restore from a backup" ──► restore screen
+ Home ─┬─ search field (both tabs)
+       ├─ For you: backup card (until saved or dismissed), cards, dates found in captures, open promises
+       ├─ Everything: chips, every capture by day (FeedRow: picture or kind icon, title, summary, source, time)
+       └─ Add ──► capture sheet: Note | Voice | Picture (+ optional note in the same item)
+ Item: picture or voice, title, summary, text ──► Add to calendar | Remind me | Open link ──► "Why Engram noticed this" (folded)
+       bottom bar: Share | Edit (title, summary, text) | Forget
+ Settings (gear): Sources | Backup (words, export, restore while empty) | Models | Privacy (screenshot switch, lock, log, other apps) | Forget
+```
+
+`NavState` keeps a destination (Home or Settings) and a stack of opened things (item, person, Settings page), ids only, saved with the
+Activity. `MainShell` shows the list and the opened thing side by side when the window is not compact (`WindowSizeClass`), else one at
+a time. The screens are split into a stateful wrapper and a stateless part (`HomeContent`, `ItemDetailContent`, `CaptureSheetContent`,
+`BackupContent`, `FirstRunContent`, `LockContent`), which the JVM screenshot tests draw (docs/screens).
 
 ## Autonomy ladder
 
@@ -93,10 +115,11 @@ and a log, is not built.
 ## Export and restore
 
 ```
- Privacy: Export ──► re-check (biometric / screen lock) ──► type phrase ──► check against the recovery wrap ──► system picker (CREATE_DOCUMENT)
+ Settings > Backup: Export ──► re-check (biometric / screen lock) ──► export root from the kept backup words, checked against the recovery wrap
+          (typed and checked instead for a memory made by 0.1.0) ──► system picker (CREATE_DOCUMENT)
           ──► Exporter: header + STREAM-AEAD body (rows paged, files 64 KiB at a time) ──► the chosen document, closed
           ──► read back from the document and authenticated end to end (Exporter.verify) ──► audit row ──► "done, checked"
- First screen: Restore ──► system picker (OPEN_DOCUMENT) ──► type phrase ──► header check ──► new vault (same phrase, inbox held)
+ First screen: Restore from a backup ──► system picker (OPEN_DOCUMENT) ──► type the words ──► header check ──► new vault (same words, kept; inbox held)
           ──► Restorer, one transaction: rows ──► re-analysis (facts, links, FTS, vectors) ──► cards + card states ──► files under new keys
           ──► every consent back off, every capture source off but typed notes ──► audit row ──► inbox released
           (source keys, forgotten keys, transcripts and read text come back as they were; models are imported again;
