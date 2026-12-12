@@ -68,13 +68,16 @@ class VaultInstrumentedTest {
     @Test fun vaultLifecycleWithInboxAndRecovery() {
         val v = Vault(ctx)
         assertEquals(VaultState.UNINITIALIZED, v.state.value)
-        val phrase = v.create()
+        v.create()
+        val phrase = v.backupWords()!! // kept sealed in the vault since D100
         assertEquals(17, phrase.trim().split(Regex("\\s+")).size)
         assertEquals(VaultState.UNLOCKED, v.state.value)
 
         v.lock()
         assertEquals(VaultState.LOCKED, v.state.value)
         assertEquals(null, v.session)
+        // the backup words cannot be read while the memory is locked
+        assertTrue(runCatching { v.backupWords() }.exceptionOrNull() is IllegalStateException)
 
         // capture while locked: sealed into the inbox, readable only after unlock
         v.enqueue(NewCapture(CaptureSource.MANUAL, ItemKind.NOTE, "Call Asha about the invoice on Friday", createdAt = System.currentTimeMillis()))

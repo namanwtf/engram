@@ -38,7 +38,8 @@ class ExportInstrumentedTest {
     @Test fun exportFromOneVaultRestoresIntoANewOneThatOpensWithTheSamePhrase() {
         val photo = Random(5).nextBytes(150_000)
         val a = Vault(ctx)
-        val phrase = a.create()
+        a.create()
+        val phrase = a.backupWords()!! // kept sealed in the vault since D100
         a.mirrorConsents()
         val s = a.session!!
         s.store.consents.set(CaptureSource.SCREENSHOT.wire, true)
