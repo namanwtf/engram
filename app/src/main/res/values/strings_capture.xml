@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="capture_saved">Saved to Engram</string>
+    <string name="capture_not_set_up">Open Engram once to set it up</string>
+    <string name="capture_source_off">This capture source is switched off in Engram</string>
+    <string name="capture_failed">Could not save this</string>
+    <string name="quick_title">Quick note</string>
+    <string name="quick_hint">Write it down. Engram will sort it out later.</string>
+    <string name="cancel">Cancel</string>
+    <string name="save">Save</string>
+    <string name="tile_label">Engram note</string>
+    <string name="share_label">Save to Engram</string>
+</resources>

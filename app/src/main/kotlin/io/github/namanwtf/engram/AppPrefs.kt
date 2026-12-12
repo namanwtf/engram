@@ -33,5 +33,12 @@ class AppPrefs(context: Context) {
         get() = p.getLong("last_screenshot_added", 0L)
         set(v) { p.edit().putLong("last_screenshot_added", v).apply() }
 
+    /**
+     * A plain copy of which capture sources are on, so a share, a tile tap or the screenshot watcher can refuse a capture while the vault is
+     * locked (the real consent lives in the encrypted database and is checked again when the inbox is opened). It holds on/off flags only.
+     */
+    fun sourceOn(key: String, default: Boolean): Boolean = p.getBoolean("src_$key", default)
+    fun setSourceOn(key: String, on: Boolean) { p.edit().putBoolean("src_$key", on).apply() }
+
     fun clear() { p.edit().clear().apply() }
 }

@@ -1,6 +1,7 @@
 package io.github.namanwtf.engram.vault
 
 import android.content.Context
+import io.github.namanwtf.engram.AppPrefs
 import io.github.namanwtf.engram.core.Ids
 import io.github.namanwtf.engram.core.crypto.Aead
 import io.github.namanwtf.engram.core.crypto.CryptoException
@@ -9,6 +10,7 @@ import io.github.namanwtf.engram.core.crypto.SealedBox
 import io.github.namanwtf.engram.core.crypto.VaultKeys
 import io.github.namanwtf.engram.core.db.Schema
 import io.github.namanwtf.engram.core.inbox.Envelope
+import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.NewCapture
 import io.github.namanwtf.engram.core.store.CaptureResult
 import io.github.namanwtf.engram.core.store.MemoryStore
@@ -35,7 +37,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     private val dbFile = File(context.filesDir, "engram.db")
     private val blobDir = File(context.filesDir, "blobs")
     private val keystore = KeystoreWrapper()
-    private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "engram-inbox").apply { isDaemon = true } }
+    private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "engram-inbox").apply { isDaemon = true } }
 
     private val _state = MutableStateFlow(if (File(root, "vault.ok").exists()) VaultState.LOCKED else VaultState.UNINITIALIZED)
     val state: StateFlow<VaultState> = _state
@@ -108,8 +110,15 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         val store = MemoryStore(db, keys, FileBlobStore(blobDir))
         store.open()
         session = Session(keys, db, store)
+        mirrorConsents(store)
         _state.value = VaultState.UNLOCKED
         drainAsync()
+    }
+
+    /** Copies the on/off state of each capture source to plain preferences so outside entry points can refuse while locked. */
+    fun mirrorConsents(store: MemoryStore = session!!.store) {
+        val prefs = AppPrefs(context)
+        CaptureSource.entries.forEach { prefs.setSourceOn(it.wire, store.consents.isEnabled(it.wire)) }
     }
 
     // ---- the sealed inbox -----------------------------------------------------------------------------------------------
@@ -123,7 +132,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         if (session != null) drainAsync()
     }
 
-    fun drainAsync() { io.execute { runCatching { drain() } } }
+    fun drainAsync() { worker.execute { runCatching { drain() } } }
 
     /** Opens every envelope and stores it. A broken envelope is deleted (it can never be opened) and noted in the audit log. Returns the number stored. */
     @Synchronized fun drain(): Int {
