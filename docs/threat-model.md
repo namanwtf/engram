@@ -280,7 +280,9 @@ forgotten.
   memory, are sealed into the inbox like any capture, streamed straight into the envelope file (so a voice note made while Engram is
   locked works, and the envelope says nothing but its size, about 1.9 MB a minute), and are stored as an encrypted attachment with its
   own key, again streamed (decisions D59). An envelope that cannot be stored, even one that runs Engram out of memory or kills it, is
-  counted on disk before each try and set aside after three (the `.try` counter file holds only a number). Playing it decrypts into memory and
+  counted on disk before each try and set aside after three (the `.try` counter file holds only a number); only an envelope that
+  cannot be *opened* is deleted, never one whose storing failed, and the attachment sizes its header claims must fit in the file
+  before anything is allocated. Playing it decrypts into memory and
   hands the bytes to `MediaPlayer` through a `MediaDataSource`: no temporary file, no pipe. Transcription decrypts into memory too, and
   zeroes the bytes and samples when done.
 - **Transcription runs on the phone, only while Engram is unlocked** (it needs the keys): on "Transcribe now", or as a

@@ -334,6 +334,10 @@ model that cannot be opened is not counted against the note. "Transcribe now" re
 logic is `TranscriptionRunner` in `:core`, tested on the JVM with a scripted model (lock in the middle, stop, a correction during the
 run, forgotten during the run, a failure, an out-of-memory error, the cap); the model, its tokenizer and its suppression list are
 opened once per run, not once per note. A note forgotten while the model ran ends as FORGOTTEN, not as a kept correction.
+A try that fails with an exception (an out-of-memory error included) records the error and leaves the job pending, so it is tried
+again at the next run; only when it has had three tries is it marked failed. `beginJob` queues nothing for an item that is gone (one
+forgotten while the model loaded), so no job row is left behind to be re-armed for ever. A note with nothing to transcribe (no audio)
+or with a transcript the person corrected closes its job instead of leaving it pending.
 
 **D57. Decoding feeds what every export traces.** The language is read from a throwaway decoder run on `<|startoftranscript|>` alone;
 then a fresh run, with no cache, gets the full prompt `<|startoftranscript|> <|lang|> <|transcribe|> <|notimestamps|>` in one step,
@@ -359,7 +363,13 @@ too: ids from 0 to 262,144 only, so a hostile `tokenizer.json` cannot make Engra
 of the recorded size. A 10-minute note is now held once or twice at a time (about 19 to 38 MB), not five or six times (about 100 MB).
 Each try of an envelope is counted in a small `<name>.try` file before it is opened; any failure, an `OutOfMemoryError` included, is
 caught and counted, and the envelope is set aside as `.failed` after three, so no envelope can block the inbox, not even one that
-kills the process. The per-envelope work is `SealedInbox.fileOne` in `:core` (tested on the JVM); the vault's drain loop only calls it.
+kills the process. The count is written to a temporary file and renamed, so a kill in the middle never leaves a blank count. Only a
+failure to *open* an envelope (damaged, not for this vault, too large) deletes it; a failure of the store after it opened, whatever
+the exception, is a retry like any other. Before any array is allocated, the attachment sizes the header claims must fit in what is
+left of the file, so a small envelope cannot make the parser allocate tens of megabytes. Each drain starts by deleting what a killed
+process left half-written (`.env.tmp`, `.try.tmp`) and counts whose envelope is gone, under the same lock the writer of envelopes
+takes, as does deleting the whole inbox. The per-envelope work is `SealedInbox.fileOne` in `:core` (tested on the JVM); the vault's
+drain loop only calls it.
 The decrypted attachment arrays and the last plaintext chunks of the stream cipher are zeroed after use; strings (the header, the
 text) and arrays the garbage collector has already copied cannot be.
 
@@ -383,4 +393,7 @@ in it needs the sensitive grant. The audio itself is an attachment served by `op
 **D62. Text written on a voice note before its first transcript is the person's.** Editing the text of a voice note that has no
 transcript yet stores a "corrected" record with no model, and drops its waiting transcription job; a run that was already under way
 does not overwrite it, and `setTranscript` also refuses when a voice note has text but no record. The item then says "Written by you".
+Only a real change counts: the edit dialog sends the text only when it differs from the stored text, `updateItem` compares again,
+and before the first transcript a blank text is not a correction. So a voice note whose title alone was edited keeps waiting for its
+transcript, and a transcribed note whose title was edited keeps its automatic transcript (tested).
 
