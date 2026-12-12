@@ -333,12 +333,7 @@ class MemoryStore(
     }
 
     /** The person edited a voice note's transcript: the text is theirs from now on (a later run will not replace it). */
-    fun correctTranscript(itemId: String, text: String) = synchronized(lock) {
-        db.transaction {
-            updateItem(itemId, text = text)
-            db.execute("UPDATE transcripts SET user_state = 'corrected', updated_at = ? WHERE item_id = ?", listOf(now(), itemId))
-        }
-    }
+    fun correctTranscript(itemId: String, text: String) = updateItem(itemId, text = text)
 
     fun transcriptOf(itemId: String): TranscriptInfo? = synchronized(lock) { transcriptOfInternal(itemId) }
 
@@ -447,7 +442,11 @@ class MemoryStore(
     fun updateItem(id: String, title: String? = null, text: String? = null, sensitivity: Sensitivity? = null, dueAt: Long? = null, clearDue: Boolean = false) = synchronized(lock) {
         db.transaction {
             if (title != null) db.execute("UPDATE items SET title = ?, updated_at = ? WHERE id = ?", listOf(title, now(), id))
-            if (text != null) db.execute("UPDATE items SET text = ?, updated_at = ? WHERE id = ?", listOf(text.take(MAX_TEXT_CHARS), now(), id))
+            if (text != null) {
+                db.execute("UPDATE items SET text = ?, updated_at = ? WHERE id = ?", listOf(text.take(MAX_TEXT_CHARS), now(), id))
+                // the person's own words: a transcript they edited is never replaced by a later run
+                db.execute("UPDATE transcripts SET user_state = 'corrected', updated_at = ? WHERE item_id = ?", listOf(now(), id))
+            }
             if (sensitivity != null) db.execute("UPDATE items SET sensitivity = ?, updated_at = ? WHERE id = ?", listOf(sensitivity.wire, now(), id))
             if (dueAt != null) db.execute("UPDATE items SET due_at = ?, updated_at = ? WHERE id = ?", listOf(dueAt, now(), id))
             if (clearDue) db.execute("UPDATE items SET due_at = NULL, updated_at = ? WHERE id = ?", listOf(now(), id))
