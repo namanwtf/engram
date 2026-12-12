@@ -13,9 +13,14 @@ import kotlinx.serialization.json.Json
 data class ModelSpec(
     /** Stable id the code asks for (`ModelInventory.fileFor(id)`). Lowercase letters, digits and dashes. */
     val id: String,
-    /** What the file is for, for grouping: "ocr", later "speech", "embedding". */
+    /** What the file is for, for grouping: "ocr", "speech", later "embedding". */
     val feature: String,
-    /** Its part in the feature, e.g. "detector", "recognizer", "dictionary". */
+    /**
+     * For a model made of several files (a Whisper model: encoder, decoder, tokenizer...): the id of that model, e.g.
+     * `speech-whisper-base`. Each file is still its own entry with its own pin; the entry's id is `<model>-<role>`.
+     */
+    val model: String? = null,
+    /** Its part in the feature, e.g. "detector", "recognizer", "dictionary", "encoder", "tokenizer". */
     val role: String,
     /** For OCR recognisers and dictionaries: the script they read ("latin", "devanagari"). */
     val script: String? = null,
@@ -62,6 +67,9 @@ class ModelCatalog(val models: List<ModelSpec>) {
 
     fun forFeature(feature: String) = models.filter { it.feature == feature }
 
+    /** The files of the multi-file model [modelId], in table order. */
+    fun filesOf(modelId: String) = models.filter { it.model == modelId }
+
     /** Problems with the table itself; an empty list means it is sound. Checked by a unit test and again when the app loads it. */
     fun problems(): List<String> = buildList {
         val ids = HashSet<String>()
@@ -77,6 +85,7 @@ class ModelCatalog(val models: List<ModelSpec>) {
             if (!m.sourceUrl.startsWith("https://") || !m.publisherPage.startsWith("https://")) add("${m.id}: URLs must be https")
             if (m.fileName.contains('/') || m.fileName.contains('\\') || m.fileName.startsWith(".")) add("${m.id}: bad file name")
             if (m.minRamMb <= 0 || m.minSdk < 26) add("${m.id}: bad minimums")
+            if (m.model != null && (!ID.matches(m.model) || m.id != "${m.model}-${m.role}")) add("${m.id}: a file of a model must have the id <model>-<role>")
         }
     }
 
