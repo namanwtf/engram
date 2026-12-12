@@ -14,13 +14,13 @@ import java.math.BigDecimal
 internal object AmountRules {
     private val IC = RegexOption.IGNORE_CASE
     private const val NUM = "$D+(?:,$D{2,3})*(?:\\.$D{1,2})?"
-    private val SCALE = "(?:\\s?(lakhs?|lacs?|crores?|cr|k|thousand|million|mn|billion|bn|${Lexicon.alt("हज़ार", "हजार", "लाख", "करोड़", "करोड")})(?![\\p{L}\\p{M}]))?"
+    private val SCALE = "(?:[ \\t]?(lakhs?|lacs?|crores?|cr|k|thousand|million|mn|billion|bn|${Lexicon.alt("हज़ार", "हजार", "लाख", "करोड़", "करोड")})(?![\\p{L}\\p{M}]))?"
 
     private val CURRENCY_WORD_BEFORE = "(?:Rs\\.?|INR|USD|US\\$|EUR|GBP|AED|SGD|rupees?|rupaye|रु\\.?|रू\\.?|रुपये|रुपए)"
-    private val BEFORE_SYMBOL = Regex("""([₹$€£])\s*($NUM)$SCALE""", IC)
-    private val BEFORE_WORD = Regex("""$LB($CURRENCY_WORD_BEFORE)\s*($NUM)$SCALE(?![0-9])""", IC)
+    private val BEFORE_SYMBOL = Regex("""([₹$€£])[ \t]{0,3}($NUM)$SCALE""", IC)
+    private val BEFORE_WORD = Regex("""$LB($CURRENCY_WORD_BEFORE)[ \t]{0,3}($NUM)$SCALE(?![0-9])""", IC)
     private val AFTER_WORD = Regex(
-        """$LB($NUM)$SCALE\s*(rupees?|rupaye|rs\.?|inr|dollars?|usd|euros?|eur|pounds?|gbp|aed|dirhams?|रुपये|रुपए|रु\.?)(?![\p{L}\p{M}])""",
+        """$LB($NUM)$SCALE[ \t]{0,3}(rupees?|rupaye|rs\.?|inr|dollars?|usd|euros?|eur|pounds?|gbp|aed|dirhams?|रुपये|रुपए|रु\.?)(?![\p{L}\p{M}])""",
         IC,
     )
 
@@ -68,9 +68,9 @@ internal object AmountRules {
             val v = format(number, scale) ?: return
             out.add(Extraction(ExtractionKind.AMOUNT, "${code(cur)} $v", m.range.first, m.range.last + 1, conf, RuleExtractor.ID))
         }
-        for (m in BEFORE_SYMBOL.findAll(masked)) add(m, m.groupValues[1], m.groupValues[2], m.groupValues[3], 0.95f)
-        for (m in BEFORE_WORD.findAll(masked)) add(m, m.groupValues[1], m.groupValues[2], m.groupValues[3], 0.95f)
-        for (m in AFTER_WORD.findAll(masked)) add(m, m.groupValues[3], m.groupValues[1], m.groupValues[2], 0.85f)
+        for (m in BEFORE_SYMBOL.findAll(g(masked))) add(m, m.groupValues[1], m.groupValues[2], m.groupValues[3], 0.95f)
+        for (m in BEFORE_WORD.findAll(g(masked))) add(m, m.groupValues[1], m.groupValues[2], m.groupValues[3], 0.95f)
+        for (m in AFTER_WORD.findAll(g(masked))) add(m, m.groupValues[3], m.groupValues[1], m.groupValues[2], 0.85f)
         return out
     }
 }

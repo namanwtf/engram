@@ -12,7 +12,9 @@ package io.github.namanwtf.engram.core.extract
  *  - offsets point into the text passed in; only the first [MAX_CHARS] characters are analysed;
  *  - the result is sorted by start offset, and findings of one kind never overlap (the longer, then the more
  *    confident one wins);
- *  - never throws: empty or garbled text, emoji and mixed scripts just yield fewer findings.
+ *  - never throws: empty or garbled text, emoji and mixed scripts just yield fewer findings;
+ *  - bounded in time: every regex runs under a deadline of about 300 ms for the whole extraction ([Deadline]); a text
+ *    that is still being worked on after that returns the findings of the stages that finished.
  */
 object RuleExtractor : Extractor {
     const val ID = "rules"
@@ -25,6 +27,7 @@ object RuleExtractor : Extractor {
         if (text.isBlank()) return emptyList()
         val t = if (text.length > MAX_CHARS) text.substring(0, MAX_CHARS) else text
         val out = ArrayList<Extraction>()
+        val owner = Deadline.begin()
         try {
             val masked = Masking.mask(t)
             val sentences = Sentences.split(masked)
@@ -40,17 +43,25 @@ object RuleExtractor : Extractor {
             guarded { BookingRules.extract(t, masked, sentences, dates, ctx) }?.let { out += it }
             guarded { EntityRules.extract(masked, sentences) }?.let { out += it }
             guarded { AmountRules.extract(masked) }?.let { out += it }
+        } catch (e: DeadlineExceeded) {
+            // out of time: keep what the earlier stages collected
+            Deadline.recordTrip()
         } catch (e: Exception) {
             // fall through with whatever was collected
         } catch (e: StackOverflowError) {
             // a pathological text must not take the app down
+        } finally {
+            if (owner) Deadline.end()
         }
         return resolveOverlaps(out).map { it.copy(confidence = Math.round(it.confidence * 100f) / 100f) }
     }
 
+    /** A stage that fails on its own is skipped; one that runs out of time ends the whole extraction. */
     private inline fun <T> guarded(block: () -> T): T? =
         try {
             block()
+        } catch (e: DeadlineExceeded) {
+            throw e
         } catch (e: Exception) {
             null
         } catch (e: StackOverflowError) {

@@ -41,7 +41,7 @@ internal object Tense {
     )
 
     fun score(sentence: String): Score {
-        val s = sentence.lowercase(Locale.ROOT)
+        val s = g(sentence.lowercase(Locale.ROOT))
         val future = EN_FUTURE.findAll(s).count() + HING_FUTURE.findAll(s).count() + DEV_FUTURE.findAll(s).count()
         val past = EN_PAST.findAll(s).count() + HING_PAST.findAll(s).count() + DEV_PAST.findAll(s).count()
         return Score(future, past)
