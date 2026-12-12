@@ -1,5 +1,6 @@
 package io.github.namanwtf.engram.ui.privacy
 
+import io.github.namanwtf.engram.ui.state.AiModel
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -81,6 +82,7 @@ private fun AuditRow(e: AuditEntry) {
         }.joinToString(" · ")
         Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (e.action == AuditAction.AI_GENERATE) AiAuditLine(e)
+        if (e.action == AiModel.SETTING) AiSettingLine(e.detail)
         // the stored detail is English text of the engine: shown only for actions this screen does not know by name
         if (known == null && e.detail.isNotBlank()) Text(e.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -102,16 +104,36 @@ private fun AiAuditLine(e: AuditEntry) {
             "on_device" -> add(stringResource(R.string.audit_ai_on_device))
             "cloud" -> add(stringResource(R.string.audit_ai_cloud))
         }
-        add(if (a.result == "ok") stringResource(R.string.audit_ai_answered) else stringResource(R.string.audit_ai_not_answered, a.result.replace('_', ' ')))
+        add(
+            when (a.result) {
+                "ok" -> stringResource(R.string.audit_ai_answered)
+                AiAudit.PENDING -> stringResource(R.string.audit_ai_pending)
+                else -> stringResource(R.string.audit_ai_not_answered, a.result.replace('_', ' '))
+            },
+        )
     }
     Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** A change of the AI settings: the value it was changed to. */
+@Composable
+private fun AiSettingLine(detail: String) {
+    val res = when (detail) {
+        "mode=off" -> R.string.audit_ai_setting_off
+        "mode=on_device" -> R.string.audit_ai_setting_on_device
+        "mode=cloud" -> R.string.audit_ai_setting_cloud
+        "include_personal=true" -> R.string.audit_ai_setting_personal_on
+        "include_personal=false" -> R.string.audit_ai_setting_personal_off
+        else -> return
+    }
+    Text(stringResource(res), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @androidx.annotation.StringRes
 private fun auditActionRes(action: String): Int? = when (action) {
     AuditAction.AI_GENERATE -> R.string.audit_action_ai
-    "open_in_atom" -> R.string.audit_action_open_in_atom
-    "ai_setting" -> R.string.audit_action_ai_setting
+    AuditAction.OPEN_IN_ATOM -> R.string.audit_action_open_in_atom
+    AiModel.SETTING -> R.string.audit_action_ai_setting
     "forget" -> R.string.audit_action_forget
     "write" -> R.string.audit_action_write
     "read" -> R.string.audit_action_read

@@ -66,6 +66,7 @@ fun aiErrorRes(error: AiError, personalHeld: Boolean = false): Int = when (error
     AiErrorKind.CERT_MISMATCH -> R.string.ai_status_cert
     AiErrorKind.UNVERIFIED -> R.string.ai_status_unverified
     AiErrorKind.FAILED, AiErrorKind.BAD_RESPONSE, AiErrorKind.BIND_FAILED, AiErrorKind.GONE -> R.string.ai_err_failed
+    AiErrorKind.NOT_LOGGED -> R.string.ai_err_not_logged
 }
 
 /** "Answered by Gemma on this phone" / "... in the cloud, through Atom". */
@@ -157,7 +158,7 @@ private fun SourceChips(sources: List<Item>, onOpenItem: (String) -> Unit) {
 fun AiCardDialog(run: AiRun, actions: HomeActions) {
     val context = LocalContext.current
     AlertDialog(
-        onDismissRequest = if (run is AiRun.Working) actions::stopAi else actions::closeCardAi,
+        onDismissRequest = if (run is AiRun.Working) actions::stopCardAi else actions::closeCardAi,
         title = { Text(stringResource(if (run.task == AiTask.DRAFT_REPLY) R.string.ai_draft_title else R.string.ai_summary_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
@@ -169,7 +170,7 @@ fun AiCardDialog(run: AiRun, actions: HomeActions) {
         },
         confirmButton = {
             when (run) {
-                is AiRun.Working -> TextButton(onClick = actions::stopAi, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.ai_stop)) }
+                is AiRun.Working -> TextButton(onClick = actions::stopCardAi, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.ai_stop)) }
                 is AiRun.Done -> TextButton(onClick = { copy(context, run.answer.text); actions.copied() }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_copy)) }
                 is AiRun.Failed -> Unit
             }

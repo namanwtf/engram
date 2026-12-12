@@ -2,6 +2,7 @@ package io.github.namanwtf.engram.ui.state
 
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.ai.AiEligibility
+import io.github.namanwtf.engram.core.store.AuditAction
 import io.github.namanwtf.engram.link.AiClient
 import io.github.namanwtf.engram.core.model.Commitment
 import io.github.namanwtf.engram.core.model.EntityType
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -100,7 +102,7 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
         when (r) {
             is Outcome.Ok -> (r.value as? ItemLoad.Ready)?.let { ready ->
                 val hasPicture = ready.detail.item.attachments.any { it.kind == "image" }
-                val atom = if (AiEligibility.mayOpenInAtom(ready.detail.item)) runCatching { atomClient.shareTarget() }.getOrNull() else null
+                val atom = if (AiEligibility.mayOpenInAtom(ready.detail.item)) atomTarget() else null
                 val d = ready.detail.copy(atomPackage = atom, atomNoteSeen = c.prefs.openInAtomNoteSeen)
                 if (!hasPicture) ItemLoad.Ready(d)
                 else ItemLoad.Ready(d.copy(ocr = withContext(Dispatchers.IO) { runCatching { OcrRunner.availability(c.app) }.getOrNull() }))
@@ -325,15 +327,18 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
         if (!AiEligibility.mayOpenInAtom(item)) return
         c.prefs.openInAtomNoteSeen = true
         scope.launch {
-            c.store { audit.log("user", OPEN_IN_ATOM, item.sensitivity.wire, packageName, 1) }
+            // checked again at the tap: the package could have been replaced since the screen was shown
+            if (atomTarget() != packageName) { c.message(R.string.ai_open_in_atom_gone); return@launch }
+            // logged first: no row (Engram locked meanwhile), nothing shared
+            c.store { audit.log(packageName, AuditAction.OPEN_IN_ATOM, item.sensitivity.wire, packageName, 1) } ?: return@launch
             c.emit(UiEvent.SendToApp(packageName, text))
             c.changed()
         }
     }
 
+    /** Atom's package when it is installed, signed with its pinned key and takes shared text; else null. */
+    private suspend fun atomTarget(): String? = try { atomClient.shareTarget() } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+
     private val atomClient by lazy { AiClient(c.app) }
 
-    companion object {
-        const val OPEN_IN_ATOM = "open_in_atom"
-    }
 }

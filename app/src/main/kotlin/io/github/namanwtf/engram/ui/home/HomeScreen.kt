@@ -106,6 +106,7 @@ interface HomeActions {
     // AI from Atom (D115): every one of these is a tap; the screenshot tests leave them as no-ops
     fun ask(question: String) {}
     fun stopAi() {}
+    fun stopCardAi() {}
     fun closeAsk() {}
     fun saveAsk() {}
     fun aiCard(card: Card) {}
@@ -130,7 +131,7 @@ fun HomeScreen(models: SessionModels, selectedItemId: String?, onOpenItem: (Stri
     val asked by ai.ask.collectAsStateWithLifecycle()
     val cardAi by ai.card.collectAsStateWithLifecycle()
     val actions = object : HomeActions {
-        override fun query(q: String) { search.query = q }
+        override fun query(q: String) { search.query = q; ai.queryChanged(q) }
         override fun tab(t: HomeTab) { home.tab.value = t }
         override fun filter(f: FeedFilter) = home.setFilter(f)
         override fun openItem(id: String) = onOpenItem(id)
@@ -145,7 +146,8 @@ fun HomeScreen(models: SessionModels, selectedItemId: String?, onOpenItem: (Stri
         override fun settings() = onSettings()
         override fun lock() = models.privacy.lockNow()
         override fun ask(question: String) = ai.ask(question)
-        override fun stopAi() = ai.cancel()
+        override fun stopAi() = ai.cancelAsk()
+        override fun stopCardAi() = ai.cancelCard()
         override fun closeAsk() = ai.clearAsk()
         override fun saveAsk() = ai.saveAsk()
         override fun aiCard(card: Card) = ai.forCard(card)

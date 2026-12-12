@@ -19,7 +19,6 @@ import io.github.namanwtf.engram.core.model.CardKind
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.ItemKind
-import io.github.namanwtf.engram.core.model.NewCapture
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.store.SearchFilter
 import io.github.namanwtf.engram.link.AiClient
@@ -34,6 +33,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** What Settings says about Atom as an AI provider. */
 sealed interface AiStatus {
@@ -68,6 +68,8 @@ sealed interface AiRun {
         override val origin: AiOrigin, override val task: AiTask, val answer: AiAnswer,
         /** The items the answer cites, in the order they were sent (tapping one opens it). */
         val sources: List<Item>, val provider: String, val saved: Boolean = false,
+        /** Some item that was sent is what someone else wrote: a saved copy stays personal (D115). */
+        val personal: Boolean = false,
     ) : AiRun
     data class Failed(
         override val origin: AiOrigin, override val task: AiTask, val error: AiError, val provider: String?,
@@ -95,41 +97,56 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
     /** A draft or summary for a card, shown in a dialog over Home. */
     val card: StateFlow<AiRun?> = _card
 
-    private var job: Job? = null
+    /** One request per place it is shown: an Ask and a card request do not cancel each other. */
+    private val jobs = HashMap<MutableStateFlow<AiRun?>, Job>()
     private var statusJob: Job? = null
+    /** What Atom said at the last "Check again" (or when AI was switched on), shown until the next one. Never stored. */
+    private var lastInfo: AiInfo? = null
 
     private fun read() = AiSettings(AiMode.parse(c.prefs.aiMode), c.prefs.aiIncludePersonal)
 
     /** Off, on-device only, or cloud allowed. The screen asks for the cloud confirmation before it calls this with [AiMode.CLOUD]. */
+    /** A change of a setting stops any request that was made under the old one (it would not be sent the same way now). */
     fun setMode(mode: AiMode) {
+        val was = _settings.value.mode
+        if (mode == was) return
+        cancelAll()
         c.prefs.aiMode = mode.wire
         _settings.value = read()
-        if (mode == AiMode.OFF) { cancel(); _ask.value = null; _card.value = null }
-        // the section in Settings looks Atom up again when the mode changes
-        scope.launch { c.store { audit.log("user", "ai_setting", "none", mode.wire) } }
+        if (mode == AiMode.OFF) { _ask.value = null; _card.value = null; lastInfo = null }
+        scope.launch { c.store { audit.log("user", SETTING, "none", "mode=${mode.wire}") } }
+        // the first time AI is switched on, Atom is asked once which models it has; after that only on "Check again"
+        if (was == AiMode.OFF) checkAgain() else showStatus()
     }
 
     fun setIncludePersonal(on: Boolean) {
+        if (on == _settings.value.includePersonal) return
+        cancelAll()
         c.prefs.aiIncludePersonal = on
         _settings.value = read()
-        scope.launch { c.store { audit.log("user", "ai_setting", "none", if (on) "include_personal" else "no_personal") } }
+        scope.launch { c.store { audit.log("user", SETTING, "none", "include_personal=$on") } }
     }
 
     /**
-     * Looks for Atom. With the setting off only the package manager is read; with it on, Atom is bound once for `ai.info` (which models
-     * are ready) and unbound. Runs when Settings shows the section and on "Check again", never on its own.
+     * When the section is shown: reads the package manager only (installed, offers the role, signed with the pinned key) and shows what
+     * Atom said at the last check. It never binds Atom.
      */
-    fun refreshStatus() {
+    fun showStatus() = lookUp(bind = false)
+
+    /** "Check again": with AI on, Atom is bound once for `ai.info` (which models are ready) and unbound; with it off, as [showStatus]. */
+    fun checkAgain() = lookUp(bind = _settings.value.on)
+
+    private fun lookUp(bind: Boolean) {
         statusJob?.cancel()
         _status.value = AiStatus.Checking
         statusJob = scope.launch {
             _status.value = when (val f = client.locate()) {
-                is AiOutcome.Err -> locateStatus(f.error.kind) ?: AiStatus.Problem(f.error, AiTrust.ATOM_PACKAGE)
-                is AiOutcome.Ok -> if (!_settings.value.on) AiStatus.Found else {
+                is AiOutcome.Err -> { lastInfo = null; locateStatus(f.error.kind) ?: AiStatus.Problem(f.error, AiTrust.ATOM_PACKAGE) }
+                is AiOutcome.Ok -> if (!bind) lastInfo?.let { AiStatus.Ready(it) } ?: AiStatus.Found else {
                     val r = client.info()
                     when (val o = r.outcome) {
-                        is AiOutcome.Ok -> AiStatus.Ready(o.value)
-                        is AiOutcome.Err -> locateStatus(o.error.kind) ?: AiStatus.Problem(o.error, r.provider)
+                        is AiOutcome.Ok -> { lastInfo = o.value; AiStatus.Ready(o.value) }
+                        is AiOutcome.Err -> { lastInfo = null; locateStatus(o.error.kind) ?: AiStatus.Problem(o.error, r.provider) }
                     }
                 }
             }
@@ -165,9 +182,9 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
     }
 
     private fun run(origin: AiOrigin, task: AiTask, into: MutableStateFlow<AiRun?>, items: suspend () -> List<Item>?) {
-        job?.cancel()
+        jobs.remove(into)?.cancel()
         into.value = AiRun.Working(origin, task)
-        job = scope.launch {
+        jobs[into] = scope.launch {
             val settings = _settings.value
             val found = items() ?: run { into.value = null; return@launch } // locked or unreadable: the lock screen or nothing
             val plan = when (val p = withContext(Dispatchers.Default) { AiFlow.plan(task, found, settings, (origin as? AiOrigin.Ask)?.question) }) {
@@ -178,36 +195,65 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
                     return@launch
                 }
             }
-            val handedOver = java.util.concurrent.atomic.AtomicBoolean(false)
-            val sent = try { client.generate(plan, onHandedOver = { handedOver.set(true) }) } catch (e: CancellationException) {
-                // the person pressed Stop (or Engram locked): the binding is already released; the log still says what was asked
-                withContext(NonCancellable) { audit(plan, null, CANCELLED, provider = null, handedOver = handedOver.get()) }
+            val handedOver = AtomicBoolean(false)
+            // the row is written before anything is sent; no row (Engram locked), nothing sent
+            var rowId: Long? = null
+            val sent = try {
+                client.generate(
+                    plan,
+                    beforeSend = { provider -> rowId = c.store { AiAudit.begin(audit, provider, plan.task, plan.privacy, plan.packed) }; rowId != null },
+                    onHandedOver = { handedOver.set(true) },
+                )
+            } catch (e: CancellationException) {
+                // the person pressed Stop, changed a setting, or Engram locked: the binding is already released
+                withContext(NonCancellable) { audit(plan, rowId, null, CANCELLED, null, handedOver.get()) }
                 throw e
             }
             val result = (sent.outcome as? AiOutcome.Err)?.error?.kind?.wire ?: "ok"
-            val where = (sent.outcome as? AiOutcome.Ok)?.value?.where
-            audit(plan, where, result, sent.provider, sent.handedOver)
+            val where = when (val o = sent.outcome) { is AiOutcome.Ok -> o.value.where; is AiOutcome.Err -> o.error.where }
+            if (sent.outcome !is AiOutcome.Err || sent.outcome.error.kind != AiErrorKind.NOT_LOGGED) audit(plan, rowId, where, result, sent.provider, sent.handedOver)
             into.value = when (val o = sent.outcome) {
                 is AiOutcome.Ok -> {
                     val byId = found.associateBy { it.id }
-                    AiRun.Done(origin, task, o.value, o.value.citations.mapNotNull { byId[it] }, sent.provider)
+                    val personal = plan.packed.ids.mapNotNull { byId[it] }.any(AiEligibility::isPersonal)
+                    AiRun.Done(origin, task, o.value, o.value.citations.mapNotNull { byId[it] }, sent.provider, personal = personal)
                 }
                 is AiOutcome.Err -> AiRun.Failed(origin, task, o.error, sent.provider)
             }
         }
     }
 
-    private suspend fun audit(plan: AiPlan, where: AiWhere?, result: String, provider: String?, handedOver: Boolean) {
-        c.store { AiAudit.record(audit, provider ?: AiTrust.ATOM_PACKAGE, plan.task, plan.privacy, if (handedOver) plan.packed else null, where, result) }
+    /** The result into the row written before sending ([rowId]), or one row when the request ended before Atom was reached. */
+    private suspend fun audit(plan: AiPlan, rowId: Long?, where: AiWhere?, result: String, provider: String?, handedOver: Boolean) {
+        c.store {
+            if (rowId != null) AiAudit.finish(audit, rowId, handedOver, where, result)
+            else AiAudit.record(audit, provider ?: AiTrust.ATOM_PACKAGE, plan.task, plan.privacy, null, where, result)
+        }
         c.changed()
     }
 
-    /** Stop waiting (the binding is released at once; Atom may still finish, its answer is not read). */
-    fun cancel() { job?.cancel(); job = null; _ask.update { if (it is AiRun.Working) null else it }; _card.update { if (it is AiRun.Working) null else it } }
+    /** Stop waiting for [into] (the binding is released at once; Atom may still finish, its answer is not read). */
+    private fun cancel(into: MutableStateFlow<AiRun?>) {
+        jobs.remove(into)?.cancel()
+        into.update { if (it is AiRun.Working) null else it }
+    }
 
-    fun clearAsk() { cancel(); _ask.value = null }
+    /** Stop: the request whose Stop was tapped (Ask, or the card dialog). */
+    fun cancelAsk() = cancel(_ask)
 
-    fun clearCard() { cancel(); _card.value = null }
+    fun cancelCard() = cancel(_card)
+
+    private fun cancelAll() { cancel(_ask); cancel(_card) }
+
+    fun clearAsk() { cancel(_ask); _ask.value = null }
+
+    fun clearCard() { cancel(_card); _card.value = null }
+
+    /** The search text changed: an answer to the old question no longer belongs under it. */
+    fun queryChanged(query: String) {
+        val shown = (_ask.value?.origin as? AiOrigin.Ask)?.question ?: return
+        if (query.trim() != shown) clearAsk()
+    }
 
     /**
      * Save: the answer becomes a typed note, through the same door as every capture, with Atom named as where it came from. Only this
@@ -219,16 +265,9 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
         val question = (done.origin as? AiOrigin.Ask)?.question.orEmpty()
         scope.launch {
             val from = c.app.getString(R.string.ai_saved_from, done.answer.model.ifBlank { c.app.getString(R.string.ai_atom) })
+            val capture = AiEligibility.savedAnswer(question, done.answer.text, from, done.provider, done.personal, System.currentTimeMillis())
             val ok = withContext(Dispatchers.IO) {
-                try {
-                    c.vault.enqueue(
-                        NewCapture(
-                            source = CaptureSource.MANUAL, kind = ItemKind.NOTE, text = done.answer.text + "\n\n" + from,
-                            title = question.take(120), createdAt = System.currentTimeMillis(), app = done.provider,
-                        ),
-                    )
-                    true
-                } catch (e: Exception) { false }
+                try { c.vault.enqueue(capture); true } catch (e: Exception) { false }
             }
             if (ok) _ask.update { if (it === done) done.copy(saved = true) else it }
             c.message(if (ok) R.string.msg_saved else R.string.msg_save_failed)
@@ -246,6 +285,8 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
         const val SEARCH_POOL = 24
         /** The audit result of a request the person stopped (or that a lock cut off). */
         const val CANCELLED = "cancelled"
+        /** The audit action of a change of the AI settings; the detail is the new value. */
+        const val SETTING = "ai_setting"
 
         fun taskFor(card: Card): AiTask? = when (card.kind) {
             CardKind.REPLY_OWED -> AiTask.DRAFT_REPLY

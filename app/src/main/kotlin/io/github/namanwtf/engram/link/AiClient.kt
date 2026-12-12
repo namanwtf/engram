@@ -31,7 +31,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import java.util.concurrent.atomic.AtomicBoolean
 
 /** Where the AI provider may live: Atom's package, pinned in config/cosmos-trust.json, and in a debug build Atom's debug build (D112). */
 object AiTrust {
@@ -54,9 +53,15 @@ object AiTrust {
  * The client side of the AI provider role (spec/cosmos-link-v1-ai.md). Every use starts from a tap: the provider is found in the package
  * manager, checked (meta-data, package and signing certificate against the pinned entry), bound with its explicit component, asked
  * once, and unbound straight after. Nothing is held between uses, nothing runs in the background, and a binding never lasts more than
- * [AiProtocol.MAX_HOLD_MS]. [candidates] are the places a provider may be ([AiTrust.providers]; tests pass their own).
+ * [AiProtocol.MAX_HOLD_MS]. [candidates] are the places a provider may be ([AiTrust.providers]; tests pass their own). [action] is
+ * the Cosmos Link action; only the instrumented tests pass another one, for the debug build's fake provider, which must not be a
+ * second Link service of Engram's package (a package has exactly one).
  */
-class AiClient(private val context: Context, private val candidates: () -> List<PinnedApp> = { AiTrust.providers(context) }) {
+class AiClient(
+    private val context: Context,
+    private val candidates: () -> List<PinnedApp> = { AiTrust.providers(context) },
+    private val action: String = AiProtocol.ACTION,
+) {
     /** A provider that passed the checks: the package and the service to bind. */
     data class Found(val packageName: String, val component: ComponentName)
 
@@ -77,7 +82,7 @@ class AiClient(private val context: Context, private val candidates: () -> List<
         for (app in candidates()) {
             val pkg = app.packageName
             if (!installed(pm, pkg)) continue
-            val service = aiService(pm, pkg)
+            val service = aiService(pm, pkg, action)
             if (service == null) { note(AiErrorKind.NO_AI); continue }
             val why = verify(pm, app) ?: return@withContext AiOutcome.Ok(Found(pkg, service))
             note(why)
@@ -101,22 +106,36 @@ class AiClient(private val context: Context, private val candidates: () -> List<
     suspend fun info(): Sent<AiInfo> {
         val found = when (val f = locate()) { is AiOutcome.Ok -> f.value; is AiOutcome.Err -> return Sent(AiTrust.ATOM_PACKAGE, f, false) }
         val r = exchange(found, INFO_HOLD_MS, AiProtocol.infoRequest(AiFlow.CALL_ID))
-        return Sent(found.packageName, r.first.then { AiProtocol.parseInfo(it, AiFlow.CALL_ID) }, false)
+        val outcome = r.first.then { raw -> withContext(Dispatchers.Default) { AiProtocol.parseInfo(raw, AiFlow.CALL_ID) } }
+        return Sent(found.packageName, outcome, false)
     }
 
-    /** `ai.generate` for [plan]: bind, ask, check the answer against the plan, unbind. */
-    suspend fun generate(plan: AiPlan, deadlineMs: Long = AiProtocol.DEADLINE_MS, onHandedOver: () -> Unit = {}): Sent<AiAnswer> {
+    /**
+     * `ai.generate` for [plan]: bind, ask, check the answer against the plan, unbind. [beforeSend] runs once the provider is found and
+     * before anything is bound: it writes the audit row, and when it returns false (the memory locked, so no row can be written)
+     * nothing is sent. [onHandedOver] runs once, just before the data goes over the binder, and never after Engram stopped waiting.
+     */
+    suspend fun generate(
+        plan: AiPlan,
+        deadlineMs: Long = AiProtocol.DEADLINE_MS,
+        beforeSend: suspend (provider: String) -> Boolean = { true },
+        onHandedOver: () -> Unit = {},
+    ): Sent<AiAnswer> {
         val found = when (val f = locate()) { is AiOutcome.Ok -> f.value; is AiOutcome.Err -> return Sent(AiTrust.ATOM_PACKAGE, f, false) }
+        if (!beforeSend(found.packageName)) return Sent(found.packageName, AiOutcome.Err(AiErrorKind.NOT_LOGGED), false)
         val hold = (deadlineMs + BIND_MARGIN_MS).coerceAtMost(AiProtocol.MAX_HOLD_MS)
         val (r, handedOver) = exchange(found, hold, plan.request, onHandedOver)
-        return Sent(found.packageName, r.then { AiFlow.finish(plan, it) }, handedOver)
+        val outcome = r.then { raw -> withContext(Dispatchers.Default) { AiFlow.finish(plan, raw) } }
+        return Sent(found.packageName, outcome, handedOver)
     }
 
     private inline fun <A, B> AiOutcome<A>.then(f: (A) -> AiOutcome<B>): AiOutcome<B> = when (this) { is AiOutcome.Ok -> f(value); is AiOutcome.Err -> this }
 
     /**
      * Binds [found], says `initialize`, sends [request] and returns the raw answer, all within [holdMs]; then unbinds whatever happened.
-     * The second value is true once [request] was handed to the provider.
+     * The second value is true once [request] was handed to the provider. The binder calls run on their own thread (they cannot be
+     * interrupted); once Engram stops waiting (deadline, Stop, lock) the exchange is abandoned under [lock] before the unbind, and an
+     * abandoned exchange never sends [request], even if `initialize` returns later.
      */
     private suspend fun exchange(found: Found, holdMs: Long, request: String, onHandedOver: () -> Unit = {}): Pair<AiOutcome<String>, Boolean> {
         val connected = CompletableDeferred<IBinder?>()
@@ -126,12 +145,15 @@ class AiClient(private val context: Context, private val candidates: () -> List<
             override fun onBindingDied(name: ComponentName) { connected.complete(null) }
             override fun onNullBinding(name: ComponentName) { connected.complete(null) }
         }
-        val intent = Intent(AiProtocol.ACTION).setComponent(found.component)
+        val intent = Intent(action).setComponent(found.component)
         val bound = try { context.bindService(intent, conn, Context.BIND_AUTO_CREATE) } catch (_: SecurityException) { false }
         if (!bound) { runCatching { context.unbindService(conn) }; return AiOutcome.Err(AiErrorKind.BIND_FAILED) to false }
-        val handedOver = AtomicBoolean(false)
+        val lock = Any()
+        var abandoned = false
+        var handedOver = false
+        var r: AiOutcome<String> = AiOutcome.Err(AiErrorKind.DEADLINE)
         try {
-            val r = withTimeoutOrNull(holdMs) {
+            r = withTimeoutOrNull(holdMs) {
                 val binder = connected.await() ?: return@withTimeoutOrNull AiOutcome.Err(AiErrorKind.BIND_FAILED)
                 // checked again now that it runs: the package could have been replaced since it was found
                 val again = withContext(Dispatchers.IO) {
@@ -140,12 +162,15 @@ class AiClient(private val context: Context, private val candidates: () -> List<
                 }
                 if (again != null) return@withTimeoutOrNull AiOutcome.Err(again)
                 val provider = ICosmosProvider.Stub.asInterface(binder)
-                // the binder call cannot be interrupted: it runs on its own thread, and Engram stops waiting at the deadline
                 calls.async {
                     try {
                         val init = provider.call(AiProtocol.initializeRequest(AiFlow.INIT_ID, BuildConfig.VERSION_NAME)) ?: return@async AiOutcome.Err(AiErrorKind.BAD_RESPONSE)
                         initError(init)?.let { return@async AiOutcome.Err(it) }
-                        handedOver.set(true); onHandedOver()
+                        val go = synchronized(lock) {
+                            if (!abandoned) { handedOver = true; onHandedOver() }
+                            !abandoned
+                        }
+                        if (!go) return@async AiOutcome.Err(AiErrorKind.DEADLINE)
                         val answer = provider.call(request) ?: return@async AiOutcome.Err(AiErrorKind.BAD_RESPONSE)
                         AiOutcome.Ok(answer)
                     } catch (_: DeadObjectException) {
@@ -158,10 +183,12 @@ class AiClient(private val context: Context, private val candidates: () -> List<
                     }
                 }.await()
             } ?: AiOutcome.Err(AiErrorKind.DEADLINE)
-            return r to handedOver.get()
         } finally {
+            // first abandon (so a late initialize sends nothing), then read what was handed over, then unbind
+            synchronized(lock) { abandoned = true }
             runCatching { context.unbindService(conn) }
         }
+        return r to synchronized(lock) { handedOver }
     }
 
     /** An `initialize` answer that is a JSON-RPC error (an unidentified or refused caller, for example). */
@@ -182,11 +209,15 @@ class AiClient(private val context: Context, private val candidates: () -> List<
 
         private fun installed(pm: PackageManager, pkg: String): Boolean = try { pm.getPackageInfo(pkg, 0); true } catch (_: PackageManager.NameNotFoundException) { false }
 
-        /** The package's Cosmos Link service that says it is an AI provider, or null. */
+        /**
+         * The package's Cosmos Link provider service (meta-data PROVIDER = 1; a package has exactly one) when it also says it is an AI
+         * provider (AI = 1); else null. More than one provider service in the package is not trusted: it is not clear which to bind.
+         */
         @Suppress("DEPRECATION")
-        fun aiService(pm: PackageManager, pkg: String): ComponentName? {
-            val found = runCatching { pm.queryIntentServices(Intent(AiProtocol.ACTION).setPackage(pkg), PackageManager.GET_META_DATA) }.getOrDefault(emptyList())
-            val s = found.map { it.serviceInfo }.firstOrNull { it != null && it.packageName == pkg && isOne(it.metaData, AiProtocol.META_AI) } ?: return null
+        fun aiService(pm: PackageManager, pkg: String, action: String = AiProtocol.ACTION): ComponentName? {
+            val found = runCatching { pm.queryIntentServices(Intent(action).setPackage(pkg), PackageManager.GET_META_DATA) }.getOrDefault(emptyList())
+            val providers = found.mapNotNull { it.serviceInfo }.filter { it.packageName == pkg && isOne(it.metaData, AiProtocol.META_PROVIDER) }
+            val s = providers.singleOrNull()?.takeIf { isOne(it.metaData, AiProtocol.META_AI) } ?: return null
             return ComponentName(s.packageName, s.name)
         }
 

@@ -107,6 +107,8 @@ fun ItemDetailContent(
     var forgetting by remember(itemId) { mutableStateOf(false) }
     var moreMenu by remember(itemId) { mutableStateOf(false) }
     var atomNote by remember(itemId) { mutableStateOf(false) }
+    // the note is shown once: after it, this screen shares at once even before the item is read again
+    var atomNoteShown by remember { mutableStateOf(false) }
     val ready = (load as? ItemLoad.Ready)?.detail
     val prompt by actions.notifyPrompt.collectAsStateWithLifecycle()
 
@@ -140,7 +142,7 @@ fun ItemDetailContent(
                                 text = { Text(stringResource(R.string.ai_open_in_atom)) },
                                 onClick = {
                                     moreMenu = false
-                                    if (ready.atomNoteSeen) actions.openInAtom(ready.item, atom, shareText(ready.item)) else atomNote = true
+                                    if (ready.atomNoteSeen || atomNoteShown) actions.openInAtom(ready.item, atom, shareText(ready.item)) else atomNote = true
                                 },
                                 modifier = Modifier.heightIn(min = Spacing.minTouch),
                             )
@@ -169,7 +171,7 @@ fun ItemDetailContent(
             title = stringResource(R.string.ai_open_in_atom),
             text = stringResource(R.string.ai_open_in_atom_note),
             confirmLabel = stringResource(R.string.action_continue),
-            onConfirm = { atomNote = false; if (atom != null) actions.openInAtom(ready.item, atom, shareText(ready.item)) },
+            onConfirm = { atomNote = false; atomNoteShown = true; if (atom != null) actions.openInAtom(ready.item, atom, shareText(ready.item)) },
             onDismiss = { atomNote = false },
         )
     }

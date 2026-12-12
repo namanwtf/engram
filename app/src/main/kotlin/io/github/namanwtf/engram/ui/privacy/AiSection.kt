@@ -45,9 +45,10 @@ import io.github.namanwtf.engram.ui.theme.Spacing
 fun AiSection(model: AiModel) {
     val settings by model.settings.collectAsStateWithLifecycle()
     val status by model.status.collectAsStateWithLifecycle()
-    // looked up when the section is shown: the package manager only while off, one bind for ai.info while on
-    LaunchedEffect(settings.mode) { model.refreshStatus() }
-    AiSectionContent(settings, status, onMode = model::setMode, onPersonal = model::setIncludePersonal, onCheck = model::refreshStatus,
+    // when the section is shown only the package manager is read; Atom is bound for ai.info only on "Check again" (or when AI is
+    // switched on), and the last answer is shown meanwhile
+    LaunchedEffect(Unit) { model.showStatus() }
+    AiSectionContent(settings, status, onMode = model::setMode, onPersonal = model::setIncludePersonal, onCheck = model::checkAgain,
         onApproval = { s -> model.openApproval(s.error, s.provider) })
 }
 
@@ -115,7 +116,7 @@ private fun StatusLines(settings: AiSettings, status: AiStatus, onCheck: () -> U
             AiStatus.NoAi -> add(stringResource(R.string.ai_status_no_ai))
             AiStatus.CertMismatch -> add(stringResource(R.string.ai_status_cert))
             AiStatus.Unverified -> add(stringResource(R.string.ai_status_unverified))
-            AiStatus.Found -> add(stringResource(R.string.ai_status_found))
+            AiStatus.Found -> add(stringResource(if (settings.on) R.string.ai_status_found_on else R.string.ai_status_found))
             is AiStatus.Ready -> {
                 val local = status.info.onDevice
                 val cloud = status.info.cloud
