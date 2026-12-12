@@ -35,6 +35,8 @@ ALLOWED_PERMISSIONS = {
     "android.permission.READ_CALENDAR",
     # JobScheduler jobs set to persist across a reboot (screenshot watcher, deferred indexing): a system callback, not a poller
     "android.permission.RECEIVE_BOOT_COMPLETED",
+    # the approval screen asks the system to hide other apps' overlay windows over it (tapjacking); a normal permission, no prompt
+    "android.permission.HIDE_OVERLAY_WINDOWS",
     # Android adds this for every app that uses the new permission model
     "io.github.namanwtf.engram.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
     "io.github.namanwtf.engram.debug.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",

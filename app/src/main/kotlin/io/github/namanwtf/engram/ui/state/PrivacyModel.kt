@@ -1,6 +1,8 @@
 package io.github.namanwtf.engram.ui.state
 
 import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.core.link.Confirmations
+import io.github.namanwtf.engram.core.link.LinkConsents
 import io.github.namanwtf.engram.core.model.AuditEntry
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.store.Metrics
@@ -30,6 +32,9 @@ data class MetricsSummary(
 /** An app whose notifications may be kept: its name as the phone shows it (the package name when Android does not say), and whether it is on. */
 data class NotificationApp(val pkg: String, val label: String, val enabled: Boolean)
 
+/** What one other app is allowed to do right now (granted, not revoked). */
+data class LinkApp(val packageName: String, val classes: List<String>)
+
 data class PrivacyState(
     val loaded: Boolean = false,
     /** Reading the memory failed (not because it is locked). */
@@ -43,6 +48,8 @@ data class PrivacyState(
     val metrics: MetricsSummary = MetricsSummary(),
     val itemCount: Long = 0,
     val keyProtection: String = "",
+    val linkApps: List<LinkApp> = emptyList(),
+    val pending: List<Confirmations.Pending> = emptyList(),
 )
 
 /** The lock options kept in plain preferences. */
@@ -75,6 +82,8 @@ class PrivacyModel(private val c: AppController, private val scope: CoroutineSco
                 ),
                 itemCount = itemCount(),
                 keyProtection = protection,
+                linkApps = LinkConsents(db, now).list().filter { it.revokedAt == null }.groupBy { it.packageName }.map { (pkg, e) -> LinkApp(pkg, e.map { it.dataClass }) },
+                pending = Confirmations(this).pending(),
             )
         }
         return when (r) {
@@ -104,6 +113,22 @@ class PrivacyModel(private val c: AppController, private val scope: CoroutineSco
             }
         }
     }
+
+    // ---- other apps -------------------------------------------------------------------------------------------------------
+
+    fun revokeLink(pkg: String, dataClass: String) {
+        scope.launch { c.mutate { LinkConsents(db, now).revoke(pkg, dataClass); audit.log("user", "link_revoked", dataClass, pkg, 1) } }
+    }
+
+    /** The user's tap on a request an app made (forget, a card action). Only this runs it. */
+    fun confirm(id: String) {
+        scope.launch {
+            val r = c.mutate { Confirmations(this).confirm(id) }
+            if (r == null) c.message(R.string.msg_confirm_gone) else c.message(R.string.msg_confirmed, r)
+        }
+    }
+
+    fun reject(id: String) { scope.launch { c.mutate { Confirmations(this).reject(id) } } }
 
     // ---- forgetting -------------------------------------------------------------------------------------------------------
 

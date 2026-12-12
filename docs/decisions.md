@@ -133,3 +133,13 @@ vault that has data needs the master key to be re-wrapped, which is planned with
 
 **D24. Calls on the memory say what happened.** A call from a screen ends as worked, locked, or failed; a failure is said in words and
 "forgotten" is said only when it was. Pages are read with the engine's offset behind a "show more" button.
+
+**D25. Approving another app.** An app that gets `approval_required` starts `LinkApprovalActivity` with `startActivityForResult`. The
+asking package is read from `getCallingPackage()` (filled in by the system; with any other start there is no caller and nothing can
+be approved), never from an extra. The screen shows the package name and the first signing certificate fingerprint next to the label,
+because a label is whatever the app calls itself. It is secure against screenshots, ignores touches while another window covers it
+and asks the system to hide overlay windows (tapjacking), and keeps no saved state. If Engram is locked it asks for the phone's lock
+first, because the approval is written into the encrypted database. "Not now" stores nothing; "Don't allow" stores a refusal so the
+app is not asked again until the user turns it back on. A grant is bound to the package and the signing certificate: a reinstall
+signed with another key loses it. Approvals and requests waiting for a tap (forget, card actions) are listed on the Privacy screen,
+and only the tap there runs a waiting request.

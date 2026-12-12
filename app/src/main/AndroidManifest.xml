@@ -11,6 +11,7 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <!-- Lets the boot receiver re-arm the screenshot watcher (a JobScheduler content-trigger job, no polling) after a restart. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
 
     <application
         android:name=".EngramApp"
@@ -89,6 +90,19 @@
             </intent-filter>
             <meta-data android:name="io.github.namanwtf.cosmos.PROVIDER" android:value="1" />
         </service>
+
+        <!-- Where an app that needs the user's approval is sent (startActivityForResult). The caller is read from the system, not from the intent. -->
+        <activity
+            android:name=".link.LinkApprovalActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Engram">
+            <intent-filter>
+                <action android:name="io.github.namanwtf.engram.action.APPROVE_LINK" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
 
         <service
             android:name=".capture.ScreenshotJobService"

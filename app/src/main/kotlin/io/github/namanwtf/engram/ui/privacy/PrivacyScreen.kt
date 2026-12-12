@@ -52,6 +52,7 @@ fun PrivacyScreen(model: PrivacyModel) {
                     TextButton(onClick = model::retry, Modifier.padding(horizontal = Spacing.m).heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_try_again)) }
                 }
                 ConsentSection(state, model)
+                LinkSection(state, model)
                 MetricsSection(state.metrics)
                 AuditSection(state)
                 LockSection(lock, model)
