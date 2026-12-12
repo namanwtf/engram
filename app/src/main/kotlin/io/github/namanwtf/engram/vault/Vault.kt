@@ -246,10 +246,9 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         val size = Envelope.sealedSize(c)
         val notification = c.source == CaptureSource.NOTIFICATION
         synchronized(inboxDir) {
-            val files = inboxDir.listFiles { x -> x.name.endsWith(InboxQuota.SUFFIX) }.orEmpty().map { InboxFile(it.name, it.length()) }
-            val drop = InboxQuota.admit(files, size, notification) ?: error("the inbox is full")
-            drop.forEach { File(inboxDir, it).delete() } // the oldest notifications waiting, so this capture fits
-            AppPrefs(context).addDroppedNotifications(drop.size)
+            // the oldest notifications waiting make room, so this capture fits; nothing else is ever dropped
+            val dropped = InboxQuota.makeRoom(inboxDir, size, notification) ?: error("the inbox is full")
+            AppPrefs(context).addDroppedNotifications(dropped)
             // sealed straight into the file: a long voice note is not copied into another array first
             val target = File(inboxDir, Ids.new(clock()) + if (notification) InboxQuota.NOTIFICATION_SUFFIX else InboxQuota.SUFFIX)
             val tmp = File(inboxDir, target.name + ".tmp")

@@ -1,5 +1,8 @@
 package io.github.namanwtf.engram.vault
 
+import io.github.namanwtf.engram.core.inbox.SealedInbox
+import java.io.File
+
 /** One sealed envelope waiting in the inbox: its file name and size (nothing else is known about it while locked). */
 data class InboxFile(val name: String, val size: Long)
 
@@ -36,5 +39,21 @@ object InboxQuota {
             count--; bytes -= f.size; nCount--; nBytes -= f.size
         }
         return if (over()) null else drop
+    }
+
+    /**
+     * Makes room in [dir] for a new envelope of [newSize] bytes: deletes the oldest waiting notification envelopes that [admit] names,
+     * with their try counts, and returns how many were dropped; null when it cannot fit. Only waiting envelopes (`.env`, `.n.env`) are
+     * counted; a voice note or any other capture is never dropped, and envelopes set aside (`.failed`) are not waiting. The caller holds
+     * the inbox lock.
+     */
+    fun makeRoom(dir: File, newSize: Long, notification: Boolean): Int? {
+        val files = dir.listFiles { x -> x.name.endsWith(SUFFIX) }.orEmpty().map { InboxFile(it.name, it.length()) }
+        val drop = admit(files, newSize, notification) ?: return null
+        for (name in drop) {
+            File(dir, name).delete()
+            File(dir, name + SealedInbox.TRIES).delete()
+        }
+        return drop.size
     }
 }
