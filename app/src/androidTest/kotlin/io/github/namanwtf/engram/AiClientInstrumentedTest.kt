@@ -8,6 +8,7 @@ import io.github.namanwtf.engram.core.ai.AiFlow
 import io.github.namanwtf.engram.core.ai.AiMode
 import io.github.namanwtf.engram.core.ai.AiOutcome
 import io.github.namanwtf.engram.core.ai.AiPlan
+import io.github.namanwtf.engram.core.ai.AiProtocol
 import io.github.namanwtf.engram.core.ai.AiSettings
 import io.github.namanwtf.engram.core.ai.AiTask
 import io.github.namanwtf.engram.core.ai.AiWhere
@@ -20,6 +21,10 @@ import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.link.AiClient
 import io.github.namanwtf.engram.link.CallerIdentity
 import io.github.namanwtf.engram.link.FakeAiProviderService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -40,7 +45,7 @@ class AiClientInstrumentedTest {
     private val ctx: Context = InstrumentationRegistry.getInstrumentation().targetContext
     private val selfCerts get() = CallerIdentity.certs(ctx.packageManager, ctx.packageName)!!
     private fun pinned(certs: Set<String> = selfCerts) = PinnedApp("test provider", ctx.packageName, certs, emptySet())
-    private fun client(vararg apps: PinnedApp) = AiClient(ctx) { apps.toList() }
+    private fun client(vararg apps: PinnedApp) = AiClient(ctx, { apps.toList() }, FakeAiProviderService.ACTION)
 
     private fun item(id: String, text: String, s: Sensitivity = Sensitivity.GENERAL) =
         Item(id, ItemKind.NOTE, CaptureSource.MANUAL, 1L, 1L, "", text, null, s, Direction.SELF, null, null, null, "active")
@@ -61,7 +66,7 @@ class AiClientInstrumentedTest {
     @After fun tearDown() { FakeAiProviderService.reset() }
 
     @Test fun findsTheServiceThatOffersTheAiRole() = runBlocking {
-        // the package also has the Cosmos Link provider service, which has no AI meta-data: it must not be picked
+        // the fake has its own action (Engram keeps exactly one Cosmos Link service); the client finds it by that action and meta-data
         val found = (client(pinned()).locate() as AiOutcome.Ok).value
         assertEquals(ctx.packageName, found.packageName)
         assertEquals(FakeAiProviderService::class.java.name, found.component.className)
@@ -133,6 +138,59 @@ class AiClientInstrumentedTest {
         assertEquals(AiErrorKind.DEADLINE, (sent.outcome as AiOutcome.Err).error.kind)
         assertTrue(System.currentTimeMillis() - started < 7_900)
         awaitUnbound()
+    }
+
+    /** Waits until the fake's slow `initialize` (8 s after [started]) has returned, so a late send would have happened by now. */
+    private fun waitPastSlowInit(started: Long) {
+        val left = started + 9_000 - System.currentTimeMillis()
+        if (left > 0) Thread.sleep(left)
+    }
+
+    private fun onlyInitialize() {
+        val got = FakeAiProviderService.received.toList()
+        assertEquals("only initialize reached the provider: $got", 1, got.size)
+        assertTrue(got.single().contains("\"initialize\""))
+        assertTrue(got.none { it.contains("ai.generate") || it.contains("Flight to Pune") })
+    }
+
+    @Test fun nothingIsSentAfterTheDeadlineEvenIfInitializeAnswersLate() = runBlocking {
+        FakeAiProviderService.mode = FakeAiProviderService.Mode.SLOW_INIT
+        val started = System.currentTimeMillis()
+        val handed = java.util.concurrent.atomic.AtomicBoolean(false)
+        val sent = client(pinned()).generate(plan(), deadlineMs = 500, onHandedOver = { handed.set(true) })
+        assertEquals(AiErrorKind.DEADLINE, (sent.outcome as AiOutcome.Err).error.kind)
+        assertFalse(sent.handedOver)
+        waitPastSlowInit(started)
+        onlyInitialize()
+        assertFalse("the late initialize must not report a hand-over", handed.get())
+        awaitUnbound()
+    }
+
+    @Test fun nothingIsSentAfterTheRequestIsCancelled() = runBlocking {
+        FakeAiProviderService.mode = FakeAiProviderService.Mode.SLOW_INIT
+        val started = System.currentTimeMillis()
+        val handed = java.util.concurrent.atomic.AtomicBoolean(false)
+        val job = launch(Dispatchers.Default) { client(pinned()).generate(plan(), onHandedOver = { handed.set(true) }) }
+        val until = System.currentTimeMillis() + 5_000
+        while (FakeAiProviderService.received.isEmpty() && System.currentTimeMillis() < until) delay(20)
+        job.cancelAndJoin()
+        waitPastSlowInit(started)
+        onlyInitialize()
+        assertFalse(handed.get())
+        awaitUnbound()
+    }
+
+    @Test fun nothingIsBoundWhenTheAuditRowCannotBeWritten() = runBlocking {
+        val sent = client(pinned()).generate(plan(), beforeSend = { false })
+        assertEquals(AiErrorKind.NOT_LOGGED, (sent.outcome as AiOutcome.Err).error.kind)
+        assertFalse(sent.handedOver)
+        assertTrue(FakeAiProviderService.received.isEmpty())
+    }
+
+    @Test fun engramHasExactlyOneCosmosLinkService() {
+        val link = ctx.packageManager.queryIntentServices(android.content.Intent(AiProtocol.ACTION).setPackage(ctx.packageName), 0)
+        assertEquals(1, link.size)
+        assertNull("the real provider offers no AI role", AiClient.aiService(ctx.packageManager, ctx.packageName))
     }
 
     @Test fun openInAtomNeedsTheSameCheck() = runBlocking {

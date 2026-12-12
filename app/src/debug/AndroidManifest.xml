@@ -9,12 +9,13 @@
 
     <application>
         <!-- A stand-in AI provider for the instrumented tests of the client (D117). Not exported: only Engram's own process can bind it,
-             and it answers only while a test has switched it on. -->
+             and it answers only while a test has switched it on. Its action is its own, not the Cosmos Link action: Engram's package
+             has exactly one Link service (the real provider), in debug builds too. -->
         <service
             android:name=".link.FakeAiProviderService"
             android:exported="false">
             <intent-filter>
-                <action android:name="io.github.namanwtf.cosmos.action.LINK" />
+                <action android:name="io.github.namanwtf.engram.debug.action.FAKE_AI_PROVIDER" />
             </intent-filter>
             <meta-data android:name="io.github.namanwtf.cosmos.PROVIDER" android:value="1" />
             <meta-data android:name="io.github.namanwtf.cosmos.AI" android:value="1" />

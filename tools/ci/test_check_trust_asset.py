@@ -101,9 +101,31 @@ class Tests(unittest.TestCase):
         cta.check_queries(CONFIG, tree.replace("org.x.orbit.debug", "com.evil.debug"), errors, "apk", debug=True)
         self.assertTrue(errors, "only the debug build of a pinned app")
 
+    def test_exactly_one_link_service(self):
+        svc = """      E: service (line=30)
+        A: http://schemas.android.com/apk/res/android:name(0x01010003)="{name}" (Raw: "{name}")
+        E: intent-filter (line=31)
+          E: action (line=32)
+            A: http://schemas.android.com/apk/res/android:name(0x01010003)="{action}" (Raw: "{action}")
+"""
+        one = self.TREE + svc.format(name="com.x.Link", action=cta.LINK_ACTION)
+        errors = []
+        cta.check_link_services(one, errors, "apk")
+        self.assertEqual(errors, [])
+        errors = []
+        cta.check_link_services(one + svc.format(name="com.x.Fake", action=cta.LINK_ACTION), errors, "apk")
+        self.assertTrue(errors, "two Link services in one package")
+        errors = []
+        cta.check_link_services(one + svc.format(name="com.x.Fake", action="com.x.debug.FAKE"), errors, "apk")
+        self.assertEqual(errors, [], "a test service with its own action is fine")
+        errors = []
+        cta.check_link_services(self.TREE, errors, "apk")
+        self.assertTrue(errors, "no Link service at all")
+
     def test_both_debug_markers_are_known(self):
         self.assertIn(b"self (debug build)", cta.DEBUG_MARKERS)
         self.assertIn(b"atom (debug build)", cta.DEBUG_MARKERS)
+        self.assertIn(b"io.github.namanwtf.atom.debug", cta.DEBUG_MARKERS)
 
 
 class ReleaseWorkflowTest(unittest.TestCase):

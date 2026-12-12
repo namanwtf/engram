@@ -9,10 +9,12 @@ Fails when:
   * a debug entry is in it: the debug build trusts itself from code (BuildConfig.DEBUG_TRUST), never from the asset, so no app of a
     release build may be named like a debug build, and the release dex must not carry the debug entry's name ("self (debug build)");
   * the config lists a read class without the classes below it (personal needs general, sensitive needs personal);
-  * the release dex carries the debug AI provider entry's name ("atom (debug build)"): a debug build may also trust the debug build of
+  * the release dex carries the debug AI provider entry's name ("atom (debug build)") or its package: a debug build may also trust the debug build of
     Atom (same debug key), a release build never;
   * with --aapt2: the manifest's <queries> packages are not the config's packages (package visibility for the pinned callers; nothing more).
-    A debug APK may also query the ".debug" package of a pinned app (the debug build of Atom); a release APK may not.
+    A debug APK may also query the ".debug" package of a pinned app (the debug build of Atom); a release APK may not;
+  * with --aapt2: the manifest has not exactly one component for the Cosmos Link action (a client expects one per package, debug
+    builds included: a test-only service must use an action of its own).
 """
 import argparse
 import glob
@@ -24,7 +26,7 @@ import sys
 import zipfile
 
 DEBUG_MARKER = b"self (debug build)"
-DEBUG_MARKERS = [DEBUG_MARKER, b"atom (debug build)"]
+DEBUG_MARKERS = [DEBUG_MARKER, b"atom (debug build)", b"io.github.namanwtf.atom.debug"]
 LADDER = ["memory.read.general", "memory.read.personal", "memory.read.sensitive"]
 HEX64 = re.compile(r"[0-9a-f]{64}")
 
@@ -90,6 +92,15 @@ def check_queries(config, tree, errors, label, debug=False):
         errors.append(f"{label}: QUERY_ALL_PACKAGES is not allowed")
 
 
+LINK_ACTION = "io.github.namanwtf.cosmos.action.LINK"
+
+
+def check_link_services(tree, errors, label):
+    n = len(re.findall(r'E: action .*\n\s*A: [^\n]*:name\(0x[0-9a-f]+\)="' + re.escape(LINK_ACTION) + '"', tree))
+    if n != 1:
+        errors.append(f"{label}: {n} components answer {LINK_ACTION}; a package must have exactly one Cosmos Link service")
+
+
 def check_apk(apk, config, aapt2, debug, errors):
     with zipfile.ZipFile(apk) as z:
         try:
@@ -112,6 +123,7 @@ def check_apk(apk, config, aapt2, debug, errors):
     if aapt2:
         tree = subprocess.run([aapt2, "dump", "xmltree", "--file", "AndroidManifest.xml", apk], check=True, capture_output=True, text=True).stdout
         check_queries(config, tree, errors, apk, debug)
+        check_link_services(tree, errors, apk)
 
 
 def main():

@@ -21,9 +21,12 @@ import java.util.concurrent.atomic.AtomicInteger
  * and it refuses to bind until a test sets [enabled]: a debug build that is just being used never has an AI provider in it.
  */
 class FakeAiProviderService : Service() {
-    enum class Mode { ANSWER, CLOUD_ANSWER, BUSY, SLOW }
+    /** SLOW: a slow `ai.generate`; SLOW_INIT: a slow `initialize` (8 s each). */
+    enum class Mode { ANSWER, CLOUD_ANSWER, BUSY, SLOW, SLOW_INIT }
 
     companion object {
+        /** Its own action (debug manifest), so it is never a second Cosmos Link service of Engram's package. */
+        const val ACTION = "io.github.namanwtf.engram.debug.action.FAKE_AI_PROVIDER"
         @Volatile var enabled = false
         @Volatile var mode = Mode.ANSWER
         /** Every request string received, in order. */
@@ -44,6 +47,7 @@ class FakeAiProviderService : Service() {
             val id = o["id"] ?: JsonPrimitive(0)
             fun result(sc: JsonObject) = buildJsonObject { put("jsonrpc", "2.0"); put("id", id); put("result", buildJsonObject { put("v", 1); put("structuredContent", sc) }) }.toString()
             if ((o["method"] as? JsonPrimitive)?.contentOrNull == "initialize") {
+                if (mode == Mode.SLOW_INIT) Thread.sleep(8_000)
                 return result(buildJsonObject { put("v", 1); put("serverInfo", buildJsonObject { put("name", "fake-ai") }) })
             }
             val params = o["params"]?.jsonObject
