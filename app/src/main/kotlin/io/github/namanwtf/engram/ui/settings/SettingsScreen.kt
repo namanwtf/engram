@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Shield
@@ -27,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -38,6 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.ui.common.EmptyState
 import io.github.namanwtf.engram.ui.common.ReadableBox
 import io.github.namanwtf.engram.ui.common.ScreenFrame
 import io.github.namanwtf.engram.ui.privacy.AuditSection
@@ -105,10 +108,22 @@ fun SettingsPageScreen(page: SettingsPage, models: SessionModels, onBack: (() ->
     ScreenFrame(title = stringResource(page.titleRes), onBack = onBack) {
         ReadableBox {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = Spacing.xl)) {
+                // reading the memory failed (not because it is locked): say so, and offer to read it again
+                if (state.failed && page != SettingsPage.MODELS) {
+                    EmptyState(Icons.Outlined.ErrorOutline, stringResource(R.string.error_load_title), stringResource(R.string.error_load_body))
+                    TextButton(onClick = privacy::retry, Modifier.padding(horizontal = Spacing.m).heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_try_again)) }
+                }
                 when (page) {
                     SettingsPage.SOURCES -> ConsentSection(state, privacy)
                     SettingsPage.MODELS -> ModelsSection(models.controller.models)
                     SettingsPage.PRIVACY -> {
+                        // where the key that opens the memory is kept (StrongBox or the phone's secure area), as Android reports it
+                        if (state.keyProtection.isNotBlank()) {
+                            Text(
+                                stringResource(R.string.privacy_key, state.keyProtection), style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Spacing.m, vertical = Spacing.s),
+                            )
+                        }
                         ScreenshotSwitch(lock, privacy::setHideInScreenshots)
                         LockSection(lock, privacy)
                         LinkSection(state, privacy)
