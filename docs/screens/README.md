@@ -2,7 +2,8 @@
 
 Pictures of the main screens, drawn on the computer (no phone, no emulator) by JVM screenshot tests in
 `app/src/test/kotlin/io/github/namanwtf/engram/ui/screens/ScreensTest.kt`. Each screen is drawn light and dark, on a phone
-(`phone`) and on an unfolded foldable (`unfolded`, two panes). The capture choice sheet and the booking item are phone only.
+(`phone`) and on an unfolded foldable (`unfolded`, two panes). The capture choice sheet, the booking item and the 0.1.0 backup page are
+phone only. The clock is fixed (Friday 11 December 2026, India time), so "Today" and every date in the pictures stay the same.
 
 | Screen | Files |
 |---|---|
@@ -17,6 +18,7 @@ Pictures of the main screens, drawn on the computer (no phone, no emulator) by J
 | A booking with its one-tap actions | `item-booking-*` |
 | Settings | `settings-*` |
 | Settings, Backup: the backup words shown | `backup-words-*` |
+| Settings, Backup for a memory set up with 0.1.0 (phone only) | `backup-from-0.1.0-*` |
 | Lock | `lock-*` |
 
 The words, items and people in the pictures are made up in the test (`Fakes.kt`); they are not from a real memory.

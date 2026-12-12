@@ -31,14 +31,21 @@ import io.github.namanwtf.engram.ui.state.PromiseEntry
 import io.github.namanwtf.engram.voice.TranscribeProgress
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-/** Made-up memories for the screenshots: the same every run (times are fixed to the start of today). */
+/**
+ * Made-up memories for the screenshots: the same every run. The clock is fixed ([clock]: Friday 11 December 2026, 11:30 in India), and
+ * every date in the text agrees with it (the flight on Monday 14 December is three days away).
+ */
 object Fakes {
     private const val HOUR = 3_600_000L
     private const val DAY = 24 * HOUR
-    val today: Long = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    val zone: ZoneId = ZoneId.of("Asia/Kolkata")
+    val today: Long = LocalDate.of(2026, 12, 11).atStartOfDay(zone).toInstant().toEpochMilli()
+    val clock: Clock = Clock.fixed(Instant.ofEpochMilli(today + 11 * HOUR + 30 * 60_000), zone)
 
     private fun item(
         id: String, kind: ItemKind, source: CaptureSource, at: Long, text: String, autoTitle: String, autoSummary: String,
@@ -51,13 +58,13 @@ object Fakes {
 
     val flight = item(
         "i-flight", ItemKind.NOTE, CaptureSource.SHARE, today + 9 * HOUR + 12 * 60_000,
-        "Your IndiGo flight 6E 2134 from Bengaluru to Delhi on Mon 15 Dec at 9:40 is confirmed. PNR ABX12K.",
+        "Your IndiGo flight 6E 2134 from Bengaluru to Delhi on Mon 14 Dec at 9:40 is confirmed. PNR ABX12K.",
         "Flight to Delhi · Mon 9:40", "PNR ABX12K, from Bengaluru",
     )
     val screenshot = item(
-        "i-shot", ItemKind.SCREENSHOT, CaptureSource.SCREENSHOT, today + 8 * HOUR + 3 * 60_000,
+        "i-shot", ItemKind.SCREENSHOT, CaptureSource.SCREENSHOT, today - 2 * DAY + 20 * HOUR + 3 * 60_000,
         "", "Riya asked about Friday", "\"Are we still on for Friday dinner?\"",
-        attachments = listOf(Attachment("a-shot", "i-shot", "image", "image/png", 120_000, today)),
+        attachments = listOf(Attachment("a-shot", "i-shot", "image", "image/png", 120_000, today - 2 * DAY)),
     )
     val voice = item(
         "i-voice", ItemKind.VOICE, CaptureSource.VOICE, today - DAY + 18 * HOUR + 40 * 60_000,
@@ -66,12 +73,12 @@ object Fakes {
         attachments = listOf(Attachment("a-voice", "i-voice", "audio", "audio/ogg", 40_000, today - DAY)),
     )
     val hindi = item(
-        "i-hindi", ItemKind.NOTE, CaptureSource.MANUAL, today - DAY + 10 * HOUR,
+        "i-hindi", ItemKind.NOTE, CaptureSource.MANUAL, today + 7 * HOUR + 50 * 60_000,
         "कल सुबह दस बजे डॉक्टर से मिलना है", "डॉक्टर · कल सुबह 10 बजे", "",
     )
     val promise = item(
         "i-promise", ItemKind.MESSAGE, CaptureSource.NOTIFICATION, today - 2 * DAY + 16 * HOUR,
-        "I'll send the deck to Riya by Thursday", "You said you'd send the deck to Riya", "by Thursday",
+        "I'll send the deck to Riya by next Thursday", "You said you'd send the deck to Riya", "by next Thursday",
         app = "com.whatsapp", direction = Direction.OUTGOING,
     )
     val photo = item(
@@ -80,7 +87,8 @@ object Fakes {
         attachments = listOf(Attachment("a-photo", "i-photo", "image", "image/jpeg", 300_000, today - 2 * DAY)),
     )
 
-    val feed = listOf(flight, screenshot, voice, hindi, promise, photo)
+    /** Newest first, as the memory lists them. */
+    val feed = listOf(flight, screenshot, voice, hindi, promise, photo).sortedByDescending { it.createdAt }
 
     val replyCard = Card(
         "c-reply", CardKind.REPLY_OWED, "Riya asked about Friday", "\"Are we still on for Friday dinner?\"",
@@ -95,7 +103,7 @@ object Fakes {
     val cards = listOf(replyCard, travelCard)
     val dates = listOf(DateEntry(hindi, today + DAY + 10 * HOUR, hindi.createdAt))
     val promises = listOf(
-        PromiseEntry(Commitment("k1", promise.id, "mine", "e-riya", "send the deck", today + 2 * DAY, "open", 0.9f, UserState.AUTO), promise, "Riya"),
+        PromiseEntry(Commitment("k1", promise.id, "mine", "e-riya", "send the deck", today + 6 * DAY + 18 * HOUR, "open", 0.9f, UserState.AUTO), promise, "Riya"),
     )
     val people = listOf(
         Entity("e-riya", EntityType.PERSON, "Riya", emptyList(), UserState.AUTO, 4),
@@ -103,7 +111,7 @@ object Fakes {
     )
 
     val flightFacts = listOf(
-        StoredExtraction("x1", flight.id, "booking", "Flight 6E 2134 BLR to DEL", 0, 40, 0.9f, "rules", today + 3 * DAY + 9 * HOUR + 40 * 60_000, emptyMap(), UserState.AUTO),
+        StoredExtraction("x1", flight.id, "booking", "Flight 6E 2134 BLR to DEL", 0, 40, 0.9f, "rules", today + 3 * DAY + 9 * HOUR + 40 * 60_000, mapOf("type" to "flight", "to" to "Delhi"), UserState.AUTO),
         StoredExtraction("x2", flight.id, "place", "Delhi", 50, 55, 0.8f, "rules", null, emptyMap(), UserState.AUTO),
     )
 

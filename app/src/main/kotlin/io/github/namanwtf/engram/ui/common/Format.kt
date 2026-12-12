@@ -3,6 +3,7 @@ package io.github.namanwtf.engram.ui.common
 import android.content.res.Resources
 import android.text.format.DateUtils
 import io.github.namanwtf.engram.R
+import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -11,13 +12,16 @@ import java.time.format.FormatStyle
 
 /** Date and time text for the screens, in the phone's language and time zone. */
 object Format {
-    private fun zone(): ZoneId = ZoneId.systemDefault()
+    /** The phone's clock and time zone. The screenshot tests set a fixed one, so "Today" and the dates in the pictures never move. */
+    @Volatile var clock: Clock = Clock.systemDefaultZone()
+
+    private fun zone(): ZoneId = clock.zone
 
     fun day(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(zone()).toLocalDate()
 
     /** "Today", "Yesterday", or a long date such as "Mon, 12 Dec 2026". */
     fun dayHeading(resources: Resources, day: LocalDate): String {
-        val today = LocalDate.now(zone())
+        val today = LocalDate.now(clock)
         return when (day) {
             today -> resources.getString(R.string.day_today)
             today.minusDays(1) -> resources.getString(R.string.day_yesterday)
@@ -36,7 +40,7 @@ object Format {
     fun when_(resources: Resources, ms: Long): String = dayHeading(resources, day(ms)) + ", " + time(ms)
 
     /** "2 hours ago", "3 days ago". */
-    fun ago(ms: Long, now: Long = System.currentTimeMillis()): String =
+    fun ago(ms: Long, now: Long = clock.millis()): String =
         DateUtils.getRelativeTimeSpanString(ms, now, DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString()
 
     fun percent(confidence: Float): String = "${(confidence * 100).toInt().coerceIn(0, 100)}%"

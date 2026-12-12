@@ -53,6 +53,7 @@ import io.github.namanwtf.engram.core.model.Card
 import io.github.namanwtf.engram.core.model.CardAction
 import io.github.namanwtf.engram.core.model.TranscriptInfo
 import io.github.namanwtf.engram.core.model.UserState
+import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.theme.EngramTheme
 import org.junit.Rule
 import org.junit.Test
@@ -80,6 +81,9 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
     init {
         // before the rule starts its activity
         RuntimeEnvironment.setQualifiers(device.size + (if (dark) "-night" else "-notnight") + "-hdpi")
+        // a fixed clock and time zone: "Today" and every date in the pictures are the same on every run
+        Format.clock = Fakes.clock
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone(Fakes.zone))
     }
 
     @get:Rule val rule = createComposeRule()
@@ -157,7 +161,8 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
 
     @Test fun homeForYou() = shoot("home") { two -> Home(full, HomeTab.FOR_YOU, backupCard = true, twoPane = two, open = if (two) flightDetail else null) }
 
-    @Test fun homeEverything() = shoot("home-everything") { two -> Home(full, HomeTab.EVERYTHING, backupCard = false, twoPane = two, open = if (two) pictureDetail else null) }
+    // unfolded with nothing opened yet: the second pane says so (item-picture-unfolded shows it with a picture open)
+    @Test fun homeEverything() = shoot("home-everything") { two -> Home(full, HomeTab.EVERYTHING, backupCard = false, twoPane = two) }
 
     @Test fun homeEmpty() = shoot("home-empty") { two -> Home(HomeState(loaded = true, empty = true), HomeTab.FOR_YOU, backupCard = false, twoPane = two) }
 
@@ -208,6 +213,9 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
         if (two) TwoPaneLayout(list = { SettingsList(SettingsPage.BACKUP, {}, {}) }, detail = { Backup(shown) }, fab = null)
         else Backup(shown)
     }
+
+    /** A memory set up with 0.1.0: Engram did not keep its words; type them to keep them, or make new ones. */
+    @Test fun backupFrom010() = shoot("backup-from-0.1.0", devices = listOf(Device.PHONE)) { Backup(BackupView.None) }
 
     @Test fun lock() = shoot("lock") {
         LockContent(noScreenLock = false, asking = false, busy = false, waiting = 2, failed = false, authProblem = AuthProblem.NONE,
