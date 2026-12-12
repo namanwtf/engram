@@ -39,13 +39,14 @@
 | Screenshots | JobScheduler content trigger on MediaStore | `screenshot` | photos (runtime) |
 | Notifications | `EngramNotificationListener` callbacks only (component disabled while off) | `notification` and `notification:<package>` | notification access (settings page; restricted settings on sideloaded Android 13+) |
 | Calendar | memory opened, source or calendar switched on, "Read now" (no background job) | `calendar` and `calendar:<id>` | calendar (runtime, read only) |
+| Voice notes | the person's taps on record and stop in the capture sheet or the quick note (no service) | `voice` (on by default) | microphone (runtime, asked at the first tap) |
 
 Every capture goes through `MemoryStore.capture`, directly (calendar, while unlocked) or through the sealed inbox (`Capturer` →
 `Vault.enqueue`, every other source, in any lock state). `MemoryStore.consentKeysOf` names the consents a capture needs; all of them must
 be on. `SourceSwitches` is the one place that switches a source: it runs the `PermissionFlow`, sets the consent, refreshes the plain
 copy (`Vault.mirrorConsents`, plain preferences only, under the store's lock) and then, outside that lock, enables or disables the
 listener component and arms the screenshot job (`Vault.applySources`). The sealed inbox gives notifications their own share
-(`InboxQuota`).
+(`InboxQuota`); a voice note's envelope is never dropped by it.
 
 A capture that carries a `sourceKey` (a calendar instance: `calendar:<calendar>:<event>:<start>`; a notification:
 `notification:<package>:<key>:<content hash>`) updates the item with the same source
@@ -57,7 +58,7 @@ once). An item forgotten on its own leaves the hash of its source key in `source
 ## Data model (v1)
 
 `events` (append-only; a re-import adds an `update` entry), `items` (with `source_key`, `source_hash` since schema 2),
-`source_tombstones` (schema 2), `attachments`, `extractions`, `entities`, `entity_aliases`, `links`, `commitments`,
+`source_tombstones` (schema 2), `transcripts` (schema 3: the origin of a voice note's text), `attachments`, `extractions`, `entities`, `entity_aliases`, `links`, `commitments`,
 `embeddings`, `items_fts`, `cards`, `audit`, `capture_consents`, `link_consents`, `metrics`, `jobs`, `meta`. Every derived row
 points back to the event or item it came from (`provenance`) with a `confidence` and a `user_state`
 (`auto | confirmed | corrected | rejected`), so a correction survives re-extraction and a rejected fact stays rejected.

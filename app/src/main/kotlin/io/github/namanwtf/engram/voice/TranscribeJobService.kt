@@ -40,7 +40,7 @@ class TranscribeJobService : JobService() {
     }
 
     companion object {
-        /** 4201 is the screenshot watcher, 4202 the calendar, 4204 OCR. */
+        /** 4201 is the screenshot watcher; the calendar has no job (D28); 4204 is kept for OCR. */
         const val JOB_ID = 4203
 
         /** Arms the job when a speech model is usable. The caller has checked that voice notes are waiting. */

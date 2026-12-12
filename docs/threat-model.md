@@ -267,7 +267,8 @@ in the graph. Forgetting the calendar source deletes every item it made with eve
 event keeps it from coming back (above, "Forget"); switching a calendar off stops reading it and keeps what was read until it is
 forgotten.
 
-### Voice notes
+**Voice notes.** On from the start, like typing a note: each recording is the person's own gesture (D17), and the switch on the
+Privacy screen turns them off.
 
 - **The microphone is used only while the capture sheet (or the quick note over the lock screen) is open, between the tap on record
   and the tap on stop.** There is no service and no foreground notification trick: leaving the sheet (the home button, another app,
@@ -282,7 +283,8 @@ forgotten.
   own key, again streamed (decisions D59). An envelope that cannot be stored, even one that runs Engram out of memory or kills it, is
   counted on disk before each try and set aside after three (the `.try` counter file holds only a number); only an envelope that
   cannot be *opened* is deleted, never one whose storing failed, and the attachment sizes its header claims must fit in the file
-  before anything is allocated. Playing it decrypts into memory and
+  before anything is allocated. Voice envelopes share the inbox with notifications, but the notification share and the "oldest
+  notifications go first" rule never drop a voice note (D59). Playing it decrypts into memory and
   hands the bytes to `MediaPlayer` through a `MediaDataSource`: no temporary file, no pipe. Transcription decrypts into memory too, and
   zeroes the bytes and samples when done.
 - **Transcription runs on the phone, only while Engram is unlocked** (it needs the keys): on "Transcribe now", or as a
@@ -296,7 +298,7 @@ forgotten.
   and the audio is served by `open` under that same grant (D61).
 - **Forget** removes the audio file and its key, the transcript and its record, and everything derived from the text.
 - **Forget by source** ("forget voice notes") also deletes voice notes still sealed in the inbox, set-aside ones included, reading only
-  each envelope's header to find its source (a test proves both halves).
+  each envelope's header to find its source, and the forget tombstones of the voice source if there are any (a test proves it).
 - Honest limits: while a note plays, the media server process holds the decoded audio in its memory; while a note is recorded,
   played or transcribed, the plain samples are in Engram's heap. The arrays Engram owns are zeroed after use (the recording chunks as
   they are copied, the WAV after sealing, the decrypted attachment after storing, the audio and samples after transcription), but a

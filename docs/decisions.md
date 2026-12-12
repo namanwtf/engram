@@ -75,7 +75,7 @@ caught by the check word.
 **D17. "Off until enabled" means: any source that acts without a user gesture** (screenshots, notifications per app, calendar,
 other Cosmos apps) is off until the user switches it on. Typing a note, the share sheet, the tile, the camera, a voice note and
 "paste" are the user's own gesture and work from the start; each can be switched off on the Privacy screen. A source that is not
-built yet (today: camera, paste, notifications, calendar) gets no switch at all; its default stays in the engine so it is right
+built yet (today: camera and paste) gets no switch at all; its default stays in the engine so it is right
 the day it is built.
 
 **D18. Locked-state calls from other apps.** While locked there are no keys, so no consent can be read and no audit row written.
@@ -303,7 +303,7 @@ would be about 15 times smaller and can be added behind the same attachment kind
 
 **D53. The transcript is the voice note's text; its origin is a row of its own.** Writing the transcript as the item's text sends it
 through the same path as typed text (full text, vectors, rule extraction, sensitivity reclassification, cards). The `transcripts`
-table (schema 2) keeps which model wrote it, the language(s) it detected, and the confidence: the mean probability of the tokens it
+table (schema 3; schema 2 added the source keys of D28) keeps which model wrote it, the language(s) it detected, and the confidence: the mean probability of the tokens it
 chose. An edit by the person marks it corrected, and a later run never overwrites a corrected transcript. Language detection
 chooses only between English and Hindi (the logits of `<|en|>` and `<|hi|>` after `<|startoftranscript|>`), per 30-second window;
 Hinglish is kept as Whisper writes it (Devanagari or Latin). **Gap:** search has no transliteration: FTS5 prefix terms and the
@@ -369,7 +369,12 @@ the exception, is a retry like any other. Before any array is allocated, the att
 left of the file, so a small envelope cannot make the parser allocate tens of megabytes. Each drain starts by deleting what a killed
 process left half-written (`.env.tmp`, `.try.tmp`) and counts whose envelope is gone, under the same lock the writer of envelopes
 takes, as does deleting the whole inbox. The per-envelope work is `SealedInbox.fileOne` in `:core` (tested on the JVM); the vault's
-drain loop only calls it.
+drain loop only calls it, on the vault's worker thread. Voice envelopes share the inbox with notification envelopes (D26): the
+notification share (300 files, 32 MiB) counts only `.n.env` files, and making room drops only the oldest waiting notifications (with
+their try counts) and adds them to the dropped count on the Privacy screen; a voice note, like any capture of the person's own, is
+never dropped, and is refused only when it cannot fit even with every waiting notification gone. The try count, setting aside and
+the clean-up of stale files work the same for both kinds (tested with a one-minute voice envelope among 300 notifications).
+Set-aside envelopes are not waiting and are not counted by the quota.
 The decrypted attachment arrays and the last plaintext chunks of the stream cipher are zeroed after use; strings (the header, the
 text) and arrays the garbage collector has already copied cannot be.
 
