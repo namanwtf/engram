@@ -23,8 +23,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.CardKind
+import io.github.namanwtf.engram.core.extract.BookingAttrs
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.Sensitivity
+import io.github.namanwtf.engram.core.model.StoredExtraction
 import io.github.namanwtf.engram.core.model.UserState
 
 @StringRes fun CaptureSource.labelRes(): Int = when (this) {
@@ -144,6 +146,31 @@ fun ItemKind.icon(): ImageVector = when (this) {
     "booking" -> R.string.ext_booking
     "amount" -> R.string.ext_amount
     else -> null
+}
+
+/** A booking's type (core BookingAttrs.TYPE) in words; an unknown or missing type is a "Booking". */
+@StringRes fun bookingTypeRes(type: String?): Int = when (type) {
+    "flight" -> R.string.booking_flight
+    "train" -> R.string.booking_train
+    "bus" -> R.string.booking_bus
+    "hotel" -> R.string.booking_hotel
+    "cab" -> R.string.booking_cab
+    "appointment" -> R.string.booking_appointment
+    "event" -> R.string.kind_event
+    else -> R.string.ext_booking
+}
+
+/**
+ * The item screen's top bar: what the thing is. A booking the person has not rejected says its type (Flight, Train, Booking); a
+ * picture, a screenshot or a voice note says so; anything else is a "Memory" (a shared message is not a "Note").
+ */
+@StringRes fun itemTitleRes(kind: ItemKind, extractions: List<StoredExtraction>): Int {
+    val booking = extractions.firstOrNull { it.kind == "booking" && it.userState != UserState.REJECTED }
+    if (booking != null) return bookingTypeRes(booking.attrs[BookingAttrs.TYPE])
+    return when (kind) {
+        ItemKind.PHOTO, ItemKind.SCREENSHOT, ItemKind.VOICE -> kind.labelRes()
+        else -> R.string.item_title
+    }
 }
 
 /** What a few lines of core's search reasons mean in the person's language. "mentions <name>" keeps the name. */

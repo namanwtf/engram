@@ -74,6 +74,7 @@ import io.github.namanwtf.engram.ui.common.ScreenFrame
 import io.github.namanwtf.engram.ui.common.displaySummary
 import io.github.namanwtf.engram.ui.common.displayTitle
 import io.github.namanwtf.engram.ui.common.firstLink
+import io.github.namanwtf.engram.ui.common.itemTitleRes
 import io.github.namanwtf.engram.ui.common.labelRes
 import io.github.namanwtf.engram.ui.common.pictureId
 import io.github.namanwtf.engram.ui.state.ItemActions
@@ -108,7 +109,7 @@ fun ItemDetailContent(
 
     Column(Modifier.fillMaxSize()) {
         ScreenFrame(
-            title = ready?.item?.kind?.let { stringResource(it.labelRes()) } ?: stringResource(R.string.item_title),
+            title = stringResource(ready?.let { itemTitleRes(it.item.kind, it.extractions) } ?: R.string.item_title),
             onBack = onBack,
             modifier = Modifier.weight(1f),
         ) {

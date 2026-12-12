@@ -1,10 +1,13 @@
 package io.github.namanwtf.engram.ui.common
 
+import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.core.extract.BookingAttrs
 import io.github.namanwtf.engram.core.extract.ExtractionKind
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.CardKind
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.Sensitivity
+import io.github.namanwtf.engram.core.model.StoredExtraction
 import io.github.namanwtf.engram.core.model.UserState
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -37,6 +40,21 @@ class LabelsFormatTest {
         // extractions are stored in lower case; an unknown kind would show its raw name
         for (k in ExtractionKind.entries) assertTrue(extractionKindRes(k.name.lowercase()) != null, "no string for fact kind $k")
         assertNull(extractionKindRes("something-new"))
+    }
+
+    @Test fun theItemScreenSaysWhatTheThingIs() {
+        fun booking(type: String?, state: UserState = UserState.AUTO) = StoredExtraction(
+            "e", "i", "booking", "6E 203", 0, 6, 0.9f, "rules", null, if (type == null) emptyMap() else mapOf(BookingAttrs.TYPE to type), state,
+        )
+        assertEquals(R.string.booking_flight, itemTitleRes(ItemKind.MESSAGE, listOf(booking("flight"))), "a booking is not a \"Note\"")
+        assertEquals(R.string.booking_train, itemTitleRes(ItemKind.NOTE, listOf(booking("train"))))
+        assertEquals(R.string.ext_booking, itemTitleRes(ItemKind.NOTE, listOf(booking(null))))
+        assertEquals(R.string.ext_booking, itemTitleRes(ItemKind.NOTE, listOf(booking("spaceship"))))
+        assertEquals(R.string.item_title, itemTitleRes(ItemKind.NOTE, listOf(booking("flight", UserState.REJECTED))), "a rejected booking is no booking")
+        assertEquals(R.string.kind_photo, itemTitleRes(ItemKind.PHOTO, emptyList()))
+        assertEquals(R.string.kind_screenshot, itemTitleRes(ItemKind.SCREENSHOT, emptyList()))
+        assertEquals(R.string.kind_voice, itemTitleRes(ItemKind.VOICE, emptyList()))
+        for (k in listOf(ItemKind.NOTE, ItemKind.MESSAGE, ItemKind.WEB, ItemKind.EVENT, ItemKind.OTHER)) assertEquals(R.string.item_title, itemTitleRes(k, emptyList()), k.name)
     }
 
     @Test fun searchReasonsAreTranslatedAndKeepTheirName() {

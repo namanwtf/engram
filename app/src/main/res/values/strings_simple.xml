@@ -101,6 +101,13 @@
     <string name="privacy_hide_screens_body">When on, screenshots and screen recordings of Engram come out blank, and the recent apps view shows no picture of it.</string>
 
     <!-- Settings > Backup (D100) -->
+    <string name="privacy_key">Key protection: %1$s.</string>
+    <string name="booking_flight">Flight</string>
+    <string name="booking_train">Train</string>
+    <string name="booking_bus">Bus</string>
+    <string name="booking_hotel">Hotel</string>
+    <string name="booking_cab">Cab</string>
+    <string name="booking_appointment">Appointment</string>
     <string name="backup_words_section">Backup words</string>
     <string name="backup_what">Your backup words are 17 words that open a copy of your memory, for example on a new phone. Write them down and keep them somewhere safe.</string>
     <string name="backup_warning">Anyone with these words can open a copy of your memory.</string>
