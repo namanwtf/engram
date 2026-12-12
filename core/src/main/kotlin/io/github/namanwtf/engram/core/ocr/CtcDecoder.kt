@@ -11,6 +11,9 @@ class CtcDictionary(tokens: List<String>, withSpace: Boolean = true) {
     val classes: List<String> = buildList { add(""); addAll(tokens); if (withSpace) add(" ") }
     val size get() = classes.size
 
+    /** True when a model with [modelClasses] output classes was trained on this list: blank, one class per token, and the space. */
+    fun matches(modelClasses: Int) = modelClasses == size
+
     companion object {
         const val MAX_TOKENS = 50_000
         const val MAX_TOKEN_CHARS = 16
@@ -30,16 +33,25 @@ class CtcDictionary(tokens: List<String>, withSpace: Boolean = true) {
     }
 }
 
+/**
+ * The recogniser's output has a different number of classes than its dictionary (blank + tokens + space). Every class after the first
+ * difference would map to the wrong character, so nothing is decoded: the pair is refused instead of storing shifted text.
+ */
+class DictionaryMismatch(val script: OcrScript?, val modelClasses: Int, val dictionaryClasses: Int) :
+    IllegalStateException("the model has $modelClasses classes, the dictionary $dictionaryClasses")
+
 data class Decoded(val text: String, val confidence: Float, val kept: Int)
 
 /** Greedy CTC decoding: the best class per time step, repeats merged, blanks dropped. Confidence is the mean probability of the kept steps. */
 object CtcDecoder {
     /**
      * [scores] holds [steps] rows of [classes] values (the model's output for one line). Rows that are not probabilities (a model exported
-     * without its final softmax) are turned into probabilities first, so the confidence means the same for every model.
+     * without its final softmax) are turned into probabilities first, so the confidence means the same for every model. Throws
+     * [DictionaryMismatch] when [classes] is not the dictionary's size.
      */
     fun decode(scores: FloatArray, steps: Int, classes: Int, dict: CtcDictionary): Decoded {
         require(scores.size >= steps * classes) { "output too short" }
+        if (!dict.matches(classes)) throw DictionaryMismatch(null, classes, dict.size)
         val sb = StringBuilder()
         var prev = -1
         var sum = 0.0
@@ -50,7 +62,7 @@ object CtcDecoder {
             toProbabilities(row)
             var best = 0
             for (c in 1 until classes) if (row[c] > row[best]) best = c
-            if (best != 0 && best != prev && best < dict.size) {
+            if (best != 0 && best != prev) {
                 sb.append(dict.classes[best]); sum += row[best]; kept++
             }
             prev = best

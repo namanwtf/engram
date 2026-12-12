@@ -4,12 +4,53 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
+/** A picture that can be read a band of rows at a time, so a very tall screenshot never has to be in memory whole. */
+interface ImageSource {
+    val width: Int
+    val height: Int
+
+    /** Rows [top, bottom) at full width. The caller may clear the returned pixels when done, unless it is the source itself. */
+    fun rows(top: Int, bottom: Int): RgbImage
+}
+
 /**
  * A decoded picture as packed ARGB pixels, row by row (what Android's `Bitmap.getPixels` gives). Plain Kotlin so the whole OCR pipeline
  * runs in JVM tests.
  */
-class RgbImage(val width: Int, val height: Int, val argb: IntArray) {
+class RgbImage(override val width: Int, override val height: Int, val argb: IntArray) : ImageSource {
     init { require(width > 0 && height > 0 && argb.size == width * height) { "bad image ${width}x$height (${argb.size} pixels)" } }
+
+    /** A copy of rows [top, bottom) (the picture itself when that is all of it). */
+    override fun rows(top: Int, bottom: Int): RgbImage {
+        require(top in 0 until bottom && bottom <= height) { "rows $top..$bottom of $height" }
+        if (top == 0 && bottom == height) return this
+        return RgbImage(width, bottom - top, argb.copyOfRange(top * width, bottom * width))
+    }
+
+    /**
+     * The picture as it should be seen, from its EXIF orientation tag (1 to 8; anything else is taken as 1): a camera stores pixels as
+     * the sensor saw them and says in the tag how to turn them.
+     */
+    fun oriented(exif: Int): RgbImage {
+        val w = width; val h = height
+        if (exif !in 2..8) return this
+        val swap = exif >= 5
+        val nw = if (swap) h else w
+        val out = IntArray(w * h)
+        for (y in 0 until h) for (x in 0 until w) {
+            val (nx, ny) = when (exif) {
+                2 -> (w - 1 - x) to y            // mirrored left to right
+                3 -> (w - 1 - x) to (h - 1 - y)  // upside down
+                4 -> x to (h - 1 - y)            // mirrored top to bottom
+                5 -> y to x                      // transposed
+                6 -> (h - 1 - y) to x            // turned a quarter clockwise
+                7 -> (h - 1 - y) to (w - 1 - x)  // transverse
+                else -> y to (w - 1 - x)         // 8: a quarter counter-clockwise
+            }
+            out[ny * nw + nx] = argb[y * w + x]
+        }
+        return RgbImage(nw, if (swap) w else h, out)
+    }
 
     fun pixel(x: Int, y: Int): Int = argb[y * width + x]
 

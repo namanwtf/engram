@@ -87,10 +87,46 @@ object ReadingOrder {
     }
 }
 
+/** A horizontal band of a tall picture: detection runs on rows [top, bottom); boxes whose centre falls in [ownTop, ownBottom) are its own. */
+data class Strip(val top: Int, val bottom: Int, val ownTop: Int, val ownBottom: Int)
+
+object Strips {
+    /**
+     * Cuts a picture taller than [aspect] times its width into square-ish bands overlapping by [overlap] of their height; a shorter
+     * picture is one band. Shrinking a long screenshot to fit the detector whole would make its text too small to find, and decoding
+     * it whole would take too much memory. Each band owns the rows up to the middle of its overlaps, so a line that crosses a cut is
+     * kept once, from the band that holds all of it (as long as it is lower than the overlap).
+     */
+    fun plan(width: Int, height: Int, aspect: Double = 2.5, overlap: Double = 0.1): List<Strip> {
+        if (height <= width * aspect) return listOf(Strip(0, height, 0, height))
+        val sh = min(height, max(width, 64))
+        val step = max(1, sh - max(1, (sh * overlap).toInt()))
+        val tops = ArrayList<Int>()
+        var t = 0
+        while (t + sh < height) { tops += t; t += step }
+        tops += height - sh
+        return tops.mapIndexed { i, top ->
+            val bottom = top + sh
+            val ownTop = if (i == 0) 0 else (top + tops[i - 1] + sh) / 2
+            val ownBottom = if (i == tops.lastIndex) height else (tops[i + 1] + bottom) / 2
+            Strip(top, bottom, ownTop, ownBottom)
+        }
+    }
+
+    /** True when two boxes (taken as their bounding rectangles) overlap by more than half of the smaller one: the same text found twice. */
+    fun sameText(a: Quad, b: Quad): Boolean {
+        val ix = min(a.maxX, b.maxX) - max(a.minX, b.minX)
+        val iy = min(a.maxY, b.maxY) - max(a.minY, b.minY)
+        if (ix <= 0 || iy <= 0) return false
+        val smaller = min((a.maxX - a.minX) * (a.maxY - a.minY), (b.maxX - b.minX) * (b.maxY - b.minY))
+        return smaller > 0 && ix * iy > 0.5 * smaller
+    }
+}
+
 /**
  * Detection, then for each box a straightened crop, recognition with each of the chosen scripts' models (the most confident reading
- * wins), then reading order. Everything here is plain Kotlin; only the two networks are behind interfaces (ONNX Runtime on the phone,
- * fakes in tests).
+ * wins), then reading order. A picture much taller than wide is read in overlapping bands ([Strips]). Everything here is plain Kotlin;
+ * only the two networks are behind interfaces (ONNX Runtime on the phone, fakes in tests).
  */
 class OcrPipeline(
     private val detector: DetectionModel,
@@ -102,31 +138,56 @@ class OcrPipeline(
     private val maxBoxes: Int = 300,
     private val detMinSide: Int = 736,
     private val detMaxSide: Int = 2000,
+    /** Pictures taller than this many times their width are read in bands. */
+    private val stripAspect: Double = 2.5,
+    private val stripOverlap: Double = 0.1,
 ) {
     init { require(recognizers.isNotEmpty()) { "no recognition model" } }
 
-    /** Reads [image]. [shouldStop] is asked between boxes; when it says yes, what was read so far is returned with `stopped = true`. */
-    fun read(image: RgbImage, shouldStop: () -> Boolean = { false }): OcrResult {
-        val input = DetPreprocess.tensor(image, detMinSide, detMaxSide)
-        val map = detector.probabilityMap(input)
-        require(map.size == input.width * input.height) { "detector output ${map.size}, expected ${input.width}x${input.height}" }
-        val found = post.boxes(map, input.width, input.height, image.width, image.height)
+    /**
+     * Reads [image]. [shouldStop] is asked between boxes; when it says yes, what was read so far is returned with `stopped = true`.
+     * Throws [DictionaryMismatch] when a recogniser's output does not fit its dictionary (nothing is returned that could be shifted).
+     */
+    fun read(image: ImageSource, shouldStop: () -> Boolean = { false }): OcrResult {
         val read = ArrayList<ReadBox>()
+        val kept = ArrayList<Quad>()
         var stopped = false
-        for (box in found.sortedWith(compareBy<TextBox>({ it.quad.centerY }, { it.quad.minX })).take(maxBoxes)) {
+        var boxes = 0
+        strips@ for (strip in Strips.plan(image.width, image.height, stripAspect, stripOverlap)) {
             if (shouldStop()) { stopped = true; break }
-            val crop = PerspectiveCrop.crop(image, box.quad)
-            val tensor = RecPreprocess.tensor(crop)
-            var best: Decoded? = null
-            var bestScript: OcrScript? = null
-            for (r in recognizers) {
-                val out = r.run(tensor)
-                val d = CtcDecoder.decode(out.scores, out.steps, out.classes, r.dictionary)
-                if (best == null || d.confidence > best.confidence) { best = d; bestScript = r.script }
+            val band = image.rows(strip.top, strip.bottom)
+            try {
+                val input = DetPreprocess.tensor(band, detMinSide, detMaxSide)
+                val map = detector.probabilityMap(input)
+                input.data.fill(0f)
+                require(map.size == input.width * input.height) { "detector output ${map.size}, expected ${input.width}x${input.height}" }
+                val found = post.boxes(map, input.width, input.height, band.width, band.height)
+                for (box in found.sortedWith(compareBy<TextBox>({ it.quad.centerY }, { it.quad.minX }))) {
+                    val global = box.quad.shifted(strip.top.toDouble())
+                    if (global.centerY < strip.ownTop || global.centerY >= strip.ownBottom) continue // the neighbouring band's
+                    if (kept.any { Strips.sameText(it, global) }) continue
+                    if (boxes >= maxBoxes) break@strips
+                    if (shouldStop()) { stopped = true; break@strips }
+                    kept += global; boxes++
+                    val crop = PerspectiveCrop.crop(band, box.quad)
+                    val tensor = RecPreprocess.tensor(crop)
+                    crop.argb.fill(0)
+                    var best: Decoded? = null
+                    var bestScript: OcrScript? = null
+                    for (r in recognizers) {
+                        val out = r.run(tensor)
+                        if (!r.dictionary.matches(out.classes)) throw DictionaryMismatch(r.script, out.classes, r.dictionary.size)
+                        val d = CtcDecoder.decode(out.scores, out.steps, out.classes, r.dictionary)
+                        if (best == null || d.confidence > best.confidence) { best = d; bestScript = r.script }
+                    }
+                    tensor.data.fill(0f)
+                    val b = best ?: continue
+                    if (b.text.isBlank() || b.confidence < dropScore) continue
+                    read.add(ReadBox(global, b.text.trim(), b.confidence, bestScript))
+                }
+            } finally {
+                if (band !== image) band.argb.fill(0)
             }
-            val b = best ?: continue
-            if (b.text.isBlank() || b.confidence < dropScore) continue
-            read.add(ReadBox(box.quad, b.text.trim(), b.confidence, bestScript))
         }
         val lines = ReadingOrder.lines(read).map { l ->
             val text = l.joinToString(" ") { it.text }
@@ -135,6 +196,6 @@ class OcrPipeline(
             val script = l.groupingBy { it.script }.eachCount().maxByOrNull { it.value }?.key
             OcrLine(text, if (w == 0) 0f else (s / w).toFloat(), l.map { it.quad }, script)
         }
-        return OcrResult(lines, found.size, stopped)
+        return OcrResult(lines, boxes, stopped)
     }
 }

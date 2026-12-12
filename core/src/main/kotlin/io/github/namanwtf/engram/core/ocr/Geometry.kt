@@ -23,6 +23,9 @@ data class Quad(val tl: Pt, val tr: Pt, val br: Pt, val bl: Pt) {
 
     fun map(f: (Pt) -> Pt) = Quad(f(tl), f(tr), f(br), f(bl))
 
+    /** The same box moved down by [dy]. */
+    fun shifted(dy: Double) = if (dy == 0.0) this else map { Pt(it.x, it.y + dy) }
+
     /** True when ([x], [y]) is inside the (convex) box or within [tolerance] of its edge. */
     fun contains(x: Double, y: Double, tolerance: Double = 0.5): Boolean {
         val pts = points

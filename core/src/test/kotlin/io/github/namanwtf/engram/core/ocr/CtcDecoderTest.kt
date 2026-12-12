@@ -2,6 +2,7 @@ package io.github.namanwtf.engram.core.ocr
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
@@ -72,11 +73,13 @@ class CtcDecoderTest {
         assertEquals("", r.text); assertEquals(0f, r.confidence)
     }
 
-    @Test fun classesBeyondTheDictionaryAreIgnored() {
-        val d = CtcDictionary(listOf("a"), withSpace = false)
-        // a model with more classes than the dictionary (a wrong dictionary): nothing out of range is emitted
-        val r = CtcDecoder.decode(floatArrayOf(0f, 0f, 0f, 1f, 0f, 1f, 0f, 0f), 2, 4, d)
-        assertEquals("a", r.text)
+    @Test fun aModelWithADifferentClassCountIsRefusedNotShifted() {
+        val d = CtcDictionary(listOf("a", "b")) // blank, a, b, space: 4 classes
+        assertTrue(d.matches(4)); assertFalse(d.matches(3)); assertFalse(d.matches(5))
+        // one class more (a dictionary that lost a line): every class after it would be read as its neighbour, so nothing is decoded
+        val e = assertFailsWith<DictionaryMismatch> { CtcDecoder.decode(FloatArray(10) { if (it % 5 == 2) 1f else 0f }, 2, 5, d) }
+        assertEquals(5, e.modelClasses); assertEquals(4, e.dictionaryClasses)
+        assertFailsWith<DictionaryMismatch> { CtcDecoder.decode(FloatArray(6), 2, 3, d) }
     }
 
     @Test fun dictionaryParsing() {
