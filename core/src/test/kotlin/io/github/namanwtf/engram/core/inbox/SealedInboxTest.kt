@@ -143,6 +143,8 @@ class SealedInboxTest {
         val failedVoice = put(voice()).let { f -> File(dir, f.name + ".failed").also { f.renameTo(it) } }
         val waitingNote = put(NewCapture(CaptureSource.MANUAL, ItemKind.NOTE, "milk", createdAt = 1L))
         File(dir, waitingVoice.name + ".try").writeText("1")
+        // a source key forgotten earlier: one of voice notes (if a later build gives them keys) and one of another source
+        s.db.execute("INSERT INTO source_tombstones(source, key_hash, created_at) VALUES('voice', 'aa', 1), ('calendar', 'bb', 1)")
 
         assertEquals(2, SealedInbox.purgeSource(dir, priv, pub, Envelope.MAX_SEALED_BYTES, CaptureSource.VOICE))
         s.store.forgetter.forgetSource(CaptureSource.VOICE)
@@ -151,6 +153,8 @@ class SealedInboxTest {
         assertEquals(listOf(waitingNote), SealedInbox.envelopes(dir, withFailed = true))
         assertEquals(null, s.store.getItem(filedVoice))
         assertEquals(0, s.db.count("SELECT COUNT(*) FROM transcripts"))
+        assertEquals(0, s.db.count("SELECT COUNT(*) FROM source_tombstones WHERE source = 'voice'"))
+        assertEquals(1, s.db.count("SELECT COUNT(*) FROM source_tombstones WHERE source = 'calendar'"), "another source's tombstones stay")
         assertTrue(s.blobs.blobs.isEmpty(), "the encrypted audio is deleted")
         assertTrue(s.store.getItem(typed) != null)
 
