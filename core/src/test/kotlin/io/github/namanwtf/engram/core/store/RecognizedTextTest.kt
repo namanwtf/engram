@@ -137,15 +137,15 @@ class RecognizedTextTest {
         assertEquals(listOf("first picture again", "second picture"), f.store.recognizedText(id).map { it.text })
     }
 
-    @Test fun aVersionOneDatabaseWithDataIsMigrated() {
+    @Test fun aDatabaseFromBeforeOcrWithDataIsMigrated() {
         val file = Files.createTempFile("engram-v1", ".db").toFile()
         try {
             val f = StoreFixture(file)
             val id = screenshot(f)
             val note = f.note("Lunch with Asha on Friday at Toit")
-            // make it what an earlier build left: no recognized_text table, schema version 1
+            // make it what an earlier build left: no recognized_text table, the schema version before it
             f.db.execute("DROP TABLE recognized_text")
-            f.db.execute("PRAGMA user_version = 1")
+            f.db.execute("PRAGMA user_version = ${Schema.VERSION - 1}")
             f.db.close()
 
             val g = StoreFixture(file)

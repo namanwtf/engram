@@ -24,7 +24,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Databases made by earlier releases (schema 1, schema 2, with data in them) open with this build and keep everything. */
+/** Databases made by earlier releases (schema 1, 2 and 3, with data in them) open with this build and keep everything. */
 class MigrationTest {
     @Test fun aPopulatedVersionOneDatabaseMovesToTheCurrentVersion() {
         val db = JdbcSqlDb()
@@ -78,12 +78,9 @@ class MigrationTest {
             val blobs = MemoryBlobStore()
             val zone = ZoneId.of("Asia/Kolkata")
             val wav = Wav.encode(ShortArray(8_000) { (it % 100).toShort() })
-            // the old build: the first two migrations only
-            val old = JdbcSqlDb(file)
-            old.transaction {
-                old.executeScript(Schema.MIGRATIONS[0]); old.executeScript(Schema.MIGRATIONS[1]); old.execute("PRAGMA user_version = 2")
-            }
-            check(runCatching { old.query("SELECT 1 FROM transcripts") { 0 } }.isFailure) { "really schema 2" }
+            // the old build wrote with this build's store (which reads every current table), then the tables of the later steps are
+            // dropped: what is left is the first two steps
+            val old = JdbcSqlDb.migrated(file)
             val oldStore = MemoryStore(old, keys, blobs, HashingEmbedder(), RuleExtractor, { 1_700_000_000_000L }, zone).also { it.open() }
             val note = (oldStore.capture(NewCapture(CaptureSource.MANUAL, ItemKind.NOTE, "pay the electricity bill on friday", createdAt = 1_700_000_000_000L)) as CaptureResult.Stored).itemId
             oldStore.consents.set("calendar", true); oldStore.consents.set("calendar:1", true)
@@ -92,12 +89,17 @@ class MigrationTest {
             // a voice note kept without a transcript
             val voice = (oldStore.capture(NewCapture(CaptureSource.VOICE, ItemKind.VOICE, "", createdAt = 1_700_000_000_000L,
                 attachments = listOf(NewAttachment(VoiceFormat.ATTACHMENT_KIND, VoiceFormat.MIME, wav)))) as CaptureResult.Stored).itemId
+            old.execute("DROP TABLE recognized_text")
+            old.execute("DROP TABLE transcripts")
+            old.execute("PRAGMA user_version = 2")
+            check(runCatching { old.query("SELECT 1 FROM transcripts") { 0 } }.isFailure) { "really schema 2" }
             old.close()
 
             val db = JdbcSqlDb(file)
             Schema.migrate(db)
             assertEquals(Schema.VERSION, db.queryOne("PRAGMA user_version") { it.getInt(0) })
             assertEquals(0, db.count("SELECT COUNT(*) FROM transcripts"))
+            assertEquals(0, db.count("SELECT COUNT(*) FROM recognized_text"))
             val store = MemoryStore(db, keys, blobs, HashingEmbedder(), RuleExtractor, { 1_700_000_100_000L }, zone).also { it.open() }
             assertEquals("pay the electricity bill on friday", store.getItem(note)!!.text)
             assertTrue(store.search.search("electricity").any { it.item.id == note })
@@ -111,6 +113,65 @@ class MigrationTest {
             // migrating again is a no-op
             Schema.migrate(db)
             assertEquals(1, db.count("SELECT COUNT(*) FROM transcripts"))
+            db.close()
+        } finally { file.delete() }
+    }
+
+    /**
+     * A memory made by the release with voice notes but before OCR (schema 3) opens with its notes, transcripts and queued picture
+     * readings, gains the table for text read from pictures, and forgetting still reaches every table.
+     */
+    @Test fun aPopulatedVersionThreeDatabaseWithATranscriptMovesToTheCurrentVersion() {
+        val file = Files.createTempFile("engram-v3", ".db").toFile()
+        try {
+            val keys = VaultKeys(VaultKeys.newMasterKey())
+            val blobs = MemoryBlobStore()
+            val zone = ZoneId.of("Asia/Kolkata")
+            val wav = Wav.encode(ShortArray(8_000) { (it % 100).toShort() })
+            val png = listOf(NewAttachment("image", "image/png", ByteArray(3000) { 3 }))
+            val old = JdbcSqlDb.migrated(file)
+            val oldStore = MemoryStore(old, keys, blobs, HashingEmbedder(), RuleExtractor, { 1_700_000_000_000L }, zone).also { it.open() }
+            val note = (oldStore.capture(NewCapture(CaptureSource.MANUAL, ItemKind.NOTE, "pay the electricity bill on friday", createdAt = 1_700_000_000_000L)) as CaptureResult.Stored).itemId
+            oldStore.consents.set("voice", true)
+            val voice = (oldStore.capture(NewCapture(CaptureSource.VOICE, ItemKind.VOICE, "", createdAt = 1_700_000_000_000L,
+                attachments = listOf(NewAttachment(VoiceFormat.ATTACHMENT_KIND, VoiceFormat.MIME, wav)))) as CaptureResult.Stored).itemId
+            val audio = oldStore.getItem(voice)!!.attachments.single().id
+            assertEquals(TranscriptWrite.STORED, oldStore.setTranscript(voice, audio, "call the electrician", "speech-whisper-tiny", "en", 0.7f))
+            oldStore.consents.set(CaptureSource.SCREENSHOT.wire, true)
+            val shot = (oldStore.capture(NewCapture(CaptureSource.SCREENSHOT, ItemKind.SCREENSHOT, "", createdAt = 1_700_000_000_000L, attachments = png)) as CaptureResult.Stored).itemId
+            // make it what the voice release left: its three steps, without the OCR table
+            old.execute("DROP TABLE recognized_text")
+            old.execute("PRAGMA user_version = 3")
+            check(runCatching { old.query("SELECT 1 FROM recognized_text") { 0 } }.isFailure) { "really schema 3" }
+            old.close()
+
+            val db = JdbcSqlDb(file)
+            Schema.migrate(db)
+            assertEquals(4, Schema.VERSION)
+            assertEquals(Schema.VERSION, db.queryOne("PRAGMA user_version") { it.getInt(0) })
+            assertEquals(0, db.count("SELECT COUNT(*) FROM recognized_text"))
+            val store = MemoryStore(db, keys, blobs, HashingEmbedder(), RuleExtractor, { 1_700_000_100_000L }, zone).also { it.open() }
+            assertEquals("pay the electricity bill on friday", store.getItem(note)!!.text)
+            // the transcript, its record and the audio are all still there
+            assertEquals("call the electrician", store.getItem(voice)!!.text)
+            val t = store.transcriptOf(voice)!!
+            assertEquals("speech-whisper-tiny", t.modelId)
+            assertEquals(UserState.AUTO, t.userState)
+            assertContentEquals(wav, store.readAttachment(audio))
+            assertTrue(store.search.search("electrician").any { it.item.id == voice })
+            // the screenshot's queued reading survives, and the new table takes its text
+            assertEquals(listOf(shot to "ocr"), store.pendingJobs("ocr"))
+            assertTrue(store.setImageText(shot, store.getItem(shot)!!.attachments.single().id, "quokkaticket PNR XYZ123", 0.8f, "ocr-rec-latin-ppocrv4"))
+            assertEquals(shot, store.search.search("quokkaticket").single().item.id)
+            // forgetting reaches the old table and the new one
+            store.forgetter.forgetItem(voice)
+            store.forgetter.forgetItem(shot)
+            assertEquals(0, db.count("SELECT COUNT(*) FROM transcripts"))
+            assertEquals(0, db.count("SELECT COUNT(*) FROM recognized_text"))
+            assertTrue(store.search.search("quokkaticket").isEmpty())
+            // migrating again is a no-op
+            Schema.migrate(db)
+            assertEquals(1, db.count("SELECT COUNT(*) FROM items"))
             db.close()
         } finally { file.delete() }
     }

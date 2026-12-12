@@ -420,10 +420,10 @@ leaves out 32-bit x86. Native libraries are stored compressed and extracted at i
 release APK from about 160 MB to about 38 MB at the cost of some install-time disk space.
 
 **D73. Text read from pictures is kept apart from the item's own text.** It lives in a `recognized_text` table (one row per
-picture, with the model id and the mean CTC confidence) added by schema migration step 1 to 2. The item's text stays what the
+picture, with the model id and the mean CTC confidence) added by schema migration step 2 to 3 (after the source keys of version 2). The item's text stays what the
 user captured; search, vectors, extraction, sensitivity and cards read both through `AnalysedText.of(item)`. A new reading
 replaces the old one for that picture; forgetting the item deletes the rows (tested on a file database). The step is
-self-contained so it can be renumbered if another line of work takes version 2 first.
+self-contained so it can be renumbered if another line of work takes version 3 first.
 
 **D74. Unpinned models need the hash typed.** Until a file is pinned, the import shows the computed SHA-256 and the
 publisher's page and asks for the first 8 characters, so accepting is a deliberate comparison rather than a tap. Installed files
