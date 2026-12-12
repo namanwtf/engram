@@ -3,6 +3,7 @@ package io.github.namanwtf.engram.core.crypto
 import io.github.namanwtf.engram.core.extract.Direction
 import io.github.namanwtf.engram.core.inbox.Envelope
 import io.github.namanwtf.engram.core.model.CaptureSource
+import io.github.namanwtf.engram.core.model.EventDetails
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewAttachment
 import io.github.namanwtf.engram.core.model.NewCapture
@@ -23,6 +24,15 @@ class EnvelopeTest {
         assertEquals(2, back.attachments.size)
         assertContentEquals(c.attachments[0].bytes, back.attachments[0].bytes)
         assertEquals("audio/wav", back.attachments[1].mime)
+    }
+
+    @Test fun aCalendarCaptureKeepsItsKeyAndEventFacts() {
+        val kp = SealedBox.generateKeyPair()
+        val c = NewCapture(
+            CaptureSource.CALENDAR, ItemKind.EVENT, "Room 4", "Design review", 10L, dueAt = 20L, sourceKey = "calendar:1:7:20",
+            event = EventDetails("1", 7, 20L, 30L, false, "Room 4", listOf("Asha Sharma")),
+        )
+        assertEquals(c, Envelope.open(kp.private.encoded, kp.public.encoded, Envelope.seal(kp.public.encoded, c)))
     }
 
     @Test fun malformedPayloadsAreRejectedNotCrashed() {

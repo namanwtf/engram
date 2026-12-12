@@ -42,9 +42,11 @@ class StoreTest {
         assertTrue(f.store.audit.list().any { it.action == "capture_refused" })
         f.store.consents.set("screenshot", true)
         assertTrue(f.store.capture(NewCapture(CaptureSource.SCREENSHOT, ItemKind.SCREENSHOT, "x", createdAt = f.clock)) is CaptureResult.Stored)
-        // notifications are per app
+        // notifications are per app, and the source itself must be on too
         assertTrue(f.store.capture(NewCapture(CaptureSource.NOTIFICATION, ItemKind.MESSAGE, "hi", createdAt = f.clock, app = "com.chat")) is CaptureResult.Refused)
         f.store.consents.set("notification:com.chat", true)
+        assertTrue(f.store.capture(NewCapture(CaptureSource.NOTIFICATION, ItemKind.MESSAGE, "hi", createdAt = f.clock, app = "com.chat")) is CaptureResult.Refused)
+        f.store.consents.set("notification", true)
         assertTrue(f.store.capture(NewCapture(CaptureSource.NOTIFICATION, ItemKind.MESSAGE, "hi", createdAt = f.clock, app = "com.chat")) is CaptureResult.Stored)
         assertTrue(f.store.capture(NewCapture(CaptureSource.NOTIFICATION, ItemKind.MESSAGE, "hi", createdAt = f.clock, app = "com.other")) is CaptureResult.Refused)
     }

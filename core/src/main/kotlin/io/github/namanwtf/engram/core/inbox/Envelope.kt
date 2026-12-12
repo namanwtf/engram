@@ -4,6 +4,7 @@ import io.github.namanwtf.engram.core.crypto.CryptoException
 import io.github.namanwtf.engram.core.crypto.SealedBox
 import io.github.namanwtf.engram.core.extract.Direction
 import io.github.namanwtf.engram.core.model.CaptureSource
+import io.github.namanwtf.engram.core.model.EventDetails
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewAttachment
 import io.github.namanwtf.engram.core.model.NewCapture
@@ -16,6 +17,17 @@ import java.nio.ByteBuffer
 
 @Serializable
 private data class AttachmentHeader(val kind: String, val mime: String, val size: Int)
+
+@Serializable
+private data class EventHeader(
+    val calendarId: String,
+    val eventId: Long,
+    val start: Long,
+    val end: Long,
+    val allDay: Boolean = false,
+    val location: String = "",
+    val attendees: List<String> = emptyList(),
+)
 
 @Serializable
 private data class Header(
@@ -34,6 +46,9 @@ private data class Header(
     val people: List<String> = emptyList(),
     val actor: String = "user",
     val attachments: List<AttachmentHeader> = emptyList(),
+    // optional fields added later: an older reader ignores them, a missing one reads as null
+    val sourceKey: String? = null,
+    val event: EventHeader? = null,
 )
 
 /**
@@ -51,6 +66,8 @@ object Envelope {
             sensitivity = c.sensitivity?.wire, direction = c.direction.name.lowercase(), sender = c.sender, app = c.app, thread = c.thread,
             dueAt = c.dueAt, people = c.people, actor = c.actor,
             attachments = c.attachments.map { AttachmentHeader(it.kind, it.mime, it.bytes.size) },
+            sourceKey = c.sourceKey,
+            event = c.event?.let { EventHeader(it.calendarId, it.eventId, it.start, it.end, it.allDay, it.location, it.attendees) },
         )
         val h = json.encodeToString(header).toByteArray(Charsets.UTF_8)
         val out = ByteArrayOutputStream(h.size + 4 + c.attachments.sumOf { it.bytes.size })
@@ -76,6 +93,8 @@ object Envelope {
             sensitivity = h.sensitivity?.let { Sensitivity.parse(it) },
             direction = Direction.entries.firstOrNull { it.name.equals(h.direction, true) } ?: Direction.SELF,
             sender = h.sender, app = h.app, thread = h.thread, dueAt = h.dueAt, people = h.people, attachments = atts, actor = h.actor,
+            sourceKey = h.sourceKey,
+            event = h.event?.let { EventDetails(it.calendarId, it.eventId, it.start, it.end, it.allDay, it.location, it.attendees) },
         )
     }
 

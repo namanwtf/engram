@@ -94,7 +94,8 @@ class Audit(private val db: SqlDb, private val now: () -> Long, private val maxR
 }
 
 /**
- * Which capture sources may write into the memory. A source is a [CaptureSource] wire name, or "notification:<package>" for one app.
+ * Which capture sources may write into the memory. A source is a [CaptureSource] wire name, "notification:<package>" for one app or
+ * "calendar:<id>" for one calendar; a capture from one app or one calendar needs both its own key and its source's key switched on.
  * Sources that act without a user gesture (screenshots, notifications, calendar, other apps) are off until enabled; the ones that
  * are a user's own gesture (typing, share, tile, camera, voice, paste) are on by default and can be switched off.
  */
@@ -121,6 +122,10 @@ class CaptureConsents(private val db: SqlDb, private val now: () -> Long) {
     /** Every app that has been switched on or off, with its current state, so an app that was switched off stays in the list to be switched on again. */
     fun notificationAppStates(): List<Pair<String, Boolean>> =
         db.query("SELECT source, enabled FROM capture_consents WHERE source LIKE 'notification:%' ORDER BY source") { it.getString(0).removePrefix("notification:") to (it.getInt(1) == 1) }
+
+    /** Calendars (by their id on the phone) that have been switched on or off, with their current state. */
+    fun calendarStates(): Map<String, Boolean> =
+        db.query("SELECT source, enabled FROM capture_consents WHERE source LIKE 'calendar:%'") { it.getString(0).removePrefix("calendar:") to (it.getInt(1) == 1) }.toMap()
 
     /** The string kept in the event log to show under which consent an item arrived. */
     fun consentRef(key: String): String = "consent:$key@" + (enabledAt(key) ?: 0L)
@@ -161,6 +166,10 @@ object SensitivityRules {
         Regex("(?<!\\d)(?<!\\d\\s)\\d{4}\\s\\d{4}\\s\\d{4}(?!\\s?\\d)"), // Aadhaar-like: exactly 12 digits in 3 groups
         Regex("(?i)\\b(diagnos|prescription|medicine|medication|blood test|lab report|symptom|therap|hiv|pregnan)"),
         Regex("(?i)\\b(account (number|no)|a/c no|ifsc|iban|swift)\\b"),
+        // bank and payment messages: a debit or credit, a balance, a transfer reference
+        Regex("(?i)\\b(debited|credited|withdrawn|avl\\.? ?bal|available balance|upi ref|neft|imps|rtgs)\\b"),
+        Regex("(?i)\\b(a/c|acct)\\s*(no\\.?\\s*)?[x*]+\\d{2,}"),
+        Regex("(डेबिट|क्रेडिट|खाते में जमा|खाते से)"),
     )
 
     fun classify(text: String, fallback: Sensitivity = Sensitivity.PERSONAL): Sensitivity {

@@ -2,6 +2,9 @@ package io.github.namanwtf.engram.core.store
 
 import io.github.namanwtf.engram.core.Ids
 import io.github.namanwtf.engram.core.extract.BookingAttrs
+import io.github.namanwtf.engram.core.extract.DateAttrs
+import io.github.namanwtf.engram.core.extract.EventAttrs
+import io.github.namanwtf.engram.core.extract.Precision
 import io.github.namanwtf.engram.core.extract.Direction
 import io.github.namanwtf.engram.core.extract.ExtractionKind
 import io.github.namanwtf.engram.core.extract.QuestionAttrs
@@ -231,24 +234,32 @@ class CardEngine(private val store: MemoryStore) {
     private fun travel(now: Long): List<Card> {
         val out = ArrayList<Card>()
         val rows = db.query(
-            "SELECT e.id, e.item_id, e.value, e.epoch_ms, e.attrs, e.confidence, i.created_at, i.sensitivity FROM extractions e JOIN items i ON i.id = e.item_id " +
+            "SELECT e.id, e.item_id, e.value, e.epoch_ms, e.attrs, e.confidence, i.created_at, i.sensitivity, e.extractor FROM extractions e JOIN items i ON i.id = e.item_id " +
                 "WHERE e.kind = 'booking' AND e.user_state != 'rejected' AND e.confidence >= 0.6 AND i.state != 'archived'",
-        ) { arrayOf<Any?>(it.getString(0), it.getString(1), it.getString(2), it.getLongOrNull(3), it.getString(4), it.getDouble(5), it.getLong(6), it.getString(7)) }
+        ) { arrayOf<Any?>(it.getString(0), it.getString(1), it.getString(2), it.getLongOrNull(3), it.getString(4), it.getDouble(5), it.getLong(6), it.getString(7), it.getString(8)) }
         val seenRefs = HashSet<String>()
         for (r in rows) {
             val attrs = runCatching { Json.parseToJsonElement(r[4] as String) as kotlinx.serialization.json.JsonObject }.getOrNull()
-            val start = (attrs?.get(BookingAttrs.START) as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull() ?: (r[3] as Long?) ?: continue
+            fun attr(k: String) = (attrs?.get(k) as? kotlinx.serialization.json.JsonPrimitive)?.content
+            val start = attr(BookingAttrs.START)?.toLongOrNull() ?: (r[3] as Long?) ?: continue
             if (start < now - 2 * 3_600_000L || start > now + 7L * 86_400_000L) continue
-            val type = (attrs?.get(BookingAttrs.TYPE) as? kotlinx.serialization.json.JsonPrimitive)?.content ?: "event"
-            val ref = (attrs?.get(BookingAttrs.REF) as? kotlinx.serialization.json.JsonPrimitive)?.content
+            val fromCalendar = r[8] == MemoryStore.SOURCE_CALENDAR
+            val place = attr(EventAttrs.LOCATION)
+            // a calendar event is a trip only when it says where; the rest are on Today through their due time
+            if (fromCalendar && place.isNullOrBlank()) continue
+            val type = attr(BookingAttrs.TYPE) ?: "event"
+            val ref = attr(BookingAttrs.REF)
             // the same booking confirmed by two messages is one card
             if (!seenRefs.add("$type:${ref ?: r[2]}:$start")) continue
             val hours = (start - now) / 3_600_000.0
             val pr = when { hours <= 6 -> 95; hours <= 30 -> 85; hours <= 72 -> 65; else -> 45 }
-            val addCal = type != "cab"
+            val addCal = type != "cab" && !fromCalendar // it is in the calendar already
+            val dayOnly = attr(DateAttrs.START_PRECISION) == Precision.DAY
             out += Card(
                 id = "travel:${r[0]}", kind = CardKind.TRAVEL, title = r[2] as String,
-                subtitle = whenLabel(start, now), reason = "From a message you captured ${ago(now - (r[6] as Long))}" + (if (ref != null) " (ref $ref)" else "") + ".",
+                subtitle = if (dayOnly) dayLabel(start).replaceFirstChar { it.uppercase() } else whenLabel(start, now),
+                reason = if (fromCalendar) "From your calendar: $place."
+                    else "From a message you captured ${ago(now - (r[6] as Long))}" + (if (ref != null) " (ref $ref)" else "") + ".",
                 sourceRef = r[1] as String, priority = pr, sensitivity = Sensitivity.parse(r[7] as String), expiresAt = start + 2 * 3_600_000L,
                 actions = listOfNotNull(openAction, if (addCal) calendar else null, dismiss),
             )

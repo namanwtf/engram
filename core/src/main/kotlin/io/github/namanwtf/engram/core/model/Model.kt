@@ -53,6 +53,24 @@ data class NewCapture(
     val attachments: List<NewAttachment> = emptyList(),
     /** Who or what asked for the capture, for the audit log ("user", "share", a package name). */
     val actor: String = "user",
+    /**
+     * A stable name of the thing in its source (a calendar instance: calendar, event and start). A capture whose source and key match an
+     * item already kept updates that item instead of adding a second one.
+     */
+    val sourceKey: String? = null,
+    /** What a calendar knows about an event; kept as facts of the item so Today and the travel cards can use it. */
+    val event: EventDetails? = null,
+)
+
+/** One calendar instance as the calendar describes it. Times are epoch ms; [attendees] are names (or addresses when there is no name). */
+data class EventDetails(
+    val calendarId: String,
+    val eventId: Long,
+    val start: Long,
+    val end: Long,
+    val allDay: Boolean = false,
+    val location: String = "",
+    val attendees: List<String> = emptyList(),
 )
 
 data class NewAttachment(val kind: String, val mime: String, val bytes: ByteArray)

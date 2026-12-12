@@ -8,7 +8,11 @@ import io.github.namanwtf.engram.core.db.Row
 import io.github.namanwtf.engram.core.db.SqlDb
 import io.github.namanwtf.engram.core.db.count
 import io.github.namanwtf.engram.core.db.queryOne
+import io.github.namanwtf.engram.core.extract.BookingAttrs
+import io.github.namanwtf.engram.core.extract.DateAttrs
 import io.github.namanwtf.engram.core.extract.Direction
+import io.github.namanwtf.engram.core.extract.EventAttrs
+import io.github.namanwtf.engram.core.extract.Precision
 import io.github.namanwtf.engram.core.extract.Extraction
 import io.github.namanwtf.engram.core.extract.ExtractionContext
 import io.github.namanwtf.engram.core.extract.Extractor
@@ -24,6 +28,9 @@ import io.github.namanwtf.engram.core.search.Embedder
 import io.github.namanwtf.engram.core.search.HashingEmbedder
 import io.github.namanwtf.engram.core.search.VectorCodec
 import io.github.namanwtf.engram.core.search.VectorIndex
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import java.security.MessageDigest
 import java.time.ZoneId
 
 /** One attachment's decrypted content, produced a chunk at a time. Holds the file key until it is used or closed. */
@@ -40,7 +47,9 @@ class AttachmentSource internal constructor(val mime: String, val size: Long, pr
 }
 
 sealed interface CaptureResult {
-    data class Stored(val itemId: String, val eventId: String) : CaptureResult
+    /** Kept. [change] says whether it is a new item or a re-import of one (by its source key) that changed it or said nothing new. */
+    data class Stored(val itemId: String, val eventId: String, val change: Change = Change.NEW) : CaptureResult
+    enum class Change { NEW, UPDATED, UNCHANGED }
     /** The source is switched off; nothing was stored. */
     data class Refused(val reason: String) : CaptureResult
 }
@@ -79,13 +88,29 @@ class MemoryStore(
 
     // ---- capture --------------------------------------------------------------------------------------------------------
 
+    /**
+     * The consents a capture needs, broadest first: the source's own switch and, for notifications one app's, for the calendar one
+     * calendar's. The last key is the one recorded in the event log. Null when the capture cannot be checked (a notification that does
+     * not say which app it came from, a calendar capture that does not say which calendar): such a capture is refused.
+     */
+    fun consentKeysOf(c: NewCapture): List<String>? = when (c.source) {
+        CaptureSource.NOTIFICATION -> c.app?.takeIf { it.isNotBlank() }?.let { listOf(c.source.wire, "notification:$it") }
+        CaptureSource.CALENDAR -> c.event?.calendarId?.takeIf { it.isNotBlank() }?.let { listOf(c.source.wire, "calendar:$it") }
+        else -> listOf(c.source.wire)
+    }
+
     fun capture(raw: NewCapture): CaptureResult = synchronized(lock) {
         // one huge item must not make every list and search fail (a cursor window is about 2 MB)
         val c = raw.copy(text = raw.text.take(MAX_TEXT_CHARS), title = raw.title.take(MAX_TITLE_CHARS))
-        val consentKey = if (c.source == CaptureSource.NOTIFICATION && c.app != null) "notification:${c.app}" else c.source.wire
-        if (c.source != CaptureSource.IMPORT && c.source != CaptureSource.LINK && !consents.isEnabled(consentKey)) {
+        val needed = consentKeysOf(c)
+        val consentKey = needed?.last() ?: c.source.wire
+        if (c.source != CaptureSource.IMPORT && c.source != CaptureSource.LINK && (needed == null || needed.any { !consents.isEnabled(it) })) {
             audit.log(c.actor, "capture_refused", c.source.wire, "source is off")
             return CaptureResult.Refused("${c.source.label} is off")
+        }
+        if (c.sourceKey != null) {
+            val existing = db.queryOne("SELECT id, source_hash FROM items WHERE source = ? AND source_key = ?", listOf(c.source.wire, c.sourceKey)) { it.getString(0) to it.getStringOrNull(1) }
+            if (existing != null) return updateFromSource(existing.first, existing.second, c, consentKey)
         }
         val itemId = Ids.new(c.createdAt)
         val eventId = Ids.new(now())
@@ -98,9 +123,10 @@ class MemoryStore(
                     listOf(eventId, now(), c.source.wire, "capture", sens.wire, consents.consentRef(consentKey), c.app, itemId),
                 )
                 db.execute(
-                    "INSERT INTO items(id, kind, source, created_at, updated_at, title, text, due_at, sensitivity, direction, sender, app, thread, event_id) " +
-                        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                    listOf(itemId, c.kind.wire, c.source.wire, c.createdAt, now(), c.title, c.text, c.dueAt, sens.wire, c.direction.name.lowercase(), c.sender, c.app, c.thread, eventId),
+                    "INSERT INTO items(id, kind, source, created_at, updated_at, title, text, due_at, sensitivity, direction, sender, app, thread, event_id, source_key, source_hash) " +
+                        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    listOf(itemId, c.kind.wire, c.source.wire, c.createdAt, now(), c.title, c.text, c.dueAt, sens.wire, c.direction.name.lowercase(), c.sender, c.app, c.thread, eventId,
+                        c.sourceKey, c.sourceKey?.let { fingerprint(c) }),
                 )
                 for (a in c.attachments) {
                     val attId = Ids.new(now())
@@ -123,6 +149,7 @@ class MemoryStore(
                 db.execute("INSERT INTO items_fts(rowid, title, text, extra) SELECT rid, title, text, '' FROM items WHERE id = ?", listOf(itemId))
                 for (p in c.people) graph.mention(itemId, "person", p, 0.9f, null, "user")
                 if (!c.sender.isNullOrBlank()) graph.mention(itemId, "person", c.sender, 0.95f, null, "sender")
+                writeSourceFacts(itemId, c)
                 analyze(itemId)
                 audit.log(c.actor, "write", sens.wire, c.source.wire, 1)
                 metrics.bump(Metrics.QUIET)
@@ -133,6 +160,87 @@ class MemoryStore(
         }
         runCatching { cards.refreshForItem(itemId) } // derived work after the commit never turns a stored capture into an error
         CaptureResult.Stored(itemId, eventId)
+    }
+
+    /**
+     * A source sent again something it sent before (the same calendar instance). Nothing changes when it says the same as last time;
+     * otherwise the item's title, text, due time and source facts are replaced, its sensitivity can only go up, the event log gets an
+     * "update" entry, and the item is analysed again (the user's corrections of extracted facts are kept, as in [analyze]).
+     */
+    private fun updateFromSource(itemId: String, oldHash: String?, c: NewCapture, consentKey: String): CaptureResult {
+        val hash = fingerprint(c)
+        if (hash == oldHash) return CaptureResult.Stored(itemId, "", CaptureResult.Change.UNCHANGED)
+        val eventId = Ids.new(now())
+        db.transaction {
+            val old = getItemInternal(itemId) ?: return@transaction
+            val sens = Sensitivity.max(old.sensitivity, c.sensitivity ?: SensitivityRules.classify(c.text + " " + c.title, Sensitivity.PERSONAL))
+            db.execute(
+                "INSERT INTO events(id, ts, source, kind, sensitivity, consent, app, item_id) VALUES(?,?,?,?,?,?,?,?)",
+                listOf(eventId, now(), c.source.wire, "update", sens.wire, consents.consentRef(consentKey), c.app, itemId),
+            )
+            db.execute(
+                "UPDATE items SET title = ?, text = ?, due_at = ?, sensitivity = ?, updated_at = ?, source_hash = ? WHERE id = ?",
+                listOf(c.title, c.text, c.dueAt, sens.wire, now(), hash, itemId),
+            )
+            writeSourceFacts(itemId, c)
+            graph.collectOrphans() // an attendee who left the event and is named nowhere else
+            analyze(itemId)
+            audit.log(c.actor, "update", sens.wire, c.source.wire, 1)
+        }
+        runCatching { cards.refreshForItem(itemId) }
+        return CaptureResult.Stored(itemId, eventId, CaptureResult.Change.UPDATED)
+    }
+
+    /**
+     * Facts the source itself states (a calendar event's start, end, place and attendees), stored as an extraction of kind `booking`
+     * with [SOURCE_CALENDAR] as its extractor, so re-running the rules does not drop them and a correction by the user is kept.
+     */
+    private fun writeSourceFacts(itemId: String, c: NewCapture) {
+        val e = c.event ?: return
+        val how = SOURCE_CALENDAR
+        db.execute("DELETE FROM extractions WHERE item_id = ? AND extractor = ? AND user_state = 'auto'", listOf(itemId, how))
+        db.execute("DELETE FROM links WHERE item_id = ? AND how = ? AND user_state = 'auto'", listOf(itemId, how))
+        if (db.count("SELECT COUNT(*) FROM extractions WHERE item_id = ? AND extractor = ? AND user_state != 'auto'", listOf(itemId, how)) > 0) return
+        val attrs = linkedMapOf(
+            BookingAttrs.TYPE to "event",
+            BookingAttrs.START to e.start.toString(),
+            EventAttrs.END to e.end.toString(),
+            DateAttrs.START_PRECISION to if (e.allDay) Precision.DAY else Precision.TIME,
+            EventAttrs.ALL_DAY to e.allDay.toString(),
+            EventAttrs.CALENDAR to e.calendarId,
+        )
+        if (e.location.isNotBlank()) attrs[EventAttrs.LOCATION] = e.location
+        if (e.attendees.isNotEmpty()) attrs[EventAttrs.ATTENDEES] = e.attendees.joinToString("; ")
+        val extractionId = Ids.new(now())
+        db.execute(
+            "INSERT INTO extractions(id, item_id, kind, value, span_start, span_end, confidence, extractor, epoch_ms, attrs, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+            listOf(extractionId, itemId, "booking", c.title.ifBlank { e.location }.ifBlank { "event" }, 0, 0, 1.0, how, e.start,
+                JsonObject(attrs.mapValues { JsonPrimitive(it.value) }).toString(), now()),
+        )
+        // a name is a person; an address alone is not shown as one
+        for (a in e.attendees) if (a.isNotBlank() && '@' !in a) graph.mention(itemId, "person", a, 0.9f, extractionId, how)
+    }
+
+    /** What a source said about an item, in one string, so a re-import that says the same thing again changes nothing. */
+    private fun fingerprint(c: NewCapture): String {
+        val e = c.event
+        val parts = listOf(c.kind.wire, c.title, c.text, c.dueAt?.toString() ?: "", c.sensitivity?.wire ?: "",
+            e?.let { listOf(it.calendarId, it.eventId, it.start, it.end, it.allDay, it.location, it.attendees.joinToString("\u0001")).joinToString("\u0002") } ?: "")
+        val d = MessageDigest.getInstance("SHA-256").digest(parts.joinToString("\u0000").toByteArray(Charsets.UTF_8))
+        return d.joinToString("") { "%02x".format(it) }
+    }
+
+    /**
+     * When something last came in, from the event log: by source ("notification") and by consent key ("notification:com.example",
+     * "calendar:3"). Forgotten items take their event-log entries with them, so their times are gone too.
+     */
+    fun lastCaptured(): Map<String, Long> = synchronized(lock) {
+        val out = HashMap<String, Long>()
+        db.query("SELECT source, consent, MAX(ts) FROM events GROUP BY source, consent") { Triple(it.getString(0), it.getString(1), it.getLong(2)) }.forEach { (src, consent, ts) ->
+            out.merge(src, ts, ::maxOf)
+            out.merge(consent.removePrefix("consent:").substringBeforeLast('@'), ts, ::maxOf)
+        }
+        out
     }
 
     /**
@@ -308,6 +416,8 @@ class MemoryStore(
     companion object {
         const val MAX_TEXT_CHARS = 256_000
         const val MAX_TITLE_CHARS = 500
+        /** The extractor name of facts a calendar stated about an event (not found by a rule). */
+        const val SOURCE_CALENDAR = "source:calendar"
         const val ITEM_COLS = "id, kind, source, created_at, updated_at, title, text, due_at, sensitivity, direction, sender, app, thread, state"
     }
 }

@@ -27,3 +27,16 @@ object Precision {
     const val DAYPART = "daypart"
     const val TIME = "time"
 }
+
+/** Keys of [Extraction.attrs] on the `booking` facts a calendar states about an event (extractor `source:calendar`). */
+object EventAttrs {
+    /** Epoch ms of the end. */
+    const val END = "end"
+    /** The place, as the calendar has it. */
+    const val LOCATION = "location"
+    /** Names (or addresses) of the other people invited, separated by "; ". */
+    const val ATTENDEES = "attendees"
+    const val ALL_DAY = "allDay"
+    /** The calendar's id on this phone. */
+    const val CALENDAR = "calendar"
+}

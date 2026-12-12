@@ -5,7 +5,7 @@ package io.github.namanwtf.engram.core.db
  * `PRAGMA user_version` holds the applied version.
  */
 object Schema {
-    const val VERSION = 1
+    const val VERSION = 2
 
     val MIGRATIONS: List<String> = listOf(
         """
@@ -217,6 +217,13 @@ object Schema {
             n INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY(day, key)
         );
+        """.trimIndent(),
+        // 2: a stable key of an item in its source (a calendar instance), so a re-import updates the item instead of adding one, and a
+        // fingerprint of what the source said last time, so an unchanged re-import does nothing
+        """
+        ALTER TABLE items ADD COLUMN source_key TEXT;
+        ALTER TABLE items ADD COLUMN source_hash TEXT;
+        CREATE UNIQUE INDEX items_source_key ON items(source, source_key) WHERE source_key IS NOT NULL;
         """.trimIndent(),
     )
 

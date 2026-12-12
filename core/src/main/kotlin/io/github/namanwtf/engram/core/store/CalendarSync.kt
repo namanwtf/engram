@@ -1,0 +1,97 @@
+package io.github.namanwtf.engram.core.store
+
+import io.github.namanwtf.engram.core.extract.Direction
+import io.github.namanwtf.engram.core.model.CaptureSource
+import io.github.namanwtf.engram.core.model.EventDetails
+import io.github.namanwtf.engram.core.model.ItemKind
+import io.github.namanwtf.engram.core.model.NewCapture
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+
+/**
+ * One calendar instance as the phone's calendar describes it (no Android types, so the mapping is tested on the JVM). [begin] and [end]
+ * are what the calendar stores: for an all-day event that is midnight UTC of its first and its day after the last.
+ */
+data class CalendarInstance(
+    val calendarId: String,
+    val eventId: Long,
+    val begin: Long,
+    val end: Long,
+    val allDay: Boolean,
+    val title: String,
+    val location: String = "",
+    val description: String = "",
+    /** The other people invited: a name, or an address when the calendar has no name. */
+    val attendees: List<String> = emptyList(),
+)
+
+/** How a calendar instance becomes a capture. Pure: the same instance always gives the same capture (apart from [now]). */
+object CalendarMapping {
+    const val MAX_DESCRIPTION = 4_000
+    const val MAX_ATTENDEES = 50
+
+    /** Stable across re-imports: the event and the start of this instance (a moved instance is a different one). */
+    fun key(i: CalendarInstance): String = "calendar:${i.calendarId}:${i.eventId}:${i.begin}"
+
+    /** An all-day event is stored at midnight UTC; on this phone it starts at local midnight of that date. */
+    fun localTime(epochMs: Long, allDay: Boolean, zone: ZoneId): Long =
+        if (!allDay) epochMs else Instant.ofEpochMilli(epochMs).atZone(ZoneOffset.UTC).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
+
+    fun toCapture(i: CalendarInstance, now: Long, zone: ZoneId): NewCapture {
+        val start = localTime(i.begin, i.allDay, zone)
+        val end = localTime(i.end, i.allDay, zone).coerceAtLeast(start)
+        val people = i.attendees.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(MAX_ATTENDEES)
+        val text = listOf(i.location.trim(), people.joinToString(", "), i.description.trim().take(MAX_DESCRIPTION)).filter { it.isNotEmpty() }.joinToString("\n")
+        return NewCapture(
+            source = CaptureSource.CALENDAR, kind = ItemKind.EVENT, text = text, title = i.title.trim(), createdAt = now,
+            direction = Direction.SELF, dueAt = start, actor = "calendar", sourceKey = key(i),
+            event = EventDetails(i.calendarId, i.eventId, start, end, i.allDay, i.location.trim(), people),
+        )
+    }
+}
+
+data class CalendarSyncReport(val added: Int = 0, val updated: Int = 0, val unchanged: Int = 0, val removed: Int = 0, val refused: Int = 0)
+
+/**
+ * Brings the memory in line with what the calendar says for a window of time. Each instance goes through [MemoryStore.capture] (so the
+ * consent of its calendar, sensitivity, the audit log and forget apply); a re-import updates the same item. Instances that were kept
+ * from a calendar that is still switched on, start inside the window, and are no longer in the calendar are forgotten, so a cancelled
+ * meeting leaves Today. Nothing is ever written to the calendar.
+ */
+class CalendarSync(private val store: MemoryStore) {
+    /**
+     * [instances] are everything read from [calendarsRead] between [from] and [to]. A calendar that could not be read must not be in
+     * [calendarsRead], or its events would be taken for removed.
+     */
+    fun sync(instances: List<CalendarInstance>, calendarsRead: Set<String>, from: Long, to: Long): CalendarSyncReport = synchronized(store.lock) {
+        var added = 0; var updated = 0; var unchanged = 0; var refused = 0
+        val seen = HashSet<String>()
+        for (i in instances) {
+            if (i.calendarId !in calendarsRead) continue
+            seen += CalendarMapping.key(i)
+            when (val r = store.capture(CalendarMapping.toCapture(i, store.now(), store.zone))) {
+                is CaptureResult.Stored -> when (r.change) {
+                    CaptureResult.Change.NEW -> added++
+                    CaptureResult.Change.UPDATED -> updated++
+                    CaptureResult.Change.UNCHANGED -> unchanged++
+                }
+                is CaptureResult.Refused -> refused++
+            }
+        }
+        val gone = ArrayList<String>()
+        if (store.consents.isEnabled(CaptureSource.CALENDAR.wire)) {
+            for (cal in calendarsRead) {
+                if (!store.consents.isEnabled("calendar:$cal")) continue
+                store.db.query(
+                    "SELECT id, source_key FROM items WHERE source = ? AND source_key LIKE ? ESCAPE '!' AND due_at >= ? AND due_at < ?",
+                    listOf(CaptureSource.CALENDAR.wire, "calendar:" + escapeLike(cal) + ":%", from, to),
+                ) { it.getString(0) to it.getString(1) }.forEach { (id, key) -> if (key !in seen) gone += id }
+            }
+        }
+        if (gone.isNotEmpty()) store.forgetter.forgetItems(gone, "calendar_removed")
+        CalendarSyncReport(added, updated, unchanged, gone.size, refused)
+    }
+
+    private fun escapeLike(s: String) = s.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+}

@@ -178,7 +178,8 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
     /** Stores what the extractor found and rebuilds the graph edges and commitments that came from it, keeping the user's corrections. */
     fun replaceExtractions(item: Item, found: List<Extraction>, extractor: Extractor) {
         val how = "extractor:${extractor.id}@${extractor.version}"
-        db.execute("DELETE FROM extractions WHERE item_id = ? AND user_state = 'auto'", listOf(item.id))
+        // only what the rules found: facts the source stated (a calendar event's time and place) stay
+        db.execute("DELETE FROM extractions WHERE item_id = ? AND user_state = 'auto' AND extractor LIKE 'extractor:%'", listOf(item.id))
         db.execute("DELETE FROM links WHERE item_id = ? AND user_state = 'auto' AND how LIKE 'extractor:%'", listOf(item.id))
         // a promise the user already ticked off stays done when the text is analysed again
         val finished = db.query("SELECT direction, what, state FROM commitments WHERE item_id = ? AND user_state = 'auto' AND state != 'open'", listOf(item.id)) { Triple(it.getString(0), it.getString(1), it.getString(2)) }
