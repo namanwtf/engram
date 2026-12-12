@@ -58,7 +58,9 @@ class SourcesInstrumentedTest {
             app.vault.mirrorConsents(store)
         }
         assertTrue(app.prefs.sourceOn("notification:com.example.chat", false))
-        assertFalse(app.prefs.sourceOn("notification:com.example.mail", true)) // not stored at all: the default answers
+        // a switched-off app is not stored at all, so whichever default the reader passes is what it gets back
+        assertTrue(app.prefs.sourceOn("notification:com.example.mail", true))
+        assertFalse(app.prefs.sourceOn("notification:com.example.mail", false))
         assertFalse(app.prefs.sourceOn("notification:com.example.never", false))
         synchronized(store.lock) { store.forgetter.forgetSource(CaptureSource.NOTIFICATION); app.vault.mirrorConsents(store) }
         assertFalse(app.prefs.sourceOn("notification:com.example.chat", false))
