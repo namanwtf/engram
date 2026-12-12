@@ -408,27 +408,35 @@ transcript, and a transcribed note whose title was edited keeps its automatic tr
 a job that also waited for the phone to be idle would almost never find the memory open. The job therefore requires charging
 only; it is scheduled when the memory is unlocked with OCR work waiting, stops between text boxes when charging stops or the
 memory locks, and is cancelled by "delete the memory". "Read text now" on an item runs the same code at once. No wake lock, no
-foreground service.
+foreground service. As for voice notes (D51, D55), in practice it reads pictures only while Engram is open on the charger. Its
+JobScheduler id is 4204 (voice transcription is 4203).
 
-**D71. ONNX Runtime is held at 1.28.0.** The Android packages 1.29.0 to 1.32.0 add a telemetry uploader
-(`ai.onnxruntime.telemetry`, an HTTP client and a startup provider) and the INTERNET and network-state permissions; 1.28.0 has
-none of these (checked by unpacking each AAR). Engram never has INTERNET, so later versions are not usable as published. The CI
-manifest check now also fails on the `ai/onnxruntime/telemetry/` package in the dex.
+**D71. OCR uses the same ONNX Runtime 1.28.0 as speech (D50), and 1.29.0 is ruled out too.** D50 could not check 1.29.0. Its AAR
+from Maven Central, unpacked for this decision, declares `INTERNET` and `ACCESS_NETWORK_STATE`, registers the
+`ai.onnxruntime.TelemetryInitializer` provider and carries `ai.onnxruntime.telemetry.*`, so 1.28.0 is the last Android package
+without the uploader. Besides D50's fixed class names, the CI dex scan fails on any class under `ai/onnxruntime/` whose name
+contains "telemetry" or "Telemetry", so a renamed uploader is caught as well.
 
-**D72. Three ABIs and compressed native libraries.** The APK ships arm64-v8a, armeabi-v7a and x86_64 (for the emulator) and
-leaves out 32-bit x86. Native libraries are stored compressed and extracted at install (`useLegacyPackaging`), which takes the
-release APK from about 160 MB to about 38 MB at the cost of some install-time disk space.
+**D72. Native libraries are stored compressed.** The ABIs are D50's: the release APK carries arm64-v8a and armeabi-v7a, debug
+builds add x86_64 for the CI emulators, and 32-bit x86 is never shipped. On top of that the native libraries are stored compressed
+in the APK and extracted once at install (`jniLibs.useLegacyPackaging`): a much smaller download, at the cost of some disk space
+after install and a slower first install. Sizes of this build: about 25 MB for the unsigned release APK (two ABIs) and about 63 MB for the debug APK
+(three ABIs, not shrunk); the release figure of D50 (about 55 MB) was without compression.
 
 **D73. Text read from pictures is kept apart from the item's own text.** It lives in a `recognized_text` table (one row per
-picture, with the model id and the mean CTC confidence) added by schema migration step 2 to 3 (after the source keys of version 2). The item's text stays what the
-user captured; search, vectors, extraction, sensitivity and cards read both through `AnalysedText.of(item)`. A new reading
-replaces the old one for that picture; forgetting the item deletes the rows (tested on a file database). The step is
-self-contained so it can be renumbered if another line of work takes version 3 first.
+picture, with the model id and the mean CTC confidence) added by schema step 4 (`Schema.MIGRATIONS[3]`, version 3 to 4), after
+the source keys of step 2 (D28) and the transcripts of step 3 (D53), which are unchanged. The item's text stays what the user
+captured; search, vectors, extraction, sensitivity and cards read both through `AnalysedText.of(item)`. A new reading replaces the
+old one for that picture; forgetting the item, and forgetting everything, deletes the rows (tested on a file database). Tested
+migrations: a populated schema-3 database with a voice note, its transcript and a queued picture reaches version 4 with all of
+it, and a schema-1 database still reaches the latest version.
 
 **D74. Unpinned models need the hash typed.** Until a file is pinned, the import shows the computed SHA-256 and the
 publisher's page and asks for the first 8 characters, so accepting is a deliberate comparison rather than a tap. Installed files
 are content-addressed (`<id>-<hash prefix>.<format>`), switched on by an atomic rename after a second hash, and listed in an
-`installed.json` that records how each was trusted. Files live in `noBackupFilesDir` and are deleted with the memory.
+`installed.json` that records how each was trusted. Files live in `noBackupFilesDir/models` and are deleted with the memory. The
+same folder holds the speech directories of D54; the import's clean-up of crash leftovers deletes plain files only, never those.
+Speech is not joined to the import yet (`docs/models.md` says what joining takes).
 
 **D75. The optional e5-small sentence embedder is not in this version.** It would add a model of about 120 MB (int8), a
 SentencePiece tokenizer to write and test, a re-embedding of every item, and a second vector space next to the lexical one,

@@ -4,7 +4,27 @@ Engram has no network, so models are **imported**: the user downloads a file in 
 (Privacy, Models, Import) with the system file picker. Engram asks for no storage permission: the picker hands it one
 document. The pin table is `core/src/main/resources/io/github/namanwtf/engram/core/models/models.json`, compiled into the app.
 
-## Pin table
+**Status.** The import (pin table, hash check, Privacy, Models) exists and holds the OCR files. The speech models are **not in
+it yet**: speech looks for its files in `noBackupFilesDir/models/<model id>/` through `ModelFiles.path` (D54), and nothing in
+Engram writes those directories, so on a phone voice notes are kept as audio without text until speech joins the import (see
+"Joining speech to the import" below). No model file of either kind is pinned yet.
+
+| Purpose | Model | Licence | Source | In the import |
+| --- | --- | --- | --- | --- |
+| OCR | PP-OCR detection + Latin and Devanagari recognition (ONNX), with their character lists | Apache-2.0 | PaddleOCR / RapidOCR conversions | yes, unpinned (table below) |
+| Speech to text | Whisper base, multilingual, ONNX (int8) | MIT (weights, OpenAI); export: see below | huggingface.co/onnx-community/whisper-base | no |
+| Speech to text (small phones) | Whisper tiny, multilingual, ONNX (int8) | MIT (weights, OpenAI); export: see below | huggingface.co/onnx-community/whisper-tiny | no |
+| Embeddings (optional) | multilingual-e5-small (int8 ONNX) | MIT | huggingface.co/intfloat | not in this version (D75) |
+
+Minimum for the on-device models: Android 8.0; about 1.5 GB of RAM for OCR, 2 GB for whisper-tiny, 3 GB for whisper-base (all
+estimates, none measured on a phone). Below that, or with no model imported, Engram degrades: typed notes, share, voice notes
+(kept as audio, without text), pictures (kept, without their text), full-text and lexical-vector search, rule-based extraction
+and the cards all keep working. A model whose licence is not OSI-approved is never added. A language model through llama.cpp is
+not shipped in this version.
+
+## OCR
+
+### Pin table
 
 | Id | Purpose | File | Licence | Source | Size | SHA-256 | Needs |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -50,13 +70,10 @@ measured on a phone. A phone below it shows the models as
 "too big for this phone", OCR is not offered, and everything else keeps working: typed notes, share, full-text and
 lexical-vector search, rule-based extraction and the cards.
 
-Not in this version: the optional multilingual-e5-small sentence embedder (skipped, see D75) and a language model.
-Speech to text (whisper) is registered by its own line of work in the same table.
-
 ## Speech (voice notes)
 
-Imported files go to `noBackupFilesDir/models/<model id>/` under these names (the import may rename what it receives; these are the
-names the speech code opens):
+Not in the import yet (see Status above). The speech code opens its files from `noBackupFilesDir/models/<model id>/` under
+these names (when speech joins the import it may store them under other names; these are the names the speech code opens):
 
 | Model id | Files (all required) | RAM floor (Android's total, about) | Layers / heads |
 | --- | --- | --- | --- |
@@ -77,7 +94,7 @@ names the speech code opens):
   is ignored (decisions D58).
 - Optional: `generation_config.json` from the same repository (it is at the top, next to `tokenizer.json`). When present its
   `suppress_tokens` and `begin_suppress_tokens` are used; without it the same non-speech list is built from the vocabulary (D57).
-  It should be pinned like the other files when the import exists.
+  It should be pinned like the other files when speech joins the import.
 - Language detection chooses between English and Hindi only, from a throwaway decoder step on `<|startoftranscript|>`. Then a fresh
   decoder run (no cache) gets the four-token prompt `<|startoftranscript|> <|lang|> <|transcribe|> <|notimestamps|>` and one token per
   step after that. Tokens are decoded greedily (temperature 0), without timestamps, up to 440 per 30-second window (a window that
@@ -110,11 +127,12 @@ pinned).
    (content-addressed, so a half-written file can never take the name of a good one); `installed.json` is rewritten through a
    temporary file and a rename. The previous file of that id is deleted after the switch.
 5. **At start.** Files in the folder that `installed.json` does not name (left by a crash) and staging files are deleted.
+   Only plain files: the speech directories (`<model id>/`) in the same folder are never touched by this clean-up (tested).
    An installed file whose size no longer matches is shown as damaged and not used; one whose hash differs from the pin of a
    later app version is shown as "pin changed" and not used until imported again.
 
 Model files are **not encrypted**: they are public. They live in `noBackupFilesDir/models`, which is excluded from backup, and
-"delete the memory" deletes the folder. Privacy, Models shows each model's licence, memory need, installed size, SHA-256 and
+"delete the memory" deletes the folder, speech directories included. Privacy, Models shows each model's licence, memory need, installed size, SHA-256 and
 how it was trusted, with a Remove button.
 
 ## When OCR runs
@@ -160,10 +178,18 @@ The infrastructure is generic: a feature knows model **ids**, and gets a file ba
   - `usable(id): Boolean` – the entry exists and this phone has the RAM and the Android version it needs;
   - `device(): DeviceFit`.
 
-To add a model (for example whisper), add an entry to `models.json` with a new `feature` (`"speech"`), a `role`, the format
-(`"onnx"`, `"text"`, or a new one added to `ModelCatalog.FORMATS` and to the content check in `ModelInventory.stage`), the
-licence, `maxBytes`, `minRamMb` and `sha256` (or `null`); it then appears in Privacy, Models with an Import button, and the
-feature calls `fileFor(id)`. Nothing else in the model code needs to change.
+To add a single-file model, add an entry to `models.json` with its `feature`, a `role`, the format (`"onnx"`, `"text"`, or a
+new one added to `ModelCatalog.FORMATS` and to the content check in `ModelInventory.stage`), the licence, `maxBytes`,
+`minRamMb` and `sha256` (or `null`); it then appears in Privacy, Models with an Import button, and the feature calls
+`fileFor(id)`.
+
+### Joining speech to the import (not done)
+
+Speech needs three or four files per model in one directory, opened by fixed names, and finds them with
+`ModelFiles.path(modelId)`. Joining it means: one `models.json` entry per file (`feature` `"speech"`, a `role` per file, the
+JSON files as `"text"`), and a `ModelFiles` in `:app` that returns a directory only when every file of that model is installed
+and checked, for example by linking or copying the checked files into `<model id>/` under the names above, or by letting the
+speech code open `fileFor(id)` per role. Neither is built; until then there is no way on a phone to install a speech model.
 
 ## Plan: a model-pack app (not built)
 
@@ -181,7 +207,8 @@ that contains the pinned files as assets and is **signed with the same owner key
 
 ## What is not verified
 
-No real model has been run: the files could not be downloaded in the build environment. The pre- and post-processing is tested
+For speech, see the end of the Speech section. For OCR: no real model has been run: the files could not be downloaded in the
+build environment. The pre- and post-processing is tested
 on synthetic tensors only. Not verified, and needing a real phone with the real files: that ONNX Runtime 1.28.0 loads these
 files on arm64 and armv7; the input and output shapes the engine expects (one input; detector output `[1,1,H,W]`
 probabilities; recognizer output `[1,T,C]`); the character list order; recognition quality for English, Hindi and Hinglish

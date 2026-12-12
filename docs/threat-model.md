@@ -135,9 +135,14 @@ locked, but a locked Engram has no keys in memory. So:
 
 Model files are public and not secret, so they are stored unencrypted in `noBackupFilesDir/models` (no backup) and deleted with
 the memory. They are not data, though: a model is **code-like input**. Its graph decides what the runtime computes on
-decrypted pictures inside Engram's process.
+decrypted pictures and audio inside Engram's process.
 
-- Only ONNX Runtime 1.28.0 parses a model file, and only files of an id in the pin table, of the format the entry names, under
+- **Speech models are not in the import yet.** The OCR files go through the checks below; the speech models are opened from
+  `noBackupFilesDir/models/<model id>/` (D54), which nothing in Engram writes, so on a phone there is no way to install one and no
+  check applies to files placed there by other means (a debug build's `run-as`). Their JSON side files are read as untrusted input
+  (D58, see the voice section). The import's start-up clean-up deletes only plain files, never those directories.
+
+- Of the imported files, only ONNX Runtime 1.28.0 parses a model file, and only files of an id in the pin table, of the format the entry names, under
   its size cap. Text files (character lists) are read as UTF-8 lines, at most 50,000 lines of at most 16 characters each. No
   other parser touches imported files; nothing in them is run as code by Engram.
 - A pinned entry is accepted only when the size and SHA-256 match exactly. An unpinned entry (all of them in this version)
