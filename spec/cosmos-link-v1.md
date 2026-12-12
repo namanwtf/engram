@@ -176,3 +176,6 @@ Bind on demand, unbind after 60 seconds idle, never poll. The provider does no b
 
 Atom becomes a client and may add card ranking and drafts. Orbit and Kaon become providers. Android AppFunctions may be added later
 as an extra surface over the same tools.
+
+An app with a language model can also be an **AI provider** (text in, text out, for another app that asks): that role is defined in
+the addendum [cosmos-link-v1-ai.md](cosmos-link-v1-ai.md), over this same transport and trust.
