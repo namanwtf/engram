@@ -53,7 +53,7 @@ class KeystoreWrapper(private val alias: String = ALIAS) {
         return c.doFinal(wrapped, 1 + ivLen, wrapped.size - 1 - ivLen)
     }
 
-    /** Where the key lives, for the Privacy screen: "StrongBox", "secure hardware (TEE)" or "software". */
+    /** Where the key lives, for Settings, Privacy: "StrongBox", "secure hardware (TEE)" or "software". */
     fun protection(): String {
         if (!hasKey()) return "none"
         return try {

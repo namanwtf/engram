@@ -17,7 +17,7 @@ import kotlinx.coroutines.withContext
 data class SourcePrompt(val source: CaptureSource, val step: FlowStep)
 
 /**
- * The one place where a capture source is switched on or off, for the Privacy screen and for setup. Switching changes three things
+ * The one place where a capture source is switched on or off, for Settings, Sources. Switching changes three things
  * together: the consent in the encrypted database, its plain copy that the share sheet, the tile, the screenshot watcher and the
  * notification listener read while Engram is locked, and the thing that does the work (the screenshot job, the listener component, a
  * calendar read). A source that needs a system access goes through one [PermissionFlow] (explain, Android's request, then refused,
@@ -44,7 +44,7 @@ class SourceSwitches(private val c: AppController) {
         apply(source, on, detail)
     }
 
-    /** "Fix" on the Privacy screen: the source is on (or wanted) but Android does not allow it now. */
+    /** "Fix" in Settings, Sources: the source is on (or wanted) but Android does not allow it now. */
     fun fix(source: CaptureSource) {
         val kind = SourceAccess.kind(source) ?: return
         val flow = PermissionFlow(kind)

@@ -5,7 +5,7 @@ import android.content.Context
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.ui.state.AccessKind
 
-/** What Android currently allows a source to do, as the Privacy screen shows it. */
+/** What Android currently allows a source to do, as Settings, Sources shows it. */
 enum class AccessState { NOT_NEEDED, GRANTED, NEEDS_PERMISSION, NEEDS_RESTRICTED_SETTINGS }
 
 /** The system access each source needs, in one place: which kind, whether it is granted, and what may block it. */

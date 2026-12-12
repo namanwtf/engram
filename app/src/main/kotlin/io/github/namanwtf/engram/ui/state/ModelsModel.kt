@@ -53,7 +53,7 @@ sealed interface ImportStep {
 }
 
 /**
- * The Models section of the Privacy screen: what is installed, importing a file with the system file picker (no storage permission),
+ * Settings, Models: what is installed, importing a file with the system file picker (no storage permission),
  * the typed confirmation for unpinned files, and removing. Lives with the controller, not with the unlocked session: model files are
  * not part of the memory, and an import must survive Engram locking while the file picker is open.
  */

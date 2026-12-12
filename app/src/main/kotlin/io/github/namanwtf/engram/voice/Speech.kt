@@ -13,12 +13,12 @@ sealed interface SpeechStatus {
     data object NoModel : SpeechStatus
     /** A model is imported, but this phone has less memory than it needs. Voice notes are kept without text. */
     data class TooLittleMemory(val totalMb: Long, val neededMb: Long) : SpeechStatus
-    /** An imported model's files are damaged, or ([mismatch]) do not belong together: Privacy, Models says which to import again. */
+    /** An imported model's files are damaged, or ([mismatch]) do not belong together: Settings, Models says which to import again. */
     data class NeedsAttention(val mismatch: Boolean) : SpeechStatus
 }
 
 /**
- * Where the speech model comes from: the model import (Privacy, Models), whose checked, content-addressed files in
+ * Where the speech model comes from: the model import (Settings, Models), whose checked, content-addressed files in
  * `noBackupFilesDir/models` the speech code opens directly (decisions D79). Engram only looks; it never downloads anything.
  */
 object Speech {

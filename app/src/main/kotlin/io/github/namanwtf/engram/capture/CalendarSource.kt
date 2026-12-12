@@ -19,7 +19,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** A calendar on the phone, as the Privacy screen lists it. */
+/** A calendar on the phone, as Settings, Sources lists it. */
 data class PhoneCalendar(val id: String, val name: String, val account: String, val owner: String?, val accountType: String = "") {
     /** What a consent for it is given for: the id alone can be reused by another calendar. */
     val identity: String get() = CalendarMapping.identity(account, accountType, name)
