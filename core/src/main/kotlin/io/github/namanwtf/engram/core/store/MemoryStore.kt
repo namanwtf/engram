@@ -573,6 +573,34 @@ class MemoryStore(
         fun wipe() = buf.fill(0)
     }
 
+    /** The plaintext of one stored file; its key is unwrapped here and zeroed when the stream is closed. */
+    internal fun openBlob(attachmentId: String, blobName: String, wrappedKey: ByteArray): java.io.InputStream {
+        val dek = Aead.open(keys.files, wrappedKey, attachmentId.toByteArray())
+        val plain = StreamAead.decryptingStream(dek, blobs.read(blobName))
+        return object : java.io.FilterInputStream(plain) {
+            override fun close() { try { super.close() } finally { dek.fill(0) } }
+        }
+    }
+
+    /**
+     * Stores a file for an existing item from a plaintext stream, under a new random key (used by restore). Bounded memory: the stream
+     * is encrypted while it is read. Returns the blob name so a caller that rolls back can delete it.
+     */
+    internal fun storeBlob(attachmentId: String, itemId: String, kind: String, mime: String, size: Long, createdAt: Long, plain: java.io.InputStream, written: MutableList<String>) {
+        val dek = Aead.randomBytes(32)
+        val blobName = Ids.new(now())
+        try {
+            written += blobName
+            blobs.write(blobName, StreamAead.encryptingStream(dek, plain))
+            db.execute(
+                "INSERT INTO attachments(id, item_id, kind, mime, size, blob_name, wrapped_key, created_at) VALUES(?,?,?,?,?,?,?,?)",
+                listOf(attachmentId, itemId, kind, mime, size, blobName, Aead.seal(keys.files, dek, attachmentId.toByteArray()), createdAt),
+            )
+        } finally { dek.fill(0) }
+    }
+
+    internal fun deleteBlob(name: String) { runCatching { blobs.delete(name) } }
+
     fun updateItem(id: String, title: String? = null, text: String? = null, sensitivity: Sensitivity? = null, dueAt: Long? = null, clearDue: Boolean = false) = synchronized(lock) {
         db.transaction {
             if (title != null) db.execute("UPDATE items SET title = ?, updated_at = ? WHERE id = ?", listOf(title, now(), id))

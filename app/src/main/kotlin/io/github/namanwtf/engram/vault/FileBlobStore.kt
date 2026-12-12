@@ -12,7 +12,8 @@ class FileBlobStore(private val dir: File) : BlobStore {
     override fun write(name: String, input: InputStream) {
         require(name.matches(Regex("[A-Za-z0-9]+"))) { "bad blob name" }
         val tmp = File(dir, "$name.tmp")
-        tmp.outputStream().use { input.copyTo(it) }
+        // a write that fails half-way (a damaged export being restored, a full disk) leaves no partial file behind
+        try { tmp.outputStream().use { input.copyTo(it) } } catch (e: Throwable) { tmp.delete(); throw e }
         if (!tmp.renameTo(File(dir, name))) { tmp.delete(); error("could not store file") }
     }
 
