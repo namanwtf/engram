@@ -51,12 +51,17 @@ class GistStoreTest {
         assertTrue(f.store.search.search("weekend").any { it.item.id == other }, "the person's title is searched")
     }
 
-    @Test fun olderItemsGetATitleWhenTheMemoryOpens() {
+    @Test fun olderItemsGetATitleInTheBackgroundAfterTheMemoryOpens() {
         val f = StoreFixture()
         val id = f.note("Pick up the parcel")
-        f.db.execute("UPDATE items SET auto_title = '', auto_summary = '', gist_v = 0 WHERE id = ?", listOf(id))
+        val other = f.note("Call the plumber")
+        f.db.execute("UPDATE items SET auto_title = '', auto_summary = '', gist_v = 0", emptyList())
+        f.store.open()
+        assertEquals("", f.store.getItem(id)!!.autoTitle, "opening the memory does not wait for it")
+        assertEquals(1, f.store.backfillGists(limit = 1), "a batch at a time")
         assertEquals(1, f.store.backfillGists())
         assertEquals("Pick up the parcel", f.store.getItem(id)!!.autoTitle)
+        assertEquals("Call the plumber", f.store.getItem(other)!!.autoTitle)
         assertEquals(0, f.store.backfillGists(), "done once")
     }
 

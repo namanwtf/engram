@@ -195,9 +195,11 @@ class MigrationTest {
             assertEquals(Schema.VERSION, db.queryOne("PRAGMA user_version") { it.getInt(0) })
             assertEquals(1, db.count("SELECT COUNT(*) FROM items WHERE gist_v = 0 AND auto_title = '' AND summary IS NULL"), "new columns start empty")
             val store = MemoryStore(db, keys, blobs, HashingEmbedder(), RuleExtractor, { 1_700_000_100_000L }, zone).also { it.open() }
+            // the app gives older items their titles in the background after the unlock
+            while (store.backfillGists() > 0) Unit
             val item = store.getItem(note)!!
             assertEquals("My title", item.title, "the person's title is kept")
-            assertEquals("Pay the electricity bill", item.autoTitle, "opening the memory gave the old item a title")
+            assertEquals("Pay the electricity bill", item.autoTitle, "the background pass after opening gave the old item a title")
             assertEquals("before the weekend", item.autoSummary)
             assertNull(item.summary)
             assertTrue(store.search.search("weekend").any { it.item.id == note })

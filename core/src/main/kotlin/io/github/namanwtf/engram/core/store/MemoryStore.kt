@@ -89,8 +89,8 @@ class MemoryStore(
     fun open() = synchronized(lock) {
         db.query("SELECT item_id, vec FROM embeddings WHERE model_id = ?", listOf(embedder.modelId)) { it.getString(0) to it.getBlob(1) }
             .forEach { (id, b) -> vectors.put(id, VectorCodec.decode(b)) }
-        // items kept before titles were made (schema 5), or by older title rules: a batch per opening
-        runCatching { backfillGists(GIST_BATCH) }
+        // items kept before titles were made (schema 5), or by older title rules, are given theirs after the unlock, in the
+        // background ([backfillGists]); not here, so a large memory opens as fast as before
     }
 
     /** Called on lock: drop the in-memory index. The database handle is closed by the caller. */
@@ -348,16 +348,21 @@ class MemoryStore(
     }
 
     /**
-     * Gives items made before the gist rules (or by an older version of them) a title and summary, a batch at a time, from the facts
-     * already stored (the rules that find them are not run again). Returns how many were done.
+     * Gives up to [limit] items made before the gist rules (or by an older version of them) a title and summary, newest first, from the
+     * facts already stored (the rules that find them are not run again). The store's lock is held for one item at a time, so a capture
+     * or a screen waits for one item at most; the app calls this in the background after an unlock until it returns 0. Returns how
+     * many were done.
      */
-    fun backfillGists(limit: Int = 500): Int = synchronized(lock) {
-        val ids = db.query("SELECT id FROM items WHERE gist_v < ? ORDER BY created_at DESC LIMIT ?", listOf(GistRules.VERSION, limit)) { it.getString(0) }
-        // the word index follows the new title; the vectors are left as they are (a model run per item would slow the unlock)
-        for (id in ids) db.transaction {
-            refreshFts(id, embed = false)
+    fun backfillGists(limit: Int = GIST_BATCH): Int {
+        val ids = synchronized(lock) { db.query("SELECT id FROM items WHERE gist_v < ? ORDER BY created_at DESC LIMIT ?", listOf(GistRules.VERSION, limit)) { it.getString(0) } }
+        var done = 0
+        for (id in ids) synchronized(lock) {
+            // the word index follows the new title; the vectors are left as they are (a model run per item would be slow)
+            if (db.count("SELECT COUNT(*) FROM items WHERE id = ? AND gist_v < ?", listOf(id, GistRules.VERSION)) == 0L) return@synchronized // forgotten or done meanwhile
+            db.transaction { refreshFts(id, embed = false) }
+            done++
         }
-        ids.size
+        return done
     }
 
     /**
@@ -737,7 +742,7 @@ class MemoryStore(
         const val JOB_OCR = "ocr"
         const val KIND_OCR = "ocr"
         const val MAX_TITLE_CHARS = 500
-        /** How many items get a title made at one opening of the memory (older items, schema 5). */
+        /** How many older items (schema 5) one call of [backfillGists] gives a title; the app calls it again until none are left. */
         const val GIST_BATCH = 300
         /** The extractor name of facts a calendar stated about an event (not found by a rule). */
         const val SOURCE_CALENDAR = "source:calendar"

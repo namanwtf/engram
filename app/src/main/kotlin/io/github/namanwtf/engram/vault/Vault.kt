@@ -305,6 +305,20 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         }
         applySources()
         drainAsync()
+        backfillAsync()
+    }
+
+    /**
+     * Titles for items kept before 0.2.0 (D103), after the unlock, on the worker thread, a small batch at a time: the store's lock is
+     * held for one item at a time, and a lock stops it after the batch that is running.
+     */
+    private fun backfillAsync() {
+        val s = session ?: return
+        worker.execute {
+            while (session === s) {
+                if (runCatching { s.store.backfillGists(BACKFILL_BATCH) }.getOrDefault(0) == 0) break
+            }
+        }
     }
 
     private fun charging(): Boolean = runCatching { context.getSystemService(BatteryManager::class.java).isCharging }.getOrDefault(false)
@@ -476,6 +490,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
 
     private companion object {
         const val WORKER_NAME = "engram-vault"
+        const val BACKFILL_BATCH = 50
         val INBOX_AAD = "engram/inbox-key/v1".toByteArray()
         const val MAX_ENVELOPE_BYTES = Envelope.MAX_SEALED_BYTES
     }
