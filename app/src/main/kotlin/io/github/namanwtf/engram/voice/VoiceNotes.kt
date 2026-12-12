@@ -8,7 +8,10 @@ import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewAttachment
 import io.github.namanwtf.engram.core.model.NewCapture
+import io.github.namanwtf.engram.core.voice.PcmSource
+import io.github.namanwtf.engram.core.voice.RecorderState
 import io.github.namanwtf.engram.core.voice.VoiceFormat
+import io.github.namanwtf.engram.core.voice.VoiceRecorder
 import io.github.namanwtf.engram.core.voice.Wav
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,8 +30,9 @@ enum class MicPrompt {
 
 /**
  * The microphone button of the capture sheet and the quick note. A tap starts recording (after the one-time permission questions), a
- * second tap stops it, and the note is saved at once through the sealed inbox, the same door every capture uses, so it works while
- * Engram is locked. Leaving the screen stops and saves too ([stopAndSave] from the screen's onStop). The microphone is open only
+ * second tap ("Stop and save") stops it, and the note is saved at once through the sealed inbox, the same door every capture uses, so it
+ * works while Engram is locked. "Discard" stops it and keeps nothing. Leaving the screen stops and saves ([stopAndSave] from the
+ * screen's onStop), so a recording is never lost by switching apps; cancelling the sheet is not offered while recording. The microphone is open only
  * between the two taps; there is no service and nothing records in the background. [scope] must outlive the screen (the app's scope),
  * so a save that has started is never cancelled by the screen closing.
  */
@@ -88,30 +92,40 @@ class VoiceNotes(
 
     fun dismissPrompt() { _prompt.value = null }
 
-    /** Stops the microphone and keeps what was recorded. Nothing happens when not recording. */
+    /**
+     * Stops the microphone and keeps what was recorded. Nothing happens when not recording, or when another stop (the ten-minute limit
+     * and a tap at the same moment) already took the recording. The samples exist once, as the WAV array, which is sealed straight into
+     * the inbox file and zeroed; running out of memory says so instead of ending the app.
+     */
     fun stopAndSave() {
-        if (!recorder.isRecording) return
-        val pcm = recorder.stop()
-        if (pcm.size < MIN_SAMPLES) { pcm.fill(0); tell(Outcome.Problem(R.string.voice_too_short)); return }
+        val wav = try { recorder.stop() } catch (_: OutOfMemoryError) { tell(Outcome.Problem(R.string.voice_no_memory)); return } ?: return
+        if (Wav.sampleCount(wav) < MIN_SAMPLES) { wav.fill(0); tell(Outcome.Problem(R.string.voice_too_short)); return }
         _saving.value = true
         val created = startedAt
         scope.launch {
-            val outcome = withContext(Dispatchers.IO) {
-                val wav = Wav.encode(pcm)
-                pcm.fill(0)
+            val outcome: Outcome = withContext(Dispatchers.IO) {
                 try {
-                    Capturer.submit(
-                        context,
-                        NewCapture(
-                            source = CaptureSource.VOICE, kind = ItemKind.VOICE, text = "", createdAt = created, actor = actor,
-                            attachments = listOf(NewAttachment(VoiceFormat.ATTACHMENT_KIND, VoiceFormat.MIME, wav)),
+                    Outcome.Saved(
+                        Capturer.submit(
+                            context,
+                            NewCapture(
+                                source = CaptureSource.VOICE, kind = ItemKind.VOICE, text = "", createdAt = created, actor = actor,
+                                attachments = listOf(NewAttachment(VoiceFormat.ATTACHMENT_KIND, VoiceFormat.MIME, wav)),
+                            ),
                         ),
                     )
+                } catch (_: OutOfMemoryError) {
+                    Outcome.Problem(R.string.voice_no_memory)
                 } finally { wav.fill(0) }
             }
             _saving.value = false
-            tell(Outcome.Saved(outcome))
+            tell(outcome)
         }
+    }
+
+    /** Stops the microphone and throws the recording away (the samples are zeroed); nothing is captured. */
+    fun discard() {
+        if (recorder.discard()) tell(Outcome.Problem(R.string.voice_discarded))
     }
 
     /** Messages are shown on the main thread, whichever thread the recording ended on. */

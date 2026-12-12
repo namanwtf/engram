@@ -87,4 +87,25 @@ class WavTest {
         assertContentEquals(wav, back.attachments.single().bytes)
         assertEquals(600_000L, Wav.durationMs(back.attachments.single().bytes))
     }
+
+    @Test fun chunksAreWrittenIntoOneArrayAndZeroed() {
+        val chunks = mutableListOf(shortArrayOf(1, 2, 3), shortArrayOf(4, 5), shortArrayOf(6, 7, 8, 9))
+        val kept = chunks.toList()
+        val w = Wav.encode(chunks, 8)
+        assertContentEquals(Wav.encode(shortArrayOf(1, 2, 3, 4, 5, 6, 7, 8)), w)
+        assertTrue(kept.all { c -> c.all { it == 0.toShort() } }, "every chunk is zeroed")
+        assertTrue(chunks.all { it.isEmpty() }, "and let go")
+        assertEquals(8, Wav.sampleCount(w))
+    }
+
+    @Test fun durationReadsOnlyTheHeader() {
+        assertEquals(1_000L, Wav.durationMs(Wav.encode(ShortArray(16_000))))
+        // a header that claims ten minutes over a file that holds one second counts what is there
+        val w = Wav.encode(ShortArray(16_000))
+        ByteBuffer.wrap(w).order(ByteOrder.LITTLE_ENDIAN).putInt(40, VoiceFormat.MAX_SAMPLES * 2)
+        assertEquals(1_000L, Wav.durationMs(w))
+        assertEquals(null, Wav.durationMs(ByteArray(30)))
+        val eight = Wav.encode(shortArrayOf(1, 2)).also { ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN).putShort(34, 8) }
+        assertEquals(null, Wav.durationMs(eight))
+    }
 }

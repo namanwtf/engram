@@ -9,7 +9,11 @@
     <string name="voice_saving">Saving…</string>
     <string name="voice_saved">Voice note saved</string>
     <string name="voice_off">Voice notes are switched off in Engram</string>
-    <string name="voice_limit_note">Up to 10 minutes. The microphone is on only while this is open; leaving stops and keeps the recording.</string>
+    <string name="voice_limit_note">Up to 10 minutes. The microphone is on only while this is open. Stop and save keeps the recording, Discard throws it away; leaving the screen stops and keeps it. Text typed here is saved as its own note.</string>
+    <string name="voice_discard">Discard</string>
+    <string name="voice_discarded">Recording discarded. Nothing was kept.</string>
+    <string name="voice_no_memory">Not enough memory to save this recording. Nothing was kept; try a shorter note.</string>
+    <string name="voice_near_limit">Less than a minute left. The recording stops and is saved at 10 minutes.</string>
     <string name="voice_too_short">Nothing was kept: tap the microphone, speak, then tap stop.</string>
     <string name="voice_mic_failed">The microphone could not be opened. A call or another app may be using it.</string>
     <string name="voice_mic_denied">Nothing was recorded: voice notes need the microphone.</string>
@@ -24,6 +28,7 @@
     <!-- "0:12 / 1:05" -->
     <string name="voice_position">%1$s / %2$s</string>
     <string name="voice_play_failed">This recording could not be played.</string>
+    <string name="voice_seek">Position in the voice note</string>
 
     <!-- transcript -->
     <string name="transcript_title">Transcript</string>

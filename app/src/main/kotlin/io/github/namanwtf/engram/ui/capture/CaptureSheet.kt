@@ -16,6 +16,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
@@ -29,6 +30,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.namanwtf.engram.core.voice.RecorderState
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.ui.LocalEngramHost
@@ -39,14 +42,18 @@ import io.github.namanwtf.engram.ui.theme.Spacing
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CaptureSheet(model: CaptureModel, onDismiss: () -> Unit) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val voice = model.voice
+    // while recording, the sheet cannot be swiped or tapped away: the recording ends only with "Stop and save" or "Discard"
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !voice.recorder.isRecording })
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     val host = LocalEngramHost.current
     val activity = LocalActivity.current
-    // the microphone is used only while this sheet is on screen: closing it stops and keeps the recording (a rotation does not)
-    val close = { model.voice.stopAndSave(); onDismiss() }
-    DisposableEffect(Unit) { onDispose { if (activity?.isChangingConfigurations != true) model.voice.stopAndSave() } }
+    val recording = voice.state.collectAsStateWithLifecycle().value is RecorderState.Recording
+    val close = { if (!voice.recorder.isRecording) onDismiss() }
+    // the microphone is used only while this sheet is on screen: if it goes away while recording (the app is left), the recording is
+    // stopped and kept, never lost (a rotation does not stop it)
+    DisposableEffect(Unit) { onDispose { if (activity?.isChangingConfigurations != true) voice.stopAndSave() } }
 
     ModalBottomSheet(onDismissRequest = close, sheetState = sheetState) {
         Column(
@@ -66,7 +73,7 @@ fun CaptureSheet(model: CaptureModel, onDismiss: () -> Unit) {
             Text(stringResource(R.string.capture_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             VoiceRecordRow(model.voice, onAskPermission = { host.onNeedsPermission(CaptureSource.VOICE) }, onOpenSettings = host::openAppSettings)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = close, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_cancel)) }
+                TextButton(onClick = close, enabled = !recording, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_cancel)) }
                 Button(
                     onClick = { model.save(onSaved = onDismiss) },
                     enabled = model.text.isNotBlank() && !model.saving,

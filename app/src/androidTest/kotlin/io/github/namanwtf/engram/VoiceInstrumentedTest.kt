@@ -14,11 +14,11 @@ import io.github.namanwtf.engram.core.voice.VoiceFormat
 import io.github.namanwtf.engram.core.voice.Wav
 import io.github.namanwtf.engram.voice.BytesDataSource
 import io.github.namanwtf.engram.voice.MicSource
-import io.github.namanwtf.engram.voice.PcmSource
+import io.github.namanwtf.engram.core.voice.PcmSource
 import io.github.namanwtf.engram.voice.Speech
 import io.github.namanwtf.engram.voice.SpeechStatus
 import io.github.namanwtf.engram.voice.TranscribeOutcome
-import io.github.namanwtf.engram.voice.VoiceRecorder
+import io.github.namanwtf.engram.core.voice.VoiceRecorder
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -52,19 +52,19 @@ class VoiceInstrumentedTest {
         override fun stop() { stopped = true }
     }
 
-    private fun record(source: PcmSource, ms: Long): ShortArray {
+    /** The recording as a WAV array. */
+    private fun record(source: PcmSource, ms: Long): ByteArray {
         val r = VoiceRecorder({ source })
         r.start()
         Thread.sleep(ms)
-        return r.stop()
+        return r.stop()!!
     }
 
     @Test fun aSilentRecordingIsSealedWhileLockedThenFiledWithItsAudio() {
         val src = SilentSource()
-        val pcm = record(src, 1_200)
+        val wav = record(src, 1_200)
         assertTrue(src.started && src.stopped)
-        assertTrue("recorded ${pcm.size} samples", pcm.size in 8_000..40_000)
-        val wav = Wav.encode(pcm)
+        assertTrue("recorded ${Wav.sampleCount(wav)} samples", Wav.sampleCount(wav) in 8_000..40_000)
         app.vault.enqueue(NewCapture(CaptureSource.VOICE, ItemKind.VOICE, "", createdAt = System.currentTimeMillis(), actor = "test",
             attachments = listOf(NewAttachment(VoiceFormat.ATTACHMENT_KIND, VoiceFormat.MIME, wav))))
         assertEquals(1, app.vault.pendingInbox.value)
@@ -109,7 +109,7 @@ class VoiceInstrumentedTest {
         val deadline = System.currentTimeMillis() + 5_000
         while (!hit && System.currentTimeMillis() < deadline) Thread.sleep(50)
         assertTrue(hit)
-        assertEquals(VoiceFormat.SAMPLE_RATE / 2, r.stop().size)
+        assertEquals(VoiceFormat.SAMPLE_RATE / 2, Wav.sampleCount(r.stop()!!))
     }
 
     @Test fun theRealMicrophoneRecordsWhenItCanBeOpened() {
@@ -121,7 +121,7 @@ class VoiceInstrumentedTest {
         val opened = runCatching { mic.start() }.isSuccess
         if (opened) mic.stop()
         assumeTrue("the emulator's microphone could not be opened", opened)
-        val pcm = record(MicSource(), 600)
-        assertTrue("recorded ${pcm.size} samples", pcm.size > 1_600)
+        val wav = record(MicSource(), 600)
+        assertTrue("recorded ${Wav.sampleCount(wav)} samples", Wav.sampleCount(wav) > 1_600)
     }
 }

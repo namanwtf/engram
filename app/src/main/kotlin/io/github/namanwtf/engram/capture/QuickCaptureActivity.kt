@@ -45,6 +45,8 @@ import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewCapture
 import io.github.namanwtf.engram.engram
+import io.github.namanwtf.engram.core.voice.RecorderState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.ui.capture.VoiceRecordRow
 import io.github.namanwtf.engram.voice.MicSource
 import io.github.namanwtf.engram.voice.VoiceNotes
@@ -76,7 +78,8 @@ class QuickCaptureActivity : ComponentActivity() {
                             Capturer.toast(this, Capturer.submit(this, NewCapture(source, ItemKind.NOTE, text, createdAt = Capturer.now(), actor = source.wire)))
                             finish()
                         },
-                        onCancel = { voice.stopAndSave(); finish() },
+                        onCancel = { finish() },
+                        recording = voice.state.collectAsStateWithLifecycle().value is RecorderState.Recording,
                         voice = {
                             VoiceRecordRow(voice, onAskPermission = ::askMicrophone, onOpenSettings = ::openAppSettings)
                         },
@@ -135,7 +138,7 @@ class QuickVoiceModel(application: Application) : AndroidViewModel(application) 
 }
 
 @Composable
-private fun QuickCaptureSheet(onSave: (String) -> Unit, onCancel: () -> Unit, voice: @Composable () -> Unit) {
+private fun QuickCaptureSheet(onSave: (String) -> Unit, onCancel: () -> Unit, recording: Boolean, voice: @Composable () -> Unit) {
     var text by remember { mutableStateOf("") } // not saved: nothing typed here goes into the system's saved state
     val focus = remember { FocusRequester() }
     androidx.compose.runtime.LaunchedEffect(Unit) { focus.requestFocus() }
@@ -150,7 +153,8 @@ private fun QuickCaptureSheet(onSave: (String) -> Unit, onCancel: () -> Unit, vo
         )
         voice()
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
+            // while recording, the recording ends only with "Stop and save" or "Discard" (leaving the screen stops and keeps it)
+            TextButton(onClick = onCancel, enabled = !recording) { Text(stringResource(R.string.cancel)) }
             Button(onClick = { if (text.isNotBlank()) onSave(text.trim()) }, enabled = text.isNotBlank()) { Text(stringResource(R.string.save)) }
         }
     }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.AlertDialog
@@ -37,12 +38,12 @@ import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.voice.VoiceFormat
 import io.github.namanwtf.engram.ui.theme.Spacing
 import io.github.namanwtf.engram.voice.MicPrompt
-import io.github.namanwtf.engram.voice.RecorderState
+import io.github.namanwtf.engram.core.voice.RecorderState
 import io.github.namanwtf.engram.voice.VoiceNotes
 
 /**
- * The microphone: a button that starts a voice note, and while recording a red dot, the time so far out of ten minutes, the loudness and
- * a stop button. [onAskPermission] shows Android's microphone request; [onOpenSettings] opens the app's settings page.
+ * The microphone: a button that starts a voice note, and while recording a red dot, the time so far out of ten minutes (read by
+ * TalkBack when focused; a warning is announced a minute before the limit), the loudness, "Discard" and "Stop and save". [onAskPermission] shows Android's microphone request; [onOpenSettings] opens the app's settings page.
  */
 @Composable
 fun VoiceRecordRow(voice: VoiceNotes, onAskPermission: () -> Unit, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
@@ -53,20 +54,35 @@ fun VoiceRecordRow(voice: VoiceNotes, onAskPermission: () -> Unit, onOpenSetting
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         if (rec != null) {
             val recordingLabel = stringResource(R.string.voice_recording)
+            val max = clock(VoiceFormat.MAX_SECONDS * 1000L)
+            val spoken = stringResource(R.string.voice_elapsed, recordingLabel, clock(rec.elapsedMs), max)
+            val nearLimit = rec.elapsedMs >= (VoiceFormat.MAX_SECONDS - 60) * 1000L
             Row(
-                Modifier.fillMaxWidth().heightIn(min = Spacing.minTouch)
-                    // read out once when recording starts, not on every tick of the clock
-                    .semantics { liveRegion = LiveRegionMode.Polite; contentDescription = recordingLabel },
+                Modifier.fillMaxWidth().heightIn(min = Spacing.minTouch),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.s),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.size(12.dp).background(MaterialTheme.colorScheme.error, CircleShape))
-                Column(Modifier.weight(1f).clearAndSetSemantics { }) {
-                    Text(
-                        stringResource(R.string.voice_elapsed, recordingLabel, clock(rec.elapsedMs), clock(VoiceFormat.MAX_SECONDS * 1000L)),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    LinearProgressIndicator(progress = { rec.level.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                // announced once when recording starts (the words do not change); the clock below is read when it is focused
+                Text(recordingLabel, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                Text(
+                    stringResource(R.string.voice_position, clock(rec.elapsedMs), max),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.semantics { contentDescription = spoken },
+                )
+            }
+            LinearProgressIndicator(progress = { rec.level.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().clearAndSetSemantics { })
+            if (nearLimit) {
+                Text(
+                    stringResource(R.string.voice_near_limit),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = voice::discard, modifier = Modifier.heightIn(min = Spacing.minTouch)) {
+                    Icon(Icons.Outlined.Delete, contentDescription = null)
+                    Text(stringResource(R.string.voice_discard))
                 }
                 Button(
                     onClick = voice::stopAndSave,

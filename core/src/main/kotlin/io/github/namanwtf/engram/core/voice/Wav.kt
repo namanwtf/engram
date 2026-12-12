@@ -28,6 +28,33 @@ object Wav {
 
     fun encode(pcm: ShortArray, sampleRate: Int = VoiceFormat.SAMPLE_RATE, count: Int = pcm.size): ByteArray {
         require(count in 0..pcm.size) { "count out of range" }
+        val b = header(count, sampleRate)
+        for (i in 0 until count) b.putShort(pcm[i])
+        return b.array()
+    }
+
+    /**
+     * The WAV of [count] samples held in [chunks] (as the recorder collects them), written straight into the one output array; each
+     * chunk is zeroed as soon as it is copied, so the samples are never held in a second full-length array.
+     */
+    fun encode(chunks: MutableList<ShortArray>, count: Int, sampleRate: Int = VoiceFormat.SAMPLE_RATE): ByteArray {
+        require(count >= 0 && count <= chunks.sumOf { it.size }) { "count out of range" }
+        val b = header(count, sampleRate)
+        var left = count
+        for (i in chunks.indices) {
+            val c = chunks[i]
+            val n = minOf(left, c.size)
+            for (j in 0 until n) b.putShort(c[j])
+            left -= n
+            c.fill(0)
+            chunks[i] = EMPTY // let go of it now, not when the whole list goes
+        }
+        return b.array()
+    }
+
+    private val EMPTY = ShortArray(0)
+
+    private fun header(count: Int, sampleRate: Int): ByteBuffer {
         val dataBytes = count * 2
         val b = ByteBuffer.allocate(HEADER_BYTES + dataBytes).order(ByteOrder.LITTLE_ENDIAN)
         b.put("RIFF".toByteArray(Charsets.US_ASCII)).putInt(36 + dataBytes).put("WAVE".toByteArray(Charsets.US_ASCII))
@@ -39,9 +66,11 @@ object Wav {
             .putShort(2) // block align
             .putShort(16) // bits per sample
         b.put("data".toByteArray(Charsets.US_ASCII)).putInt(dataBytes)
-        for (i in 0 until count) b.putShort(pcm[i])
-        return b.array()
+        return b
     }
+
+    /** Samples in a WAV this code wrote (mono, 16-bit, the canonical header). */
+    fun sampleCount(wav: ByteArray): Int = ((wav.size - HEADER_BYTES) / 2).coerceAtLeast(0)
 
     /**
      * Reads 16-bit PCM (mono, or stereo averaged to mono). Chunks other than `fmt ` and `data` are skipped, so a file written by another
@@ -83,8 +112,35 @@ object Wav {
         throw IllegalArgumentException("no data chunk")
     }
 
-    /** Duration in milliseconds from the header alone (for the list and the player), or null if it is not a WAV this code wrote. */
-    fun durationMs(bytes: ByteArray): Long? = runCatching { decode(bytes) }.getOrNull()?.let { (it.samples.size * 1000L) / it.sampleRate }
+    /**
+     * Duration in milliseconds from the chunk headers alone (nothing is decoded or copied), or null if it is not 16-bit PCM WAV. A data
+     * chunk that claims more than the file holds counts only what is there.
+     */
+    fun durationMs(bytes: ByteArray): Long? {
+        if (bytes.size < 12 || tag(bytes, 0) != "RIFF" || tag(bytes, 8) != "WAVE") return null
+        val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        var pos = 12
+        var channels = 0; var rate = 0; var bits = 0
+        while (pos + 8 <= bytes.size) {
+            val len = b.getInt(pos + 4).toLong() and 0xffffffffL
+            val body = pos + 8
+            when (tag(bytes, pos)) {
+                "fmt " -> {
+                    if (len < 16 || body + 16 > bytes.size) return null
+                    channels = b.getShort(body + 2).toInt(); rate = b.getInt(body + 4); bits = b.getShort(body + 14).toInt()
+                }
+                "data" -> {
+                    if (bits != 16 || channels !in 1..2 || rate <= 0) return null
+                    val frames = minOf(len, (bytes.size - body).toLong()) / (2 * channels)
+                    return frames * 1000L / rate
+                }
+            }
+            val next = body.toLong() + len + (len and 1)
+            if (next > bytes.size) break
+            pos = next.toInt()
+        }
+        return null
+    }
 
     private fun tag(bytes: ByteArray, at: Int) = String(bytes, at, 4, Charsets.US_ASCII)
 }
