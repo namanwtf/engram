@@ -2,6 +2,7 @@ package io.github.namanwtf.engram.ui
 
 import androidx.compose.runtime.staticCompositionLocalOf
 import io.github.namanwtf.engram.core.model.CaptureSource
+import io.github.namanwtf.engram.ui.state.FlowAction
 
 /**
  * What the screens ask of the Activity: things only an Activity can do. The answer to a permission request does not come back through
@@ -13,11 +14,15 @@ interface EngramHost {
 
     /** Opens Android's settings page of this app. */
     fun openAppSettings()
+
+    /** Does what a step of a permission flow asks: Android's dialog, the access page, or this app's settings page. */
+    fun perform(source: CaptureSource, action: FlowAction)
 }
 
 object NoHost : EngramHost {
     override fun onNeedsPermission(source: CaptureSource) = Unit
     override fun openAppSettings() = Unit
+    override fun perform(source: CaptureSource, action: FlowAction) = Unit
 }
 
 val LocalEngramHost = staticCompositionLocalOf<EngramHost> { NoHost }

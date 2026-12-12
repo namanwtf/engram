@@ -128,4 +128,6 @@ class AppOnboarding(private val c: AppController) : OnboardingBackend {
     override suspend fun setConsent(source: CaptureSource, on: Boolean, detail: String) = c.sources.set(source, on, detail)
 
     override fun changed() = c.changed()
+
+    override val consentChanges: Flow<Any?> get() = c.version
 }

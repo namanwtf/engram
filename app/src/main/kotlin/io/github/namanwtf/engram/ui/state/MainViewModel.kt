@@ -36,6 +36,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         val job = SupervisorJob(viewModelScope.coroutineContext[Job])
                         sessionJob = job
                         _session.value = SessionModels(controller, CoroutineScope(viewModelScope.coroutineContext + job))
+                        controller.sources.onUnlocked() // reads the calendar on opening, when that source is on
                     }
                 } else {
                     sessionJob?.cancel()

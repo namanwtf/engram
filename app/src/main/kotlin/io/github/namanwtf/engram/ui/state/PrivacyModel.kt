@@ -1,9 +1,11 @@
 package io.github.namanwtf.engram.ui.state
 
+import android.content.Intent
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.link.Confirmations
 import io.github.namanwtf.engram.core.link.DataClass
 import io.github.namanwtf.engram.core.link.LinkConsents
+import io.github.namanwtf.engram.capture.CalendarSource
 import io.github.namanwtf.engram.core.model.AuditEntry
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.store.Metrics
@@ -38,6 +40,11 @@ data class LinkClass(val dataClass: String, val enabled: Boolean)
 
 /** What one other app has been asked about or allowed to do, in the order of [DataClass.all]. */
 data class LinkApp(val packageName: String, val classes: List<LinkClass>)
+/** An app that can be added to the notification list: one with a launcher icon. */
+data class LaunchableApp(val pkg: String, val label: String)
+
+/** A calendar on the phone and whether Engram reads it. */
+data class CalendarChoice(val id: String, val name: String, val account: String, val enabled: Boolean)
 
 data class PrivacyState(
     val loaded: Boolean = false,
@@ -45,6 +52,9 @@ data class PrivacyState(
     val failed: Boolean = false,
     val consents: Map<CaptureSource, Boolean> = emptyMap(),
     val notificationApps: List<NotificationApp> = emptyList(),
+    val calendars: List<CalendarChoice> = emptyList(),
+    /** When something last came in, by source ("notification") and by consent key ("notification:com.example", "calendar:3"). */
+    val lastCaptured: Map<String, Long> = emptyMap(),
     /** A forget could not finish compacting the database file: deleted text may still sit in its free space until it does. */
     val compactionPending: Boolean = false,
     val audit: List<AuditEntry> = emptyList(),
@@ -72,8 +82,10 @@ class PrivacyModel(private val c: AppController, private val scope: CoroutineSco
         val protection = withContext(Dispatchers.IO) { runCatching { c.vault.keyProtection() }.getOrDefault("") }
         val since = LocalDate.now(ZoneOffset.UTC).minusDays(6).toString()
         val apps = ArrayList<Pair<String, Boolean>>()
+        val calendarOn = HashMap<String, Boolean>()
         val r = c.attempt {
             apps += consents.notificationAppStates()
+            calendarOn += consents.calendarStates()
             PrivacyState(
                 loaded = true,
                 consents = ToggleableSources.associateWith { consents.isEnabled(it.wire) },
@@ -85,6 +97,7 @@ class PrivacyModel(private val c: AppController, private val scope: CoroutineSco
                     dismissed = metrics.total(Metrics.CARD_DISMISSED, since), waited = metrics.total(Metrics.QUIET, since),
                 ),
                 itemCount = itemCount(),
+                lastCaptured = lastCaptured(),
                 keyProtection = protection,
                 linkApps = LinkConsents(db, now).list().groupBy { it.packageName }.map { (pkg, e) ->
                     LinkApp(pkg, e.sortedBy { DataClass.all.indexOf(it.dataClass) }.map { LinkClass(it.dataClass, it.revokedAt == null) })
@@ -93,7 +106,12 @@ class PrivacyModel(private val c: AppController, private val scope: CoroutineSco
             )
         }
         return when (r) {
-            is Outcome.Ok -> r.value.copy(notificationApps = withContext(Dispatchers.IO) { apps.map { (pkg, on) -> NotificationApp(pkg, appLabel(pkg), on) } })
+            is Outcome.Ok -> withContext(Dispatchers.IO) {
+                r.value.copy(
+                    notificationApps = apps.map { (pkg, on) -> NotificationApp(pkg, appLabel(pkg), on) },
+                    calendars = CalendarSource.calendars(c.app).map { CalendarChoice(it.id, it.name, it.account, calendarOn[it.id] ?: false) },
+                )
+            }
             is Outcome.Failed -> PrivacyState(failed = true)
             Outcome.Locked -> PrivacyState()
         }
@@ -149,6 +167,39 @@ class PrivacyModel(private val c: AppController, private val scope: CoroutineSco
     }
 
     fun reject(id: String) { scope.launch { c.mutate { Confirmations(this).reject(id) } } }
+
+    private val _launchable = MutableStateFlow<List<LaunchableApp>?>(null)
+    /** The apps to pick from while the picker is open; null when it is closed. */
+    val launchable: StateFlow<List<LaunchableApp>?> = _launchable
+
+    /** Opens the picker: the apps with a launcher icon (the manifest declares that query; Engram does not ask to see every package). */
+    fun openAppPicker() {
+        scope.launch {
+            _launchable.value = withContext(Dispatchers.IO) {
+                val pm = c.app.packageManager
+                val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                runCatching { pm.queryIntentActivities(intent, 0) }.getOrDefault(emptyList())
+                    .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+                    .filter { (pkg, _) -> pkg != c.app.packageName }
+                    .distinctBy { it.first }
+                    .map { (pkg, label) -> LaunchableApp(pkg, label.ifBlank { pkg }) }
+                    .sortedBy { it.label.lowercase() }
+            }
+        }
+    }
+
+    fun closeAppPicker() { _launchable.value = null }
+
+    fun setCalendar(id: String, enabled: Boolean) {
+        scope.launch {
+            val r = c.changeAndSay(null, R.string.msg_consent_failed) { consents.set("calendar:$id", enabled, "set on the Privacy screen") }
+            if (enabled && r is Outcome.Ok) c.sources.syncCalendar()
+        }
+    }
+
+    fun readCalendarNow() = c.sources.syncCalendar()
+
+    fun fixAccess(source: CaptureSource) = c.sources.fix(source)
 
     // ---- forgetting -------------------------------------------------------------------------------------------------------
 

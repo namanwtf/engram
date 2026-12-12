@@ -48,6 +48,10 @@ fun SourcesStep(model: OnboardingModel) {
                 checked = consents[source] ?: false,
                 onChange = { on -> model.setConsent(source, on) },
             )
+            // which apps and which calendars is chosen on the Privacy screen: nothing is read until then
+            if ((source == CaptureSource.NOTIFICATION || source == CaptureSource.CALENDAR) && consents[source] == true) {
+                Text(stringResource(R.string.onboarding_pick_later), Modifier.padding(start = 40.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
     Text(stringResource(R.string.sources_later), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -11,11 +11,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModelProvider
-import io.github.namanwtf.engram.capture.ScreenshotWatcher
+import io.github.namanwtf.engram.capture.NotificationAccess
+import io.github.namanwtf.engram.capture.SourceAccess
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.ui.EngramHost
 import io.github.namanwtf.engram.ui.EngramRoot
 import io.github.namanwtf.engram.ui.common.hardenAgainstOverlays
+import io.github.namanwtf.engram.ui.state.FlowAction
 import io.github.namanwtf.engram.ui.state.MainViewModel
 
 /**
@@ -27,9 +29,12 @@ class MainActivity : FragmentActivity(), EngramHost {
     private val model by lazy { ViewModelProvider(this)[MainViewModel::class.java] }
 
     // registered while the Activity is created, so an answer that arrives after a rotation or a fold finds its way back
-    private val photoAccess = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        val permanent = !granted && !ActivityCompat.shouldShowRequestPermissionRationale(this, ScreenshotWatcher.permission())
-        model.sources.permissionResult(CaptureSource.SCREENSHOT, granted, permanent)
+    private val photoAccess = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> runtimeAnswer(CaptureSource.SCREENSHOT, granted) }
+    private val calendarAccess = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> runtimeAnswer(CaptureSource.CALENDAR, granted) }
+
+    private fun runtimeAnswer(source: CaptureSource, granted: Boolean) {
+        val permission = SourceAccess.permission(source) ?: return
+        model.sources.permissionResult(source, granted, canAskAgain = ActivityCompat.shouldShowRequestPermissionRationale(this, permission))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -52,15 +57,40 @@ class MainActivity : FragmentActivity(), EngramHost {
         if (!isChangingConfigurations) engram.onLeft()
     }
 
-    /** The person read why and said continue. Only screenshots need a system permission so far (photo access, to read the Screenshots folder). */
+    override fun onResume() {
+        super.onResume()
+        model.sources.onHostResumed() // back from Android's settings: look at the access again
+    }
+
+    override fun onPause() {
+        super.onPause()
+        model.sources.onHostLeft()
+    }
+
+    /** The person read why and said continue: Android's dialog, its access page, or (when it will not ask again) the advice for settings. */
     override fun onNeedsPermission(source: CaptureSource) {
-        if (source != CaptureSource.SCREENSHOT) return
-        val permission = ScreenshotWatcher.permission()
-        when {
-            ScreenshotWatcher.hasAccess(this) -> model.sources.permissionResult(source, true, false)
-            // asked before and Android no longer offers "ask again": its request would return at once without a dialog
-            engram.prefs.photoAccessAsked && !ActivityCompat.shouldShowRequestPermissionRationale(this, permission) -> model.sources.needsSettings(source)
-            else -> { engram.prefs.photoAccessAsked = true; photoAccess.launch(permission) }
+        val permission = SourceAccess.permission(source)
+        val askedBefore = permission != null && (engram.prefs.asked(permission) || (source == CaptureSource.SCREENSHOT && engram.prefs.photoAccessAsked))
+        val canAskAgain = permission == null || ActivityCompat.shouldShowRequestPermissionRationale(this, permission)
+        perform(source, model.sources.accept(source, askedBefore, canAskAgain))
+    }
+
+    override fun perform(source: CaptureSource, action: FlowAction) {
+        when (action) {
+            FlowAction.NONE -> Unit
+            FlowAction.REQUEST_RUNTIME -> {
+                val permission = SourceAccess.permission(source) ?: return
+                if (SourceAccess.granted(this, source)) { model.sources.permissionResult(source, true, true); return }
+                engram.prefs.markAsked(permission)
+                if (source == CaptureSource.SCREENSHOT) engram.prefs.photoAccessAsked = true
+                (if (source == CaptureSource.CALENDAR) calendarAccess else photoAccess).launch(permission)
+            }
+            FlowAction.OPEN_ACCESS_SETTINGS -> {
+                // the listener has to be enabled for Android's page to list it; it does nothing while the source is off
+                runCatching { NotificationAccess.setListening(this, true) }
+                if (NotificationAccess.settingsIntents(this).none { runCatching { startActivity(it) }.isSuccess }) startActivity(Intent(Settings.ACTION_SETTINGS))
+            }
+            FlowAction.OPEN_APP_DETAILS -> openAppSettings()
         }
     }
 

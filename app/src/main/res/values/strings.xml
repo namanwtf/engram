@@ -20,8 +20,8 @@
     <string name="source_screenshot_why">Reads new screenshots on this phone, so a ticket or a chat you captured is not lost. Needs photo access.</string>
     <string name="source_camera_why">Keep a photo of a note, a receipt or a whiteboard. Only when you take or choose one.</string>
     <string name="source_voice_why">Say it instead of typing it. Recorded only while you hold the button; turned into text on this phone.</string>
-    <string name="source_notification_why">Notices what arrives in other apps, such as a question you have not answered. Needs notification access that you grant in Settings.</string>
-    <string name="source_calendar_why">Reads your calendar so plans and trips show up next to your notes. Needs calendar access.</string>
+    <string name="source_notification_why">Keeps notifications from apps you pick, such as a question you have not answered. Needs notification access that you allow in Android\'s settings.</string>
+    <string name="source_calendar_why">Reads the calendars you choose so plans and trips show up on Today and next to your notes. Never writes to them. Needs calendar access.</string>
     <string name="source_clipboard_why">Pastes what you copied, only when you tap paste inside Engram. It is never read in the background.</string>
     <string name="source_link_why">Lets an app you approved ask Engram for things. Every request is written to the log.</string>
     <string name="source_import_why">Memories brought in from an Engram export.</string>
@@ -367,7 +367,6 @@
     <string name="photo_explain_body">To notice new screenshots, Android has to let Engram read the photos on this phone. Engram looks only at images in the Screenshots folder that are taken after you switch this on, and keeps them encrypted on this phone. Nothing is sent anywhere. Android asks next.</string>
     <string name="photo_settings_title">Photo access is blocked</string>
     <string name="photo_settings_body">Android will not ask again. To keep screenshots, open the settings of Engram, choose Permissions, then Photos, and allow access to all photos. Then switch this on again.</string>
-    <string name="photo_lost">This is switched on, but Android no longer lets Engram read your photos, so no screenshots are being kept. Allow photo access in the settings of Engram.</string>
     <string name="msg_photo_denied">Screenshots stay off: Engram needs access to your photos to see them.</string>
     <string name="msg_source_not_started">Android would not start watching for screenshots, so this stays off.</string>
     <string name="msg_consent_failed">Could not change that setting. Try again.</string>

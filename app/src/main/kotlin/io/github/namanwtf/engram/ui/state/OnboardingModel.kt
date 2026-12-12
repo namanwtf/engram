@@ -6,7 +6,9 @@ import io.github.namanwtf.engram.vault.VaultState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -34,6 +36,9 @@ interface OnboardingBackend {
 
     /** Tells the screens that something changed. */
     fun changed()
+
+    /** Emits when consents may have changed elsewhere (a permission flow that finished after the switch was flipped). */
+    val consentChanges: Flow<Any?> get() = emptyFlow()
 }
 
 /**
@@ -73,6 +78,11 @@ class OnboardingModel(
 
     private val _consents = MutableStateFlow<Map<CaptureSource, Boolean>>(emptyMap())
     val consents: StateFlow<Map<CaptureSource, Boolean>> = _consents
+
+    init {
+        // a source that needs a permission is switched on only once Android allows it, after setConsent has returned: read it back then
+        scope.launch { b.consentChanges.collect { if (_step.value == OnboardStep.SOURCES) loadConsents() } }
+    }
 
     private fun initialStep(): OnboardStep = when {
         b.vaultState.value == VaultState.UNINITIALIZED -> OnboardStep.WELCOME

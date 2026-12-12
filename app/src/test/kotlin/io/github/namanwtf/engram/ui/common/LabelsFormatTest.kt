@@ -49,9 +49,9 @@ class LabelsFormatTest {
     }
 
     @Test fun onlySourcesThatWorkAreOffered() {
-        // the share sheet, the tile and the screenshot watcher exist; the rest must not show a switch that does nothing
-        assertEquals(listOf(CaptureSource.SHARE, CaptureSource.TILE, CaptureSource.SCREENSHOT), ToggleableSources)
-        for (s in listOf(CaptureSource.CAMERA, CaptureSource.VOICE, CaptureSource.CLIPBOARD, CaptureSource.NOTIFICATION, CaptureSource.CALENDAR)) {
+        // the share sheet, the tile, the screenshot watcher, notifications and the calendar exist; the rest must not show a switch that does nothing
+        assertEquals(listOf(CaptureSource.SHARE, CaptureSource.TILE, CaptureSource.SCREENSHOT, CaptureSource.NOTIFICATION, CaptureSource.CALENDAR), ToggleableSources)
+        for (s in listOf(CaptureSource.CAMERA, CaptureSource.VOICE, CaptureSource.CLIPBOARD)) {
             assertTrue(s !in ToggleableSources, "$s is not built yet")
         }
     }
