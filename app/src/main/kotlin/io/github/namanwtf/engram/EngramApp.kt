@@ -16,6 +16,8 @@ import io.github.namanwtf.engram.voice.VoiceTranscription
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
@@ -36,12 +38,21 @@ class EngramApp : Application() {
     /** When the lock falls (main thread only). */
     private val timing = LockTiming()
 
+    private val _hideInScreenshots = MutableStateFlow(true)
+    /** Settings > Privacy, "Hide Engram in screenshots and recent apps" (D101). Followed live by the main screen and the quick note. */
+    val hideInScreenshots: StateFlow<Boolean> = _hideInScreenshots
+
+    fun setHideInScreenshots(on: Boolean) { prefs.hideInScreenshots = on; _hideInScreenshots.value = on }
+
     override fun onCreate() {
         super.onCreate()
         vault = Vault(this)
         prefs = AppPrefs(this)
+        _hideInScreenshots.value = prefs.hideInScreenshots
         voice = VoiceTranscription(this, vault)
         io.github.namanwtf.engram.capture.ScreenshotWatcher.schedule(this)
+        // a force stop drops the alarms of the reminders the person set; a time already past fires at once
+        runCatching { io.github.namanwtf.engram.remind.Reminders.rearm(this) }
         // voice notes and pictures are turned into text while charging, and only while the memory is open: arm a job when something waits, drop both at lock
         appScope.launch {
             combine(vault.state, vault.pendingInbox) { s, n -> s to n }.collect { (state, _) ->

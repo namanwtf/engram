@@ -37,7 +37,6 @@ import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.SectionHeader
 import io.github.namanwtf.engram.ui.common.ToggleableSources
-import io.github.namanwtf.engram.ui.onboarding.SourceSwitch
 import io.github.namanwtf.engram.ui.state.LaunchableApp
 import io.github.namanwtf.engram.ui.state.PrivacyModel
 import io.github.namanwtf.engram.ui.state.PrivacyState

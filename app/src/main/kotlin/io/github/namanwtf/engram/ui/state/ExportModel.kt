@@ -38,8 +38,9 @@ sealed interface ExportStage {
 enum class PhraseProblem { NOT_A_PHRASE, NOT_THIS_MEMORY }
 
 /**
- * Export, step by step: the person proves who they are, types the recovery phrase (the vault keeps neither the phrase nor anything
- * made from it, so it is checked against the stored recovery copy of the key; decisions D91), chooses a place with the system file
+ * Export, step by step: the person proves who they are with the screen lock; the file is keyed by the backup words the memory keeps
+ * (D106, which replaces typing them, D91; a memory that keeps none has them typed and checked against the recovery copy of the key);
+ * then they choose a place with the system file
  * picker (no storage permission), and the file is written by a coroutine in the open session with progress and cancel. Locking cancels
  * it. Once the document is closed it is read back from its place and authenticated from end to end; only then is the export logged
  * and shown as done. A cancelled, failed or unreadable export deletes the document. The export root lives only in this object, from
@@ -68,7 +69,21 @@ class ExportModel(private val c: AppController, private val scope: CoroutineScop
     /** True once per authentication step: the screen asks Android exactly once, even after a rotation or a fold. */
     fun claimAuth(): Boolean = (_stage.value == ExportStage.Authenticating && !authClaimed).also { if (it) authClaimed = true }
 
-    fun onAuthenticated() { if (_stage.value == ExportStage.Authenticating) _stage.value = ExportStage.Phrase() }
+    /**
+     * The screen lock said yes. The export is keyed by the backup words this memory keeps (D106), so nothing is typed; a memory that
+     * keeps none (made by 0.1.0) asks for them to be typed, as before.
+     */
+    fun onAuthenticated() {
+        if (_stage.value != ExportStage.Authenticating) return
+        scope.launch {
+            val key = withContext(Dispatchers.IO) { c.vault.storedExportRoot() }
+            if (_stage.value != ExportStage.Authenticating) { key?.fill(0); return@launch }
+            if (key == null) { _stage.value = ExportStage.Phrase(); return@launch }
+            wipe(); exportRoot = key
+            pickerClaimed = false
+            _stage.value = ExportStage.ChooseFile
+        }
+    }
 
     fun onAuthFailed(problem: AuthProblem?) {
         if (_stage.value != ExportStage.Authenticating) return

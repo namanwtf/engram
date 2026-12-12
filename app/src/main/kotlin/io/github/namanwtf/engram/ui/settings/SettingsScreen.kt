@@ -1,0 +1,139 @@
+package io.github.namanwtf.engram.ui.settings
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.ui.common.ReadableBox
+import io.github.namanwtf.engram.ui.common.ScreenFrame
+import io.github.namanwtf.engram.ui.privacy.AuditSection
+import io.github.namanwtf.engram.ui.privacy.ConsentSection
+import io.github.namanwtf.engram.ui.privacy.ForgetSection
+import io.github.namanwtf.engram.ui.privacy.LinkSection
+import io.github.namanwtf.engram.ui.privacy.LockSection
+import io.github.namanwtf.engram.ui.privacy.MetricsSection
+import io.github.namanwtf.engram.ui.privacy.ModelsSection
+import io.github.namanwtf.engram.ui.state.LockSettings
+import io.github.namanwtf.engram.ui.state.SessionModels
+import io.github.namanwtf.engram.ui.theme.Spacing
+
+/** The pages of Settings, in the order they are listed. */
+enum class SettingsPage(val titleRes: Int, val bodyRes: Int, val icon: ImageVector) {
+    SOURCES(R.string.settings_sources, R.string.settings_sources_body, Icons.Outlined.Tune),
+    BACKUP(R.string.settings_backup, R.string.settings_backup_body, Icons.Outlined.Key),
+    MODELS(R.string.settings_models, R.string.settings_models_body, Icons.Outlined.Memory),
+    PRIVACY(R.string.settings_privacy, R.string.settings_privacy_body, Icons.Outlined.Shield),
+    FORGET(R.string.settings_forget, R.string.settings_forget_body, Icons.Outlined.DeleteSweep),
+}
+
+/** Settings, reached from the gear on Home: five plain rows, each opening its page. */
+@Composable
+fun SettingsList(selected: SettingsPage?, onOpen: (SettingsPage) -> Unit, onBack: (() -> Unit)?) {
+    ScreenFrame(title = stringResource(R.string.settings_title), onBack = onBack) {
+        ReadableBox {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.m, vertical = Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                for (p in SettingsPage.entries) SettingsRow(p, p == selected) { onOpen(p) }
+                Spacer(Modifier.height(Spacing.m))
+                Text(stringResource(R.string.privacy_promise), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Spacing.s))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsRow(p: SettingsPage, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) {}.heightIn(min = 72.dp).padding(horizontal = Spacing.m, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.m), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(p.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(stringResource(p.titleRes), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(p.bodyRes), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** One page of Settings. */
+@Composable
+fun SettingsPageScreen(page: SettingsPage, models: SessionModels, onBack: (() -> Unit)?) {
+    if (page == SettingsPage.BACKUP) { BackupScreen(models, onBack); return }
+    val privacy = models.privacy
+    val state by privacy.state.collectAsStateWithLifecycle()
+    val lock by privacy.lockSettings.collectAsStateWithLifecycle()
+    ScreenFrame(title = stringResource(page.titleRes), onBack = onBack) {
+        ReadableBox {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = Spacing.xl)) {
+                when (page) {
+                    SettingsPage.SOURCES -> ConsentSection(state, privacy)
+                    SettingsPage.MODELS -> ModelsSection(models.controller.models)
+                    SettingsPage.PRIVACY -> {
+                        ScreenshotSwitch(lock, privacy::setHideInScreenshots)
+                        LockSection(lock, privacy)
+                        LinkSection(state, privacy)
+                        AuditSection(state)
+                        MetricsSection(state.metrics)
+                    }
+                    SettingsPage.FORGET -> ForgetSection(state, privacy)
+                    SettingsPage.BACKUP -> Unit
+                }
+            }
+        }
+    }
+}
+
+/** D101: on by default; off lets the person take screenshots of Engram (the approval of another app stays hidden). */
+@Composable
+fun ScreenshotSwitch(lock: LockSettings, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).toggleable(value = lock.hideInScreenshots, role = Role.Switch, onValueChange = onChange).padding(horizontal = Spacing.m, vertical = Spacing.s),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.privacy_hide_screens), style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(R.string.privacy_hide_screens_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = lock.hideInScreenshots, onCheckedChange = null)
+    }
+}

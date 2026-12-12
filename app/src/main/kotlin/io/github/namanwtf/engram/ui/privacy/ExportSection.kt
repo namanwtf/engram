@@ -1,7 +1,5 @@
 package io.github.namanwtf.engram.ui.privacy
 
-import android.content.Context
-import android.content.ContextWrapper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -35,7 +33,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.export.ExportFormat
@@ -44,7 +41,8 @@ import io.github.namanwtf.engram.ui.common.ConfirmDialog
 import io.github.namanwtf.engram.ui.common.SectionHeader
 import io.github.namanwtf.engram.ui.lock.AuthAvailability
 import io.github.namanwtf.engram.ui.lock.AuthOutcome
-import io.github.namanwtf.engram.ui.lock.rememberDeviceAuth
+import io.github.namanwtf.engram.ui.lock.DeviceAuth
+import io.github.namanwtf.engram.ui.common.SecureDialog
 import io.github.namanwtf.engram.ui.state.ExportModel
 import io.github.namanwtf.engram.ui.state.ExportStage
 import io.github.namanwtf.engram.ui.state.PhraseProblem
@@ -57,25 +55,14 @@ import io.github.namanwtf.engram.ui.theme.Spacing
  * replace it by a restore. The honest limits are on screen: who can open the file, and that a later forget does not reach it.
  */
 @Composable
-fun ExportSection(export: ExportModel, state: PrivacyState, privacy: PrivacyModel) {
+fun ExportSection(export: ExportModel, state: PrivacyState, privacy: PrivacyModel, auth: DeviceAuth?) {
     val stage by export.stage.collectAsStateWithLifecycle()
     val restoreAuth by privacy.restoreAuth.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val activity = remember(context) { checkNotNull(context.findFragmentActivity()) { "the Privacy screen runs in MainActivity" } }
     val promptTitle = stringResource(R.string.export_auth_title)
     val promptSubtitle = stringResource(R.string.export_auth_subtitle)
     val restoreTitle = stringResource(R.string.restore_privacy_auth_title)
     val restoreSubtitle = stringResource(R.string.restore_privacy_auth_subtitle)
-    // one prompt for both questions (Android keeps one biometric callback per screen): the restore question when it is open, else the export's
-    val auth = rememberDeviceAuth(activity) { outcome ->
-        context.engram.systemScreenClosed()
-        if (privacy.restoreAuth.value) privacy.onRestoreAuth(outcome == AuthOutcome.Success, (outcome as? AuthOutcome.Failed)?.problem)
-        else when (outcome) {
-            AuthOutcome.Success -> export.onAuthenticated()
-            AuthOutcome.Cancelled -> export.onAuthFailed(null)
-            is AuthOutcome.Failed -> export.onAuthFailed(outcome.problem)
-        }
-    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(ExportFormat.MIME)) { uri -> context.engram.systemScreenClosed(); export.onTarget(uri) }
     // the grace of D95 is armed only for screens that stop Engram: the screen-lock confirmation and the file picker, not the biometric prompt
     val beforeSystemScreen = { context.engram.allowSystemScreen() }
@@ -83,8 +70,8 @@ fun ExportSection(export: ExportModel, state: PrivacyState, privacy: PrivacyMode
     LaunchedEffect(stage) {
         when (stage) {
             ExportStage.Authenticating -> if (export.claimAuth()) {
-                // a phone with no screen lock has nobody to ask (decisions D20): the phrase is then the only check
-                if (auth.availability() == AuthAvailability.NO_SCREEN_LOCK) export.onAuthenticated()
+                // a phone with no screen lock has nobody to ask (decisions D20)
+                if (auth == null || auth.availability() == AuthAvailability.NO_SCREEN_LOCK) export.onAuthenticated()
                 else auth.authenticate(promptTitle, promptSubtitle, beforeSystemScreen)
             }
             ExportStage.ChooseFile -> if (export.claimPicker()) {
@@ -97,11 +84,31 @@ fun ExportSection(export: ExportModel, state: PrivacyState, privacy: PrivacyMode
     }
     LaunchedEffect(restoreAuth) {
         if (restoreAuth && privacy.claimRestoreAuth()) {
-            if (auth.availability() == AuthAvailability.NO_SCREEN_LOCK) privacy.onRestoreAuth(true, null)
+            if (auth == null || auth.availability() == AuthAvailability.NO_SCREEN_LOCK) privacy.onRestoreAuth(true, null)
             else auth.authenticate(restoreTitle, restoreSubtitle, beforeSystemScreen)
         }
     }
 
+    ExportContent(
+        stage = stage, loaded = state.loaded, empty = state.loaded && state.itemCount == 0L, restoreAsking = restoreAuth,
+        onExport = export::start, onCancel = export::cancel, onDismiss = export::dismiss, onRestore = privacy::askReplaceEmptyByRestore,
+    )
+
+    if (stage is ExportStage.Phrase) PhraseDialog(stage as ExportStage.Phrase, export)
+}
+
+/** Export, and restore while this memory is empty: the part that draws, without the prompts and pickers. */
+@Composable
+fun ExportContent(
+    stage: ExportStage,
+    loaded: Boolean,
+    empty: Boolean,
+    restoreAsking: Boolean,
+    onExport: () -> Unit,
+    onCancel: () -> Unit,
+    onDismiss: () -> Unit,
+    onRestore: () -> Unit,
+) {
     SectionHeader(stringResource(R.string.export_section))
     Column(Modifier.padding(horizontal = Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         Text(stringResource(R.string.export_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -114,38 +121,42 @@ fun ExportSection(export: ExportModel, state: PrivacyState, privacy: PrivacyMode
                     LinearProgressIndicator(progress = { s.fraction }, modifier = Modifier.fillMaxWidth())
                     Text(stringResource(R.string.export_keep_open), style = MaterialTheme.typography.bodySmall)
                 }
-                TextButton(onClick = export::cancel, modifier = Modifier.padding(horizontal = Spacing.s).heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_cancel)) }
+                TextButton(onClick = onCancel, modifier = Modifier.padding(horizontal = Spacing.s).heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_cancel)) }
             }
             is ExportStage.Done -> ResultCard(
                 pluralStringResource(R.plurals.export_done, s.items.toInt(), s.items.toInt()) + " " + pluralStringResource(R.plurals.export_done_files, s.files.toInt(), s.files.toInt()) +
                     " " + stringResource(R.string.export_checked),
-                error = false, onDismiss = export::dismiss,
+                error = false, onDismiss = onDismiss,
             )
-            is ExportStage.Failed -> ResultCard(stringResource(s.message), error = true, onDismiss = export::dismiss)
+            is ExportStage.Failed -> ResultCard(stringResource(s.message), error = true, onDismiss = onDismiss)
             else -> OutlinedButton(
-                onClick = export::start,
-                enabled = stage == ExportStage.Idle && state.loaded,
+                onClick = onExport,
+                enabled = stage == ExportStage.Idle && loaded,
                 modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.minTouch),
             ) { Text(stringResource(R.string.export_start)) }
         }
-
-        // restore: only into an empty memory (decisions D92)
-        Text(stringResource(R.string.restore_privacy_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        var confirm by rememberSaveable { mutableStateOf(false) }
-        if (state.loaded && state.itemCount == 0L) {
-            OutlinedButton(onClick = { confirm = true }, enabled = !restoreAuth && (stage == ExportStage.Idle || stage is ExportStage.Done || stage is ExportStage.Failed), modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.restore_privacy_start)) }
-        }
-        if (confirm) ConfirmDialog(
-            title = stringResource(R.string.restore_privacy_title),
-            text = stringResource(R.string.restore_privacy_confirm),
-            confirmLabel = stringResource(R.string.restore_privacy_go),
-            destructive = true,
-            onConfirm = { confirm = false; privacy.askReplaceEmptyByRestore() },
-            onDismiss = { confirm = false },
-        )
     }
-
-    if (stage is ExportStage.Phrase) PhraseDialog(stage as ExportStage.Phrase, export)
+    // restore: only into an empty memory (decisions D92), so it is shown only while this memory is empty
+    var confirm by rememberSaveable { mutableStateOf(false) }
+    if (empty) {
+        SectionHeader(stringResource(R.string.restore_section))
+        Column(Modifier.padding(horizontal = Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            Text(stringResource(R.string.restore_privacy_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedButton(
+                onClick = { confirm = true },
+                enabled = !restoreAsking && (stage == ExportStage.Idle || stage is ExportStage.Done || stage is ExportStage.Failed),
+                modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.minTouch),
+            ) { Text(stringResource(R.string.restore_privacy_start)) }
+        }
+    }
+    if (confirm) ConfirmDialog(
+        title = stringResource(R.string.restore_privacy_title),
+        text = stringResource(R.string.restore_privacy_confirm),
+        confirmLabel = stringResource(R.string.restore_privacy_go),
+        destructive = true,
+        onConfirm = { confirm = false; onRestore() },
+        onDismiss = { confirm = false },
+    )
 }
 
 @Composable
@@ -163,6 +174,8 @@ private fun PhraseDialog(stage: ExportStage.Phrase, export: ExportModel) {
     var phrase by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = { if (!stage.checking) export.cancel() },
+        // the words are typed here: blank in screenshots whatever the setting (D106)
+        properties = SecureDialog,
         title = { Text(stringResource(R.string.export_phrase_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
@@ -196,8 +209,9 @@ private fun PhraseDialog(stage: ExportStage.Phrase, export: ExportModel) {
     )
 }
 
-private tailrec fun Context.findFragmentActivity(): FragmentActivity? = when (this) {
-    is FragmentActivity -> this
-    is ContextWrapper -> baseContext.findFragmentActivity()
-    else -> null
+/** The answer of the screen-lock check, when it was asked for an export. */
+fun onExportAuth(export: ExportModel, outcome: AuthOutcome) = when (outcome) {
+    AuthOutcome.Success -> export.onAuthenticated()
+    AuthOutcome.Cancelled -> export.onAuthFailed(null)
+    is AuthOutcome.Failed -> export.onAuthFailed(outcome.problem)
 }

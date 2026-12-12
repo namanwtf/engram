@@ -15,7 +15,7 @@ class AppPrefs(context: Context) {
         get() = p.getBoolean("lock_on_screen_off", true)
         set(v) { p.edit().putBoolean("lock_on_screen_off", v).apply() }
 
-    /** The user has confirmed they wrote the recovery phrase down. */
+    /** 0.1.0's first run: the person checked three words of the recovery phrase. Read only to hide the backup card for them. */
     var phraseConfirmed: Boolean
         get() = p.getBoolean("phrase_confirmed", false)
         set(v) { p.edit().putBoolean("phrase_confirmed", v).apply() }
@@ -23,6 +23,19 @@ class AppPrefs(context: Context) {
     var onboardingDone: Boolean
         get() = p.getBoolean("onboarding_done", false)
         set(v) { p.edit().putBoolean("onboarding_done", v).apply() }
+
+    /**
+     * The Home card "Save your backup words" is gone for good: the person said they saved them, or dismissed it (D100). A person who
+     * checked the phrase during 0.1.0's setup never sees it.
+     */
+    var backupCardGone: Boolean
+        get() = p.getBoolean("backup_card_gone", phraseConfirmed)
+        set(v) { p.edit().putBoolean("backup_card_gone", v).apply() }
+
+    /** Hide Engram in screenshots and in the recent apps screen (FLAG_SECURE). On unless the person switches it off (D101). */
+    var hideInScreenshots: Boolean
+        get() = p.getBoolean("hide_in_screenshots", true)
+        set(v) { p.edit().putBoolean("hide_in_screenshots", v).apply() }
 
     /** The last MediaStore row of a screenshot that was looked at, so the watcher only reads new ones. */
     var lastScreenshotId: Long

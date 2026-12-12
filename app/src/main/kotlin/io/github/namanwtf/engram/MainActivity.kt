@@ -3,15 +3,22 @@ package io.github.namanwtf.engram
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
+import io.github.namanwtf.engram.remind.Reminders
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 import io.github.namanwtf.engram.capture.NotificationAccess
 import io.github.namanwtf.engram.capture.SourceAccess
 import io.github.namanwtf.engram.core.model.CaptureSource
@@ -23,9 +30,10 @@ import io.github.namanwtf.engram.ui.state.MainViewModel
 import io.github.namanwtf.engram.voice.MicSource
 
 /**
- * The one screen of the app. A FragmentActivity because the biometric prompt needs one. Everything it shows is behind FLAG_SECURE, so
- * the recents thumbnail is blank and screenshots and screen recording are blocked. It ignores touches while another window covers it and
- * asks Android to hide overlay windows (API 31+), since its Privacy screen confirms things other apps asked for.
+ * The one screen of the app. A FragmentActivity because the biometric prompt needs one. While "Hide Engram in screenshots and recent
+ * apps" is on (the default, D101) everything it shows is behind FLAG_SECURE, so the recents thumbnail is blank and screenshots and screen
+ * recording are blocked; the Backup screen lifts it while the words are shown (D100). It ignores touches while another window covers it
+ * and asks Android to hide overlay windows (API 31+), since its Settings confirm things other apps asked for.
  */
 class MainActivity : FragmentActivity(), EngramHost {
     private val model by lazy { ViewModelProvider(this)[MainViewModel::class.java] }
@@ -44,16 +52,53 @@ class MainActivity : FragmentActivity(), EngramHost {
         model.controller.voiceNotes.permissionResult(granted, permanent)
     }
 
+    // one picture from the system photo picker: no storage permission, Android grants read access to the picture chosen
+    private val picture = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        engram.systemScreenClosed()
+        if (uri != null) model.controller.pickedPicture.value = uri
+    }
+
+    private val notificationAccess = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        model.controller.notificationAnswer(granted)
+    }
+
+    /** The Backup screen shows the words (D100). */
+    private val showingWords = MutableStateFlow(false)
+
+    /** A field for typing the backup words is on screen: always secure, whatever the setting (D106). */
+    private val typingWords = MutableStateFlow(false)
+
     // the system file picker for a model file: Android grants read access to the one file picked, no storage permission is needed
     private val modelFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> model.controller.models.picked(uri) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        applySecure(engram.hideInScreenshots.value) // before anything is drawn
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        lifecycleScope.launch {
+            combine(engram.hideInScreenshots, showingWords, typingWords) { hide, words, typing -> (hide && !words) || typing }.collect { applySecure(it) }
+        }
+        openFromReminder(intent)
         setContent { EngramRoot(activity = this, host = this) }
         // the Privacy screen has buttons that confirm other apps' requests (forget, card actions): a window drawn on top must not be able to tap them
         window.hardenAgainstOverlays()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openFromReminder(intent)
+    }
+
+    /** A reminder's notification was tapped: the item opens once the memory is open (the id is all the intent carries). */
+    private fun openFromReminder(intent: Intent?) {
+        val id = intent?.getStringExtra(Reminders.EXTRA_ITEM)?.takeIf { it.isNotBlank() && it.length <= 64 } ?: return
+        model.controller.pendingOpen.value = id
+        intent.removeExtra(Reminders.EXTRA_ITEM)
+    }
+
+    private fun applySecure(secure: Boolean) {
+        if (secure) window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 
     override fun onStart() {
@@ -76,8 +121,36 @@ class MainActivity : FragmentActivity(), EngramHost {
     }
 
     override fun onPause() {
+        // leaving while the words are shown: make the window secure again before Android takes the recents picture
+        if (showingWords.value && engram.hideInScreenshots.value) applySecure(true)
         super.onPause()
         model.sources.onHostLeft()
+    }
+
+    override fun pickPicture() {
+        // the photo picker is a system screen that stops Engram: the short grace of D95 applies until it answers
+        engram.allowSystemScreen()
+        try { picture.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+        catch (_: android.content.ActivityNotFoundException) { engram.systemScreenClosed(); model.controller.message(R.string.capture_no_picker) }
+    }
+
+    override fun askNotifications() {
+        if (Build.VERSION.SDK_INT < 33 || Reminders.canNotify(this)) { model.controller.notificationAnswer(Reminders.canNotify(this)); return }
+        val permission = Manifest.permission.POST_NOTIFICATIONS
+        if (engram.prefs.asked(permission) && !ActivityCompat.shouldShowRequestPermissionRationale(this, permission)) {
+            model.controller.notificationAnswer(false) // Android will not ask again: the screen offers its settings page
+            return
+        }
+        engram.prefs.markAsked(permission)
+        notificationAccess.launch(permission)
+    }
+
+    override fun typingWords(typing: Boolean) { typingWords.value = typing }
+
+    override fun allowScreenshots(allow: Boolean) {
+        showingWords.value = allow
+        // the recents thumbnail never shows the words, even when screenshots are allowed (Android 13+)
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!allow)
     }
 
     /** The person read why and said continue: Android's dialog, its access page, or (when it will not ask again) the advice for settings. */

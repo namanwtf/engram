@@ -3,6 +3,7 @@ package io.github.namanwtf.engram.ui.common
 import android.os.Build
 import android.view.Window
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogProperties
@@ -22,5 +23,15 @@ fun HardenDialogWindow() {
     SideEffect { (view.parent as? DialogWindowProvider)?.window?.hardenAgainstOverlays() }
 }
 
-/** Blank in screenshots and recordings, like the screen under it. */
+/** Always blank in screenshots and recordings, whatever the screenshot setting (the approval of another app, D101). */
 val SecureDialog = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn)
+
+/** While this is in the composition the window is secure, whatever the screenshot setting: a field for typing the backup words (D106). */
+@Composable
+fun SecureWhileTypingWords() {
+    val host = io.github.namanwtf.engram.ui.LocalEngramHost.current
+    DisposableEffect(host) {
+        host.typingWords(true)
+        onDispose { host.typingWords(false) }
+    }
+}

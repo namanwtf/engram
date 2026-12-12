@@ -73,7 +73,7 @@ data class PrivacyState(
 )
 
 /** The lock options kept in plain preferences. */
-data class LockSettings(val delayMs: Long, val lockOnScreenOff: Boolean, val phraseConfirmed: Boolean)
+data class LockSettings(val delayMs: Long, val lockOnScreenOff: Boolean, val hideInScreenshots: Boolean = true)
 
 class PrivacyModel(private val c: AppController, private val scope: CoroutineScope) {
 
@@ -81,7 +81,7 @@ class PrivacyModel(private val c: AppController, private val scope: CoroutineSco
     val state: StateFlow<PrivacyState> = c.version.mapLatest { load() }
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), PrivacyState())
 
-    private val _lock = MutableStateFlow(LockSettings(c.prefs.lockDelayMs, c.prefs.lockOnScreenOff, c.prefs.phraseConfirmed))
+    private val _lock = MutableStateFlow(LockSettings(c.prefs.lockDelayMs, c.prefs.lockOnScreenOff, c.app.hideInScreenshots.value))
     val lockSettings: StateFlow<LockSettings> = _lock
 
     private suspend fun load(): PrivacyState {
@@ -139,13 +139,13 @@ class PrivacyModel(private val c: AppController, private val scope: CoroutineSco
     // ---- consents ---------------------------------------------------------------------------------------------------------
 
     fun setConsent(source: CaptureSource, enabled: Boolean) {
-        scope.launch { c.sources.set(source, enabled, "set on the Privacy screen") }
+        scope.launch { c.sources.set(source, enabled, "set in Settings") }
     }
 
     fun setNotificationApp(pkg: String, enabled: Boolean) {
         scope.launch {
             c.changeAndSay(null, R.string.msg_consent_failed) {
-                consents.set("notification:$pkg", enabled, "set on the Privacy screen")
+                consents.set("notification:$pkg", enabled, "set in Settings")
                 c.vault.mirrorConsents(this)
             }
         }
@@ -208,7 +208,7 @@ class PrivacyModel(private val c: AppController, private val scope: CoroutineSco
             // the consent records which calendar it is for, not only its id (an id can be reused by another calendar)
             val identity = withContext(Dispatchers.IO) { CalendarSource.calendars(c.app).firstOrNull { it.id == id }?.identity }
             if (enabled && identity == null) { c.message(R.string.msg_consent_failed); return@launch }
-            val r = c.changeAndSay(null, R.string.msg_consent_failed) { consents.set("calendar:$id", enabled, "set on the Privacy screen", identity) }
+            val r = c.changeAndSay(null, R.string.msg_consent_failed) { consents.set("calendar:$id", enabled, "set in Settings", identity) }
             if (enabled && r is Outcome.Ok) c.sources.syncCalendar()
         }
     }
@@ -243,6 +243,11 @@ class PrivacyModel(private val c: AppController, private val scope: CoroutineSco
         scope.launch {
             if (!purgeInbox(null)) { c.message(R.string.msg_forget_failed); return@launch }
             if (c.changeAndSay(null, R.string.msg_forget_failed) { forgetter.forgetAll() } !is Outcome.Ok) return@launch
+            withContext(Dispatchers.IO) {
+                io.github.namanwtf.engram.remind.Reminders.retainOnly(c.app, emptySet()) // nothing is left to be reminded of
+                // the words that opened the old memory stop working; new ones are made for the empty one (D100)
+                if (c.vault.replaceBackupWordsAfterForget() != null) c.prefs.backupCardGone = false
+            }
             c.message(if (purgeInbox(null)) R.string.msg_forgotten_all else R.string.msg_forget_failed)
         }
     }
@@ -304,6 +309,9 @@ class PrivacyModel(private val c: AppController, private val scope: CoroutineSco
     fun setLockDelay(ms: Long) { c.prefs.lockDelayMs = ms; _lock.update { it.copy(delayMs = ms) } }
 
     fun setLockOnScreenOff(on: Boolean) { c.prefs.lockOnScreenOff = on; _lock.update { it.copy(lockOnScreenOff = on) } }
+
+    /** Settings > Privacy, "Hide Engram in screenshots and recent apps" (D101): applied at once to the open screens. */
+    fun setHideInScreenshots(on: Boolean) { c.app.setHideInScreenshots(on); _lock.update { it.copy(hideInScreenshots = on) } }
 
     fun lockNow() { c.vault.lock() }
 }
