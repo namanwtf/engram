@@ -153,7 +153,7 @@ dependencies {
     implementation(libs.androidx.biometric)
     implementation(libs.sqlcipher.android)
     implementation(libs.androidx.sqlite)
-    // speech to text on the phone (Whisper); pinned to a release without a telemetry client, see docs/decisions.md D50
+    // speech to text (Whisper) and OCR on the phone; pinned to a release without a telemetry client, see docs/decisions.md D50, D71
     implementation(libs.onnxruntime.android)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

@@ -130,7 +130,7 @@ object OcrRunner {
  * memory opens with work waiting. It does nothing while Engram is locked: the next unlock arms it again.
  *
  * Not "idle": Android's idle state means the screen has been off for a while, and Engram locks when the screen goes off, so a job that
- * waited for idle would never find the memory open (docs/decisions.md D25).
+ * waited for idle would never find the memory open (docs/decisions.md D70).
  */
 class OcrJobService : JobService() {
     @Volatile private var stopped = false
