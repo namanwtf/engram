@@ -5,6 +5,7 @@ import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.EventDetails
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewCapture
+import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -26,6 +27,18 @@ data class CalendarInstance(
     val attendees: List<String> = emptyList(),
 )
 
+/**
+ * The source key of a kept notification: `notification:<package>:<Android's key>:<hash of title and text>`. The same notification with
+ * the same content gives the same key in any process (SHA-256, not a JVM hash), so a repeat after a restart is the same item and one
+ * the person forgot is not kept again (see [Forgetter.forgetItems]).
+ */
+object NotificationKey {
+    fun of(pkg: String, key: String, title: String, body: String): String {
+        val d = MessageDigest.getInstance("SHA-256").digest((title + "\u0000" + body).toByteArray(Charsets.UTF_8))
+        return "notification:$pkg:$key:" + d.take(8).joinToString("") { "%02x".format(it) }
+    }
+}
+
 /** How a calendar instance becomes a capture. Pure: the same instance always gives the same capture (apart from [now]). */
 object CalendarMapping {
     const val MAX_DESCRIPTION = 4_000
@@ -33,6 +46,9 @@ object CalendarMapping {
 
     /** Stable across re-imports: the event and the start of this instance (a moved instance is a different one). */
     fun key(i: CalendarInstance): String = "calendar:${i.calendarId}:${i.eventId}:${i.begin}"
+
+    /** What a calendar is, beyond its id on the phone (which can be reused): its account, the account's type and its name. */
+    fun identity(account: String, accountType: String, name: String): String = listOf(account, accountType, name).joinToString("\u001f")
 
     /** The instance's begin, as the calendar stores it, from a [key]. */
     fun beginOf(key: String): Long? = key.substringAfterLast(':').toLongOrNull()
@@ -58,6 +74,8 @@ data class CalendarSyncReport(
     val added: Int = 0, val updated: Int = 0, val unchanged: Int = 0, val removed: Int = 0, val refused: Int = 0,
     /** Instances the person forgot one by one: not brought back. */
     val forgotten: Int = 0,
+    /** Calendars switched on whose id now belongs to another calendar (or whose consent says nothing about which): not read. */
+    val needsChoosing: Set<String> = emptySet(),
 )
 
 /**
@@ -74,12 +92,24 @@ class CalendarSync(private val store: MemoryStore) {
      *
      * Removals are not compacted now (that would rewrite the whole file under the store's lock at every opening): compaction is noted as
      * due. The audit log names the calendar as the one that removed them.
+     *
+     * [identities] is what the phone says each calendar is now ([CalendarMapping.identity]); a calendar whose consent was given for
+     * another one (its id was reused) is neither read nor emptied, and is reported in [CalendarSyncReport.needsChoosing]. Null skips
+     * the check (tests of other behaviour).
      */
-    fun sync(instances: List<CalendarInstance>, calendarsRead: Set<String>, from: Long, to: Long, readUntil: Map<String, Long> = emptyMap()): CalendarSyncReport = synchronized(store.lock) {
+    fun sync(
+        instances: List<CalendarInstance>, calendarsRead: Set<String>, from: Long, to: Long, readUntil: Map<String, Long> = emptyMap(),
+        identities: Map<String, String>? = null,
+    ): CalendarSyncReport = synchronized(store.lock) {
         var added = 0; var updated = 0; var unchanged = 0; var refused = 0; var forgotten = 0
+        val mismatched = if (identities == null) emptySet() else calendarsRead.filterTo(HashSet()) { cal ->
+            val now = identities[cal]
+            now == null || !store.consents.calendarMatches(cal, now)
+        }
+        val read = calendarsRead - mismatched
         val seen = HashSet<String>()
         for (i in instances) {
-            if (i.calendarId !in calendarsRead) continue
+            if (i.calendarId !in read) continue
             seen += CalendarMapping.key(i)
             when (val r = store.capture(CalendarMapping.toCapture(i, store.now(), store.zone), collectOrphans = false)) {
                 is CaptureResult.Stored -> when (r.change) {
@@ -94,7 +124,7 @@ class CalendarSync(private val store: MemoryStore) {
         if (updated > 0) store.db.transaction { store.graph.collectOrphans() }
         val gone = ArrayList<String>()
         if (store.consents.isEnabled(CaptureSource.CALENDAR.wire)) {
-            for (cal in calendarsRead) {
+            for (cal in read) {
                 if (!store.consents.isEnabled("calendar:$cal")) continue
                 val until = readUntil[cal]
                 store.db.query(
@@ -109,7 +139,7 @@ class CalendarSync(private val store: MemoryStore) {
             }
         }
         if (gone.isNotEmpty()) store.forgetter.forgetItems(gone, "calendar_removed", actor = "calendar", tombstone = false, compactNow = false)
-        CalendarSyncReport(added, updated, unchanged, gone.size, refused, forgotten)
+        CalendarSyncReport(added, updated, unchanged, gone.size, refused, forgotten, mismatched)
     }
 
     private fun escapeLike(s: String) = s.replace("!", "!!").replace("%", "!%").replace("_", "!_")

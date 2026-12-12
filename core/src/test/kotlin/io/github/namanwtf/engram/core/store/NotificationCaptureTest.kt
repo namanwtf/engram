@@ -80,6 +80,33 @@ class NotificationCaptureTest {
         assertIs<CaptureResult.Refused>(f.post("com.chat", "a new message after the forget"))
     }
 
+    @Test fun aForgottenNotificationDoesNotComeBackWhenPostedAgainAfterARestart() {
+        val f = fixture()
+        // the key the listener gives it, computed afresh for each posting (as after a restart: nothing remembered in memory)
+        fun again() = f.store.capture(NewCapture(CaptureSource.NOTIFICATION, ItemKind.MESSAGE, "the zebrafinch deck by Friday?", "Asha", f.clock,
+            direction = Direction.INCOMING, sender = "Asha", app = "com.chat", actor = "notification",
+            sourceKey = NotificationKey.of("com.chat", "0|com.chat|7|null|10123", "Asha", "the zebrafinch deck by Friday?")))
+        val id = (again() as CaptureResult.Stored).itemId
+        // posted again with the same content (a new process, an empty in-memory dedupe): the same item, nothing new
+        assertEquals(CaptureResult.Change.UNCHANGED, (again() as CaptureResult.Stored).change)
+        assertEquals(1, f.store.itemCount())
+        f.store.forgetter.forgetItem(id)
+        // and once forgotten it stays forgotten
+        assertEquals(CaptureResult.Refused(MemoryStore.FORGOTTEN), again())
+        assertEquals(0, f.store.itemCount())
+        assertEquals(0, f.db.count("SELECT COUNT(*) FROM items_fts WHERE items_fts MATCH ?", listOf("zebrafinch")))
+        // forgetting the whole source takes the hashes along (and switches it off)
+        f.store.forgetter.forgetSource(CaptureSource.NOTIFICATION)
+        assertEquals(0, f.db.count("SELECT COUNT(*) FROM source_tombstones"))
+    }
+
+    @Test fun forgettingASourceWithNothingInItIsStillAudited() {
+        val f = fixture()
+        assertEquals(0, f.store.forgetter.forgetSource(CaptureSource.NOTIFICATION).items)
+        assertTrue(f.store.audit.list().any { it.action == "forget" && it.detail == "source:notification" })
+        assertTrue(!f.store.consents.isEnabled("notification"))
+    }
+
     @Test fun cardSpendsAndCodesAreSensitiveInEnglishHindiAndHinglish() {
         val sensitive = listOf(
             "Txn of INR 500 on HDFC Bank Card XX1234 at AMAZON",
@@ -92,9 +119,20 @@ class NotificationCaptureTest {
             "आपके कार्ड XX1234 से ₹500 का लेनदेन हुआ",
             "482910 आपका कोड है",
             "आपका ओटीपी 4829 है",
+            "Paid Rs. 500 to Swiggy via PhonePe",
+            "INR 2,000.00 was charged on your credit card",
+            "Sent Rs.20.00 from Kotak Bank AC X1234 to Ravi",
+            "Aapke card se Rs 500 kat gaye",
+            "Rs 500 ka kharcha hua card se",
+            "Use 482910 to log in to your account",
+            "use 4829 to verify your number",
         )
         for (t in sensitive) assertEquals(Sensitivity.SENSITIVE, SensitivityRules.classify(t), t)
-        val ordinary = listOf("see you at 5", "the meeting moved to room 1204", "I spent the evening reading", "kal milte hain 4 baje", "code review at 3pm")
+        val ordinary = listOf(
+            "see you at 5", "the meeting moved to room 1204", "I spent the evening reading", "kal milte hain 4 baje", "code review at 3pm",
+            "I paid for lunch yesterday", "sent you the deck", "use 2 cups of flour", "use 2026 to plan the year", "the cat sat on the mat",
+            "kat gaye the kal hum park mein", "Rs 500 is a fair price for the book",
+        )
         for (t in ordinary) assertEquals(Sensitivity.PERSONAL, SensitivityRules.classify(t), t)
     }
 }

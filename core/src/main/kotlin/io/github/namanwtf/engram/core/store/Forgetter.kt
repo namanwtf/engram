@@ -4,6 +4,13 @@ import io.github.namanwtf.engram.core.crypto.VaultKeys
 import io.github.namanwtf.engram.core.db.count
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.search.Text
+import io.github.namanwtf.engram.core.extract.EventAttrs
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 data class ForgetReport(val items: Int, val files: Int)
 
@@ -24,14 +31,18 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
      * and calendars go too. The keys of items that were forgotten one by one go as well: nothing of the source is left to remember them by.
      */
     fun forgetSource(source: CaptureSource): ForgetReport = synchronized(store.lock) {
-        val r = forgetItems(db.query("SELECT id FROM items WHERE source = ?", listOf(source.wire)) { it.getString(0) }, "source:${source.wire}", tombstone = false)
+        val ids = db.query("SELECT id FROM items WHERE source = ?", listOf(source.wire)) { it.getString(0) }
+        val r = forgetItems(ids, "source:${source.wire}", tombstone = false, compactNow = false)
+        // before the file is compacted, so the hashes and the app or calendar names leave no page behind either
         db.transaction {
             db.execute("DELETE FROM source_tombstones WHERE source = ?", listOf(source.wire))
             if (source in SWITCHED_OFF_BY_FORGET) {
                 store.consents.set(source.wire, false, "switched off when everything from it was forgotten")
                 db.execute("DELETE FROM capture_consents WHERE source LIKE ?", listOf(source.wire + ":%"))
             }
+            if (ids.isEmpty()) store.audit.log("user", "forget", "source:${source.wire}", "source:${source.wire}", 0) // asked, even if nothing was there
         }
+        compact()
         r
     }
 
@@ -58,6 +69,15 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
             for (itemId in items) {
                 for ((id, value) in db.query("SELECT id, value FROM extractions WHERE item_id = ? AND kind IN ('person','org','place')", listOf(itemId)) { it.getString(0) to it.getString(1) })
                     if (Text.normName(value) in names) db.execute("DELETE FROM extractions WHERE id = ?", listOf(id))
+                // a calendar event names its attendees in its source facts: the name goes from there too
+                for ((id, attrs) in db.query("SELECT id, attrs FROM extractions WHERE item_id = ? AND extractor = ?", listOf(itemId, MemoryStore.SOURCE_CALENDAR)) { it.getString(0) to it.getString(1) }) {
+                    val obj = runCatching { Json.parseToJsonElement(attrs).jsonObject }.getOrNull() ?: continue
+                    val list = obj[EventAttrs.ATTENDEES]?.jsonPrimitive?.contentOrNull ?: continue
+                    val kept = list.split("; ").filter { Text.normName(it) !in names }
+                    if (kept.size == list.split("; ").size) continue
+                    val next = JsonObject(if (kept.isEmpty()) obj - EventAttrs.ATTENDEES else obj + (EventAttrs.ATTENDEES to JsonPrimitive(kept.joinToString("; "))))
+                    db.execute("UPDATE extractions SET attrs = ? WHERE id = ?", listOf(next.toString(), id))
+                }
                 val sender = db.query("SELECT sender FROM items WHERE id = ?", listOf(itemId)) { it.getStringOrNull(0) }.firstOrNull()
                 if (sender != null && Text.normName(sender) in names) {
                     db.execute("UPDATE items SET sender = NULL WHERE id = ?", listOf(itemId))

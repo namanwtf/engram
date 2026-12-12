@@ -106,13 +106,24 @@ class CaptureConsents(private val db: SqlDb, private val now: () -> Long) {
         return defaultFor(key)
     }
 
-    fun set(key: String, enabled: Boolean, detail: String = "") {
+    /** [identity], when given, records what the consent is for (a calendar: account, type and name); null keeps the one stored. */
+    fun set(key: String, enabled: Boolean, detail: String = "", identity: String? = null) {
         db.execute(
-            "INSERT INTO capture_consents(source, enabled, updated_at, detail) VALUES(?,?,?,?) " +
-                "ON CONFLICT(source) DO UPDATE SET enabled = excluded.enabled, updated_at = excluded.updated_at, detail = excluded.detail",
-            listOf(key, if (enabled) 1 else 0, now(), detail),
+            "INSERT INTO capture_consents(source, enabled, updated_at, detail, identity) VALUES(?,?,?,?,?) " +
+                "ON CONFLICT(source) DO UPDATE SET enabled = excluded.enabled, updated_at = excluded.updated_at, detail = excluded.detail, " +
+                "identity = COALESCE(excluded.identity, capture_consents.identity)",
+            listOf(key, if (enabled) 1 else 0, now(), detail, identity),
         )
     }
+
+    /** What the consent [key] was given for, when that was recorded. */
+    fun identityOf(key: String): String? = db.query("SELECT identity FROM capture_consents WHERE source = ?", listOf(key)) { it.getStringOrNull(0) }.firstOrNull()
+
+    /**
+     * True when calendar [id] on the phone is still the calendar its consent was given for ([identity] is what the phone says now). A
+     * calendar whose consent has no identity, or another one, needs choosing again: the id may belong to another calendar by now.
+     */
+    fun calendarMatches(id: String, identity: String): Boolean = identityOf("calendar:$id") == identity
 
     fun enabledAt(key: String): Long? = db.query("SELECT updated_at FROM capture_consents WHERE source = ? AND enabled = 1", listOf(key)) { it.getLong(0) }.firstOrNull()
 
@@ -173,7 +184,13 @@ object SensitivityRules {
         // card spends: "Txn of INR 500 on HDFC Bank Card XX1234", "INR 500 spent on card ending 1234", "Rs 500 kharch"
         Regex("(?i)\\b(card|a/c|acct)\\s*(ending|no\\.?|number)?\\s*(in|with)?\\s*[x*]+\\s*\\d{3,4}\\b"),
         Regex("(?i)\\bcard\\s+ending\\s*(in|with)?\\s*\\d{4}\\b"),
-        Regex("(?i)(\\b(inr|rs)\\.?|₹)\\s?[\\d,]+(\\.\\d+)?\\s*(spent|debited|paid|charged|kharch\\w*)\\b"),
+        Regex("(?i)(\\b(inr|rs)\\.?|₹)\\s?[\\d,]+(\\.\\d+)?[^\\n\\d]{0,25}?\\b(spent|debited|paid|charged|deducted|kat\\w*|kharch\\w*)\\b"),
+        // the verb first: "Paid Rs. 500 to Swiggy", "Sent Rs.20.00 from ...", "card se kat gaye Rs 500"
+        Regex("(?i)\\b(paid|sent|spent|charged|debited|credited|received|transferred|withdrawn|deducted|kat\\w*|kharch\\w*)\\b[^\\n\\d]{0,25}?(\\b(inr|rs)\\.?|₹)\\s?\\d"),
+        // a masked account written "AC X1234"
+        Regex("(?i)\\bac\\s*[x*]+\\s*\\d{2,}"),
+        // "Use 482910 to log in", "use 4829 to verify"
+        Regex("(?i)\\buse\\s+(?<!\\d)\\d{4,8}(?!\\d)\\s+(to|for|as)\\b[^\\n\\d]{0,15}?\\b(log ?in|sign ?in|verify|verification|confirm|authenticate)"),
         Regex("(?i)\\b(spent|txn|transaction)\\b[^\\n]{0,30}?(\\b(inr|rs)\\.?|₹)\\s?\\d"),
         Regex("(कार्ड|खर्च|लेनदेन)[^\\n]{0,30}?(रु|₹|\\d{4})"),
         // a short number next to the word code: "482910 is your Instagram code", "your code is 4829", "aapka code 482910 hai"

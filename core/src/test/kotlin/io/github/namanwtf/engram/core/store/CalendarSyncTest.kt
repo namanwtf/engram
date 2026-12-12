@@ -244,6 +244,53 @@ class CalendarSyncTest {
         assertTrue(f.store.graph.entities().none { it.name == "Zubin Vakil" })
     }
 
+    @Test fun aReusedCalendarIdNeedsChoosingAgain() {
+        val f = fixture()
+        val work = CalendarMapping.identity("asha@example.org", "com.google", "Work")
+        f.store.consents.set("calendar:1", true, identity = work)
+        val (from, to) = f.window()
+        val sync = CalendarSync(f.store)
+        assertEquals(1, sync.sync(listOf(f.meeting()), setOf("1"), from, to, identities = mapOf("1" to work)).added)
+        // the account was removed and another calendar got id 1: it is not read, and what was kept is not taken for removed
+        val other = CalendarMapping.identity("ravi@example.org", "com.google", "Family")
+        val r = sync.sync(listOf(f.meeting(title = "Family dinner", id = 99)), setOf("1"), from, to, identities = mapOf("1" to other))
+        assertEquals(setOf("1"), r.needsChoosing)
+        assertEquals(0, r.added); assertEquals(0, r.removed)
+        assertEquals(listOf("Design review"), f.calendarItems().map { it.title })
+        // a consent that never said which calendar it was for counts as another one
+        f.store.consents.set("calendar:2", true)
+        assertEquals(setOf("2"), sync.sync(emptyList(), setOf("2"), from, to, identities = mapOf("2" to work)).needsChoosing)
+        // chosen again: switched on with the calendar's identity, it is read
+        f.store.consents.set("calendar:1", true, identity = other)
+        assertEquals(1, sync.sync(listOf(f.meeting(title = "Family dinner", id = 99)), setOf("1"), from, to, identities = mapOf("1" to other)).added)
+        // switching it off keeps the identity it was chosen for
+        f.store.consents.set("calendar:1", false)
+        assertEquals(other, f.store.consents.identityOf("calendar:1"))
+    }
+
+    @Test fun aSensitivityThePersonLoweredSurvivesAnUpdate() {
+        val f = fixture()
+        f.sync(f.meeting())
+        val id = f.calendarItems().single().id
+        f.store.updateItem(id, sensitivity = io.github.namanwtf.engram.core.model.Sensitivity.GENERAL)
+        assertEquals(1, f.sync(f.meeting(location = "Room 5, Koramangala office")).updated)
+        assertEquals(io.github.namanwtf.engram.core.model.Sensitivity.GENERAL, f.store.getItem(id)!!.sensitivity)
+        // new text that looks more private still raises it
+        f.sync(f.meeting(location = "Room 5", title = "Blood test results"))
+        assertEquals(io.github.namanwtf.engram.core.model.Sensitivity.SENSITIVE, f.store.getItem(id)!!.sensitivity)
+    }
+
+    @Test fun forgettingAPersonRemovesThemFromTheEventsAttendees() {
+        val f = fixture()
+        f.sync(f.meeting())
+        val item = f.calendarItems().single()
+        val asha = f.store.graph.entities().single { it.name == "Asha Sharma" }
+        f.store.forgetter.forgetEntity(asha.id)
+        val fact = f.store.graph.extractionsOf(item.id).single { it.extractor == MemoryStore.SOURCE_CALENDAR }
+        assertEquals("ravi@example.org", fact.attrs[EventAttrs.ATTENDEES])
+        assertTrue(f.store.graph.entities().none { it.name == "Asha Sharma" })
+    }
+
     @Test fun lastCapturedIsKeptPerSourceAndPerCalendar() {
         val f = fixture()
         f.sync(f.meeting())

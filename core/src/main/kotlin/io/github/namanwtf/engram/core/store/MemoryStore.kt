@@ -170,7 +170,7 @@ class MemoryStore(
 
     /**
      * A source sent again something it sent before (the same calendar instance). Nothing changes when it says the same as last time;
-     * otherwise the item's title, text, due time and source facts are replaced, its sensitivity can only go up, the event log gets an
+     * otherwise the item's title, text, due time and source facts are replaced, its sensitivity stays as it is (a lowering by the person included) unless the new text looks more private, the event log gets an
      * "update" entry, and the item is analysed again (the user's corrections of extracted facts are kept, as in [analyze]).
      */
     private fun updateFromSource(itemId: String, oldHash: String?, c: NewCapture, consentKey: String, collectOrphans: Boolean): CaptureResult {
@@ -179,7 +179,10 @@ class MemoryStore(
         val eventId = Ids.new(now())
         db.transaction {
             val old = getItemInternal(itemId) ?: return@transaction
-            val sens = Sensitivity.max(old.sensitivity, c.sensitivity ?: SensitivityRules.classify(c.text + " " + c.title, Sensitivity.PERSONAL))
+            // the person may have lowered it by hand: that stands unless the new text looks more private than the old one did
+            val before = SensitivityRules.classify(old.text + " " + old.title, Sensitivity.PERSONAL)
+            val after = c.sensitivity ?: SensitivityRules.classify(c.text + " " + c.title, Sensitivity.PERSONAL)
+            val sens = if (after.ordinal > before.ordinal) Sensitivity.max(old.sensitivity, after) else old.sensitivity
             db.execute(
                 "INSERT INTO events(id, ts, source, kind, sensitivity, consent, app, item_id) VALUES(?,?,?,?,?,?,?,?)",
                 listOf(eventId, now(), c.source.wire, "update", sens.wire, consents.consentRef(consentKey), c.app, itemId),

@@ -219,11 +219,16 @@ object Schema {
         );
         """.trimIndent(),
         // 2: a stable key of an item in its source (a calendar instance), so a re-import updates the item instead of adding one, a
-        // fingerprint of what the source said last time, so an unchanged re-import does nothing, and the keys of items forgotten one by one
+        // fingerprint of what the source said last time, so an unchanged re-import does nothing, the keys of items forgotten one by one, and
+        // what a calendar's consent was given for
         """
         ALTER TABLE items ADD COLUMN source_key TEXT;
         ALTER TABLE items ADD COLUMN source_hash TEXT;
         CREATE UNIQUE INDEX items_source_key ON items(source, source_key) WHERE source_key IS NOT NULL;
+
+        -- What a per-calendar consent was given for (account, account type, display name): a calendar id on the phone can be reused by
+        -- another calendar after one is removed, and a consent must not carry over to it.
+        ALTER TABLE capture_consents ADD COLUMN identity TEXT;
 
         -- Items the person forgot one by one from a source that sends them again (a calendar instance): the SHA-256 of their source
         -- key, so the next read does not bring them back. Removed when the whole source is forgotten.
