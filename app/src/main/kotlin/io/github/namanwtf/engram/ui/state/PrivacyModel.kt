@@ -43,8 +43,11 @@ data class LinkApp(val packageName: String, val classes: List<LinkClass>)
 /** An app that can be added to the notification list: one with a launcher icon. */
 data class LaunchableApp(val pkg: String, val label: String)
 
-/** A calendar on the phone and whether Engram reads it. */
-data class CalendarChoice(val id: String, val name: String, val account: String, val enabled: Boolean)
+/**
+ * A calendar on the phone and whether Engram reads it. [needsChoosing]: it was switched on for a calendar that had this id before (the
+ * id was reused), so it is not read until the person switches it on again.
+ */
+data class CalendarChoice(val id: String, val name: String, val account: String, val enabled: Boolean, val needsChoosing: Boolean = false)
 
 data class PrivacyState(
     val loaded: Boolean = false,
@@ -55,6 +58,8 @@ data class PrivacyState(
     val calendars: List<CalendarChoice> = emptyList(),
     /** When something last came in, by source ("notification") and by consent key ("notification:com.example", "calendar:3"). */
     val lastCaptured: Map<String, Long> = emptyMap(),
+    /** Notifications captured while locked that were dropped because the inbox was full (oldest first). */
+    val droppedNotifications: Long = 0,
     /** A forget could not finish compacting the database file: deleted text may still sit in its free space until it does. */
     val compactionPending: Boolean = false,
     val audit: List<AuditEntry> = emptyList(),
@@ -83,9 +88,11 @@ class PrivacyModel(private val c: AppController, private val scope: CoroutineSco
         val since = LocalDate.now(ZoneOffset.UTC).minusDays(6).toString()
         val apps = ArrayList<Pair<String, Boolean>>()
         val calendarOn = HashMap<String, Boolean>()
+        val identities = HashMap<String, String?>()
         val r = c.attempt {
             apps += consents.notificationAppStates()
             calendarOn += consents.calendarStates()
+            calendarOn.keys.forEach { identities[it] = consents.identityOf("calendar:$it") }
             PrivacyState(
                 loaded = true,
                 consents = ToggleableSources.associateWith { consents.isEnabled(it.wire) },
@@ -109,7 +116,12 @@ class PrivacyModel(private val c: AppController, private val scope: CoroutineSco
             is Outcome.Ok -> withContext(Dispatchers.IO) {
                 r.value.copy(
                     notificationApps = apps.map { (pkg, on) -> NotificationApp(pkg, appLabel(pkg), on) },
-                    calendars = CalendarSource.calendars(c.app).map { CalendarChoice(it.id, it.name, it.account, calendarOn[it.id] ?: false) },
+                    calendars = CalendarSource.calendars(c.app).map {
+                        val on = calendarOn[it.id] ?: false
+                        val same = identities[it.id] == it.identity
+                        CalendarChoice(it.id, it.name, it.account, enabled = on && same, needsChoosing = on && !same)
+                    },
+                    droppedNotifications = c.prefs.droppedNotifications,
                 )
             }
             is Outcome.Failed -> PrivacyState(failed = true)
@@ -192,7 +204,10 @@ class PrivacyModel(private val c: AppController, private val scope: CoroutineSco
 
     fun setCalendar(id: String, enabled: Boolean) {
         scope.launch {
-            val r = c.changeAndSay(null, R.string.msg_consent_failed) { consents.set("calendar:$id", enabled, "set on the Privacy screen") }
+            // the consent records which calendar it is for, not only its id (an id can be reused by another calendar)
+            val identity = withContext(Dispatchers.IO) { CalendarSource.calendars(c.app).firstOrNull { it.id == id }?.identity }
+            if (enabled && identity == null) { c.message(R.string.msg_consent_failed); return@launch }
+            val r = c.changeAndSay(null, R.string.msg_consent_failed) { consents.set("calendar:$id", enabled, "set on the Privacy screen", identity) }
             if (enabled && r is Outcome.Ok) c.sources.syncCalendar()
         }
     }
@@ -217,6 +232,7 @@ class PrivacyModel(private val c: AppController, private val scope: CoroutineSco
             }
             if (r !is Outcome.Ok) return@launch
             withContext(Dispatchers.IO) { c.vault.applySources() } // the listener component goes back to disabled
+            if (source == CaptureSource.NOTIFICATION) c.prefs.resetDroppedNotifications()
             // something may have arrived while the memory was being cleared: it came after the forget, but it is from the source too
             c.message(if (purgeInbox(source)) R.string.msg_forgotten else R.string.msg_forget_failed)
         }

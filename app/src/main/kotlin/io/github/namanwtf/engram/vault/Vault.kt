@@ -246,6 +246,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
             val files = inboxDir.listFiles { x -> x.name.endsWith(InboxQuota.SUFFIX) }.orEmpty().map { InboxFile(it.name, it.length()) }
             val drop = InboxQuota.admit(files, sealed.size.toLong(), notification) ?: error("the inbox is full")
             drop.forEach { File(inboxDir, it).delete() } // the oldest notifications waiting, so this capture fits
+            AppPrefs(context).addDroppedNotifications(drop.size)
             writeAtomic(File(inboxDir, Ids.new(clock()) + if (notification) InboxQuota.NOTIFICATION_SUFFIX else InboxQuota.SUFFIX), sealed)
         }
         _inboxCount.value = countInbox()

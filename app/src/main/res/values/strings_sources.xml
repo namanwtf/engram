@@ -45,4 +45,9 @@
 
     <string name="onboarding_pick_later">After setup, choose which apps or calendars on the Privacy screen.</string>
     <string name="forget_source_switches_off">This source is also switched off, and its list of apps or calendars is cleared, so nothing comes back on its own. Switch it on again to start over.</string>
+    <string name="calendar_needs_choosing">This calendar changed on the phone since you chose it. It is not read until you switch it on again.</string>
+    <plurals name="notif_dropped">
+        <item quantity="one">%1$d notification was not kept: Engram was locked and its waiting space was full.</item>
+        <item quantity="other">%1$d notifications were not kept: Engram was locked and its waiting space was full.</item>
+    </plurals>
 </resources>

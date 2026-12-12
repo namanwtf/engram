@@ -57,11 +57,18 @@ class SourceSwitches(private val c: AppController) {
 
     /** The person read why and continued. The Activity knows whether Android would still show its dialog. */
     fun accept(source: CaptureSource, askedBefore: Boolean, canAskAgain: Boolean): FlowAction =
-        withFlow(source) { it.accept(askedBefore, canAskAgain) } ?: FlowAction.NONE
+        leaving(source, withFlow(source) { it.accept(askedBefore, canAskAgain) })
 
-    fun retry(source: CaptureSource): FlowAction = withFlow(source) { it.retry() } ?: FlowAction.NONE
+    fun retry(source: CaptureSource): FlowAction = leaving(source, withFlow(source) { it.retry() })
 
-    fun openAppDetails(source: CaptureSource): FlowAction = withFlow(source) { it.openAppDetails() } ?: FlowAction.NONE
+    /** Also from "refused for good" (Android will not ask again): the person goes to App info, and the flow waits for them. */
+    fun openAppDetails(source: CaptureSource): FlowAction = leaving(source, withFlow(source) { it.openAppDetails() })
+
+    /** Every step that hands over to Android (its dialog, the access page, App info) notes the flow as waiting, whatever path led there. */
+    private fun leaving(source: CaptureSource, action: FlowAction?): FlowAction {
+        if (action != null && action != FlowAction.NONE) c.prefs.pendingFlow = source.wire
+        return action ?: FlowAction.NONE
+    }
 
     /** Android's runtime dialog answered. */
     fun permissionResult(source: CaptureSource, granted: Boolean, canAskAgain: Boolean) {

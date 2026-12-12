@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -108,6 +109,10 @@ private fun NotificationApps(state: PrivacyState, model: PrivacyModel) {
             lastKept = state.lastCaptured["notification:${app.pkg}"], onChange = { model.setNotificationApp(app.pkg, it) },
         )
     }
+    if (state.droppedNotifications > 0) {
+        val n = state.droppedNotifications.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        Text(pluralStringResource(R.plurals.notif_dropped, n, n), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
     OutlinedButton(onClick = model::openAppPicker, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_add_apps)) }
 }
 
@@ -123,6 +128,7 @@ private fun Calendars(state: PrivacyState, model: PrivacyModel, hasAccess: Boole
                 ChoiceRow(
                     title = cal.name.ifBlank { cal.account }, subtitle = cal.account.takeIf { it.isNotBlank() && it != cal.name }, checked = cal.enabled,
                     lastKept = state.lastCaptured["calendar:${cal.id}"], onChange = { model.setCalendar(cal.id, it) },
+                    note = if (cal.needsChoosing) stringResource(R.string.calendar_needs_choosing) else null,
                 )
             }
             OutlinedButton(onClick = model::readCalendarNow, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_read_calendar_now)) }
@@ -132,7 +138,7 @@ private fun Calendars(state: PrivacyState, model: PrivacyModel, hasAccess: Boole
 
 /** A row that is a switch as a whole (easy to hit, one item for a screen reader). */
 @Composable
-private fun ChoiceRow(title: String, subtitle: String?, checked: Boolean, lastKept: Long?, onChange: (Boolean) -> Unit) {
+private fun ChoiceRow(title: String, subtitle: String?, checked: Boolean, lastKept: Long?, onChange: (Boolean) -> Unit, note: String? = null) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically,
@@ -142,6 +148,7 @@ private fun ChoiceRow(title: String, subtitle: String?, checked: Boolean, lastKe
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (lastKept != null) Text(stringResource(R.string.last_kept, Format.ago(lastKept)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
         Switch(checked = checked, onCheckedChange = null)
     }

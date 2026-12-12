@@ -69,6 +69,11 @@ class AppPrefs(context: Context) {
         get() = p.getString("pending_flow", null)
         set(v) { p.edit().apply { if (v == null) remove("pending_flow") else putString("pending_flow", v) }.apply() }
 
+    /** How many waiting notifications the inbox dropped to make room (a count, shown on the Privacy screen). */
+    val droppedNotifications: Long get() = p.getLong("dropped_notifications", 0L)
+    fun addDroppedNotifications(n: Int) { if (n > 0) p.edit().putLong("dropped_notifications", droppedNotifications + n).apply() }
+    fun resetDroppedNotifications() { p.edit().remove("dropped_notifications").apply() }
+
     fun clear() { p.edit().clear().apply() }
 
     companion object {
