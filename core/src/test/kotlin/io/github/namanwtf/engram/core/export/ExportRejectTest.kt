@@ -1,5 +1,6 @@
 package io.github.namanwtf.engram.core.export
 
+import io.github.namanwtf.engram.core.db.Schema
 import io.github.namanwtf.engram.core.db.count
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewAttachment
@@ -93,7 +94,8 @@ class ExportRejectTest {
     @Test fun anotherVersionIsRefusedWithItsOwnReason() {
         assertRejected(file.copyOf().also { it[4] = 2 }, p.words, ExportException.Reason.UNSUPPORTED_VERSION)
         val text = String(file, 7, bodyStart(file) - 7, Charsets.UTF_8)
-        for ((from, to) in listOf("schema=1\n" to "schema=9\n", "format=1\n" to "format=2\n", "kdf=hkdf-sha256\n" to "kdf=hkdf-sha512\n")) {
+        for ((from, to) in listOf("schema=${Schema.VERSION}\n" to "schema=${Schema.VERSION + 1}\n", "format=1\n" to "format=2\n", "kdf=hkdf-sha256\n" to "kdf=hkdf-sha512\n")) {
+            check(from in text) { "the header has no $from" }
             val changed = text.replace(from, to).toByteArray(Charsets.UTF_8)
             val bytes = file.copyOfRange(0, 5) + byteArrayOf((changed.size ushr 8).toByte(), changed.size.toByte()) + changed + file.copyOfRange(bodyStart(file), file.size)
             assertRejected(bytes, p.words, ExportException.Reason.UNSUPPORTED_VERSION)
