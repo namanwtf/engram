@@ -101,7 +101,7 @@ object StreamAead {
             val salt = Aead.randomBytes(SALT_LEN)
             header = MAGIC + byteArrayOf(VERSION, CHUNK_LOG2) + salt
             aad = header + extra
-            keySpec = SecretKeySpec(Hkdf.derive(key, salt, "engram/stream/v1"), "AES")
+            keySpec = chunkKey(key, salt)
             out.write(header)
         }
 
@@ -153,7 +153,7 @@ object StreamAead {
             val salt = Aead.randomBytes(SALT_LEN)
             header = MAGIC + byteArrayOf(VERSION, CHUNK_LOG2) + salt
             aad = header + extra
-            keySpec = SecretKeySpec(Hkdf.derive(key, salt, "engram/stream/v1"), "AES")
+            keySpec = chunkKey(key, salt)
             currentLen = readFully(plain, current)
             out = header
         }
@@ -210,7 +210,7 @@ object StreamAead {
             }
             val salt = header.copyOfRange(6, HEADER_LEN)
             aad = header + extra
-            keySpec = SecretKeySpec(Hkdf.derive(key, salt, "engram/stream/v1"), "AES")
+            keySpec = chunkKey(key, salt)
             currentLen = readFully(cipher, current)
             if (currentLen == 0) throw StreamDamaged(CryptoException("file is truncated"))
         }
@@ -244,6 +244,12 @@ object StreamAead {
         fun wipe() { out.fill(0) }
 
         override fun close() { wipe(); cipher.close() }
+    }
+
+    /** The per-file AES key. The derived bytes are zeroed once the key spec holds its own copy. */
+    private fun chunkKey(key: ByteArray, salt: ByteArray): SecretKeySpec {
+        val k = Hkdf.derive(key, salt, "engram/stream/v1")
+        try { return SecretKeySpec(k, "AES") } finally { k.fill(0) }
     }
 
     private fun nonce(index: Long, last: Boolean): ByteArray {

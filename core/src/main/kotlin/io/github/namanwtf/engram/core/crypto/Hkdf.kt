@@ -24,17 +24,22 @@ object Hkdf {
             mac.update(t)
             mac.update(info)
             mac.update(counter.toByte())
+            t.fill(0)
             t = mac.doFinal()
             val n = minOf(t.size, length - pos)
             System.arraycopy(t, 0, out, pos, n)
             pos += n
             counter++
         }
+        t.fill(0)
         return out
     }
 
-    fun derive(ikm: ByteArray, salt: ByteArray?, info: String, length: Int = 32): ByteArray =
-        expand(extract(salt, ikm), info.toByteArray(Charsets.UTF_8), length)
+    /** Extract then expand. The intermediate key (and every block of the expand) is zeroed before this returns. */
+    fun derive(ikm: ByteArray, salt: ByteArray?, info: String, length: Int = 32): ByteArray {
+        val prk = extract(salt, ikm)
+        try { return expand(prk, info.toByteArray(Charsets.UTF_8), length) } finally { prk.fill(0) }
+    }
 
     private fun hmac(key: ByteArray, data: ByteArray): ByteArray {
         val mac = Mac.getInstance("HmacSHA256")
