@@ -97,5 +97,10 @@ class JdbcSqlDb(file: File? = null) : SqlDb {
 
     companion object {
         fun migrated(file: File? = null) = JdbcSqlDb(file).also { Schema.migrate(it) }
+
+        /** Takes schema 5's columns off again (titles and summaries), so a test can make what an earlier build left. */
+        fun JdbcSqlDb.dropSchemaFive() {
+            for (c in listOf("auto_title", "auto_summary", "gist_v", "summary")) execute("ALTER TABLE items DROP COLUMN $c")
+        }
     }
 }

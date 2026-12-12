@@ -16,6 +16,9 @@ import io.github.namanwtf.engram.core.extract.Precision
 import io.github.namanwtf.engram.core.extract.Extraction
 import io.github.namanwtf.engram.core.extract.ExtractionContext
 import io.github.namanwtf.engram.core.extract.Extractor
+import io.github.namanwtf.engram.core.extract.Gist
+import io.github.namanwtf.engram.core.extract.GistFact
+import io.github.namanwtf.engram.core.extract.GistRules
 import io.github.namanwtf.engram.core.extract.RuleExtractor
 import io.github.namanwtf.engram.core.model.AnalysedText
 import io.github.namanwtf.engram.core.model.Attachment
@@ -86,6 +89,8 @@ class MemoryStore(
     fun open() = synchronized(lock) {
         db.query("SELECT item_id, vec FROM embeddings WHERE model_id = ?", listOf(embedder.modelId)) { it.getString(0) to it.getBlob(1) }
             .forEach { (id, b) -> vectors.put(id, VectorCodec.decode(b)) }
+        // items kept before titles were made (schema 5), or by older title rules: a batch per opening
+        runCatching { backfillGists(GIST_BATCH) }
     }
 
     /** Called on lock: drop the in-memory index. The database handle is closed by the caller. */
@@ -278,10 +283,11 @@ class MemoryStore(
             // the text read from the item's pictures is analysed after its own text (spans index into AnalysedText.of(item))
             val found = extractor.extract(AnalysedText.of(item), ctx)
             graph.replaceExtractions(item, found, extractor)
+            writeGist(item)
             // the full-text row also carries what was extracted, so "asha" finds "Hi A." from a person named Asha
             val extra = (graph.peopleOf(itemId) + found.filter { it.kind.name in setOf("PLACE", "ORG", "BOOKING") }.map { it.value }).distinct().joinToString(" ")
             writeFts(item, extra)
-            val vec = embedder.embed(item.title + " " + bodyWithRecognized(item) + " " + extra)
+            val vec = embedder.embed(titles(itemId) + " " + bodyWithRecognized(item) + " " + extra)
             db.execute(
                 "INSERT INTO embeddings(item_id, model_id, dim, vec) VALUES(?,?,?,?) ON CONFLICT(item_id) DO UPDATE SET model_id = excluded.model_id, dim = excluded.dim, vec = excluded.vec",
                 listOf(itemId, embedder.modelId, vec.size, VectorCodec.encode(vec)),
@@ -291,12 +297,14 @@ class MemoryStore(
     }
 
     /** Rebuilds an item's full-text row (the "extra" column holds the people, places and organisations found in it). */
-    internal fun refreshFts(itemId: String) {
+    internal fun refreshFts(itemId: String, embed: Boolean = true) {
         val extra = (graph.peopleOf(itemId) + db.query("SELECT value FROM extractions WHERE item_id = ? AND kind IN ('place','org','booking') AND user_state != 'rejected'", listOf(itemId)) { it.getString(0) })
             .distinct().joinToString(" ")
         val item = getItemInternal(itemId) ?: return
+        writeGist(item) // a fact or a person behind the title may be gone
         writeFts(item, extra)
-        val vec = embedder.embed(item.title + " " + bodyWithRecognized(item) + " " + extra)
+        if (!embed) return
+        val vec = embedder.embed(titles(itemId) + " " + bodyWithRecognized(item) + " " + extra)
         db.execute("UPDATE embeddings SET dim = ?, vec = ? WHERE item_id = ?", listOf(vec.size, VectorCodec.encode(vec), itemId))
         vectors.put(itemId, vec)
     }
@@ -304,10 +312,52 @@ class MemoryStore(
     /** The item's body as indexed: its own text, then the text read from its pictures. */
     private fun bodyWithRecognized(item: Item): String = AnalysedText.of("", item.text, item.recognized.map { it.text })
 
-    /** Replaces the item's full-text row; the "text" column carries the text read from its pictures too, so a search finds it there. */
+    /**
+     * Replaces the item's full-text row; the "text" column carries the text read from its pictures too, so a search finds it there, and
+     * the "title" column the person's title, the rules' title and both summaries, so a search finds what a card says.
+     */
     private fun writeFts(item: Item, extra: String) {
         db.execute("DELETE FROM items_fts WHERE rowid = (SELECT rid FROM items WHERE id = ?)", listOf(item.id))
-        db.execute("INSERT INTO items_fts(rowid, title, text, extra) SELECT rid, title, ?, ? FROM items WHERE id = ?", listOf(bodyWithRecognized(item), extra, item.id))
+        db.execute(
+            "INSERT INTO items_fts(rowid, title, text, extra) SELECT rid, title || ' ' || auto_title || ' ' || auto_summary || ' ' || COALESCE(summary, ''), ?, ? FROM items WHERE id = ?",
+            listOf(bodyWithRecognized(item), extra, item.id),
+        )
+    }
+
+    /** Every title and summary of an item, for the full-text row and the vector. */
+    private fun titles(itemId: String): String =
+        db.queryOne("SELECT title || ' ' || auto_title || ' ' || auto_summary || ' ' || COALESCE(summary, '') FROM items WHERE id = ?", listOf(itemId)) { it.getString(0) }.orEmpty()
+
+    /**
+     * Makes the item's title and summary again from its text and the facts kept for it (rejected facts left out), with the rules of
+     * [GistRules]. Only the rules' columns are written; the person's own title and summary are never touched.
+     */
+    private fun writeGist(item: Item) {
+        val ctx = ExtractionContext(item.createdAt, zone, item.direction, item.sender)
+        val facts = graph.extractionsOf(item.id).filter { it.userState != UserState.REJECTED }
+            .map { GistFact(it.kind, it.value, it.start, it.end, it.confidence, it.epochMs, it.attrs) }
+        val g = runCatching { GistRules.of(AnalysedText.of(item), facts, ctx, item.title) }.getOrDefault(Gist.EMPTY)
+        db.execute("UPDATE items SET auto_title = ?, auto_summary = ?, gist_v = ? WHERE id = ?", listOf(g.title, g.summary, GistRules.VERSION, item.id))
+    }
+
+    /** After a fact was confirmed, rejected or restored: the title may have come from it. Rebuilds the gist and the full-text row. */
+    fun refreshGist(itemId: String) = synchronized(lock) {
+        db.transaction {
+            refreshFts(itemId)
+        }
+    }
+
+    /**
+     * Gives items made before the gist rules (or by an older version of them) a title and summary, a batch at a time, from the facts
+     * already stored (the rules that find them are not run again). Returns how many were done.
+     */
+    fun backfillGists(limit: Int = 500): Int = synchronized(lock) {
+        val ids = db.query("SELECT id FROM items WHERE gist_v < ? ORDER BY created_at DESC LIMIT ?", listOf(GistRules.VERSION, limit)) { it.getString(0) }
+        // the word index follows the new title; the vectors are left as they are (a model run per item would slow the unlock)
+        for (id in ids) db.transaction {
+            refreshFts(id, embed = false)
+        }
+        ids.size
     }
 
     /**
@@ -611,9 +661,14 @@ class MemoryStore(
 
     internal fun deleteBlob(name: String) { runCatching { blobs.delete(name) } }
 
-    fun updateItem(id: String, title: String? = null, text: String? = null, sensitivity: Sensitivity? = null, dueAt: Long? = null, clearDue: Boolean = false) = synchronized(lock) {
+    /**
+     * The person's edits. [summary]: their own one-line summary; blank removes it (the rules' summary shows again). Their title and
+     * summary are corrections: the rules never write those columns.
+     */
+    fun updateItem(id: String, title: String? = null, text: String? = null, sensitivity: Sensitivity? = null, dueAt: Long? = null, clearDue: Boolean = false, summary: String? = null) = synchronized(lock) {
         db.transaction {
-            if (title != null) db.execute("UPDATE items SET title = ?, updated_at = ? WHERE id = ?", listOf(title, now(), id))
+            if (title != null) db.execute("UPDATE items SET title = ?, updated_at = ? WHERE id = ?", listOf(title.take(MAX_TITLE_CHARS), now(), id))
+            if (summary != null) db.execute("UPDATE items SET summary = ?, updated_at = ? WHERE id = ?", listOf(summary.trim().take(MAX_TITLE_CHARS).ifEmpty { null }, now(), id))
             val before = if (text != null) db.queryOne("SELECT text, kind FROM items WHERE id = ?", listOf(id)) { it.getString(0) to it.getString(1) } else null
             val newText = text?.take(MAX_TEXT_CHARS)
             // only a real change to the text counts: saving the edit dialog with just a new title must not touch the transcript or its job
@@ -639,7 +694,7 @@ class MemoryStore(
             if (dueAt != null) db.execute("UPDATE items SET due_at = ?, updated_at = ? WHERE id = ?", listOf(dueAt, now(), id))
             if (clearDue) db.execute("UPDATE items SET due_at = NULL, updated_at = ? WHERE id = ?", listOf(now(), id))
             if (sensitivity == null && (title != null || textChanged)) reclassify(id)
-            if (title != null || textChanged) analyze(id)
+            if (title != null || textChanged) analyze(id) else if (summary != null) refreshFts(id)
         }
         cards.refreshForItem(id)
     }
@@ -660,6 +715,7 @@ class MemoryStore(
         createdAt = r.getLong(3), updatedAt = r.getLong(4), title = r.getString(5), text = r.getString(6), dueAt = r.getLongOrNull(7),
         sensitivity = Sensitivity.parse(r.getString(8)), direction = Direction.entries.firstOrNull { it.name.equals(r.getString(9), true) } ?: Direction.SELF,
         sender = r.getStringOrNull(10), app = r.getStringOrNull(11), thread = r.getStringOrNull(12), state = r.getString(13),
+        autoTitle = r.getString(14), autoSummary = r.getString(15), summary = r.getStringOrNull(16),
     )
 
     internal fun withExtras(i: Item): Item = i.copy(
@@ -681,6 +737,8 @@ class MemoryStore(
         const val JOB_OCR = "ocr"
         const val KIND_OCR = "ocr"
         const val MAX_TITLE_CHARS = 500
+        /** How many items get a title made at one opening of the memory (older items, schema 5). */
+        const val GIST_BATCH = 300
         /** The extractor name of facts a calendar stated about an event (not found by a rule). */
         const val SOURCE_CALENDAR = "source:calendar"
         /** The reason of a [CaptureResult.Refused] for an item the person forgot on its own. */
@@ -696,6 +754,6 @@ class MemoryStore(
         fun keyHash(sourceKey: String): String =
             MessageDigest.getInstance("SHA-256").digest(sourceKey.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 
-        const val ITEM_COLS = "id, kind, source, created_at, updated_at, title, text, due_at, sensitivity, direction, sender, app, thread, state"
+        const val ITEM_COLS = "id, kind, source, created_at, updated_at, title, text, due_at, sensitivity, direction, sender, app, thread, state, auto_title, auto_summary, summary"
     }
 }

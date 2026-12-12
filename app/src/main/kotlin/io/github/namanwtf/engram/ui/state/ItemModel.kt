@@ -164,12 +164,13 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
                         val what = e.attrs["what"] ?: e.value
                         commitments.filter { it.what == what && it.state == "open" }.forEach { graph.setCommitmentState(it.id, "dropped") }
                     }
+                    refreshGist(e.itemId) // the title may have come from this fact
                 }
             }
         }
     }
 
-    fun restoreExtraction(e: StoredExtraction) = change { graph.setExtractionState(e.id, UserState.AUTO) }
+    fun restoreExtraction(e: StoredExtraction) = change { db.transaction { graph.setExtractionState(e.id, UserState.AUTO); refreshGist(e.itemId) } }
 
     fun rejectLink(l: Link) = change { graph.setLinkState(l.id, UserState.REJECTED) }
 

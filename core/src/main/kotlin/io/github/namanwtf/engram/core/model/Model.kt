@@ -141,6 +141,12 @@ data class Item(
     val attachments: List<Attachment> = emptyList(),
     /** Text read from the item's pictures (OCR), oldest first. */
     val recognized: List<RecognizedText> = emptyList(),
+    /** A title made by rules from what was found (see [io.github.namanwtf.engram.core.extract.GistRules]); shown when [title] is empty. */
+    val autoTitle: String = "",
+    /** A one-line summary made by rules; shown when the person wrote no [summary]. */
+    val autoSummary: String = "",
+    /** The person's own summary, or null. Rules never change it. */
+    val summary: String? = null,
 )
 
 enum class EntityType(val wire: String) {

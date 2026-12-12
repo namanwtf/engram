@@ -1,6 +1,7 @@
 package io.github.namanwtf.engram.core.store
 
 import io.github.namanwtf.engram.core.JdbcSqlDb
+import io.github.namanwtf.engram.core.JdbcSqlDb.Companion.dropSchemaFive
 import io.github.namanwtf.engram.core.crypto.VaultKeys
 import io.github.namanwtf.engram.core.db.Schema
 import io.github.namanwtf.engram.core.db.count
@@ -24,7 +25,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Databases made by earlier releases (schema 1, 2 and 3, with data in them) open with this build and keep everything. */
+/** Databases made by earlier releases (schema 1 to 4, with data in them) open with this build and keep everything. */
 class MigrationTest {
     @Test fun aPopulatedVersionOneDatabaseMovesToTheCurrentVersion() {
         val db = JdbcSqlDb()
@@ -89,6 +90,7 @@ class MigrationTest {
             // a voice note kept without a transcript
             val voice = (oldStore.capture(NewCapture(CaptureSource.VOICE, ItemKind.VOICE, "", createdAt = 1_700_000_000_000L,
                 attachments = listOf(NewAttachment(VoiceFormat.ATTACHMENT_KIND, VoiceFormat.MIME, wav)))) as CaptureResult.Stored).itemId
+            old.dropSchemaFive()
             old.execute("DROP TABLE recognized_text")
             old.execute("DROP TABLE transcripts")
             old.execute("PRAGMA user_version = 2")
@@ -140,6 +142,7 @@ class MigrationTest {
             oldStore.consents.set(CaptureSource.SCREENSHOT.wire, true)
             val shot = (oldStore.capture(NewCapture(CaptureSource.SCREENSHOT, ItemKind.SCREENSHOT, "", createdAt = 1_700_000_000_000L, attachments = png)) as CaptureResult.Stored).itemId
             // make it what the voice release left: its three steps, without the OCR table
+            old.dropSchemaFive()
             old.execute("DROP TABLE recognized_text")
             old.execute("PRAGMA user_version = 3")
             check(runCatching { old.query("SELECT 1 FROM recognized_text") { 0 } }.isFailure) { "really schema 3" }
@@ -147,7 +150,6 @@ class MigrationTest {
 
             val db = JdbcSqlDb(file)
             Schema.migrate(db)
-            assertEquals(4, Schema.VERSION)
             assertEquals(Schema.VERSION, db.queryOne("PRAGMA user_version") { it.getInt(0) })
             assertEquals(0, db.count("SELECT COUNT(*) FROM recognized_text"))
             val store = MemoryStore(db, keys, blobs, HashingEmbedder(), RuleExtractor, { 1_700_000_100_000L }, zone).also { it.open() }
@@ -170,6 +172,35 @@ class MigrationTest {
             assertEquals(0, db.count("SELECT COUNT(*) FROM recognized_text"))
             assertTrue(store.search.search("quokkaticket").isEmpty())
             // migrating again is a no-op
+            Schema.migrate(db)
+            assertEquals(1, db.count("SELECT COUNT(*) FROM items"))
+            db.close()
+        } finally { file.delete() }
+    }
+    @Test fun aPopulatedVersionFourDatabaseGetsTitlesAndKeepsEverything() {
+        val file = Files.createTempFile("engram-v4", ".db").toFile()
+        try {
+            val keys = VaultKeys(VaultKeys.newMasterKey())
+            val blobs = MemoryBlobStore()
+            val zone = ZoneId.of("Asia/Kolkata")
+            val old = JdbcSqlDb.migrated(file)
+            val oldStore = MemoryStore(old, keys, blobs, HashingEmbedder(), RuleExtractor, { 1_700_000_000_000L }, zone).also { it.open() }
+            val note = (oldStore.capture(NewCapture(CaptureSource.MANUAL, ItemKind.NOTE, "- pay the electricity bill\nbefore the weekend", "My title", createdAt = 1_700_000_000_000L)) as CaptureResult.Stored).itemId
+            old.dropSchemaFive()
+            old.execute("PRAGMA user_version = 4")
+            old.close()
+
+            val db = JdbcSqlDb(file)
+            Schema.migrate(db)
+            assertEquals(Schema.VERSION, db.queryOne("PRAGMA user_version") { it.getInt(0) })
+            assertEquals(1, db.count("SELECT COUNT(*) FROM items WHERE gist_v = 0 AND auto_title = '' AND summary IS NULL"), "new columns start empty")
+            val store = MemoryStore(db, keys, blobs, HashingEmbedder(), RuleExtractor, { 1_700_000_100_000L }, zone).also { it.open() }
+            val item = store.getItem(note)!!
+            assertEquals("My title", item.title, "the person's title is kept")
+            assertEquals("Pay the electricity bill", item.autoTitle, "opening the memory gave the old item a title")
+            assertEquals("before the weekend", item.autoSummary)
+            assertNull(item.summary)
+            assertTrue(store.search.search("weekend").any { it.item.id == note })
             Schema.migrate(db)
             assertEquals(1, db.count("SELECT COUNT(*) FROM items"))
             db.close()

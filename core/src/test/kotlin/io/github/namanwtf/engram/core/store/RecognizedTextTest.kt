@@ -1,5 +1,6 @@
 package io.github.namanwtf.engram.core.store
 
+import io.github.namanwtf.engram.core.JdbcSqlDb.Companion.dropSchemaFive
 import io.github.namanwtf.engram.core.db.Schema
 import io.github.namanwtf.engram.core.db.count
 import io.github.namanwtf.engram.core.db.queryOne
@@ -144,8 +145,9 @@ class RecognizedTextTest {
             val id = screenshot(f)
             val note = f.note("Lunch with Asha on Friday at Toit")
             // make it what an earlier build left: no recognized_text table, the schema version before it
+            f.db.dropSchemaFive()
             f.db.execute("DROP TABLE recognized_text")
-            f.db.execute("PRAGMA user_version = ${Schema.VERSION - 1}")
+            f.db.execute("PRAGMA user_version = 3")
             f.db.close()
 
             val g = StoreFixture(file)

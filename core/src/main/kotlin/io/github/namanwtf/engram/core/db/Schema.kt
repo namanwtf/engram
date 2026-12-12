@@ -5,7 +5,7 @@ package io.github.namanwtf.engram.core.db
  * `PRAGMA user_version` holds the applied version.
  */
 object Schema {
-    const val VERSION = 4
+    const val VERSION = 5
 
     val MIGRATIONS: List<String> = listOf(
         """
@@ -268,6 +268,15 @@ object Schema {
             created_at INTEGER NOT NULL
         );
         CREATE INDEX recognized_text_item ON recognized_text(item_id);
+        """.trimIndent(),
+        // 5: a title and a one-line summary made by rules from what was found (auto_title, auto_summary; gist_v is the version of the
+        // rules that made them, so a newer build makes them again), and the person's own summary (summary; NULL when they wrote none).
+        // The person's own title stays in items.title. Rules never write the person's columns, so an edit is never overwritten.
+        """
+        ALTER TABLE items ADD COLUMN auto_title TEXT NOT NULL DEFAULT '';
+        ALTER TABLE items ADD COLUMN auto_summary TEXT NOT NULL DEFAULT '';
+        ALTER TABLE items ADD COLUMN gist_v INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE items ADD COLUMN summary TEXT;
         """.trimIndent(),
     )
 
