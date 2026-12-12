@@ -1,0 +1,101 @@
+package io.github.namanwtf.engram.core
+
+import io.github.namanwtf.engram.core.db.Row
+import io.github.namanwtf.engram.core.db.Schema
+import io.github.namanwtf.engram.core.db.SqlDb
+import java.io.File
+import java.sql.Connection
+import java.sql.DriverManager
+import java.sql.ResultSet
+
+/** Plain SQLite (sqlite-jdbc, FTS5 included) behind [SqlDb], for tests. The phone uses SQLCipher behind the same interface. */
+class JdbcSqlDb(file: File? = null) : SqlDb {
+    private val conn: Connection = DriverManager.getConnection(if (file == null) "jdbc:sqlite::memory:" else "jdbc:sqlite:${file.absolutePath}")
+    private var depth = 0
+    private var lastRowId = 0L
+
+    init {
+        conn.autoCommit = true
+        conn.createStatement().use { it.execute("PRAGMA secure_delete = ON") }
+    }
+
+    override fun execute(sql: String, args: List<Any?>): Int = conn.prepareStatement(sql).use { st ->
+        bind(st, args)
+        val r = st.executeUpdate()
+        conn.createStatement().use { s -> s.executeQuery("SELECT last_insert_rowid()").use { rs -> if (rs.next()) lastRowId = rs.getLong(1) } }
+        r
+    }
+
+    override fun <T> query(sql: String, args: List<Any?>, map: (Row) -> T): List<T> = conn.prepareStatement(sql).use { st ->
+        bind(st, args)
+        st.executeQuery().use { rs ->
+            val out = ArrayList<T>()
+            val row = JdbcRow(rs)
+            while (rs.next()) out.add(map(row))
+            out
+        }
+    }
+
+    override fun executeScript(sql: String) {
+        // naive split is fine for our schema except inside CREATE TRIGGER ... END; blocks, so split on "END;" aware boundaries
+        val statements = ArrayList<String>(); val sb = StringBuilder(); var inTrigger = false
+        for (line in sql.lines()) {
+            val t = line.trim()
+            if (t.startsWith("--") || t.isEmpty()) continue
+            if (t.uppercase().startsWith("CREATE TRIGGER")) inTrigger = true
+            sb.append(line).append('\n')
+            val endsStatement = if (inTrigger) t.uppercase().endsWith("END;") else t.endsWith(";")
+            if (endsStatement) { statements.add(sb.toString()); sb.setLength(0); inTrigger = false }
+        }
+        if (sb.isNotBlank()) statements.add(sb.toString())
+        conn.createStatement().use { st -> statements.forEach { st.execute(it) } }
+    }
+
+    override fun <T> transaction(block: () -> T): T {
+        if (depth > 0) return block()
+        depth++
+        conn.autoCommit = false
+        try {
+            val r = block()
+            conn.commit()
+            return r
+        } catch (t: Throwable) {
+            conn.rollback()
+            throw t
+        } finally {
+            conn.autoCommit = true
+            depth--
+        }
+    }
+
+    override fun lastInsertRowId(): Long = lastRowId
+    override fun close() = conn.close()
+
+    private fun bind(st: java.sql.PreparedStatement, args: List<Any?>) {
+        args.forEachIndexed { i, a ->
+            when (a) {
+                null -> st.setObject(i + 1, null)
+                is Int -> st.setLong(i + 1, a.toLong())
+                is Long -> st.setLong(i + 1, a)
+                is Double -> st.setDouble(i + 1, a)
+                is Float -> st.setDouble(i + 1, a.toDouble())
+                is String -> st.setString(i + 1, a)
+                is ByteArray -> st.setBytes(i + 1, a)
+                is Boolean -> st.setLong(i + 1, if (a) 1 else 0)
+                else -> error("unsupported argument ${a::class}")
+            }
+        }
+    }
+
+    private class JdbcRow(private val rs: ResultSet) : Row {
+        override fun isNull(i: Int): Boolean { rs.getObject(i + 1); return rs.wasNull() }
+        override fun getString(i: Int): String = rs.getString(i + 1)
+        override fun getLong(i: Int): Long = rs.getLong(i + 1)
+        override fun getDouble(i: Int): Double = rs.getDouble(i + 1)
+        override fun getBlob(i: Int): ByteArray = rs.getBytes(i + 1)
+    }
+
+    companion object {
+        fun migrated(file: File? = null) = JdbcSqlDb(file).also { Schema.migrate(it) }
+    }
+}

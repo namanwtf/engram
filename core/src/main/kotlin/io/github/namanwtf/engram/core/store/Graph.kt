@@ -1,0 +1,229 @@
+package io.github.namanwtf.engram.core.store
+
+import io.github.namanwtf.engram.core.Ids
+import io.github.namanwtf.engram.core.db.SqlDb
+import io.github.namanwtf.engram.core.db.queryOne
+import io.github.namanwtf.engram.core.extract.Direction
+import io.github.namanwtf.engram.core.extract.Extraction
+import io.github.namanwtf.engram.core.extract.ExtractionKind
+import io.github.namanwtf.engram.core.extract.Extractor
+import io.github.namanwtf.engram.core.extract.PromiseAttrs
+import io.github.namanwtf.engram.core.model.Commitment
+import io.github.namanwtf.engram.core.model.Entity
+import io.github.namanwtf.engram.core.model.EntityType
+import io.github.namanwtf.engram.core.model.Item
+import io.github.namanwtf.engram.core.model.Link
+import io.github.namanwtf.engram.core.model.StoredExtraction
+import io.github.namanwtf.engram.core.model.UserState
+import io.github.namanwtf.engram.core.search.Text
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+/**
+ * People, organisations, places and the links between them and the items that mention them. Every link keeps where it came from
+ * (item, extraction, how) and how sure we are. A user's confirm, correct or reject sticks: it survives re-extraction.
+ */
+class Graph(private val db: SqlDb, private val now: () -> Long) {
+    private val json = Json
+
+    // ---- entities -------------------------------------------------------------------------------------------------------
+
+    /** Finds or creates the entity for a name. Returns null when the user has rejected it as not-a-thing. */
+    fun resolve(type: String, name: String): String? {
+        val norm = Text.normName(name)
+        if (norm.isEmpty()) return null
+        db.queryOne("SELECT id, user_state FROM entities WHERE type = ? AND norm = ?", listOf(type, norm)) { it.getString(0) to it.getString(1) }?.let {
+            return if (it.second == UserState.REJECTED.wire) null else it.first
+        }
+        db.queryOne(
+            "SELECT e.id, e.user_state FROM entity_aliases a JOIN entities e ON e.id = a.entity_id WHERE e.type = ? AND a.alias_norm = ?",
+            listOf(type, norm),
+        ) { it.getString(0) to it.getString(1) }?.let { return if (it.second == UserState.REJECTED.wire) null else it.first }
+        // a bare first name that exactly one known person starts with ("Asha" -> "Asha Sharma")
+        if (type == "person" && !norm.contains(' ')) {
+            val candidates = db.query("SELECT id FROM entities WHERE type = 'person' AND user_state != 'rejected' AND norm LIKE ?", listOf("$norm %")) { it.getString(0) }
+            if (candidates.size == 1) return candidates[0]
+        }
+        val id = Ids.new(now())
+        db.execute("INSERT INTO entities(id, type, name, norm, created_at) VALUES(?,?,?,?,?)", listOf(id, type, name.trim(), norm, now()))
+        return id
+    }
+
+    /** Records that [itemId] mentions the named entity. */
+    fun mention(itemId: String, type: String, name: String, confidence: Float, extractionId: String?, how: String) {
+        val entityId = resolve(type, name) ?: return
+        val existing = db.queryOne(
+            "SELECT id, user_state, confidence FROM links WHERE src_type = 'item' AND src_id = ? AND rel = 'mentions' AND dst_type = 'entity' AND dst_id = ?",
+            listOf(itemId, entityId),
+        ) { Triple(it.getString(0), it.getString(1), it.getDouble(2)) }
+        if (existing != null) {
+            if (existing.second == UserState.AUTO.wire && confidence > existing.third) {
+                db.execute("UPDATE links SET confidence = ? WHERE id = ?", listOf(confidence.toDouble(), existing.first))
+            }
+            return
+        }
+        db.execute(
+            "INSERT INTO links(id, src_type, src_id, rel, dst_type, dst_id, confidence, item_id, extraction_id, how, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+            listOf(Ids.new(now()), "item", itemId, "mentions", "entity", entityId, confidence.toDouble(), itemId, extractionId, how, now()),
+        )
+    }
+
+    fun peopleOf(itemId: String): List<String> = db.query(
+        "SELECT e.name FROM links l JOIN entities e ON e.id = l.dst_id WHERE l.src_type = 'item' AND l.src_id = ? AND l.rel = 'mentions' " +
+            "AND e.type = 'person' AND l.user_state != 'rejected' AND e.user_state != 'rejected' ORDER BY l.confidence DESC, e.name",
+        listOf(itemId),
+    ) { it.getString(0) }
+
+    fun entities(type: EntityType? = null, limit: Int = 500): List<Entity> {
+        val where = if (type != null) "WHERE e.type = ? AND e.user_state != 'rejected'" else "WHERE e.user_state != 'rejected'"
+        return db.query(
+            "SELECT e.id, e.type, e.name, e.user_state, (SELECT COUNT(*) FROM links l WHERE l.dst_type = 'entity' AND l.dst_id = e.id AND l.rel = 'mentions' AND l.user_state != 'rejected') AS n " +
+                "FROM entities e $where ORDER BY n DESC, e.name LIMIT ?",
+            if (type != null) listOf(type.wire, limit) else listOf(limit),
+        ) { Entity(it.getString(0), EntityType.parse(it.getString(1)), it.getString(2), aliases(it.getString(0)), UserState.parse(it.getString(3)), it.getInt(4)) }
+    }
+
+    fun entity(id: String): Entity? = entities(null, 5000).firstOrNull { it.id == id }
+
+    fun aliases(entityId: String): List<String> = db.query("SELECT alias_norm FROM entity_aliases WHERE entity_id = ? ORDER BY alias_norm", listOf(entityId)) { it.getString(0) }
+
+    fun itemsOf(entityId: String, limit: Int = 100): List<String> = db.query(
+        "SELECT i.id FROM links l JOIN items i ON i.id = l.src_id WHERE l.dst_type = 'entity' AND l.dst_id = ? AND l.rel = 'mentions' AND l.src_type = 'item' " +
+            "AND l.user_state != 'rejected' AND i.state != 'archived' ORDER BY i.created_at DESC LIMIT ?",
+        listOf(entityId, limit),
+    ) { it.getString(0) }
+
+    /** Entities whose name or alias matches a word or phrase of the query (used to boost search). */
+    fun matchQuery(query: String): List<String> {
+        val toks = Text.tokens(query)
+        if (toks.isEmpty()) return emptyList()
+        val candidates = (toks + (0 until toks.size - 1).map { toks[it] + " " + toks[it + 1] }).distinct()
+        val out = LinkedHashSet<String>()
+        for (c in candidates) {
+            db.query("SELECT id FROM entities WHERE user_state != 'rejected' AND (norm = ? OR norm LIKE ?)", listOf(c, "$c %")) { it.getString(0) }.forEach { out.add(it) }
+            db.query("SELECT entity_id FROM entity_aliases WHERE alias_norm = ?", listOf(c)) { it.getString(0) }.forEach { out.add(it) }
+        }
+        return out.toList()
+    }
+
+    // ---- the user's corrections -----------------------------------------------------------------------------------------
+
+    fun renameEntity(id: String, newName: String) {
+        val norm = Text.normName(newName)
+        if (norm.isEmpty()) return
+        val old = db.queryOne("SELECT norm FROM entities WHERE id = ?", listOf(id)) { it.getString(0) } ?: return
+        val other = db.queryOne("SELECT id FROM entities WHERE type = (SELECT type FROM entities WHERE id = ?) AND norm = ? AND id != ?", listOf(id, norm, id)) { it.getString(0) }
+        if (other != null) { mergeEntities(other, id); return }
+        db.execute("UPDATE entities SET name = ?, norm = ?, user_state = 'corrected' WHERE id = ?", listOf(newName.trim(), norm, id))
+        db.execute("INSERT OR IGNORE INTO entity_aliases(entity_id, alias_norm) VALUES(?,?)", listOf(id, old))
+    }
+
+    /** Moves everything of [drop] onto [keep]: "Asha" and "Asha S." were the same person. */
+    fun mergeEntities(keep: String, drop: String) {
+        if (keep == drop) return
+        val dropNorm = db.queryOne("SELECT norm FROM entities WHERE id = ?", listOf(drop)) { it.getString(0) }
+        db.execute("DELETE FROM links WHERE dst_type = 'entity' AND dst_id = ? AND EXISTS (SELECT 1 FROM links k WHERE k.src_type = links.src_type AND k.src_id = links.src_id AND k.rel = links.rel AND k.dst_type = 'entity' AND k.dst_id = ?)", listOf(drop, keep))
+        db.execute("UPDATE links SET dst_id = ? WHERE dst_type = 'entity' AND dst_id = ?", listOf(keep, drop))
+        db.execute("UPDATE commitments SET entity_id = ? WHERE entity_id = ?", listOf(keep, drop))
+        db.execute("INSERT OR IGNORE INTO entity_aliases(entity_id, alias_norm) SELECT ?, alias_norm FROM entity_aliases WHERE entity_id = ?", listOf(keep, drop))
+        if (dropNorm != null) db.execute("INSERT OR IGNORE INTO entity_aliases(entity_id, alias_norm) VALUES(?,?)", listOf(keep, dropNorm))
+        db.execute("DELETE FROM entity_aliases WHERE entity_id = ?", listOf(drop))
+        db.execute("DELETE FROM entities WHERE id = ?", listOf(drop))
+        db.execute("UPDATE entities SET user_state = 'corrected' WHERE id = ?", listOf(keep))
+    }
+
+    /** "This is not a person": the entity is hidden and never recreated by extraction. */
+    fun rejectEntity(id: String) {
+        db.execute("UPDATE entities SET user_state = 'rejected' WHERE id = ?", listOf(id))
+    }
+
+    fun confirmEntity(id: String) { db.execute("UPDATE entities SET user_state = 'confirmed' WHERE id = ?", listOf(id)) }
+
+    fun setLinkState(linkId: String, state: UserState) { db.execute("UPDATE links SET user_state = ? WHERE id = ?", listOf(state.wire, linkId)) }
+
+    fun setExtractionState(id: String, state: UserState) { db.execute("UPDATE extractions SET user_state = ? WHERE id = ?", listOf(state.wire, id)) }
+
+    fun setCommitmentState(id: String, state: String) { db.execute("UPDATE commitments SET state = ? WHERE id = ?", listOf(state, id)) }
+
+    // ---- extractions, links, commitments of an item ---------------------------------------------------------------------
+
+    fun extractionsOf(itemId: String): List<StoredExtraction> = db.query(
+        "SELECT id, item_id, kind, value, span_start, span_end, confidence, extractor, epoch_ms, attrs, user_state FROM extractions WHERE item_id = ? ORDER BY span_start",
+        listOf(itemId),
+    ) {
+        StoredExtraction(it.getString(0), it.getString(1), it.getString(2), it.getString(3), it.getInt(4), it.getInt(5), it.getDouble(6).toFloat(), it.getString(7), it.getLongOrNull(8), attrs(it.getString(9)), UserState.parse(it.getString(10)))
+    }
+
+    fun linksOf(itemId: String): List<Link> = db.query(
+        "SELECT id, src_type, src_id, rel, dst_type, dst_id, confidence, item_id, extraction_id, how, user_state FROM links WHERE item_id = ? OR (src_type = 'item' AND src_id = ?)",
+        listOf(itemId, itemId),
+    ) { Link(it.getString(0), it.getString(1), it.getString(2), it.getString(3), it.getString(4), it.getString(5), it.getDouble(6).toFloat(), it.getStringOrNull(7), it.getStringOrNull(8), it.getString(9), UserState.parse(it.getString(10))) }
+
+    fun commitments(openOnly: Boolean = true, itemId: String? = null): List<Commitment> {
+        val where = ArrayList<String>(); val args = ArrayList<Any?>()
+        if (openOnly) where += "state = 'open' AND user_state != 'rejected'"
+        if (itemId != null) { where += "item_id = ?"; args += itemId }
+        return db.query(
+            "SELECT id, item_id, direction, entity_id, what, due_at, state, confidence, user_state FROM commitments ${if (where.isEmpty()) "" else "WHERE " + where.joinToString(" AND ")} ORDER BY COALESCE(due_at, 9223372036854775807), created_at",
+            args,
+        ) { Commitment(it.getString(0), it.getString(1), it.getString(2), it.getStringOrNull(3), it.getString(4), it.getLongOrNull(5), it.getString(6), it.getDouble(7).toFloat(), UserState.parse(it.getString(8))) }
+    }
+
+    /** Stores what the extractor found and rebuilds the graph edges and commitments that came from it, keeping the user's corrections. */
+    fun replaceExtractions(item: Item, found: List<Extraction>, extractor: Extractor) {
+        val how = "extractor:${extractor.id}@${extractor.version}"
+        db.execute("DELETE FROM extractions WHERE item_id = ? AND user_state = 'auto'", listOf(item.id))
+        db.execute("DELETE FROM links WHERE item_id = ? AND user_state = 'auto' AND how LIKE 'extractor:%'", listOf(item.id))
+        db.execute("DELETE FROM commitments WHERE item_id = ? AND user_state = 'auto'", listOf(item.id))
+        val rejected = db.query("SELECT kind, value, span_start FROM extractions WHERE item_id = ? AND user_state = 'rejected'", listOf(item.id)) { Triple(it.getString(0), it.getString(1), it.getInt(2)) }.toSet()
+        val stored = ArrayList<Pair<String, Extraction>>()
+        for (e in found) {
+            if (Triple(e.kind.name.lowercase(), e.value, e.start) in rejected) continue
+            val id = Ids.new(now())
+            db.execute(
+                "INSERT INTO extractions(id, item_id, kind, value, span_start, span_end, confidence, extractor, epoch_ms, attrs, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                listOf(id, item.id, e.kind.name.lowercase(), e.value, e.start, e.end, e.confidence.toDouble(), how, e.epochMs, JsonObject(e.attrs.mapValues { JsonPrimitive(it.value) }).toString(), now()),
+            )
+            stored += id to e
+        }
+        for ((id, e) in stored) {
+            when (e.kind) {
+                ExtractionKind.PERSON -> if (e.confidence >= 0.6f) mention(item.id, "person", e.value, e.confidence, id, how)
+                ExtractionKind.ORG -> if (e.confidence >= 0.6f) mention(item.id, "org", e.value, e.confidence, id, how)
+                ExtractionKind.PLACE -> if (e.confidence >= 0.6f) mention(item.id, "place", e.value, e.confidence, id, how)
+                ExtractionKind.PROMISE -> if (e.confidence >= 0.5f) addCommitment(item, id, e, stored.map { it.second })
+                else -> {}
+            }
+        }
+    }
+
+    private fun addCommitment(item: Item, extractionId: String, e: Extraction, all: List<Extraction>) {
+        val mine = e.attrs[PromiseAttrs.WHO] != "them"
+        val entityId = if (mine) {
+            // who the user promised it to: the nearest person named in the same text, else the person they were writing to
+            val near = all.filter { it.kind == ExtractionKind.PERSON && it.confidence >= 0.6f }.minByOrNull { kotlin.math.abs(it.start - e.start) }
+            near?.let { resolve("person", it.value) } ?: item.sender?.let { resolve("person", it) }
+        } else item.sender?.let { resolve("person", it) }
+        db.execute(
+            "INSERT INTO commitments(id, item_id, extraction_id, direction, entity_id, what, due_at, confidence, created_at) VALUES(?,?,?,?,?,?,?,?,?)",
+            listOf(Ids.new(now()), item.id, extractionId, if (mine) "mine" else "theirs", entityId, e.attrs[PromiseAttrs.WHAT] ?: e.value, e.attrs[PromiseAttrs.DUE]?.toLongOrNull(), e.confidence.toDouble(), now()),
+        )
+    }
+
+    /** Removes entities nothing links to any more, unless the user made or confirmed them. */
+    fun collectOrphans() {
+        db.execute(
+            "DELETE FROM entity_aliases WHERE entity_id IN (SELECT id FROM entities WHERE user_state = 'auto' AND id NOT IN (SELECT dst_id FROM links WHERE dst_type = 'entity') AND id NOT IN (SELECT entity_id FROM commitments WHERE entity_id IS NOT NULL))",
+        )
+        db.execute(
+            "DELETE FROM entities WHERE user_state = 'auto' AND id NOT IN (SELECT dst_id FROM links WHERE dst_type = 'entity') AND id NOT IN (SELECT entity_id FROM commitments WHERE entity_id IS NOT NULL)",
+        )
+    }
+
+    private fun attrs(s: String): Map<String, String> = try {
+        json.parseToJsonElement(s).jsonObject.mapValues { it.value.jsonPrimitive.content }
+    } catch (_: Exception) { emptyMap() }
+}

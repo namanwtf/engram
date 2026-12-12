@@ -1,0 +1,236 @@
+package io.github.namanwtf.engram.core.db
+
+/**
+ * The schema. Version 1 is the first release; later versions append to [MIGRATIONS] and never edit an earlier entry.
+ * `PRAGMA user_version` holds the applied version.
+ */
+object Schema {
+    const val VERSION = 1
+
+    val MIGRATIONS: List<String> = listOf(
+        """
+        CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+
+        -- The event log: one row per thing that entered the memory. Metadata only (no content), append-only except forget.
+        CREATE TABLE events(
+            seq INTEGER PRIMARY KEY AUTOINCREMENT,
+            id TEXT NOT NULL UNIQUE,
+            ts INTEGER NOT NULL,
+            source TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            sensitivity TEXT NOT NULL,
+            consent TEXT NOT NULL,
+            app TEXT,
+            item_id TEXT
+        );
+        CREATE INDEX events_item ON events(item_id);
+        CREATE TABLE forget_lock(id INTEGER PRIMARY KEY);
+        CREATE TRIGGER events_no_update BEFORE UPDATE ON events BEGIN SELECT RAISE(ABORT, 'the event log is append-only'); END;
+        CREATE TRIGGER events_no_delete BEFORE DELETE ON events WHEN NOT EXISTS (SELECT 1 FROM forget_lock)
+            BEGIN SELECT RAISE(ABORT, 'the event log is append-only'); END;
+
+        CREATE TABLE items(
+            rid INTEGER PRIMARY KEY AUTOINCREMENT,
+            id TEXT NOT NULL UNIQUE,
+            kind TEXT NOT NULL,
+            source TEXT NOT NULL,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            title TEXT NOT NULL DEFAULT '',
+            text TEXT NOT NULL DEFAULT '',
+            due_at INTEGER,
+            sensitivity TEXT NOT NULL,
+            direction TEXT NOT NULL DEFAULT 'self',
+            sender TEXT,
+            app TEXT,
+            thread TEXT,
+            event_id TEXT NOT NULL,
+            state TEXT NOT NULL DEFAULT 'active'
+        );
+        CREATE INDEX items_created ON items(created_at DESC);
+        CREATE INDEX items_source ON items(source);
+        CREATE INDEX items_thread ON items(thread);
+
+        CREATE TABLE attachments(
+            id TEXT PRIMARY KEY,
+            item_id TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            mime TEXT NOT NULL,
+            size INTEGER NOT NULL,
+            blob_name TEXT NOT NULL,
+            wrapped_key BLOB NOT NULL,
+            created_at INTEGER NOT NULL
+        );
+        CREATE INDEX attachments_item ON attachments(item_id);
+
+        CREATE TABLE extractions(
+            id TEXT PRIMARY KEY,
+            item_id TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            value TEXT NOT NULL,
+            span_start INTEGER NOT NULL,
+            span_end INTEGER NOT NULL,
+            confidence REAL NOT NULL,
+            extractor TEXT NOT NULL,
+            epoch_ms INTEGER,
+            attrs TEXT NOT NULL DEFAULT '{}',
+            user_state TEXT NOT NULL DEFAULT 'auto',
+            created_at INTEGER NOT NULL
+        );
+        CREATE INDEX extractions_item ON extractions(item_id);
+        CREATE INDEX extractions_kind ON extractions(kind);
+
+        CREATE TABLE entities(
+            id TEXT PRIMARY KEY,
+            type TEXT NOT NULL,
+            name TEXT NOT NULL,
+            norm TEXT NOT NULL,
+            created_at INTEGER NOT NULL,
+            user_state TEXT NOT NULL DEFAULT 'auto',
+            UNIQUE(type, norm)
+        );
+        CREATE TABLE entity_aliases(
+            entity_id TEXT NOT NULL,
+            alias_norm TEXT NOT NULL,
+            PRIMARY KEY(entity_id, alias_norm)
+        );
+        CREATE INDEX entity_aliases_norm ON entity_aliases(alias_norm);
+
+        -- Graph edges with provenance (item_id, extraction_id, how) and confidence. user_state keeps a correction across re-extraction.
+        CREATE TABLE links(
+            id TEXT PRIMARY KEY,
+            src_type TEXT NOT NULL,
+            src_id TEXT NOT NULL,
+            rel TEXT NOT NULL,
+            dst_type TEXT NOT NULL,
+            dst_id TEXT NOT NULL,
+            confidence REAL NOT NULL,
+            item_id TEXT,
+            extraction_id TEXT,
+            how TEXT NOT NULL,
+            created_at INTEGER NOT NULL,
+            user_state TEXT NOT NULL DEFAULT 'auto',
+            UNIQUE(src_type, src_id, rel, dst_type, dst_id)
+        );
+        CREATE INDEX links_dst ON links(dst_type, dst_id);
+        CREATE INDEX links_item ON links(item_id);
+
+        CREATE TABLE commitments(
+            id TEXT PRIMARY KEY,
+            item_id TEXT NOT NULL,
+            extraction_id TEXT,
+            direction TEXT NOT NULL,
+            entity_id TEXT,
+            what TEXT NOT NULL,
+            due_at INTEGER,
+            state TEXT NOT NULL DEFAULT 'open',
+            confidence REAL NOT NULL,
+            created_at INTEGER NOT NULL,
+            user_state TEXT NOT NULL DEFAULT 'auto'
+        );
+        CREATE INDEX commitments_item ON commitments(item_id);
+
+        CREATE TABLE embeddings(
+            item_id TEXT PRIMARY KEY,
+            model_id TEXT NOT NULL,
+            dim INTEGER NOT NULL,
+            vec BLOB NOT NULL
+        );
+
+        CREATE VIRTUAL TABLE items_fts USING fts5(
+            title, text, extra,
+            tokenize = "unicode61 remove_diacritics 2 categories 'L* N* Co M*'"
+        );
+
+        CREATE TABLE jobs(
+            id TEXT PRIMARY KEY,
+            item_id TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            state TEXT NOT NULL DEFAULT 'pending',
+            attempts INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL,
+            last_error TEXT
+        );
+        CREATE INDEX jobs_item ON jobs(item_id);
+
+        CREATE TABLE cards(
+            id TEXT PRIMARY KEY,
+            kind TEXT NOT NULL,
+            dedupe_key TEXT NOT NULL UNIQUE,
+            item_id TEXT NOT NULL,
+            title TEXT NOT NULL,
+            subtitle TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            priority INTEGER NOT NULL,
+            sensitivity TEXT NOT NULL,
+            expires_at INTEGER,
+            state TEXT NOT NULL DEFAULT 'open',
+            created_at INTEGER NOT NULL,
+            shown_at INTEGER,
+            acted_at INTEGER,
+            snooze_until INTEGER,
+            actions TEXT NOT NULL
+        );
+        CREATE INDEX cards_item ON cards(item_id);
+        CREATE INDEX cards_state ON cards(state);
+
+        CREATE TABLE audit(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts INTEGER NOT NULL,
+            actor TEXT NOT NULL,
+            action TEXT NOT NULL,
+            data_class TEXT NOT NULL,
+            detail TEXT NOT NULL DEFAULT '',
+            n INTEGER NOT NULL DEFAULT 0,
+            allowed INTEGER NOT NULL DEFAULT 1
+        );
+        CREATE INDEX audit_ts ON audit(ts DESC);
+
+        CREATE TABLE capture_consents(
+            source TEXT PRIMARY KEY,
+            enabled INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            detail TEXT NOT NULL DEFAULT ''
+        );
+
+        CREATE TABLE link_consents(
+            package TEXT NOT NULL,
+            cert_sha256 TEXT NOT NULL,
+            data_class TEXT NOT NULL,
+            granted_at INTEGER NOT NULL,
+            revoked_at INTEGER,
+            PRIMARY KEY(package, data_class)
+        );
+
+        CREATE TABLE pending_confirmations(
+            id TEXT PRIMARY KEY,
+            kind TEXT NOT NULL,
+            payload TEXT NOT NULL,
+            caller TEXT NOT NULL,
+            created_at INTEGER NOT NULL,
+            state TEXT NOT NULL DEFAULT 'pending'
+        );
+
+        CREATE TABLE metrics(
+            day TEXT NOT NULL,
+            key TEXT NOT NULL,
+            n INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY(day, key)
+        );
+        """.trimIndent(),
+    )
+
+    init { check(MIGRATIONS.size == VERSION) }
+
+    /** Brings [db] to the current version. Safe to call on every open. */
+    fun migrate(db: SqlDb) {
+        val current = db.queryOne("PRAGMA user_version") { it.getInt(0) } ?: 0
+        check(current <= VERSION) { "database is from a newer Engram (schema $current, this build knows $VERSION)" }
+        for (v in current until VERSION) {
+            db.transaction {
+                db.executeScript(MIGRATIONS[v])
+                db.execute("PRAGMA user_version = ${v + 1}")
+            }
+        }
+    }
+}
