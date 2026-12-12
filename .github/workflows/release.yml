@@ -1,0 +1,228 @@
+name: Release
+
+# On every push to main (and on a manual run from main): build, then
+#   * if the four ENGRAM_RELEASE_* secrets are present, load the keystore, build the minified release APK signed with it, verify the
+#     signature against the certificate fingerprint in the repository variable ENGRAM_CERT_SHA256, run the manifest check on the
+#     signed APK and - when the version in app/build.gradle.kts has no GitHub Release yet - publish it (engram-<version>.apk plus
+#     SHA256SUMS.txt) for Obtainium;
+#   * if a secret is missing, the keystore cannot be opened, the variable is empty or the fingerprints differ, NOTHING is signed or
+#     published: the job says why and uploads a clearly named debug test build as a workflow artifact instead. It never creates or
+#     substitutes a signing key.
+# A versionName ending in "-dev" is built and verified but never published.
+# The workflow's token can only read; the publishing job asks for write access itself.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  EXPECTED_CERT_SHA256: ${{ vars.ENGRAM_CERT_SHA256 }}
+  VALENCE_CERT_SHA256: ${{ vars.VALENCE_CERT_SHA256 }}
+  APPLICATION_ID: io.github.namanwtf.engram
+
+jobs:
+  release:
+    name: Signed release APK (or a labelled debug test build)
+    # Secrets and write access exist here, so only ever run from main (also for manual runs).
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Android SDK platform
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"
+
+      - name: Version
+        id: version
+        run: |
+          set -euo pipefail
+          name="$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' app/build.gradle.kts | head -n 1)"
+          code="$(sed -n 's/^ *versionCode = \([0-9]*\)/\1/p' app/build.gradle.kts | head -n 1)"
+          [[ "$name" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "::error::could not read a valid versionName (got '$name')"; exit 1; }
+          [[ "$code" =~ ^[0-9]+$ ]] || { echo "::error::could not read versionCode"; exit 1; }
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "Engram $name (versionCode $code)"
+
+      # The same gates as a pull request, again on the exact commit that is released.
+      - name: Unit tests
+        run: ./gradlew --no-daemon test testDebugUnitTest --stacktrace
+
+      # The keystore exists only in $RUNNER_TEMP, only for the steps below, and is deleted at the end (the "Remove the keystore"
+      # step runs even when the build fails). If the JDK cannot open it, or it holds a different key than expected, nothing is
+      # signed or released, and the debug test build below is made instead.
+      - name: Load the release key
+        id: key
+        env:
+          KEYSTORE_B64: ${{ secrets.ENGRAM_RELEASE_KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.ENGRAM_RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ENGRAM_RELEASE_KEY_ALIAS }}
+        run: |
+          set -uo pipefail
+          store="$RUNNER_TEMP/engram-release.p12"
+          echo "ok=false" >> "$GITHUB_OUTPUT"
+          why=""
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then
+            why="the release signing secrets are not available"
+          elif [ -z "${EXPECTED_CERT_SHA256:-}" ]; then
+            why="the repository variable ENGRAM_CERT_SHA256 is empty, so a signature could not be checked"
+          else
+            umask 077
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$store" 2> /dev/null || why="the keystore secret is not valid base64"
+            if [ -z "$why" ] && ! keytool -list -v -storetype PKCS12 -keystore "$store" -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS" > "$RUNNER_TEMP/keytool.txt" 2> "$RUNNER_TEMP/keytool.err"; then
+              why="the JDK could not open the release keystore ($(head -n 1 "$RUNNER_TEMP/keytool.err" | tr -d '\r'))"
+            fi
+            if [ -z "$why" ]; then
+              cert="$(sed -n 's/^[[:space:]]*SHA256: //p' "$RUNNER_TEMP/keytool.txt" | head -n 1 | tr -d ':' | tr 'A-F' 'a-f')"
+              want="$(tr -d ': ' <<< "$EXPECTED_CERT_SHA256" | tr 'A-F' 'a-f')"
+              if [ -z "$cert" ]; then why="keytool printed no SHA-256 fingerprint"
+              elif [ "$cert" != "$want" ]; then why="the keystore certificate ($cert) is not the expected one ($want)"; fi
+            fi
+          fi
+          rm -f "$RUNNER_TEMP/keytool.txt" "$RUNNER_TEMP/keytool.err"
+          if [ -n "$why" ]; then
+            rm -f "$store"
+            echo "::warning::No signed release: $why. A labelled debug test build is made instead and nothing is published."
+            echo "why=$why" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "Keystore loaded; certificate matches the expected SHA-256."
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+
+      - name: Build and sign the release APK
+        if: steps.key.outputs.ok == 'true'
+        env:
+          ENGRAM_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.ENGRAM_RELEASE_KEYSTORE_PASSWORD }}
+          ENGRAM_RELEASE_KEY_ALIAS: ${{ secrets.ENGRAM_RELEASE_KEY_ALIAS }}
+          ENGRAM_RELEASE_KEY_PASSWORD: ${{ secrets.ENGRAM_RELEASE_KEY_PASSWORD || secrets.ENGRAM_RELEASE_KEYSTORE_PASSWORD }}
+          ENGRAM_CERT_SHA256: ${{ vars.ENGRAM_CERT_SHA256 }}
+          VALENCE_CERT_SHA256: ${{ vars.VALENCE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          export ENGRAM_RELEASE_KEYSTORE_FILE="$RUNNER_TEMP/engram-release.p12"
+          ./gradlew --no-daemon :app:assembleRelease --stacktrace
+
+      - name: Remove the keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/engram-release.p12" "$RUNNER_TEMP/keytool.txt" "$RUNNER_TEMP/keytool.err"
+
+      - name: Verify the signature and name the APK
+        id: apks
+        if: steps.key.outputs.ok == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.name }}
+        run: |
+          set -euo pipefail
+          bt="$ANDROID_HOME/build-tools/37.0.0"
+          out="$RUNNER_TEMP/dist"; rm -rf "$out"; mkdir -p "$out"
+          shopt -s nullglob
+          want="$(tr -d ': ' <<< "$EXPECTED_CERT_SHA256" | tr 'A-F' 'a-f')"
+          apks=(app/build/outputs/apk/release/*.apk)
+          [ "${#apks[@]}" -gt 0 ] || { echo "::error::no release APK was built"; exit 1; }
+          for f in "${apks[@]}"; do
+            case "$f" in *-unsigned.apk) echo "::error::$f is not signed"; exit 1 ;; esac
+            "$bt/apksigner" verify --verbose --print-certs "$f" > "$RUNNER_TEMP/certs.txt"
+            cert="$(sed -n 's/^.*certificate SHA-256 digest: //p' "$RUNNER_TEMP/certs.txt" | sort -u)"
+            [ "$cert" = "$want" ] || { echo "::error::$f is signed with $cert, expected $want"; exit 1; }
+            package="$("$bt/aapt2" dump badging "$f" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
+            [ "$package" = "$APPLICATION_ID" ] || { echo "::error::$f has package $package, expected $APPLICATION_ID"; exit 1; }
+            cp "$f" "$out/engram-$VERSION.apk"
+          done
+          [ "$(ls "$out"/*.apk | wc -l)" = 1 ] || { echo "::error::expected exactly one release APK"; exit 1; }
+          # no INTERNET, no network classes, no trackers, only the expected exported components
+          python3 -I tools/ci/manifest_check.py --aapt2 "$bt/aapt2" "$out/engram-$VERSION.apk"
+          (cd "$out" && sha256sum -- *.apk > SHA256SUMS.txt)
+          cat "$out/SHA256SUMS.txt"
+          echo "dist=$out" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Engram $VERSION"
+            echo
+            echo "Signature verified against certificate SHA-256 \`$EXPECTED_CERT_SHA256\`."
+            echo
+            echo "| APK | Size |"
+            echo "| --- | --- |"
+            for f in "$out"/*.apk; do echo "| $(basename "$f") | $(du -h "$f" | cut -f1) |"; done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.key.outputs.ok == 'true'
+        with:
+          name: engram-release-apk
+          path: ${{ steps.apks.outputs.dist }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish the GitHub Release
+        if: steps.key.outputs.ok == 'true' && !endsWith(steps.version.outputs.name, '-dev')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.name }}
+          DIST: ${{ steps.apks.outputs.dist }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" > /dev/null 2> "$RUNNER_TEMP/gh.err"; then
+            tag_exists=1
+          elif grep -q "HTTP 404" "$RUNNER_TEMP/gh.err"; then
+            tag_exists=0
+          else
+            echo "::error::could not check for tag $tag"; cat "$RUNNER_TEMP/gh.err"; exit 1
+          fi
+          if [ "$tag_exists" = 1 ] || gh release view "$tag" > /dev/null 2>&1; then
+            echo "Release $tag already exists; bump versionName in app/build.gradle.kts to publish a new one."
+            echo "Release $tag already exists, nothing published." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          python3 -I tools/ci/release_notes.py CHANGELOG.md "$VERSION" > "$RUNNER_TEMP/notes.md"
+          {
+            echo
+            echo "Signed with the Engram release certificate, SHA-256 \`$EXPECTED_CERT_SHA256\` (checked by this workflow before publishing)."
+            echo "Add this repository to Obtainium to follow updates. The APK has no internet permission."
+          } >> "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" "$DIST"/engram-"$VERSION".apk "$DIST"/SHA256SUMS.txt \
+            --target "$GITHUB_SHA" --title "Engram $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          echo "Published $tag." >> "$GITHUB_STEP_SUMMARY"
+
+      # Without a usable release key: a debug build for testing, named so it cannot be mistaken for a release. Never published.
+      - name: Debug test build (no signed release)
+        if: steps.key.outputs.ok != 'true'
+        env:
+          WHY: ${{ steps.key.outputs.why }}
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon :app:assembleDebug --stacktrace
+          mkdir -p "$RUNNER_TEMP/debug-dist"
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/debug-dist/engram-DEBUG-TEST-BUILD-not-a-release.apk"
+          {
+            echo "### Debug test build only: no release was published"
+            echo
+            echo "Reason: ${WHY:-the release key is not available}."
+            echo
+            echo "This APK is signed with a throwaway debug key, has the application id \`$APPLICATION_ID.debug\` and installs next to a real release."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.key.outputs.ok != 'true'
+        with:
+          name: engram-DEBUG-TEST-BUILD-not-a-release
+          path: ${{ runner.temp }}/debug-dist
+          if-no-files-found: error
+          retention-days: 14

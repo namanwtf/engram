@@ -1,0 +1,9 @@
+#!/usr/bin/env python3
+"""Print the CHANGELOG.md section for a version: release_notes.py CHANGELOG.md 0.1.0"""
+import re
+import sys
+
+path, version = sys.argv[1], sys.argv[2]
+text = open(path, encoding="utf-8").read()
+m = re.search(rf"^## \[?{re.escape(version)}\]?.*?$\n(.*?)(?=^## |\Z)", text, re.S | re.M)
+print((m.group(1).strip() if m else f"Engram {version}") + "\n")
