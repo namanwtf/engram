@@ -13,6 +13,7 @@ import io.github.namanwtf.engram.core.crypto.Recovery
 import io.github.namanwtf.engram.core.crypto.SealedBox
 import io.github.namanwtf.engram.core.crypto.VaultKeys
 import io.github.namanwtf.engram.core.db.Schema
+import io.github.namanwtf.engram.core.export.ExportFormat
 import io.github.namanwtf.engram.core.inbox.Envelope
 import io.github.namanwtf.engram.core.inbox.Filed
 import io.github.namanwtf.engram.core.inbox.SealedInbox
@@ -59,6 +60,9 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     @Volatile var session: Session? = null
         private set
 
+    /** True while a restore fills a new vault: the inbox is not drained (see [createForRestore]). */
+    @Volatile private var holdInbox = false
+
     /** Bumped by every [lock]; an unlock that finds it changed while it was opening locks again. */
     @Volatile private var lockCount = 0
 
@@ -85,19 +89,26 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     /**
      * Creates an empty vault for a restore: a new master key and a new device key, wrapped for recovery with the phrase of the export
      * ([entropy], which the person has just typed and the export's header has accepted), so the same 17 words open the restored memory.
-     * Leaves the vault unlocked. The caller fills it with [io.github.namanwtf.engram.core.export.Restorer] and [destroy]s it if that fails.
+     * Leaves the vault unlocked, with the inbox held: a capture that arrives meanwhile (a share from another app) waits sealed in the
+     * inbox instead of landing in the memory the restore is about to fill, and is stored by [endRestore]. The caller fills the vault
+     * with [io.github.namanwtf.engram.core.export.Restorer], then calls [endRestore], or [destroy]s it if that fails.
      */
     @Synchronized fun createForRestore(entropy: ByteArray) {
         require(entropy.size == 32) { "entropy must be 32 bytes" }
-        createWith(entropy) // not kept: only the recovery wrap made from it is stored
+        holdInbox = true
+        try { createWith(entropy) } catch (e: Throwable) { holdInbox = false; throw e } // the entropy is not kept: only the recovery wrap made from it
     }
 
+    /** The restore is in: captures that waited in the inbox meanwhile are stored now. */
+    fun endRestore() { holdInbox = false; if (session != null) drainAsync() }
+
     /**
-     * The recovery key, when [phrase] is this vault's phrase: the phrase must unwrap the stored recovery copy of the master key, and
-     * that must be the master key of the open memory. Null when it is not (or the memory is locked). The phrase is not kept; the caller
-     * zeroes the returned key when done. Used to key an export, because the vault never stores the phrase or anything derived from it.
+     * The export root of this vault ([io.github.namanwtf.engram.core.export.ExportFormat.exportRoot]), when [phrase] is this vault's
+     * phrase: the phrase must unwrap the stored recovery copy of the master key, and that must be the master key of the open memory.
+     * Null when it is not (or the memory is locked). The phrase is not kept; the caller zeroes the returned key when done. The vault
+     * never stores the phrase or anything derived from it, which is why an export needs the phrase typed again.
      */
-    fun recoveryKeyFor(phrase: String): ByteArray? {
+    fun exportRootFor(phrase: String): ByteArray? {
         val s = session ?: return null
         val entropy = Recovery.fromPhrase(phrase) ?: return null
         try {
@@ -105,7 +116,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
             val master = try { VaultKeys.unwrapFromRecovery(rec, entropy) } catch (_: CryptoException) { return null }
             val current = s.keys.masterCopy()
             try {
-                return if (java.security.MessageDigest.isEqual(master, current)) Recovery.recoveryKey(entropy) else null
+                return if (java.security.MessageDigest.isEqual(master, current)) ExportFormat.exportRoot(entropy) else null
             } finally { master.fill(0); current.fill(0) }
         } finally { entropy.fill(0) }
     }
@@ -318,6 +329,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         if (Thread.currentThread().name == WORKER_NAME) drainNow() else worker.submit(Callable { drainNow() }).get()
 
     private fun drainNow(): Int {
+        if (holdInbox) return 0 // a restore is filling the memory: the inbox waits for [endRestore]
         var s = session ?: return 0
         val pub = File(root, "inbox.pub").readBytes()
         val priv = Aead.open(s.keys.inbox, File(root, "inbox.key").readBytes(), INBOX_AAD)
@@ -405,6 +417,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         runCatching { ModelPacks.deleteAll(context) } // imported models go too: "delete the vault" leaves nothing of Engram behind
         AppPrefs(context).clear()
         runCatching { NotificationAccess.setListening(context, false) } // every source is off again, the listener with it
+        holdInbox = false
         _inboxCount.value = 0
         _state.value = VaultState.UNINITIALIZED
     }
