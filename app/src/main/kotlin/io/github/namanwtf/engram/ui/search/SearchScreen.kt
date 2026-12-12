@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -18,15 +19,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -56,7 +61,9 @@ import io.github.namanwtf.engram.ui.common.headline
 import io.github.namanwtf.engram.ui.common.icon
 import io.github.namanwtf.engram.ui.common.labelRes
 import io.github.namanwtf.engram.ui.common.searchReasonRes
+import io.github.namanwtf.engram.ui.state.SearchKey
 import io.github.namanwtf.engram.ui.state.SearchModel
+import io.github.namanwtf.engram.ui.state.SearchPhase
 import io.github.namanwtf.engram.ui.state.SearchRange
 import io.github.namanwtf.engram.ui.theme.Spacing
 
@@ -87,11 +94,29 @@ fun SearchScreen(model: SearchModel, selectedItemId: String?, onOpenItem: (Strin
                 )
                 Filters(kinds, range, model::toggleKind) { model.range.value = it }
 
+                // "nothing found" is said only for the words and filters that are in the box now, never for an older, lagging search
+                val settled = state.key == SearchKey(model.query.trim(), kinds, range)
                 when {
                     model.query.isBlank() -> EmptyState(Icons.Outlined.Search, stringResource(R.string.search_idle_title), stringResource(R.string.search_idle_body))
-                    state.query.isNotEmpty() && state.hits.isEmpty() -> EmptyState(Icons.Outlined.SearchOff, stringResource(R.string.search_none_title), stringResource(R.string.search_none_body))
-                    else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
-                        items(state.hits, key = { it.item.id }) { hit -> HitRow(hit, hit.item.id == selectedItemId) { onOpenItem(hit.item.id) } }
+                    state.phase == SearchPhase.FAILED && settled -> Column {
+                        EmptyState(Icons.Outlined.ErrorOutline, stringResource(R.string.search_failed_title), stringResource(R.string.search_failed_body))
+                        TextButton(onClick = model::retry, Modifier.padding(horizontal = Spacing.m).heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_try_again)) }
+                    }
+                    state.phase == SearchPhase.LOCKED -> EmptyState(Icons.Outlined.Lock, stringResource(R.string.search_locked_title), stringResource(R.string.search_locked_body))
+                    state.phase == SearchPhase.DONE && settled && state.hits.isEmpty() ->
+                        EmptyState(Icons.Outlined.SearchOff, stringResource(R.string.search_none_title), stringResource(R.string.search_none_body))
+                    else -> Column(Modifier.fillMaxSize()) {
+                        if (!settled || state.phase == SearchPhase.LOADING) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
+                            items(state.hits, key = { it.item.id }) { hit -> HitRow(hit, hit.item.id == selectedItemId) { onOpenItem(hit.item.id) } }
+                            if (state.canLoadMore) item(key = "more") {
+                                TextButton(
+                                    onClick = model::loadMore,
+                                    enabled = !state.loadingMore,
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.m).heightIn(min = Spacing.minTouch),
+                                ) { Text(stringResource(if (state.loadingMore) R.string.search_loading_more else R.string.search_more)) }
+                            }
+                        }
                     }
                 }
             }

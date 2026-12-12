@@ -379,4 +379,13 @@
     <string name="error_load_title">Could not read your memory</string>
     <string name="error_load_body">Something went wrong while reading. Nothing was lost. Try again.</string>
     <string name="action_try_again">Try again</string>
+
+    <!-- search -->
+    <string name="search_more">Show more results</string>
+    <string name="search_loading_more">Loading…</string>
+    <string name="search_failed_title">Search did not work</string>
+    <string name="search_failed_body">Something went wrong while looking through your memory. Nothing was lost. Try again.</string>
+    <string name="search_locked_title">Engram is locked</string>
+    <string name="search_locked_body">Unlock Engram to search.</string>
+    <string name="msg_search_more_failed">Could not load more results</string>
 </resources>
