@@ -136,10 +136,52 @@ vault that has data needs the master key to be re-wrapped, which is planned with
 
 **D25. Approving another app.** An app that gets `approval_required` starts `LinkApprovalActivity` with `startActivityForResult`. The
 asking package is read from `getCallingPackage()` (filled in by the system; with any other start there is no caller and nothing can
-be approved), never from an extra. The screen shows the package name and the first signing certificate fingerprint next to the label,
-because a label is whatever the app calls itself. It is secure against screenshots, ignores touches while another window covers it
-and asks the system to hide overlay windows (tapjacking), and keeps no saved state. If Engram is locked it asks for the phone's lock
-first, because the approval is written into the encrypted database. "Not now" stores nothing; "Don't allow" stores a refusal so the
-app is not asked again until the user turns it back on. A grant is bound to the package and the signing certificate: a reinstall
-signed with another key loses it. Approvals and requests waiting for a tap (forget, card actions) are listed on the Privacy screen,
-and only the tap there runs a waiting request.
+be approved), never from an extra. The screen shows the package name and the whole signing certificate digest (two lines) next to the
+label, because a label is whatever the app calls itself; the label is cut to one line and shown without control or direction-changing
+characters. It is secure against screenshots, ignores touches while another window covers it and asks the system to hide overlay
+windows (tapjacking), and keeps no saved state. If Engram is locked it asks for the phone's lock first, because the approval is
+written into the encrypted database. "Not now" stores nothing; "Don't allow" stores a refusal, and an app that is refused is not shown
+the screen again (it finishes with `RESULT_CANCELED` and no UI) until the user turns it back on on the Privacy screen, which lists
+refused and turned-off apps with their switches. (While locked the refusal cannot be read, so the unlock prompt can still appear; it
+is only after unlocking that a refused app is sent away silently.) An app that has the package name of a pinned Cosmos app but not
+its key is not offered an Allow button: the screen says it is not the real app and finishes with `RESULT_CANCELED`. (A pinned entry
+with no fingerprint in this build, because its repository variable is empty, has nothing to compare with and is treated as any other
+app.) A grant is bound to the package and the signing certificate: a reinstall signed with another key loses it. Approvals and requests
+waiting for a tap (forget, card actions) are listed on the Privacy screen, and only a tap there runs a waiting request: the Confirm
+button opens a second dialog that shows Engram's own summary of what will happen and who asked, and the Privacy screen and that dialog
+ignore touches while another window covers them and ask the system to hide overlay windows.
+
+*One read rule.* Search, `memory.get`, `memory.forget`, `open` and cards all ask `Grants.canRead(sensitivity)`: the class
+`memory.read.<sensitivity>` must be granted to that caller, exactly. There is no hierarchy to guess at read time. The hierarchy lives in
+the consent rows instead: approving a class writes it and the read classes below it (general, personal, sensitive), each as its own
+row, and turning a class off, or refusing it, applies to it and every class above it. So an app approved for personal can read general
+items, and revoking personal while sensitive "stays granted" cannot happen (sensitive goes with it). The Privacy screen shows one switch
+per stored class and turning one on or off applies the same rule and then reloads, so what it shows is what the handler enforces.
+Pinned apps get the classes in `config/cosmos-trust.json`, which must list the lower classes too (`tools/ci/check_trust_asset.py`
+checks it); a user's "off" never takes a class away from a pinned app. Cards need the `cards` class and the read class of their item.
+`done`, `dismiss` and `snooze` on a card change what is behind it (an owed reply or promise is marked done) with no tap, as the user's
+own taps do; they need only `cards` (plus that read class), and only actions that leave Engram wait for the user. Because the grants are
+checked before any lookup, a caller that may read nothing cannot tell real ids from missing ones; a caller that may read some class
+can still tell an id of a higher class (it is told it needs approval), which leaks nothing beyond what knowing an id (26 characters, 80 of them random) already implies.
+
+*Bounded work for callers.* Cursors are an offset plus an HMAC (per process key) over caller, query, filters and grants, so a forged
+cursor, or one from another caller, query or process, is `invalid_params`; offsets are capped at the search pool (500) and the engine
+reads only the page. A query is at most 1 000 characters and a caller has one search or card list at a time (`busy`; a semaphore, not a
+rate). A page is cut on the real serialised size (200 KB target, 256 KB hard) and a single oversize item is returned cut and marked.
+`open` serves files up to 32 MiB, decrypting chunk by chunk, at most four at a time, with a 30-second write timeout and both pipe
+ends closed on every failure path. The activity log writes a refusal once per caller, class and minute, keeps 90 days and at most
+20 000 rows; a caller has at most 20 requests waiting and the same request is returned, not duplicated; rows are deleted after a week.
+Reads by apps are logged with the tool name (`memory.search`, `memory.get`, `open`, `cards.list`) and all count as reads per app.
+
+*Who is calling.* For a UID shared by several packages every package must be pinned and the caller gets the classes they all have;
+if the certificate of any package cannot be read the caller is unidentified (no trust, no consent matches). Build-time fingerprint
+variables hold one SHA-256 fingerprint, or two for a key rotation; anything else fails the build.
+
+*Package visibility (Android 11+).* The manifest has `<queries>` for the pinned Cosmos packages (the same list as
+`config/cosmos-trust.json`, checked in CI) so that the PackageManager shows them to the provider; `QUERY_ALL_PACKAGES` is not used. For
+other apps the claim is that the system makes an app visible to the one it interacts with: per Android's page "Know which packages are
+visible automatically" (developer.android.com, last updated 2026-12-04), "any app that launches an activity in your app using
+`startActivityForResult()`" and "any app that starts or binds to a service in your app" are always visible without `<queries>`. That is
+the documented rule; it has **not been tested on a device here** (there is no emulator in this environment), and whether a later
+`call()` from a bound client still sees its packages should be checked on a phone with a second app. If it fails, the failure is closed:
+the caller is unidentified and gets `approval_required` however often it is approved, which is confusing but safe.

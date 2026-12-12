@@ -32,7 +32,11 @@ MCP-style JSON-RPC 2.0, one request per `call`, one response string back.
 - A message (request or response) is strictly under 256 KB (262 144 bytes UTF-8), measured on the whole serialised response.
   Larger results are paginated with an opaque string `cursor` / `nextCursor`. Files and anything else large are fetched with
   `open(uri)`. **(Engram)** The provider targets 200 KB per response, because a Binder transaction buffer is about 1 MB per
-  process and a Java string is two bytes per character in a Parcel.
+  process and a Java string is two bytes per character in a Parcel. The target is checked on the real serialised response
+  (the result appears twice, in `structuredContent` and, escaped again, in `content[0].text`), so a page of items full of quotes or
+  newlines is cut to fewer items, never over the target. An item that cannot fit even alone is returned with its text cut
+  (`textTruncated:true`, text ending in `…`) and a `nextCursor`, so a client that follows cursors always makes progress.
+- **(Engram)** A request `id` is a string (at most 1 024 characters), a number or null; anything else is `-32600`.
 - Times are Unix epoch milliseconds (**Engram**).
 
 ### initialize
@@ -65,8 +69,12 @@ JSON-RPC errors: `-32700` parse, `-32600` invalid request, `-32601` unknown meth
 | -32001 | `locked` | The memory is locked (the user has not unlocked Engram). Reads fail. `memory.capture` from a pinned-allowlist caller is accepted into the sealed inbox instead (`status:"queued"`). |
 | -32002 | `not_allowed` | The caller is not on the allowlist and has no approval for this data class. |
 | -32003 | `approval_required` | Same, but the user can approve: `data.dataClass` names the class, `data.approveAction` is the activity action to start with `startActivityForResult`. |
-| -32004 | `too_large` | The result would exceed 256 KB even for one entry. |
-| -32005 | `not_found` | Unknown id or uri. |
+| -32004 | `too_large` | `memory.get` only: the item is larger than the 200 KB target (read it from a search page, which cuts its text). |
+| -32005 | `not_found` | Unknown id or uri, or an archived item. |
+| -32006 | `busy` | **(Engram)** Try again later: the caller already has a search or card list running (one at a time per caller), or has 20 requests waiting for the user's tap. |
+
+**(Engram)** `-32602 invalid_params` also covers a `query` over 1 000 characters and any cursor that was not made by this provider, for this
+caller and these arguments, in this process.
 
 ## 3. Engram tools
 
@@ -81,7 +89,7 @@ All inputs ignore unknown fields.
 
 `kind`: `note | message | screenshot | photo | voice | web | event | other` **(Engram)**. `sensitivity`: `general | personal | sensitive`.
 `dueAt` is optional. **(Engram)** An item may also carry `attachments: [{"uri":"engram://file/<id>","mime":"image/png","size":123}]`
-and, in search results, `score` and `snippet`.
+and, in search results, a `snippet`. There is no relevance score: it would say something about the rank of items the caller may not read.
 
 ### Card
 
@@ -105,10 +113,31 @@ provider's reference).
 | `cards.list` | `kinds?[]`, `limit?`, `cursor?` | `{cards:[Card], nextCursor?}` |
 | `cards.act` | `id`, `actionId` | `{status:"done" \| "pending_confirmation", requestId?}` |
 
+**(Engram) What the tools do with those arguments.**
+
+- `memory.search` returns the newest items for an empty `query`. A query returns at most 500 results over all its pages; a cursor
+  past that is empty. `kinds` is applied before paging (a list that names no known kind matches nothing). A cursor is only good for the
+  caller, query, filters and grants it was made for and only until the provider process ends: it is not a place to start from. One
+  search or card list runs at a time per caller; a second one meanwhile is answered `busy`.
+- Every read follows one rule: an item (or card, or file) of sensitivity *s* is readable exactly when the class `memory.read.<s>` is
+  granted to the caller (see section 4). A caller that may read nothing is refused before anything is looked up, so it cannot tell a
+  real id from a missing one. `memory.get`, `memory.forget` and `open` treat an archived item as not found, as search does.
+- `memory.forget` needs `memory.write` and the read class of the item. Asking again for what is already waiting returns the same
+  `requestId`; an app has at most 20 requests waiting (`busy` after that); a request nobody answers lapses after a day and its row is
+  deleted after a week.
+- `cards.list` and `cards.act` need the `cards` class and, for each card, the read class of the item it comes from (a card quotes it).
+  `done`, `dismiss` and `snooze` take effect at once, with no tap, as the user's own taps on Today do: they change the card and what
+  is behind it (an owed reply or a promise is marked done). Only actions that leave Engram (`needsConfirm`) wait for the user.
+
 ### open(uri)
 
 `engram://file/<attachment id>` returns a read-only `ParcelFileDescriptor` of the **decrypted** content (a pipe fed by Engram;
-Engram never writes plaintext to disk for this). Needs the same approval as reading the item that owns the file.
+Engram never writes plaintext to disk for this). Needs the same approval as reading the item that owns the file. **(Engram)** The
+file is decrypted chunk by chunk as the client reads. Files over 32 MiB are not served; at most four files are sent at once; a client
+that stops reading is cut off after 30 seconds and one that closes its end stops the sender; the copy also stops when Engram locks.
+Failures are Binder exceptions: `null` for an unknown or archived file, `IllegalStateException("locked")`,
+`IllegalStateException("busy")`, `IllegalArgumentException("too_large")`, `SecurityException("approval_required:<class>")` or
+`SecurityException("not_allowed:<class>")`.
 
 ## 4. Trust
 
@@ -117,9 +146,16 @@ Engram never writes plaintext to disk for this). Needs the same approval as read
    (**Engram**: `config/cosmos-trust.json`). Release fingerprints come from repository variables at build time
    (`ENGRAM_CERT_SHA256`, `VALENCE_CERT_SHA256`, ...). A debug-only entry is allowed in debug builds and is compiled out of
    release builds.
+   **(Engram)** A fingerprint variable holds one SHA-256 fingerprint, or two (a key rotation overlap) separated by a comma or a space;
+   anything else fails the build. For a UID that several packages share, every package must be pinned and the caller gets only the
+   classes all of them have. If the certificate of any one package cannot be read, the caller is treated as unidentified.
 2. Any other app needs **explicit user approval per data class** (**Engram** data classes: `memory.read.general`,
    `memory.read.personal`, `memory.read.sensitive`, `memory.write`, `cards`). Approval is a screen in the provider the user
-   taps; it can be revoked in the provider's Privacy screen.
+   taps; it can be revoked in the provider's Privacy screen. **(Engram)** Read classes are approved one by one but climb together:
+   approving `personal` also approves `general`, approving `sensitive` approves both; turning `general` off turns `personal` and
+   `sensitive` off, and so on upwards. An app the user refused is not asked again until the user turns it on in Privacy; an app that
+   carries the package name of a pinned app without its key is refused outright (it is not the real app). An entry of the pinned
+   allowlist must list the lower read classes of every read class it lists.
 3. The caller verifies the provider the same way: it resolves the service to a package with `queryIntentServices`, checks that
    package and its certificate against its own pinned list, and binds with an **explicit component** of that package, so what
    answers is that package's service.
@@ -127,7 +163,8 @@ Engram never writes plaintext to disk for this). Needs the same approval as read
 
 ## 5. Consent and audit
 
-The callee logs every read and write: caller package, data class, time (and result count). Anything that sends, pays, books or
+The callee logs every read and write: caller package, data class, time (and result count). **(Engram)** Refusals are logged once per
+caller, class and minute, and the log keeps 90 days (and at most 20 000 rows). Anything that sends, pays, books or
 deletes needs a user tap in the provider app: **(Engram)** such a tool call returns the normal result
 `{"status":"pending_confirmation","requestId":...}` and takes effect only when the user confirms in the provider.
 

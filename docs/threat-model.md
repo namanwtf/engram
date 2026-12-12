@@ -152,9 +152,23 @@ database pages it is ciphertext under the master key, which is why the master ke
   sets `filterTouchesWhenObscured` and hides overlay windows on Android 12+, so a window drawn on top cannot tap for the user. A
   malicious accessibility service is out of scope (see above).
 - Sensitive items are not returned to any app unless the user approved the `sensitive` class for that app, and never over a
-  call made while Engram is locked.
-- Each message is bounded (256 KB), and approved callers are paged through cursors; a per-caller volume limit and the audit log
-  make bulk reading visible (planned: the limit itself). An approved app can read what it was approved for.
+  call made while Engram is locked. One rule decides every read (search, get, forget, open, cards): the exact class for the item's
+  sensitivity must be granted; approving a read class also approves the ones below it, and turning one off turns off those above it.
+- Each message is bounded (256 KB; pages are cut on the real serialised size to 200 KB), and approved callers are paged through
+  cursors that are signed per process and tied to caller, query and grants, with a ceiling of 500 results per query. A query is at most
+  1 000 characters and a caller gets one search or card list at a time; `open` serves at most 32 MiB, four files at once, decrypted
+  chunk by chunk, with a write timeout. These are limits on load, not on how much an approved app may read in total: an approved app
+  can read everything it was approved for, slowly, and the audit log (every read counted per app) is what makes that visible.
+- The log and the list of requests waiting for the user cannot be filled by a caller: refusals are written once per caller, class and
+  minute, the log keeps 90 days and 20 000 rows, a caller has at most 20 requests waiting, and old requests are deleted.
+- The Privacy screen's buttons that run an app's request (forget, a card action) need a second tap in a dialog that shows Engram's own
+  summary, and the screen ignores touches under another window and hides overlay windows (Android 12+).
+- An app with the package name of a pinned Cosmos app but another signing key is turned away on the approval screen, and an app the
+  user refused is not asked again. `done`, `dismiss` and `snooze` on a card, by an app that has the `cards` class, change the card and
+  the item or promise behind it without a tap (like the user's own taps); anything that leaves Engram waits for the user.
+- Package visibility on Android 11+ can hide a caller from the provider; the pinned apps are listed in `<queries>`, other callers rely
+  on the system making an interacting app visible (documented, not yet tested on a device), and a caller that cannot be read is
+  unidentified: it is refused, never trusted.
 
 ## What Engram may notice
 
