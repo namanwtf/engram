@@ -93,6 +93,8 @@ TRACKER_PATTERNS = [
     b"Lcom/google/firebase/", b"Lcom/google/android/gms/", b"Lcom/crashlytics/", b"Lio/sentry/", b"Lcom/facebook/",
     b"Lcom/adjust/", b"Lcom/appsflyer/", b"Lcom/mixpanel/", b"Lcom/amplitude/", b"Lcom/flurry/", b"Lcom/google/android/play/core/",
     b"Lcom/bugsnag/", b"Lio/branch/",
+    # ONNX Runtime 1.30 and later ship an HTTP telemetry client started by a content provider; Engram pins a release without it
+    b"Lai/onnxruntime/telemetry/", b"Lai/onnxruntime/TelemetryInitializer;",
 ]
 
 

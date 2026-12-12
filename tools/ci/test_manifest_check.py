@@ -89,6 +89,20 @@ class ComponentTests(unittest.TestCase):
         mc.check_permissions({"android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE", "android.permission.WAKE_LOCK"}, "x", errors)
         self.assertEqual(3, len(errors))
 
+    def test_voice_permission_is_allowed(self):
+        errors = []
+        mc.check_permissions({"android.permission.RECORD_AUDIO"}, "x", errors)
+        self.assertEqual([], errors)
+
+
+class DexTests(unittest.TestCase):
+    def test_onnxruntime_telemetry_is_a_tracker(self):
+        # ONNX Runtime 1.30+ carries an uploader; a bump that brings it back must fail the build
+        self.assertIn(b"Lai/onnxruntime/telemetry/", mc.TRACKER_PATTERNS)
+        dex = b"dex\n035\x00...Lai/onnxruntime/telemetry/HttpClient;..."
+        self.assertTrue(any(p in dex for p in mc.TRACKER_PATTERNS))
+        self.assertFalse(any(p in b"Lai/onnxruntime/OrtSession;" for p in mc.TRACKER_PATTERNS))
+
 
 if __name__ == "__main__":
     unittest.main()

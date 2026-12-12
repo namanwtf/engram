@@ -83,12 +83,17 @@ android {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
             buildConfigField("boolean", "DEBUG_TRUST", "true")
+            // the emulators in CI are x86_64
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             buildConfigField("boolean", "DEBUG_TRUST", "false")
+            // Phones are ARM. The speech engine's native library is 20 to 35 MB per ABI, so x86 and x86_64 (emulators, a few
+            // Chromebooks) are left out of the release APK; see docs/decisions.md D25.
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
             signingConfigs.findByName("engramRelease")?.let { signingConfig = it }
         }
     }
@@ -145,6 +150,8 @@ dependencies {
     implementation(libs.androidx.biometric)
     implementation(libs.sqlcipher.android)
     implementation(libs.androidx.sqlite)
+    // speech to text on the phone (Whisper); pinned to a release without a telemetry client, see docs/decisions.md D25
+    implementation(libs.onnxruntime.android)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)
