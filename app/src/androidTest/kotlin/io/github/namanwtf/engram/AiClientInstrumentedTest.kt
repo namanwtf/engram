@@ -181,10 +181,22 @@ class AiClientInstrumentedTest {
     }
 
     @Test fun nothingIsBoundWhenTheAuditRowCannotBeWritten() = runBlocking {
-        val sent = client(pinned()).generate(plan(), beforeSend = { false })
-        assertEquals(AiErrorKind.NOT_LOGGED, (sent.outcome as AiOutcome.Err).error.kind)
-        assertFalse(sent.handedOver)
+        for (kind in listOf(AiErrorKind.NOT_LOGGED, AiErrorKind.LOCKED, AiErrorKind.FORGOTTEN)) {
+            val sent = client(pinned()).generate(plan(), beforeSend = { kind })
+            assertEquals(kind, (sent.outcome as AiOutcome.Err).error.kind)
+            assertFalse(sent.handedOver)
+        }
         assertTrue(FakeAiProviderService.received.isEmpty())
+    }
+
+    @Test fun nothingIsSentWhenAnItemIsForgottenBeforeTheHandOver() = runBlocking {
+        val handed = java.util.concurrent.atomic.AtomicBoolean(false)
+        val sent = client(pinned()).generate(plan(), mayHandOver = { false }, onHandedOver = { handed.set(true) })
+        assertEquals(AiErrorKind.FORGOTTEN, (sent.outcome as AiOutcome.Err).error.kind)
+        assertFalse(sent.handedOver)
+        assertFalse(handed.get())
+        onlyInitialize()
+        awaitUnbound()
     }
 
     @Test fun engramHasExactlyOneCosmosLinkService() {

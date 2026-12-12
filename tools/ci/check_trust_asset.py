@@ -95,10 +95,32 @@ def check_queries(config, tree, errors, label, debug=False):
 LINK_ACTION = "io.github.namanwtf.cosmos.action.LINK"
 
 
+def link_components(tree):
+    """The components (activity, service, receiver, provider) with at least one intent filter for the Cosmos Link action."""
+    out, current, indent = [], None, -1
+    for line in tree.splitlines():
+        depth = len(line) - len(line.lstrip())
+        m = re.match(r"\s*E: (activity|activity-alias|service|receiver|provider) ", line)
+        if m:
+            current, indent = [m.group(1), None, False], depth
+            out.append(current)
+            continue
+        if current is None or depth <= indent:
+            if re.match(r"\s*E: ", line):
+                current = None
+            continue
+        n = re.search(r':name\(0x[0-9a-f]+\)="([^"]+)"', line)
+        if n and current[1] is None and depth == indent + 2:
+            current[1] = n.group(1)
+        if n and n.group(1) == LINK_ACTION:
+            current[2] = True
+    return [c[1] for c in out if c[2]]
+
+
 def check_link_services(tree, errors, label):
-    n = len(re.findall(r'E: action .*\n\s*A: [^\n]*:name\(0x[0-9a-f]+\)="' + re.escape(LINK_ACTION) + '"', tree))
-    if n != 1:
-        errors.append(f"{label}: {n} components answer {LINK_ACTION}; a package must have exactly one Cosmos Link service")
+    found = link_components(tree)
+    if len(found) != 1:
+        errors.append(f"{label}: {len(found)} components answer {LINK_ACTION} ({found}); a package must have exactly one Cosmos Link service")
 
 
 def check_apk(apk, config, aapt2, debug, errors):

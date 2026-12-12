@@ -121,6 +121,14 @@ class Tests(unittest.TestCase):
         errors = []
         cta.check_link_services(self.TREE, errors, "apk")
         self.assertTrue(errors, "no Link service at all")
+        two_filters = self.TREE + svc.format(name="com.x.Link", action=cta.LINK_ACTION) + """        E: intent-filter (line=40)
+          E: action (line=41)
+            A: http://schemas.android.com/apk/res/android:name(0x01010003)="{a}" (Raw: "{a}")
+""".format(a=cta.LINK_ACTION)
+        self.assertEqual(cta.link_components(two_filters), ["com.x.Link"])
+        errors = []
+        cta.check_link_services(two_filters, errors, "apk")
+        self.assertEqual(errors, [], "one service with two Link filters is still one service")
 
     def test_both_debug_markers_are_known(self):
         self.assertIn(b"self (debug build)", cta.DEBUG_MARKERS)
