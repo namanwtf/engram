@@ -155,7 +155,7 @@ private fun QuickCaptureSheet(onSave: (String) -> Unit, onCancel: () -> Unit, re
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             // while recording, the recording ends only with "Stop and save" or "Discard" (leaving the screen stops and keeps it)
             TextButton(onClick = onCancel, enabled = !recording) { Text(stringResource(R.string.cancel)) }
-            Button(onClick = { if (text.isNotBlank()) onSave(text.trim()) }, enabled = text.isNotBlank()) { Text(stringResource(R.string.save)) }
+            Button(onClick = { if (text.isNotBlank()) onSave(text.trim()) }, enabled = text.isNotBlank() && !recording) { Text(stringResource(R.string.save)) }
         }
     }
 }

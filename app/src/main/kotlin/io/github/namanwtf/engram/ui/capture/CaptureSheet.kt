@@ -76,7 +76,7 @@ fun CaptureSheet(model: CaptureModel, onDismiss: () -> Unit) {
                 TextButton(onClick = close, enabled = !recording, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_cancel)) }
                 Button(
                     onClick = { model.save(onSaved = onDismiss) },
-                    enabled = model.text.isNotBlank() && !model.saving,
+                    enabled = model.text.isNotBlank() && !model.saving && !recording, // the recording is ended first, with Stop and save or Discard
                     modifier = Modifier.heightIn(min = Spacing.minTouch),
                 ) { Text(stringResource(R.string.action_save)) }
             }

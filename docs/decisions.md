@@ -364,10 +364,11 @@ The decrypted attachment arrays and the last plaintext chunks of the stream ciph
 text) and arrays the garbage collector has already copied cannot be.
 
 **D60. Saving or discarding a recording is explicit.** While recording, the capture sheet and the quick note show "Discard" (the samples
-are zeroed, nothing is captured) and "Stop and save"; Cancel is disabled and the sheet cannot be swiped or tapped away. Leaving the
-screen (home, another app, the screen turning off) still stops and keeps the recording, so a note is never lost by accident. A tap on
-stop at the moment the ten-minute limit stops the recording no longer says "too short": exactly one of the two gets the recording.
-Text typed in the sheet while recording is **not** joined to the voice note: it is saved as its own note with Save. Joining them would
+are zeroed, nothing is captured) and "Stop and save"; Cancel and the Save of the typed text are disabled and the sheet cannot be
+swiped or tapped away. Leaving the screen (home, another app, the screen turning off) still stops and keeps the recording, so a note
+is never lost by accident. A tap on stop at the moment the ten-minute limit stops the recording no longer says "too short": exactly
+one of the two gets the recording.
+Text typed in the sheet while recording is **not** joined to the voice note: it is saved as its own note with Save, once the recording has ended. Joining them would
 make the typed words the voice note's text, which the store treats as the person's own (a voice note with text gets no transcription
 job, and a transcript never replaces it, D62), so the note would never be transcribed; a voice note with a separate typed caption
 needs its own field and is left for later.

@@ -272,7 +272,7 @@ forgotten.
 - **The microphone is used only while the capture sheet (or the quick note over the lock screen) is open, between the tap on record
   and the tap on stop.** There is no service and no foreground notification trick: leaving the sheet (the home button, another app,
   the screen turning off) stops the recording and keeps what was said; ten minutes is the limit. While it records, the sheet shows a
-  red dot, the time (read by TalkBack, with a warning a minute before the limit), "Discard" and "Stop and save"; Cancel and swiping
+  red dot, the time (read by TalkBack, with a warning a minute before the limit), "Discard" and "Stop and save"; Cancel, Save and swiping
   the sheet away are disabled until one of the two is chosen. Discard zeroes the samples and captures nothing (and Android 12+ shows
   its own microphone indicator). `RECORD_AUDIO` is asked for at the first
   tap, after Engram says why; if Android will not ask again, the person is sent to the app's settings.
