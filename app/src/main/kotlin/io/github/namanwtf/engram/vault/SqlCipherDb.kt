@@ -67,10 +67,10 @@ class SqlCipherDb private constructor(private val db: SQLiteDatabase) : SqlDb {
     override fun lastInsertRowId(): Long = synchronized(lock) { lastId }
     override fun close() = synchronized(lock) { db.close() }
 
-    // the Object... overload tries to bind even an empty array on some versions, so a statement without arguments takes the String[] overload
+    // rawQuery(String, Object...) is a varargs method: the array must be spread, or it is bound as one argument ("[value]"); no arguments takes the String[] overload
     private fun rawQuery(sql: String, args: List<Any?>): Cursor =
         if (args.isEmpty()) db.rawQuery(sql, null as Array<String>?)
-        else db.rawQuery(sql, args.map(::bindable).toTypedArray())
+        else db.rawQuery(sql, *args.map(::bindable).toTypedArray())
 
     private fun bindable(a: Any?): Any? = when (a) { is Boolean -> if (a) 1L else 0L; is Int -> a.toLong(); is Float -> a.toDouble(); else -> a }
 
