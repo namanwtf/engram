@@ -702,7 +702,9 @@ informative, not part of the contract. Section 7 of spec/cosmos-link-v1.md point
 Link action whose meta-data offer the AI role, takes only Atom's package from the pinned allowlist (config/cosmos-trust.json, the
 same `ATOM_CERT_SHA256` fingerprint), compares the signing certificate SHA-256 before binding and again once connected, binds the
 explicit component, sends `initialize` and one request off the main thread, stops waiting at its deadline (45 s by default, never
-more than 60 s of binding), and unbinds in all cases. The binder calls run on their own thread; when Engram stops waiting (deadline,
+more than 60 s of binding), and unbinds in all cases. The binder calls run on two daemon threads shared by the whole process: a
+binder call cannot be interrupted, so a provider that never answers keeps a thread until its process dies, and with two it can keep
+at most two; later requests then wait in line and end at their own deadline, abandoned before anything is sent. The binder calls run on their own thread; when Engram stops waiting (deadline,
 Stop, a setting changed, a lock) the exchange is marked abandoned under a lock before the unbind, and the request is sent only if it
 was not, so a late `initialize` never lets the items go after Engram gave up. The provider's identity is checked by package and
 certificate through the package manager, before binding and after connecting, not by the UID behind the binder: Android has no
@@ -721,7 +723,14 @@ answer is written. A tap that has nothing it may send (only sensitive items, or 
 Engram before Atom is looked for and writes no row; from the moment Atom is looked for a row is written, with item ids only if the
 data was handed to the provider (so "not installed" or "not the real Atom" rows carry none). The row of a request that reaches
 Atom is written before anything is sent (result `pending`, with the ids about to go) and updated with the result; when it cannot be
-written (Engram locked) nothing is sent, and a row left `pending` by a lock is read as "may have been sent". The Audit screen shows
+written (Engram locked, or a database error, told apart on screen) nothing is sent, and a row left `pending` by a lock is read as
+"sent or about to be sent; no result was recorded". Writing the row and remembering it cannot be cut in half by Stop, and the
+result is written even if the request is stopped just then, so a request has exactly one row. `begin` runs under the store's lock
+and checks that every item of the plan still exists: an item forgotten after the plan was made means no row and the error
+`forgotten`, and nothing is sent. From then on the request is watched: the forget marks it inside its own transaction, and the
+client asks right before it hands the items over, under the same lock as the deadline check, so a forget before that moment means
+nothing is sent (the row ends `forgotten`, without ids). What is left is a forget that starts after that check, while the items are
+already crossing the binder: they were sent, and the forget removes the id from the row as below. The Audit screen shows
 these rows in plain words, and the new value of every `ai_setting` change. Item ids are ULIDs and carry the item's creation time, so
 the forget (`Forgetter.forgetItems`, every forget path goes through it) removes the forgotten ids from every `ai.generate` row in its
 own transaction; the count of items sent stays (tests check both, also for a request still running during the forget). Other audit
@@ -740,7 +749,7 @@ phone" (or "in the cloud via Atom") and the items it cites as chips. Citations t
 answer is not saved; Save makes a typed note through the normal capture path, with the question as title (cut on a whole
 character) and "from Atom" in the text, which is forgotten like any note. When any item that was sent was personal, the note is
 marked personal too (a reserved conversation key, so no person and no card is made of it) and is not sent again while that switch
-is off. A changed search clears an answer to the old question. Ask and the card dialog each have their own request, so stopping
+is off. A changed search clears an answer to the old question (the same words, ignoring case and spaces at the ends, keep it). Ask and the card dialog each have their own request, so stopping
 one leaves the other, and changing the mode or the personal switch stops both. Settings binds Atom for `ai.info` only on "Check
 again" or when AI is first switched on; opening Privacy reads the package manager and shows the last answer. A reply-owed card offers "Draft with Atom" (the draft is shown with Copy only); follow-up and
 trip cards offer "Summarize with Atom". Answers are cleaned of control and bidi-override characters and cut to the task's limit;
@@ -750,7 +759,8 @@ links in them are not made clickable and nothing in them is run. The instruction
 **D116. "Open in Atom" is a plain share.** An item's menu has "Open in Atom" when Atom is installed, passes the package and certificate
 check, and has a screen for shared text: `ACTION_SEND`, `text/plain`, with Atom's package set. It is not offered for sensitive items.
 The first time, a note says the text goes to Atom and Atom's rules apply from there. The package and certificate check runs again
-at the tap, and the share is made only if it still names the same package and its audit row was written. It needs no AI role, so it is the one AI feature
+at the tap, and the share is made only if it still names the same package and its audit row was written. The note counts as seen
+once the share screen has opened. It needs no AI role, so it is the one AI feature
 that works with today's Atom. It is an audit row (`open_in_atom`).
 
 **D117. A fake AI provider lives in the debug build only.** For instrumented tests, app/src/debug has a non-exported

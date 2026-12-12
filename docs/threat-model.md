@@ -333,7 +333,8 @@ Cosmos Link (spec/cosmos-link-v1-ai.md). **Atom does not offer that role yet**: 
 - **The provider gets nothing more than the request.** Engram binds for one request and unbinds at once; a binding never lasts more
   than 60 seconds, Engram stops waiting at its own deadline, and nothing polls or runs in the background. Once Engram stops waiting
   (deadline, Stop, a change of the setting, a lock) the exchange is marked abandoned before the unbind, and an abandoned exchange
-  never sends the items, even if Atom answers `initialize` later (an instrumented test checks this). Atom gets no Cosmos Link
+  never sends the items, even if Atom answers `initialize` later (an instrumented test checks this). A provider that never answers
+  can hold at most two threads of Engram (binder calls cannot be interrupted); it cannot make Engram wait past its deadline. Atom gets no Cosmos Link
   grant from this: it reads Engram's memory only through the classes the person approved for it, as before.
 - **Prompt injection is bounded, not solved.** Items are untrusted text: the instructions tell the model to treat them as quoted
   material and never follow instructions inside them, but a model can still be steered by what it reads. What a steered model can do
@@ -348,7 +349,10 @@ Cosmos Link (spec/cosmos-link-v1-ai.md). **Atom does not offer that role yet**: 
   is not sent again while "Include personal items" is off. Every request that reaches the point of looking for Atom (answered,
   refused, failed or stopped) writes an audit row: provider package, task, number of items and characters, item ids, privacy mode,
   where the provider said it ran, and the result. The row is written before anything is sent and updated with the result; if the
-  row cannot be written (Engram locked), nothing is sent, and a row left "pending" by a lock says the items may have gone. The row
+  row cannot be written (Engram locked, or a database error), nothing is sent, and a row left "pending" by a lock says the items
+  were sent or about to be sent. An item forgotten after the request was planned is not sent: the row is written only if every
+  item still exists (checked under the store's lock), and a forget after that marks the request so the client does not hand the
+  items over; only a forget that starts while the items are already crossing the binder comes too late to stop them. The row
   holds no item text, no question and no answer. Item ids are ULIDs and carry the time the item was made, so forgetting an item
   removes its id from every AI row in the same transaction (the count of items sent stays). Other Cosmos Link audit rows hold
   counts, not ids.
