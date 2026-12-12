@@ -123,7 +123,7 @@ class ExportRejectTest {
 
     /** A body whose first record claims [len] bytes (written by hand: [RecordWriter] refuses to write such a record). */
     private fun craftWithLength(len: Int): ByteArray {
-        val (h, key) = ExportFormat.newHeader(p.recoveryKey, 1L)
+        val (h, key) = ExportFormat.newHeader(p.root, 1L)
         val out = java.io.ByteArrayOutputStream()
         out.write(h.bytes)
         val body = io.github.namanwtf.engram.core.crypto.StreamAead.Writer(key, out, h.bytes)

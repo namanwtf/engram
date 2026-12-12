@@ -113,10 +113,11 @@ class ExportRoundTripTest {
         assertFalse(b.store.consents.isEnabled(CaptureSource.SCREENSHOT.wire))
         assertFalse(b.store.consents.isEnabled("notification:com.example.chat"))
         assertTrue(b.store.consents.notificationApps().isEmpty())
-        for (src in listOf(CaptureSource.SCREENSHOT, CaptureSource.NOTIFICATION, CaptureSource.CALENDAR, CaptureSource.LINK)) assertFalse(b.store.consents.isEnabled(src.wire), src.wire)
-        // an "off" the person chose is kept; a gesture source they never touched has a new memory's default
-        assertFalse(b.store.consents.isEnabled(CaptureSource.SHARE.wire))
-        assertTrue(b.store.consents.isEnabled(CaptureSource.MANUAL.wire))
+        // every way of capturing is off, the ones that need a gesture (share sheet, tile) too; only a note typed in Engram is not a switch
+        for (src in CaptureSource.entries) {
+            if (src == CaptureSource.MANUAL) assertTrue(b.store.consents.isEnabled(src.wire)) else assertFalse(b.store.consents.isEnabled(src.wire), src.wire)
+        }
+        assertEquals(CaptureSource.entries.size - 1, Restorer.SOURCES_OFF.size)
         assertEquals(1, s.consentsKeptOff)
         assertEquals(0, b.db.count("SELECT COUNT(*) FROM capture_consents WHERE enabled = 1"))
         assertEquals(0, b.db.count("SELECT COUNT(*) FROM link_consents"))

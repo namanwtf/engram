@@ -29,6 +29,12 @@ class ExportException(val reason: Reason, message: String, cause: Throwable? = n
         TOO_LARGE,
         /** Restoring only goes into a new, empty memory. */
         NOT_EMPTY,
+        /** Export only: a file kept in this memory could not be read back (its stored copy is damaged or missing). */
+        STORED_DAMAGED,
+        /** Restore only: the export file itself could not be read (the document went away, its app failed). */
+        UNREADABLE,
+        /** Restore only: the restored memory could not be written on this phone (most often: no room left). */
+        NO_ROOM,
         CANCELLED,
     }
 }
@@ -60,17 +66,20 @@ class ExportHeader internal constructor(
      */
     fun unlock(phrase: String): ByteArray {
         val entropy = Recovery.fromPhrase(phrase) ?: throw ExportException(ExportException.Reason.BAD_PHRASE, "not a recovery phrase")
-        val rk = Recovery.recoveryKey(entropy)
-        entropy.fill(0)
-        try { return unlockWithRecoveryKey(rk) } finally { rk.fill(0) }
+        val root = try { ExportFormat.exportRoot(entropy) } finally { entropy.fill(0) }
+        try { return unlockWithRoot(root) } finally { root.fill(0) }
     }
 
-    fun unlockWithRecoveryKey(recoveryKey: ByteArray): ByteArray {
-        val key = ExportFormat.exportKey(recoveryKey, exportId)
-        if (!MessageDigest.isEqual(ExportFormat.checkValue(key), check)) {
-            key.fill(0)
-            throw ExportException(ExportException.Reason.WRONG_PHRASE, "this export was made with another recovery phrase")
-        }
+    /** As [unlock], from the export root ([ExportFormat.exportRoot]) instead of the phrase. */
+    fun unlockWithRoot(exportRoot: ByteArray): ByteArray {
+        val key = ExportFormat.exportKey(exportRoot, exportId)
+        val mine = ExportFormat.checkValue(key)
+        try {
+            if (!MessageDigest.isEqual(mine, check)) {
+                key.fill(0)
+                throw ExportException(ExportException.Reason.WRONG_PHRASE, "this export was made with another recovery phrase")
+            }
+        } finally { mine.fill(0) }
         return key
     }
 }
@@ -85,19 +94,27 @@ object ExportFormat {
     const val MIME = "application/octet-stream"
 
     private val MAGIC = "ENGX".toByteArray(Charsets.US_ASCII)
+    private const val ROOT_LABEL = "engram/export-root/v1"
     private const val EXPORT_LABEL = "engram/export/v1"
     private const val CHECK_LABEL = "engram/export/check/v1"
     private const val ID_LEN = 16
-    private val KEYS = listOf("engram-export", "format", "schema", "created", "export_id", "kdf", "key", "info", "chunk", "check")
+    private val KEYS = listOf("engram-export", "format", "schema", "created", "export_id", "kdf", "key", "root_info", "info", "chunk", "check")
 
-    /** The body key: HKDF-SHA-256 of the recovery key, salted with the export id, under a label used for nothing else. */
-    fun exportKey(recoveryKey: ByteArray, exportId: ByteArray): ByteArray = Hkdf.derive(recoveryKey, exportId, EXPORT_LABEL)
+    /**
+     * The export root: HKDF-SHA-256 of the phrase's entropy (no salt) under its own label. It is not the recovery key (which is the
+     * AES-GCM key of the vault's recovery wrap, `mk.rec`): the two are siblings from the same entropy, so neither says anything about
+     * the other. The caller zeroes it.
+     */
+    fun exportRoot(entropy: ByteArray): ByteArray = Hkdf.derive(entropy, null, ROOT_LABEL)
+
+    /** The body key of one export: HKDF-SHA-256 of the export root, salted with the export id, under a label used for nothing else. */
+    fun exportKey(exportRoot: ByteArray, exportId: ByteArray): ByteArray = Hkdf.derive(exportRoot, exportId, EXPORT_LABEL)
 
     internal fun checkValue(exportKey: ByteArray): ByteArray = Hkdf.derive(exportKey, null, CHECK_LABEL, 16)
 
     /** A new header (new random export id). Returns the header and the body key; the caller wipes the key. */
-    internal fun newHeader(recoveryKey: ByteArray, createdAt: Long, exportId: ByteArray = Aead.randomBytes(ID_LEN)): Pair<ExportHeader, ByteArray> {
-        val key = exportKey(recoveryKey, exportId)
+    internal fun newHeader(exportRoot: ByteArray, createdAt: Long, exportId: ByteArray = Aead.randomBytes(ID_LEN)): Pair<ExportHeader, ByteArray> {
+        val key = exportKey(exportRoot, exportId)
         val check = checkValue(key)
         val text = buildString {
             append("engram-export=1\n")
@@ -106,7 +123,8 @@ object ExportFormat {
             append("created=").append(createdAt).append('\n')
             append("export_id=").append(hex(exportId)).append('\n')
             append("kdf=hkdf-sha256\n")
-            append("key=recovery\n")
+            append("key=recovery-phrase\n")
+            append("root_info=").append(ROOT_LABEL).append('\n')
             append("info=").append(EXPORT_LABEL).append('\n')
             append("chunk=").append(StreamAead.CHUNK).append('\n')
             append("check=").append(hex(check)).append('\n')
@@ -137,7 +155,7 @@ object ExportFormat {
         if (map["engram-export"] != "1" || map["format"] != FORMAT.toString()) throw ExportException(ExportException.Reason.UNSUPPORTED_VERSION, "header format")
         val schema = map["schema"]?.toIntOrNull() ?: throw damaged("schema")
         if (schema < 1 || schema > Schema.VERSION) throw ExportException(ExportException.Reason.UNSUPPORTED_VERSION, "schema $schema, this build knows ${Schema.VERSION}")
-        if (map["kdf"] != "hkdf-sha256" || map["key"] != "recovery" || map["info"] != EXPORT_LABEL || map["chunk"] != StreamAead.CHUNK.toString()) {
+        if (map["kdf"] != "hkdf-sha256" || map["key"] != "recovery-phrase" || map["root_info"] != ROOT_LABEL || map["info"] != EXPORT_LABEL || map["chunk"] != StreamAead.CHUNK.toString()) {
             throw ExportException(ExportException.Reason.UNSUPPORTED_VERSION, "key derivation")
         }
         val created = map["created"]?.toLongOrNull() ?: throw damaged("created")

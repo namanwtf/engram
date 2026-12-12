@@ -12,11 +12,11 @@ import io.github.namanwtf.engram.core.store.StoreFixture
 import io.github.namanwtf.engram.core.store.StubExtractor
 import java.io.ByteArrayOutputStream
 
-/** A phrase and its recovery key, as the vault has them. */
+/** A phrase and its export root, as the vault gives them out (Vault.exportRootFor). */
 class Phrase {
     val entropy: ByteArray = Recovery.newEntropy()
     val words: String = Recovery.toPhrase(entropy)
-    val recoveryKey: ByteArray get() = Recovery.recoveryKey(entropy)
+    val root: ByteArray get() = ExportFormat.exportRoot(entropy)
 }
 
 private const val DAY = 86_400_000L
@@ -40,12 +40,18 @@ fun fixture(): StoreFixture {
     return f
 }
 
-fun exportOf(f: StoreFixture, p: Phrase): ByteArray = ByteArrayOutputStream().also { Exporter(f.store).export(p.recoveryKey, it) }.toByteArray()
+/** An export as the app makes one: written, then (the document closed) its audit row. */
+fun exportOf(f: StoreFixture, p: Phrase): ByteArray {
+    val out = ByteArrayOutputStream()
+    val e = Exporter(f.store)
+    e.logExported(e.export(p.root, out))
+    return out.toByteArray()
+}
 
 /** An export with a body written by hand, for the cases Engram itself never writes. */
 internal fun craft(p: Phrase, build: (RecordWriter) -> Unit): ByteArray {
     val out = ByteArrayOutputStream()
-    val (h, key) = ExportFormat.newHeader(p.recoveryKey, 1_000L)
+    val (h, key) = ExportFormat.newHeader(p.root, 1_000L)
     out.write(h.bytes)
     val body = StreamAead.Writer(key, out, h.bytes)
     build(RecordWriter(body))

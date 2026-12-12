@@ -105,7 +105,7 @@ class ExportMemoryTest {
         val written = Counter()
         var maxOut = 0L
         FileOutputStream(exportFile).use { fos ->
-            Exporter(a).export(p.recoveryKey, LagOut(fos, taken, written) { maxOut = maxOf(maxOut, it) })
+            Exporter(a).export(p.root, LagOut(fos, taken, written) { maxOut = maxOf(maxOut, it) })
         }
         assertEquals(size, taken.bytes)
         assertTrue(exportFile.length() > size)
