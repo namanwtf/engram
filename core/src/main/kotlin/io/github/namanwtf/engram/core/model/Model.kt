@@ -102,6 +102,26 @@ enum class TranscriptWrite {
     GONE,
 }
 
+/**
+ * Text Engram read from one of an item's files (today: OCR of a picture). Kept apart from the item's own text, shown with where it came
+ * from and how sure the reader was ([confidence], the mean CTC probability of the characters kept), and analysed, indexed and forgotten
+ * with the item.
+ */
+data class RecognizedText(
+    val id: String, val itemId: String, val attachmentId: String?, val kind: String, val text: String,
+    val confidence: Float, val modelId: String, val createdAt: Long,
+)
+
+/** The text the extractors, the full-text index and the embedder read for an item: title, body, then any text read from its files. */
+object AnalysedText {
+    fun of(title: String, text: String, recognized: List<String> = emptyList()): String {
+        val parts = buildList { if (title.isNotEmpty()) add(title); if (text.isNotEmpty()) add(text); recognized.filter { it.isNotBlank() }.forEach { add(it) } }
+        return parts.joinToString("\n")
+    }
+
+    fun of(item: Item): String = of(item.title, item.text, item.recognized.map { it.text })
+}
+
 data class Item(
     val id: String,
     val kind: ItemKind,
@@ -119,6 +139,8 @@ data class Item(
     val state: String,
     val people: List<String> = emptyList(),
     val attachments: List<Attachment> = emptyList(),
+    /** Text read from the item's pictures (OCR), oldest first. */
+    val recognized: List<RecognizedText> = emptyList(),
 )
 
 enum class EntityType(val wire: String) {

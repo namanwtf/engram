@@ -17,12 +17,14 @@ import io.github.namanwtf.engram.core.extract.Extraction
 import io.github.namanwtf.engram.core.extract.ExtractionContext
 import io.github.namanwtf.engram.core.extract.Extractor
 import io.github.namanwtf.engram.core.extract.RuleExtractor
+import io.github.namanwtf.engram.core.model.AnalysedText
 import io.github.namanwtf.engram.core.model.Attachment
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.EventRecord
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewCapture
+import io.github.namanwtf.engram.core.model.RecognizedText
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.model.TranscriptInfo
 import io.github.namanwtf.engram.core.model.TranscriptWrite
@@ -147,13 +149,14 @@ class MemoryStore(
                         "INSERT INTO attachments(id, item_id, kind, mime, size, blob_name, wrapped_key, created_at) VALUES(?,?,?,?,?,?,?,?)",
                         listOf(attId, itemId, a.kind, a.mime, a.bytes.size.toLong(), blobName, Aead.seal(keys.files, dek, attId.toByteArray()), now()),
                     )
-                    // an image or a voice note without text waits for OCR / transcription
-                    if ((a.kind == "image" && c.text.isBlank()) || (a.kind == "audio" && c.text.isBlank())) {
-                        db.execute(
-                            "INSERT INTO jobs(id, item_id, kind, created_at) VALUES(?,?,?,?)",
-                            listOf(Ids.new(now()), itemId, if (a.kind == "audio") "transcribe" else "ocr", now()),
-                        )
+                    // a voice note without text waits for transcription
+                    if (a.kind == "audio" && c.text.isBlank()) {
+                        db.execute("INSERT INTO jobs(id, item_id, kind, created_at) VALUES(?,?,?,?)", listOf(Ids.new(now()), itemId, "transcribe", now()))
                     }
+                }
+                // a picture waits for OCR (one job per item, whatever the number of pictures; it never runs during the capture itself)
+                if (c.attachments.any { it.kind == "image" }) {
+                    db.execute("INSERT INTO jobs(id, item_id, kind, created_at) VALUES(?,?,?,?)", listOf(Ids.new(now()), itemId, JOB_OCR, now()))
                 }
                 db.execute("INSERT INTO items_fts(rowid, title, text, extra) SELECT rid, title, text, '' FROM items WHERE id = ?", listOf(itemId))
                 for (p in c.people) graph.mention(itemId, "person", p, 0.9f, null, "user")
@@ -267,13 +270,13 @@ class MemoryStore(
         db.transaction {
             val item = getItemInternal(itemId) ?: return@transaction
             val ctx = ExtractionContext(item.createdAt, zone, item.direction, item.sender)
-            val found = extractor.extract(item.title + (if (item.title.isNotEmpty() && item.text.isNotEmpty()) "\n" else "") + item.text, ctx)
+            // the text read from the item's pictures is analysed after its own text (spans index into AnalysedText.of(item))
+            val found = extractor.extract(AnalysedText.of(item), ctx)
             graph.replaceExtractions(item, found, extractor)
             // the full-text row also carries what was extracted, so "asha" finds "Hi A." from a person named Asha
             val extra = (graph.peopleOf(itemId) + found.filter { it.kind.name in setOf("PLACE", "ORG", "BOOKING") }.map { it.value }).distinct().joinToString(" ")
-            db.execute("DELETE FROM items_fts WHERE rowid = (SELECT rid FROM items WHERE id = ?)", listOf(itemId))
-            db.execute("INSERT INTO items_fts(rowid, title, text, extra) SELECT rid, title, text, ? FROM items WHERE id = ?", listOf(extra, itemId))
-            val vec = embedder.embed(item.title + " " + item.text + " " + extra)
+            writeFts(item, extra)
+            val vec = embedder.embed(item.title + " " + bodyWithRecognized(item) + " " + extra)
             db.execute(
                 "INSERT INTO embeddings(item_id, model_id, dim, vec) VALUES(?,?,?,?) ON CONFLICT(item_id) DO UPDATE SET model_id = excluded.model_id, dim = excluded.dim, vec = excluded.vec",
                 listOf(itemId, embedder.modelId, vec.size, VectorCodec.encode(vec)),
@@ -286,13 +289,56 @@ class MemoryStore(
     internal fun refreshFts(itemId: String) {
         val extra = (graph.peopleOf(itemId) + db.query("SELECT value FROM extractions WHERE item_id = ? AND kind IN ('place','org','booking') AND user_state != 'rejected'", listOf(itemId)) { it.getString(0) })
             .distinct().joinToString(" ")
-        db.execute("DELETE FROM items_fts WHERE rowid = (SELECT rid FROM items WHERE id = ?)", listOf(itemId))
-        db.execute("INSERT INTO items_fts(rowid, title, text, extra) SELECT rid, title, text, ? FROM items WHERE id = ?", listOf(extra, itemId))
         val item = getItemInternal(itemId) ?: return
-        val vec = embedder.embed(item.title + " " + item.text + " " + extra)
+        writeFts(item, extra)
+        val vec = embedder.embed(item.title + " " + bodyWithRecognized(item) + " " + extra)
         db.execute("UPDATE embeddings SET dim = ?, vec = ? WHERE item_id = ?", listOf(vec.size, VectorCodec.encode(vec), itemId))
         vectors.put(itemId, vec)
     }
+
+    /** The item's body as indexed: its own text, then the text read from its pictures. */
+    private fun bodyWithRecognized(item: Item): String = AnalysedText.of("", item.text, item.recognized.map { it.text })
+
+    /** Replaces the item's full-text row; the "text" column carries the text read from its pictures too, so a search finds it there. */
+    private fun writeFts(item: Item, extra: String) {
+        db.execute("DELETE FROM items_fts WHERE rowid = (SELECT rid FROM items WHERE id = ?)", listOf(item.id))
+        db.execute("INSERT INTO items_fts(rowid, title, text, extra) SELECT rid, title, ?, ? FROM items WHERE id = ?", listOf(bodyWithRecognized(item), extra, item.id))
+    }
+
+    /**
+     * Stores the text OCR read from one picture of an item (replacing an earlier reading of the same picture), marks the item's OCR job
+     * done, and then does what an edit of the text does: sensitivity is raised if the new text looks private (an OTP in a screenshot is
+     * only known once it is read), the rules run again over title + text + read text, and the full-text row, the vector and the cards
+     * follow. Blank [text] just records that the picture was read and held nothing. Returns false when the item is gone.
+     */
+    fun setImageText(itemId: String, attachmentId: String?, text: String, confidence: Float, modelId: String): Boolean = synchronized(lock) {
+        val ok = db.transaction {
+            if (db.count("SELECT COUNT(*) FROM items WHERE id = ?", listOf(itemId)) == 0L) return@transaction false
+            if (attachmentId != null) db.execute("DELETE FROM recognized_text WHERE item_id = ? AND kind = ? AND attachment_id = ?", listOf(itemId, KIND_OCR, attachmentId))
+            else db.execute("DELETE FROM recognized_text WHERE item_id = ? AND kind = ? AND attachment_id IS NULL", listOf(itemId, KIND_OCR))
+            val clean = text.trim().take(MAX_TEXT_CHARS)
+            if (clean.isNotEmpty()) {
+                db.execute(
+                    "INSERT INTO recognized_text(id, item_id, attachment_id, kind, text, confidence, model_id, created_at) VALUES(?,?,?,?,?,?,?,?)",
+                    listOf(Ids.new(now()), itemId, attachmentId, KIND_OCR, clean, confidence.toDouble().coerceIn(0.0, 1.0), modelId.take(200), now()),
+                )
+            }
+            db.execute("UPDATE items SET updated_at = ? WHERE id = ?", listOf(now(), itemId))
+            db.execute("UPDATE jobs SET state = 'done' WHERE item_id = ? AND kind = ?", listOf(itemId, JOB_OCR))
+            reclassify(itemId)
+            analyze(itemId)
+            true
+        }
+        if (ok) runCatching { cards.refreshForItem(itemId) }
+        ok
+    }
+
+    fun recognizedText(itemId: String): List<RecognizedText> = synchronized(lock) { recognizedInternal(itemId) }
+
+    private fun recognizedInternal(itemId: String): List<RecognizedText> = db.query(
+        "SELECT id, item_id, attachment_id, kind, text, confidence, model_id, created_at FROM recognized_text WHERE item_id = ? ORDER BY created_at, id",
+        listOf(itemId),
+    ) { RecognizedText(it.getString(0), it.getString(1), it.getStringOrNull(2), it.getString(3), it.getString(4), it.getDouble(5).toFloat(), it.getString(6), it.getLong(7)) }
 
     /** Sets the text that OCR or speech recognition produced for an item and re-analyses it. */
     fun setRecognizedText(itemId: String, text: String, jobKind: String) = synchronized(lock) {
@@ -555,7 +601,7 @@ class MemoryStore(
     /** Raises (never lowers) an item's sensitivity when its text now looks private. The user can still set it by hand. */
     private fun reclassify(id: String) {
         val i = getItemInternal(id) ?: return
-        val s = Sensitivity.max(i.sensitivity, SensitivityRules.classify(i.title + "\n" + i.text, i.sensitivity))
+        val s = Sensitivity.max(i.sensitivity, SensitivityRules.classify(AnalysedText.of(i), i.sensitivity))
         if (s != i.sensitivity) db.execute("UPDATE items SET sensitivity = ? WHERE id = ?", listOf(s.wire, id))
     }
 
@@ -575,10 +621,13 @@ class MemoryStore(
         attachments = db.query("SELECT id, item_id, kind, mime, size, created_at FROM attachments WHERE item_id = ? ORDER BY created_at", listOf(i.id)) {
             Attachment(it.getString(0), it.getString(1), it.getString(2), it.getString(3), it.getLong(4), it.getLong(5))
         },
+        recognized = recognizedInternal(i.id),
     )
 
     companion object {
         const val MAX_TEXT_CHARS = 256_000
+        const val JOB_OCR = "ocr"
+        const val KIND_OCR = "ocr"
         const val MAX_TITLE_CHARS = 500
         /** The extractor name of facts a calendar stated about an event (not found by a rule). */
         const val SOURCE_CALENDAR = "source:calendar"

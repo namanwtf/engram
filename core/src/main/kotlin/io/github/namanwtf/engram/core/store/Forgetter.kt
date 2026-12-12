@@ -15,8 +15,8 @@ import kotlinx.serialization.json.jsonPrimitive
 data class ForgetReport(val items: Int, val files: Int)
 
 /**
- * Forget cascades through the event log, items, attachments (rows, keys and files), extractions, graph links, commitments, cards,
- * embeddings, full-text rows, queued jobs, transcript records and pending confirmations, then the in-memory vector index. After the transaction the files
+ * Forget cascades through the event log, items, attachments (rows, keys and files), text read from pictures (OCR), extractions, graph
+ * links, commitments, cards, embeddings, full-text rows, queued jobs, transcript records and pending confirmations, then the in-memory vector index. After the transaction the files
  * are deleted, the full-text segments are merged and the database is vacuumed so no page keeps the old text (secure_delete is on for
  * the SQLCipher handle). The audit log records that a forget happened and how much, never what.
  */
@@ -106,7 +106,7 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
         val r = forgetItems(ids, "all", tombstone = false)
         db.transaction {
             db.execute("INSERT INTO forget_lock(id) VALUES(1)")
-            for (t in listOf("links", "commitments", "entity_aliases", "entities", "extractions", "cards", "jobs", "transcripts", "pending_confirmations", "events", "source_tombstones")) db.execute("DELETE FROM $t")
+            for (t in listOf("links", "commitments", "entity_aliases", "entities", "extractions", "recognized_text", "cards", "jobs", "transcripts", "pending_confirmations", "events", "source_tombstones")) db.execute("DELETE FROM $t")
             db.execute("DELETE FROM forget_lock")
         }
         blobs.names().forEach { runCatching { blobs.delete(it) } }
@@ -140,6 +140,7 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
                 db.execute("DELETE FROM links WHERE item_id = ? OR (src_type = 'item' AND src_id = ?)", listOf(id, id))
                 db.execute("DELETE FROM commitments WHERE item_id = ?", listOf(id))
                 db.execute("DELETE FROM embeddings WHERE item_id = ?", listOf(id))
+                db.execute("DELETE FROM recognized_text WHERE item_id = ?", listOf(id))
                 db.execute("DELETE FROM jobs WHERE item_id = ?", listOf(id))
                 db.execute("DELETE FROM transcripts WHERE item_id = ?", listOf(id))
                 db.execute("DELETE FROM cards WHERE item_id = ?", listOf(id))

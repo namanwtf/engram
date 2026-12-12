@@ -5,7 +5,7 @@ package io.github.namanwtf.engram.core.db
  * `PRAGMA user_version` holds the applied version.
  */
 object Schema {
-    const val VERSION = 3
+    const val VERSION = 4
 
     val MIGRATIONS: List<String> = listOf(
         """
@@ -253,6 +253,21 @@ object Schema {
             updated_at INTEGER NOT NULL,
             user_state TEXT NOT NULL DEFAULT 'auto'
         );
+        """.trimIndent(),
+        // 4: text read from an item's pictures (OCR), kept apart from what the person typed so it can be shown with its source and
+        // confidence, replaced when read again, and forgotten with the item. Inside the encrypted database like all other text.
+        """
+        CREATE TABLE recognized_text(
+            id TEXT PRIMARY KEY,
+            item_id TEXT NOT NULL,
+            attachment_id TEXT,
+            kind TEXT NOT NULL,
+            text TEXT NOT NULL,
+            confidence REAL NOT NULL,
+            model_id TEXT NOT NULL,
+            created_at INTEGER NOT NULL
+        );
+        CREATE INDEX recognized_text_item ON recognized_text(item_id);
         """.trimIndent(),
     )
 

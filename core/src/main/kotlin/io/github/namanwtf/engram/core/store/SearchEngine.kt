@@ -41,7 +41,7 @@ class SearchEngine(private val store: MemoryStore) {
         if (q.isEmpty()) {
             // newest first, filtered and paged in SQL: nothing but the page is read
             return store.itemsPage(take, offset, filter.kinds, filter.since, filter.allowed)
-                .map { SearchHit(it, 0.0, snippetOf(it.text), listOf("recent")) }
+                .map { SearchHit(it, 0.0, snippetOf(body(it)), listOf("recent")) }
         }
         val pool = POOL // the same candidates for every page, so paging with an offset neither skips nor repeats
         val fts = ftsRanked(q, pool)
@@ -68,9 +68,10 @@ class SearchEngine(private val store: MemoryStore) {
             val ageDays = ((now - item.createdAt).coerceAtLeast(0)) / 86_400_000.0
             val recency = 1.0 + 0.25 * 0.5.pow(ageDays / 30.0)
             val why = reasons[item.id].orEmpty().toMutableList().also { if (ageDays < 3) it.add("recent") }
-            SearchHit(item, (fused[item.id] ?: 0.0) * recency, snippets[item.id]?.takeIf { it.isNotBlank() } ?: snippetOf(item.text), why)
+            SearchHit(item, (fused[item.id] ?: 0.0) * recency, snippets[item.id].orEmpty(), why)
         }.sortedByDescending { it.score }.drop(offset).take(take)
-        return ranked.map { it.copy(item = store.withExtras(it.item)) }
+        // the page gets its people, files and text read from pictures; the snippet falls back to those when FTS gave none
+        return ranked.map { h -> store.withExtras(h.item).let { full -> h.copy(item = full, snippet = h.snippet.ifBlank { snippetOf(body(full)) }) } }
     }
 
     private fun passes(i: Item, f: SearchFilter): Boolean =
@@ -87,6 +88,9 @@ class SearchEngine(private val store: MemoryStore) {
             ) { it.getString(0) to it.getString(1) }
         } catch (e: Exception) { emptyList() } // a malformed MATCH expression must not break search
     }
+
+    /** The item's text, or the text read from its pictures when it has none of its own. */
+    private fun body(i: Item): String = i.text.ifBlank { i.recognized.joinToString("\n") { it.text } }
 
     private fun snippetOf(text: String): String = text.replace('\n', ' ').trim().let { if (it.length > 140) it.take(140) + "…" else it }
 }
