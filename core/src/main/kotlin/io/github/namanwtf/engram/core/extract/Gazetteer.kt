@@ -82,13 +82,26 @@ internal object Gazetteer {
         """,
     )
 
+    /**
+     * Labels, place words and form fields that are never a person even though they are capitalised ("Passenger: ...",
+     * "Park Avenue", "Taj Palace"). Kept apart from [STOP] so place suffixes still count as part of a place name.
+     */
+    private val NOT_A_NAME: Set<String> = set(
+        """
+        passenger passengers return returns departure departing arrival arriving avenue street lane plaza palace airport junction mall park road nagar colony
+        market temple beach fort lake circle chowk bazaar bazar tower towers heights residency inn lodge villa pickup drop dropoff fare price cost fee fees
+        tax taxes rate quantity qty item name gender age mobile contact destination source origin route stay nights guests class coach berth fromdate todate
+        pax ticketno helpline website url link code coupon promo voucher discount cashback
+        """,
+    )
+
     /** Words that are common English / Hinglish words, labels or brands (cities excluded). */
     fun isCommonWord(token: String): Boolean = token.lowercase(Locale.ROOT) in STOP
 
     /** True for words that are never a person's name: common words, labels, brands, weekdays, months, cities. */
     fun isNotName(token: String): Boolean {
         val l = token.lowercase(Locale.ROOT)
-        if (l in STOP || l in CITIES) return true
+        if (l in STOP || l in NOT_A_NAME || l in CITIES) return true
         val n = Lexicon.norm(token)
         return Lexicon.WEEKDAYS.map.containsKey(n) || Lexicon.MONTHS.map.containsKey(n)
     }
