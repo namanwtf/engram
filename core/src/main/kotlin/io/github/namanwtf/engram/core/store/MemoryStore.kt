@@ -99,7 +99,11 @@ class MemoryStore(
         else -> listOf(c.source.wire)
     }
 
-    fun capture(raw: NewCapture): CaptureResult = synchronized(lock) {
+    /**
+     * Stores a capture. [collectOrphans] = false leaves the clean-up of people no longer named anywhere to the caller (a calendar sync
+     * updates many items and cleans up once at the end).
+     */
+    fun capture(raw: NewCapture, collectOrphans: Boolean = true): CaptureResult = synchronized(lock) {
         // one huge item must not make every list and search fail (a cursor window is about 2 MB)
         val c = raw.copy(text = raw.text.take(MAX_TEXT_CHARS), title = raw.title.take(MAX_TITLE_CHARS))
         val needed = consentKeysOf(c)
@@ -109,8 +113,10 @@ class MemoryStore(
             return CaptureResult.Refused("${c.source.label} is off")
         }
         if (c.sourceKey != null) {
+            // forgotten one by one earlier: the source sending it again does not bring it back (and is not worth an audit line each time)
+            if (tombstoned(c.source, c.sourceKey)) return CaptureResult.Refused(FORGOTTEN)
             val existing = db.queryOne("SELECT id, source_hash FROM items WHERE source = ? AND source_key = ?", listOf(c.source.wire, c.sourceKey)) { it.getString(0) to it.getStringOrNull(1) }
-            if (existing != null) return updateFromSource(existing.first, existing.second, c, consentKey)
+            if (existing != null) return updateFromSource(existing.first, existing.second, c, consentKey, collectOrphans)
         }
         val itemId = Ids.new(c.createdAt)
         val eventId = Ids.new(now())
@@ -167,7 +173,7 @@ class MemoryStore(
      * otherwise the item's title, text, due time and source facts are replaced, its sensitivity can only go up, the event log gets an
      * "update" entry, and the item is analysed again (the user's corrections of extracted facts are kept, as in [analyze]).
      */
-    private fun updateFromSource(itemId: String, oldHash: String?, c: NewCapture, consentKey: String): CaptureResult {
+    private fun updateFromSource(itemId: String, oldHash: String?, c: NewCapture, consentKey: String, collectOrphans: Boolean): CaptureResult {
         val hash = fingerprint(c)
         if (hash == oldHash) return CaptureResult.Stored(itemId, "", CaptureResult.Change.UNCHANGED)
         val eventId = Ids.new(now())
@@ -183,7 +189,7 @@ class MemoryStore(
                 listOf(c.title, c.text, c.dueAt, sens.wire, now(), hash, itemId),
             )
             writeSourceFacts(itemId, c)
-            graph.collectOrphans() // an attendee who left the event and is named nowhere else
+            if (collectOrphans) graph.collectOrphans() // an attendee who left the event and is named nowhere else
             analyze(itemId)
             audit.log(c.actor, "update", sens.wire, c.source.wire, 1)
         }
@@ -220,6 +226,10 @@ class MemoryStore(
         // a name is a person; an address alone is not shown as one
         for (a in e.attendees) if (a.isNotBlank() && '@' !in a) graph.mention(itemId, "person", a, 0.9f, extractionId, how)
     }
+
+    /** True when an item with this source key was forgotten on its own (see [Forgetter.forgetItems]). */
+    internal fun tombstoned(source: CaptureSource, sourceKey: String): Boolean =
+        db.count("SELECT COUNT(*) FROM source_tombstones WHERE source = ? AND key_hash = ?", listOf(source.wire, keyHash(sourceKey))) > 0
 
     /** What a source said about an item, in one string, so a re-import that says the same thing again changes nothing. */
     private fun fingerprint(c: NewCapture): String {
@@ -418,6 +428,13 @@ class MemoryStore(
         const val MAX_TITLE_CHARS = 500
         /** The extractor name of facts a calendar stated about an event (not found by a rule). */
         const val SOURCE_CALENDAR = "source:calendar"
+        /** The reason of a [CaptureResult.Refused] for an item the person forgot on its own. */
+        const val FORGOTTEN = "forgotten"
+
+        /** The hash kept for a forgotten source key (the key itself names a calendar and an event; the hash only lets it be recognised). */
+        fun keyHash(sourceKey: String): String =
+            MessageDigest.getInstance("SHA-256").digest(sourceKey.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+
         const val ITEM_COLS = "id, kind, source, created_at, updated_at, title, text, due_at, sensitivity, direction, sender, app, thread, state"
     }
 }

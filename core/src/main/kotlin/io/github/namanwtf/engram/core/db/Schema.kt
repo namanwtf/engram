@@ -218,12 +218,21 @@ object Schema {
             PRIMARY KEY(day, key)
         );
         """.trimIndent(),
-        // 2: a stable key of an item in its source (a calendar instance), so a re-import updates the item instead of adding one, and a
-        // fingerprint of what the source said last time, so an unchanged re-import does nothing
+        // 2: a stable key of an item in its source (a calendar instance), so a re-import updates the item instead of adding one, a
+        // fingerprint of what the source said last time, so an unchanged re-import does nothing, and the keys of items forgotten one by one
         """
         ALTER TABLE items ADD COLUMN source_key TEXT;
         ALTER TABLE items ADD COLUMN source_hash TEXT;
         CREATE UNIQUE INDEX items_source_key ON items(source, source_key) WHERE source_key IS NOT NULL;
+
+        -- Items the person forgot one by one from a source that sends them again (a calendar instance): the SHA-256 of their source
+        -- key, so the next read does not bring them back. Removed when the whole source is forgotten.
+        CREATE TABLE source_tombstones(
+            source TEXT NOT NULL,
+            key_hash TEXT NOT NULL,
+            created_at INTEGER NOT NULL,
+            PRIMARY KEY(source, key_hash)
+        );
         """.trimIndent(),
     )
 

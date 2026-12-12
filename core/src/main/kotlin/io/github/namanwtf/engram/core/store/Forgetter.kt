@@ -18,8 +18,21 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
 
     fun forgetItem(id: String): ForgetReport = forgetItems(listOf(id))
 
+    /**
+     * Forgets everything a source brought in. For a source that reads on its own (notifications, the calendar) it is also switched
+     * off and its per-app or per-calendar switches are removed, so the next read does not bring it all back and the names of the apps
+     * and calendars go too. The keys of items that were forgotten one by one go as well: nothing of the source is left to remember them by.
+     */
     fun forgetSource(source: CaptureSource): ForgetReport = synchronized(store.lock) {
-        forgetItems(db.query("SELECT id FROM items WHERE source = ?", listOf(source.wire)) { it.getString(0) }, "source:${source.wire}")
+        val r = forgetItems(db.query("SELECT id FROM items WHERE source = ?", listOf(source.wire)) { it.getString(0) }, "source:${source.wire}", tombstone = false)
+        db.transaction {
+            db.execute("DELETE FROM source_tombstones WHERE source = ?", listOf(source.wire))
+            if (source in SWITCHED_OFF_BY_FORGET) {
+                store.consents.set(source.wire, false, "switched off when everything from it was forgotten")
+                db.execute("DELETE FROM capture_consents WHERE source LIKE ?", listOf(source.wire + ":%"))
+            }
+        }
+        r
     }
 
     /**
@@ -70,10 +83,10 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
 
     fun forgetAll(): ForgetReport = synchronized(store.lock) {
         val ids = db.query("SELECT id FROM items") { it.getString(0) }
-        val r = forgetItems(ids, "all")
+        val r = forgetItems(ids, "all", tombstone = false)
         db.transaction {
             db.execute("INSERT INTO forget_lock(id) VALUES(1)")
-            for (t in listOf("links", "commitments", "entity_aliases", "entities", "extractions", "cards", "jobs", "pending_confirmations", "events")) db.execute("DELETE FROM $t")
+            for (t in listOf("links", "commitments", "entity_aliases", "entities", "extractions", "cards", "jobs", "pending_confirmations", "events", "source_tombstones")) db.execute("DELETE FROM $t")
             db.execute("DELETE FROM forget_lock")
         }
         blobs.names().forEach { runCatching { blobs.delete(it) } }
@@ -82,12 +95,23 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
         r
     }
 
-    fun forgetItems(ids: List<String>, why: String = "item"): ForgetReport = synchronized(store.lock) {
+    /**
+     * Forgets [ids] and everything derived from them. [actor] is who asked (the person, or a source that no longer has the item).
+     * With [tombstone], an item that came with a source key (a calendar instance) leaves the hash of that key behind so its source
+     * does not bring it back. With [compactNow] = false the file is not rewritten now: compaction is noted as due and done at the next
+     * forget the person asks for, or at an unlock while the phone is charging (see [compactIfNeeded]).
+     */
+    fun forgetItems(ids: List<String>, why: String = "item", actor: String = "user", tombstone: Boolean = true, compactNow: Boolean = true): ForgetReport = synchronized(store.lock) {
         if (ids.isEmpty()) return ForgetReport(0, 0)
         val files = ArrayList<String>()
         db.transaction {
             db.execute("INSERT INTO forget_lock(id) VALUES(1)")
             for (id in ids) {
+                if (tombstone) {
+                    db.query("SELECT source, source_key FROM items WHERE id = ? AND source_key IS NOT NULL", listOf(id)) { it.getString(0) to it.getString(1) }.firstOrNull()?.let { (src, key) ->
+                        db.execute("INSERT OR IGNORE INTO source_tombstones(source, key_hash, created_at) VALUES(?,?,?)", listOf(src, MemoryStore.keyHash(key), store.now()))
+                    }
+                }
                 db.query("SELECT blob_name FROM attachments WHERE item_id = ?", listOf(id)) { it.getString(0) }.let { files.addAll(it) }
                 db.execute("DELETE FROM items_fts WHERE rowid = (SELECT rid FROM items WHERE id = ?)", listOf(id))
                 db.execute("DELETE FROM events WHERE item_id = ?", listOf(id))
@@ -104,11 +128,11 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
             }
             store.graph.collectOrphans()
             db.execute("DELETE FROM forget_lock")
-            store.audit.log("user", "forget", why, why, ids.size)
+            store.audit.log(actor, "forget", why, why, ids.size)
         }
         ids.forEach { store.vectors.remove(it) }
         files.forEach { runCatching { blobs.delete(it) } }
-        compact()
+        if (compactNow) compact() else db.execute("INSERT INTO meta(key, value) VALUES('compact_due', '1') ON CONFLICT(key) DO UPDATE SET value = '1'")
         ForgetReport(ids.size, files.size)
     }
 
@@ -122,7 +146,7 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
             db.execute("VACUUM")
             true
         } catch (_: Exception) { false }
-        if (ok) db.execute("DELETE FROM meta WHERE key = 'needs_compact'")
+        if (ok) db.execute("DELETE FROM meta WHERE key IN ('needs_compact', 'compact_due')")
         else db.execute("INSERT INTO meta(key, value) VALUES('needs_compact', '1') ON CONFLICT(key) DO UPDATE SET value = '1'")
         return ok
     }
@@ -130,5 +154,16 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
     /** True while an earlier forget could not finish compacting (the user is told on the Privacy screen). */
     fun compactionPending(): Boolean = db.count("SELECT COUNT(*) FROM meta WHERE key = 'needs_compact'") > 0
 
-    fun compactIfNeeded(): Boolean = synchronized(store.lock) { if (compactionPending()) compact() else true }
+    /** True while a forget that did not compact on purpose (a calendar sync that removed events) waits for compaction. */
+    fun compactionDue(): Boolean = db.count("SELECT COUNT(*) FROM meta WHERE key = 'compact_due'") > 0
+
+    /** Compacts when an earlier forget could not; with [includeDue] also when one only put it off. */
+    fun compactIfNeeded(includeDue: Boolean = false): Boolean = synchronized(store.lock) {
+        if (compactionPending() || (includeDue && compactionDue())) compact() else true
+    }
+
+    companion object {
+        /** Sources that read on their own: forgetting everything from one also switches it off. */
+        val SWITCHED_OFF_BY_FORGET = setOf(CaptureSource.NOTIFICATION, CaptureSource.CALENDAR)
+    }
 }

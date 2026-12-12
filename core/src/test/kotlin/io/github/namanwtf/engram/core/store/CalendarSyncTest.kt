@@ -10,6 +10,7 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -154,8 +155,93 @@ class CalendarSyncTest {
         assertEquals(0, f.db.count("SELECT COUNT(*) FROM items_fts WHERE items_fts MATCH ?", listOf("Dentist")))
         assertNotNull(f.store.getItem(note), "other sources stay")
         assertTrue(f.store.graph.entities().any { it.name == "Asha Sharma" }, "still named in the note")
-        // the next sync brings them back only because the calendar is still on: forgetting is not switching off
-        assertEquals(2, f.sync(f.meeting(), f.meeting(title = "Dentist", location = "Indiranagar clinic", id = 9, h = 11)).added)
+        // forgetting the source also switches it off, with every calendar's own switch: the next read brings nothing back
+        assertTrue(!f.store.consents.isEnabled("calendar"))
+        assertTrue(f.store.consents.calendarStates().isEmpty())
+        val again = f.sync(f.meeting(), f.meeting(title = "Dentist", location = "Indiranagar clinic", id = 9, h = 11))
+        assertEquals(0, again.added)
+        assertEquals(0, f.db.count("SELECT COUNT(*) FROM items WHERE source = 'calendar'"))
+    }
+
+    @Test fun anEventForgottenOnItsOwnIsNotBroughtBackBySync() {
+        val f = fixture()
+        val dentist = f.meeting(title = "Dentist", location = "Indiranagar clinic", id = 9, h = 11)
+        f.sync(f.meeting(), dentist)
+        val id = f.calendarItems().single { it.title == "Dentist" }.id
+        f.store.forgetter.forgetItem(id)
+        // what is kept is a hash of the instance's key, not the key and nothing of the event
+        val hashes = f.db.query("SELECT key_hash FROM source_tombstones WHERE source = 'calendar'") { it.getString(0) }
+        assertEquals(listOf(MemoryStore.keyHash(CalendarMapping.key(dentist))), hashes)
+
+        val r = f.sync(f.meeting(), dentist)
+        assertEquals(1, r.forgotten)
+        assertEquals(0, r.added)
+        assertEquals(listOf("Design review"), f.calendarItems().map { it.title })
+        // an envelope that carries it (sealed before the forget) is refused as well
+        assertIs<CaptureResult.Refused>(f.store.capture(CalendarMapping.toCapture(dentist, f.clock, f.zone)))
+
+        // forgetting the whole source removes the hashes too; switched on again, the calendar is read afresh
+        f.store.forgetter.forgetSource(CaptureSource.CALENDAR)
+        assertEquals(0, f.db.count("SELECT COUNT(*) FROM source_tombstones"))
+        f.store.consents.set("calendar", true); f.store.consents.set("calendar:1", true)
+        assertEquals(2, f.sync(f.meeting(), dentist).added)
+    }
+
+    @Test fun removalsAreNotCompactedDuringSyncAndTheCalendarIsTheActor() {
+        val f = fixture()
+        f.sync(f.meeting(), f.meeting(title = "Dentist", location = "Indiranagar clinic", id = 9, h = 11))
+        assertEquals(1, f.sync(f.meeting()).removed)
+        assertTrue(f.store.forgetter.compactionDue())
+        assertTrue(!f.store.forgetter.compactionPending(), "nothing failed: the Privacy screen has nothing to warn about")
+        val forget = f.store.audit.list().first { it.action == "forget" }
+        assertEquals("calendar", forget.actor)
+        assertEquals("calendar_removed", forget.detail)
+        // a removed event is not a forgotten one: if it comes back it is kept again
+        assertEquals(0, f.db.count("SELECT COUNT(*) FROM source_tombstones"))
+        // compaction runs when asked to include what was put off, or at the next forget the person asks for
+        assertTrue(f.store.forgetter.compactIfNeeded())
+        assertTrue(f.store.forgetter.compactionDue())
+        assertTrue(f.store.forgetter.compactIfNeeded(includeDue = true))
+        assertTrue(!f.store.forgetter.compactionDue())
+    }
+
+    @Test fun aTruncatedReadDoesNotForgetWhatLiesBeyondIt() {
+        val f = fixture()
+        val early = f.meeting()
+        val late = CalendarInstance("1", 8, f.at(2026, 12, 20, 9), f.at(2026, 12, 20, 10), false, "Board meeting")
+        f.sync(early, late)
+        // the reading stopped (too many instances) at the 15th: the 20th was not read, so it is not taken for removed
+        val (from, to) = f.window()
+        val r = CalendarSync(f.store).sync(listOf(early), setOf("1"), from, to, readUntil = mapOf("1" to f.at(2026, 12, 15, 0)))
+        assertEquals(0, r.removed)
+        assertEquals(2, f.calendarItems().size)
+        // read in full, it is
+        assertEquals(1, f.sync(early).removed)
+    }
+
+    @Test fun aTimeZoneChangeBetweenSyncsMovesAllDayEventsInsteadOfCopyingThem() {
+        val f = fixture()
+        val utcMidnight = LocalDate.of(2026, 12, 14).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        val holiday = CalendarInstance("1", 11, utcMidnight, utcMidnight + 86_400_000L, true, "Holiday")
+        f.sync(holiday)
+        assertEquals(f.at(2026, 12, 14, 0), f.calendarItems().single().dueAt)
+        // the phone travels to London: the same database, read with another zone
+        val london = java.time.ZoneId.of("Europe/London")
+        val moved = MemoryStore(f.db, f.keys, f.blobs, now = { f.clock }, zone = london).also { it.open() }
+        val (from, _) = f.window()
+        val r = CalendarSync(moved).sync(listOf(holiday), setOf("1"), from - 86_400_000L, from + 30L * 86_400_000L)
+        assertEquals(1, r.updated)
+        val item = moved.items(source = CaptureSource.CALENDAR).single()
+        assertEquals(LocalDate.of(2026, 12, 14).atStartOfDay(london).toInstant().toEpochMilli(), item.dueAt)
+    }
+
+    @Test fun anAttendeeWhoLeftIsCleanedUpOnceTheSyncEnds() {
+        val f = fixture()
+        val m = CalendarInstance("1", 21, f.at(2026, 12, 13, 9), f.at(2026, 12, 13, 10), false, "Planning", "", "", listOf("Zubin Vakil"))
+        f.sync(m)
+        assertTrue(f.store.graph.entities().any { it.name == "Zubin Vakil" })
+        assertEquals(1, f.sync(m.copy(attendees = emptyList())).updated)
+        assertTrue(f.store.graph.entities().none { it.name == "Zubin Vakil" })
     }
 
     @Test fun lastCapturedIsKeptPerSourceAndPerCalendar() {

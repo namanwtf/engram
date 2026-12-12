@@ -34,6 +34,9 @@ object CalendarMapping {
     /** Stable across re-imports: the event and the start of this instance (a moved instance is a different one). */
     fun key(i: CalendarInstance): String = "calendar:${i.calendarId}:${i.eventId}:${i.begin}"
 
+    /** The instance's begin, as the calendar stores it, from a [key]. */
+    fun beginOf(key: String): Long? = key.substringAfterLast(':').toLongOrNull()
+
     /** An all-day event is stored at midnight UTC; on this phone it starts at local midnight of that date. */
     fun localTime(epochMs: Long, allDay: Boolean, zone: ZoneId): Long =
         if (!allDay) epochMs else Instant.ofEpochMilli(epochMs).atZone(ZoneOffset.UTC).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
@@ -51,7 +54,11 @@ object CalendarMapping {
     }
 }
 
-data class CalendarSyncReport(val added: Int = 0, val updated: Int = 0, val unchanged: Int = 0, val removed: Int = 0, val refused: Int = 0)
+data class CalendarSyncReport(
+    val added: Int = 0, val updated: Int = 0, val unchanged: Int = 0, val removed: Int = 0, val refused: Int = 0,
+    /** Instances the person forgot one by one: not brought back. */
+    val forgotten: Int = 0,
+)
 
 /**
  * Brings the memory in line with what the calendar says for a window of time. Each instance goes through [MemoryStore.capture] (so the
@@ -62,35 +69,47 @@ data class CalendarSyncReport(val added: Int = 0, val updated: Int = 0, val unch
 class CalendarSync(private val store: MemoryStore) {
     /**
      * [instances] are everything read from [calendarsRead] between [from] and [to]. A calendar that could not be read must not be in
-     * [calendarsRead], or its events would be taken for removed.
+     * [calendarsRead], or its events would be taken for removed. A calendar whose reading stopped early (too many instances) says up to
+     * which begin it was read in [readUntil]: only instances before that are checked for removal.
+     *
+     * Removals are not compacted now (that would rewrite the whole file under the store's lock at every opening): compaction is noted as
+     * due. The audit log names the calendar as the one that removed them.
      */
-    fun sync(instances: List<CalendarInstance>, calendarsRead: Set<String>, from: Long, to: Long): CalendarSyncReport = synchronized(store.lock) {
-        var added = 0; var updated = 0; var unchanged = 0; var refused = 0
+    fun sync(instances: List<CalendarInstance>, calendarsRead: Set<String>, from: Long, to: Long, readUntil: Map<String, Long> = emptyMap()): CalendarSyncReport = synchronized(store.lock) {
+        var added = 0; var updated = 0; var unchanged = 0; var refused = 0; var forgotten = 0
         val seen = HashSet<String>()
         for (i in instances) {
             if (i.calendarId !in calendarsRead) continue
             seen += CalendarMapping.key(i)
-            when (val r = store.capture(CalendarMapping.toCapture(i, store.now(), store.zone))) {
+            when (val r = store.capture(CalendarMapping.toCapture(i, store.now(), store.zone), collectOrphans = false)) {
                 is CaptureResult.Stored -> when (r.change) {
                     CaptureResult.Change.NEW -> added++
                     CaptureResult.Change.UPDATED -> updated++
                     CaptureResult.Change.UNCHANGED -> unchanged++
                 }
-                is CaptureResult.Refused -> refused++
+                is CaptureResult.Refused -> if (r.reason == MemoryStore.FORGOTTEN) forgotten++ else refused++
             }
         }
+        // people who were attendees of an updated event and are named nowhere else: once for the whole sync
+        if (updated > 0) store.db.transaction { store.graph.collectOrphans() }
         val gone = ArrayList<String>()
         if (store.consents.isEnabled(CaptureSource.CALENDAR.wire)) {
             for (cal in calendarsRead) {
                 if (!store.consents.isEnabled("calendar:$cal")) continue
+                val until = readUntil[cal]
                 store.db.query(
                     "SELECT id, source_key FROM items WHERE source = ? AND source_key LIKE ? ESCAPE '!' AND due_at >= ? AND due_at < ?",
                     listOf(CaptureSource.CALENDAR.wire, "calendar:" + escapeLike(cal) + ":%", from, to),
-                ) { it.getString(0) to it.getString(1) }.forEach { (id, key) -> if (key !in seen) gone += id }
+                ) { it.getString(0) to it.getString(1) }.forEach { (id, key) ->
+                    if (key in seen) return@forEach
+                    // beyond where the reading stopped nothing is known: keep it
+                    if (until != null && (CalendarMapping.beginOf(key) ?: Long.MAX_VALUE) >= until) return@forEach
+                    gone += id
+                }
             }
         }
-        if (gone.isNotEmpty()) store.forgetter.forgetItems(gone, "calendar_removed")
-        CalendarSyncReport(added, updated, unchanged, gone.size, refused)
+        if (gone.isNotEmpty()) store.forgetter.forgetItems(gone, "calendar_removed", actor = "calendar", tombstone = false, compactNow = false)
+        CalendarSyncReport(added, updated, unchanged, gone.size, refused, forgotten)
     }
 
     private fun escapeLike(s: String) = s.replace("!", "!!").replace("%", "!%").replace("_", "!_")

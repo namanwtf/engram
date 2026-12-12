@@ -73,7 +73,28 @@ class NotificationCaptureTest {
         assertTrue(f.store.cards.list().none { it.sourceRef == id })
         assertTrue(!f.store.vectors.contains(id))
         assertEquals(keep, f.store.items().single().id)
-        // the consent is not touched: forgetting is not switching off
-        assertTrue(f.store.consents.isEnabled("notification:com.chat"))
+        // a source that reads on its own is switched off with it, and the list of apps (their package names) goes too
+        assertTrue(!f.store.consents.isEnabled("notification"))
+        assertTrue(!f.store.consents.isEnabled("notification:com.chat"))
+        assertTrue(f.store.consents.notificationAppStates().isEmpty())
+        assertIs<CaptureResult.Refused>(f.post("com.chat", "a new message after the forget"))
+    }
+
+    @Test fun cardSpendsAndCodesAreSensitiveInEnglishHindiAndHinglish() {
+        val sensitive = listOf(
+            "Txn of INR 500 on HDFC Bank Card XX1234 at AMAZON",
+            "INR 500 spent on card ending 1234",
+            "Rs. 2,340 spent on your ICICI card xx9876 at Swiggy",
+            "482910 is your Instagram code",
+            "Your WhatsApp code is 4829. Don't share it",
+            "aapka login code 482910 hai",
+            "Rs 500 kharch hue aapke card se",
+            "आपके कार्ड XX1234 से ₹500 का लेनदेन हुआ",
+            "482910 आपका कोड है",
+            "आपका ओटीपी 4829 है",
+        )
+        for (t in sensitive) assertEquals(Sensitivity.SENSITIVE, SensitivityRules.classify(t), t)
+        val ordinary = listOf("see you at 5", "the meeting moved to room 1204", "I spent the evening reading", "kal milte hain 4 baje", "code review at 3pm")
+        for (t in ordinary) assertEquals(Sensitivity.PERSONAL, SensitivityRules.classify(t), t)
     }
 }
