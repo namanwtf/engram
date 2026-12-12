@@ -113,10 +113,12 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         val entropy = Recovery.fromPhrase(phrase) ?: return false
         val rec = File(root, "mk.rec").takeIf { it.exists() }?.readBytes() ?: return false
         val master = try { VaultKeys.unwrapFromRecovery(rec, entropy) } catch (_: CryptoException) { return false }
+        val before = lockCount
         closeNow(detach(emit = true))
         keystore.delete(); keystore.ensureKey()
         writeAtomic(File(root, "mk.ks"), keystore.wrap(master))
         open(VaultKeys(master))
+        if (lockCount != before) lock() // a lock was asked for while this was opening (screen off): it still applies
         return true
     }
 
@@ -127,7 +129,14 @@ class Vault(private val context: Context, private val clock: () -> Long = System
      */
     fun lock() {
         lockCount++
-        closeLater(detach(emit = true))
+        // the close is queued inside the same critical section that takes the session away, so an unlock that starts right after
+        // always sees it and waits for it
+        synchronized(stateLock) {
+            val s = session ?: return
+            session = null
+            _state.value = VaultState.LOCKED
+            closing = worker.submit { closeSession(s) }
+        }
     }
 
     /** Takes the session out of use. Short, never waits on the store or on the Vault monitor; safe from any thread. */
@@ -140,9 +149,6 @@ class Vault(private val context: Context, private val clock: () -> Long = System
 
     private val stateLock = Any()
 
-    private fun closeLater(s: Session?) {
-        if (s != null) closing = worker.submit { closeSession(s) }
-    }
 
     /** Closes and wipes now, on the calling thread (which must not be the main thread). Used where the files are about to change. */
     private fun closeNow(s: Session?) {
@@ -160,7 +166,13 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     }
 
     /** Waits until the last locked session has been closed, so the database file is never open twice. */
-    private fun awaitClose() { runCatching { closing?.get() } }
+    private fun awaitClose() {
+        var interrupted = false
+        while (true) {
+            try { closing?.get(); break } catch (_: InterruptedException) { interrupted = true } catch (_: Exception) { break }
+        }
+        if (interrupted) Thread.currentThread().interrupt()
+    }
 
     private fun open(keys: VaultKeys) {
         awaitClose() // the file may still be open from the session that was just locked
@@ -303,7 +315,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         File(root, "vault.ok").delete() // first: from here on the vault no longer counts as existing, whatever happens next
         listOf(root, inboxDir, blobDir).forEach { d -> d.listFiles()?.forEach { it.delete() } }
         listOf("engram.db", "engram.db-journal", "engram.db-wal", "engram.db-shm").forEach { File(context.filesDir, it).delete() }
-        keystore.delete()
+        runCatching { keystore.delete() } // a failing Keystore must not leave the vault half-destroyed on screen
         AppPrefs(context).clear()
         _inboxCount.value = 0
         _state.value = VaultState.UNINITIALIZED

@@ -106,8 +106,11 @@ object ScreenshotWatcher {
                 if (added > newest || (added == newest && id > newestId)) { newest = added; newestId = id }
             }
         }
-        prefs.lastScreenshotAdded = newest
-        prefs.lastScreenshotId = newestId
+        // the source may have been switched off (and on again, which sets a new "from now on" mark) while this scan was running
+        if (prefs.sourceOn(CaptureSource.SCREENSHOT.wire, false)) {
+            prefs.lastScreenshotAdded = newest
+            prefs.lastScreenshotId = newestId
+        }
         return taken
     }
 }
