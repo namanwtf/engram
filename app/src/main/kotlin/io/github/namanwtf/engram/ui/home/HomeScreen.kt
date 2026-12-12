@@ -341,14 +341,11 @@ private fun Everything(state: HomeState, filter: FeedFilter, selectedItemId: Str
             return@LazyColumn
         }
         if (state.loaded && state.feed.isEmpty()) item(key = "empty") { OneLine(stringResource(R.string.home_empty)) }
-        var lastDay: java.time.LocalDate? = null
-        for (item in state.feed) {
-            val day = Format.day(item.createdAt)
-            if (day != lastDay) {
-                lastDay = day
-                item(key = "day-$day") { Heading(Format.dayHeading(resources, day)) }
-            }
-            item(key = item.id) { FeedRow(item, onClick = { actions.openItem(item.id) }, selected = item.id == selectedItemId) }
+        // one heading per day, even when the list is not strictly in time order (an import, a page that overlaps): a day twice would be
+        // the same key twice, which LazyColumn does not allow
+        for ((day, ofDay) in state.feed.groupBy { Format.day(it.createdAt) }) {
+            item(key = "day-$day") { Heading(Format.dayHeading(resources, day)) }
+            for (item in ofDay) item(key = item.id) { FeedRow(item, onClick = { actions.openItem(item.id) }, selected = item.id == selectedItemId) }
         }
         if (!state.feedEnd) item(key = "more") {
             OutlinedButton(onClick = actions::loadMore, modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.home_show_more)) }
