@@ -246,7 +246,7 @@ class PrivacyModel(private val c: AppController, private val scope: CoroutineSco
             withContext(Dispatchers.IO) {
                 io.github.namanwtf.engram.remind.Reminders.retainOnly(c.app, emptySet()) // nothing is left to be reminded of
                 // the words that opened the old memory stop working; new ones are made for the empty one (D100)
-                if (c.vault.replaceBackupWordsAfterForget() != null) c.prefs.backupCardGone = false
+                if (c.vault.replaceBackupWordsAfterForget() != null) { c.prefs.backupCardGone = false; c.prefs.backupCardSnoozedUntil = 0 }
             }
             c.message(if (purgeInbox(null)) R.string.msg_forgotten_all else R.string.msg_forget_failed)
         }

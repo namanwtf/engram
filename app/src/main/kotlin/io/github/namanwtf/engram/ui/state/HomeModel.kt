@@ -154,10 +154,12 @@ class HomeModel(private val c: AppController, private val scope: CoroutineScope)
     /** Ticks off a promise from "For you". */
     fun promiseDone(p: PromiseEntry) { scope.launch { c.changeAndSay(R.string.msg_item_updated, R.string.msg_action_failed) { graph.setCommitmentState(p.commitment.id, "done") } } }
 
-    /** "Save your backup words" (D100): gone for good once dismissed. */
-    val backupCard: StateFlow<Boolean> = c.version.map { !c.prefs.backupCardGone }.stateIn(scope, SharingStarted.Eagerly, !c.prefs.backupCardGone)
+    /** "Save your backup words" (D100): gone for good after "I saved them"; "Not now" puts it away for [BACKUP_CARD_SNOOZE_MS]. */
+    val backupCard: StateFlow<Boolean> = c.version.map { cardShown() }.stateIn(scope, SharingStarted.Eagerly, cardShown())
 
-    fun dismissBackupCard() { c.prefs.backupCardGone = true; c.changed() }
+    private fun cardShown() = backupCardShown(c.prefs.backupCardGone, c.prefs.backupCardSnoozedUntil, System.currentTimeMillis())
+
+    fun dismissBackupCard() { c.prefs.backupCardSnoozedUntil = System.currentTimeMillis() + BACKUP_CARD_SNOOZE_MS; c.changed() }
 
     fun retry() { c.changed() }
 
@@ -234,3 +236,9 @@ suspend fun AppController.captureNote(text: String): Boolean {
     message(if (ok) R.string.msg_saved else R.string.msg_save_failed)
     return ok
 }
+
+/** "Not now" on the backup card puts it away for 30 days (D100). */
+const val BACKUP_CARD_SNOOZE_MS = 30L * 24 * 3_600_000
+
+/** Whether Home shows "Save your backup words": not after "I saved them", and not while "Not now" holds. */
+fun backupCardShown(gone: Boolean, snoozedUntil: Long, now: Long): Boolean = !gone && now >= snoozedUntil
