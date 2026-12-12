@@ -22,7 +22,8 @@ sealed interface RecorderState {
 /**
  * Records into memory on its own thread, up to [maxSamples] (10 minutes). The samples never touch the disk: [stop] hands them back as one
  * WAV array (built chunk by chunk, each chunk zeroed as it is copied) and the recorder keeps no copy; [discard] zeroes them.
- * When the limit is reached, [onLimit] is called on the recording thread and the recording stops.
+ * When the limit is reached, [onLimit] is called on the recording thread and the recording stops; when the source or the memory fails,
+ * [onError] is called instead, and what was recorded until then is still there for [stop].
  *
  * Exactly one of [stop] and [discard] gets a recording: the first call claims it, and any later or concurrent call (a tap on stop at the
  * moment the limit is reached) returns null, so it can never be taken for a recording that was too short.
@@ -37,6 +38,8 @@ class VoiceRecorder(private val source: () -> PcmSource, private val maxSamples:
     @Volatile private var thread: Thread? = null
     private var mic: PcmSource? = null
     @Volatile var onLimit: (() -> Unit)? = null
+    /** The microphone (or memory) failed while recording: the loop has ended, and what was recorded until then is kept for [stop]. */
+    @Volatile var onError: ((Throwable) -> Unit)? = null
 
     val isRecording: Boolean get() = thread != null
 
@@ -55,6 +58,7 @@ class VoiceRecorder(private val source: () -> PcmSource, private val maxSamples:
     private fun loop(src: PcmSource) {
         val buf = ShortArray(VoiceFormat.SAMPLE_RATE / 10)
         var hitLimit = false
+        var failure: Throwable? = null
         try {
             while (!stopping) {
                 val n = src.read(buf)
@@ -73,8 +77,11 @@ class VoiceRecorder(private val source: () -> PcmSource, private val maxSamples:
                 if (now >= maxSamples) { hitLimit = true; break }
             }
         } catch (_: InterruptedException) {
+        } catch (t: Throwable) { // a microphone that fails, or no memory for the next chunk: keep what was recorded and say so
+            failure = t
         } finally { buf.fill(0) }
-        if (hitLimit && !stopping) onLimit?.invoke()
+        if (stopping) return
+        if (failure != null) onError?.invoke(failure) else if (hitLimit) onLimit?.invoke()
     }
 
     /** Stops and returns what was recorded as a WAV file in memory, or null when nothing was recording (another call took it first). */

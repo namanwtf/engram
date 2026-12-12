@@ -45,6 +45,27 @@ class VoiceRecorderTest {
         assertFalse(r.discard())
     }
 
+    /** The microphone fails mid-recording: the error is reported and what was recorded before it is kept. */
+    @Test fun aFailingMicrophoneKeepsWhatWasRecorded() {
+        val src = object : PcmSource {
+            var reads = 0
+            override fun start() {}
+            override fun read(buf: ShortArray): Int { if (++reads > 3) throw IllegalStateException("mic gone"); buf.fill(5, 0, 1_600); return 1_600 }
+            override fun stop() {}
+        }
+        val r = VoiceRecorder({ src })
+        val failed = CountDownLatch(1)
+        var error: Throwable? = null
+        var limited = false
+        r.onError = { error = it; failed.countDown() }
+        r.onLimit = { limited = true }
+        r.start()
+        assertTrue(failed.await(5, TimeUnit.SECONDS))
+        assertTrue(error is IllegalStateException); assertFalse(limited)
+        val wav = assertNotNull(r.stop())
+        assertEquals(3 * 1_600, Wav.sampleCount(wav))
+    }
+
     /** The limit and a tap at the same moment: exactly one of them gets the recording, the other gets null (not a "too short" note). */
     @Test fun onlyOneStopGetsTheRecording() {
         repeat(20) {

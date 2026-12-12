@@ -63,6 +63,8 @@ class VoiceNotes(
 
     init {
         recorder.onLimit = { scope.launch { stopAndSave() } } // ten minutes: keep what was said
+        // the microphone failed mid-note: say so, and keep what was said until then
+        recorder.onError = { scope.launch { tell(Outcome.Problem(R.string.voice_record_error)); stopAndSave() } }
     }
 
     /** The microphone button was tapped. */

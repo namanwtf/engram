@@ -15,6 +15,7 @@
     <string name="voice_no_memory">Not enough memory to save this recording. Nothing was kept; try a shorter note.</string>
     <string name="voice_near_limit">Less than a minute left. The recording stops and is saved at 10 minutes.</string>
     <string name="voice_too_short">Nothing was kept: tap the microphone, speak, then tap stop.</string>
+    <string name="voice_record_error">The microphone stopped working during the recording. What was recorded until then is being saved.</string>
     <string name="voice_mic_failed">The microphone could not be opened. A call or another app may be using it.</string>
     <string name="voice_mic_denied">Nothing was recorded: voice notes need the microphone.</string>
     <string name="mic_explain_title">Let Engram use the microphone?</string>
