@@ -438,7 +438,8 @@ publisher's page and asks for the first 8 characters, so accepting is a delibera
 are content-addressed (`<id>-<hash prefix>.<format>`), switched on by an atomic rename after a second hash, and listed in an
 `installed.json` that records how each was trusted. Files live in `noBackupFilesDir/models` and are deleted with the memory. The
 same folder holds the speech directories of D54; the import's clean-up of crash leftovers deletes plain files only, never those.
-Speech is not joined to the import yet (`docs/models.md` says what joining takes).
+Speech is not joined to the import yet (`docs/models.md` says what joining takes). *Superseded by D79: speech is joined and there
+are no speech directories.*
 
 **D75. The optional e5-small sentence embedder is not in this version.** It would add a model of about 120 MB (int8), a
 SentencePiece tokenizer to write and test, a re-embedding of every item, and a second vector space next to the lexical one,
