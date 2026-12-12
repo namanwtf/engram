@@ -40,7 +40,7 @@ maintained, and compiling Tesseract + Leptonica for three ABIs is slower than sh
 post-processing is plain Kotlin and therefore unit-testable on the JVM. ML Kit is excluded (proprietary).
 
 **D8. Speech: whisper.cpp (MIT) through JNI**, the same engine and model family the keyboard app uses. Model: `ggml-base-q5_1`.
-*Superseded by D25:* speech runs on ONNX Runtime, the engine OCR already plans to use (D7), with Whisper ONNX exports.
+*Superseded by D50:* speech runs on ONNX Runtime, the engine OCR already plans to use (D7), with Whisper ONNX exports.
 
 **D9. Embeddings: a hashed character n-gram embedder always, a multilingual sentence model when imported.** The built-in
 embedder (feature hashing of word and character 3-grams, 256 dimensions) is deterministic, needs no model, handles Hinglish
@@ -275,7 +275,7 @@ would read a calendar the person never chose.
 
 ## 2026-12-12 (voice notes)
 
-**D25. Speech runs on ONNX Runtime 1.28.0, with Whisper ONNX exports (multilingual tiny and base).** One inference engine for OCR
+**D50. Speech runs on ONNX Runtime 1.28.0, with Whisper ONNX exports (multilingual tiny and base).** One inference engine for OCR
 (D7) and speech instead of two native stacks; the pre- and post-processing (log-mel spectrogram, tokenizer, greedy decoding) is plain
 Kotlin in `:core` and unit-tested on the JVM against a scripted model. `com.microsoft.onnxruntime:onnxruntime-android` is MIT
 (its POM on Maven Central says so). **The version is pinned on purpose:** the AARs of 1.30.0, 1.31.1 and 1.32.0 declare `INTERNET`
@@ -285,14 +285,15 @@ API; 1.29.0 could not be checked here). `tools/ci/manifest_check.py` now fails t
 dex, so a careless bump is caught. Cost: the full ONNX Runtime library is 20 to 35 MB per ABI, so the release APK carries only
 arm64-v8a and armeabi-v7a (about 55 MB; x86_64 stays in debug builds for the CI emulators). Per-ABI APKs could halve it later.
 
-**D26. Voice notes are transcribed while charging, or at once on request; never during capture.** A JobScheduler job with
+**D51. Voice notes are transcribed while charging, or at once on request; never during capture.** A JobScheduler job with
 `setRequiresCharging(true)` (and battery not low), armed while Engram is unlocked and a voice note is waiting, cancelled at lock.
 Not "charging *and idle*": Android counts a phone as idle only after its screen has been off for a long while, and Engram locks when
 the screen goes off (and after the auto-lock delay), so an idle job would always find the keys gone and could never read the audio.
 Transcribing while locked would need the keys while locked, which the threat model rules out. "Transcribe now" on the item runs the
-same code at once. Both stop between decoding steps when the memory locks or Android stops the job.
+same code at once. Both stop between decoding steps when the memory locks or Android stops the job. *In practice* the charging job
+runs only while Engram is open (or just left, before the auto-lock) on the charger, because the job is cancelled at lock; see D55.
 
-**D27. A voice note is 16 kHz mono 16-bit PCM in a WAV container, not AAC.** It is exactly what Whisper reads (no decoder, no
+**D52. A voice note is 16 kHz mono 16-bit PCM in a WAV container, not AAC.** It is exactly what Whisper reads (no decoder, no
 resampling, no lossy step before recognition), it is written and read in memory with a few lines of code that are unit-tested, and
 it needs no file: `MediaMuxer` (the only MP4/AAC writer in the platform) writes to a seekable file descriptor, which would mean a
 plaintext temporary file. The price is size: 1.92 MB a minute, 19.2 MB for the 10-minute maximum. That still fits one sealed
@@ -300,7 +301,7 @@ envelope (attachment limit 32 MB, envelope limit 64 MB; a test seals and opens a
 the inbox cap (256 MB) holds about 13 maximum-length notes recorded while locked. A raw AAC (ADTS) stream through `MediaCodec`
 would be about 15 times smaller and can be added behind the same attachment kind later.
 
-**D28. The transcript is the voice note's text; its origin is a row of its own.** Writing the transcript as the item's text sends it
+**D53. The transcript is the voice note's text; its origin is a row of its own.** Writing the transcript as the item's text sends it
 through the same path as typed text (full text, vectors, rule extraction, sensitivity reclassification, cards). The `transcripts`
 table (schema 2) keeps which model wrote it, the language(s) it detected, and the confidence: the mean probability of the tokens it
 chose. An edit by the person marks it corrected, and a later run never overwrites a corrected transcript. Language detection
@@ -309,8 +310,76 @@ Hinglish is kept as Whisper writes it (Devanagari or Latin). **Gap:** search has
 character n-gram vectors help with Latin spelling variants, but "mummy" does not find "मम्मी" (a test states this). Windows do not
 overlap, so a word on a 30-second boundary can be cut.
 
-**D29. Model files are found through a one-method interface.** `ModelFiles.path(modelId)` (in `:core`) returns the directory of an
+**D54. Model files are found through a one-method interface.** `ModelFiles.path(modelId)` (in `:core`) returns the directory of an
 imported model or null. The stand-in looks in `noBackupFilesDir/models/<id>/`; the model import (file picker, SHA-256 pins, the list
 on the Privacy screen) is built on another branch and replaces it. The speech model ids and file names are listed in
 `docs/models.md` so the two can be joined. Without a model, a voice note is kept with its audio and the item says "Transcript: import
 the speech model to enable"; with a model but too little RAM, it says so and "Transcribe now" is not offered.
+
+## 2026-12-12 (voice notes, after review)
+
+**D55. Transcription is said to run only while Engram is open on the charger, or on "Transcribe now".** The charging job of D51 is
+cancelled at every lock, and Engram locks when the screen goes off, so on a real phone it almost never runs on its own. Of the honest
+options (offer to transcribe when Engram is unlocked on the charger with notes waiting, or simply say so) the simplest was taken: the
+item of a waiting note says "This happens on this phone only while Engram is open and the phone is charging, or now with Transcribe
+now. Engram locks when the screen turns off, and nothing is transcribed while it is locked", and "Transcribe now" is offered on every
+waiting note. Nothing starts silently that the person did not ask for, apart from the charging job while Engram is open.
+
+**D56. A transcription try is counted before the model runs; three tries, then it gives up.** `MemoryStore.beginJob` increments the
+job's `attempts` and commits before the audio is decrypted, so a try that ends the process (a native crash in ONNX Runtime, the
+low-memory killer) still counts; at three the job is marked failed with "gave up after 3 tries" and is not run again on its own. A try
+stopped from outside (a lock, the end of charging) is taken back: at once if the memory is still open, otherwise at the start of the
+next run (the process normally outlives a lock; if it does not, one try is lost, so a note survives at least two such losses). A
+model that cannot be opened is not counted against the note. "Transcribe now" resets the count: the person asked for another go. The
+logic is `TranscriptionRunner` in `:core`, tested on the JVM with a scripted model (lock in the middle, stop, a correction during the
+run, forgotten during the run, a failure, an out-of-memory error, the cap); the model, its tokenizer and its suppression list are
+opened once per run, not once per note. A note forgotten while the model ran ends as FORGOTTEN, not as a kept correction.
+
+**D57. Decoding feeds what every export traces.** The language is read from a throwaway decoder run on `<|startoftranscript|>` alone;
+then a fresh run, with no cache, gets the full prompt `<|startoftranscript|> <|lang|> <|transcribe|> <|notimestamps|>` in one step,
+and one token per step after that. (Feeding three prompt tokens to the cached branch, as before, is a shape some exports traced with a
+sequence length of 1 may reject.) A window may hold 440 text tokens (Whisper's context is 448; the prompt takes 4). A window that still
+reaches the limit (fast Hindi) is decoded again in two halves, and a half in two quarters; if a quarter still reaches it, its text
+ends with " …" so the cut is visible. Whisper's suppression applies: `suppress_tokens` and `begin_suppress_tokens` from the model's
+`generation_config.json` when the directory has one (the Hugging Face exports do), else the non-speech list built from the vocabulary
+as Whisper's `non_speech_tokens` builds it (multi-token musical signs take the longest vocabulary prefix of their bytes, an
+approximation of BPE's first token); the timestamp tokens are always suppressed. None of this has run against a real export (see
+`docs/models.md`).
+
+**D58. `whisper.json` is not pinned, so it is read as untrusted.** It lives next to the model files in the app's private
+`noBackupFilesDir/models/<id>/`, which only Engram writes, but it is not covered by the SHA-256 pins of the import. Its file names must
+be plain names in that directory (`[A-Za-z0-9._-]`, no `..`, checked again where the files are opened), tensor names are bounded,
+`nMels` must be 80, and every number is clamped (layers 1-32, heads 1-64, head size 1-256, tokens 1-440, a RAM floor never below the
+built-in one, at most ten two- or three-letter languages). A file that breaks a rule is ignored as a whole. The tokenizer is checked
+too: ids from 0 to 262,144 only, so a hostile `tokenizer.json` cannot make Engram allocate gigabytes.
+
+**D59. The inbox streams, and counts each try on disk.** A voice note's WAV array is sealed straight into the inbox file
+(`Envelope.sealTo`), and an envelope is opened from the file as a stream into one exact array per attachment (`Envelope.open` over an
+`InputStream`); the store then encrypts the attachment straight to its file (`BlobStore.writeWith`) and reads it back into one array
+of the recorded size. A 10-minute note is now held once or twice at a time (about 19 to 38 MB), not five or six times (about 100 MB).
+Each try of an envelope is counted in a small `<name>.try` file before it is opened; any failure, an `OutOfMemoryError` included, is
+caught and counted, and the envelope is set aside as `.failed` after three, so no envelope can block the inbox, not even one that
+kills the process. The per-envelope work is `SealedInbox.fileOne` in `:core` (tested on the JVM); the vault's drain loop only calls it.
+The decrypted attachment arrays and the last plaintext chunks of the stream cipher are zeroed after use; strings (the header, the
+text) and arrays the garbage collector has already copied cannot be.
+
+**D60. Saving or discarding a recording is explicit.** While recording, the capture sheet and the quick note show "Discard" (the samples
+are zeroed, nothing is captured) and "Stop and save"; Cancel is disabled and the sheet cannot be swiped or tapped away. Leaving the
+screen (home, another app, the screen turning off) still stops and keeps the recording, so a note is never lost by accident. A tap on
+stop at the moment the ten-minute limit stops the recording no longer says "too short": exactly one of the two gets the recording.
+Text typed in the sheet while recording is **not** joined to the voice note: it is saved as its own note with Save. Joining them would
+make the typed words the voice note's text, which the store treats as the person's own (a voice note with text gets no transcription
+job, and a transcript never replaces it, D62), so the note would never be transcribed; a voice note with a separate typed caption
+needs its own field and is left for later.
+
+**D61. A transcript is part of the item's text, also for linked apps.** Cosmos Link (D25) returns item text and full-text snippets, so
+a voice note's transcript reaches a linked app exactly as typed text does: under the same data class and the same grant as the item
+(`read.general`, `read.personal` or `read.sensitive` by the item's sensitivity). There is no separate grant for transcripts. A voice
+note is "personal" until it has text; storing the transcript can raise its sensitivity (never lower it), so a transcript with an OTP
+in it needs the sensitive grant. The audio itself is an attachment served by `open` under the same grant. The transcript's record
+(model, language, confidence) is not sent.
+
+**D62. Text written on a voice note before its first transcript is the person's.** Editing the text of a voice note that has no
+transcript yet stores a "corrected" record with no model, and drops its waiting transcription job; a run that was already under way
+does not overwrite it, and `setTranscript` also refuses when a voice note has text but no record. The item then says "Written by you".
+

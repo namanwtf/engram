@@ -17,4 +17,4 @@ Only OSI-approved licences. Checked 2026-12-12 against each project's own licenc
 Models are not part of the repository; `docs/models.md` lists each file with its source, licence and SHA-256.
 
 ONNX Runtime 1.30.0 and later are not used: their Android package adds the `INTERNET` permission and an HTTP telemetry client
-(decisions D25). whisper.cpp, planned earlier for speech, is not used (D8 is superseded by D25).
+(decisions D50). whisper.cpp, planned earlier for speech, is not used (D8 is superseded by D50).

@@ -186,6 +186,8 @@ database pages it is ciphertext under the master key, which is why the master ke
 - Package visibility on Android 11+ can hide a caller from the provider; the pinned apps are listed in `<queries>`, other callers rely
   on the system making an interacting app visible (documented, not yet tested on a device), and a caller that cannot be read is
   unidentified: it is refused, never trusted.
+- A voice note's transcript is the item's text: search snippets and `memory.get` return it under the item's own data class and grant,
+  with no separate grant (decisions D61).
 
 ## What Engram may notice
 
@@ -268,21 +270,36 @@ forgotten.
 ### Voice notes
 
 - **The microphone is used only while the capture sheet (or the quick note over the lock screen) is open, between the tap on record
-  and the tap on stop.** There is no service and no foreground notification trick: leaving the sheet (closing it, the home button,
+  and the tap on stop.** There is no service and no foreground notification trick: leaving the sheet (the home button, another app,
   the screen turning off) stops the recording and keeps what was said; ten minutes is the limit. While it records, the sheet shows a
-  red dot, the time and a stop button (and Android 12+ shows its own microphone indicator). `RECORD_AUDIO` is asked for at the first
+  red dot, the time (read by TalkBack, with a warning a minute before the limit), "Discard" and "Stop and save"; Cancel and swiping
+  the sheet away are disabled until one of the two is chosen. Discard zeroes the samples and captures nothing (and Android 12+ shows
+  its own microphone indicator). `RECORD_AUDIO` is asked for at the first
   tap, after Engram says why; if Android will not ask again, the person is sent to the app's settings.
 - **Audio is encrypted at rest and never written decrypted.** Samples go from `AudioRecord` into memory, become a WAV byte array in
-  memory, are sealed into the inbox like any capture (so a voice note made while Engram is locked works, and the envelope says nothing
-  but its size, about 1.9 MB a minute), and are stored as an encrypted attachment with its own key. Playing it decrypts into memory and
+  memory, are sealed into the inbox like any capture, streamed straight into the envelope file (so a voice note made while Engram is
+  locked works, and the envelope says nothing but its size, about 1.9 MB a minute), and are stored as an encrypted attachment with its
+  own key, again streamed (decisions D59). An envelope that cannot be stored, even one that runs Engram out of memory or kills it, is
+  counted on disk before each try and set aside after three (the `.try` counter file holds only a number). Playing it decrypts into memory and
   hands the bytes to `MediaPlayer` through a `MediaDataSource`: no temporary file, no pipe. Transcription decrypts into memory too, and
   zeroes the bytes and samples when done.
-- **Transcription runs on the phone, only while Engram is unlocked** (it needs the keys): on demand, or as a charging-constrained job
-  that is cancelled at lock. The speech model is a public file and is not encrypted; the transcript is item text, in the encrypted
-  database, and its origin (model, language, confidence) is a row next to it.
+- **Transcription runs on the phone, only while Engram is unlocked** (it needs the keys): on "Transcribe now", or as a
+  charging-constrained job that is cancelled at lock, so in practice only while Engram is open on the charger (D55; the item says so).
+  A note is tried at most three times, counted before the model runs (D56). The speech model is a public file and is not encrypted;
+  the transcript is item text, in the encrypted database, and its origin (model, language, confidence) is a row next to it.
+- **The model's side files are untrusted input.** `whisper.json` is not pinned: its file names are confined to the model directory and
+  its numbers clamped; `tokenizer.json` ids are bounded; a file that breaks a rule is ignored (D58).
+- **Linked apps see a transcript as item text.** Cosmos Link search snippets and `memory.get` carry the transcript under the same data
+  class and grant as the item, by its sensitivity (which a transcript can raise, never lower); there is no separate transcript grant,
+  and the audio is served by `open` under that same grant (D61).
 - **Forget** removes the audio file and its key, the transcript and its record, and everything derived from the text.
+- **Forget by source** ("forget voice notes") also deletes voice notes still sealed in the inbox, set-aside ones included, reading only
+  each envelope's header to find its source (a test proves both halves).
 - Honest limits: while a note plays, the media server process holds the decoded audio in its memory; while a note is recorded,
-  played or transcribed, the plain samples are in Engram's heap (a garbage-collected heap is not reliably zeroed). Android's own
+  played or transcribed, the plain samples are in Engram's heap. The arrays Engram owns are zeroed after use (the recording chunks as
+  they are copied, the WAV after sealing, the decrypted attachment after storing, the audio and samples after transcription), but a
+  garbage-collected heap may have moved or copied them first, and strings cannot be zeroed. Typed text in the sheet is saved as its
+  own note, not with the recording (D60). Android's own
   microphone privacy indicator and the "microphone in use" log of the system see that Engram used the microphone, and when.
 
 ## Screens
