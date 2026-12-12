@@ -129,12 +129,6 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
-        <!-- Reads the calendar again after it changed, only while charging and idle (a content-trigger job, no polling). -->
-        <service
-            android:name=".capture.CalendarJobService"
-            android:exported="false"
-            android:permission="android.permission.BIND_JOB_SERVICE" />
-
         <!-- Keeps notifications from apps the user picked. Disabled until the notification source is switched on (Android does not bind
              a disabled listener), and only the system can bind it (BIND_NOTIFICATION_LISTENER_SERVICE). -->
         <service

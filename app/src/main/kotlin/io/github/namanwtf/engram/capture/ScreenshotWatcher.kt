@@ -129,11 +129,9 @@ class ScreenshotJobService : JobService() {
     override fun onStopJob(params: JobParameters): Boolean = false
 }
 
-/** Re-arms the screenshot watcher and the calendar job after a restart (a content-trigger job is not kept by Android across a reboot). */
+/** Re-arms the screenshot watcher after a restart (a content-trigger job is not kept by Android across a reboot). */
 class BootReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(context: Context, intent: android.content.Intent) {
-        if (intent.action != android.content.Intent.ACTION_BOOT_COMPLETED) return
-        ScreenshotWatcher.schedule(context)
-        CalendarSource.schedule(context)
+        if (intent.action == android.content.Intent.ACTION_BOOT_COMPLETED) ScreenshotWatcher.schedule(context)
     }
 }

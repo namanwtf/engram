@@ -1,7 +1,6 @@
 package io.github.namanwtf.engram
 
 import android.Manifest
-import android.app.job.JobScheduler
 import android.content.ComponentName
 import android.content.pm.PackageManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -14,7 +13,6 @@ import io.github.namanwtf.engram.core.store.CalendarSyncReport
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -31,7 +29,7 @@ class SourcesInstrumentedTest {
     private val listener get() = ComponentName(ctx, EngramNotificationListener::class.java)
 
     @Before fun setUp() { app.vault.destroy(); app.vault.create() }
-    @After fun tearDown() { NotificationAccess.setListening(ctx, false); CalendarSource.cancel(ctx); app.vault.destroy() }
+    @After fun tearDown() { NotificationAccess.setListening(ctx, false); app.vault.destroy() }
 
     @Test fun theListenerIsDisabledUntilTheSourceIsSwitchedOn() {
         val pm = ctx.packageManager
@@ -44,13 +42,15 @@ class SourcesInstrumentedTest {
 
         val store = app.vault.session!!.store
         synchronized(store.lock) { store.consents.set(CaptureSource.NOTIFICATION.wire, true); app.vault.mirrorConsents(store) }
+        app.vault.applySources(rebindNotifications = true) // outside the store's lock, as the app does
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, pm.getComponentEnabledSetting(listener))
         assertTrue(app.prefs.sourceOn("notification", false))
         synchronized(store.lock) { store.consents.set(CaptureSource.NOTIFICATION.wire, false); app.vault.mirrorConsents(store) }
+        app.vault.applySources()
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DISABLED, pm.getComponentEnabledSetting(listener))
     }
 
-    @Test fun appSwitchesReachThePlainCopyTheListenerReads() {
+    @Test fun onlySwitchedOnAppsReachThePlainCopyTheListenerReads() {
         val store = app.vault.session!!.store
         synchronized(store.lock) {
             store.consents.set("notification:com.example.chat", true)
@@ -58,8 +58,10 @@ class SourcesInstrumentedTest {
             app.vault.mirrorConsents(store)
         }
         assertTrue(app.prefs.sourceOn("notification:com.example.chat", false))
-        assertFalse(app.prefs.sourceOn("notification:com.example.mail", true))
+        assertFalse(app.prefs.sourceOn("notification:com.example.mail", true)) // not stored at all: the default answers
         assertFalse(app.prefs.sourceOn("notification:com.example.never", false))
+        synchronized(store.lock) { store.forgetter.forgetSource(CaptureSource.NOTIFICATION); app.vault.mirrorConsents(store) }
+        assertFalse(app.prefs.sourceOn("notification:com.example.chat", false))
     }
 
     @Test fun theAccessPageIntentResolves() {
@@ -67,18 +69,14 @@ class SourcesInstrumentedTest {
         assertTrue(NotificationAccess.settingsIntents(ctx).any { it.resolveActivity(pm) != null })
     }
 
-    @Test fun calendarSyncNeedsTheSourceAndArmsAnIdleChargingJob() {
+    @Test fun calendarSyncNeedsTheSourceAndTheOpenMemory() {
         inst.uiAutomation.grantRuntimePermission(ctx.packageName, Manifest.permission.READ_CALENDAR)
         assertNull("the source is off", CalendarSource.syncNow(ctx))
         val store = app.vault.session!!.store
         synchronized(store.lock) { store.consents.set(CaptureSource.CALENDAR.wire, true); app.vault.mirrorConsents(store) }
         // no calendar switched on yet: nothing is read
         assertEquals(CalendarSyncReport(), CalendarSource.syncNow(ctx))
-        val job = ctx.getSystemService(JobScheduler::class.java).getPendingJob(4202)
-        assertNotNull(job)
-        assertTrue(job!!.isRequireCharging)
-        assertTrue(job.isRequireDeviceIdle)
-        // locked: the job has nothing to do and says so
+        // locked: there is nothing it can do
         app.vault.lock()
         assertNull(CalendarSource.syncNow(ctx))
     }

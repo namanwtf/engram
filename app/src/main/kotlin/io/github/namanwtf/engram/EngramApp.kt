@@ -24,7 +24,6 @@ class EngramApp : Application() {
         vault = Vault(this)
         prefs = AppPrefs(this)
         io.github.namanwtf.engram.capture.ScreenshotWatcher.schedule(this)
-        io.github.namanwtf.engram.capture.CalendarSource.schedule(this)
         // lock when the screen turns off (a dynamic receiver of this process only: it costs nothing while the process is not running)
         ContextCompat.registerReceiver(this, object : BroadcastReceiver() {
             override fun onReceive(c: Context?, i: Intent?) { if (prefs.lockOnScreenOff) vault.lock() }
