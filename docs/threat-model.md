@@ -225,6 +225,12 @@ listener against the plain copy while locked and again by the store when the cap
   references are `sensitive`, in English, Hindi and Hinglish), and forgotten with "forget a source" or
   item by item. The plain copy of the consents (above, "Data at rest") holds one flag per app that is switched on, so the
   **package names of those apps are readable** by anyone with a copy of the app's data directory; the content is not.
+- *Other apps.* Notification items reach a linked app (search results, their snippets, `memory.get`, cards) by the same rule as every
+  other source: only with the read class of the item's sensitivity granted to that app. A kept notification is `personal` at least
+  (never `general` unless the person lowers it by hand), and one-time codes and bank messages are `sensitive`, which no app has without
+  the person's explicit approval. Note that the pinned suite apps Valence and Atom hold `personal` in `config/cosmos-trust.json`, so
+  they can read ordinary kept notifications (chat messages from the apps the person picked) without a further approval; Orbit and Kaon
+  cannot.
 - *Off means off.* The listener component is disabled in the manifest and enabled only while the source is on (and, briefly, while
   its access page is open, so Android can list it); switching the source off, abandoning the access flow or forgetting the source
   disables it again, and Android does not bind a disabled listener, even while access is still granted in Android's settings. If

@@ -246,3 +246,14 @@ or credited, a balance, a transfer reference (UPI, NEFT, IMPS, RTGS), a masked a
 (also कोड and ओटीपी), and the Hindi words for debit, credit, card, spending and transaction. The code rule also marks a few harmless
 texts (a postal code); a false "sensitive" only hides an item from other apps, a missed one exposes it. Notifications are where these
 arrive most; a sensitive item is never handed to another app without that class approved.
+
+
+**D30. Notification text goes to other apps by the read class of its sensitivity, like every other source.** Cosmos Link returns
+FTS snippets and item text to linked apps, so a kept notification could reach one. There is no separate data class for
+notifications: the link protocol's one read rule (the exact class for the item's sensitivity) already covers them, a second axis
+(class per source) would have to be added to the protocol, the approval screen, the trust file and its CI check, and a source class
+would not say what matters (a one-time code is private whichever source it came from). What makes the rule enough is that a kept
+notification is never `general` by default (the capture falls back to `personal`) and codes and bank messages are `sensitive`, which
+only an explicit approval opens. The cost, said plainly: the pinned apps that hold `personal` (Valence, Atom) can read ordinary kept
+notifications without asking. Tested in `NotificationLinkTest`: no grant gets nothing, `general` gets no notification item, snippet or
+text, `personal` gets chat notifications and never a code.
