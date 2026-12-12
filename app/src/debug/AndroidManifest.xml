@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only (never merged into release). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- A debug build of Engram may use a debug build of Atom signed with the same debug key (D112): it has to see that package. -->
+    <queries>
+        <package android:name="io.github.namanwtf.atom.debug" />
+    </queries>
+
+    <application>
+        <!-- A stand-in AI provider for the instrumented tests of the client (D117). Not exported: only Engram's own process can bind it,
+             and it answers only while a test has switched it on. -->
+        <service
+            android:name=".link.FakeAiProviderService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="io.github.namanwtf.cosmos.action.LINK" />
+            </intent-filter>
+            <meta-data android:name="io.github.namanwtf.cosmos.PROVIDER" android:value="1" />
+            <meta-data android:name="io.github.namanwtf.cosmos.AI" android:value="1" />
+        </service>
+    </application>
+</manifest>

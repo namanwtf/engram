@@ -1,0 +1,103 @@
+package io.github.namanwtf.engram.link
+
+import android.app.Service
+import android.content.Intent
+import android.os.IBinder
+import io.github.namanwtf.cosmos.ICosmosProvider
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * A stand-in AI provider (spec/cosmos-link-v1-ai.md) for the instrumented tests of [AiClient] (D117). Debug builds only, not exported,
+ * and it refuses to bind until a test sets [enabled]: a debug build that is just being used never has an AI provider in it.
+ */
+class FakeAiProviderService : Service() {
+    enum class Mode { ANSWER, CLOUD_ANSWER, BUSY, SLOW }
+
+    companion object {
+        @Volatile var enabled = false
+        @Volatile var mode = Mode.ANSWER
+        /** Every request string received, in order. */
+        val received = CopyOnWriteArrayList<String>()
+        /** Bindings open right now (the client must leave none behind). */
+        val bound = AtomicInteger(0)
+
+        fun reset() { enabled = false; mode = Mode.ANSWER; received.clear() }
+    }
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    private val binder = object : ICosmosProvider.Stub() {
+        override fun call(request: String?): String {
+            val r = request ?: ""
+            received += r
+            val o = json.parseToJsonElement(r).jsonObject
+            val id = o["id"] ?: JsonPrimitive(0)
+            fun result(sc: JsonObject) = buildJsonObject { put("jsonrpc", "2.0"); put("id", id); put("result", buildJsonObject { put("v", 1); put("structuredContent", sc) }) }.toString()
+            if ((o["method"] as? JsonPrimitive)?.contentOrNull == "initialize") {
+                return result(buildJsonObject { put("v", 1); put("serverInfo", buildJsonObject { put("name", "fake-ai") }) })
+            }
+            val params = o["params"]?.jsonObject
+            val name = (params?.get("name") as? JsonPrimitive)?.contentOrNull
+            val args = params?.get("arguments")?.jsonObject
+            return when (name) {
+                "ai.info" -> result(buildJsonObject {
+                    put("v", 1)
+                    put("models", buildJsonArray {
+                        add(buildJsonObject { put("id", "fake-local"); put("name", "Fake Local"); put("where", "on_device") })
+                        add(buildJsonObject { put("id", "fake-cloud"); put("name", "Fake Cloud"); put("where", "cloud"); put("provider", "Example AI") })
+                    })
+                    put("default", "fake-local")
+                    put("accepts", buildJsonArray { add(JsonPrimitive("text")) })
+                })
+                "ai.generate" -> when (mode) {
+                    Mode.BUSY -> buildJsonObject {
+                        put("jsonrpc", "2.0"); put("id", id)
+                        put("error", buildJsonObject { put("code", -32006); put("message", "busy"); put("data", buildJsonObject { put("v", 1); put("name", "busy") }) })
+                    }.toString()
+                    Mode.SLOW -> { Thread.sleep(8_000); result(buildJsonObject { put("v", 1); put("text", "late"); put("where", "on_device") }) }
+                    else -> {
+                        val data = (args?.get("data") as? JsonArray).orEmpty().map { it.jsonObject }
+                        val first = data.firstOrNull()
+                        result(buildJsonObject {
+                            put("v", 1)
+                            put("text", "Fake answer from ${data.size} items")
+                            put("model", "Fake Local")
+                            put("where", if (mode == Mode.CLOUD_ANSWER) "cloud" else "on_device")
+                            put("citations", buildJsonArray {
+                                first?.get("id")?.let { add(it) }
+                                add(JsonPrimitive("not-an-id-that-was-sent"))
+                            })
+                        })
+                    }
+                }
+                else -> buildJsonObject {
+                    put("jsonrpc", "2.0"); put("id", id)
+                    put("error", buildJsonObject { put("code", -32601); put("message", "unknown") })
+                }.toString()
+            }
+        }
+
+        override fun open(uri: String?) = null
+    }
+
+    override fun onBind(intent: Intent?): IBinder? {
+        if (!enabled) return null
+        bound.incrementAndGet()
+        return binder
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        bound.updateAndGet { if (it > 0) it - 1 else 0 }
+        return false
+    }
+}

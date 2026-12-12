@@ -9,7 +9,10 @@ Fails when:
   * a debug entry is in it: the debug build trusts itself from code (BuildConfig.DEBUG_TRUST), never from the asset, so no app of a
     release build may be named like a debug build, and the release dex must not carry the debug entry's name ("self (debug build)");
   * the config lists a read class without the classes below it (personal needs general, sensitive needs personal);
+  * the release dex carries the debug AI provider entry's name ("atom (debug build)"): a debug build may also trust the debug build of
+    Atom (same debug key), a release build never;
   * with --aapt2: the manifest's <queries> packages are not the config's packages (package visibility for the pinned callers; nothing more).
+    A debug APK may also query the ".debug" package of a pinned app (the debug build of Atom); a release APK may not.
 """
 import argparse
 import glob
@@ -21,6 +24,7 @@ import sys
 import zipfile
 
 DEBUG_MARKER = b"self (debug build)"
+DEBUG_MARKERS = [DEBUG_MARKER, b"atom (debug build)"]
 LADDER = ["memory.read.general", "memory.read.personal", "memory.read.sensitive"]
 HEX64 = re.compile(r"[0-9a-f]{64}")
 
@@ -73,9 +77,13 @@ def queries_of(tree):
     return out
 
 
-def check_queries(config, tree, errors, label):
-    want = sorted(a["package"] for a in config.get("apps", []))
-    got = sorted(queries_of(tree))
+def check_queries(config, tree, errors, label, debug=False):
+    pinned = [a["package"] for a in config.get("apps", [])]
+    want = sorted(pinned)
+    got = queries_of(tree)
+    if debug:
+        got = [p for p in got if not (p.endswith(".debug") and p[: -len(".debug")] in pinned)]
+    got = sorted(got)
     if got != want:
         errors.append(f"{label}: <queries> packages {got} are not the pinned packages {want}")
     if "QUERY_ALL_PACKAGES" in tree:
@@ -95,11 +103,15 @@ def check_apk(apk, config, aapt2, debug, errors):
         check_asset(config, asset, errors, apk)
         if not debug:
             for n in z.namelist():
-                if re.fullmatch(r"classes\d*\.dex", n) and DEBUG_MARKER in z.read(n):
-                    errors.append(f"{apk}: {n} carries the debug trust entry ({DEBUG_MARKER.decode()}): DEBUG_TRUST is not compiled out")
+                if not re.fullmatch(r"classes\d*\.dex", n):
+                    continue
+                dex = z.read(n)
+                for marker in DEBUG_MARKERS:
+                    if marker in dex:
+                        errors.append(f"{apk}: {n} carries a debug trust entry ({marker.decode()}): DEBUG_TRUST is not compiled out")
     if aapt2:
         tree = subprocess.run([aapt2, "dump", "xmltree", "--file", "AndroidManifest.xml", apk], check=True, capture_output=True, text=True).stdout
-        check_queries(config, tree, errors, apk)
+        check_queries(config, tree, errors, apk, debug)
 
 
 def main():
