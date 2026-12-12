@@ -1,0 +1,323 @@
+package io.github.namanwtf.engram.core.export
+
+import io.github.namanwtf.engram.core.crypto.Aead
+import io.github.namanwtf.engram.core.crypto.Hkdf
+import io.github.namanwtf.engram.core.crypto.Recovery
+import io.github.namanwtf.engram.core.crypto.StreamAead
+import io.github.namanwtf.engram.core.db.Schema
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
+import java.io.EOFException
+import java.io.InputStream
+import java.io.OutputStream
+import java.security.MessageDigest
+
+/** Why an export could not be read or written. The screens turn each reason into a sentence. */
+class ExportException(val reason: Reason, message: String, cause: Throwable? = null) : Exception(message, cause) {
+    enum class Reason {
+        /** Not an Engram export at all. */
+        NOT_AN_EXPORT,
+        /** An export of a format or schema this build does not know (a newer Engram made it). */
+        UNSUPPORTED_VERSION,
+        /** The words are not a recovery phrase (wrong number of words, a word that cannot be one, the check word does not match). */
+        BAD_PHRASE,
+        /** A valid phrase, but not the one this export was made with. */
+        WRONG_PHRASE,
+        /** Cut short, changed, reordered or otherwise damaged. Nothing of it is kept. */
+        DAMAGED,
+        /** A part of the file is larger than any export Engram writes. */
+        TOO_LARGE,
+        /** Restoring only goes into a new, empty memory. */
+        NOT_EMPTY,
+        CANCELLED,
+    }
+}
+
+/**
+ * The header of an export file (see docs/export-format.md). It is plain text so that a person can see what the file is, and every
+ * byte of it, from the magic on, is bound into every body chunk as associated data: changing any of it makes the body fail.
+ *
+ * ```
+ * "ENGX" | format (1 byte) | header length (2 bytes, big endian) | header (UTF-8 lines "key=value\n", fixed order) | body
+ * ```
+ */
+class ExportHeader internal constructor(
+    val format: Int,
+    val schema: Int,
+    val createdAt: Long,
+    val exportId: ByteArray,
+    internal val check: ByteArray,
+    /** Every byte from the magic to the end of the header text: the associated data of the body. */
+    internal val bytes: ByteArray,
+) {
+    /** Hex of the random export id, for display and for a later sync to recognise the same export. */
+    val exportIdHex: String get() = hex(exportId)
+
+    /**
+     * The body key for [phrase], or [ExportException] with [ExportException.Reason.BAD_PHRASE] (not a phrase) or
+     * [ExportException.Reason.WRONG_PHRASE] (a phrase, but not this export's). The check value in the header tells the two apart from
+     * damage before any of the body is read.
+     */
+    fun unlock(phrase: String): ByteArray {
+        val entropy = Recovery.fromPhrase(phrase) ?: throw ExportException(ExportException.Reason.BAD_PHRASE, "not a recovery phrase")
+        val rk = Recovery.recoveryKey(entropy)
+        entropy.fill(0)
+        try { return unlockWithRecoveryKey(rk) } finally { rk.fill(0) }
+    }
+
+    fun unlockWithRecoveryKey(recoveryKey: ByteArray): ByteArray {
+        val key = ExportFormat.exportKey(recoveryKey, exportId)
+        if (!MessageDigest.isEqual(ExportFormat.checkValue(key), check)) {
+            key.fill(0)
+            throw ExportException(ExportException.Reason.WRONG_PHRASE, "this export was made with another recovery phrase")
+        }
+        return key
+    }
+}
+
+object ExportFormat {
+    const val FORMAT = 1
+    const val MAX_HEADER = 4096
+    /** No record is larger than this (an item's text is at most 256,000 characters, under 1 MiB of UTF-8). */
+    const val MAX_RECORD = 4 * 1024 * 1024
+    const val FILE_PIECE = StreamAead.CHUNK
+    const val FILE_EXTENSION = "engram"
+    const val MIME = "application/octet-stream"
+
+    private val MAGIC = "ENGX".toByteArray(Charsets.US_ASCII)
+    private const val EXPORT_LABEL = "engram/export/v1"
+    private const val CHECK_LABEL = "engram/export/check/v1"
+    private const val ID_LEN = 16
+    private val KEYS = listOf("engram-export", "format", "schema", "created", "export_id", "kdf", "key", "info", "chunk", "check")
+
+    /** The body key: HKDF-SHA-256 of the recovery key, salted with the export id, under a label used for nothing else. */
+    fun exportKey(recoveryKey: ByteArray, exportId: ByteArray): ByteArray = Hkdf.derive(recoveryKey, exportId, EXPORT_LABEL)
+
+    internal fun checkValue(exportKey: ByteArray): ByteArray = Hkdf.derive(exportKey, null, CHECK_LABEL, 16)
+
+    /** A new header (new random export id). Returns the header and the body key; the caller wipes the key. */
+    internal fun newHeader(recoveryKey: ByteArray, createdAt: Long, exportId: ByteArray = Aead.randomBytes(ID_LEN)): Pair<ExportHeader, ByteArray> {
+        val key = exportKey(recoveryKey, exportId)
+        val check = checkValue(key)
+        val text = buildString {
+            append("engram-export=1\n")
+            append("format=").append(FORMAT).append('\n')
+            append("schema=").append(Schema.VERSION).append('\n')
+            append("created=").append(createdAt).append('\n')
+            append("export_id=").append(hex(exportId)).append('\n')
+            append("kdf=hkdf-sha256\n")
+            append("key=recovery\n")
+            append("info=").append(EXPORT_LABEL).append('\n')
+            append("chunk=").append(StreamAead.CHUNK).append('\n')
+            append("check=").append(hex(check)).append('\n')
+        }.toByteArray(Charsets.UTF_8)
+        val bytes = MAGIC + byteArrayOf(FORMAT.toByte(), (text.size ushr 8).toByte(), text.size.toByte()) + text
+        return ExportHeader(FORMAT, Schema.VERSION, createdAt, exportId, check, bytes) to key
+    }
+
+    /** Reads and checks the header; [input] is left at the first byte of the body. Never reads more than [MAX_HEADER] bytes of header. */
+    fun readHeader(input: InputStream): ExportHeader {
+        val pre = ByteArray(MAGIC.size + 3)
+        try { readExactly(input, pre) } catch (e: EOFException) { throw ExportException(ExportException.Reason.NOT_AN_EXPORT, "too short", e) }
+        if (!pre.copyOfRange(0, MAGIC.size).contentEquals(MAGIC)) throw ExportException(ExportException.Reason.NOT_AN_EXPORT, "no export magic")
+        val format = pre[4].toInt() and 0xff
+        if (format != FORMAT) throw ExportException(ExportException.Reason.UNSUPPORTED_VERSION, "export format $format")
+        val len = ((pre[5].toInt() and 0xff) shl 8) or (pre[6].toInt() and 0xff)
+        if (len > MAX_HEADER) throw ExportException(ExportException.Reason.TOO_LARGE, "header of $len bytes")
+        val text = ByteArray(len)
+        try { readExactly(input, text) } catch (e: EOFException) { throw ExportException(ExportException.Reason.DAMAGED, "header cut short", e) }
+        val lines = String(text, Charsets.UTF_8).split('\n')
+        if (lines.size != KEYS.size + 1 || lines.last().isNotEmpty()) throw damaged("header lines")
+        val map = LinkedHashMap<String, String>()
+        for ((i, line) in lines.dropLast(1).withIndex()) {
+            val k = line.substringBefore('=', "")
+            if (k != KEYS[i]) throw damaged("header key ${i + 1}")
+            map[k] = line.substringAfter('=')
+        }
+        if (map["engram-export"] != "1" || map["format"] != FORMAT.toString()) throw ExportException(ExportException.Reason.UNSUPPORTED_VERSION, "header format")
+        val schema = map["schema"]?.toIntOrNull() ?: throw damaged("schema")
+        if (schema < 1 || schema > Schema.VERSION) throw ExportException(ExportException.Reason.UNSUPPORTED_VERSION, "schema $schema, this build knows ${Schema.VERSION}")
+        if (map["kdf"] != "hkdf-sha256" || map["key"] != "recovery" || map["info"] != EXPORT_LABEL || map["chunk"] != StreamAead.CHUNK.toString()) {
+            throw ExportException(ExportException.Reason.UNSUPPORTED_VERSION, "key derivation")
+        }
+        val created = map["created"]?.toLongOrNull() ?: throw damaged("created")
+        val id = unhex(map["export_id"]!!)?.takeIf { it.size == ID_LEN } ?: throw damaged("export id")
+        val check = unhex(map["check"]!!)?.takeIf { it.size == 16 } ?: throw damaged("check")
+        return ExportHeader(format, schema, created, id, check, pre + text)
+    }
+
+    private fun damaged(what: String) = ExportException(ExportException.Reason.DAMAGED, "damaged header: $what")
+
+    internal fun readExactly(input: InputStream, buf: ByteArray, off: Int = 0, len: Int = buf.size) {
+        var n = 0
+        while (n < len) {
+            val r = input.read(buf, off + n, len - n)
+            if (r < 0) throw EOFException()
+            n += r
+        }
+    }
+}
+
+internal fun hex(b: ByteArray): String = b.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+
+internal fun unhex(s: String): ByteArray? {
+    if (s.length % 2 != 0 || s.any { it !in '0'..'9' && it !in 'a'..'f' }) return null
+    return ByteArray(s.length / 2) { s.substring(2 * it, 2 * it + 2).toInt(16).toByte() }
+}
+
+// ---- the body: length-prefixed records ----------------------------------------------------------------------------------------
+
+/** Record types of format 1. */
+internal object Rec {
+    const val ROW = 1
+    const val FILE_BEGIN = 2
+    const val FILE_DATA = 3
+    const val FILE_END = 4
+    const val END = 0x7f
+}
+
+internal enum class ColType { TEXT, INT, REAL }
+
+internal class Col(val name: String, val type: ColType, val nullable: Boolean = false)
+
+/**
+ * The tables of format 1, in the order they appear in the body, with their columns in order. The code is the byte on the wire.
+ * [where] keeps derived rows that a restore re-creates by analysis out of the file (they would be ignored anyway).
+ */
+internal enum class Table(val code: Int, val sqlName: String, val cols: List<Col>, val where: String = "") {
+    EVENTS(1, "events", listOf(Col("seq", ColType.INT), Col("id", ColType.TEXT), Col("ts", ColType.INT), Col("source", ColType.TEXT), Col("kind", ColType.TEXT),
+        Col("sensitivity", ColType.TEXT), Col("consent", ColType.TEXT), Col("app", ColType.TEXT, true), Col("item_id", ColType.TEXT, true))),
+    ITEMS(2, "items", listOf(Col("id", ColType.TEXT), Col("kind", ColType.TEXT), Col("source", ColType.TEXT), Col("created_at", ColType.INT), Col("updated_at", ColType.INT),
+        Col("title", ColType.TEXT), Col("text", ColType.TEXT), Col("due_at", ColType.INT, true), Col("sensitivity", ColType.TEXT), Col("direction", ColType.TEXT),
+        Col("sender", ColType.TEXT, true), Col("app", ColType.TEXT, true), Col("thread", ColType.TEXT, true), Col("event_id", ColType.TEXT), Col("state", ColType.TEXT))),
+    ENTITIES(3, "entities", listOf(Col("id", ColType.TEXT), Col("type", ColType.TEXT), Col("name", ColType.TEXT), Col("norm", ColType.TEXT), Col("created_at", ColType.INT),
+        Col("user_state", ColType.TEXT))),
+    ALIASES(4, "entity_aliases", listOf(Col("entity_id", ColType.TEXT), Col("alias_norm", ColType.TEXT))),
+    /** Only facts the user confirmed, corrected or rejected: the rest is found again by analysis. */
+    EXTRACTIONS(5, "extractions", listOf(Col("id", ColType.TEXT), Col("item_id", ColType.TEXT), Col("kind", ColType.TEXT), Col("value", ColType.TEXT),
+        Col("span_start", ColType.INT), Col("span_end", ColType.INT), Col("confidence", ColType.REAL), Col("extractor", ColType.TEXT), Col("epoch_ms", ColType.INT, true),
+        Col("attrs", ColType.TEXT), Col("user_state", ColType.TEXT), Col("created_at", ColType.INT)), where = "user_state != 'auto'"),
+    /** Links the user made or judged, and links from the capture itself (people typed in, the sender); extractor links are re-made. */
+    LINKS(6, "links", listOf(Col("id", ColType.TEXT), Col("src_type", ColType.TEXT), Col("src_id", ColType.TEXT), Col("rel", ColType.TEXT), Col("dst_type", ColType.TEXT),
+        Col("dst_id", ColType.TEXT), Col("confidence", ColType.REAL), Col("item_id", ColType.TEXT, true), Col("extraction_id", ColType.TEXT, true), Col("how", ColType.TEXT),
+        Col("created_at", ColType.INT), Col("user_state", ColType.TEXT)), where = "NOT (user_state = 'auto' AND how LIKE 'extractor:%')"),
+    /** Promises the user judged, and promises that are no longer open (done, dropped), so a re-analysis keeps them done. */
+    COMMITMENTS(7, "commitments", listOf(Col("id", ColType.TEXT), Col("item_id", ColType.TEXT), Col("extraction_id", ColType.TEXT, true), Col("direction", ColType.TEXT),
+        Col("entity_id", ColType.TEXT, true), Col("what", ColType.TEXT), Col("due_at", ColType.INT, true), Col("state", ColType.TEXT), Col("confidence", ColType.REAL),
+        Col("created_at", ColType.INT), Col("user_state", ColType.TEXT)), where = "user_state != 'auto' OR state != 'open'"),
+    CONSENTS(8, "capture_consents", listOf(Col("source", ColType.TEXT), Col("enabled", ColType.INT), Col("updated_at", ColType.INT), Col("detail", ColType.TEXT))),
+    /** What the user did with each card, with an anchor that finds the same card again after the facts behind it are re-made. */
+    CARD_STATES(9, "cards", listOf(Col("kind", ColType.TEXT), Col("item_id", ColType.TEXT), Col("anchor", ColType.TEXT), Col("state", ColType.TEXT),
+        Col("created_at", ColType.INT), Col("shown_at", ColType.INT, true), Col("acted_at", ColType.INT, true), Col("snooze_until", ColType.INT, true)));
+
+    companion object {
+        fun of(code: Int): Table? = entries.firstOrNull { it.code == code }
+    }
+}
+
+internal val FILE_COLS = listOf(Col("id", ColType.TEXT), Col("item_id", ColType.TEXT), Col("kind", ColType.TEXT), Col("mime", ColType.TEXT),
+    Col("size", ColType.INT), Col("created_at", ColType.INT))
+
+/** Field values: u16 count, then per value a tag (0 null, 1 i64, 2 f64, 3 UTF-8 text with u32 length) and the value. */
+internal object Fields {
+    fun encode(prefix: Int?, values: List<Any?>): ByteArray {
+        val bo = ByteArrayOutputStream(64)
+        val d = DataOutputStream(bo)
+        if (prefix != null) d.writeByte(prefix)
+        d.writeShort(values.size)
+        for (v in values) when (v) {
+            null -> d.writeByte(0)
+            is Long -> { d.writeByte(1); d.writeLong(v) }
+            is Int -> { d.writeByte(1); d.writeLong(v.toLong()) }
+            is Double -> { d.writeByte(2); d.writeDouble(v) }
+            is String -> { val b = v.toByteArray(Charsets.UTF_8); d.writeByte(3); d.writeInt(b.size); d.write(b) }
+            else -> error("unsupported value ${v::class}")
+        }
+        d.flush()
+        return bo.toByteArray()
+    }
+
+    /** Decodes values from [p] starting at [start], checking them against [cols]. Anything else is damage. */
+    fun decode(p: ByteArray, start: Int, cols: List<Col>): List<Any?> {
+        var i = start
+        fun need(n: Int) { if (n < 0 || i + n > p.size) throw ExportException(ExportException.Reason.DAMAGED, "record too short") }
+        fun u8(): Int { need(1); return p[i++].toInt() and 0xff }
+        fun i64(): Long { need(8); var v = 0L; repeat(8) { v = (v shl 8) or (p[i++].toLong() and 0xff) }; return v }
+        need(2)
+        val count = ((p[i].toInt() and 0xff) shl 8) or (p[i + 1].toInt() and 0xff); i += 2
+        if (count != cols.size) throw ExportException(ExportException.Reason.DAMAGED, "expected ${cols.size} fields, found $count")
+        val out = ArrayList<Any?>(count)
+        for (c in cols) {
+            val v: Any? = when (u8()) {
+                0 -> null
+                1 -> i64()
+                2 -> Double.fromBits(i64())
+                3 -> { val n = i64AsLen(p, i).also { i += 4 }; need(n); String(p, i, n, Charsets.UTF_8).also { i += n } }
+                else -> throw ExportException(ExportException.Reason.DAMAGED, "unknown field tag")
+            }
+            val ok = when {
+                v == null -> c.nullable
+                c.type == ColType.TEXT -> v is String
+                c.type == ColType.INT -> v is Long
+                else -> v is Double
+            }
+            if (!ok) throw ExportException(ExportException.Reason.DAMAGED, "field ${c.name} has the wrong type")
+            out += v
+        }
+        if (i != p.size) throw ExportException(ExportException.Reason.DAMAGED, "trailing bytes in a record")
+        return out
+    }
+
+    private fun i64AsLen(p: ByteArray, i: Int): Int {
+        if (i + 4 > p.size) throw ExportException(ExportException.Reason.DAMAGED, "record too short")
+        val n = ((p[i].toInt() and 0xff) shl 24) or ((p[i + 1].toInt() and 0xff) shl 16) or ((p[i + 2].toInt() and 0xff) shl 8) or (p[i + 3].toInt() and 0xff)
+        if (n < 0) throw ExportException(ExportException.Reason.DAMAGED, "negative length")
+        return n
+    }
+}
+
+/** Writes records into the (encrypting) body stream. */
+internal class RecordWriter(private val out: OutputStream) {
+    var count = 0L
+        private set
+
+    private fun record(type: Int, payload: ByteArray, off: Int = 0, len: Int = payload.size) {
+        require(len <= ExportFormat.MAX_RECORD) { "record too large" }
+        out.write(byteArrayOf(type.toByte(), (len ushr 24).toByte(), (len ushr 16).toByte(), (len ushr 8).toByte(), len.toByte()))
+        out.write(payload, off, len)
+    }
+
+    fun row(table: Table, values: List<Any?>) { record(Rec.ROW, Fields.encode(table.code, values)); count++ }
+    fun fileBegin(values: List<Any?>) { record(Rec.FILE_BEGIN, Fields.encode(null, values)); count++ }
+    fun fileData(b: ByteArray, off: Int, len: Int) = record(Rec.FILE_DATA, b, off, len)
+    fun fileEnd() = record(Rec.FILE_END, ByteArray(0))
+    fun end() = record(Rec.END, Fields.encode(null, listOf(count)))
+
+    /** For tests that build damaged bodies on purpose. */
+    fun raw(type: Int, payload: ByteArray) = record(type, payload)
+}
+
+internal class Record(val type: Int, val payload: ByteArray)
+
+/** Reads records from the (decrypting) body stream. Never allocates more than [ExportFormat.MAX_RECORD] for one record. */
+internal class RecordReader(private val input: InputStream) {
+    private val head = ByteArray(5)
+
+    /** The next record, or null at a clean end of stream (which the caller treats as damage unless END was seen). */
+    fun next(): Record? {
+        val first = input.read()
+        if (first < 0) return null
+        head[0] = first.toByte()
+        try { ExportFormat.readExactly(input, head, 1, 4) } catch (e: EOFException) { throw ExportException(ExportException.Reason.DAMAGED, "cut short", e) }
+        val len = ((head[1].toInt() and 0xff) shl 24) or ((head[2].toInt() and 0xff) shl 16) or ((head[3].toInt() and 0xff) shl 8) or (head[4].toInt() and 0xff)
+        val type = head[0].toInt() and 0xff
+        val max = if (type == Rec.FILE_DATA) ExportFormat.FILE_PIECE else ExportFormat.MAX_RECORD
+        if (len < 0 || len > max) throw ExportException(ExportException.Reason.TOO_LARGE, "record of $len bytes")
+        val p = ByteArray(len)
+        try { ExportFormat.readExactly(input, p) } catch (e: EOFException) { throw ExportException(ExportException.Reason.DAMAGED, "cut short", e) }
+        return Record(type, p)
+    }
+
+    /** True when the stream has ended (for the decrypting stream: the last chunk has been authenticated). */
+    fun atEnd(): Boolean = input.read() < 0
+}
