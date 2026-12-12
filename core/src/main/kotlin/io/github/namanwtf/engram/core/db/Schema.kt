@@ -5,7 +5,7 @@ package io.github.namanwtf.engram.core.db
  * `PRAGMA user_version` holds the applied version.
  */
 object Schema {
-    const val VERSION = 2
+    const val VERSION = 3
 
     val MIGRATIONS: List<String> = listOf(
         """
@@ -237,6 +237,21 @@ object Schema {
             key_hash TEXT NOT NULL,
             created_at INTEGER NOT NULL,
             PRIMARY KEY(source, key_hash)
+        );
+        """.trimIndent(),
+        // 3: where a voice note's text came from. The text itself is the item's text (so full text, vectors, extraction, sensitivity
+        // and cards treat it like typed text); this row says which model wrote it, in what language, how sure it was, and whether the
+        // person has corrected it (a corrected transcript is never overwritten by a later run).
+        """
+        CREATE TABLE transcripts(
+            item_id TEXT PRIMARY KEY,
+            attachment_id TEXT NOT NULL,
+            model_id TEXT NOT NULL,
+            language TEXT NOT NULL DEFAULT '',
+            confidence REAL NOT NULL,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            user_state TEXT NOT NULL DEFAULT 'auto'
         );
         """.trimIndent(),
     )

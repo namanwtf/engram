@@ -77,6 +77,21 @@ data class NewAttachment(val kind: String, val mime: String, val bytes: ByteArra
 
 data class Attachment(val id: String, val itemId: String, val kind: String, val mime: String, val size: Long, val createdAt: Long)
 
+/**
+ * Where the text of a voice note came from: the model that wrote it on this phone, the language it heard, and how sure it was (the mean
+ * probability of the tokens it chose). [userState] is CORRECTED once the person has edited the text; a later run never overwrites that.
+ */
+data class TranscriptInfo(
+    val itemId: String,
+    val attachmentId: String,
+    val modelId: String,
+    val language: String,
+    val confidence: Float,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val userState: UserState,
+)
+
 data class Item(
     val id: String,
     val kind: ItemKind,

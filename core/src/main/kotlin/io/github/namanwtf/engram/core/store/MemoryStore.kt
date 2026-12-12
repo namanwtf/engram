@@ -24,6 +24,8 @@ import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewCapture
 import io.github.namanwtf.engram.core.model.Sensitivity
+import io.github.namanwtf.engram.core.model.TranscriptInfo
+import io.github.namanwtf.engram.core.model.UserState
 import io.github.namanwtf.engram.core.search.Embedder
 import io.github.namanwtf.engram.core.search.HashingEmbedder
 import io.github.namanwtf.engram.core.search.VectorCodec
@@ -302,6 +304,60 @@ class MemoryStore(
             analyze(itemId)
         }
         cards.refreshForItem(itemId)
+    }
+
+    /**
+     * Stores the transcript of a voice note: it becomes the item's text (replacing an earlier automatic transcript), and everything
+     * derived from text is rebuilt (full text, vector, extraction, sensitivity, cards). Returns false and changes nothing but the job
+     * when the person has already corrected the transcript by hand, or the item or attachment is gone.
+     */
+    fun setTranscript(itemId: String, attachmentId: String, text: String, modelId: String, language: String, confidence: Float): Boolean = synchronized(lock) {
+        val stored = db.transaction {
+            if (getItemInternal(itemId) == null) return@transaction false
+            if (db.count("SELECT COUNT(*) FROM attachments WHERE id = ? AND item_id = ?", listOf(attachmentId, itemId)) == 0L) return@transaction false
+            db.execute("UPDATE jobs SET state = 'done' WHERE item_id = ? AND kind = 'transcribe'", listOf(itemId))
+            if (transcriptOfInternal(itemId)?.userState == UserState.CORRECTED) return@transaction false
+            db.execute(
+                "INSERT INTO transcripts(item_id, attachment_id, model_id, language, confidence, created_at, updated_at, user_state) VALUES(?,?,?,?,?,?,?,'auto') " +
+                    "ON CONFLICT(item_id) DO UPDATE SET attachment_id = excluded.attachment_id, model_id = excluded.model_id, language = excluded.language, " +
+                    "confidence = excluded.confidence, updated_at = excluded.updated_at, user_state = 'auto'",
+                listOf(itemId, attachmentId, modelId.take(100), language.take(40), confidence.toDouble().coerceIn(0.0, 1.0), now(), now()),
+            )
+            db.execute("UPDATE items SET text = ?, updated_at = ? WHERE id = ?", listOf(text.take(MAX_TEXT_CHARS), now(), itemId))
+            reclassify(itemId)
+            analyze(itemId)
+            true
+        }
+        if (stored) runCatching { cards.refreshForItem(itemId) }
+        stored
+    }
+
+    /** The person edited a voice note's transcript: the text is theirs from now on (a later run will not replace it). */
+    fun correctTranscript(itemId: String, text: String) = synchronized(lock) {
+        db.transaction {
+            updateItem(itemId, text = text)
+            db.execute("UPDATE transcripts SET user_state = 'corrected', updated_at = ? WHERE item_id = ?", listOf(now(), itemId))
+        }
+    }
+
+    fun transcriptOf(itemId: String): TranscriptInfo? = synchronized(lock) { transcriptOfInternal(itemId) }
+
+    private fun transcriptOfInternal(itemId: String): TranscriptInfo? = db.queryOne(
+        "SELECT item_id, attachment_id, model_id, language, confidence, created_at, updated_at, user_state FROM transcripts WHERE item_id = ?", listOf(itemId),
+    ) { TranscriptInfo(it.getString(0), it.getString(1), it.getString(2), it.getString(3), it.getDouble(4).toFloat(), it.getLong(5), it.getLong(6), UserState.parse(it.getString(7))) }
+
+    /** The state of an item's job of [kind] ("pending", "done", "failed"), or null when there is none. */
+    fun jobState(itemId: String, kind: String): String? = synchronized(lock) {
+        db.queryOne("SELECT state FROM jobs WHERE item_id = ? AND kind = ? ORDER BY created_at DESC", listOf(itemId, kind)) { it.getString(0) }
+    }
+
+    /** Puts an item's job of [kind] back in the queue (or queues one), for "Transcribe now" after a failure. */
+    fun requeueJob(itemId: String, kind: String) = synchronized(lock) {
+        db.transaction {
+            if (db.execute("UPDATE jobs SET state = 'pending' WHERE item_id = ? AND kind = ?", listOf(itemId, kind)) == 0 && getItemInternal(itemId) != null) {
+                db.execute("INSERT INTO jobs(id, item_id, kind, created_at) VALUES(?,?,?,?)", listOf(Ids.new(now()), itemId, kind, now()))
+            }
+        }
     }
 
     fun failJob(itemId: String, jobKind: String, error: String) = synchronized(lock) {
