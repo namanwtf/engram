@@ -5,6 +5,7 @@ import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewAttachment
 import io.github.namanwtf.engram.core.model.Sensitivity
+import io.github.namanwtf.engram.core.model.TranscriptWrite
 import io.github.namanwtf.engram.core.model.UserState
 import io.github.namanwtf.engram.core.voice.VoiceFormat
 import io.github.namanwtf.engram.core.voice.Wav
@@ -40,7 +41,7 @@ class TranscriptTest {
         val f = StoreFixture()
         val id = voice(f)
         val att = f.store.getItem(id)!!.attachments.single().id
-        assertTrue(f.store.setTranscript(id, att, "I will send the rent receipt to Asha tomorrow. My OTP is 482913.", "speech-whisper-base", "en", 0.83f))
+        assertEquals(TranscriptWrite.STORED, f.store.setTranscript(id, att, "I will send the rent receipt to Asha tomorrow. My OTP is 482913.", "speech-whisper-base", "en", 0.83f))
         val item = f.store.getItem(id)!!
         assertTrue(item.text.startsWith("I will send the rent receipt"))
         assertEquals(Sensitivity.SENSITIVE, item.sensitivity) // reclassified from the words
@@ -75,7 +76,7 @@ class TranscriptTest {
         assertTrue(f.store.search.search("Kiran").any { it.item.id == id })
         f.store.requeueJob(id, "transcribe")
         assertEquals("pending", f.store.jobState(id, "transcribe"))
-        assertFalse(f.store.setTranscript(id, att, "something else entirely", "m", "en", 0.9f))
+        assertEquals(TranscriptWrite.KEPT_CORRECTION, f.store.setTranscript(id, att, "something else entirely", "m", "en", 0.9f))
         assertEquals("Pick up the parcel on Sunday from Kiran", f.store.getItem(id)!!.text)
         assertEquals("done", f.store.jobState(id, "transcribe"))
     }
@@ -94,8 +95,8 @@ class TranscriptTest {
     @Test fun aTranscriptForAGoneItemOrAWrongAttachmentIsRefused() {
         val f = StoreFixture()
         val id = voice(f)
-        assertFalse(f.store.setTranscript(id, "not-an-attachment", "x", "m", "en", 0.5f))
-        assertFalse(f.store.setTranscript("gone", "x", "x", "m", "en", 0.5f))
+        assertEquals(TranscriptWrite.GONE, f.store.setTranscript(id, "not-an-attachment", "x", "m", "en", 0.5f))
+        assertEquals(TranscriptWrite.GONE, f.store.setTranscript("gone", "x", "x", "m", "en", 0.5f))
         assertNull(f.store.transcriptOf(id))
     }
 
@@ -132,6 +133,50 @@ class TranscriptTest {
             f.store.forgetter.forgetAll()
             assertEquals(0, f.db.count("SELECT COUNT(*) FROM transcripts"))
         } finally { file.delete() }
+    }
+
+    /** Text the person writes on a voice note before the model got to it is theirs: no later run replaces it, and the job is dropped. */
+    @Test fun aCorrectionBeforeTheFirstTranscriptIsKept() {
+        val f = StoreFixture()
+        val id = voice(f)
+        val att = f.store.getItem(id)!!.attachments.single().id
+        f.store.correctTranscript(id, "Buy rice and dal on the way home")
+        val t = assertNotNull(f.store.transcriptOf(id))
+        assertEquals(UserState.CORRECTED, t.userState); assertEquals("", t.modelId); assertEquals(att, t.attachmentId)
+        assertEquals("done", f.store.jobState(id, "transcribe"))
+        assertTrue(f.store.pendingJobs("transcribe").isEmpty(), "no model run is wasted on it")
+        // even a run that was already under way when the person typed does not overwrite it
+        assertEquals(TranscriptWrite.KEPT_CORRECTION, f.store.setTranscript(id, att, "by rice and doll", "m", "en", 0.4f))
+        assertEquals("Buy rice and dal on the way home", f.store.getItem(id)!!.text)
+        assertEquals(UserState.CORRECTED, f.store.transcriptOf(id)!!.userState)
+        // and an ordinary note gets no transcript record from an edit
+        val note = f.note("typed")
+        f.store.updateItem(note, text = "typed, edited")
+        assertNull(f.store.transcriptOf(note))
+    }
+
+    @Test fun textOnAVoiceNoteWithoutARecordIsNotOverwritten() {
+        val f = StoreFixture()
+        val id = voice(f)
+        val att = f.store.getItem(id)!!.attachments.single().id
+        f.db.execute("UPDATE items SET text = 'written elsewhere' WHERE id = ?", listOf(id)) // e.g. an older version wrote it
+        assertEquals(TranscriptWrite.KEPT_CORRECTION, f.store.setTranscript(id, att, "model text", "m", "en", 0.9f))
+        assertEquals("written elsewhere", f.store.getItem(id)!!.text)
+    }
+
+    @Test fun triesAreCountedBeforeTheWorkAndCapped() {
+        val f = StoreFixture()
+        val id = voice(f)
+        assertEquals(1, f.store.beginJob(id, "transcribe", 3))
+        f.store.refundJobAttempt(id, "transcribe")
+        assertEquals(0, f.store.jobAttempts(id, "transcribe"))
+        assertEquals(1, f.store.beginJob(id, "transcribe", 3))
+        assertEquals(2, f.store.beginJob(id, "transcribe", 3))
+        assertEquals(3, f.store.beginJob(id, "transcribe", 3))
+        assertNull(f.store.beginJob(id, "transcribe", 3))
+        assertEquals("failed", f.store.jobState(id, "transcribe"))
+        f.store.requeueJob(id, "transcribe") // "Transcribe now": one more go, asked for
+        assertEquals("pending", f.store.jobState(id, "transcribe")); assertEquals(0, f.store.jobAttempts(id, "transcribe"))
     }
 
     private fun dbBytes(f: File): ByteArray = f.readBytes() + (File(f.path + "-journal").takeIf { it.exists() }?.readBytes() ?: ByteArray(0)) +

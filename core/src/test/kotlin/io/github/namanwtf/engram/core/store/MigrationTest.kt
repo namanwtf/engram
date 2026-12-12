@@ -5,25 +5,42 @@ import io.github.namanwtf.engram.core.crypto.VaultKeys
 import io.github.namanwtf.engram.core.db.Schema
 import io.github.namanwtf.engram.core.db.count
 import io.github.namanwtf.engram.core.db.queryOne
+import io.github.namanwtf.engram.core.extract.RuleExtractor
 import io.github.namanwtf.engram.core.model.CaptureSource
+import io.github.namanwtf.engram.core.model.ItemKind
+import io.github.namanwtf.engram.core.model.NewAttachment
+import io.github.namanwtf.engram.core.model.NewCapture
+import io.github.namanwtf.engram.core.model.TranscriptWrite
+import io.github.namanwtf.engram.core.model.UserState
+import io.github.namanwtf.engram.core.search.HashingEmbedder
+import io.github.namanwtf.engram.core.voice.VoiceFormat
+import io.github.namanwtf.engram.core.voice.Wav
+import java.nio.file.Files
+import java.time.ZoneId
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
-/** A database made by the first release (schema 1, with items in it) opens with this build and keeps everything. */
+/** Databases made by earlier releases (schema 1, schema 2, with data in them) open with this build and keep everything. */
 class MigrationTest {
-    @Test fun aPopulatedVersionOneDatabaseMovesToVersionTwo() {
+    @Test fun aPopulatedVersionOneDatabaseMovesToTheCurrentVersion() {
         val db = JdbcSqlDb()
         db.transaction {
             db.executeScript(Schema.MIGRATIONS[0])
             db.execute("PRAGMA user_version = 1")
         }
-        // what the first release wrote: a consent, an event, an item and its full-text row (by hand: this build's store writes schema 2)
+        // what the first release wrote: a consent, an event, an item and its full-text row (by hand: this build's store writes the
+        // current schema), and a voice note without a transcript
         db.execute("INSERT INTO capture_consents(source, enabled, updated_at) VALUES('calendar', 1, 1000)")
         db.execute("INSERT INTO events(id, ts, source, kind, sensitivity, consent, item_id) VALUES('e1', 1000, 'manual', 'capture', 'personal', 'consent:manual@0', 'i1')")
         db.execute("INSERT INTO items(id, kind, source, created_at, updated_at, title, text, sensitivity, event_id) VALUES('i1', 'note', 'manual', 1000, 1000, '', 'the old note', 'personal', 'e1')")
         db.execute("INSERT INTO items_fts(rowid, title, text, extra) SELECT rid, title, text, '' FROM items WHERE id = 'i1'")
+        db.execute("INSERT INTO events(id, ts, source, kind, sensitivity, consent, item_id) VALUES('e2', 1000, 'voice', 'capture', 'personal', 'consent:voice@0', 'v1')")
+        db.execute("INSERT INTO items(id, kind, source, created_at, updated_at, title, text, sensitivity, event_id) VALUES('v1', 'voice', 'voice', 1000, 1000, '', '', 'personal', 'e2')")
+        db.execute("INSERT INTO items_fts(rowid, title, text, extra) SELECT rid, title, text, '' FROM items WHERE id = 'v1'")
         val note = "i1"
         assertEquals(1, db.queryOne("PRAGMA user_version") { it.getInt(0) })
         check(runCatching { db.query("SELECT source_key FROM items") { 0 } }.isFailure) { "really schema 1" }
@@ -36,6 +53,7 @@ class MigrationTest {
         assertEquals("the old note", old.text)
         assertNull(db.queryOne("SELECT source_key FROM items WHERE id = ?", listOf(note)) { it.getStringOrNull(0) })
         assertEquals(0, db.count("SELECT COUNT(*) FROM source_tombstones"))
+        assertEquals(0, db.count("SELECT COUNT(*) FROM transcripts"))
         assertEquals(1, db.count("SELECT COUNT(*) FROM items_fts WHERE items_fts MATCH 'old'"))
         // the consent survived and the new columns work
         assertEquals(true, store.consents.isEnabled("calendar"))
@@ -43,8 +61,57 @@ class MigrationTest {
         val i = CalendarInstance("1", 5, 2_000_000L, 2_100_000L, false, "Standup")
         assertIs<CaptureResult.Stored>(store.capture(CalendarMapping.toCapture(i, 3_000L, store.zone)))
         assertEquals(CaptureResult.Change.UNCHANGED, (store.capture(CalendarMapping.toCapture(i, 3_000L, store.zone)) as CaptureResult.Stored).change)
+        // and so does the transcripts table: the old voice note's words, written by the person, are recorded as theirs
+        store.updateItem("v1", text = "call the plumber")
+        assertEquals(UserState.CORRECTED, store.transcriptOf("v1")!!.userState)
         // migrating again does nothing
         Schema.migrate(db)
-        assertEquals(2, db.count("SELECT COUNT(*) FROM items"))
+        assertEquals(3, db.count("SELECT COUNT(*) FROM items"))
+        assertEquals(1, db.count("SELECT COUNT(*) FROM transcripts"))
+    }
+
+    /** A memory made by the release before voice notes (schema 2) opens with everything in it, and voice notes then work on it. */
+    @Test fun aPopulatedVersionTwoDatabaseMovesToTheCurrentVersion() {
+        val file = Files.createTempFile("engram-v2", ".db").toFile()
+        try {
+            val keys = VaultKeys(VaultKeys.newMasterKey())
+            val blobs = MemoryBlobStore()
+            val zone = ZoneId.of("Asia/Kolkata")
+            val wav = Wav.encode(ShortArray(8_000) { (it % 100).toShort() })
+            // the old build: the first two migrations only
+            val old = JdbcSqlDb(file)
+            old.transaction {
+                old.executeScript(Schema.MIGRATIONS[0]); old.executeScript(Schema.MIGRATIONS[1]); old.execute("PRAGMA user_version = 2")
+            }
+            check(runCatching { old.query("SELECT 1 FROM transcripts") { 0 } }.isFailure) { "really schema 2" }
+            val oldStore = MemoryStore(old, keys, blobs, HashingEmbedder(), RuleExtractor, { 1_700_000_000_000L }, zone).also { it.open() }
+            val note = (oldStore.capture(NewCapture(CaptureSource.MANUAL, ItemKind.NOTE, "pay the electricity bill on friday", createdAt = 1_700_000_000_000L)) as CaptureResult.Stored).itemId
+            oldStore.consents.set("calendar", true); oldStore.consents.set("calendar:1", true)
+            val event = (oldStore.capture(CalendarMapping.toCapture(CalendarInstance("1", 7, 2_000_000L, 2_100_000L, false, "Dentist"), 3_000L, zone)) as CaptureResult.Stored).itemId
+            oldStore.consents.set("voice", true)
+            // a voice note kept without a transcript
+            val voice = (oldStore.capture(NewCapture(CaptureSource.VOICE, ItemKind.VOICE, "", createdAt = 1_700_000_000_000L,
+                attachments = listOf(NewAttachment(VoiceFormat.ATTACHMENT_KIND, VoiceFormat.MIME, wav)))) as CaptureResult.Stored).itemId
+            old.close()
+
+            val db = JdbcSqlDb(file)
+            Schema.migrate(db)
+            assertEquals(Schema.VERSION, db.queryOne("PRAGMA user_version") { it.getInt(0) })
+            assertEquals(0, db.count("SELECT COUNT(*) FROM transcripts"))
+            val store = MemoryStore(db, keys, blobs, HashingEmbedder(), RuleExtractor, { 1_700_000_100_000L }, zone).also { it.open() }
+            assertEquals("pay the electricity bill on friday", store.getItem(note)!!.text)
+            assertTrue(store.search.search("electricity").any { it.item.id == note })
+            assertEquals("Dentist", store.getItem(event)!!.title)
+            assertTrue(db.queryOne("SELECT source_key FROM items WHERE id = ?", listOf(event)) { it.getStringOrNull(0) } != null, "schema 2's columns kept")
+            val att = store.getItem(voice)!!.attachments.single()
+            assertContentEquals(wav, store.readAttachment(att.id))
+            assertEquals("pending", store.jobState(voice, "transcribe"))
+            assertEquals(TranscriptWrite.STORED, store.setTranscript(voice, att.id, "call the electrician", "speech-whisper-tiny", "en", 0.7f))
+            assertTrue(store.search.search("electrician").any { it.item.id == voice })
+            // migrating again is a no-op
+            Schema.migrate(db)
+            assertEquals(1, db.count("SELECT COUNT(*) FROM transcripts"))
+            db.close()
+        } finally { file.delete() }
     }
 }

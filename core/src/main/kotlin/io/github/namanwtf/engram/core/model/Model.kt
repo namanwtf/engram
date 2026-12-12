@@ -92,6 +92,16 @@ data class TranscriptInfo(
     val userState: UserState,
 )
 
+/** What [io.github.namanwtf.engram.core.store.MemoryStore.setTranscript] did. */
+enum class TranscriptWrite {
+    /** The transcript is the item's text now. */
+    STORED,
+    /** The person's own text was kept (a corrected transcript, or text written before the first one). */
+    KEPT_CORRECTION,
+    /** The item or its audio is gone (forgotten while the model ran): nothing was written. */
+    GONE,
+}
+
 data class Item(
     val id: String,
     val kind: ItemKind,

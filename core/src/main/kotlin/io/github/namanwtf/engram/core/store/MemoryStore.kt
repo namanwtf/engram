@@ -25,6 +25,7 @@ import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewCapture
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.model.TranscriptInfo
+import io.github.namanwtf.engram.core.model.TranscriptWrite
 import io.github.namanwtf.engram.core.model.UserState
 import io.github.namanwtf.engram.core.search.Embedder
 import io.github.namanwtf.engram.core.search.HashingEmbedder
@@ -308,15 +309,19 @@ class MemoryStore(
 
     /**
      * Stores the transcript of a voice note: it becomes the item's text (replacing an earlier automatic transcript), and everything
-     * derived from text is rebuilt (full text, vector, extraction, sensitivity, cards). Returns false and changes nothing but the job
-     * when the person has already corrected the transcript by hand, or the item or attachment is gone.
+     * derived from text is rebuilt (full text, vector, extraction, sensitivity, cards). Changes nothing but the job when the person has
+     * already written or corrected the text by hand ([TranscriptWrite.KEPT_CORRECTION]: a corrected transcript, or text on a voice note
+     * that has no transcript yet), or when the item or its audio is gone ([TranscriptWrite.GONE]: forgotten while the model ran).
      */
-    fun setTranscript(itemId: String, attachmentId: String, text: String, modelId: String, language: String, confidence: Float): Boolean = synchronized(lock) {
-        val stored = db.transaction {
-            if (getItemInternal(itemId) == null) return@transaction false
-            if (db.count("SELECT COUNT(*) FROM attachments WHERE id = ? AND item_id = ?", listOf(attachmentId, itemId)) == 0L) return@transaction false
+    fun setTranscript(itemId: String, attachmentId: String, text: String, modelId: String, language: String, confidence: Float): TranscriptWrite = synchronized(lock) {
+        val result = db.transaction {
+            val item = getItemInternal(itemId) ?: return@transaction TranscriptWrite.GONE
+            if (db.count("SELECT COUNT(*) FROM attachments WHERE id = ? AND item_id = ?", listOf(attachmentId, itemId)) == 0L) return@transaction TranscriptWrite.GONE
             db.execute("UPDATE jobs SET state = 'done' WHERE item_id = ? AND kind = 'transcribe'", listOf(itemId))
-            if (transcriptOfInternal(itemId)?.userState == UserState.CORRECTED) return@transaction false
+            val existing = transcriptOfInternal(itemId)
+            if (existing?.userState == UserState.CORRECTED) return@transaction TranscriptWrite.KEPT_CORRECTION
+            // no transcript yet but text: the person's own words, never replaced by the model's
+            if (existing == null && item.text.isNotBlank()) return@transaction TranscriptWrite.KEPT_CORRECTION
             db.execute(
                 "INSERT INTO transcripts(item_id, attachment_id, model_id, language, confidence, created_at, updated_at, user_state) VALUES(?,?,?,?,?,?,?,'auto') " +
                     "ON CONFLICT(item_id) DO UPDATE SET attachment_id = excluded.attachment_id, model_id = excluded.model_id, language = excluded.language, " +
@@ -326,10 +331,10 @@ class MemoryStore(
             db.execute("UPDATE items SET text = ?, updated_at = ? WHERE id = ?", listOf(text.take(MAX_TEXT_CHARS), now(), itemId))
             reclassify(itemId)
             analyze(itemId)
-            true
+            TranscriptWrite.STORED
         }
-        if (stored) runCatching { cards.refreshForItem(itemId) }
-        stored
+        if (result == TranscriptWrite.STORED) runCatching { cards.refreshForItem(itemId) }
+        result
     }
 
     /** The person edited a voice note's transcript: the text is theirs from now on (a later run will not replace it). */
@@ -346,17 +351,53 @@ class MemoryStore(
         db.queryOne("SELECT state FROM jobs WHERE item_id = ? AND kind = ? ORDER BY created_at DESC", listOf(itemId, kind)) { it.getString(0) }
     }
 
-    /** Puts an item's job of [kind] back in the queue (or queues one), for "Transcribe now" after a failure. */
+    /**
+     * Puts an item's job of [kind] back in the queue with its tries reset (or queues one), for "Transcribe now": the person asked for
+     * one more go, even after it gave up.
+     */
     fun requeueJob(itemId: String, kind: String) = synchronized(lock) {
         db.transaction {
-            if (db.execute("UPDATE jobs SET state = 'pending' WHERE item_id = ? AND kind = ?", listOf(itemId, kind)) == 0 && getItemInternal(itemId) != null) {
+            if (db.execute("UPDATE jobs SET state = 'pending', attempts = 0, last_error = NULL WHERE item_id = ? AND kind = ?", listOf(itemId, kind)) == 0 && getItemInternal(itemId) != null) {
                 db.execute("INSERT INTO jobs(id, item_id, kind, created_at) VALUES(?,?,?,?)", listOf(Ids.new(now()), itemId, kind, now()))
             }
         }
     }
 
-    fun failJob(itemId: String, jobKind: String, error: String) = synchronized(lock) {
-        db.execute("UPDATE jobs SET state = 'failed', attempts = attempts + 1, last_error = ? WHERE item_id = ? AND kind = ?", listOf(error.take(200), itemId, jobKind))
+    /**
+     * Counts a try of an item's job of [kind] and commits it **before** the work starts, so a try that kills the process (a native crash,
+     * the low-memory killer) still counts. Returns the number of this try, or null when [maxAttempts] tries have already been made: the
+     * job is then marked failed and is not tried again until it is requeued. Queues the job if the item has none.
+     */
+    fun beginJob(itemId: String, kind: String, maxAttempts: Int): Int? = synchronized(lock) {
+        db.transaction {
+            val attempts = db.queryOne("SELECT attempts FROM jobs WHERE item_id = ? AND kind = ? ORDER BY created_at DESC", listOf(itemId, kind)) { it.getInt(0) }
+            if (attempts == null) {
+                db.execute("INSERT INTO jobs(id, item_id, kind, created_at, attempts) VALUES(?,?,?,?,1)", listOf(Ids.new(now()), itemId, kind, now()))
+                return@transaction 1
+            }
+            if (attempts >= maxAttempts) {
+                db.execute("UPDATE jobs SET state = 'failed', last_error = ? WHERE item_id = ? AND kind = ?", listOf("gave up after $attempts tries", itemId, kind))
+                return@transaction null
+            }
+            db.execute("UPDATE jobs SET attempts = attempts + 1 WHERE item_id = ? AND kind = ?", listOf(itemId, kind))
+            attempts + 1
+        }
+    }
+
+    /** Takes back the try counted by [beginJob] when the work was stopped from outside (the memory locked, the charger came out). */
+    fun refundJobAttempt(itemId: String, kind: String) = synchronized(lock) {
+        db.execute("UPDATE jobs SET attempts = MAX(0, attempts - 1) WHERE item_id = ? AND kind = ? AND state = 'pending'", listOf(itemId, kind))
+    }
+
+    /** How many tries an item's job of [kind] has had (0 when there is none). */
+    fun jobAttempts(itemId: String, kind: String): Int = synchronized(lock) {
+        db.queryOne("SELECT attempts FROM jobs WHERE item_id = ? AND kind = ? ORDER BY created_at DESC", listOf(itemId, kind)) { it.getInt(0) } ?: 0
+    }
+
+    /** Marks a job failed. [countAttempt] false when the try was already counted by [beginJob]. */
+    fun failJob(itemId: String, jobKind: String, error: String, countAttempt: Boolean = true) = synchronized(lock) {
+        val inc = if (countAttempt) ", attempts = attempts + 1" else ""
+        db.execute("UPDATE jobs SET state = 'failed'$inc, last_error = ? WHERE item_id = ? AND kind = ?", listOf(error.take(200), itemId, jobKind))
     }
 
     /** (itemId, kind) pairs waiting for OCR or transcription. */
@@ -464,8 +505,16 @@ class MemoryStore(
             if (title != null) db.execute("UPDATE items SET title = ?, updated_at = ? WHERE id = ?", listOf(title, now(), id))
             if (text != null) {
                 db.execute("UPDATE items SET text = ?, updated_at = ? WHERE id = ?", listOf(text.take(MAX_TEXT_CHARS), now(), id))
-                // the person's own words: a transcript they edited is never replaced by a later run
-                db.execute("UPDATE transcripts SET user_state = 'corrected', updated_at = ? WHERE item_id = ?", listOf(now(), id))
+                // the person's own words: a transcript they edited is never replaced by a later run. Text written on a voice note before
+                // its first transcript is theirs too: it gets a 'corrected' record (no model) and the waiting transcription is dropped.
+                db.execute(
+                    "INSERT INTO transcripts(item_id, attachment_id, model_id, language, confidence, created_at, updated_at, user_state) " +
+                        "SELECT i.id, COALESCE((SELECT a.id FROM attachments a WHERE a.item_id = i.id AND a.kind = 'audio' ORDER BY a.created_at LIMIT 1), ''), " +
+                        "'', '', 0, ?, ?, 'corrected' FROM items i WHERE i.id = ? AND i.kind = 'voice' " +
+                        "ON CONFLICT(item_id) DO UPDATE SET user_state = 'corrected', updated_at = excluded.updated_at",
+                    listOf(now(), now(), id),
+                )
+                db.execute("UPDATE jobs SET state = 'done' WHERE item_id = ? AND kind = 'transcribe' AND state != 'done'", listOf(id))
             }
             if (sensitivity != null) db.execute("UPDATE items SET sensitivity = ?, updated_at = ? WHERE id = ?", listOf(sensitivity.wire, now(), id))
             if (dueAt != null) db.execute("UPDATE items SET due_at = ?, updated_at = ? WHERE id = ?", listOf(dueAt, now(), id))

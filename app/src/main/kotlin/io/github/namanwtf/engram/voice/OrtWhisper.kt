@@ -6,6 +6,7 @@ import ai.onnxruntime.OrtSession
 import io.github.namanwtf.engram.core.voice.DecoderRun
 import io.github.namanwtf.engram.core.voice.EncodedAudio
 import io.github.namanwtf.engram.core.voice.LogMel
+import io.github.namanwtf.engram.core.voice.SpeechModels
 import io.github.namanwtf.engram.core.voice.WhisperConfig
 import io.github.namanwtf.engram.core.voice.WhisperModel
 import java.io.File
@@ -13,7 +14,8 @@ import java.nio.FloatBuffer
 import java.nio.LongBuffer
 
 /**
- * A Whisper ONNX export (encoder + decoder with key/value cache) on ONNX Runtime, CPU only, in this process. The input and output names
+ * A Whisper ONNX export (encoder + decoder with key/value cache) on ONNX Runtime, CPU only, in this process. Each [decoder] run starts
+ * with the uncached branch on the whole prompt and then feeds one token per step on the cached branch, the shapes every export traces. The input and output names
  * come from [WhisperConfig] (defaults: Hugging Face Optimum exports; a `whisper.json` next to the model can rename them). Only the inputs
  * a session really declares are fed, so a merged decoder (`use_cache_branch`) and a split pair (`decoder_model` + `decoder_with_past`)
  * both work.
@@ -34,9 +36,10 @@ class OrtWhisper(private val cfg: WhisperConfig, dir: File, threads: Int = defau
     init {
         val opened = ArrayList<OrtSession>()
         try {
-            encoder = env.createSession(File(dir, cfg.encoderFile).path, opts).also { opened += it }
-            decoder = env.createSession(File(dir, cfg.decoderFile).path, opts).also { opened += it }
-            decoderWithPast = cfg.decoderWithPastFile?.let { env.createSession(File(dir, it).path, opts).also { s -> opened += s } }
+            // the names were checked when whisper.json was read; checked again here, so no name can leave the model directory
+            encoder = env.createSession(SpeechModels.fileIn(dir, cfg.encoderFile).path, opts).also { opened += it }
+            decoder = env.createSession(SpeechModels.fileIn(dir, cfg.decoderFile).path, opts).also { opened += it }
+            decoderWithPast = cfg.decoderWithPastFile?.let { env.createSession(SpeechModels.fileIn(dir, it).path, opts).also { s -> opened += s } }
         } catch (e: Throwable) {
             opened.forEach { runCatching { it.close() } }
             opts.close()
@@ -83,7 +86,12 @@ class OrtWhisper(private val cfg: WhisperConfig, dir: File, threads: Int = defau
                     inputs[name] = past[name] ?: emptyCache().also { owned += it }
                 }
                 val res = session.run(inputs)
-                val logits = lastLogits(res)
+                val logits = try {
+                    lastLogits(res)
+                } catch (t: Throwable) {
+                    res.close() // nothing of this result is kept: the cache still points at the previous one
+                    throw t
+                }
                 for (layer in 0 until cfg.layers) for (kind in KINDS) for (kv in KV) {
                     // the encoder half is computed once, at the first step; later steps may echo it or leave it out
                     if (kind == "encoder" && !first) continue

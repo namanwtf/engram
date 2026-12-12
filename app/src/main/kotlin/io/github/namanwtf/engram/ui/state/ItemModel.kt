@@ -11,7 +11,7 @@ import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.model.StoredExtraction
 import io.github.namanwtf.engram.core.model.UserState
 import io.github.namanwtf.engram.voice.SpeechStatus
-import io.github.namanwtf.engram.voice.TranscribeOutcome
+import io.github.namanwtf.engram.core.voice.TranscribeOutcome
 import io.github.namanwtf.engram.voice.TranscribeProgress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -139,8 +139,8 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
                 TranscribeOutcome.DONE -> c.message(R.string.msg_transcribed)
                 TranscribeOutcome.KEPT_CORRECTION -> c.message(R.string.msg_transcript_kept)
                 TranscribeOutcome.NO_MODEL -> c.message(R.string.transcript_no_model)
-                TranscribeOutcome.FAILED -> c.message(R.string.msg_transcribe_failed)
-                TranscribeOutcome.LOCKED, TranscribeOutcome.STOPPED, TranscribeOutcome.NOTHING_TO_DO -> Unit
+                TranscribeOutcome.FAILED, TranscribeOutcome.GAVE_UP -> c.message(R.string.msg_transcribe_failed)
+                TranscribeOutcome.LOCKED, TranscribeOutcome.STOPPED, TranscribeOutcome.NOTHING_TO_DO, TranscribeOutcome.FORGOTTEN -> Unit
             }
             c.changed()
         }

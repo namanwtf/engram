@@ -17,7 +17,7 @@ import io.github.namanwtf.engram.voice.MicSource
 import io.github.namanwtf.engram.core.voice.PcmSource
 import io.github.namanwtf.engram.voice.Speech
 import io.github.namanwtf.engram.voice.SpeechStatus
-import io.github.namanwtf.engram.voice.TranscribeOutcome
+import io.github.namanwtf.engram.core.voice.TranscribeOutcome
 import io.github.namanwtf.engram.core.voice.VoiceRecorder
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
