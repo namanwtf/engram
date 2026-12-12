@@ -56,7 +56,6 @@ APP_ID = "io.github.namanwtf.engram"
 EXPECTED_EXPORTED = {
     APP_ID + ".MainActivity",                 # launcher
     APP_ID + ".capture.ShareActivity",        # share sheet
-    APP_ID + ".capture.QuickCaptureActivity", # quick settings tile target
     APP_ID + ".capture.CaptureTile",          # tile service (protected by BIND_QUICK_SETTINGS_TILE)
     APP_ID + ".capture.EngramNotificationListener",  # protected by BIND_NOTIFICATION_LISTENER_SERVICE
     APP_ID + ".link.CosmosLinkService",       # Cosmos Link provider; callers are checked by UID, package and certificate

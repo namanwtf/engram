@@ -1,0 +1,67 @@
+package io.github.namanwtf.engram
+
+import android.app.job.JobScheduler
+import android.content.Intent
+import android.os.Build
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.namanwtf.engram.capture.ScreenshotWatcher
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+/** The capture entry points on a real device: the screenshot watcher's job, and what an app that shares to Engram can do. */
+@RunWith(AndroidJUnit4::class)
+class CaptureInstrumentedTest {
+    private val inst = InstrumentationRegistry.getInstrumentation()
+    private val ctx = inst.targetContext
+    private val app get() = ctx.applicationContext as EngramApp
+
+    @Before fun setUp() { app.vault.destroy(); app.vault.create(); app.vault.lock() }
+    @After fun tearDown() { ScreenshotWatcher.disable(ctx); app.vault.destroy() }
+
+    @Test fun screenshotWatcherArmsAContentTriggerJobWithoutCrashing() {
+        // without the permission it stays off and says so
+        inst.uiAutomation.revokeRuntimePermission(ctx.packageName, ScreenshotWatcher.permission())
+        assertFalse(ScreenshotWatcher.enable(ctx))
+        assertFalse(app.prefs.sourceOn("screenshot", false))
+        inst.uiAutomation.grantRuntimePermission(ctx.packageName, ScreenshotWatcher.permission())
+        assertTrue(ScreenshotWatcher.enable(ctx))
+        val js = ctx.getSystemService(JobScheduler::class.java)
+        assertNotNull(js.getPendingJob(4201))
+        // arming again from a process start leaves the waiting job alone
+        assertTrue(ScreenshotWatcher.schedule(ctx))
+        ScreenshotWatcher.disable(ctx)
+        assertNull(js.getPendingJob(4201))
+        assertEquals(0, ScreenshotWatcher.scan(ctx))
+    }
+
+    @Test fun anAppThatSharesTextReachesTheInboxWhileLocked() {
+        val i = Intent(Intent.ACTION_SEND).setClassName(ctx.packageName, "io.github.namanwtf.engram.capture.ShareActivity")
+            .setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Shared from a test: pick up the parcel on Saturday").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ctx.startActivity(i)
+        val deadline = System.currentTimeMillis() + 10_000
+        while (app.vault.pendingInbox.value == 0 && System.currentTimeMillis() < deadline) Thread.sleep(100)
+        assertEquals(1, app.vault.pendingInbox.value)
+        val env = File(ctx.filesDir, "inbox").listFiles { f -> f.name.endsWith(".env") }!!.single()
+        assertFalse(String(env.readBytes(), Charsets.ISO_8859_1).contains("parcel"))
+    }
+
+    @Test fun aShareWithAFileUriIsIgnored() {
+        val secret = File(ctx.filesDir, "secret.txt").apply { writeText("do not read me") }
+        val i = Intent(Intent.ACTION_SEND).setClassName(ctx.packageName, "io.github.namanwtf.engram.capture.ShareActivity")
+            .setType("text/plain").putExtra(Intent.EXTRA_STREAM, android.net.Uri.fromFile(secret)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ctx.startActivity(i)
+        Thread.sleep(2000)
+        assertEquals(0, app.vault.pendingInbox.value)
+        secret.delete()
+        @Suppress("UNUSED_VARIABLE") val unused = Build.VERSION.SDK_INT
+    }
+}

@@ -30,13 +30,15 @@ object ScreenshotWatcher {
 
     fun hasAccess(context: Context) = ContextCompat.checkSelfPermission(context, permission()) == PackageManager.PERMISSION_GRANTED
 
-    /** Starts watching from now on (older screenshots are not imported). */
-    fun enable(context: Context) {
+    /** Starts watching from now on (older screenshots are not imported). Returns false (and stays off) when Android refuses the job. */
+    fun enable(context: Context): Boolean {
         val prefs = context.engram.prefs
         prefs.lastScreenshotAdded = System.currentTimeMillis() / 1000
         prefs.lastScreenshotId = -1
         prefs.setSourceOn(CaptureSource.SCREENSHOT.wire, true)
-        schedule(context)
+        if (schedule(context, force = true)) return true
+        prefs.setSourceOn(CaptureSource.SCREENSHOT.wire, false)
+        return false
     }
 
     fun disable(context: Context) {
@@ -44,17 +46,25 @@ object ScreenshotWatcher {
         context.getSystemService(JobScheduler::class.java).cancel(JOB_ID)
     }
 
-    /** (Re)arms the job. Content-trigger jobs fire once, so the service calls this again after every run. */
-    fun schedule(context: Context) {
-        if (!context.engram.prefs.sourceOn(CaptureSource.SCREENSHOT.wire, false) || !hasAccess(context)) return
-        val info = JobInfo.Builder(JOB_ID, ComponentName(context, ScreenshotJobService::class.java))
-            .addTriggerContentUri(JobInfo.TriggerContentUri(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, JobInfo.TriggerContentUri.FLAG_NOTIFY_FOR_DESCENDANTS))
-            .setTriggerContentUpdateDelay(1500)
-            .setTriggerContentMaxDelay(8000)
-            .setPersisted(true)
-            .build()
-        context.getSystemService(JobScheduler::class.java).schedule(info)
-    }
+    /**
+     * (Re)arms the job. A content-trigger job fires once, so the service calls this again after every run. A job that is already
+     * waiting is left alone (replacing it would drop the changes it has seen). It cannot be "persisted"; the boot receiver re-arms it.
+     */
+    fun schedule(context: Context, force: Boolean = false): Boolean = try {
+        if (!context.engram.prefs.sourceOn(CaptureSource.SCREENSHOT.wire, false) || !hasAccess(context)) false
+        else {
+            val js = context.getSystemService(JobScheduler::class.java)
+            if (!force && js.getPendingJob(JOB_ID) != null) true
+            else {
+                val info = JobInfo.Builder(JOB_ID, ComponentName(context, ScreenshotJobService::class.java))
+                    .addTriggerContentUri(JobInfo.TriggerContentUri(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, JobInfo.TriggerContentUri.FLAG_NOTIFY_FOR_DESCENDANTS))
+                    .setTriggerContentUpdateDelay(1500)
+                    .setTriggerContentMaxDelay(8000)
+                    .build()
+                js.schedule(info) == JobScheduler.RESULT_SUCCESS
+            }
+        }
+    } catch (_: Exception) { false }
 
     /** Reads new screenshots and seals them into the inbox. Returns how many were taken. */
     fun scan(context: Context): Int {
@@ -63,9 +73,9 @@ object ScreenshotWatcher {
         val since = prefs.lastScreenshotAdded
         val projection = arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.DATE_ADDED, MediaStore.Images.Media.MIME_TYPE, MediaStore.Images.Media.DISPLAY_NAME)
         val (where, args) = if (Build.VERSION.SDK_INT >= 29) {
-            "${MediaStore.Images.Media.DATE_ADDED} >= ? AND ${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?" to arrayOf(since.toString(), "%Screenshot%")
+            "${MediaStore.Images.Media.DATE_ADDED} >= ? AND ${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?" to arrayOf(since.toString(), "%/Screenshots/")
         } else {
-            @Suppress("DEPRECATION") "${MediaStore.Images.Media.DATE_ADDED} >= ? AND ${MediaStore.Images.Media.DATA} LIKE ?" to arrayOf(since.toString(), "%Screenshot%")
+            @Suppress("DEPRECATION") "${MediaStore.Images.Media.DATE_ADDED} >= ? AND ${MediaStore.Images.Media.DATA} LIKE ?" to arrayOf(since.toString(), "%/Screenshots/%")
         }
         var taken = 0
         var newest = since
@@ -78,7 +88,11 @@ object ScreenshotWatcher {
                 if (added == since && id <= prefs.lastScreenshotId) continue
                 val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
                 val bytes = try { context.contentResolver.openInputStream(uri)?.use { readLimited(it, 16 * 1024 * 1024) } } catch (_: Exception) { null }
-                if (bytes != null && bytes.isNotEmpty()) {
+                if (bytes == null || bytes.isEmpty()) { // unreadable or too large: skip it for good, a retry would not help
+                    if (added > newest || (added == newest && id > newestId)) { newest = added; newestId = id }
+                    continue
+                }
+                run {
                     val o = Capturer.submit(
                         context,
                         NewCapture(
@@ -86,6 +100,7 @@ object ScreenshotWatcher {
                             attachments = listOf(NewAttachment("image", c.getString(2) ?: "image/png", bytes)), actor = "screenshot",
                         ),
                     )
+                    if (o is Capturer.Outcome.Failed) break // try again at the next change: the watermark stays before this one
                     if (o == Capturer.Outcome.Saved) taken++
                 }
                 if (added > newest || (added == newest && id > newestId)) { newest = added; newestId = id }
@@ -98,19 +113,22 @@ object ScreenshotWatcher {
 }
 
 class ScreenshotJobService : JobService() {
-    @Volatile private var worker: Thread? = null
-
     override fun onStartJob(params: JobParameters): Boolean {
-        worker = Thread {
-            try { ScreenshotWatcher.scan(applicationContext) } catch (_: Exception) { /* the next change retries from the saved position */ }
-            ScreenshotWatcher.schedule(applicationContext)
+        // re-arm first, so a screenshot taken while this one is being read still wakes the next run
+        ScreenshotWatcher.schedule(applicationContext, force = true)
+        Thread {
+            try { ScreenshotWatcher.scan(applicationContext) } catch (_: Throwable) { /* the next change retries from the saved position */ }
             jobFinished(params, false)
-        }.also { it.start() }
+        }.start()
         return true
     }
 
-    override fun onStopJob(params: JobParameters): Boolean {
-        ScreenshotWatcher.schedule(applicationContext)
-        return false
+    override fun onStopJob(params: JobParameters): Boolean = false
+}
+
+/** Re-arms the screenshot watcher after a restart (a content-trigger job is not kept by Android across a reboot). */
+class BootReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: android.content.Intent) {
+        if (intent.action == android.content.Intent.ACTION_BOOT_COMPLETED) ScreenshotWatcher.schedule(context)
     }
 }

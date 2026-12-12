@@ -21,7 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,7 +65,7 @@ class QuickCaptureActivity : ComponentActivity() {
 
 @Composable
 private fun QuickCaptureSheet(onSave: (String) -> Unit, onCancel: () -> Unit) {
-    var text by rememberSaveable { mutableStateOf("") }
+    var text by remember { mutableStateOf("") } // not saved: nothing typed here goes into the system's saved state
     val focus = remember { FocusRequester() }
     androidx.compose.runtime.LaunchedEffect(Unit) { focus.requestFocus() }
     Column(Modifier.imePadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

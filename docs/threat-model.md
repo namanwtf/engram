@@ -103,7 +103,10 @@ locked, but a locked Engram has no keys in memory. So:
 - **Files**: AES-256-GCM in 64 KiB chunks (a STREAM construction: each chunk's nonce carries its index and a last-chunk flag,
   so reordering and truncation are detected), one random key per file.
 - **Not encrypted by us, on purpose**: model files (public), the Android-side name of the package and the size of the
-  database file. Nothing else.
+  database file. And, in plain app preferences, so that a share or a tile tap can refuse while locked: an on/off flag per
+  capture source, the lock settings, whether onboarding is done, and the position of the screenshot watcher (the time and
+  media id of the last screenshot seen, which reveals that a screenshot was taken at about that time, not what it shows).
+  Names of inbox files and attachment files are time-ordered ids, so file times show when something was captured.
 - **Backups**: `allowBackup=false` and data-extraction rules exclude everything from cloud backup and device transfer. The
   only way data leaves is the user-initiated encrypted export.
 
@@ -160,6 +163,17 @@ running, unlocked Engram, and can (in the default lock mode) have the Keystore u
 rooted by its owner who knows this is fine; a phone that is rooted by an attacker is lost, as for every app.
 
 ## Residual risks we accept and say so
+
+- **The app lock is a gate in the app, not in the key.** In STANDARD mode the Keystore key is device-bound and usable by Engram's own
+  process whenever the phone is booted; `unlock()` is reached after the biometric or device-credential check the app shows. Code
+  running as Engram's UID (root, or a hooked process) can skip the check. A stronger mode (key that needs a fresh authentication,
+  or `setUnlockedDeviceRequired`) is planned; it cannot be tested without a real phone, so it is not shipped untested.
+- **Auto-lock** is enforced by a timer in the running process (and on screen-off, and on memory trim when the delay is zero). If the
+  system kills the process, the keys go with it.
+- A forget that cannot finish compacting the database (not enough free space for VACUUM) says so and retries at the next unlock;
+  until then old pages may still hold the deleted text, encrypted.
+- Forgetting a person without their items removes the person, their links, commitments, cards and extracted facts, but the name
+  remains in the text of items you keep (and will be recognised again if those items are re-read). Forget the items to remove it.
 
 - Lock mode STANDARD (device-bound key, app-level biometric gate) is the default today; see above.
 - A fresh install of the same app on a rooted phone could be tampered with by whoever installs it. Verify the release

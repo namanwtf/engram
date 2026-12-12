@@ -2,35 +2,47 @@ package io.github.namanwtf.engram.capture
 
 import android.app.Activity
 import android.content.ClipData
+import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import androidx.core.content.IntentCompat
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewAttachment
 import io.github.namanwtf.engram.core.model.NewCapture
 
 /**
- * The share sheet target. It has no screen: it seals what was shared into the inbox and closes, so it works while Engram is locked and
- * takes well under a second. Shared text is stored as data only; nothing in it is ever treated as an instruction.
+ * The share sheet target. It has no screen: it hands what was shared to a worker thread, which seals it into the inbox, and closes at
+ * once, so it works while Engram is locked and costs the sender nothing. Shared text is stored as data only; nothing in it is ever
+ * treated as an instruction. Anyone can send to this component, so it is strict: content:// only, small, few, and never on the
+ * main thread.
  */
 class ShareActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val intent = intent
-        val outcome = try { handle(intent) } catch (e: Exception) { Capturer.Outcome.Failed(e.javaClass.simpleName) }
-        Capturer.toast(this, outcome)
+        val appContext = applicationContext
+        val shared = intent
+        val resolver = contentResolver
+        Thread {
+            val outcome = try { handle(appContext, resolver, shared) } catch (_: Throwable) { Capturer.Outcome.Failed("error") }
+            Handler(Looper.getMainLooper()).post { Capturer.toast(appContext, outcome) }
+        }.start()
         finish()
     }
 
-    private fun handle(intent: Intent): Capturer.Outcome {
-        val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
-        val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty()
-        val uris = streams(intent)
-        // the app that shared it, when it says so (Android 14+ and some apps); never trusted for anything but a label
-        val from = referrer?.host?.takeIf { it.isNotBlank() && it != packageName }
-
-        val attachments = uris.mapNotNull { read(it) }
+    private fun handle(context: android.content.Context, resolver: ContentResolver, intent: Intent): Capturer.Outcome {
+        val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty().take(MAX_TEXT)
+        val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty().take(200)
+        val attachments = ArrayList<Blob>()
+        var total = 0L
+        for (uri in streams(intent)) {
+            val blob = read(resolver, uri, MAX_TOTAL_BYTES - total) ?: continue
+            total += blob.bytes.size
+            attachments += blob
+        }
         if (text.isBlank() && attachments.isEmpty()) return Capturer.Outcome.Failed("empty")
         val isImage = attachments.any { it.mime.startsWith("image/") }
         val kind = when {
@@ -39,10 +51,11 @@ class ShareActivity : Activity() {
             else -> ItemKind.NOTE
         }
         return Capturer.submit(
-            this,
+            context,
             NewCapture(
                 source = CaptureSource.SHARE, kind = kind, text = text, title = subject, createdAt = Capturer.now(),
-                app = from, attachments = attachments.map { NewAttachment(if (it.mime.startsWith("image/")) "image" else "file", it.mime, it.bytes) },
+                // no label for the sender: the referrer can be set by the caller, so it is not evidence of anything
+                attachments = attachments.map { NewAttachment(if (it.mime.startsWith("image/")) "image" else "file", it.mime, it.bytes) },
                 actor = "share",
             ),
         )
@@ -50,26 +63,29 @@ class ShareActivity : Activity() {
 
     private class Blob(val mime: String, val bytes: ByteArray)
 
-    @Suppress("DEPRECATION")
     private fun streams(intent: Intent): List<Uri> {
         val out = LinkedHashSet<Uri>()
         when (intent.action) {
-            Intent.ACTION_SEND -> intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)?.let { out += it }
-            Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.let { out += it }
+            Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.let { out += it }
+            Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.let { out += it }
         }
         val clip: ClipData? = intent.clipData
-        if (clip != null) for (i in 0 until clip.itemCount) clip.getItemAt(i).uri?.let { out += it }
-        return out.take(MAX_FILES)
+        if (clip != null) for (i in 0 until minOf(clip.itemCount, MAX_FILES)) clip.getItemAt(i).uri?.let { out += it }
+        // only content:// (a provider the sender grants us); file:// would let a sender point at this app's own files
+        return out.filter { it.scheme == ContentResolver.SCHEME_CONTENT }.take(MAX_FILES)
     }
 
-    private fun read(uri: Uri): Blob? = try {
-        val mime = contentResolver.getType(uri) ?: "application/octet-stream"
-        val bytes = contentResolver.openInputStream(uri)?.use { readLimited(it, MAX_BYTES) }
+    private fun read(resolver: ContentResolver, uri: Uri, budget: Long): Blob? = try {
+        val mime = resolver.getType(uri) ?: "application/octet-stream"
+        val limit = minOf(budget, MAX_BYTES.toLong()).toInt()
+        val bytes = if (limit <= 0) null else resolver.openInputStream(uri)?.use { readLimited(it, limit) }
         if (bytes == null || bytes.isEmpty()) null else Blob(mime, bytes)
-    } catch (_: Exception) { null }
+    } catch (_: Throwable) { null }
 
     private companion object {
         const val MAX_BYTES = 16 * 1024 * 1024
+        const val MAX_TOTAL_BYTES = 24L * 1024 * 1024
         const val MAX_FILES = 10
+        const val MAX_TEXT = 100_000
     }
 }

@@ -9,7 +9,7 @@
     <!-- Reading screenshots: asked for only when the user switches the screenshot source on. -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
-    <!-- Lets the screenshot watcher job (a JobScheduler job, no receiver, no polling) survive a restart. -->
+    <!-- Lets the boot receiver re-arm the screenshot watcher (a JobScheduler content-trigger job, no polling) after a restart. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
@@ -37,6 +37,7 @@
             android:label="@string/share_label"
             android:excludeFromRecents="true"
             android:noHistory="true"
+            android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -53,17 +54,13 @@
 
         <activity
             android:name=".capture.QuickCaptureActivity"
-            android:exported="true"
+            android:exported="false"
             android:excludeFromRecents="true"
             android:label="@string/tile_label"
             android:showWhenLocked="true"
             android:taskAffinity=""
             android:theme="@style/Theme.Engram.Sheet"
             android:windowSoftInputMode="adjustResize|stateVisible">
-            <!-- the "Quick note" launcher shortcut / the tile's long-press preferences -->
-            <intent-filter>
-                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
-            </intent-filter>
         </activity>
 
         <service
@@ -76,6 +73,13 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+
+        <!-- Only re-arms the screenshot watcher after a restart; does nothing else, and only while that source is on. -->
+        <receiver android:name=".capture.BootReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
 
         <service
             android:name=".capture.ScreenshotJobService"

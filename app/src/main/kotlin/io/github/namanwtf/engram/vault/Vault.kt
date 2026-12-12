@@ -17,6 +17,7 @@ import io.github.namanwtf.engram.core.store.MemoryStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
+import java.io.FileOutputStream
 import java.util.concurrent.Executors
 
 enum class VaultState { UNINITIALIZED, LOCKED, UNLOCKED }
@@ -56,19 +57,31 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     /** Creates the vault and returns the recovery phrase (shown once, never stored). Leaves the vault unlocked. */
     @Synchronized fun create(): String {
         check(_state.value == VaultState.UNINITIALIZED) { "vault exists" }
+        // an earlier attempt that died half-way left files but no vault.ok: start clean
+        listOf(root, inboxDir, blobDir).forEach { d -> d.listFiles()?.forEach { it.delete() } }
+        listOf("engram.db", "engram.db-journal", "engram.db-wal", "engram.db-shm").forEach { File(context.filesDir, it).delete() }
         keystore.delete()
         keystore.ensureKey()
         val master = VaultKeys.newMasterKey()
         val keys = VaultKeys(master.copyOf())
         val entropy = Recovery.newEntropy()
-        writeAtomic(File(root, "mk.ks"), keystore.wrap(master))
-        writeAtomic(File(root, "mk.rec"), VaultKeys.wrapForRecovery(master, entropy))
-        val pair = SealedBox.generateKeyPair()
-        writeAtomic(File(root, "inbox.pub"), pair.public.encoded)
-        writeAtomic(File(root, "inbox.key"), Aead.seal(keys.inbox, pair.private.encoded, INBOX_AAD))
-        writeAtomic(File(root, "vault.ok"), "1".toByteArray())
-        master.fill(0)
-        open(keys)
+        try {
+            writeAtomic(File(root, "mk.ks"), keystore.wrap(master))
+            writeAtomic(File(root, "mk.rec"), VaultKeys.wrapForRecovery(master, entropy))
+            val pair = SealedBox.generateKeyPair()
+            writeAtomic(File(root, "inbox.pub"), pair.public.encoded)
+            writeAtomic(File(root, "inbox.key"), Aead.seal(keys.inbox, pair.private.encoded, INBOX_AAD))
+            open(keys) // the database must open before the vault counts as created
+            writeAtomic(File(root, "vault.ok"), "1".toByteArray()) // last: its presence means every file above is complete
+        } catch (e: Throwable) {
+            lockLocked()
+            root.listFiles()?.forEach { it.delete() }
+            File(context.filesDir, "engram.db").delete()
+            keys.wipe()
+            throw e
+        } finally {
+            master.fill(0)
+        }
         val phrase = Recovery.toPhrase(entropy)
         entropy.fill(0)
         return phrase
@@ -85,7 +98,8 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     /** Opens the vault with the recovery phrase (a new phone, a reset Keystore) and re-wraps the master key with a fresh device key. */
     @Synchronized fun recover(phrase: String): Boolean {
         val entropy = Recovery.fromPhrase(phrase) ?: return false
-        val master = try { VaultKeys.unwrapFromRecovery(File(root, "mk.rec").readBytes(), entropy) } catch (_: CryptoException) { return false }
+        val rec = File(root, "mk.rec").takeIf { it.exists() }?.readBytes() ?: return false
+        val master = try { VaultKeys.unwrapFromRecovery(rec, entropy) } catch (_: CryptoException) { return false }
         lockLocked()
         keystore.delete(); keystore.ensureKey()
         writeAtomic(File(root, "mk.ks"), keystore.wrap(master))
@@ -97,21 +111,31 @@ class Vault(private val context: Context, private val clock: () -> Long = System
 
     private fun lockLocked() {
         val s = session ?: return
-        session = null
-        runCatching { s.store.close() }
-        runCatching { s.db.close() }
-        s.keys.wipe()
+        session = null // new work stops here; an envelope that is being stored finishes first (it holds the store lock)
+        synchronized(s.store.lock) {
+            runCatching { s.store.close() }
+            runCatching { s.db.close() }
+            s.keys.wipe()
+        }
         _state.value = VaultState.LOCKED
     }
 
     private fun open(keys: VaultKeys) {
-        val db = SqlCipherDb.open(dbFile, keys.db)
-        Schema.migrate(db)
-        val store = MemoryStore(db, keys, FileBlobStore(blobDir))
-        store.open()
-        session = Session(keys, db, store)
-        mirrorConsents(store)
-        _state.value = VaultState.UNLOCKED
+        var db: SqlCipherDb? = null
+        try {
+            db = SqlCipherDb.open(dbFile, keys.db)
+            Schema.migrate(db)
+            val store = MemoryStore(db, keys, FileBlobStore(blobDir))
+            store.open()
+            runCatching { store.forgetter.compactIfNeeded() } // a forget that could not finish compacting last time
+            session = Session(keys, db, store)
+            mirrorConsents(store)
+            _state.value = VaultState.UNLOCKED
+        } catch (e: Throwable) {
+            runCatching { db?.close() }
+            keys.wipe()
+            throw e
+        }
         drainAsync()
     }
 
@@ -123,32 +147,57 @@ class Vault(private val context: Context, private val clock: () -> Long = System
 
     // ---- the sealed inbox -----------------------------------------------------------------------------------------------
 
-    /** Seals a capture to the inbox public key and writes it to disk. Works while locked. When unlocked it is ingested at once. */
+    /**
+     * Seals a capture to the inbox public key and writes it to disk. Works while locked. When unlocked it is ingested at once.
+     * The inbox is capped (count and bytes) so another app cannot fill the disk through a share intent.
+     */
     fun enqueue(c: NewCapture) {
         val pub = File(root, "inbox.pub").takeIf { it.exists() }?.readBytes() ?: error("Engram is not set up yet")
         val sealed = Envelope.seal(pub, c)
-        writeAtomic(File(inboxDir, Ids.new(clock()) + ".env"), sealed)
+        synchronized(inboxDir) {
+            val files = inboxDir.listFiles { x -> x.name.endsWith(".env") }.orEmpty()
+            check(files.size < MAX_INBOX_FILES && files.sumOf { it.length() } + sealed.size <= MAX_INBOX_BYTES) { "the inbox is full" }
+            writeAtomic(File(inboxDir, Ids.new(clock()) + ".env"), sealed)
+        }
         _inboxCount.value = countInbox()
         if (session != null) drainAsync()
     }
 
     fun drainAsync() { worker.execute { runCatching { drain() } } }
 
-    /** Opens every envelope and stores it. A broken envelope is deleted (it can never be opened) and noted in the audit log. Returns the number stored. */
-    @Synchronized fun drain(): Int {
-        val s = session ?: return 0
+    private val failures = HashMap<String, Int>()
+
+    /**
+     * Opens every envelope and stores it. An envelope that cannot be opened (damaged, or not made for this vault) is deleted and noted
+     * in the audit log; one that opens but cannot be stored is retried at the next unlock and set aside after three tries, so it can
+     * never block the ones behind it. Returns the number stored.
+     */
+    fun drain(): Int {
+        var s = session ?: return 0
         val pub = File(root, "inbox.pub").readBytes()
         val priv = Aead.open(s.keys.inbox, File(root, "inbox.key").readBytes(), INBOX_AAD)
         var stored = 0
         try {
             for (f in (inboxDir.listFiles { x -> x.name.endsWith(".env") } ?: emptyArray()).sortedBy { it.name }) {
-                try {
-                    val capture = Envelope.open(priv, pub, f.readBytes())
-                    if (s.store.capture(capture) is CaptureResult.Stored) stored++
-                    f.delete()
+                s = session ?: break // locked meanwhile: stop, the rest waits for the next unlock
+                val capture = try {
+                    if (f.length() > MAX_ENVELOPE_BYTES) throw CryptoException("too large")
+                    Envelope.open(priv, pub, f.readBytes())
                 } catch (e: CryptoException) {
                     s.store.audit.log("engram", "inbox_rejected", "none", "an envelope could not be opened and was deleted")
+                    f.delete(); continue
+                } catch (e: Exception) { continue }
+                try {
+                    synchronized(s.store.lock) {
+                        if (session !== s) return stored
+                        if (s.store.capture(capture) is CaptureResult.Stored) stored++
+                    }
                     f.delete()
+                    failures.remove(f.name)
+                } catch (e: Exception) {
+                    val n = (failures[f.name] ?: 0) + 1
+                    failures[f.name] = n
+                    if (n >= 3) { f.renameTo(File(f.parentFile, f.name + ".failed")); failures.remove(f.name) }
                 }
             }
         } finally { priv.fill(0) }
@@ -158,21 +207,29 @@ class Vault(private val context: Context, private val clock: () -> Long = System
 
     private fun countInbox() = inboxDir.listFiles { x -> x.name.endsWith(".env") }?.size ?: 0
 
+    /** Writes to a temporary file, forces it to disk, then renames (so a power cut leaves the old file or the new one, never half). */
     private fun writeAtomic(target: File, bytes: ByteArray) {
         val tmp = File(target.parentFile, target.name + ".tmp")
-        tmp.writeBytes(bytes)
+        FileOutputStream(tmp).use { it.write(bytes); it.flush(); it.fd.sync() }
         if (!tmp.renameTo(target)) { target.delete(); check(tmp.renameTo(target)) { "could not write ${target.name}" } }
     }
 
     /** Deletes everything (the vault, the database, files and the inbox) and the device key. Used by "forget everything and start over". */
     @Synchronized fun destroy() {
         lockLocked()
+        File(root, "vault.ok").delete() // first: from here on the vault no longer counts as existing, whatever happens next
         listOf(root, inboxDir, blobDir).forEach { d -> d.listFiles()?.forEach { it.delete() } }
         listOf("engram.db", "engram.db-journal", "engram.db-wal", "engram.db-shm").forEach { File(context.filesDir, it).delete() }
         keystore.delete()
+        AppPrefs(context).clear()
         _inboxCount.value = 0
         _state.value = VaultState.UNINITIALIZED
     }
 
-    private companion object { val INBOX_AAD = "engram/inbox-key/v1".toByteArray() }
+    private companion object {
+        val INBOX_AAD = "engram/inbox-key/v1".toByteArray()
+        const val MAX_INBOX_FILES = 500
+        const val MAX_INBOX_BYTES = 256L * 1024 * 1024
+        const val MAX_ENVELOPE_BYTES = 64L * 1024 * 1024
+    }
 }

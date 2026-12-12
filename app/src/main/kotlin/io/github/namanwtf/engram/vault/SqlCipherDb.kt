@@ -11,7 +11,10 @@ class SqlCipherDb private constructor(private val db: SQLiteDatabase) : SqlDb {
     private var depth = 0
     private var lastId = 0L
 
-    override fun execute(sql: String, args: List<Any?>): Int {
+    // one lock for the handle: the depth counter and "changes()" after a statement are only right when no other thread is in between
+    private val lock = Any()
+
+    override fun execute(sql: String, args: List<Any?>): Int = synchronized(lock) {
         val head = sql.trimStart().take(6).uppercase()
         if (head.startsWith("PRAGMA") || head == "VACUUM") { // statements that may return rows or cannot run in a transaction
             db.rawQuery(sql, emptyArray<Any?>()).use { it.moveToFirst() }
@@ -23,7 +26,7 @@ class SqlCipherDb private constructor(private val db: SQLiteDatabase) : SqlDb {
         }
     }
 
-    override fun <T> query(sql: String, args: List<Any?>, map: (Row) -> T): List<T> {
+    override fun <T> query(sql: String, args: List<Any?>, map: (Row) -> T): List<T> = synchronized(lock) {
         db.rawQuery(sql, args.map(::bindable).toTypedArray()).use { c ->
             val row = CursorRow(c)
             val out = ArrayList<T>(c.count)
@@ -32,7 +35,7 @@ class SqlCipherDb private constructor(private val db: SQLiteDatabase) : SqlDb {
         }
     }
 
-    override fun executeScript(sql: String) {
+    override fun executeScript(sql: String): Unit = synchronized(lock) {
         // statements end with ";" at the end of a line; a trigger body ends with "END;"
         val sb = StringBuilder(); var inTrigger = false
         for (line in sql.lines()) {
@@ -47,7 +50,7 @@ class SqlCipherDb private constructor(private val db: SQLiteDatabase) : SqlDb {
         if (sb.isNotBlank()) db.execSQL(sb.toString())
     }
 
-    override fun <T> transaction(block: () -> T): T {
+    override fun <T> transaction(block: () -> T): T = synchronized(lock) {
         if (depth > 0) return block()
         depth++
         db.beginTransaction()
@@ -61,8 +64,8 @@ class SqlCipherDb private constructor(private val db: SQLiteDatabase) : SqlDb {
         }
     }
 
-    override fun lastInsertRowId(): Long = lastId
-    override fun close() = db.close()
+    override fun lastInsertRowId(): Long = synchronized(lock) { lastId }
+    override fun close() = synchronized(lock) { db.close() }
 
     private fun bindable(a: Any?): Any? = when (a) { is Boolean -> if (a) 1L else 0L; is Int -> a.toLong(); is Float -> a.toDouble(); else -> a }
 
@@ -80,13 +83,16 @@ class SqlCipherDb private constructor(private val db: SQLiteDatabase) : SqlDb {
         fun open(file: File, key: ByteArray): SqlCipherDb {
             if (!loaded) { System.loadLibrary("sqlcipher"); loaded = true }
             // the SQLCipher "raw key" syntax: x'<64 hex digits>' is used as the key itself
-            val hex = key.joinToString("") { "%02x".format(it) }
-            val pass = "x'$hex'".toByteArray(Charsets.US_ASCII)
+            val digits = "0123456789abcdef".toByteArray(Charsets.US_ASCII)
+            val pass = ByteArray(key.size * 2 + 3)
+            pass[0] = 'x'.code.toByte(); pass[1] = '\''.code.toByte(); pass[pass.size - 1] = '\''.code.toByte()
+            for (i in key.indices) { pass[2 + 2 * i] = digits[(key[i].toInt() shr 4) and 15]; pass[3 + 2 * i] = digits[key[i].toInt() and 15] }
             val db = SQLiteDatabase.openOrCreateDatabase(file, pass, null, null, null)
             pass.fill(0)
             val wrapped = SqlCipherDb(db)
             wrapped.execute("PRAGMA secure_delete = ON")
             wrapped.execute("PRAGMA foreign_keys = OFF")
+            wrapped.execute("PRAGMA temp_store = MEMORY") // sorting and temporary tables never touch the disk
             return wrapped
         }
     }

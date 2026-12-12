@@ -80,7 +80,7 @@ class VaultInstrumentedTest {
         assertFalse(String(envelopes[0].readBytes(), Charsets.ISO_8859_1).contains("Asha"))
 
         v.unlock()
-        assertEquals(1, v.drain().coerceAtLeast(1))
+        v.drain() // unlock already starts a drain in the background; this one waits for the same work
         assertEquals(0, v.pendingInbox.value)
         val store = v.session!!.store
         val hit = store.search.search("invoice Asha", 5, 0, SearchFilter())
