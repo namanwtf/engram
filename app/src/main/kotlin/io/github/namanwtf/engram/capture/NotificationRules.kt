@@ -28,30 +28,41 @@ data class PostedNotification(
     val messaging: Boolean = false,
     /** The conversation it belongs to, when the app says (a shortcut id), so replies can be matched to questions. */
     val conversation: String? = null,
+    /** A chat with more than one other person (`EXTRA_IS_GROUP_CONVERSATION`): its title names the group, not a person. */
+    val groupConversation: Boolean = false,
+    /** Who wrote the newest message, when the app says (messaging style). */
+    val lastSender: String? = null,
+    /**
+     * Posted in the profile Engram runs in. A work profile or a private space is another Android user: its notifications are never
+     * kept, whatever app they come from (the person picked apps of this profile).
+     */
+    val ownProfile: Boolean = true,
 )
 
-enum class SkipReason { OWN_APP, SOURCE_OFF, APP_NOT_ALLOWED, ONGOING, FOREGROUND_SERVICE, GROUP_SUMMARY, MEDIA, HIDDEN_BY_SYSTEM, EMPTY, DUPLICATE }
+enum class SkipReason { OTHER_PROFILE, OWN_APP, SOURCE_OFF, APP_NOT_ALLOWED, ONGOING, FOREGROUND_SERVICE, GROUP_SUMMARY, MEDIA, HIDDEN_BY_SYSTEM, EMPTY, DUPLICATE }
 
 sealed interface NotificationDecision {
-    data class Keep(val capture: NewCapture) : NotificationDecision
+    /** Keep [capture]; once it is safely in the inbox, [NotificationDedupe.record] its [fingerprint] under [key]. */
+    data class Keep(val capture: NewCapture, val key: String, val fingerprint: Int) : NotificationDecision
     data class Skip(val why: SkipReason) : NotificationDecision
 }
 
 /**
- * Remembers the last content seen per notification key, so an app that posts the same notification again (a progress tick, a re-sort,
- * a silent refresh) is kept once. Bounded: the oldest keys are dropped. Memory only; it holds a hash, never the text.
+ * Remembers the last content kept per notification key, so an app that posts the same notification again (a progress tick, a re-sort,
+ * a silent refresh) is kept once. Bounded: the oldest keys are dropped. Memory only, in the listener's process: it holds a hash, never
+ * the text, and starts empty after the process is restarted (a notification still on screen then may be kept a second time when its
+ * app updates it; the memory has no cross-process record of what was seen).
  */
 class NotificationDedupe(private val capacity: Int = 256) {
     private val last = object : LinkedHashMap<String, Int>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Int>?) = size > capacity
     }
 
-    /** True when [key] last carried exactly [fingerprint]; otherwise records it and returns false. */
-    @Synchronized fun repeated(key: String, fingerprint: Int): Boolean {
-        if (last[key] == fingerprint) return true
-        last[key] = fingerprint
-        return false
-    }
+    /** True when [key] was last kept with exactly [fingerprint]. Records nothing. */
+    @Synchronized fun repeated(key: String, fingerprint: Int): Boolean = last[key] == fingerprint
+
+    /** Called once the capture is in the inbox: a capture that could not be saved is tried again when its app posts it again. */
+    @Synchronized fun record(key: String, fingerprint: Int) { last[key] = fingerprint }
 
     @Synchronized fun clear() = last.clear()
 }
@@ -67,6 +78,7 @@ object NotificationRules {
      */
     fun decide(n: PostedNotification, ownPackage: String, sourceOn: Boolean, appAllowed: (String) -> Boolean, dedupe: NotificationDedupe): NotificationDecision {
         fun skip(r: SkipReason) = NotificationDecision.Skip(r)
+        if (!n.ownProfile) return skip(SkipReason.OTHER_PROFILE)
         if (n.pkg == ownPackage || n.pkg.startsWith("$ownPackage.")) return skip(SkipReason.OWN_APP)
         if (!sourceOn) return skip(SkipReason.SOURCE_OFF)
         if (!appAllowed(n.pkg)) return skip(SkipReason.APP_NOT_ALLOWED)
@@ -85,22 +97,39 @@ object NotificationRules {
             else -> "$text\n$big"
         }.take(MAX_TEXT)
         if (body.isEmpty() && title.isEmpty()) return skip(SkipReason.EMPTY)
-        if (dedupe.repeated(n.key, (title + "\u0000" + body).hashCode())) return skip(SkipReason.DUPLICATE)
+        val fingerprint = (title + "\u0000" + body).hashCode()
+        if (dedupe.repeated(n.key, fingerprint)) return skip(SkipReason.DUPLICATE)
+        // the person who wrote: the app's own sender name, else the title of a one-to-one chat; a group's title names the group
+        val sender = clean(n.lastSender).ifEmpty { null } ?: if (n.messaging && !n.groupConversation && title.isNotEmpty()) title else null
         return NotificationDecision.Keep(
-            NewCapture(
+            key = n.key, fingerprint = fingerprint,
+            capture = NewCapture(
                 source = CaptureSource.NOTIFICATION,
                 kind = ItemKind.MESSAGE,
                 text = body,
                 title = title,
                 createdAt = n.postTime,
                 direction = Direction.INCOMING,
-                sender = if (n.messaging && title.isNotEmpty()) title else null,
+                sender = sender,
                 app = n.pkg,
                 thread = n.conversation?.takeIf { it.isNotBlank() }?.let { "${n.pkg}|$it" } ?: if (n.messaging && title.isNotEmpty()) "${n.pkg}|$title" else null,
                 actor = "notification",
             ),
         )
     }
+
+    /**
+     * Whether Android may block notification access as a "restricted setting": Android 13 and newer, for an app the package installer
+     * put on the phone from a file on it or a file downloaded by a browser ([PACKAGE_SOURCE_LOCAL_FILE], [PACKAGE_SOURCE_DOWNLOADED_FILE]).
+     * Installed by a store, by another installer app, by adb, or below Android 13, a refusal is just a refusal. [packageSource] is null
+     * when Android does not say.
+     */
+    fun restrictedSettingsPossible(sdk: Int, packageSource: Int?): Boolean =
+        sdk >= 33 && (packageSource == PACKAGE_SOURCE_LOCAL_FILE || packageSource == PACKAGE_SOURCE_DOWNLOADED_FILE)
+
+    /** The values of `PackageInstaller.PACKAGE_SOURCE_LOCAL_FILE` and `PACKAGE_SOURCE_DOWNLOADED_FILE` (Android 13). */
+    const val PACKAGE_SOURCE_LOCAL_FILE = 3
+    const val PACKAGE_SOURCE_DOWNLOADED_FILE = 4
 
     /** Text as the person would read it: no control characters, no runs of blank space. */
     fun clean(s: CharSequence?): String {

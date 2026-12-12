@@ -67,25 +67,68 @@ class NotificationRulesTest {
         assertEquals(SkipReason.EMPTY, skipped(n(title = "  ", text = "\u0000 \n ")))
     }
 
+    /** What the listener does: decide, save, and only once saved remember the content. */
+    private fun keepAndSave(p: PostedNotification, d: NotificationDedupe, saved: Boolean = true): NotificationDecision =
+        decide(p, dedupe = d).also { if (saved && it is NotificationDecision.Keep) d.record(it.key, it.fingerprint) }
+
     @Test fun theSameContentUnderTheSameKeyIsKeptOnce() {
         val d = NotificationDedupe()
-        assertIs<NotificationDecision.Keep>(decide(n(), dedupe = d))
-        assertEquals(SkipReason.DUPLICATE, (decide(n(), dedupe = d) as NotificationDecision.Skip).why)
+        assertIs<NotificationDecision.Keep>(keepAndSave(n(), d))
+        assertEquals(SkipReason.DUPLICATE, (keepAndSave(n(), d) as NotificationDecision.Skip).why)
         // a new message in the same conversation is new content
-        assertIs<NotificationDecision.Keep>(decide(n(text = "and the budget too"), dedupe = d))
+        assertIs<NotificationDecision.Keep>(keepAndSave(n(text = "and the budget too"), d))
         // the same words under another key are another notification
-        assertIs<NotificationDecision.Keep>(decide(n(key = "0|com.chat|2|null|10", text = "and the budget too"), dedupe = d))
+        assertIs<NotificationDecision.Keep>(keepAndSave(n(key = "0|com.chat|2|null|10", text = "and the budget too"), d))
         // a notification that is skipped for another reason does not use up the key
         val e = NotificationDedupe()
-        decide(n().copy(ongoing = true), dedupe = e)
-        assertIs<NotificationDecision.Keep>(decide(n(), dedupe = e))
+        keepAndSave(n().copy(ongoing = true), e)
+        assertIs<NotificationDecision.Keep>(keepAndSave(n(), e))
+    }
+
+    @Test fun aCaptureThatCouldNotBeSavedIsTriedAgainWhenPostedAgain() {
+        val d = NotificationDedupe()
+        assertIs<NotificationDecision.Keep>(keepAndSave(n(), d, saved = false)) // the inbox refused it
+        assertIs<NotificationDecision.Keep>(keepAndSave(n(), d))
+        assertIs<NotificationDecision.Skip>(keepAndSave(n(), d))
     }
 
     @Test fun dedupeIsBounded() {
         val d = NotificationDedupe(capacity = 2)
-        assertTrue(!d.repeated("a", 1)); assertTrue(!d.repeated("b", 1)); assertTrue(!d.repeated("c", 1))
+        d.record("a", 1); d.record("b", 1); d.record("c", 1)
         assertTrue(!d.repeated("a", 1), "the oldest key was dropped")
         assertTrue(d.repeated("c", 1))
+        assertTrue(!d.repeated("c", 2))
+    }
+
+    @Test fun nothingFromAWorkProfileOrPrivateSpaceEvenForAnAllowedApp() {
+        assertEquals(SkipReason.OTHER_PROFILE, skipped(n().copy(ownProfile = false)))
+        assertEquals(SkipReason.OTHER_PROFILE, skipped(n(pkg = own).copy(ownProfile = false)))
+    }
+
+    @Test fun aGroupChatTitleIsNotAPersonButItsSenderIs() {
+        val group = n(title = "Family", text = "Ravi: dinner at 8?").copy(groupConversation = true)
+        val c1 = (decide(group) as NotificationDecision.Keep).capture
+        assertNull(c1.sender, "the group's name is not a person")
+        assertEquals("com.chat|Family", c1.thread)
+        val c2 = (decide(group.copy(lastSender = "Ravi")) as NotificationDecision.Keep).capture
+        assertEquals("Ravi", c2.sender)
+        // a one-to-one chat: the app's sender name wins over the title, the title answers when there is none
+        assertEquals("Asha K", (decide(n().copy(lastSender = "Asha K")) as NotificationDecision.Keep).capture.sender)
+        assertEquals("Asha", (decide(n()) as NotificationDecision.Keep).capture.sender)
+    }
+
+    @Test fun restrictedSettingsAreGuessedFromHowTheAppWasInstalled() {
+        val local = NotificationRules.PACKAGE_SOURCE_LOCAL_FILE
+        val downloaded = NotificationRules.PACKAGE_SOURCE_DOWNLOADED_FILE
+        assertTrue(NotificationRules.restrictedSettingsPossible(33, local))
+        assertTrue(NotificationRules.restrictedSettingsPossible(35, downloaded))
+        // below Android 13 there is no such thing
+        assertTrue(!NotificationRules.restrictedSettingsPossible(32, local))
+        // a store (2), another installer or adb (1, 0), or Android not saying: a refusal is just a refusal
+        for (src in listOf(0, 1, 2, null)) assertTrue(!NotificationRules.restrictedSettingsPossible(34, src), "source $src")
+        // the values are Android's own
+        assertEquals(android.content.pm.PackageInstaller.PACKAGE_SOURCE_LOCAL_FILE, local)
+        assertEquals(android.content.pm.PackageInstaller.PACKAGE_SOURCE_DOWNLOADED_FILE, downloaded)
     }
 
     @Test fun bigTextIsUsedOnceAndShortTextKeptWhenItIsNotPartOfIt() {

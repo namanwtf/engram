@@ -4,13 +4,14 @@ import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.content.res.Resources
 import android.os.Build
+import android.os.Process
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.engram
@@ -31,20 +32,27 @@ class EngramNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        // a work profile or a private space is another Android user: look at nothing of its notifications
+        if (sbn.user != Process.myUserHandle()) return
         val prefs = applicationContext.engram.prefs
         // Android hands every app's notifications to a listener: look at nothing but the package name of one that is not on the list
         val pkg = sbn.packageName
         if (!prefs.sourceOn(CaptureSource.NOTIFICATION.wire, false) || !prefs.sourceOn("notification:$pkg", false)) return
         val posted = try { NotificationAccess.read(sbn) } catch (_: Exception) { return }
-        val decision = NotificationRules.decide(
-            posted, packageName,
-            sourceOn = prefs.sourceOn(CaptureSource.NOTIFICATION.wire, false),
-            appAllowed = { prefs.sourceOn("notification:$it", false) },
-            dedupe = dedupe,
-        )
-        if (decision !is NotificationDecision.Keep) return
         val app = applicationContext
-        worker.execute { runCatching { Capturer.submit(app, decision.capture) } }
+        // decided and saved on one thread, in the order Android posted them, so a repeat is only skipped once the first one is saved
+        worker.execute {
+            val decision = NotificationRules.decide(
+                posted, app.packageName,
+                sourceOn = prefs.sourceOn(CaptureSource.NOTIFICATION.wire, false),
+                appAllowed = { prefs.sourceOn("notification:$it", false) },
+                dedupe = dedupe,
+            )
+            if (decision is NotificationDecision.Keep) {
+                val outcome = runCatching { Capturer.submit(app, decision.capture) }.getOrNull()
+                if (outcome == Capturer.Outcome.Saved) dedupe.record(decision.key, decision.fingerprint)
+            }
+        }
     }
 
     companion object {
@@ -64,11 +72,14 @@ object NotificationAccess {
      * Enables or disables the listener component. Disabled, Android does not bind it even when access is granted, so switching the source
      * off really stops it. Only changes the setting when it differs, so an unlock does not make Android re-bind for nothing.
      */
-    fun setListening(context: Context, on: Boolean) {
+    fun setListening(context: Context, on: Boolean, rebind: Boolean = false) {
         val pm = context.packageManager
         val wanted = if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-        if (pm.getComponentEnabledSetting(component(context)) != wanted) pm.setComponentEnabledSetting(component(context), wanted, PackageManager.DONT_KILL_APP)
-        if (on && granted(context)) runCatching { NotificationListenerService.requestRebind(component(context)) }
+        val changed = pm.getComponentEnabledSetting(component(context)) != wanted
+        if (changed) pm.setComponentEnabledSetting(component(context), wanted, PackageManager.DONT_KILL_APP)
+        // asks Android to bind again only when something changed: the component was just enabled, or the source was just switched on
+        // (the listener stepped away while it was off)
+        if (on && (changed || rebind) && granted(context)) runCatching { NotificationListenerService.requestRebind(component(context)) }
         if (!on) EngramNotificationListener.dedupe.clear()
     }
 
@@ -80,23 +91,13 @@ object NotificationAccess {
         add(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
     }
 
-    /**
-     * True where Android may block this access as a "restricted setting": Android 13 and newer, for an app that was not installed by an
-     * app store (sideloaded from a file or a browser). On a store install, or below Android 13, a refusal is just a refusal.
-     */
-    fun restrictedSettingsPossible(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT < 33) return false
-        return !installedByStore(context)
-    }
-
-    private val KNOWN_STORES = setOf("com.android.vending", "org.fdroid.fdroid", "org.fdroid.basic", "com.aurora.store", "dev.imranr.obtainium", "com.machiav3lli.fdroid")
+    /** True where Android may block this access as a "restricted setting"; see [NotificationRules.restrictedSettingsPossible]. */
+    fun restrictedSettingsPossible(context: Context): Boolean =
+        NotificationRules.restrictedSettingsPossible(Build.VERSION.SDK_INT, if (Build.VERSION.SDK_INT >= 33) packageSource(context) else null)
 
     @androidx.annotation.RequiresApi(33)
-    private fun installedByStore(context: Context): Boolean = try {
-        val info = context.packageManager.getInstallSourceInfo(context.packageName)
-        info.packageSource == PackageInstaller.PACKAGE_SOURCE_STORE ||
-            info.installingPackageName in KNOWN_STORES
-    } catch (_: Exception) { false }
+    private fun packageSource(context: Context): Int? =
+        runCatching { context.packageManager.getInstallSourceInfo(context.packageName).packageSource }.getOrNull()
 
     /** Reads only what [NotificationRules] uses: title, text, big text, app, time and the flags that decide whether it is kept. */
     fun read(sbn: StatusBarNotification): PostedNotification {
@@ -104,6 +105,7 @@ object NotificationAccess {
         val extras = n.extras
         val template = extras.getString(Notification.EXTRA_TEMPLATE).orEmpty()
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)
+        val style = if (template.endsWith("MessagingStyle")) runCatching { NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n) }.getOrNull() else null
         return PostedNotification(
             key = sbn.key,
             pkg = sbn.packageName,
@@ -120,6 +122,9 @@ object NotificationAccess {
             redacted = looksRedacted(text),
             messaging = n.category == Notification.CATEGORY_MESSAGE || template.endsWith("MessagingStyle"),
             conversation = n.shortcutId,
+            groupConversation = style?.isGroupConversation ?: extras.getBoolean(NotificationCompat.EXTRA_IS_GROUP_CONVERSATION, false),
+            lastSender = style?.messages?.lastOrNull()?.person?.name?.toString(),
+            ownProfile = sbn.user == Process.myUserHandle(),
         )
     }
 

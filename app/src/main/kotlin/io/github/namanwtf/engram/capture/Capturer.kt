@@ -21,15 +21,23 @@ object Capturer {
     fun submit(context: Context, capture: NewCapture): Outcome {
         val app = context.engram
         if (app.vault.state.value == VaultState.UNINITIALIZED) return Outcome.NotSetUp
-        if (!app.prefs.sourceOn(capture.source.wire, CaptureConsents.defaultFor(capture.source.wire))) return Outcome.SourceOff
-        // one app's notifications need that app's own switch as well (the real consent is checked again when the inbox is opened)
-        if (capture.source == CaptureSource.NOTIFICATION && (capture.app.isNullOrBlank() || !app.prefs.sourceOn("notification:${capture.app}", false))) return Outcome.SourceOff
+        if (!allowed(capture, app.prefs::sourceOn)) return Outcome.SourceOff
         return try {
             app.vault.enqueue(capture)
             Outcome.Saved
         } catch (e: Exception) {
             Outcome.Failed(e.javaClass.simpleName)
         }
+    }
+
+    /**
+     * What the plain copy of the switches lets in: the source's switch and, for a notification, its app's own switch as well (the real
+     * consent is checked again when the inbox is opened). [flag] reads one copied switch with its default.
+     */
+    fun allowed(capture: NewCapture, flag: (key: String, default: Boolean) -> Boolean): Boolean {
+        if (!flag(capture.source.wire, CaptureConsents.defaultFor(capture.source.wire))) return false
+        if (capture.source == CaptureSource.NOTIFICATION && (capture.app.isNullOrBlank() || !flag("notification:${capture.app}", false))) return false
+        return true
     }
 
     fun toast(context: Context, o: Outcome) {
