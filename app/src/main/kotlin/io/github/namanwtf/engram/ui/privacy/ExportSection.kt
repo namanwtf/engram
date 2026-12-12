@@ -77,7 +77,7 @@ fun ExportSection(export: ExportModel, state: PrivacyState, privacy: PrivacyMode
         }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(ExportFormat.MIME)) { uri -> context.engram.systemScreenClosed(); export.onTarget(uri) }
-    // the grace of D45 is armed only for screens that stop Engram: the screen-lock confirmation and the file picker, not the biometric prompt
+    // the grace of D95 is armed only for screens that stop Engram: the screen-lock confirmation and the file picker, not the biometric prompt
     val beforeSystemScreen = { context.engram.allowSystemScreen() }
 
     LaunchedEffect(stage) {
@@ -106,6 +106,7 @@ fun ExportSection(export: ExportModel, state: PrivacyState, privacy: PrivacyMode
     Column(Modifier.padding(horizontal = Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         Text(stringResource(R.string.export_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(stringResource(R.string.export_forget_note), style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(R.string.export_models_note), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         when (val s = stage) {
             is ExportStage.Writing -> Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                 Column(Modifier.padding(Spacing.m).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
@@ -128,7 +129,7 @@ fun ExportSection(export: ExportModel, state: PrivacyState, privacy: PrivacyMode
             ) { Text(stringResource(R.string.export_start)) }
         }
 
-        // restore: only into an empty memory (decisions D42)
+        // restore: only into an empty memory (decisions D92)
         Text(stringResource(R.string.restore_privacy_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         var confirm by rememberSaveable { mutableStateOf(false) }
         if (state.loaded && state.itemCount == 0L) {

@@ -59,6 +59,7 @@ fun RestoreStep(model: OnboardingModel) {
     Text(stringResource(R.string.restore_title), style = MaterialTheme.typography.headlineMedium)
     Text(stringResource(R.string.restore_body), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Text(stringResource(R.string.restore_sources_off), style = MaterialTheme.typography.bodyMedium)
+    Text(stringResource(R.string.export_models_note), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
     OutlinedButton(
         onClick = {

@@ -4,6 +4,7 @@
     <string name="export_section">Export and restore</string>
     <string name="export_body">Export writes everything Engram keeps, files included, to one file in a place you choose. The file is encrypted with your 17-word recovery phrase: anyone who has both the file and the phrase can read it, and nobody can without the phrase.</string>
     <string name="export_forget_note">An export is a copy of that moment. Forgetting something later does not reach a file you already made: delete old exports yourself.</string>
+    <string name="export_models_note">The models that read pictures and voice notes are not in the export. After a restore, import them again on that phone; what they already read comes back with the export.</string>
     <string name="export_start">Export memory</string>
     <string name="export_auth_title">Export your memory</string>
     <string name="export_auth_subtitle">Confirm it is you before Engram writes a copy</string>
