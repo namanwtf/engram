@@ -11,8 +11,8 @@ services, Compose.
 
 **D2. minSdk 26 (Android 8.0), targetSdk 36, compileSdk 37.2.** 8.0 is the oldest release that has everything Engram needs
 (TEE-backed AES-GCM Keystore keys; StrongBox where the phone has it, Android 9 and up; adaptive icons, channels, JobScheduler
-content triggers). Below that Engram does not install. Below Android 11 the unlock uses the system's device-credential confirmation
-screen instead of the biometric prompt.
+content triggers). Below that Engram does not install. Below Android 11 (and wherever the biometric prompt cannot be used but a screen lock exists) the unlock uses the system's
+device-credential confirmation screen instead of the biometric prompt.
 
 **D3. SQLCipher (`net.zetetic:sqlcipher-android`) for the database, brute-force vectors in memory (no sqlite-vec).**
 SQLCipher's community edition is BSD-style licensed and ships FTS5. sqlite-vec is a loadable native extension; loading an
@@ -73,7 +73,9 @@ caught by the check word.
 
 **D17. "Off until enabled" means: any source that acts without a user gesture** (screenshots, notifications per app, calendar,
 other Cosmos apps) is off until the user switches it on. Typing a note, the share sheet, the tile, the camera, a voice note and
-"paste" are the user's own gesture and work from the start; each can be switched off on the Privacy screen.
+"paste" are the user's own gesture and work from the start; each can be switched off on the Privacy screen. A source that is not
+built yet (today: camera, voice, paste, notifications, calendar) gets no switch at all; its default stays in the engine so it is right
+the day it is built.
 
 **D18. Locked-state calls from other apps.** While locked there are no keys, so no consent can be read and no audit row written.
 A locked Engram accepts `memory.capture` only from callers on the pinned allowlist (the capture is sealed into the inbox with the
@@ -107,3 +109,27 @@ Known gaps, to be closed by tests first:
 - Version numbers are rejected as dates by shape (dotted dates need a four digit year, no `.digit` after, no letter before);
   "03/04/05" is still read as a (flagged) date.
 - A PNR is shared by all legs of one paragraph only when the paragraph names exactly one reference for that kind of booking.
+
+## 2026-12-12 (review of the UI)
+
+**D20. No unlock without a check when the phone has a screen lock.** The biometric prompt is used when Android reports it can
+authenticate; otherwise, if the phone has a screen lock, the system's screen-lock confirmation is used; an error is shown and the
+memory stays closed. The only way on without a check is "Continue without a lock check", offered only when Android says there is no
+screen lock at all, and checked again at the tap. The alternative (offering to continue whenever the prompt is unavailable) let a
+broken or busy biometric service open the memory for anyone.
+
+**D21. One place switches a capture source.** The consent in the database, its plain copy (read by the share sheet, the tile and the
+screenshot watcher while locked) and the thing that does the work are changed together, and the plain copy is refreshed at every
+consent change as well as at unlock. A source that needs a permission is switched on only after Android grants it.
+
+**D22. Locking does not wait.** `lock()` returns at once, with the state LOCKED and no session; closing the database and zeroing
+the keys is queued on the vault's single worker thread (after any filing of captures that is running). Opening again waits for that
+close. The cost is a short window in which keys are still in memory behind the lock screen; the alternative froze the screen for as
+long as a `VACUUM` took.
+
+**D23. The recovery phrase is shown once and cannot be shown or made again in this version.** It is dropped from memory when checked
+or when the memory locks; a setup cut off before the check starts over with a new (still empty) vault. Making a new phrase for a
+vault that has data needs the master key to be re-wrapped, which is planned with the strong lock mode and is not built.
+
+**D24. Calls on the memory say what happened.** A call from a screen ends as worked, locked, or failed; a failure is said in words and
+"forgotten" is said only when it was. Pages are read with the engine's offset behind a "show more" button.

@@ -66,11 +66,19 @@ document is written before the code it constrains. If the code and this text dis
 - **Unlock** = the user passes biometric or device-credential authentication (androidx.biometric), the app unwraps MK,
   derives the sub-keys, opens the database. **Lock** = zero the keys, close the database, drop the in-memory indexes. Lock
   happens by user action, on screen-off, and after the auto-lock delay (default 1 minute in the background).
+  Locking never blocks the screen that asked for it: the vault is marked locked and no new work can start at that instant, and the
+  database is closed and the keys are zeroed on the vault's worker thread as soon as the work in flight (a `VACUUM`, a capture being
+  filed) lets go. So there can be a short moment, bounded by that work, in which the keys are still in memory although the app already
+  shows the lock screen; an unlock that follows waits for the close, so the database file is never open twice.
 - **Per-file random keys** make forgetting a file a *partial crypto-erase*: the file's key lives only in its database row, which is
   securely deleted and vacuumed. An old flash copy of that database page is ciphertext under the master key, so the erase is only as
   strong as the confidentiality of the master key plus the remanence of the flash.
 - **Recovery phrase**: 17 pronounceable words: 16 carry 256 random bits and one is a check word (no word list; see decisions D16). It is shown once,
-  the user is asked to confirm three words, and Engram stores only the wrapped MK, never the phrase. Without the phrase
+  the user is asked to confirm three words, and Engram stores only the wrapped MK, never the phrase. The screen that shows it does not
+  allow selecting or copying the words (so they do not reach the clipboard), and the words are dropped from memory as soon as they are
+  confirmed, and also if the memory locks before that: setup then starts over with a new vault, because the phrase cannot be shown a
+  second time. There is no "show it again" and no "make a new phrase" in this version; a lost phrase while the phone's key still works
+  costs nothing until the key is lost. Without the phrase
   *and* without the Keystore key the memory cannot be read by anyone, including us.
 - **Keystore invalidation**: if Android deletes the Keystore key (factory reset; and, only in the planned Strong lock mode whose key
   requires device authentication, removing or changing the screen lock), the wrapped MK is useless. The recovery phrase is the way back. The onboarding makes writing it down a step, not an option
@@ -87,6 +95,8 @@ locked, but a locked Engram has no keys in memory. So:
   can encrypt but never decrypt: it is **write-only**. The envelope file name is a random id; its size is the only metadata.
 - On the next unlock Engram opens each envelope, ingests it into the database (the event log gets the item), and deletes
   the envelope file.
+- The lock screen shows **how many** captures are waiting (a count of envelope files, never their content), so anyone who sees a
+  locked phone can see that something was captured, and roughly how much, but not what.
 - Anyone who can write into the inbox directory (on a rooted phone) can add junk items; they cannot read anything, and
   The capture source and the caller are inside the sealed payload, so the audit screen shows the real source once ingested. What
   stays visible outside is the file name (random), its size and modification time. A swapped, truncated or reordered envelope
@@ -104,7 +114,8 @@ locked, but a locked Engram has no keys in memory. So:
   so reordering and truncation are detected), one random key per file.
 - **Not encrypted by us, on purpose**: model files (public), the Android-side name of the package and the size of the
   database file. And, in plain app preferences, so that a share or a tile tap can refuse while locked: an on/off flag per
-  capture source, the lock settings, whether onboarding is done, and the position of the screenshot watcher (the time and
+  capture source (refreshed from the database at every unlock and after every change of a consent, so the copy never lags the real
+  setting), the lock settings, whether onboarding is done, and the position of the screenshot watcher (the time and
   media id of the last screenshot seen, which reveals that a screenshot was taken at about that time, not what it shows).
   Names of inbox files and attachment files are time-ordered ids, so file times show when something was captured.
 - **Backups**: `allowBackup=false` and data-extraction rules exclude everything from cloud backup and device transfer. The
@@ -115,7 +126,10 @@ locked, but a locked Engram has no keys in memory. So:
 Forgetting an item (or a person, or a whole source) deletes, in one transaction, the event-log entry content, the item, its
 extractions, graph links that exist only because of it, commitments, cards, embeddings, full-text rows and the attachment
 rows with their keys; then deletes the files; then runs `VACUUM` and the FTS5 `optimize` so no page keeps the old text. The
-in-memory vector index and every cache is purged. The audit log records *that* a forget happened (not its content). Tests
+in-memory vector index and every cache is purged. Captures that were made while locked and are still waiting in the sealed inbox are part of what is forgotten: "forget
+everything" deletes every pending envelope, and "forget a source" opens each pending envelope with the inbox key (the source is
+inside the sealed payload, not in the file name) and deletes those from that source; envelopes that cannot be opened are left for the
+next drain to reject. The audit log records *that* a forget happened (not its content). Tests
 (`ForgetTest`) prove that after a forget the text appears nowhere in the database file, in the FTS tables, in the vector
 index or in the files directory. Honest limit: flash storage may keep an old *encrypted* copy of a page or file until the controller reuses the block. For
 files that copy is useless because its random key lived only in the deleted (and securely deleted, vacuumed) database row. For
@@ -141,6 +155,16 @@ database pages it is ciphertext under the master key, which is why the master ke
   call made while Engram is locked.
 - Each message is bounded (256 KB), and approved callers are paged through cursors; a per-caller volume limit and the audit log
   make bulk reading visible (planned: the limit itself). An approved app can read what it was approved for.
+
+## What Engram may notice
+
+Only sources that exist are offered as switches: the share sheet, the Quick Settings tile and the screenshot watcher. Camera, voice
+notes, paste, notification and calendar capture are not built; there is no switch for them (a switch that does nothing would be a
+false promise), and they will appear in the same change that makes them work. The screenshot source needs photo access: Engram says
+why, then Android asks; if the person refuses, the source stays off, and if Android will not ask again the person is sent to the
+app's settings. The switch is never "on" without access. If access is taken away later in Android's settings, the Privacy screen says
+that nothing is being kept. A screenshot source that is switched on starts from the moment it was switched on (or, for a recovered
+vault on a new phone, from the moment the vault was opened): old screenshots are never imported.
 
 ## Screens
 
@@ -174,6 +198,9 @@ rooted by its owner who knows this is fine; a phone that is rooted by an attacke
   any reason (hardware busy, security update pending, Android older than 11), Engram falls back to the system's screen-lock
   confirmation screen; it never opens the memory without one of the two. An authentication error that is not the person backing out
   (lockout, hardware unavailable) is shown and leaves the memory closed.
+- **The keyboard app sees what is typed.** Notes, search words and the recovery check are typed through the person's own keyboard.
+  Engram turns off autocorrect on the recovery fields, but it cannot tell the keyboard app not to learn from typing in the other
+  fields (this version of the UI toolkit has no switch for it). Use a keyboard you trust, or one with an incognito mode.
 - **Auto-lock** is enforced by a timer in the running process (and on screen-off, and on memory trim when the delay is zero). If the
   system kills the process, the keys go with it.
 - A forget that cannot finish compacting the database (not enough free space for VACUUM) says so and retries at the next unlock;
