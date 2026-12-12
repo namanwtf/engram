@@ -317,7 +317,7 @@ class LinkHandler(
         val card = store.cards.get(id) ?: throw RpcError(-32005, "not_found", "no such card")
         if (card.sensitivity.ordinal > (grants.maxRead ?: Sensitivity.GENERAL).ordinal) need(grants, DataClass.readFor(card.sensitivity), caller, store)
         // a caller never gets to skip the user's tap: confirmed is always false here
-        return when (val r = store.cards.act(id, action, confirmed = false)) {
+        return when (val r = store.cards.act(id, action)) {
             is ActResult.Done -> {
                 store.audit.log(caller.label, "cards.act", DataClass.CARDS, action, 1)
                 buildJsonObject { put("v", 1); put("status", "done"); r.deepLink?.let { put("deepLink", it) }; r.text?.let { put("text", it) } }
