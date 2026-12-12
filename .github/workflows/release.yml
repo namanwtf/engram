@@ -9,7 +9,7 @@ name: Release
 #     published: the job says why and uploads a clearly named debug test build as a workflow artifact instead. It never creates or
 #     substitutes a signing key.
 # A versionName ending in "-dev" is built and verified but never published.
-# The workflow's token can only read; the publishing job asks for write access itself.
+# The build job holds the secrets and can only read; the publish job has write access and no secrets.
 on:
   push:
     branches: [main]
@@ -24,18 +24,22 @@ concurrency:
 
 env:
   EXPECTED_CERT_SHA256: ${{ vars.ENGRAM_CERT_SHA256 }}
+  ENGRAM_CERT_SHA256: ${{ vars.ENGRAM_CERT_SHA256 }}
   VALENCE_CERT_SHA256: ${{ vars.VALENCE_CERT_SHA256 }}
   APPLICATION_ID: io.github.namanwtf.engram
 
 jobs:
-  release:
+  build:
     name: Signed release APK (or a labelled debug test build)
-    # Secrets and write access exist here, so only ever run from main (also for manual runs).
+    # Secrets exist here, so only ever run from main (also for manual runs).
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
-      contents: write
+      contents: read
+    outputs:
+      signed: ${{ steps.key.outputs.ok }}
+      version: ${{ steps.version.outputs.name }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,6 +49,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: true # a job that holds the signing key does not write a shared cache
       - name: Android SDK platform
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
@@ -82,18 +88,19 @@ jobs:
           why=""
           if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then
             why="the release signing secrets are not available"
-          elif [ -z "${EXPECTED_CERT_SHA256:-}" ]; then
+          elif [ -z "$(tr -cd '0-9a-fA-F' <<< "${EXPECTED_CERT_SHA256:-}")" ]; then
             why="the repository variable ENGRAM_CERT_SHA256 is empty, so a signature could not be checked"
           else
             umask 077
-            printf '%s' "$KEYSTORE_B64" | base64 -d > "$store" 2> /dev/null || why="the keystore secret is not valid base64"
+            printf '%s' "$KEYSTORE_B64" | tr -d '\r\n\t ' | base64 -d > "$store" 2> /dev/null || why="the keystore secret is not valid base64"
             if [ -z "$why" ] && ! keytool -list -v -storetype PKCS12 -keystore "$store" -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS" > "$RUNNER_TEMP/keytool.txt" 2> "$RUNNER_TEMP/keytool.err"; then
-              why="the JDK could not open the release keystore ($(head -n 1 "$RUNNER_TEMP/keytool.err" | tr -d '\r'))"
+              why="the JDK could not open the release keystore ($(grep -m1 -i 'error\|exception' "$RUNNER_TEMP/keytool.txt" "$RUNNER_TEMP/keytool.err" 2> /dev/null | head -n 1 | cut -d: -f2- | tr -d '\r'))"
             fi
             if [ -z "$why" ]; then
               cert="$(sed -n 's/^[[:space:]]*SHA256: //p' "$RUNNER_TEMP/keytool.txt" | head -n 1 | tr -d ':' | tr 'A-F' 'a-f')"
-              want="$(tr -d ': ' <<< "$EXPECTED_CERT_SHA256" | tr 'A-F' 'a-f')"
+              want="$(tr -cd '0-9a-fA-F' <<< "$EXPECTED_CERT_SHA256" | tr 'A-F' 'a-f')"
               if [ -z "$cert" ]; then why="keytool printed no SHA-256 fingerprint"
+              elif [ "${#want}" != 64 ]; then why="the repository variable ENGRAM_CERT_SHA256 is not a SHA-256 fingerprint (the keystore's is $cert)"
               elif [ "$cert" != "$want" ]; then why="the keystore certificate ($cert) is not the expected one ($want)"; fi
             fi
           fi
@@ -129,12 +136,13 @@ jobs:
         if: steps.key.outputs.ok == 'true'
         env:
           VERSION: ${{ steps.version.outputs.name }}
+          CODE: ${{ steps.version.outputs.code }}
         run: |
           set -euo pipefail
           bt="$ANDROID_HOME/build-tools/37.0.0"
           out="$RUNNER_TEMP/dist"; rm -rf "$out"; mkdir -p "$out"
           shopt -s nullglob
-          want="$(tr -d ': ' <<< "$EXPECTED_CERT_SHA256" | tr 'A-F' 'a-f')"
+          want="$(tr -cd '0-9a-fA-F' <<< "$EXPECTED_CERT_SHA256" | tr 'A-F' 'a-f')"
           apks=(app/build/outputs/apk/release/*.apk)
           [ "${#apks[@]}" -gt 0 ] || { echo "::error::no release APK was built"; exit 1; }
           for f in "${apks[@]}"; do
@@ -144,6 +152,9 @@ jobs:
             [ "$cert" = "$want" ] || { echo "::error::$f is signed with $cert, expected $want"; exit 1; }
             package="$("$bt/aapt2" dump badging "$f" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
             [ "$package" = "$APPLICATION_ID" ] || { echo "::error::$f has package $package, expected $APPLICATION_ID"; exit 1; }
+            apk_name="$("$bt/aapt2" dump badging "$f" | sed -n "s/^package: .* versionName='\([^']*\)'.*/\1/p")"
+            apk_code="$("$bt/aapt2" dump badging "$f" | sed -n "s/^package: .* versionCode='\([^']*\)'.*/\1/p")"
+            [ "$apk_name" = "$VERSION" ] && [ "$apk_code" = "$CODE" ] || { echo "::error::$f is $apk_name ($apk_code), the sources say $VERSION ($CODE)"; exit 1; }
             cp "$f" "$out/engram-$VERSION.apk"
           done
           [ "$(ls "$out"/*.apk | wc -l)" = 1 ] || { echo "::error::expected exactly one release APK"; exit 1; }
@@ -170,37 +181,6 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish the GitHub Release
-        if: steps.key.outputs.ok == 'true' && !endsWith(steps.version.outputs.name, '-dev')
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.version.outputs.name }}
-          DIST: ${{ steps.apks.outputs.dist }}
-        run: |
-          set -euo pipefail
-          tag="v$VERSION"
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" > /dev/null 2> "$RUNNER_TEMP/gh.err"; then
-            tag_exists=1
-          elif grep -q "HTTP 404" "$RUNNER_TEMP/gh.err"; then
-            tag_exists=0
-          else
-            echo "::error::could not check for tag $tag"; cat "$RUNNER_TEMP/gh.err"; exit 1
-          fi
-          if [ "$tag_exists" = 1 ] || gh release view "$tag" > /dev/null 2>&1; then
-            echo "Release $tag already exists; bump engramVersionName in app/build.gradle.kts to publish a new one."
-            echo "Release $tag already exists, nothing published." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          python3 -I tools/ci/release_notes.py CHANGELOG.md "$VERSION" > "$RUNNER_TEMP/notes.md"
-          {
-            echo
-            echo "Signed with the Engram release certificate, SHA-256 \`$EXPECTED_CERT_SHA256\` (checked by this workflow before publishing)."
-            echo "Add this repository to Obtainium to follow updates. The APK has no internet permission."
-          } >> "$RUNNER_TEMP/notes.md"
-          gh release create "$tag" "$DIST"/engram-"$VERSION".apk "$DIST"/SHA256SUMS.txt \
-            --target "$GITHUB_SHA" --title "Engram $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
-          echo "Published $tag." >> "$GITHUB_STEP_SUMMARY"
-
       # Without a usable release key: a debug build for testing, named so it cannot be mistaken for a release. Never published.
       - name: Debug test build (no signed release)
         if: steps.key.outputs.ok != 'true'
@@ -226,3 +206,57 @@ jobs:
           path: ${{ runner.temp }}/debug-dist
           if-no-files-found: error
           retention-days: 14
+
+  publish:
+    name: Publish the GitHub Release
+    needs: build
+    if: needs.build.outputs.signed == 'true' && !endsWith(needs.build.outputs.version, '-dev')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # the only job that can write, and it has no secrets
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: engram-release-apk
+          path: dist
+      - name: Publish (a draft first, public only when the APK is attached)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" > /dev/null 2> "$RUNNER_TEMP/gh.err"; then
+            tag_exists=1
+          elif grep -q "HTTP 404" "$RUNNER_TEMP/gh.err"; then
+            tag_exists=0
+          else
+            echo "::error::could not check for tag $tag"; cat "$RUNNER_TEMP/gh.err"; exit 1
+          fi
+          if [ "$tag_exists" = 1 ] || gh release view "$tag" > /dev/null 2>&1; then
+            if gh release view "$tag" --json assets --jq '.assets[].name' 2> /dev/null | grep -qx "engram-$VERSION.apk"; then
+              echo "Release $tag already exists with its APK; bump engramVersionName in app/build.gradle.kts to publish a new one."
+              echo "Release $tag already exists, nothing published." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "::error::tag or release $tag exists but has no engram-$VERSION.apk; fix or delete it by hand (this workflow will not overwrite a release)"
+            exit 1
+          fi
+          python3 -I tools/ci/release_notes.py CHANGELOG.md "$VERSION" > "$RUNNER_TEMP/notes.md"
+          {
+            echo
+            echo "Signed with the Engram release certificate, SHA-256 \`$EXPECTED_CERT_SHA256\` (checked by this workflow before publishing)."
+            echo "Add this repository to Obtainium to follow updates. The APK has no internet permission."
+          } >> "$RUNNER_TEMP/notes.md"
+          pre=(); case "$VERSION" in *-*) pre=(--prerelease) ;; esac
+          gh release create "$tag" dist/engram-"$VERSION".apk dist/SHA256SUMS.txt \
+            --draft "${pre[@]}" --target "$GITHUB_SHA" --title "Engram $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          gh release view "$tag" --json assets --jq '.assets[].name' | grep -qx "engram-$VERSION.apk"
+          gh release edit "$tag" --draft=false
+          echo "Published $tag." >> "$GITHUB_STEP_SUMMARY"
