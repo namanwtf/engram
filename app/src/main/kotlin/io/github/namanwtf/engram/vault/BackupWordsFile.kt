@@ -42,8 +42,20 @@ class BackupWordsFile(private val dir: File) {
     }
 
     /**
+     * Keeps words the person typed ([entropy]) for a memory that has none (made by 0.1.0): only when they open this memory's recovery
+     * copy to its master key, checked as [io.github.namanwtf.engram.vault.Vault.exportRootFor] does. False (nothing written) otherwise.
+     * Throws when locked. The caller zeroes [entropy].
+     */
+    fun keep(keys: VaultKeys?, entropy: ByteArray): Boolean {
+        checkNotNull(keys) { "locked" }
+        if (!recoveryFile.exists() || !BackupWords.matches(keys, entropy, recoveryFile.readBytes())) return false
+        write(keys, entropy)
+        return true
+    }
+
+    /**
      * New words for the open memory: the master key is wrapped again with new entropy (the old words stop working) and the new words
-     * are kept. Used for a vault made before 0.2.0 (its words were never kept) and after "forget everything". Returns the words.
+     * are kept. Used when the person asks for new words (after a warning that the old ones stop working) and after "forget everything". Returns the words.
      */
     fun replace(keys: VaultKeys): String {
         val entropy = Recovery.newEntropy()

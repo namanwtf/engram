@@ -176,16 +176,20 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     /** Opens the vault with the recovery phrase (a new phone, a reset Keystore) and re-wraps the master key with a fresh device key. */
     @Synchronized fun recover(phrase: String): Boolean {
         val entropy = Recovery.fromPhrase(phrase) ?: return false
-        val rec = File(root, "mk.rec").takeIf { it.exists() }?.readBytes() ?: return false
-        val master = try { VaultKeys.unwrapFromRecovery(rec, entropy) } catch (_: CryptoException) { return false }
         val before = lockCount
-        closeNow(detach(emit = true))
-        keystore.delete(); keystore.ensureKey()
-        writeAtomic(File(root, "mk.ks"), keystore.wrap(master))
-        val keys = VaultKeys(master)
-        // the words just typed are the backup words: kept, so Settings can show them again (a vault from 0.1.0 had none)
-        runCatching { if (words.read(keys) == null) words.write(keys, entropy) }
-        entropy.fill(0)
+        val keys = try { // every way out zeroes the entropy, a wrong phrase included
+            val rec = File(root, "mk.rec").takeIf { it.exists() }?.readBytes() ?: return false
+            val master = try { VaultKeys.unwrapFromRecovery(rec, entropy) } catch (_: CryptoException) { return false }
+            try {
+                closeNow(detach(emit = true))
+                keystore.delete(); keystore.ensureKey()
+                writeAtomic(File(root, "mk.ks"), keystore.wrap(master))
+            } catch (e: Throwable) { master.fill(0); throw e }
+            val k = VaultKeys(master)
+            // the words just typed are the backup words: kept, so Settings can show them again (a vault from 0.1.0 had none)
+            runCatching { if (words.read(k) == null) words.write(k, entropy) }
+            k
+        } finally { entropy.fill(0) }
         open(keys)
         if (lockCount != before) lock() // a lock was asked for while this was opening (screen off): it still applies
         return true
@@ -200,6 +204,18 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     fun backupWords(): String? {
         val s = session ?: throw IllegalStateException("locked")
         return synchronized(s.store.lock) { words.read(if (session === s) s.keys else null) }
+    }
+
+    /**
+     * Keeps the backup words the person typed, for a memory that has none (made by 0.1.0): only when they are this memory's words
+     * (they open its recovery copy to the open master key). False when they are not. Throws when locked. The phrase is not kept.
+     */
+    @Synchronized fun keepBackupWords(phrase: String): Boolean {
+        val s = session ?: throw IllegalStateException("locked")
+        val entropy = Recovery.fromPhrase(phrase) ?: return false
+        try {
+            return synchronized(s.store.lock) { words.keep(if (session === s) s.keys else null, entropy) }
+        } finally { entropy.fill(0) }
     }
 
     /** Makes new backup words for the open memory (the old ones stop working) and returns them. Throws when locked. */

@@ -51,6 +51,17 @@ class BackupWordsFileTest {
         assertNull(words.exportRoot(keys))
     }
 
+    @Test fun aMemoryFrom010KeepsItsWordsOnceThePersonTypesThem() {
+        // 0.1.0 wrote the recovery copy only; the person still has the words written down
+        File(dir, BackupWordsFile.RECOVERY_NAME).writeBytes(VaultKeys.wrapForRecovery(master, entropy))
+        assertFalse(words.keep(keys, Recovery.newEntropy()), "words of another memory are not kept")
+        assertFalse(words.exists())
+        assertFailsWith<IllegalStateException> { words.keep(null, entropy.copyOf()) }
+        assertTrue(words.keep(keys, Recovery.fromPhrase(Recovery.toPhrase(entropy))!!))
+        assertEquals(Recovery.toPhrase(entropy), words.read(keys), "the typed words are the kept ones")
+        assertContentEquals(ExportFormat.exportRoot(entropy), words.exportRoot(keys))
+    }
+
     @Test fun theExportRootIsTheOneOfTheWords() {
         create()
         assertContentEquals(ExportFormat.exportRoot(entropy), words.exportRoot(keys))
