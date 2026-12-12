@@ -86,7 +86,10 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
         ) { Entity(it.getString(0), EntityType.parse(it.getString(1)), it.getString(2), aliases(it.getString(0)), UserState.parse(it.getString(3)), it.getInt(4)) }
     }
 
-    fun entity(id: String): Entity? = entities(null, 5000).firstOrNull { it.id == id }
+    fun entity(id: String): Entity? = db.query(
+        "SELECT e.id, e.type, e.name, e.user_state, (SELECT COUNT(*) FROM links l WHERE l.dst_type = 'entity' AND l.dst_id = e.id AND l.user_state != 'rejected') FROM entities e WHERE e.id = ? AND e.user_state != 'rejected'",
+        listOf(id),
+    ) { Entity(it.getString(0), EntityType.parse(it.getString(1)), it.getString(2), aliases(it.getString(0)), UserState.parse(it.getString(3)), it.getInt(4)) }.firstOrNull()
 
     fun aliases(entityId: String): List<String> = db.query("SELECT alias_norm FROM entity_aliases WHERE entity_id = ? ORDER BY alias_norm", listOf(entityId)) { it.getString(0) }
 
@@ -177,6 +180,8 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
         val how = "extractor:${extractor.id}@${extractor.version}"
         db.execute("DELETE FROM extractions WHERE item_id = ? AND user_state = 'auto'", listOf(item.id))
         db.execute("DELETE FROM links WHERE item_id = ? AND user_state = 'auto' AND how LIKE 'extractor:%'", listOf(item.id))
+        // a promise the user already ticked off stays done when the text is analysed again
+        val finished = db.query("SELECT direction, what, state FROM commitments WHERE item_id = ? AND user_state = 'auto' AND state != 'open'", listOf(item.id)) { Triple(it.getString(0), it.getString(1), it.getString(2)) }
         db.execute("DELETE FROM commitments WHERE item_id = ? AND user_state = 'auto'", listOf(item.id))
         val rejected = db.query("SELECT kind, value, span_start FROM extractions WHERE item_id = ? AND user_state = 'rejected'", listOf(item.id)) { Triple(it.getString(0), it.getString(1), it.getInt(2)) }.toSet()
         val stored = ArrayList<Pair<String, Extraction>>()
@@ -198,6 +203,7 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
                 else -> {}
             }
         }
+        for ((dir, what, state) in finished) db.execute("UPDATE commitments SET state = ? WHERE item_id = ? AND direction = ? AND what = ? AND state = 'open'", listOf(state, item.id, dir, what))
     }
 
     private fun addCommitment(item: Item, extractionId: String, e: Extraction, all: List<Extraction>) {
@@ -213,13 +219,13 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
         )
     }
 
-    /** Removes entities nothing links to any more, unless the user made or confirmed them. */
+    /** Removes entities nothing links to any more (a rejected one stays: it is what stops the same wrong name coming back). */
     fun collectOrphans() {
         db.execute(
-            "DELETE FROM entity_aliases WHERE entity_id IN (SELECT id FROM entities WHERE user_state = 'auto' AND id NOT IN (SELECT dst_id FROM links WHERE dst_type = 'entity') AND id NOT IN (SELECT entity_id FROM commitments WHERE entity_id IS NOT NULL))",
+            "DELETE FROM entity_aliases WHERE entity_id IN (SELECT id FROM entities WHERE user_state != 'rejected' AND id NOT IN (SELECT dst_id FROM links WHERE dst_type = 'entity') AND id NOT IN (SELECT entity_id FROM commitments WHERE entity_id IS NOT NULL))",
         )
         db.execute(
-            "DELETE FROM entities WHERE user_state = 'auto' AND id NOT IN (SELECT dst_id FROM links WHERE dst_type = 'entity') AND id NOT IN (SELECT entity_id FROM commitments WHERE entity_id IS NOT NULL)",
+            "DELETE FROM entities WHERE user_state != 'rejected' AND id NOT IN (SELECT dst_id FROM links WHERE dst_type = 'entity') AND id NOT IN (SELECT entity_id FROM commitments WHERE entity_id IS NOT NULL)",
         )
     }
 

@@ -130,7 +130,7 @@ class CardsGraphTest {
         assertTrue(cal.needsConfirm)
         val r = f.store.cards.act(c.id, "add_to_calendar")
         assertTrue(r is ActResult.NeedsConfirmation, "an action that leaves Engram waits for a tap")
-        assertTrue(f.store.cards.act(c.id, "add_to_calendar", confirmed = true) is ActResult.Done)
+        assertTrue(f.store.cards.actInternal(c.id, "add_to_calendar", confirmed = true) is ActResult.Done)
         f.clock += 3 * day
         assertTrue(f.store.cards.list().none { it.kind == CardKind.TRAVEL }, "a past trip expires")
     }

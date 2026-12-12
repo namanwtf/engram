@@ -66,7 +66,9 @@ class MemoryStore(
 
     // ---- capture --------------------------------------------------------------------------------------------------------
 
-    fun capture(c: NewCapture): CaptureResult = synchronized(lock) {
+    fun capture(raw: NewCapture): CaptureResult = synchronized(lock) {
+        // one huge item must not make every list and search fail (a cursor window is about 2 MB)
+        val c = raw.copy(text = raw.text.take(MAX_TEXT_CHARS), title = raw.title.take(MAX_TITLE_CHARS))
         val consentKey = if (c.source == CaptureSource.NOTIFICATION && c.app != null) "notification:${c.app}" else c.source.wire
         if (c.source != CaptureSource.IMPORT && c.source != CaptureSource.LINK && !consents.isEnabled(consentKey)) {
             audit.log(c.actor, "capture_refused", c.source.wire, "source is off")
@@ -116,7 +118,7 @@ class MemoryStore(
             written.forEach { runCatching { blobs.delete(it) } }
             throw e
         }
-        cards.refreshForItem(itemId)
+        runCatching { cards.refreshForItem(itemId) } // derived work after the commit never turns a stored capture into an error
         CaptureResult.Stored(itemId, eventId)
     }
 
@@ -143,13 +145,22 @@ class MemoryStore(
         }
     }
 
+    /** Rebuilds an item's full-text row (the "extra" column holds the people, places and organisations found in it). */
+    internal fun refreshFts(itemId: String) {
+        val extra = (graph.peopleOf(itemId) + db.query("SELECT value FROM extractions WHERE item_id = ? AND kind IN ('place','org','booking') AND user_state != 'rejected'", listOf(itemId)) { it.getString(0) })
+            .distinct().joinToString(" ")
+        db.execute("DELETE FROM items_fts WHERE rowid = (SELECT rid FROM items WHERE id = ?)", listOf(itemId))
+        db.execute("INSERT INTO items_fts(rowid, title, text, extra) SELECT rid, title, text, ? FROM items WHERE id = ?", listOf(extra, itemId))
+    }
+
     /** Sets the text that OCR or speech recognition produced for an item and re-analyses it. */
     fun setRecognizedText(itemId: String, text: String, jobKind: String) = synchronized(lock) {
         db.transaction {
             val old = getItemInternal(itemId) ?: return@transaction
-            val merged = if (old.text.isBlank()) text else old.text + "\n" + text
+            val merged = (if (old.text.isBlank()) text else old.text + "\n" + text).take(MAX_TEXT_CHARS)
             db.execute("UPDATE items SET text = ?, updated_at = ? WHERE id = ?", listOf(merged, now(), itemId))
             db.execute("UPDATE jobs SET state = 'done' WHERE item_id = ? AND kind = ?", listOf(itemId, jobKind))
+            reclassify(itemId) // an OTP in a screenshot is only known once the text is
             analyze(itemId)
         }
         cards.refreshForItem(itemId)
@@ -212,13 +223,21 @@ class MemoryStore(
     fun updateItem(id: String, title: String? = null, text: String? = null, sensitivity: Sensitivity? = null, dueAt: Long? = null, clearDue: Boolean = false) = synchronized(lock) {
         db.transaction {
             if (title != null) db.execute("UPDATE items SET title = ?, updated_at = ? WHERE id = ?", listOf(title, now(), id))
-            if (text != null) db.execute("UPDATE items SET text = ?, updated_at = ? WHERE id = ?", listOf(text, now(), id))
+            if (text != null) db.execute("UPDATE items SET text = ?, updated_at = ? WHERE id = ?", listOf(text.take(MAX_TEXT_CHARS), now(), id))
             if (sensitivity != null) db.execute("UPDATE items SET sensitivity = ?, updated_at = ? WHERE id = ?", listOf(sensitivity.wire, now(), id))
             if (dueAt != null) db.execute("UPDATE items SET due_at = ?, updated_at = ? WHERE id = ?", listOf(dueAt, now(), id))
             if (clearDue) db.execute("UPDATE items SET due_at = NULL, updated_at = ? WHERE id = ?", listOf(now(), id))
+            if (sensitivity == null && (title != null || text != null)) reclassify(id)
             if (title != null || text != null) analyze(id)
         }
         cards.refreshForItem(id)
+    }
+
+    /** Raises (never lowers) an item's sensitivity when its text now looks private. The user can still set it by hand. */
+    private fun reclassify(id: String) {
+        val i = getItemInternal(id) ?: return
+        val s = Sensitivity.max(i.sensitivity, SensitivityRules.classify(i.title + "\n" + i.text, i.sensitivity))
+        if (s != i.sensitivity) db.execute("UPDATE items SET sensitivity = ? WHERE id = ?", listOf(s.wire, id))
     }
 
     // ---- helpers --------------------------------------------------------------------------------------------------------
@@ -240,6 +259,8 @@ class MemoryStore(
     )
 
     companion object {
+        const val MAX_TEXT_CHARS = 256_000
+        const val MAX_TITLE_CHARS = 500
         const val ITEM_COLS = "id, kind, source, created_at, updated_at, title, text, due_at, sensitivity, direction, sender, app, thread, state"
     }
 }

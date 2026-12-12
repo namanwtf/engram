@@ -63,7 +63,7 @@ class CardEngine(private val store: MemoryStore) {
                         listOf(c.id, c.kind.wire, k, c.sourceRef, c.title, c.subtitle, c.reason, c.priority, c.sensitivity.wire, c.expiresAt, now, actions),
                     )
                 } else if (state == "open" || state == "snoozed") {
-                    db.execute("UPDATE cards SET title = ?, subtitle = ?, reason = ?, priority = ?, expires_at = ?, actions = ? WHERE dedupe_key = ?", listOf(c.title, c.subtitle, c.reason, c.priority, c.expiresAt, actions, k))
+                    db.execute("UPDATE cards SET title = ?, subtitle = ?, reason = ?, priority = ?, sensitivity = ?, expires_at = ?, actions = ? WHERE dedupe_key = ?", listOf(c.title, c.subtitle, c.reason, c.priority, c.sensitivity.wire, c.expiresAt, actions, k))
                 }
             }
             // a card whose cause is gone (replied, done, forgotten) is resolved, so it never shows again
@@ -104,7 +104,10 @@ class CardEngine(private val store: MemoryStore) {
     fun get(id: String): Card? = list(limit = 1000).firstOrNull { it.id == id }
 
     /** Performs an action. Anything that leaves Engram (calendar insert, sending a draft) is `needsConfirm` and is only ever prepared here. */
-    fun act(cardId: String, actionId: String, confirmed: Boolean = false): ActResult = synchronized(store.lock) {
+    fun act(cardId: String, actionId: String): ActResult = actInternal(cardId, actionId, confirmed = false)
+
+    /** Only [io.github.namanwtf.engram.core.link.Confirmations] (the user's tap in Engram) may run an action that needs one. */
+    internal fun actInternal(cardId: String, actionId: String, confirmed: Boolean): ActResult = synchronized(store.lock) {
         val row = db.query("SELECT kind, item_id, state, actions FROM cards WHERE id = ?", listOf(cardId)) { arrayOf(it.getString(0), it.getString(1), it.getString(2), it.getString(3)) }.firstOrNull()
             ?: return ActResult.Failed("unknown card")
         val actions = json.decodeFromString<List<StoredAction>>(row[3])
@@ -130,7 +133,7 @@ class CardEngine(private val store: MemoryStore) {
     /** "I replied" ends the commitment or the owed reply behind the card. */
     private fun markReplied(cardId: String) {
         val r = db.query("SELECT kind, item_id FROM cards WHERE id = ?", listOf(cardId)) { it.getString(0) to it.getString(1) }.firstOrNull() ?: return
-        if (r.first == "follow_up") db.execute("UPDATE commitments SET state = 'done' WHERE item_id = ? AND state = 'open'", listOf(r.second))
+        if (r.first == "follow_up") db.execute("UPDATE commitments SET state = 'done' WHERE id = ? AND state = 'open'", listOf(cardId.removePrefix("follow_up:")))
         if (r.first == "reply_owed") db.execute("UPDATE items SET state = 'done' WHERE id = ?", listOf(r.second))
     }
 
