@@ -69,7 +69,14 @@ fun LockScreen(activity: FragmentActivity, controller: AppController, model: Loc
     val waiting by controller.pendingInbox.collectAsStateWithLifecycle()
     // looked at again each time the screen comes back, so setting a screen lock in Settings and returning works
     var availability by remember(auth) { mutableStateOf(auth.availability()) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { availability = auth.availability() }
+    var wasStopped by remember { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { wasStopped = true }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        availability = auth.availability()
+        // back after the app was left: a prompt that went away without an answer must not hide "Unlock" for good (an answer of the
+        // screen-lock confirmation arrives before this)
+        if (wasStopped) { wasStopped = false; model.askingEnded() }
+    }
     val promptTitle = stringResource(R.string.prompt_title)
     val promptSubtitle = stringResource(R.string.prompt_subtitle)
 
