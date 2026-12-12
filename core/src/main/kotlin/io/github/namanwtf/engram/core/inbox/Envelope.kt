@@ -98,7 +98,7 @@ object Envelope {
     }
 
     fun decode(bytes: ByteArray): NewCapture {
-        val p = Parser(headerOnly = false)
+        val p = Parser(headerOnly = false, maxPlain = bytes.size.toLong())
         p.write(bytes)
         return p.result()
     }
@@ -120,14 +120,17 @@ object Envelope {
     /** The exact size of what [sealTo] writes. */
     fun sealedSize(c: NewCapture): Long = SealedBox.sealedSize(encodedSize(c))
 
-    fun open(inboxPrivate: ByteArray, inboxPublic: ByteArray, sealed: ByteArray): NewCapture = open(inboxPrivate, inboxPublic, ByteArrayInputStream(sealed))
+    fun open(inboxPrivate: ByteArray, inboxPublic: ByteArray, sealed: ByteArray): NewCapture =
+        open(inboxPrivate, inboxPublic, ByteArrayInputStream(sealed), sealed.size.toLong())
 
     /**
      * Opens an envelope from a stream. The decrypted bytes go straight into one array per attachment (allocated from the header), so a
-     * 10-minute voice note is held once, not three or four times. A failure zeroes whatever was already decrypted.
+     * 10-minute voice note is held once, not three or four times. A failure zeroes whatever was already decrypted. [sealedLength] is
+     * the length of the sealed file when it is known: the sizes the header claims must fit in it before anything is allocated, so a
+     * small envelope cannot make the parser allocate hundreds of megabytes.
      */
-    fun open(inboxPrivate: ByteArray, inboxPublic: ByteArray, input: InputStream): NewCapture {
-        val p = Parser(headerOnly = false)
+    fun open(inboxPrivate: ByteArray, inboxPublic: ByteArray, input: InputStream, sealedLength: Long = Long.MAX_VALUE): NewCapture {
+        val p = Parser(headerOnly = false, maxPlain = sealedLength)
         try {
             SealedBox.open(inboxPrivate, inboxPublic, input, p)
             return p.result()
@@ -152,7 +155,7 @@ object Envelope {
     private class HeaderRead : RuntimeException(null, null, false, false)
 
     /** Takes the decrypted stream as it is written and splits it into the header and one exact array per attachment. */
-    private class Parser(private val headerOnly: Boolean) : OutputStream() {
+    private class Parser(private val headerOnly: Boolean, private val maxPlain: Long = Long.MAX_VALUE) : OutputStream() {
         private val len = ByteArray(4)
         private var lenRead = 0
         private var headerLen = -1
@@ -204,6 +207,8 @@ object Envelope {
                 total += a.size
             }
             if (total > MAX_SEALED_BYTES) throw CryptoException("bad attachment size")
+            // the plaintext is never longer than what holds it: claims beyond the rest of the file are refused before allocating
+            if (4L + headerLen + total > maxPlain) throw CryptoException("attachment sizes exceed the envelope")
             header = h
             if (headerOnly) throw HeaderRead()
             arrays = h.attachments.map { ByteArray(it.size) }

@@ -1,5 +1,6 @@
 package io.github.namanwtf.engram.core.inbox
 
+import io.github.namanwtf.engram.core.crypto.CryptoException
 import io.github.namanwtf.engram.core.crypto.SealedBox
 import io.github.namanwtf.engram.core.crypto.StreamAead
 import io.github.namanwtf.engram.core.db.count
@@ -78,6 +79,41 @@ class SealedInboxTest {
         assertEquals(Filed.SET_ASIDE, SealedInbox.fileOne(f, priv, pub, Envelope.MAX_SEALED_BYTES) { opened = true; true })
         assertFalse(opened)
         assertTrue(File(dir, f.name + ".failed").exists())
+    }
+
+    /** Only opening can condemn an envelope: a store that fails, even with a crypto error of its own, gets the envelope again later. */
+    @Test fun aFailingStoreIsARetryAndNeverDeletesTheEnvelope() {
+        val f = put(voice())
+        assertEquals(Filed.RETRY, SealedInbox.fileOne(f, priv, pub, Envelope.MAX_SEALED_BYTES) { throw CryptoException("the vault key failed") })
+        assertTrue(f.exists()); assertEquals(1, SealedInbox.triesOf(f))
+        assertFalse(dir.listFiles().orEmpty().any { it.name.endsWith(".tmp") }, "the count is written to a temporary file and renamed")
+        assertEquals(Filed.STORED, SealedInbox.fileOne(f, priv, pub, Envelope.MAX_SEALED_BYTES) { true })
+    }
+
+    /** A small envelope whose header claims a huge attachment is refused before the array is allocated. */
+    @Test fun claimedSizesBeyondTheFileAreRefusedBeforeAllocating() {
+        val plain = Envelope.encode(NewCapture(CaptureSource.SHARE, ItemKind.NOTE, "x", createdAt = 1L, attachments = listOf(NewAttachment("image", "image/png", ByteArray(10)))))
+        val hLen = java.nio.ByteBuffer.wrap(plain, 0, 4).int
+        val json = String(plain, 4, hLen, Charsets.UTF_8).replace("\"size\":10", "\"size\":20000000")
+        assertTrue(json.contains("20000000"))
+        val jb = json.toByteArray()
+        val forged = java.nio.ByteBuffer.allocate(4).putInt(jb.size).array() + jb + ByteArray(10)
+        val f = File(dir, "0050.env").apply { writeBytes(SealedBox.seal(pub, forged)) }
+        val e = kotlin.runCatching { Envelope.open(priv, pub, f.inputStream(), f.length()) }.exceptionOrNull()
+        assertTrue(e is CryptoException && e.message!!.contains("exceed"), "got $e")
+        assertEquals(Filed.REJECTED, SealedInbox.fileOne(f, priv, pub, Envelope.MAX_SEALED_BYTES) { true })
+        assertTrue(kotlin.runCatching { Envelope.decode(forged) }.exceptionOrNull() is CryptoException)
+    }
+
+    @Test fun halfWrittenFilesFromAKilledProcessAreCleanedUp() {
+        val live = put(voice())
+        File(dir, live.name + ".try").writeText("1")
+        val halfEnvelope = File(dir, "0099.env.tmp").apply { writeBytes(ByteArray(10)) }
+        val halfCount = File(dir, live.name + ".try.tmp").apply { writeText("") }
+        val orphanCount = File(dir, "0098.env.try").apply { writeText("2") }
+        assertEquals(3, SealedInbox.cleanStale(dir))
+        assertFalse(halfEnvelope.exists()); assertFalse(halfCount.exists()); assertFalse(orphanCount.exists())
+        assertTrue(live.exists()); assertEquals(1, SealedInbox.triesOf(live), "the count of a waiting envelope is kept")
     }
 
     @Test fun damagedOrForeignEnvelopesAreRejectedAndALockLeavesTheEnvelopeAsItWas() {

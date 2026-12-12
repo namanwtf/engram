@@ -88,8 +88,7 @@ object StreamAead {
             val nextLen = if (currentLen == CHUNK + TAG) readFully(input, next) else 0
             val last = nextLen == 0
             val plain = openChunk(keySpec, header, index, last, current, currentLen)
-            output.write(plain)
-            plain.fill(0)
+            try { output.write(plain) } finally { plain.fill(0) } // zeroed even when the write fails
             if (last) break
             System.arraycopy(next, 0, current, 0, nextLen)
             currentLen = nextLen

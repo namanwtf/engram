@@ -288,6 +288,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         val priv = Aead.open(s.keys.inbox, File(root, "inbox.key").readBytes(), INBOX_AAD)
         var stored = 0
         try {
+            runCatching { synchronized(inboxDir) { SealedInbox.cleanStale(inboxDir) } } // left by a process killed mid-write
             for (f in SealedInbox.envelopes(inboxDir)) {
                 s = session ?: break // locked meanwhile: stop, the rest waits for the next unlock
                 val cur = s
@@ -321,7 +322,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
 
     private fun purge(source: CaptureSource?): Int {
         val deleted = if (source == null) {
-            SealedInbox.purgeAll(inboxDir)
+            synchronized(inboxDir) { SealedInbox.purgeAll(inboxDir) } // not while an envelope is being written
         } else {
             val s = session ?: throw IllegalStateException("locked")
             val pub = File(root, "inbox.pub").readBytes()
