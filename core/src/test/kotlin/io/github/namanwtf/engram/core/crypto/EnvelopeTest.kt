@@ -1,0 +1,33 @@
+package io.github.namanwtf.engram.core.crypto
+
+import io.github.namanwtf.engram.core.extract.Direction
+import io.github.namanwtf.engram.core.inbox.Envelope
+import io.github.namanwtf.engram.core.model.CaptureSource
+import io.github.namanwtf.engram.core.model.ItemKind
+import io.github.namanwtf.engram.core.model.NewAttachment
+import io.github.namanwtf.engram.core.model.NewCapture
+import io.github.namanwtf.engram.core.model.Sensitivity
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+
+class EnvelopeTest {
+    @Test fun roundTripThroughSealedBox() {
+        val kp = SealedBox.generateKeyPair()
+        val c = NewCapture(CaptureSource.SHARE, ItemKind.WEB, "https://example.org/a — नमस्ते", "Title", 1234L, Sensitivity.GENERAL, Direction.INCOMING, "Asha", "com.chat", "t1", 99L, listOf("Asha"),
+            listOf(NewAttachment("image", "image/png", ByteArray(70_000) { it.toByte() }), NewAttachment("audio", "audio/wav", ByteArray(3) { 1 })), "share")
+        val sealed = Envelope.seal(kp.public.encoded, c)
+        val back = Envelope.open(kp.private.encoded, kp.public.encoded, sealed)
+        assertEquals(c.copy(attachments = emptyList()), back.copy(attachments = emptyList()))
+        assertEquals(2, back.attachments.size)
+        assertContentEquals(c.attachments[0].bytes, back.attachments[0].bytes)
+        assertEquals("audio/wav", back.attachments[1].mime)
+    }
+
+    @Test fun malformedPayloadsAreRejectedNotCrashed() {
+        assertFailsWith<CryptoException> { Envelope.decode(ByteArray(2)) }
+        assertFailsWith<CryptoException> { Envelope.decode(byteArrayOf(0, 0, 0, 99, 1, 2)) }
+        assertFailsWith<CryptoException> { Envelope.decode(byteArrayOf(0, 0, 0, 2, '{'.code.toByte(), '}'.code.toByte())) }
+    }
+}
