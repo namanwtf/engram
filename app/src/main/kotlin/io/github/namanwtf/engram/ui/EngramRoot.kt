@@ -16,7 +16,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.namanwtf.engram.ui.common.SourcePromptDialogs
 import io.github.namanwtf.engram.ui.lock.LockScreen
 import io.github.namanwtf.engram.ui.lock.RecoveryScreen
-import io.github.namanwtf.engram.ui.onboarding.OnboardingFlow
+import io.github.namanwtf.engram.ui.onboarding.FirstRunScreen
 import io.github.namanwtf.engram.ui.shell.MainShell
 import io.github.namanwtf.engram.ui.state.MainViewModel
 import io.github.namanwtf.engram.ui.theme.EngramTheme
@@ -53,7 +53,7 @@ fun EngramRoot(activity: FragmentActivity, host: EngramHost) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 Crossfade(screen, label = "root") { s ->
                     when (s) {
-                        Screen.ONBOARDING -> OnboardingFlow(vm.onboarding)
+                        Screen.ONBOARDING -> FirstRunScreen(vm.onboarding)
                         Screen.LOCKED -> LockScreen(activity, vm.controller, vm.lock)
                         Screen.RECOVERY -> RecoveryScreen(vm.lock)
                         Screen.APP -> session?.let { MainShell(it) } ?: Box(Modifier.fillMaxSize())

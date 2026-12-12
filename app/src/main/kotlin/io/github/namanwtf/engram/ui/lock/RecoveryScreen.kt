@@ -40,8 +40,9 @@ fun RecoveryScreen(model: LockModel) {
     val busy by model.busy.collectAsStateWithLifecycle()
     val wrong by model.recoveryWrong.collectAsStateWithLifecycle()
     val problem by model.problem.collectAsStateWithLifecycle()
-    // typed words are kept only in memory, never in saved state
+    // typed words are kept only in memory, never in saved state, and the window is secure while they are typed (D106)
     var phrase by remember { mutableStateOf("") }
+    io.github.namanwtf.engram.ui.common.SecureWhileTypingWords()
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.l),

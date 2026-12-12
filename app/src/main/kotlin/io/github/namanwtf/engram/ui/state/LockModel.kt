@@ -36,6 +36,14 @@ class LockModel(private val c: AppController) {
     /** The prompt is shown by itself once per time the lock screen appears; after that the person taps the button. */
     var autoPrompted = false
 
+    private val _asking = MutableStateFlow(false)
+    /** The system prompt (or the screen-lock confirmation) is up: the screen shows no button behind it. */
+    val asking: StateFlow<Boolean> = _asking
+
+    fun askingStarted() { _asking.value = true }
+
+    fun askingEnded() { _asking.value = false }
+
     /** The person has been checked (biometric, screen lock, or they chose to go on without one): open the memory. */
     fun unlock() {
         if (_busy.value) return
@@ -65,5 +73,5 @@ class LockModel(private val c: AppController) {
     }
 
     /** Back to a fresh lock screen (called when the memory locks). */
-    fun reset() { autoPrompted = false; _problem.value = UnlockProblem.NONE; _authProblem.value = AuthProblem.NONE; _showRecovery.value = false; _recoveryWrong.value = false }
+    fun reset() { autoPrompted = false; _asking.value = false; _problem.value = UnlockProblem.NONE; _authProblem.value = AuthProblem.NONE; _showRecovery.value = false; _recoveryWrong.value = false }
 }

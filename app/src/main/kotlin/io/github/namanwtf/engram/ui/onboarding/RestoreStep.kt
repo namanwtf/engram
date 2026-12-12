@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.engram
+import io.github.namanwtf.engram.ui.common.SecureWhileTypingWords
 import io.github.namanwtf.engram.ui.state.OnboardingModel
 import io.github.namanwtf.engram.ui.state.RestoreError
 import io.github.namanwtf.engram.ui.theme.Spacing
@@ -55,6 +56,8 @@ fun RestoreStep(model: OnboardingModel) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> app.systemScreenClosed(); model.fileChosen(uri?.toString()) }
 
     BackHandler(enabled = !r.running) { model.closeRestore() }
+    // the words are typed here: blank in screenshots and recents whatever the setting (D106)
+    SecureWhileTypingWords()
 
     Text(stringResource(R.string.restore_title), style = MaterialTheme.typography.headlineMedium)
     Text(stringResource(R.string.restore_body), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
