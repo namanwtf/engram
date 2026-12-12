@@ -177,9 +177,13 @@ sealed interface SpeechFit {
     companion object {
         /**
          * Compares what the opened sessions declare with [cfg] and the tokenizer: the encoder reads 80 mel bins and is as wide as this
-         * model (384 for tiny, 512 for base); the decoder's cache has exactly this model's layers, heads and head size; its vocabulary
-         * holds every id of the tokenizer; the tokenizer knows the languages Engram detects (an English-only tokenizer does not). A
-         * dimension the export leaves open is not held against it. Metadata only: nothing is run.
+         * model (384 for tiny, 512 for base); the decoder's cache has exactly this model's layers, heads and head size; the decoder writes
+         * exactly as many tokens as the tokenizer has; neither is an English-only (`.en`) model; the tokenizer knows the languages Engram
+         * detects. A dimension the export leaves open is not held against it. Metadata only: nothing is run.
+         *
+         * English-only Whisper models cannot be told by their language tokens: their tokenizers list all of them too, every special id
+         * one lower. They are told by their vocabulary of [ENGLISH_ONLY_VOCAB] and by `<|startoftranscript|>` not being
+         * [MULTILINGUAL_START]; a multilingual tokenizer under an English-only decoder is caught by the size.
          */
         fun check(cfg: WhisperConfig, shapes: WhisperShapes, tokenizer: WhisperTokenizer): SpeechFit {
             fun known(d: Long?) = d != null && d > 0
@@ -200,10 +204,18 @@ sealed interface SpeechFit {
             }
             if (cfg.past(cfg.layers, "decoder", "key") in dec) return Mismatch("the decoder has more than ${cfg.layers} layers (another model)")
             val logits = shapes.decoderOutputs[cfg.logits] ?: return Mismatch("the decoder has no output ${cfg.logits}")
-            if (known(logits.lastOrNull()) && tokenizer.size > logits.last()) return Mismatch("the tokenizer has ${tokenizer.size} tokens, the decoder writes ${logits.last()}")
+            val written = logits.lastOrNull()?.takeIf { it > 0 }
+            if (written == ENGLISH_ONLY_VOCAB.toLong()) return Mismatch("the decoder writes $written tokens: an English-only (.en) model")
+            if (tokenizer.startOfTranscript != MULTILINGUAL_START) return Mismatch("the tokenizer starts at ${tokenizer.startOfTranscript}: an English-only (.en) tokenizer")
+            if (written != null && tokenizer.size.toLong() != written) return Mismatch("the tokenizer has ${tokenizer.size} tokens, the decoder writes $written")
             val noLanguage = cfg.languages.filter { tokenizer.id("<|$it|>") == null }
-            if (noLanguage.isNotEmpty()) return Mismatch("the tokenizer has no " + noLanguage.joinToString { "<|$it|>" } + " (an English-only model?)")
+            if (noLanguage.isNotEmpty()) return Mismatch("the tokenizer has no " + noLanguage.joinToString { "<|$it|>" })
             return Fits
         }
+
+        /** Tokens an English-only Whisper decoder writes (the multilingual tiny to medium write 51,865). */
+        const val ENGLISH_ONLY_VOCAB = 51_864
+        /** The id of `<|startoftranscript|>` in the multilingual vocabulary (50,257 in the English-only one). */
+        const val MULTILINGUAL_START = 50_258
     }
 }

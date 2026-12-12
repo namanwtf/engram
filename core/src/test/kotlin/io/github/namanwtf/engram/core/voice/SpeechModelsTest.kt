@@ -81,8 +81,38 @@ class SpeechModelsTest {
         assertEquals(384, SpeechModels.tiny.width); assertEquals(512, SpeechModels.base.width)
     }
 
+    private companion object {
+        /** Whisper's 99 languages in vocabulary order: English first, Hindi 18th; the rest stand in under placeholder names. */
+        val LANGS = listOf("en", "zh", "de", "es", "ru", "ko", "fr", "ja", "pt", "tr", "pl", "ca", "nl", "ar", "sv", "it", "id", "hi") + (18 until 99).map { "x$it" }
+
+        /**
+         * A tokenizer laid out as Whisper's: ordinary tokens, then `<|endoftext|>`, `<|startoftranscript|>`, the languages, the task
+         * tokens, `<|notimestamps|>` and 1,501 timestamps. Multilingual: 51,865 ids, start of transcript 50,258. English-only (`.en`):
+         * the same special tokens, every language included, one id lower, 51,864 ids.
+         */
+        fun whisperTokenizer(english: Boolean, timestamps: Boolean = true, langs: List<String> = LANGS): WhisperTokenizer {
+            val ordinary = if (english) 50_256 else 50_257
+            val vocab = HashMap<String, Int>(ordinary * 2).apply { for (i in 0 until ordinary) put("t$i", i) }
+            val added = LinkedHashMap<String, Int>()
+            var id = ordinary
+            for (t in listOf("<|endoftext|>", "<|startoftranscript|>") + langs.map { "<|$it|>" } +
+                listOf("<|translate|>", "<|transcribe|>", "<|startoflm|>", "<|startofprev|>", "<|nospeech|>", "<|notimestamps|>")) added[t] = id++
+            if (timestamps) repeat(1501) { added["<|" + String.format(java.util.Locale.ROOT, "%.2f", it * 0.02) + "|>"] = id++ }
+            return WhisperTokenizer(vocab, added)
+        }
+
+        val multilingual = whisperTokenizer(english = false)
+        val englishOnly = whisperTokenizer(english = true)
+    }
+
+    @Test fun theTestTokenizersHaveWhispersLayout() {
+        assertEquals(51_865, multilingual.size); assertEquals(50_258, multilingual.startOfTranscript); assertEquals(50_276, multilingual.id("<|hi|>"))
+        assertEquals(51_864, englishOnly.size); assertEquals(50_257, englishOnly.startOfTranscript)
+        assertEquals(50_275, englishOnly.id("<|hi|>"), "an English-only tokenizer still lists the language tokens")
+    }
+
     /** What an Optimum export of [m] declares, with the dimensions it leaves open as -1. */
-    private fun shapes(m: WhisperConfig, layers: Int = m.layers, heads: Int = m.heads, width: Int = m.width, vocab: Long = TestVocab.VOCAB.toLong(), mels: Long = 80): WhisperShapes {
+    private fun shapes(m: WhisperConfig, layers: Int = m.layers, heads: Int = m.heads, width: Int = m.width, vocab: Long = 51_865, mels: Long = 80): WhisperShapes {
         val past = HashMap<String, LongArray>()
         for (l in 0 until layers) for (k in listOf("decoder", "encoder")) for (kv in listOf("key", "value")) past[m.past(l, k, kv)] = longArrayOf(-1, heads.toLong(), -1, 64)
         return WhisperShapes(
@@ -94,32 +124,38 @@ class SpeechModelsTest {
     }
 
     @Test fun filesThatBelongTogetherFit() {
-        assertEquals(SpeechFit.Fits, SpeechFit.check(SpeechModels.tiny, shapes(SpeechModels.tiny), TestVocab.tokenizer))
-        assertEquals(SpeechFit.Fits, SpeechFit.check(SpeechModels.base, shapes(SpeechModels.base), TestVocab.tokenizer))
+        assertEquals(SpeechFit.Fits, SpeechFit.check(SpeechModels.tiny, shapes(SpeechModels.tiny), multilingual))
+        assertEquals(SpeechFit.Fits, SpeechFit.check(SpeechModels.base, shapes(SpeechModels.base), multilingual))
         // an export that leaves every size open is not held against it
         val open = shapes(SpeechModels.tiny).let { s -> s.copy(encoderOutputs = s.encoderOutputs.mapValues { longArrayOf(-1, -1, -1) }, decoderOutputs = s.decoderOutputs.mapValues { longArrayOf(-1, -1, -1) }) }
-        assertEquals(SpeechFit.Fits, SpeechFit.check(SpeechModels.tiny, open, TestVocab.tokenizer))
+        assertEquals(SpeechFit.Fits, SpeechFit.check(SpeechModels.tiny, open, multilingual))
     }
 
     @Test fun filesOfAnotherModelDoNotFit() {
         val tiny = SpeechModels.tiny; val base = SpeechModels.base
         // base's encoder imported in tiny's place
-        assertIs<SpeechFit.Mismatch>(SpeechFit.check(tiny, shapes(tiny).copy(encoderOutputs = shapes(base).encoderOutputs), TestVocab.tokenizer))
+        assertIs<SpeechFit.Mismatch>(SpeechFit.check(tiny, shapes(tiny).copy(encoderOutputs = shapes(base).encoderOutputs), multilingual))
         // base's decoder: more layers and heads
-        assertIs<SpeechFit.Mismatch>(SpeechFit.check(tiny, shapes(tiny).copy(cachedDecoderInputs = shapes(base).cachedDecoderInputs), TestVocab.tokenizer))
+        assertIs<SpeechFit.Mismatch>(SpeechFit.check(tiny, shapes(tiny).copy(cachedDecoderInputs = shapes(base).cachedDecoderInputs), multilingual))
         // tiny's decoder under base: too few layers
-        assertIs<SpeechFit.Mismatch>(SpeechFit.check(base, shapes(base, layers = 4), TestVocab.tokenizer))
-        assertIs<SpeechFit.Mismatch>(SpeechFit.check(tiny, shapes(tiny, layers = 5), TestVocab.tokenizer))
-        assertIs<SpeechFit.Mismatch>(SpeechFit.check(tiny, shapes(tiny, heads = 8), TestVocab.tokenizer))
+        assertIs<SpeechFit.Mismatch>(SpeechFit.check(base, shapes(base, layers = 4), multilingual))
+        assertIs<SpeechFit.Mismatch>(SpeechFit.check(tiny, shapes(tiny, layers = 5), multilingual))
+        assertIs<SpeechFit.Mismatch>(SpeechFit.check(tiny, shapes(tiny, heads = 8), multilingual))
         // large-v3 reads 128 mel bins
-        assertIs<SpeechFit.Mismatch>(SpeechFit.check(tiny, shapes(tiny, mels = 128), TestVocab.tokenizer))
-        // a tokenizer with more ids than the decoder writes, and one without Hindi (an English-only model)
-        assertIs<SpeechFit.Mismatch>(SpeechFit.check(tiny, shapes(tiny, vocab = TestVocab.VOCAB - 1L), TestVocab.tokenizer))
-        val english = WhisperTokenizer(TestVocab.vocab, TestVocab.added - "<|hi|>")
-        val why = assertIs<SpeechFit.Mismatch>(SpeechFit.check(tiny, shapes(tiny), english)).why
+        assertIs<SpeechFit.Mismatch>(SpeechFit.check(tiny, shapes(tiny, mels = 128), multilingual))
+        // an English-only (.en) model, whole or mixed with a multilingual one, though its tokenizer lists <|hi|>
+        for ((decoderVocab, tok) in listOf(51_864L to englishOnly, 51_864L to multilingual, 51_865L to englishOnly, -1L to englishOnly)) {
+            val why = assertIs<SpeechFit.Mismatch>(SpeechFit.check(tiny, shapes(tiny, vocab = decoderVocab), tok), "$decoderVocab ${tok.size}").why
+            assertTrue("English-only" in why, why)
+        }
+        // the tokenizer and the decoder must agree exactly: large-v3's 51,866, or a tokenizer without its timestamp tokens
+        assertIs<SpeechFit.Mismatch>(SpeechFit.check(tiny, shapes(tiny, vocab = 51_866), multilingual))
+        assertIs<SpeechFit.Mismatch>(SpeechFit.check(tiny, shapes(tiny), whisperTokenizer(english = false, timestamps = false)))
+        // a tokenizer without Hindi
+        val why = assertIs<SpeechFit.Mismatch>(SpeechFit.check(tiny, shapes(tiny), whisperTokenizer(english = false, langs = LANGS.map { if (it == "hi") "xhi" else it }))).why
         assertTrue("<|hi|>" in why, why)
         // a file that is not a Whisper decoder at all, an encoder without its input
-        assertIs<SpeechFit.Mismatch>(SpeechFit.check(tiny, shapes(tiny).copy(cachedDecoderInputs = mapOf("x" to longArrayOf(1))), TestVocab.tokenizer))
-        assertIs<SpeechFit.Mismatch>(SpeechFit.check(tiny, shapes(tiny).copy(encoderInputs = emptyMap()), TestVocab.tokenizer))
+        assertIs<SpeechFit.Mismatch>(SpeechFit.check(tiny, shapes(tiny).copy(cachedDecoderInputs = mapOf("x" to longArrayOf(1))), multilingual))
+        assertIs<SpeechFit.Mismatch>(SpeechFit.check(tiny, shapes(tiny).copy(encoderInputs = emptyMap()), multilingual))
     }
 }
