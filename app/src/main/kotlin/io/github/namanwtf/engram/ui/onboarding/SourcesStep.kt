@@ -25,10 +25,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.model.CaptureSource
-import io.github.namanwtf.engram.ui.LocalEngramHost
 import io.github.namanwtf.engram.ui.common.ToggleableSources
 import io.github.namanwtf.engram.ui.common.icon
-import io.github.namanwtf.engram.ui.common.isBackground
 import io.github.namanwtf.engram.ui.common.labelRes
 import io.github.namanwtf.engram.ui.common.whyRes
 import io.github.namanwtf.engram.ui.state.OnboardingModel
@@ -38,7 +36,6 @@ import io.github.namanwtf.engram.ui.theme.Spacing
 @Composable
 fun SourcesStep(model: OnboardingModel) {
     val consents by model.consents.collectAsStateWithLifecycle()
-    val host = LocalEngramHost.current
     LaunchedEffect(Unit) { model.loadConsents() }
 
     Text(stringResource(R.string.sources_title), style = MaterialTheme.typography.headlineMedium)
@@ -49,10 +46,7 @@ fun SourcesStep(model: OnboardingModel) {
             SourceSwitch(
                 source = source,
                 checked = consents[source] ?: false,
-                onChange = { on ->
-                    model.setConsent(source, on)
-                    if (on && source.isBackground()) host.onNeedsPermission(source)
-                },
+                onChange = { on -> model.setConsent(source, on) },
             )
         }
     }

@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.namanwtf.engram.ui.common.SourcePromptDialogs
 import io.github.namanwtf.engram.ui.lock.LockScreen
 import io.github.namanwtf.engram.ui.lock.RecoveryScreen
 import io.github.namanwtf.engram.ui.onboarding.OnboardingFlow
@@ -59,6 +60,7 @@ fun EngramRoot(activity: FragmentActivity, host: EngramHost) {
                         Screen.BLANK -> Box(Modifier.fillMaxSize())
                     }
                 }
+                SourcePromptDialogs(vm.sources)
             }
         }
     }

@@ -1,19 +1,35 @@
 package io.github.namanwtf.engram
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.ActivityCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.ViewModelProvider
+import io.github.namanwtf.engram.capture.ScreenshotWatcher
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.ui.EngramHost
 import io.github.namanwtf.engram.ui.EngramRoot
+import io.github.namanwtf.engram.ui.state.MainViewModel
 
 /**
  * The one screen of the app. A FragmentActivity because the biometric prompt needs one. Everything it shows is behind FLAG_SECURE, so
  * the recents thumbnail is blank and screenshots and screen recording are blocked.
  */
 class MainActivity : FragmentActivity(), EngramHost {
+    private val model by lazy { ViewModelProvider(this)[MainViewModel::class.java] }
+
+    // registered while the Activity is created, so an answer that arrives after a rotation or a fold finds its way back
+    private val photoAccess = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val permanent = !granted && !ActivityCompat.shouldShowRequestPermissionRationale(this, ScreenshotWatcher.permission())
+        model.sources.permissionResult(CaptureSource.SCREENSHOT, granted, permanent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         super.onCreate(savedInstanceState)
@@ -32,6 +48,20 @@ class MainActivity : FragmentActivity(), EngramHost {
         if (!isChangingConfigurations) engram.onLeft()
     }
 
-    /** A source that needs a system permission was just switched on. The guided permission flows are not part of this screen set yet. */
-    override fun onNeedsPermission(source: CaptureSource) = Unit
+    /** The person read why and said continue. Only screenshots need a system permission so far (photo access, to read the Screenshots folder). */
+    override fun onNeedsPermission(source: CaptureSource) {
+        if (source != CaptureSource.SCREENSHOT) return
+        val permission = ScreenshotWatcher.permission()
+        when {
+            ScreenshotWatcher.hasAccess(this) -> model.sources.permissionResult(source, true, false)
+            // asked before and Android no longer offers "ask again": its request would return at once without a dialog
+            engram.prefs.photoAccessAsked && !ActivityCompat.shouldShowRequestPermissionRationale(this, permission) -> model.sources.needsSettings(source)
+            else -> { engram.prefs.photoAccessAsked = true; photoAccess.launch(permission) }
+        }
+    }
+
+    override fun openAppSettings() {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+        try { startActivity(intent) } catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+    }
 }

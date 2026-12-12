@@ -3,22 +3,52 @@ package io.github.namanwtf.engram.ui.state
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.ui.common.ToggleableSources
 import io.github.namanwtf.engram.vault.VaultState
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.security.SecureRandom
+import java.util.Random
 
 enum class OnboardStep { WELCOME, PHRASE, VERIFY, SOURCES, INTERRUPTED }
 
+/** What first-run setup needs from the rest of the app, so the step machine can be tested without Android. */
+interface OnboardingBackend {
+    val vaultState: StateFlow<VaultState>
+    var phraseConfirmed: Boolean
+    var onboardingDone: Boolean
+
+    /** Makes the vault and returns the recovery phrase. Blocking; throws when it cannot. */
+    fun createVault(): String
+
+    /** Deletes the vault, its keys and the settings. Blocking. */
+    fun destroyVault()
+
+    /** The on/off state of each of [sources], or null when the memory cannot be read. */
+    suspend fun readConsents(sources: List<CaptureSource>): Map<CaptureSource, Boolean>?
+
+    suspend fun setConsent(source: CaptureSource, on: Boolean, detail: String)
+
+    /** Tells the screens that something changed. */
+    fun changed()
+}
+
 /**
  * First run: welcome, make the vault, show the recovery phrase once, check three words, choose capture sources.
- * The phrase is kept only in this object's memory (never in saved state) and is dropped as soon as it has been checked.
+ * The phrase is kept only in this object's memory (never in saved state). It is dropped as soon as it has been checked, and also
+ * as soon as the memory locks: it is shown once, and a setup that is cut off before the check starts over with a new vault
+ * ([OnboardStep.INTERRUPTED]), because the phrase cannot be shown again. The steps only move forward in order: nothing skips the check.
  */
-class OnboardingModel(private val c: AppController) {
-    private val _done = MutableStateFlow(c.prefs.onboardingDone)
+class OnboardingModel(
+    private val b: OnboardingBackend,
+    private val scope: CoroutineScope,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val random: Random = SecureRandom(),
+) {
+    private val _done = MutableStateFlow(b.onboardingDone)
     val done: StateFlow<Boolean> = _done
 
     private val _step = MutableStateFlow(initialStep())
@@ -45,80 +75,98 @@ class OnboardingModel(private val c: AppController) {
     val consents: StateFlow<Map<CaptureSource, Boolean>> = _consents
 
     private fun initialStep(): OnboardStep = when {
-        c.vault.state.value == VaultState.UNINITIALIZED -> OnboardStep.WELCOME
-        c.prefs.phraseConfirmed -> OnboardStep.SOURCES
+        b.vaultState.value == VaultState.UNINITIALIZED -> OnboardStep.WELCOME
+        b.phraseConfirmed -> OnboardStep.SOURCES
         else -> OnboardStep.INTERRUPTED
     }
 
-    fun next() { _step.update { if (it == OnboardStep.WELCOME) OnboardStep.PHRASE else it } }
-
-    /** Makes the vault and the phrase. Nothing is created until this runs. */
+    /** Makes the vault and the phrase. Nothing is created until this runs, and it runs only from the welcome step. */
     fun createVault() {
-        if (_busy.value) return
+        if (_busy.value || _step.value != OnboardStep.WELCOME) return
         _busy.value = true; _failed.value = false
-        c.scope.launch {
-            val phrase = withContext(Dispatchers.IO) { runCatching { c.vault.create() }.getOrNull() }
+        scope.launch {
+            val phrase = withContext(io) { runCatching { b.createVault() }.getOrNull() }
             _busy.value = false
-            if (phrase == null) { _failed.value = true; return@launch }
-            _words.value = phrase.trim().split(' ').filter { it.isNotEmpty() }
-            _challenge.value = pickThree(_words.value.size)
+            val list = phrase?.trim()?.split(' ')?.filter { it.isNotEmpty() }.orEmpty()
+            if (list.isEmpty()) { _failed.value = true; return@launch }
+            _words.value = list
+            _challenge.value = pickThree(list.size)
             _step.value = OnboardStep.PHRASE
         }
     }
 
-    fun wroteItDown() { _wrongWords.value = false; _step.value = OnboardStep.VERIFY }
+    fun wroteItDown() {
+        if (_step.value != OnboardStep.PHRASE || _words.value.isEmpty()) return
+        _wrongWords.value = false; _step.value = OnboardStep.VERIFY
+    }
 
-    fun backToPhrase() { _wrongWords.value = false; _step.value = OnboardStep.PHRASE }
+    fun backToPhrase() {
+        if (_step.value != OnboardStep.VERIFY) return
+        _wrongWords.value = false; _step.value = OnboardStep.PHRASE
+    }
 
     /** [answers] are the words asked for, in the order of [challenge]. */
     fun verify(answers: List<String>) {
-        val ok = answers.size == _challenge.value.size && _challenge.value.indices.all { i ->
-            answers[i].trim().lowercase() == _words.value.getOrNull(_challenge.value[i])
+        if (_step.value != OnboardStep.VERIFY) return
+        val asked = _challenge.value
+        val ok = asked.isNotEmpty() && answers.size == asked.size && asked.indices.all { i ->
+            answers[i].trim().lowercase() == _words.value.getOrNull(asked[i])
         }
         if (!ok) { _wrongWords.value = true; return }
-        c.prefs.phraseConfirmed = true
-        _words.value = emptyList(); _challenge.value = emptyList()
+        b.phraseConfirmed = true
+        dropPhrase()
         _wrongWords.value = false
         _step.value = OnboardStep.SOURCES
-        loadConsents()
+        scope.launch { loadConsents() }
     }
 
-    fun loadConsents() {
-        c.scope.launch { c.store { ToggleableSources.associateWith { consents.isEnabled(it.wire) } }?.let { _consents.value = it } }
-    }
+    suspend fun loadConsents() { b.readConsents(ToggleableSources)?.let { _consents.value = it } }
 
+    /** Switches a source. What the switch shows afterwards is read back, so a source that was not switched on (permission refused) shows off. */
     fun setConsent(source: CaptureSource, enabled: Boolean) {
-        _consents.update { it + (source to enabled) }
-        c.scope.launch { c.mutate { consents.set(source.wire, enabled, "chosen during setup") } }
+        scope.launch {
+            b.setConsent(source, enabled, "chosen during setup")
+            loadConsents()
+        }
     }
 
+    /** Only from the last step: nothing before it (the phrase check above all) can be skipped. */
     fun finish() {
-        c.prefs.onboardingDone = true
+        if (_step.value != OnboardStep.SOURCES) return
+        b.onboardingDone = true
         _done.value = true
-        c.changed()
+        b.changed()
     }
 
     /** The first run was interrupted before the phrase was checked and the phrase cannot be shown again: begin again with an empty vault. */
     fun startOver() {
-        c.scope.launch {
-            withContext(Dispatchers.IO) { c.prefs.clear(); c.vault.destroy() }
-            _words.value = emptyList(); _challenge.value = emptyList()
+        if (_step.value != OnboardStep.INTERRUPTED) return
+        scope.launch {
+            withContext(io) { b.destroyVault() }
             resetForNewVault()
         }
     }
 
+    /** The memory locked. A phrase that was on its way to being checked is gone for good: setup has to start over. */
+    fun onVaultLocked() {
+        dropPhrase()
+        _wrongWords.value = false
+        if (_step.value == OnboardStep.PHRASE || _step.value == OnboardStep.VERIFY) _step.value = OnboardStep.INTERRUPTED
+    }
+
     /** The vault is gone (deleted from Privacy): the next run starts from the welcome screen. */
     fun resetForNewVault() {
-        _words.value = emptyList(); _challenge.value = emptyList(); _consents.value = emptyMap()
+        dropPhrase(); _consents.value = emptyMap()
         _wrongWords.value = false; _failed.value = false
         _done.value = false
         _step.value = OnboardStep.WELCOME
     }
 
+    private fun dropPhrase() { _words.value = emptyList(); _challenge.value = emptyList() }
+
     private fun pickThree(n: Int): List<Int> {
-        val rnd = SecureRandom()
         val picked = LinkedHashSet<Int>()
-        while (picked.size < 3 && picked.size < n) picked.add(rnd.nextInt(n))
+        while (picked.size < 3 && picked.size < n) picked.add(random.nextInt(n))
         return picked.sorted()
     }
 }

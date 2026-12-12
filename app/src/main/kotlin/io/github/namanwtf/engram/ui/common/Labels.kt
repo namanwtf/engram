@@ -70,14 +70,13 @@ fun CaptureSource.icon(): ImageVector = when (this) {
     CaptureSource.IMPORT -> Icons.Outlined.Downloading
 }
 
-/** The sources a person can switch on or off. Typed notes are always the person's own act, and the rest are not capture. */
-val ToggleableSources: List<CaptureSource> = listOf(
-    CaptureSource.SHARE, CaptureSource.TILE, CaptureSource.CLIPBOARD, CaptureSource.CAMERA, CaptureSource.VOICE,
-    CaptureSource.SCREENSHOT, CaptureSource.NOTIFICATION, CaptureSource.CALENDAR,
-)
-
-/** Sources that act without a gesture: off until enabled, and the ones that need a system permission. */
-fun CaptureSource.isBackground(): Boolean = this == CaptureSource.SCREENSHOT || this == CaptureSource.NOTIFICATION || this == CaptureSource.CALENDAR
+/**
+ * The sources a person can switch on or off: only the ones that exist. The share sheet, the Quick Settings tile and the screenshot
+ * watcher work today. Camera, voice, paste, notifications and calendar are not built yet, so they are not offered: a switch that does
+ * nothing would be a false promise. (Their consent keys, names and icons stay above, because the log, the timeline filter and "Forget a
+ * source" talk about every source.) Add a source here in the same change that makes it work.
+ */
+val ToggleableSources: List<CaptureSource> = listOf(CaptureSource.SHARE, CaptureSource.TILE, CaptureSource.SCREENSHOT)
 
 @StringRes fun ItemKind.labelRes(): Int = when (this) {
     ItemKind.NOTE -> R.string.kind_note

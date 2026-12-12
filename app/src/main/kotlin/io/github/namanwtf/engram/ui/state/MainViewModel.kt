@@ -18,8 +18,9 @@ import kotlinx.coroutines.launch
  */
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     val controller = AppController(application.engram, viewModelScope)
-    val onboarding = OnboardingModel(controller)
+    val onboarding = OnboardingModel(AppOnboarding(controller), viewModelScope)
     val lock = LockModel(controller)
+    val sources: SourceSwitches get() = controller.sources
 
     private val _session = MutableStateFlow<SessionModels?>(null)
     /** The models of the open memory, or null while locked. */
@@ -42,7 +43,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _session.value = null
                     controller.draft.value = null
                     lock.reset()
-                    if (state == VaultState.UNINITIALIZED) onboarding.resetForNewVault()
+                    if (state == VaultState.UNINITIALIZED) onboarding.resetForNewVault() else onboarding.onVaultLocked()
                 }
             }
         }
