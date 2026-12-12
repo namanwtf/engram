@@ -132,6 +132,8 @@ class ScreenshotJobService : JobService() {
 /** Re-arms the screenshot watcher after a restart (a content-trigger job is not kept by Android across a reboot). */
 class BootReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(context: Context, intent: android.content.Intent) {
-        if (intent.action == android.content.Intent.ACTION_BOOT_COMPLETED) ScreenshotWatcher.schedule(context)
+        if (intent.action != android.content.Intent.ACTION_BOOT_COMPLETED) return
+        ScreenshotWatcher.schedule(context)
+        runCatching { io.github.namanwtf.engram.remind.Reminders.rearm(context) } // alarms do not survive a restart
     }
 }

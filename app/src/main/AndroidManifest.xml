@@ -17,6 +17,9 @@
     <!-- Lets the boot receiver re-arm the screenshot watcher (a JobScheduler content-trigger job, no polling) after a restart. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
+    <!-- "Remind me" (D104): the only notification Engram posts, for a reminder the person set. Asked for (Android 13+) at the first
+         "Remind me" tap. The alarm behind it is inexact; there is no exact-alarm permission. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Package visibility (Android 11+): the pinned Cosmos apps of config/cosmos-trust.json, so the PackageManager shows them to the
          provider when it checks who is calling (their signing certificates). Not QUERY_ALL_PACKAGES. tools/ci/check_trust_asset.py
@@ -98,12 +101,14 @@
             </intent-filter>
         </service>
 
-        <!-- Only re-arms the screenshot watcher after a restart; does nothing else, and only while that source is on. -->
+        <!-- After a restart: re-arms the screenshot watcher (only while that source is on) and the reminders the person set. -->
         <receiver android:name=".capture.BootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+        <!-- A reminder the person set is due (D104). Not exported: only Engram's own alarm reaches it. -->
+        <receiver android:name=".remind.ReminderReceiver" android:exported="false" />
         <!-- Cosmos Link v1 provider. Exported on purpose: every call is checked against the pinned allowlist and the user's approvals. -->
         <service
             android:name=".link.CosmosLinkService"

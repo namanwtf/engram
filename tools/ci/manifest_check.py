@@ -37,6 +37,8 @@ ALLOWED_PERMISSIONS = {
     "android.permission.RECEIVE_BOOT_COMPLETED",
     # the approval screen asks the system to hide other apps' overlay windows over it (tapjacking); a normal permission, no prompt
     "android.permission.HIDE_OVERLAY_WINDOWS",
+    # "Remind me" (D104): the one notification Engram posts, only for a reminder the person set; asked for at their first "Remind me"
+    "android.permission.POST_NOTIFICATIONS",
     # Android adds this for every app that uses the new permission model
     "io.github.namanwtf.engram.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
     "io.github.namanwtf.engram.debug.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
@@ -49,6 +51,9 @@ NEVER_ALLOWED = {
     "android.permission.CHANGE_WIFI_STATE",
     "android.permission.WAKE_LOCK",
     "android.permission.FOREGROUND_SERVICE",
+    # reminders use inexact alarms only (D104)
+    "android.permission.SCHEDULE_EXACT_ALARM",
+    "android.permission.USE_EXACT_ALARM",
     "android.permission.SYSTEM_ALERT_WINDOW",
     "android.permission.REQUEST_INSTALL_PACKAGES",
     "android.permission.READ_CONTACTS",
