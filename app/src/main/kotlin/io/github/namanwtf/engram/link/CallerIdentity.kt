@@ -5,18 +5,20 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import io.github.namanwtf.engram.core.link.Caller
-import io.github.namanwtf.engram.core.link.CallerPackage
+import io.github.namanwtf.engram.core.link.CallerResolver
 import java.security.MessageDigest
 
-/** Turns a binder caller's UID into the packages and signing-certificate digests that belong to it, straight from the PackageManager. */
+/**
+ * Turns a binder caller's UID into the packages and signing-certificate digests that belong to it, straight from the PackageManager.
+ * It fails closed: when any package of the UID cannot be read (including one that package visibility hides), the caller is unidentified.
+ */
 object CallerIdentity {
     fun of(context: Context, uid: Int): Caller {
         val pm = context.packageManager
-        val names = pm.getPackagesForUid(uid).orEmpty().toList()
-        return Caller(uid, names.mapNotNull { name -> certs(pm, name)?.let { CallerPackage(name, it) } })
+        return CallerResolver.resolve(uid, pm.getPackagesForUid(uid)?.toList()) { name -> certs(pm, name) }
     }
 
-    /** SHA-256 (lower-case hex) of the certificates the package is signed with right now (not the old ones of a key rotation). */
+    /** SHA-256 (lower-case hex) of the certificates the package is signed with right now (not the old ones of a key rotation). Null if it cannot be read. */
     @Suppress("DEPRECATION")
     fun certs(pm: PackageManager, name: String): Set<String>? = try {
         if (Build.VERSION.SDK_INT >= 28) {
