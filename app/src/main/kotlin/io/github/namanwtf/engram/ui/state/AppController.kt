@@ -1,11 +1,19 @@
 package io.github.namanwtf.engram.ui.state
 
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.annotation.StringRes
+import androidx.core.net.toUri
 import io.github.namanwtf.engram.AppPrefs
 import io.github.namanwtf.engram.EngramApp
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.capture.Capturer
 import io.github.namanwtf.engram.voice.VoiceNotes
+import io.github.namanwtf.engram.core.crypto.Recovery
+import io.github.namanwtf.engram.core.export.ExportException
+import io.github.namanwtf.engram.core.export.ExportFormat
+import io.github.namanwtf.engram.core.export.RestorePhase
+import io.github.namanwtf.engram.core.export.Restorer
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.store.MemoryStore
 import io.github.namanwtf.engram.vault.Vault
@@ -22,6 +30,9 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.BufferedInputStream
+import java.io.FilterInputStream
+import java.io.InputStream
 
 /** One-off things the screens react to: a short message, a jump to an item, a draft to show, a calendar entry to hand to the calendar app. */
 sealed interface UiEvent {
@@ -53,6 +64,9 @@ class AppController(val app: EngramApp, val scope: CoroutineScope) {
 
     private val eventChannel = Channel<UiEvent>(Channel.BUFFERED)
     val events: Flow<UiEvent> = eventChannel.receiveAsFlow()
+
+    /** Set by the Privacy screen just before it deletes an empty memory to restore an export in its place. */
+    @Volatile var restoreRequested = false
 
     /** A message drafted for the person to edit and send from the app they choose. Held here, not in saved state. */
     val draft = MutableStateFlow<String?>(null)
@@ -154,4 +168,79 @@ class AppOnboarding(private val c: AppController) : OnboardingBackend {
     override fun changed() = c.changed()
 
     override val consentChanges: Flow<Any?> get() = c.version
+
+    override fun fileName(file: String): String? = c.app.contentResolver.query(file.toUri(), arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+        if (it.moveToFirst()) it.getString(0) else null
+    }
+
+    private fun fileSize(uri: Uri): Long? = runCatching {
+        c.app.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null }
+    }.getOrNull()
+
+    override suspend fun restore(file: String, phrase: String, progress: (RestoreProgress) -> Unit, cancelled: () -> Boolean): RestoreError? = withContext(Dispatchers.IO) {
+        val uri = file.toUri()
+        val size = fileSize(uri)?.takeIf { it > 0 }
+        try {
+            val raw = c.app.contentResolver.openInputStream(uri) ?: return@withContext RestoreError.UNREADABLE
+            CountingInput(BufferedInputStream(raw, 1 shl 16)).use { input ->
+                // the phrase is checked against the file before anything is made on this phone
+                val header = ExportFormat.readHeader(input)
+                val key = header.unlock(phrase)
+                val entropy = Recovery.fromPhrase(phrase)!!
+                try {
+                    c.vault.createForRestore(entropy)
+                    try {
+                        val s = c.vault.session ?: throw ExportException(ExportException.Reason.CANCELLED, "locked")
+                        var shown = -1
+                        Restorer(s.store).restore(
+                            header, key, input,
+                            progress = { phase, done, total ->
+                                val f = if (phase == RestorePhase.REBUILDING) (if (total > 0) done.toFloat() / total else null) else size?.let { input.count.toFloat() / it }
+                                val pct = ((f ?: 0f) * 100).toInt() + if (phase == RestorePhase.REBUILDING) 1000 else 0
+                                if (pct != shown) { shown = pct; progress(RestoreProgress(phase == RestorePhase.REBUILDING, f?.coerceIn(0f, 1f))) }
+                            },
+                            cancelled = { cancelled() || c.vault.session !== s },
+                        )
+                        c.vault.mirrorConsents(s.store)
+                    } catch (e: Throwable) {
+                        // nothing of a restore that did not finish stays on the phone, not even the empty vault
+                        runCatching { c.prefs.clear(); c.vault.destroy() }
+                        throw e
+                    }
+                } finally { key.fill(0); entropy.fill(0) }
+            }
+            c.changed()
+            null
+        } catch (e: ExportException) {
+            when (e.reason) {
+                ExportException.Reason.BAD_PHRASE -> RestoreError.BAD_PHRASE
+                ExportException.Reason.WRONG_PHRASE -> RestoreError.WRONG_PHRASE
+                ExportException.Reason.NOT_AN_EXPORT -> RestoreError.NOT_AN_EXPORT
+                ExportException.Reason.UNSUPPORTED_VERSION -> RestoreError.UNSUPPORTED
+                ExportException.Reason.DAMAGED -> RestoreError.DAMAGED
+                ExportException.Reason.TOO_LARGE -> RestoreError.TOO_LARGE
+                ExportException.Reason.CANCELLED -> RestoreError.CANCELLED
+                ExportException.Reason.NOT_EMPTY -> RestoreError.FAILED
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: java.io.IOException) {
+            RestoreError.UNREADABLE
+        } catch (e: SecurityException) {
+            RestoreError.UNREADABLE
+        } catch (e: Exception) {
+            RestoreError.FAILED
+        }
+    }
+
+    override fun takeRestoreRequest(): Boolean = c.restoreRequested.also { c.restoreRequested = false }
+}
+
+/** Counts the bytes read, for the progress of a restore. */
+private class CountingInput(input: InputStream) : FilterInputStream(input) {
+    @Volatile var count = 0L
+        private set
+    override fun read(): Int = super.read().also { if (it >= 0) count++ }
+    override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, len).also { if (it > 0) count += it }
+    override fun skip(n: Long): Long = super.skip(n).also { count += it }
 }

@@ -37,6 +37,7 @@ fun OnboardingFlow(model: OnboardingModel) {
                 OnboardStep.VERIFY -> VerifyStep(model)
                 OnboardStep.SOURCES -> SourcesStep(model)
                 OnboardStep.INTERRUPTED -> InterruptedStep(model)
+                OnboardStep.RESTORE -> RestoreStep(model)
             }
         }
     }
@@ -48,6 +49,7 @@ private fun stepNumber(s: OnboardStep): Int? = when (s) {
     OnboardStep.VERIFY -> 3
     OnboardStep.SOURCES -> 4
     OnboardStep.INTERRUPTED -> null
+    OnboardStep.RESTORE -> null
 }
 
 @Composable

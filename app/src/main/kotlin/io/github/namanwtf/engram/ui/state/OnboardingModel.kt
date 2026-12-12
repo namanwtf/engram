@@ -15,7 +15,22 @@ import kotlinx.coroutines.withContext
 import java.security.SecureRandom
 import java.util.Random
 
-enum class OnboardStep { WELCOME, PHRASE, VERIFY, SOURCES, INTERRUPTED }
+enum class OnboardStep { WELCOME, PHRASE, VERIFY, SOURCES, INTERRUPTED, RESTORE }
+
+/** Why a restore did not happen. Whatever the reason, nothing of the export was kept and no vault is left behind. */
+enum class RestoreError { BAD_PHRASE, WRONG_PHRASE, NOT_AN_EXPORT, UNSUPPORTED, DAMAGED, TOO_LARGE, UNREADABLE, CANCELLED, FAILED }
+
+/** How far a running restore is: reading the file, then rebuilding search and cards. [fraction] is null when it cannot be told. */
+data class RestoreProgress(val rebuilding: Boolean, val fraction: Float?)
+
+/** The restore screen: the chosen file (a document Uri as text, never copied), whether it runs, and how the last try ended. */
+data class RestoreState(
+    val file: String? = null,
+    val fileName: String? = null,
+    val running: Boolean = false,
+    val progress: RestoreProgress? = null,
+    val error: RestoreError? = null,
+)
 
 /** What first-run setup needs from the rest of the app, so the step machine can be tested without Android. */
 interface OnboardingBackend {
@@ -39,6 +54,18 @@ interface OnboardingBackend {
 
     /** Emits when consents may have changed elsewhere (a permission flow that finished after the switch was flipped). */
     val consentChanges: Flow<Any?> get() = emptyFlow()
+
+    /** The name the file picker shows for [file], or null. Blocking. */
+    fun fileName(file: String): String?
+
+    /**
+     * Checks [phrase] against the export at [file], then makes a new vault keyed by that phrase and restores the export into it. On any
+     * failure the new vault is deleted again. Returns null when it worked. [cancelled] is asked between records.
+     */
+    suspend fun restore(file: String, phrase: String, progress: (RestoreProgress) -> Unit, cancelled: () -> Boolean): RestoreError?
+
+    /** True once after the Privacy screen asked to replace an empty memory by a restore: setup then opens at the restore step. */
+    fun takeRestoreRequest(): Boolean
 }
 
 /**
@@ -78,6 +105,11 @@ class OnboardingModel(
 
     private val _consents = MutableStateFlow<Map<CaptureSource, Boolean>>(emptyMap())
     val consents: StateFlow<Map<CaptureSource, Boolean>> = _consents
+
+    private val _restore = MutableStateFlow(RestoreState())
+    val restore: StateFlow<RestoreState> = _restore
+
+    @Volatile private var cancelRestoreAsked = false
 
     init {
         // a source that needs a permission is switched on only once Android allows it, after setConsent has returned: read it back then
@@ -157,6 +189,53 @@ class OnboardingModel(
         }
     }
 
+    // ---- restore from an export ---------------------------------------------------------------------------------------------
+
+    /** From the welcome step: restore an export instead of making a new, empty memory. */
+    fun openRestore() {
+        if (_step.value != OnboardStep.WELCOME || _busy.value) return
+        _restore.value = RestoreState()
+        _step.value = OnboardStep.RESTORE
+    }
+
+    fun closeRestore() {
+        if (_step.value != OnboardStep.RESTORE || _restore.value.running) return
+        _restore.value = RestoreState()
+        _step.value = OnboardStep.WELCOME
+    }
+
+    /** The picker answered with a document (or null when the person backed out, which changes nothing). */
+    fun fileChosen(file: String?) {
+        if (file == null || _step.value != OnboardStep.RESTORE || _restore.value.running) return
+        _restore.value = RestoreState(file = file)
+        scope.launch {
+            val name = withContext(io) { runCatching { b.fileName(file) }.getOrNull() }
+            if (_restore.value.file == file) _restore.value = _restore.value.copy(fileName = name)
+        }
+    }
+
+    /** Restores the chosen file with [phrase]. On success the phrase counts as checked (it was just typed in full) and setup goes on to the sources, all off. */
+    fun startRestore(phrase: String) {
+        val r = _restore.value
+        val file = r.file
+        if (_step.value != OnboardStep.RESTORE || r.running || file == null || phrase.isBlank()) return
+        cancelRestoreAsked = false
+        _restore.value = r.copy(running = true, error = null, progress = RestoreProgress(false, 0f))
+        scope.launch {
+            val error = b.restore(file, phrase, { p -> _restore.value = _restore.value.copy(progress = p) }, { cancelRestoreAsked })
+            if (error == null) {
+                b.phraseConfirmed = true
+                _restore.value = RestoreState()
+                _step.value = OnboardStep.SOURCES
+                loadConsents()
+            } else {
+                _restore.value = _restore.value.copy(running = false, progress = null, error = error)
+            }
+        }
+    }
+
+    fun cancelRestore() { if (_restore.value.running) cancelRestoreAsked = true }
+
     /** The memory locked. A phrase that was on its way to being checked is gone for good: setup has to start over. */
     fun onVaultLocked() {
         dropPhrase()
@@ -164,12 +243,18 @@ class OnboardingModel(
         if (_step.value == OnboardStep.PHRASE || _step.value == OnboardStep.VERIFY) _step.value = OnboardStep.INTERRUPTED
     }
 
-    /** The vault is gone (deleted from Privacy): the next run starts from the welcome screen. */
+    /**
+     * The vault is gone (deleted from Privacy): the next run starts from the welcome screen, or from the restore step when that is
+     * why it was deleted. A restore that failed deleted its own new vault: its screen stays, with the reason.
+     */
     fun resetForNewVault() {
+        val restoreNext = b.takeRestoreRequest()
         dropPhrase(); _consents.value = emptyMap()
         _wrongWords.value = false; _failed.value = false
         _done.value = false
-        _step.value = OnboardStep.WELCOME
+        if (_step.value == OnboardStep.RESTORE && !restoreNext) return
+        if (restoreNext) _restore.value = RestoreState()
+        _step.value = if (restoreNext) OnboardStep.RESTORE else OnboardStep.WELCOME
     }
 
     private fun dropPhrase() { _words.value = emptyList(); _challenge.value = emptyList() }

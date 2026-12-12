@@ -16,6 +16,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -47,6 +48,9 @@ fun WelcomeStep(model: OnboardingModel) {
     if (failed) Text(stringResource(R.string.welcome_failed), color = MaterialTheme.colorScheme.error)
     Button(onClick = model::createVault, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
         if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text(stringResource(R.string.welcome_create))
+    }
+    OutlinedButton(onClick = model::openRestore, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.minTouch)) {
+        Text(stringResource(R.string.welcome_restore))
     }
 }
 

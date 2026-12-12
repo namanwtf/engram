@@ -33,6 +33,24 @@ class OnboardingModelTest {
         override suspend fun readConsents(sources: List<CaptureSource>) = sources.associateWith { on[it] ?: false }
         override suspend fun setConsent(source: CaptureSource, on: Boolean, detail: String) { switched += source to on; if (!refuse) this.on[source] = on }
         override fun changed() { changed++ }
+
+        /** What the next restore answers (null: it works); it checks the phrase the way the real one does, against [restorePhrase]. */
+        var restoreError: RestoreError? = null
+        var restorePhrase = "right words"
+        val restores = ArrayList<Pair<String, String>>()
+        var restoreRequest = false
+        /** Set by a test to watch the restore ask whether it was cancelled. */
+        var onRestore: ((progress: (RestoreProgress) -> Unit, cancelled: () -> Boolean) -> RestoreError?)? = null
+        override fun fileName(file: String) = "name of $file"
+        override suspend fun restore(file: String, phrase: String, progress: (RestoreProgress) -> Unit, cancelled: () -> Boolean): RestoreError? {
+            restores += file to phrase
+            onRestore?.let { return it(progress, cancelled) }
+            if (phrase != restorePhrase) return RestoreError.WRONG_PHRASE
+            restoreError?.let { return it }
+            _state.value = VaultState.UNLOCKED
+            return null
+        }
+        override fun takeRestoreRequest() = restoreRequest.also { restoreRequest = false }
     }
 
     // unconfined: launched work runs at once on the calling thread, so the tests need no waiting
@@ -250,5 +268,86 @@ class OnboardingModelTest {
         assertEquals(OnboardStep.WELCOME, m.step.value)
         assertFalse(m.done.value)
         assertTrue(m.consents.value.isEmpty())
+    }
+
+    // ---- restore -------------------------------------------------------------------------------------------------------------
+
+    @Test fun restoreOpensOnlyFromTheWelcomeAndGoesBack() {
+        val b = fresh(); val m = model(b)
+        m.openRestore()
+        assertEquals(OnboardStep.RESTORE, m.step.value)
+        m.closeRestore()
+        assertEquals(OnboardStep.WELCOME, m.step.value)
+        m.createVault()
+        m.openRestore()
+        assertEquals(OnboardStep.PHRASE, m.step.value, "no way into a restore while a new phrase is on screen")
+    }
+
+    @Test fun aRestoreNeedsAFileAndAPhrase() {
+        val b = fresh(); val m = model(b)
+        m.openRestore()
+        m.startRestore("right words")
+        assertTrue(b.restores.isEmpty())
+        m.fileChosen("content://doc/1")
+        assertEquals("name of content://doc/1", m.restore.value.fileName)
+        m.startRestore("   ")
+        assertTrue(b.restores.isEmpty())
+        m.fileChosen(null) // the person backed out of the picker: the file stays chosen
+        assertEquals("content://doc/1", m.restore.value.file)
+    }
+
+    @Test fun aRestoreThatWorksCountsThePhraseAsCheckedAndGoesToTheSources() {
+        val b = fresh(); val m = model(b)
+        m.openRestore(); m.fileChosen("content://doc/1"); m.startRestore("right words")
+        assertEquals(listOf("content://doc/1" to "right words"), b.restores)
+        assertEquals(OnboardStep.SOURCES, m.step.value)
+        assertTrue(b.phraseConfirmed)
+        assertEquals(0, b.created, "a restore makes its own vault, never a second phrase")
+        assertTrue(m.consents.value.values.none { it }, "every source starts off")
+        m.finish()
+        assertTrue(m.done.value)
+    }
+
+    @Test fun aRestoreThatFailsStaysOnItsScreenWithTheReason() {
+        val b = fresh(); val m = model(b)
+        m.openRestore(); m.fileChosen("content://doc/1")
+        m.startRestore("other words")
+        assertEquals(OnboardStep.RESTORE, m.step.value)
+        assertEquals(RestoreError.WRONG_PHRASE, m.restore.value.error)
+        assertFalse(m.restore.value.running)
+        assertFalse(b.phraseConfirmed)
+        b.restoreError = RestoreError.DAMAGED
+        m.startRestore("right words")
+        assertEquals(RestoreError.DAMAGED, m.restore.value.error)
+        // the failed restore deleted its vault: the screen and its reason stay
+        m.resetForNewVault()
+        assertEquals(OnboardStep.RESTORE, m.step.value)
+        assertEquals(RestoreError.DAMAGED, m.restore.value.error)
+    }
+
+    @Test fun cancelIsPassedToTheRunningRestore() {
+        val b = fresh(); val m = model(b)
+        var asked: (() -> Boolean)? = null
+        var progress: ((RestoreProgress) -> Unit)? = null
+        b.onRestore = { p, c -> progress = p; asked = c; RestoreError.CANCELLED }
+        m.openRestore(); m.fileChosen("content://doc/1")
+        m.cancelRestore() // nothing running: nothing to cancel
+        m.startRestore("right words")
+        assertFalse(asked!!())
+        progress!!(RestoreProgress(true, 0.5f))
+        assertEquals(RestoreError.CANCELLED, m.restore.value.error)
+        assertFalse(m.restore.value.running)
+    }
+
+    @Test fun thePrivacyScreenCanAskForTheRestoreStepAfterDeletingAnEmptyMemory() {
+        val b = fresh(); val m = model(b)
+        m.verify(m.toVerify()); m.finish()
+        b.restoreRequest = true
+        m.resetForNewVault()
+        assertEquals(OnboardStep.RESTORE, m.step.value)
+        assertFalse(m.done.value)
+        // asked once only
+        m.closeRestore(); m.resetForNewVault()
+        assertEquals(OnboardStep.WELCOME, m.step.value)
     }
 }
