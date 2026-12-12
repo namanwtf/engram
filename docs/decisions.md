@@ -40,6 +40,7 @@ maintained, and compiling Tesseract + Leptonica for three ABIs is slower than sh
 post-processing is plain Kotlin and therefore unit-testable on the JVM. ML Kit is excluded (proprietary).
 
 **D8. Speech: whisper.cpp (MIT) through JNI**, the same engine and model family the keyboard app uses. Model: `ggml-base-q5_1`.
+*Superseded by D25:* speech runs on ONNX Runtime, the engine OCR already plans to use (D7), with Whisper ONNX exports.
 
 **D9. Embeddings: a hashed character n-gram embedder always, a multilingual sentence model when imported.** The built-in
 embedder (feature hashing of word and character 3-grams, 256 dimensions) is deterministic, needs no model, handles Hinglish
@@ -74,7 +75,7 @@ caught by the check word.
 **D17. "Off until enabled" means: any source that acts without a user gesture** (screenshots, notifications per app, calendar,
 other Cosmos apps) is off until the user switches it on. Typing a note, the share sheet, the tile, the camera, a voice note and
 "paste" are the user's own gesture and work from the start; each can be switched off on the Privacy screen. A source that is not
-built yet (today: camera, voice, paste, notifications, calendar) gets no switch at all; its default stays in the engine so it is right
+built yet (today: camera, paste, notifications, calendar) gets no switch at all; its default stays in the engine so it is right
 the day it is built.
 
 **D18. Locked-state calls from other apps.** While locked there are no keys, so no consent can be read and no audit row written.
@@ -271,3 +272,45 @@ calendar's account name, account type and display name (`capture_consents.identi
 no longer matches, neither reading nor emptying it, and the Privacy screen shows it as "needs choosing again" with its switch off;
 switching it on records the new identity. A renamed calendar also needs choosing again: a false "changed" costs one tap, a missed one
 would read a calendar the person never chose.
+
+## 2026-12-12 (voice notes)
+
+**D25. Speech runs on ONNX Runtime 1.28.0, with Whisper ONNX exports (multilingual tiny and base).** One inference engine for OCR
+(D7) and speech instead of two native stacks; the pre- and post-processing (log-mel spectrogram, tokenizer, greedy decoding) is plain
+Kotlin in `:core` and unit-tested on the JVM against a scripted model. `com.microsoft.onnxruntime:onnxruntime-android` is MIT
+(its POM on Maven Central says so). **The version is pinned on purpose:** the AARs of 1.30.0, 1.31.1 and 1.32.0 declare `INTERNET`
+and `ACCESS_NETWORK_STATE` and carry `ai.onnxruntime.telemetry.*`, an HTTP client started by a content provider
+(`TelemetryInitializer`); 1.28.0 has none of it (its manifest declares nothing, its classes and native libraries reference no network
+API; 1.29.0 could not be checked here). `tools/ci/manifest_check.py` now fails the build when those telemetry classes appear in the
+dex, so a careless bump is caught. Cost: the full ONNX Runtime library is 20 to 35 MB per ABI, so the release APK carries only
+arm64-v8a and armeabi-v7a (about 55 MB; x86_64 stays in debug builds for the CI emulators). Per-ABI APKs could halve it later.
+
+**D26. Voice notes are transcribed while charging, or at once on request; never during capture.** A JobScheduler job with
+`setRequiresCharging(true)` (and battery not low), armed while Engram is unlocked and a voice note is waiting, cancelled at lock.
+Not "charging *and idle*": Android counts a phone as idle only after its screen has been off for a long while, and Engram locks when
+the screen goes off (and after the auto-lock delay), so an idle job would always find the keys gone and could never read the audio.
+Transcribing while locked would need the keys while locked, which the threat model rules out. "Transcribe now" on the item runs the
+same code at once. Both stop between decoding steps when the memory locks or Android stops the job.
+
+**D27. A voice note is 16 kHz mono 16-bit PCM in a WAV container, not AAC.** It is exactly what Whisper reads (no decoder, no
+resampling, no lossy step before recognition), it is written and read in memory with a few lines of code that are unit-tested, and
+it needs no file: `MediaMuxer` (the only MP4/AAC writer in the platform) writes to a seekable file descriptor, which would mean a
+plaintext temporary file. The price is size: 1.92 MB a minute, 19.2 MB for the 10-minute maximum. That still fits one sealed
+envelope (attachment limit 32 MB, envelope limit 64 MB; a test seals and opens a full 10-minute note), so no chunking is needed;
+the inbox cap (256 MB) holds about 13 maximum-length notes recorded while locked. A raw AAC (ADTS) stream through `MediaCodec`
+would be about 15 times smaller and can be added behind the same attachment kind later.
+
+**D28. The transcript is the voice note's text; its origin is a row of its own.** Writing the transcript as the item's text sends it
+through the same path as typed text (full text, vectors, rule extraction, sensitivity reclassification, cards). The `transcripts`
+table (schema 2) keeps which model wrote it, the language(s) it detected, and the confidence: the mean probability of the tokens it
+chose. An edit by the person marks it corrected, and a later run never overwrites a corrected transcript. Language detection
+chooses only between English and Hindi (the logits of `<|en|>` and `<|hi|>` after `<|startoftranscript|>`), per 30-second window;
+Hinglish is kept as Whisper writes it (Devanagari or Latin). **Gap:** search has no transliteration: FTS5 prefix terms and the
+character n-gram vectors help with Latin spelling variants, but "mummy" does not find "मम्मी" (a test states this). Windows do not
+overlap, so a word on a 30-second boundary can be cut.
+
+**D29. Model files are found through a one-method interface.** `ModelFiles.path(modelId)` (in `:core`) returns the directory of an
+imported model or null. The stand-in looks in `noBackupFilesDir/models/<id>/`; the model import (file picker, SHA-256 pins, the list
+on the Privacy screen) is built on another branch and replaces it. The speech model ids and file names are listed in
+`docs/models.md` so the two can be joined. Without a model, a voice note is kept with its audio and the item says "Transcript: import
+the speech model to enable"; with a model but too little RAM, it says so and "Transcribe now" is not offered.

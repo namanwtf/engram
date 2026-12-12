@@ -27,6 +27,9 @@
 - `:app` is Android: Keystore wrap, SQLCipher `SqlDb`, encrypted file store, capture sources, job scheduling, Compose UI, the
   bound provider service. The parts of a capture source that decide something are plain Kotlin in `:app` too, tested on the JVM:
   `NotificationRules` (what a notification becomes, or why it is skipped) and `PermissionFlow` (the guided request for an access).
+- Voice notes: `:core` `voice/` holds the WAV format, Whisper's log-mel spectrogram, the tokenizer and greedy decoding behind a
+  `WhisperModel` interface; `:app` `voice/` holds the recorder (`AudioRecord`), the player (`MediaDataSource` over memory), ONNX Runtime
+  behind that interface and the charging job.
 
 ## Capture sources
 

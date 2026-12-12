@@ -190,7 +190,7 @@ database pages it is ciphertext under the master key, which is why the master ke
 ## What Engram may notice
 
 Only sources that exist are offered as switches: the share sheet, the Quick Settings tile, the screenshot watcher, notifications from
-apps the person picks, and the calendar. Camera, voice notes and paste are not built; there is no switch for them (a switch that does
+apps the person picks, the calendar and voice notes. Camera and paste are not built; there is no switch for them (a switch that does
 nothing would be a false promise), and they will appear in the same change that makes them work.
 
 Every source that needs a system access goes through the same guided flow (`PermissionFlow`): Engram first says why in its own words;
@@ -264,6 +264,26 @@ most 1,000 instances are read per calendar; when there are more, only those befo
 in the graph. Forgetting the calendar source deletes every item it made with everything derived from it and switches the source off; forgetting one
 event keeps it from coming back (above, "Forget"); switching a calendar off stops reading it and keeps what was read until it is
 forgotten.
+
+### Voice notes
+
+- **The microphone is used only while the capture sheet (or the quick note over the lock screen) is open, between the tap on record
+  and the tap on stop.** There is no service and no foreground notification trick: leaving the sheet (closing it, the home button,
+  the screen turning off) stops the recording and keeps what was said; ten minutes is the limit. While it records, the sheet shows a
+  red dot, the time and a stop button (and Android 12+ shows its own microphone indicator). `RECORD_AUDIO` is asked for at the first
+  tap, after Engram says why; if Android will not ask again, the person is sent to the app's settings.
+- **Audio is encrypted at rest and never written decrypted.** Samples go from `AudioRecord` into memory, become a WAV byte array in
+  memory, are sealed into the inbox like any capture (so a voice note made while Engram is locked works, and the envelope says nothing
+  but its size, about 1.9 MB a minute), and are stored as an encrypted attachment with its own key. Playing it decrypts into memory and
+  hands the bytes to `MediaPlayer` through a `MediaDataSource`: no temporary file, no pipe. Transcription decrypts into memory too, and
+  zeroes the bytes and samples when done.
+- **Transcription runs on the phone, only while Engram is unlocked** (it needs the keys): on demand, or as a charging-constrained job
+  that is cancelled at lock. The speech model is a public file and is not encrypted; the transcript is item text, in the encrypted
+  database, and its origin (model, language, confidence) is a row next to it.
+- **Forget** removes the audio file and its key, the transcript and its record, and everything derived from the text.
+- Honest limits: while a note plays, the media server process holds the decoded audio in its memory; while a note is recorded,
+  played or transcribed, the plain samples are in Engram's heap (a garbage-collected heap is not reliably zeroed). Android's own
+  microphone privacy indicator and the "microphone in use" log of the system see that Engram used the microphone, and when.
 
 ## Screens
 
