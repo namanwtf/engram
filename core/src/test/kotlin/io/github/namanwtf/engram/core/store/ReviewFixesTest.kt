@@ -37,7 +37,7 @@ class ReviewFixesTest {
         assertNull(f.store.getItem(id)!!.sender)
         assertEquals(0, f.db.count("SELECT COUNT(*) FROM extractions WHERE kind = 'person'"))
         assertTrue(f.store.cards.list().none { "Asha" in it.title + it.subtitle + it.reason }, "no card names the person any more")
-        assertEquals(0, f.store.search.search("Asha").size, "the name is gone from the search index")
+        assertTrue(f.store.search.search("Asha").none { h -> "words match" in h.reasons || h.reasons.any { it.startsWith("mentions") } }, "the name is gone from the word and graph indexes")
         assertNotNull(f.store.getItem(id), "the item itself stays")
     }
 

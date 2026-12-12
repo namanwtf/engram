@@ -151,6 +151,10 @@ class MemoryStore(
             .distinct().joinToString(" ")
         db.execute("DELETE FROM items_fts WHERE rowid = (SELECT rid FROM items WHERE id = ?)", listOf(itemId))
         db.execute("INSERT INTO items_fts(rowid, title, text, extra) SELECT rid, title, text, ? FROM items WHERE id = ?", listOf(extra, itemId))
+        val item = getItemInternal(itemId) ?: return
+        val vec = embedder.embed(item.title + " " + item.text + " " + extra)
+        db.execute("UPDATE embeddings SET dim = ?, vec = ? WHERE item_id = ?", listOf(vec.size, VectorCodec.encode(vec), itemId))
+        vectors.put(itemId, vec)
     }
 
     /** Sets the text that OCR or speech recognition produced for an item and re-analyses it. */
