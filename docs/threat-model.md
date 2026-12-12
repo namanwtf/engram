@@ -16,6 +16,7 @@ document is written before the code it constrains. If the code and this text dis
 | Search indexes (full text, vectors) | inside the encrypted database; vectors also in memory while unlocked | high: an embedding can leak its text |
 | Audit log, consents, usage counters | encrypted database | medium |
 | The master key | in memory only while unlocked; at rest wrapped (Keystore, recovery phrase) | critical |
+| The backup words (32 bytes behind the 17 words) | sealed in the vault under a key from MK; shown in Settings after a fresh screen-lock check (D100) | critical |
 | Models (OCR, speech, embeddings) | plain files, SHA-256 checked | public |
 
 ## Who we defend against
@@ -78,16 +79,23 @@ document is written before the code it constrains. If the code and this text dis
 - **Per-file random keys** make forgetting a file a *partial crypto-erase*: the file's key lives only in its database row, which is
   securely deleted and vacuumed. An old flash copy of that database page is ciphertext under the master key, so the erase is only as
   strong as the confidentiality of the master key plus the remanence of the flash.
-- **Recovery phrase**: 17 pronounceable words: 16 carry 256 random bits and one is a check word (no word list; see decisions D16). It is shown once,
-  the user is asked to confirm three words, and Engram stores only the wrapped MK, never the phrase. The screen that shows it does not
-  allow selecting or copying the words (so they do not reach the clipboard), and the words are dropped from memory as soon as they are
-  confirmed, and also if the memory locks before that: setup then starts over with a new vault, because the phrase cannot be shown a
-  second time. There is no "show it again" and no "make a new phrase" in this version; a lost phrase while the phone's key still works
-  costs nothing until the key is lost. Without the phrase
-  *and* without the Keystore key the memory cannot be read by anyone, including us.
+- **Backup words (recovery phrase)**: 17 pronounceable words: 16 carry 256 random bits and one is a check word (no word list; see
+  decisions D16). Since D100 the 32 bytes behind them are kept in the vault, sealed with AES-256-GCM under a key derived from the
+  master key (`vault/words.sealed`), so they can be read only while the memory is open, and only while they still open `mk.rec` to
+  the open master key. Settings > Backup shows them after a fresh biometric or screen-lock check; on a phone with no screen lock at all,
+  after a tap (D20). **Anyone who has the unlocked phone and passes its screen lock can read them**, and with them open a copy of the
+  memory anywhere (an export, or `mk.rec` from a copy of the data directory): before 0.2.0 nobody could, the owner included. A root
+  process running as Engram's UID while the memory is open could read them as it can read everything else (see "What root can and
+  cannot do"). While the words are on screen, screenshots are allowed (the person may want one; Android 13+ keeps the recents picture
+  blank); a screenshot is then a copy of the words in the gallery and, if it syncs, in a cloud. Copy puts them on the clipboard marked
+  sensitive (Android 13+ hides it from the preview and the keyboard's suggestions) and clears the clipboard after 60 seconds if it still
+  holds them or Android does not let Engram look; a clipboard manager or keyboard app may already have kept a copy, and the clearing
+  needs the process to live that long. Forget everything replaces the words (an export made before still opens with the old ones);
+  deleting the vault deletes them.
+  Without the words *and* without the Keystore key the memory cannot be read by anyone, including us.
 - **Keystore invalidation**: if Android deletes the Keystore key (factory reset; and, only in the planned Strong lock mode whose key
-  requires device authentication, removing or changing the screen lock), the wrapped MK is useless. The recovery phrase is the way back. The onboarding makes writing it down a step, not an option
-  buried in settings.
+  requires device authentication, removing or changing the screen lock), the wrapped MK is useless. The backup words are the way back. The first run no longer makes writing them down a step (D100): a quiet
+  Home card asks once, and the words wait in Settings > Backup. A person who never saves them loses the memory with the phone.
 
 ## Export and restore
 
@@ -102,9 +110,10 @@ The format is in `docs/export-format.md`; the choices are decisions D90 to D98.
 - **Who can read it.** Anyone who has the file **and** the recovery phrase; nobody without the phrase (256 bits behind it, so the key
   check value does not help a guess). It does not need the phone, its Keystore or the app lock. That is the point of it (a lost
   phone), and the reason to keep the file and the phrase apart.
-- **Making one.** The person passes the biometric or screen-lock check again and types the 17 words. The vault does not keep the
-  phrase (D23), so Engram checks the words by unwrapping its stored recovery copy of the master key and comparing it with the open master
-  key; only then does it open the picker. The export root (not the recovery key: a sibling from the same entropy under its own label,
+- **Making one.** The person passes the biometric or screen-lock check again. The export root is then made from the backup words the
+  vault keeps (D106), checked against `mk.rec` and the open master key first; nothing is typed. A memory made by 0.1.0 that keeps no
+  words has them typed, and Engram checks them by unwrapping its stored recovery copy of the master key and comparing it with the open
+  master key (D91); only then does it open the picker. The export root (not the recovery key: a sibling from the same entropy under its own label,
   so the key of `mk.rec` is used for nothing else) is held in memory until the export ends and is then zeroed (also when the memory
   locks); derived key bytes are zeroed as soon as the AES key object holds its own copy. The file is written by a coroutine of the open
   session, streamed: nothing in clear text is written anywhere but into the encrypting stream that goes to the chosen document. Once
@@ -404,8 +413,24 @@ Privacy screen turns them off.
 
 ## Screens
 
-Screens that show memory set `FLAG_SECURE`, which blanks screenshots, screen recording and the recents thumbnail. Engram never
-puts memory content in a notification it posts. (By default it posts none; see the attention budget in the README.)
+With "Hide Engram in screenshots and recent apps" on (the default, D101), the main screen and the quick-capture sheet set
+`FLAG_SECURE`, which blanks screenshots, screen recording and the recents thumbnail. With it off, screenshots, screen recordings and
+the recents picture show whatever Engram shows: that is the person's choice, and the switch says so. Whatever the switch says, the
+approval of another app (LinkApprovalActivity) and every field where the backup words are typed stay secure; the Backup screen allows
+screenshots while the words are shown (D100).
+
+Engram posts one kind of notification only: a reminder the person set on an item (D104). Its text is the same for every reminder
+("You asked to be reminded. Tap to see it."), with private visibility on the lock screen; nothing from the memory is in it. The
+reminder book (item ids and times) is a plain preferences file outside the vault, because the alarm must fire while Engram is locked:
+someone who can read app data learns which item ids have a reminder and when, not what the items say. Forgetting an item or everything
+removes its reminder; deleting the vault clears the book.
+
+## Not verified without a real phone (0.2.0)
+
+The screens were checked as JVM screenshots (docs/screens) and unit tests; none of this ran on a device here: the biometric or
+screen-lock check before the backup words, FLAG_SECURE switching live and the recents picture with screenshots allowed, the sensitive
+clip and its clearing after a minute, the photo picker and its grace, the reminder alarm firing (inexact, so possibly late in Doze),
+the notification permission dialog and the tap that opens the item, and the two-pane layout on a real foldable while folding.
 
 ## What root can and cannot do
 
@@ -434,7 +459,7 @@ rooted by its owner who knows this is fine; a phone that is rooted by an attacke
   any reason (hardware busy, security update pending, Android older than 11), Engram falls back to the system's screen-lock
   confirmation screen; it never opens the memory without one of the two. An authentication error that is not the person backing out
   (lockout, hardware unavailable) is shown and leaves the memory closed.
-- **The keyboard app sees what is typed.** Notes, search words and the recovery check are typed through the person's own keyboard.
+- **The keyboard app sees what is typed.** Notes, search words and the backup words (restore, recovery) are typed through the person's own keyboard.
   Engram turns off autocorrect on the recovery fields, but it cannot tell the keyboard app not to learn from typing in the other
   fields (this version of the UI toolkit has no switch for it). Use a keyboard you trust, or one with an incognito mode.
 - **Auto-lock** is enforced by a timer in the running process (and on screen-off, and on memory trim when the delay is zero). If the
@@ -447,7 +472,7 @@ rooted by its owner who knows this is fine; a phone that is rooted by an attacke
 - Lock mode STANDARD (device-bound key, app-level biometric gate) is the default today; see above.
 - A fresh install of the same app on a rooted phone could be tampered with by whoever installs it. Verify the release
   certificate fingerprint (published in the release notes).
-- An export file plus the recovery phrase is the whole memory, readable anywhere. A forget does not reach exports made before it.
+- An export file plus the backup words is the whole memory, readable anywhere. A forget does not reach exports made before it.
   Where the file is kept (a cloud folder, a USB stick) is the person's choice and outside Engram's control.
 - Embedding vectors approximate the text they come from. They are stored only inside the encrypted database.
 - The model files come from third parties: we record the licence of every one and pin their SHA-256 (`docs/models.md`). None is
