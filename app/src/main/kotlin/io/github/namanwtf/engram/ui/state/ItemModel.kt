@@ -78,7 +78,7 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
                     transcript = if (voice) transcriptOf(id) else null,
                     transcribeJob = if (voice) jobState(id, "transcribe") else null,
                     speech = if (voice) c.app.voice.status() else null,
-                    ocrQueued = pendingJobs(MemoryStore.JOB_OCR).any { it.first == id },
+                    ocrQueued = isJobPending(id, MemoryStore.JOB_OCR),
                 ),
             )
         }

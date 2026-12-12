@@ -12,6 +12,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -44,6 +45,8 @@ import io.github.namanwtf.engram.core.models.ModelStatus
 import io.github.namanwtf.engram.core.models.StageResult
 import io.github.namanwtf.engram.core.models.Trust
 import io.github.namanwtf.engram.core.ocr.OcrScript
+import io.github.namanwtf.engram.core.voice.SpeechModelState
+import io.github.namanwtf.engram.core.voice.SpeechModels
 import io.github.namanwtf.engram.models.ModelPacks
 import io.github.namanwtf.engram.ui.LocalEngramHost
 import io.github.namanwtf.engram.ui.common.Format
@@ -53,6 +56,7 @@ import io.github.namanwtf.engram.ui.common.sizeText
 import io.github.namanwtf.engram.ui.state.ImportStep
 import io.github.namanwtf.engram.ui.state.ModelRow
 import io.github.namanwtf.engram.ui.state.ModelsModel
+import io.github.namanwtf.engram.ui.state.SpeechCardState
 import io.github.namanwtf.engram.ui.theme.Spacing
 
 /** What is installed, its size, licence and hash, how it was accepted, and the buttons to import or remove it. */
@@ -109,6 +113,19 @@ fun ModelsSection(model: ModelsModel) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
         }
         for (row in state.rows) ModelCard(row, busy = step !is ImportStep.Idle, onImport = { host.pickModelFile(row.spec.id) }, onRemove = { model.remove(row.spec.id) })
+
+        if (state.speech.isNotEmpty()) {
+            Text(stringResource(R.string.models_speech_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = Spacing.m))
+            Text(stringResource(R.string.models_speech_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // the best model that is ready and fits is the one used; a lesser one that is also ready says so
+            val used = state.speech.firstOrNull { it.fits && it.state is SpeechModelState.Ready }?.modelId
+            for (card in state.speech) {
+                SpeechCard(
+                    card, usedOther = used != null && used != card.modelId, busy = step !is ImportStep.Idle,
+                    onImport = { id -> host.pickModelFile(id) }, onRemove = { id -> model.remove(id) }, onRemoveAll = { model.removeSpeechModel(card.modelId) },
+                )
+            }
+        }
     }
 
     when (val s = step) {
@@ -125,53 +142,100 @@ fun ModelsSection(model: ModelsModel) {
 
 @Composable
 private fun ModelCard(row: ModelRow, busy: Boolean, onImport: () -> Unit, onRemove: () -> Unit) {
-    val spec = row.spec
-    val name = roleName(spec)
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            ModelFile(row, roleName(row.spec), showNeeds = true, busy = busy, onImport = onImport, onRemove = onRemove)
+        }
+    }
+}
+
+/** One speech model: what its files add up to, its memory need, each file with Import and Remove, and Remove for all of them. */
+@Composable
+private fun SpeechCard(card: SpeechCardState, usedOther: Boolean, busy: Boolean, onImport: (String) -> Unit, onRemove: (String) -> Unit, onRemoveAll: () -> Unit) {
+    val name = speechModelName(card.modelId)
+    val fileNames = { ids: List<String> -> ids.joinToString(", ") { id -> card.rows.firstOrNull { it.spec.id == id }?.spec?.fileName ?: id } }
+    val problem = card.state is SpeechModelState.Damaged || card.state is SpeechModelState.Mismatch || (card.state is SpeechModelState.Ready && !card.fits)
+    val status = when (val st = card.state) {
+        SpeechModelState.NotInstalled -> stringResource(R.string.models_speech_not_installed)
+        is SpeechModelState.Partial -> stringResource(R.string.models_speech_partial, fileNames(st.missing))
+        is SpeechModelState.Ready -> when {
+            !card.fits -> stringResource(R.string.models_speech_unfit, memoryText(card.minRamMb))
+            usedOther -> stringResource(R.string.models_speech_ready_other)
+            else -> stringResource(R.string.models_speech_ready)
+        }
+        is SpeechModelState.Damaged -> if (st.unopenable) stringResource(R.string.models_speech_unopenable) else stringResource(R.string.models_speech_damaged, fileNames(st.ids))
+        is SpeechModelState.Mismatch ->
+            if (st.pinChanged.isNotEmpty()) stringResource(R.string.models_speech_pin_changed, fileNames(st.pinChanged)) else stringResource(R.string.models_speech_mismatch)
+    }
     OutlinedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Text(name, style = MaterialTheme.typography.titleSmall)
-            Text(stringResource(R.string.models_needs, spec.licence, memoryText(spec.minRamMb.toLong())), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            val record = when (val st = row.status) {
-                is ModelStatus.Ready -> st.record
-                is ModelStatus.PinChanged -> st.record
-                is ModelStatus.Damaged -> st.record
-                ModelStatus.NotInstalled -> null
+            card.rows.firstOrNull()?.let { r ->
+                Text(stringResource(R.string.models_needs, r.spec.licence, memoryText(card.minRamMb)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            SelectionContainer {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    if (record == null) {
-                        Text(stringResource(R.string.models_not_installed, spec.fileName), style = MaterialTheme.typography.bodyMedium)
-                        Text(stringResource(R.string.models_where, spec.publisherPage), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    } else {
-                        Text(stringResource(R.string.models_installed_size, sizeText(record.size)), style = MaterialTheme.typography.bodyMedium)
-                        Text(stringResource(R.string.models_sha, record.sha256), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
-                        Text(
-                            if (Trust.parse(record.trust) == Trust.PINNED) stringResource(R.string.models_trust_pinned)
-                            else stringResource(R.string.models_trust_confirmed, Format.dateTime(record.installedAt)),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+            Text(status, style = MaterialTheme.typography.bodyMedium, color = if (problem) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+            if (card.rows.any { it.status != ModelStatus.NotInstalled }) {
+                val removeAll = stringResource(R.string.models_speech_remove_all_cd, name)
+                TextButton(onClick = onRemoveAll, enabled = !busy, modifier = Modifier.heightIn(min = Spacing.minTouch).semantics { contentDescription = removeAll }) {
+                    Text(stringResource(R.string.models_speech_remove_all), color = MaterialTheme.colorScheme.error)
                 }
             }
-            when (row.status) {
-                is ModelStatus.PinChanged -> Text(stringResource(R.string.models_pin_changed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                is ModelStatus.Damaged -> Text(stringResource(R.string.models_damaged), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                else -> Unit
+            for (row in card.rows) {
+                HorizontalDivider(Modifier.padding(vertical = Spacing.xs))
+                ModelFile(row, speechRoleName(row.spec), showNeeds = false, busy = busy, onImport = { onImport(row.spec.id) }, onRemove = { onRemove(row.spec.id) }, label = roleName(row.spec))
             }
-            if (!row.fits) Text(stringResource(R.string.models_unfit), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                val importLabel = stringResource(R.string.models_import_cd, name)
-                if (row.status !is ModelStatus.Ready && row.fits) {
-                    OutlinedButton(onClick = onImport, enabled = !busy, modifier = Modifier.heightIn(min = Spacing.minTouch).semantics { contentDescription = importLabel }) {
-                        Text(stringResource(R.string.models_import))
-                    }
-                }
-                if (record != null) {
-                    val removeLabel = stringResource(R.string.models_remove_cd, name)
-                    TextButton(onClick = onRemove, enabled = !busy, modifier = Modifier.heightIn(min = Spacing.minTouch).semantics { contentDescription = removeLabel }) {
-                        Text(stringResource(R.string.action_remove), color = MaterialTheme.colorScheme.error)
-                    }
-                }
+        }
+    }
+}
+
+/**
+ * The lines and buttons of one imported file. [name] is shown; [label] names it for the buttons' content descriptions (the full name,
+ * "Whisper tiny: Encoder", where the visible title is short).
+ */
+@Composable
+private fun ModelFile(row: ModelRow, name: String, showNeeds: Boolean, busy: Boolean, onImport: () -> Unit, onRemove: () -> Unit, label: String = name) {
+    val spec = row.spec
+    Text(name, style = MaterialTheme.typography.titleSmall)
+    if (showNeeds) Text(stringResource(R.string.models_needs, spec.licence, memoryText(spec.minRamMb.toLong())), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val record = when (val st = row.status) {
+        is ModelStatus.Ready -> st.record
+        is ModelStatus.PinChanged -> st.record
+        is ModelStatus.Damaged -> st.record
+        ModelStatus.NotInstalled -> null
+    }
+    SelectionContainer {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            if (record == null) {
+                Text(stringResource(R.string.models_not_installed, spec.fileName), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.models_where, spec.publisherPage), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                Text(stringResource(R.string.models_installed_size, sizeText(record.size)), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.models_sha, record.sha256), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                Text(
+                    if (Trust.parse(record.trust) == Trust.PINNED) stringResource(R.string.models_trust_pinned)
+                    else stringResource(R.string.models_trust_confirmed, Format.dateTime(record.installedAt)),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+    when (row.status) {
+        is ModelStatus.PinChanged -> Text(stringResource(R.string.models_pin_changed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        is ModelStatus.Damaged -> Text(stringResource(R.string.models_damaged), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        else -> Unit
+    }
+    if (!row.fits) Text(stringResource(R.string.models_unfit), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        val importLabel = stringResource(R.string.models_import_cd, label)
+        if (row.status !is ModelStatus.Ready && row.fits) {
+            OutlinedButton(onClick = onImport, enabled = !busy, modifier = Modifier.heightIn(min = Spacing.minTouch).semantics { contentDescription = importLabel }) {
+                Text(stringResource(R.string.models_import))
+            }
+        }
+        if (record != null) {
+            val removeLabel = stringResource(R.string.models_remove_cd, label)
+            TextButton(onClick = onRemove, enabled = !busy, modifier = Modifier.heightIn(min = Spacing.minTouch).semantics { contentDescription = removeLabel }) {
+                Text(stringResource(R.string.action_remove), color = MaterialTheme.colorScheme.error)
             }
         }
     }
@@ -231,7 +295,32 @@ private fun scriptName(s: OcrScript): String = stringResource(if (s == OcrScript
 
 /** A translated name for a pin-table entry (the table's own "purpose" text is English and stays in the docs). */
 @Composable
-private fun roleName(m: ModelSpec): String = stringResource(
+private fun roleName(m: ModelSpec): String {
+    val model = m.model ?: return ocrRoleName(m)
+    return stringResource(R.string.models_speech_file, speechModelName(model), speechRoleName(m))
+}
+
+@Composable
+private fun speechModelName(id: String): String = when (id) {
+    SpeechModels.BASE -> stringResource(R.string.speech_model_base)
+    SpeechModels.TINY -> stringResource(R.string.speech_model_tiny)
+    else -> id
+}
+
+@Composable
+private fun speechRoleName(m: ModelSpec): String = stringResource(
+    when (m.role) {
+        SpeechModels.ROLE_ENCODER -> R.string.models_role_speech_encoder
+        SpeechModels.ROLE_DECODER -> R.string.models_role_speech_decoder
+        SpeechModels.ROLE_DECODER_WITH_PAST -> R.string.models_role_speech_decoder_with_past
+        SpeechModels.ROLE_TOKENIZER -> R.string.models_role_speech_tokenizer
+        SpeechModels.ROLE_GENERATION_CONFIG -> R.string.models_role_speech_generation
+        else -> R.string.models_role_other
+    },
+)
+
+@Composable
+private fun ocrRoleName(m: ModelSpec): String = stringResource(
     when (m.role to OcrScript.parse(m.script)) {
         "detector" to null -> R.string.models_role_detector
         "recognizer" to OcrScript.LATIN -> R.string.models_role_recognizer_latin

@@ -61,6 +61,27 @@
     <string name="models_no_picker">This phone has no file picker</string>
     <string name="models_memory">%1$s GB</string>
 
+    <!-- Speech models (voice notes to text), on the Models section -->
+    <string name="models_speech_title">Voice notes to text</string>
+    <string name="models_speech_body">Whisper turns voice notes into text on this phone. Import its encoder, its decoder and its tokenizer; the generation settings are optional. Base is more accurate and needs about 3 GB of memory; tiny works on 2 GB phones.</string>
+    <string name="models_speech_not_installed">Not installed.</string>
+    <string name="models_speech_partial">Not ready: %1$s still to import.</string>
+    <string name="models_speech_ready">Ready: voice notes are turned into text on this phone.</string>
+    <string name="models_speech_ready_other">Ready, but not used: the other speech model is better and also installed.</string>
+    <string name="models_speech_unfit">Installed, but this phone has too little memory for it (it needs %1$s).</string>
+    <string name="models_speech_damaged">Damaged: %1$s. Import it again.</string>
+    <string name="models_speech_unopenable">These files could not be opened. Import them again.</string>
+    <string name="models_speech_pin_changed">This version of Engram expects other files: %1$s. Import them again.</string>
+    <string name="models_speech_mismatch">These files do not belong together: one of them is from another model or export. Import the files of this model.</string>
+    <string name="models_speech_remove_all">Remove model</string>
+    <string name="models_speech_remove_all_cd">Remove all files of %1$s</string>
+    <string name="models_speech_file">%1$s: %2$s</string>
+    <string name="models_role_speech_encoder">Encoder</string>
+    <string name="models_role_speech_decoder">Decoder</string>
+    <string name="models_role_speech_decoder_with_past">Decoder with cache</string>
+    <string name="models_role_speech_tokenizer">Tokenizer</string>
+    <string name="models_role_speech_generation">Generation settings (optional)</string>
+
     <string name="models_confirm_title">Check this file</string>
     <string name="models_confirm_body">Engram does not have a built-in hash for this file yet. Compare the SHA-256 below with the one on the publisher\'s page. If they are the same, type the first 8 characters to accept it.</string>
     <string name="models_confirm_size">Size: %1$s</string>

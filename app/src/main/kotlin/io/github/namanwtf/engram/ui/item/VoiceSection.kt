@@ -156,6 +156,7 @@ private fun TranscriptBlock(d: ItemDetail, model: ItemModel) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
             }
             d.speech is SpeechStatus.NoModel -> Text(stringResource(R.string.transcript_no_model), style = MaterialTheme.typography.bodyLarge)
+            d.speech is SpeechStatus.NeedsAttention -> Text(stringResource(R.string.transcript_model_problem), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error)
             d.speech is SpeechStatus.TooLittleMemory -> Text(
                 stringResource(R.string.transcript_low_memory, d.speech.totalMb.toInt(), d.speech.neededMb.toInt()),
                 style = MaterialTheme.typography.bodyLarge,

@@ -7,10 +7,15 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.namanwtf.engram.core.models.ActivateResult
 import io.github.namanwtf.engram.core.models.StageResult
 import io.github.namanwtf.engram.core.ocr.OcrScript
+import io.github.namanwtf.engram.core.voice.SpeechModelState
+import io.github.namanwtf.engram.core.voice.SpeechModels
 import io.github.namanwtf.engram.models.ModelPacks
 import io.github.namanwtf.engram.ocr.OcrEngine
 import io.github.namanwtf.engram.ocr.PictureSource
 import io.github.namanwtf.engram.vault.Vault
+import io.github.namanwtf.engram.voice.Speech
+import io.github.namanwtf.engram.voice.SpeechStatus
+import io.github.namanwtf.engram.voice.VoiceTranscription
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -44,6 +49,52 @@ class ModelsInstrumentedTest {
         Vault(ctx).destroy()
         assertFalse(f.exists())
         assertNull(ModelPacks(ctx).fileFor(ModelPacks.OCR_DETECTOR))
+    }
+
+    private fun install(id: String, bytes: ByteArray) {
+        val staged = (packs.inventory.stage(id, bytes.inputStream()) as StageResult.Ready).staged
+        assertTrue(id, packs.inventory.activate(staged, staged.prefix) is ActivateResult.Installed)
+    }
+
+    private val onnx = ByteArray(4096) { if (it == 0) 0x08 else (it * 3).toByte() }
+    private fun tiny(role: String) = SpeechModels.fileId(SpeechModels.TINY, role)
+
+    @Test fun anImportedSpeechModelGoesWithTheVaultAndLeavesOcrAlone() {
+        install(ModelPacks.OCR_DETECTOR, onnx)
+        install(tiny("encoder"), onnx); install(tiny("decoder"), onnx + 1); install(tiny("tokenizer"), "{}".toByteArray())
+        val st = packs.speechState(SpeechModels.tiny) as SpeechModelState.Ready
+        // the speech code opens the import's own files: in noBackupFilesDir/models, content-addressed, no folder per model
+        for (f in listOf(st.files.encoder, st.files.decoder, st.files.tokenizer)) {
+            assertEquals(ModelPacks.dir(ctx).canonicalPath, f.parentFile!!.canonicalPath)
+            assertTrue(f.name, f.name.startsWith(SpeechModels.TINY + "-"))
+        }
+        // removing a speech file leaves the OCR file alone, and the reverse
+        val det = checkNotNull(packs.fileFor(ModelPacks.OCR_DETECTOR))
+        assertTrue(packs.inventory.remove(tiny("decoder")))
+        assertTrue(det.isFile)
+        assertTrue(packs.speechState(SpeechModels.tiny) is SpeechModelState.Partial)
+        install(tiny("decoder"), onnx + 1)
+        assertTrue(packs.inventory.remove(ModelPacks.OCR_DETECTOR))
+        assertTrue(packs.speechState(SpeechModels.tiny) is SpeechModelState.Ready)
+
+        val files = ModelPacks.dir(ctx).listFiles()!!.filter { it.isFile }
+        assertTrue(files.size >= 3)
+        Vault(ctx).destroy()
+        files.forEach { assertFalse(it.name, it.exists()) }
+        val fresh = ModelPacks(ctx)
+        assertEquals(SpeechModelState.NotInstalled, fresh.speechState(SpeechModels.tiny))
+        assertEquals(SpeechModelState.NotInstalled, fresh.speechState(SpeechModels.base))
+        assertFalse(Speech.status(ctx.applicationContext as EngramApp) is SpeechStatus.Ready)
+    }
+
+    @Test fun speechFilesThatCannotBeOpenedAreShownDamagedAndNotOffered() {
+        install(tiny("encoder"), onnx); install(tiny("decoder"), onnx + 2); install(tiny("tokenizer"), """{"model":{"vocab":{}}}""".toByteArray())
+        val app = ctx.applicationContext as EngramApp
+        VoiceTranscription.probeNew(app, onDemand = true) // opens them once, under the model lock: the tokenizer is not one
+        val st = packs.speechState(SpeechModels.tiny)
+        assertTrue("$st", st is SpeechModelState.Damaged && st.unopenable)
+        assertFalse(Speech.status(app) is SpeechStatus.Ready)
+        assertEquals(null, app.models.work.holder) // the lock was let go
     }
 
     @Test fun theRamCheckReadsThePhone() {
