@@ -124,7 +124,11 @@ class ModelsModel(private val c: AppController, private val scope: CoroutineScop
                 // the decision is in the model record; the audit log of the open memory notes it too (no content, just which model and how)
                 c.store { audit.log("user", "model_import", "none", "${r.record.id} ${r.record.trust}") }
                 c.message(R.string.models_installed)
-                withContext(Dispatchers.IO) { runCatching { OcrJobService.schedule(c.app) } }
+                withContext(Dispatchers.IO) {
+                    runCatching { packs.probeNew() } // opens the new file once: does it load, does it fit its dictionary
+                    c.store { OcrRunner.requeueIfModelsChanged(c.app, this) } // pictures that failed get another try with the new model
+                    runCatching { OcrJobService.schedule(c.app) }
+                }
                 afterChange()
             }
             ActivateResult.WrongConfirmation -> {
@@ -140,7 +144,7 @@ class ModelsModel(private val c: AppController, private val scope: CoroutineScop
 
     fun remove(id: String) {
         scope.launch {
-            val ok = withContext(Dispatchers.IO) { packs.inventory.remove(id) }
+            val ok = withContext(Dispatchers.IO) { packs.inventory.remove(id).also { if (it) c.store { OcrRunner.requeueIfModelsChanged(c.app, this) } } }
             if (ok) { c.store { audit.log("user", "model_remove", "none", id) }; c.message(R.string.models_removed) }
             afterChange()
         }

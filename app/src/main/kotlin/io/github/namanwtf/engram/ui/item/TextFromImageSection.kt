@@ -68,6 +68,8 @@ fun TextFromImageSection(d: ItemDetail, model: ItemModel) {
             }
             is ModelPacks.OcrAvailability.NeedsModels, null -> stringResource(R.string.ocr_needs_models)
             is ModelPacks.OcrAvailability.DeviceTooSmall -> stringResource(R.string.ocr_too_small, memoryText(a.needRamMb.toLong()))
+            is ModelPacks.OcrAvailability.Mismatch -> stringResource(R.string.ocr_mismatch)
+            is ModelPacks.OcrAvailability.Broken -> stringResource(R.string.ocr_broken)
         }
         if (note != null) Text(note, Modifier.padding(horizontal = Spacing.m), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (d.ocr is ModelPacks.OcrAvailability.Ready) {

@@ -3,6 +3,7 @@ package io.github.namanwtf.engram.vault
 import android.content.Context
 import android.os.BatteryManager
 import io.github.namanwtf.engram.AppPrefs
+import io.github.namanwtf.engram.EngramApp
 import io.github.namanwtf.engram.capture.NotificationAccess
 import io.github.namanwtf.engram.capture.ScreenshotWatcher
 import io.github.namanwtf.engram.core.Ids
@@ -21,6 +22,7 @@ import io.github.namanwtf.engram.core.store.CaptureResult
 import io.github.namanwtf.engram.core.store.MemoryStore
 import io.github.namanwtf.engram.models.ModelPacks
 import io.github.namanwtf.engram.ocr.OcrJobService
+import io.github.namanwtf.engram.ocr.OcrRunner
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.BufferedOutputStream
@@ -312,9 +314,19 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         return stored
     }
 
-    /** Pictures waiting to be read: arm the charging-only OCR job (it does nothing without the models). */
+    /**
+     * Pictures waiting to be read: arm the charging-only OCR job. It is armed only when OCR is ready (models and dictionaries that fit);
+     * jobs that failed before the installed models last changed are put back in the queue first.
+     */
     private fun armDeferredWork(s: Session) {
-        val pending = runCatching { synchronized(s.store.lock) { if (session === s) s.store.pendingJobs(MemoryStore.JOB_OCR).isNotEmpty() else false } }.getOrDefault(false)
+        val app = context.applicationContext as? EngramApp
+        val pending = runCatching {
+            synchronized(s.store.lock) {
+                if (session !== s) return@synchronized false
+                if (app != null) runCatching { OcrRunner.requeueIfModelsChanged(app, s.store) }
+                s.store.pendingJobs(MemoryStore.JOB_OCR).isNotEmpty()
+            }
+        }.getOrDefault(false)
         if (pending) runCatching { OcrJobService.schedule(context) }
     }
 

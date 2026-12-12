@@ -7,7 +7,10 @@ import io.github.namanwtf.engram.core.models.DeviceFit
 import io.github.namanwtf.engram.core.models.ModelCatalog
 import io.github.namanwtf.engram.core.models.ModelInventory
 import io.github.namanwtf.engram.core.models.ModelSpec
+import io.github.namanwtf.engram.core.ocr.CtcDictionary
+import io.github.namanwtf.engram.core.ocr.OcrReadiness
 import io.github.namanwtf.engram.core.ocr.OcrScript
+import io.github.namanwtf.engram.core.ocr.RecognizerFacts
 import java.io.File
 
 /**
@@ -39,11 +42,18 @@ class ModelPacks(private val context: Context) {
 
     // ---- OCR ------------------------------------------------------------------------------------------------------------
 
+    /** What opening each installed OCR model showed (keyed by its stored file name, so a new import starts with no record). */
+    val probes = ModelProbes(context)
+
     sealed interface OcrAvailability {
-        /** Models are installed for [scripts] (the chosen scripts that have a recogniser, in the chosen order). */
-        data class Ready(val scripts: List<OcrScript>) : OcrAvailability
-        /** The detector or every chosen recogniser is missing. */
+        /** OCR can run for [scripts]; [unusable] were chosen and installed but cannot be used (shown on the Models screen). */
+        data class Ready(val scripts: List<OcrScript>, val unusable: List<OcrScript> = emptyList()) : OcrAvailability
+        /** Files to import: the detector, the recognisers, or the dictionary of a recogniser that carries none. */
         data class NeedsModels(val missing: List<String>) : OcrAvailability
+        /** Every installed recogniser and its dictionary do not fit together. */
+        data class Mismatch(val scripts: List<OcrScript>) : OcrAvailability
+        /** ONNX Runtime could not open these files. */
+        data class Broken(val ids: List<String>) : OcrAvailability
         /** The phone is below the models' RAM or Android minimum. */
         data class DeviceTooSmall(val needRamMb: Int, val haveRamMb: Long, val needSdk: Int) : OcrAvailability
     }
@@ -54,12 +64,36 @@ class ModelPacks(private val context: Context) {
         val wanted = listOf(det) + scripts.mapNotNull { spec(recognizerId(it)) }
         val tooBig = wanted.firstOrNull { !d.fits(it) }
         if (tooBig != null) return OcrAvailability.DeviceTooSmall(wanted.maxOf { it.minRamMb }, d.totalRamMb, wanted.maxOf { it.minSdk })
-        val ready = scripts.filter { fileFor(recognizerId(it)) != null }
-        val missing = buildList {
-            if (fileFor(OCR_DETECTOR) == null) add(OCR_DETECTOR)
-            if (ready.isEmpty()) addAll(scripts.map { recognizerId(it) })
+        val detFile = fileFor(OCR_DETECTOR)
+        val facts = scripts.map { s ->
+            val rec = fileFor(recognizerId(s))
+            RecognizerFacts(s, rec != null, dictionary(s)?.let { it.size - 2 }, rec?.let { probes.get(it.name) })
         }
-        return if (missing.isEmpty()) OcrAvailability.Ready(ready) else OcrAvailability.NeedsModels(missing)
+        return when (val r = OcrReadiness.of(detFile != null, detFile?.let { probes.get(it.name) }, facts, OCR_DETECTOR, ::recognizerId, ::dictionaryId)) {
+            is OcrReadiness.Ready -> OcrAvailability.Ready(r.scripts, r.unusable)
+            is OcrReadiness.Missing -> OcrAvailability.NeedsModels(r.ids)
+            is OcrReadiness.Mismatch -> OcrAvailability.Mismatch(r.scripts)
+            is OcrReadiness.Broken -> OcrAvailability.Broken(r.ids)
+        }
+    }
+
+    private val dictionaries = HashMap<String, CtcDictionary?>()
+
+    /** The imported dictionary of [script], parsed (cached by stored file name); null when none is installed or it cannot be read. */
+    fun dictionary(script: OcrScript): CtcDictionary? {
+        val f = fileFor(dictionaryId(script)) ?: return null
+        synchronized(dictionaries) {
+            return dictionaries.getOrPut(f.name) { runCatching { CtcDictionary.parse(f.readBytes().toString(Charsets.UTF_8)) }.getOrNull() }
+        }
+    }
+
+    /** Opens every installed OCR model that was not opened yet, so the screens can tell whether it fits (a few seconds; off the main thread). */
+    fun probeNew() {
+        for (id in listOf(OCR_DETECTOR) + OcrScript.entries.map { recognizerId(it) }) {
+            val f = fileFor(id) ?: continue
+            if (probes.get(f.name) != null) continue
+            io.github.namanwtf.engram.ocr.OcrEngine.probe(f)?.let { probes.put(f.name, it) }
+        }
     }
 
     companion object {
@@ -78,6 +112,6 @@ class ModelPacks(private val context: Context) {
         fun dir(context: Context) = File(context.noBackupFilesDir, "models")
 
         /** Removes every imported model (part of "delete the vault"). Works without the catalog, so it cannot fail on a bad table. */
-        fun deleteAll(context: Context) { dir(context).deleteRecursively() }
+        fun deleteAll(context: Context) { dir(context).deleteRecursively(); ModelProbes.clear(context) }
     }
 }

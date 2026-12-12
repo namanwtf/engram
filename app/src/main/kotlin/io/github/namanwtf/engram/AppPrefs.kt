@@ -48,6 +48,11 @@ class AppPrefs(context: Context) {
         get() = p.getBoolean("ocr_also_hindi", false)
         set(v) { p.edit().putBoolean("ocr_also_hindi", v).apply() }
 
+    /** The set of installed model files for which failed OCR jobs were last put back in the queue (stored file names, no content). */
+    var ocrRequeuedFor: String
+        get() = p.getString("ocr_requeued_for", "").orEmpty()
+        set(v) { p.edit().putString("ocr_requeued_for", v).apply() }
+
     /**
      * A plain copy of which capture sources are on, so a share, a tile tap or the screenshot watcher can refuse a capture while the vault is
      * locked (the real consent lives in the encrypted database and is checked again when the inbox is opened). It holds on/off flags only.

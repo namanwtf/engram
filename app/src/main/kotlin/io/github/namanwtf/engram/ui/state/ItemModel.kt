@@ -15,6 +15,7 @@ import io.github.namanwtf.engram.core.voice.TranscribeOutcome
 import io.github.namanwtf.engram.voice.TranscribeProgress
 import io.github.namanwtf.engram.core.store.MemoryStore
 import io.github.namanwtf.engram.models.ModelPacks
+import io.github.namanwtf.engram.core.ocr.OcrOutcome
 import io.github.namanwtf.engram.ocr.OcrRunner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -107,11 +108,13 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
                     OcrRunner.readItem(c.app, id) { !job.isActive }
                 }
                 when (o) {
-                    is OcrRunner.Outcome.Read -> c.message(R.string.ocr_msg_read)
-                    OcrRunner.Outcome.NothingFound -> c.message(R.string.ocr_msg_nothing)
-                    OcrRunner.Outcome.NotReady -> c.message(R.string.ocr_msg_not_ready)
-                    is OcrRunner.Outcome.Failed, OcrRunner.Outcome.NoPicture -> c.message(R.string.ocr_msg_failed)
-                    OcrRunner.Outcome.Locked -> Unit
+                    is OcrOutcome.Read -> c.message(R.string.ocr_msg_read)
+                    OcrOutcome.NothingFound -> c.message(R.string.ocr_msg_nothing)
+                    OcrOutcome.NotReady -> c.message(R.string.ocr_msg_not_ready)
+                    is OcrOutcome.Mismatch -> c.message(R.string.ocr_msg_mismatch)
+                    is OcrOutcome.TooLarge -> c.message(R.string.ocr_msg_too_large)
+                    is OcrOutcome.Failed, OcrOutcome.NoPicture -> c.message(R.string.ocr_msg_failed)
+                    OcrOutcome.Locked -> Unit
                 }
             } finally {
                 _reading.update { it - id }

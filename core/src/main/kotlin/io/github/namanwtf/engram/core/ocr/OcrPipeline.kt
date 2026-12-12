@@ -91,13 +91,16 @@ object ReadingOrder {
 data class Strip(val top: Int, val bottom: Int, val ownTop: Int, val ownBottom: Int)
 
 object Strips {
+    /** Pictures taller than this many times their width are read in bands. */
+    const val ASPECT = 2.5
+
     /**
      * Cuts a picture taller than [aspect] times its width into square-ish bands overlapping by [overlap] of their height; a shorter
      * picture is one band. Shrinking a long screenshot to fit the detector whole would make its text too small to find, and decoding
      * it whole would take too much memory. Each band owns the rows up to the middle of its overlaps, so a line that crosses a cut is
      * kept once, from the band that holds all of it (as long as it is lower than the overlap).
      */
-    fun plan(width: Int, height: Int, aspect: Double = 2.5, overlap: Double = 0.1): List<Strip> {
+    fun plan(width: Int, height: Int, aspect: Double = ASPECT, overlap: Double = 0.1): List<Strip> {
         if (height <= width * aspect) return listOf(Strip(0, height, 0, height))
         val sh = min(height, max(width, 64))
         val step = max(1, sh - max(1, (sh * overlap).toInt()))
@@ -139,7 +142,7 @@ class OcrPipeline(
     private val detMinSide: Int = 736,
     private val detMaxSide: Int = 2000,
     /** Pictures taller than this many times their width are read in bands. */
-    private val stripAspect: Double = 2.5,
+    private val stripAspect: Double = Strips.ASPECT,
     private val stripOverlap: Double = 0.1,
 ) {
     init { require(recognizers.isNotEmpty()) { "no recognition model" } }

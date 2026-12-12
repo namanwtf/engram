@@ -2,159 +2,184 @@ package io.github.namanwtf.engram.ocr
 
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtException
 import ai.onnxruntime.OrtSession
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
+import ai.onnxruntime.TensorInfo
 import io.github.namanwtf.engram.core.ocr.Chw
 import io.github.namanwtf.engram.core.ocr.CtcDictionary
 import io.github.namanwtf.engram.core.ocr.DetectionModel
+import io.github.namanwtf.engram.core.ocr.ModelProbe
 import io.github.namanwtf.engram.core.ocr.OcrPipeline
 import io.github.namanwtf.engram.core.ocr.OcrResult
 import io.github.namanwtf.engram.core.ocr.OcrScript
 import io.github.namanwtf.engram.core.ocr.RecOutput
 import io.github.namanwtf.engram.core.ocr.RecognitionModel
-import io.github.namanwtf.engram.core.ocr.RgbImage
 import io.github.namanwtf.engram.models.ModelPacks
 import java.io.Closeable
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.FloatBuffer
 
 /**
  * PP-OCR on ONNX Runtime: the detection session, one recognition session per script, and the plain-Kotlin pipeline of `:core` around
  * them. Only files that [ModelPacks] checked are opened, and only ONNX Runtime parses them. Runs on the CPU with two threads (no NNAPI:
  * its behaviour differs between phones and it cannot be tested here). Not thread-safe: [OcrRunner] uses one engine at a time.
+ *
+ * Inputs go through one direct buffer that is kept and reused, so a tensor is not copied a second time on its way into the runtime.
  */
 class OcrEngine private constructor(
-    private val env: OrtEnvironment,
     private val sessions: List<OrtSession>,
     private val pipeline: OcrPipeline,
+    private val buffer: InputBuffer,
     /** Stored with the text so a later reader can tell which models read it. */
     val modelId: String,
+    /** The stored file name of each script's recogniser, to record a mismatch found at the first run. */
+    val recognizerFiles: Map<OcrScript, String>,
 ) : Closeable {
 
-    /** Reads a picture given as encoded bytes (PNG, JPEG, WebP). Null when Android cannot decode it. */
+    /** Reads a picture given as encoded bytes (PNG, JPEG, WebP, HEIF). Null when Android cannot decode it. */
     fun read(encoded: ByteArray, shouldStop: () -> Boolean): OcrResult? {
-        val img = decode(encoded) ?: return null
-        return pipeline.read(img, shouldStop)
+        val src = PictureSource.open(encoded) ?: return null
+        return try { pipeline.read(src, shouldStop) } finally { src.close() }
     }
 
-    override fun close() { sessions.forEach { runCatching { it.close() } } }
+    override fun close() { sessions.forEach { runCatching { it.close() } }; buffer.release() }
 
     sealed interface Load {
         data class Ok(val engine: OcrEngine) : Load
         /** No usable recogniser: the files are missing, or a recogniser has no character list (neither imported nor inside the model). */
         data class Missing(val ids: List<String>) : Load
-        data class Failed(val why: String) : Load
+        /** Every recogniser states a class count that does not fit its dictionary. */
+        data class Mismatch(val scripts: List<OcrScript>) : Load
+        /** ONNX Runtime refused a file, or there was not enough memory to open the models. */
+        data class Failed(val why: String, val outOfMemory: Boolean) : Load
     }
 
-    private class OnnxDetector(private val env: OrtEnvironment, private val s: OrtSession) : DetectionModel {
-        private val input = s.inputNames.first()
-        override fun probabilityMap(input: Chw): FloatArray = run(env, s, this.input, input)
+    /** One direct float buffer, grown when a larger input comes and reused after; the tensor made from it is closed before the next. */
+    class InputBuffer {
+        private var buf: FloatBuffer? = null
+
+        fun tensor(env: OrtEnvironment, input: Chw): OnnxTensor {
+            val n = input.data.size
+            val b = buf?.takeIf { it.capacity() >= n }
+                ?: ByteBuffer.allocateDirect(n * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().also { buf = it }
+            b.clear(); b.put(input.data, 0, n); b.flip()
+            return OnnxTensor.createTensor(env, b, input.shape)
+        }
+
+        fun release() { buf = null }
+    }
+
+    private class OnnxDetector(private val env: OrtEnvironment, private val s: OrtSession, private val buffer: InputBuffer) : DetectionModel {
+        private val name = s.inputNames.first()
+        override fun probabilityMap(input: Chw): FloatArray = buffer.tensor(env, input).use { t ->
+            s.run(mapOf(name to t)).use { res -> floats(res.get(0) as OnnxTensor) } // [1, 1, H, W]
+        }
     }
 
     private class OnnxRecognizer(
-        private val env: OrtEnvironment, private val s: OrtSession, override val script: OcrScript, override val dictionary: CtcDictionary,
+        private val env: OrtEnvironment, private val s: OrtSession, private val buffer: InputBuffer,
+        override val script: OcrScript, override val dictionary: CtcDictionary,
     ) : RecognitionModel {
-        private val input = s.inputNames.first()
-        override fun run(input: Chw): RecOutput {
-            OnnxTensor.createTensor(env, FloatBuffer.wrap(input.data), input.shape).use { t ->
-                s.run(mapOf(this.input to t)).use { res ->
-                    val out = res.get(0) as OnnxTensor
-                    val shape = out.info.shape // [1, steps, classes]
-                    require(shape.size == 3) { "unexpected recognition output ${shape.toList()}" }
-                    val fb = out.floatBuffer
-                    val data = FloatArray(fb.remaining()).also { fb.get(it) }
-                    return RecOutput(data, shape[1].toInt(), shape[2].toInt())
-                }
+        private val name = s.inputNames.first()
+        override fun run(input: Chw): RecOutput = buffer.tensor(env, input).use { t ->
+            s.run(mapOf(name to t)).use { res ->
+                val out = res.get(0) as OnnxTensor
+                val shape = out.info.shape // [1, steps, classes]
+                require(shape.size == 3) { "unexpected recognition output ${shape.toList()}" }
+                RecOutput(floats(out), shape[1].toInt(), shape[2].toInt())
             }
         }
     }
 
     companion object {
-        /** Opens the models for [scripts] that are installed. */
+        /** Opens the models for [scripts] that are installed and usable (see [ModelPacks.ocr]). Records what it finds in [ModelPacks.probes]. */
         fun load(packs: ModelPacks, scripts: List<OcrScript>): Load {
             val detFile = packs.fileFor(ModelPacks.OCR_DETECTOR) ?: return Load.Missing(listOf(ModelPacks.OCR_DETECTOR))
             val env = OrtEnvironment.getEnvironment()
             val opened = ArrayList<OrtSession>()
+            var current: File = detFile
             try {
-                val opts = OrtSession.SessionOptions().apply {
-                    setIntraOpNumThreads(2)
-                    setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+                options().use { opts ->
+                    val det = env.createSession(detFile.absolutePath, opts).also { opened += it }
+                    packs.probes.put(detFile.name, ModelProbe(opened = true))
+                    val buffer = InputBuffer()
+                    val recs = ArrayList<RecognitionModel>()
+                    val missing = ArrayList<String>()
+                    val mismatched = ArrayList<OcrScript>()
+                    val used = ArrayList<String>()
+                    val files = HashMap<OcrScript, String>()
+                    for (script in scripts) {
+                        val recFile = packs.fileFor(ModelPacks.recognizerId(script)) ?: continue
+                        current = recFile
+                        val session = env.createSession(recFile.absolutePath, opts)
+                        val probe = probeOf(session)
+                        packs.probes.put(recFile.name, probe)
+                        val dict = packs.dictionary(script) ?: probe.embeddedTokens?.let { embedded(session) }
+                        val stated = probe.classes
+                        when {
+                            dict == null -> { missing += ModelPacks.dictionaryId(script); session.close() }
+                            stated != null && !dict.matches(stated) -> { mismatched += script; session.close() }
+                            else -> {
+                                opened += session
+                                recs += OnnxRecognizer(env, session, buffer, script, dict)
+                                used += script.wire
+                                files[script] = recFile.name
+                            }
+                        }
+                    }
+                    if (recs.isEmpty()) {
+                        opened.forEach { runCatching { it.close() } }
+                        return if (mismatched.isNotEmpty()) Load.Mismatch(mismatched)
+                        else Load.Missing(missing.ifEmpty { scripts.map { ModelPacks.recognizerId(it) } })
+                    }
+                    val id = "ppocr-onnx:" + used.joinToString("+")
+                    return Load.Ok(OcrEngine(opened, OcrPipeline(OnnxDetector(env, det, buffer), recs), buffer, id, files))
                 }
-                val det = env.createSession(detFile.absolutePath, opts).also { opened += it }
-                val recs = ArrayList<RecognitionModel>()
-                val missing = ArrayList<String>()
-                val used = ArrayList<String>()
-                for (script in scripts) {
-                    val recId = ModelPacks.recognizerId(script)
-                    val recFile = packs.fileFor(recId) ?: continue
-                    val session = env.createSession(recFile.absolutePath, opts).also { opened += it }
-                    val dict = dictionary(packs, script, session)
-                    if (dict == null) { missing += ModelPacks.dictionaryId(script); opened.remove(session); session.close(); continue }
-                    recs += OnnxRecognizer(env, session, script, dict)
-                    used += script.wire
-                }
-                if (recs.isEmpty()) {
-                    opened.forEach { runCatching { it.close() } }
-                    return Load.Missing(missing.ifEmpty { scripts.map { ModelPacks.recognizerId(it) } })
-                }
-                val id = "ppocr-onnx:" + used.joinToString("+")
-                return Load.Ok(OcrEngine(env, opened, OcrPipeline(OnnxDetector(env, det), recs), id))
-            } catch (e: Exception) {
-                opened.forEach { runCatching { it.close() } }
-                return Load.Failed(e.javaClass.simpleName)
             } catch (e: OutOfMemoryError) {
                 opened.forEach { runCatching { it.close() } }
-                return Load.Failed("OutOfMemoryError")
+                return Load.Failed("OutOfMemoryError", outOfMemory = true)
+            } catch (e: Exception) {
+                opened.forEach { runCatching { it.close() } }
+                // the runtime refused this file: it is marked so OCR is not offered with it until it is imported again
+                if (e is OrtException) packs.probes.put(current.name, ModelProbe(opened = false))
+                return Load.Failed(e.javaClass.simpleName, outOfMemory = false)
             }
         }
 
-        /** The imported dictionary file of the script, else the list some converted models carry in their metadata ("character"). */
-        private fun dictionary(packs: ModelPacks, script: OcrScript, s: OrtSession): CtcDictionary? {
-            packs.fileFor(ModelPacks.dictionaryId(script))?.let { f -> return runCatching { CtcDictionary.parse(readText(f)) }.getOrNull() }
+        /**
+         * Opens [file] once to learn what the screens need before OCR is offered: whether it opens at all, the character list inside it,
+         * and the recogniser's class count when the model states it. Null when there was not enough memory to tell.
+         */
+        fun probe(file: File): ModelProbe? = try {
+            options().use { opts -> OrtEnvironment.getEnvironment().createSession(file.absolutePath, opts).use { probeOf(it) } }
+        } catch (_: OutOfMemoryError) { null } catch (_: OrtException) { ModelProbe(opened = false) } catch (_: Exception) { null }
+
+        private fun options() = OrtSession.SessionOptions().apply {
+            setIntraOpNumThreads(2)
+            setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+        }
+
+        private fun probeOf(s: OrtSession): ModelProbe {
+            val tokens = embedded(s)?.let { it.size - 2 }
+            val shape = runCatching { (s.outputInfo.values.first().info as? TensorInfo)?.shape }.getOrNull()
+            // a recogniser's output is [batch, steps, classes]; a detector's is [batch, 1, H, W] and states no class count
+            val classes = shape?.takeIf { it.size == 3 }?.get(2)?.takeIf { it > 0 }?.toInt()
+            return ModelProbe(opened = true, embeddedTokens = tokens, classes = classes)
+        }
+
+        /** The character list some converted models carry in their metadata ("character"). */
+        private fun embedded(s: OrtSession): CtcDictionary? {
             val meta = runCatching { s.metadata.customMetadata["character"] }.getOrNull() ?: return null
             return runCatching { CtcDictionary.parse(meta) }.getOrNull()
         }
 
-        private fun readText(f: File): String = f.readBytes().toString(Charsets.UTF_8)
-
-        private fun run(env: OrtEnvironment, s: OrtSession, name: String, input: Chw): FloatArray {
-            OnnxTensor.createTensor(env, FloatBuffer.wrap(input.data), input.shape).use { t ->
-                s.run(mapOf(name to t)).use { res ->
-                    val out = res.get(0) as OnnxTensor
-                    val fb = out.floatBuffer // [1, 1, H, W]
-                    return FloatArray(fb.remaining()).also { fb.get(it) }
-                }
-            }
-        }
-
-        /** Largest side and pixel count a picture is decoded at (bounded memory: about 48 MB for the pixels at most). */
-        private const val MAX_SIDE = 4096
-        private const val MAX_PIXELS = 12_000_000
-
-        /** Decodes, down-sampling big pictures, and puts transparent pixels on white (a transparent PNG would otherwise read as black). */
-        fun decode(encoded: ByteArray): RgbImage? {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(encoded, 0, encoded.size, bounds)
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-            var sample = 1
-            while (bounds.outWidth / sample > MAX_SIDE || bounds.outHeight / sample > MAX_SIDE ||
-                (bounds.outWidth.toLong() / sample) * (bounds.outHeight.toLong() / sample) > MAX_PIXELS) sample *= 2
-            val opts = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.ARGB_8888 }
-            val bmp = BitmapFactory.decodeByteArray(encoded, 0, encoded.size, opts) ?: return null
-            try {
-                val w = bmp.width; val h = bmp.height
-                val px = IntArray(w * h)
-                bmp.getPixels(px, 0, w, 0, 0, w, h)
-                for (i in px.indices) {
-                    val p = px[i]
-                    val a = p ushr 24
-                    if (a == 255) continue
-                    fun on(c: Int) = (c * a + 255 * (255 - a)) / 255
-                    px[i] = (0xff shl 24) or (on((p shr 16) and 0xff) shl 16) or (on((p shr 8) and 0xff) shl 8) or on(p and 0xff)
-                }
-                return RgbImage(w, h, px)
-            } finally { bmp.recycle() }
+        /** The output as a float array, without a second copy when the runtime already gave one backed by an array. */
+        private fun floats(t: OnnxTensor): FloatArray {
+            val fb = t.floatBuffer
+            if (fb.hasArray() && fb.arrayOffset() == 0 && fb.position() == 0 && fb.array().size == fb.remaining()) return fb.array()
+            return FloatArray(fb.remaining()).also { fb.get(it) }
         }
     }
 }

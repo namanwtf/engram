@@ -48,7 +48,7 @@ class EngramApp : Application() {
             }
         }
         // leftovers of a model import that a crash cut off (nothing else is importing this early in the process)
-        Thread({ runCatching { models.inventory.cleanUp() } }, "engram-models").start()
+        Thread({ runCatching { models.inventory.cleanUp() }; runCatching { models.probeNew() } }, "engram-models").apply { priority = Thread.MIN_PRIORITY }.start()
         // lock when the screen turns off (a dynamic receiver of this process only: it costs nothing while the process is not running)
         ContextCompat.registerReceiver(this, object : BroadcastReceiver() {
             override fun onReceive(c: Context?, i: Intent?) { if (prefs.lockOnScreenOff) vault.lock() }

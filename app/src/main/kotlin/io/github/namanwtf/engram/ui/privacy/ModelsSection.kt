@@ -70,7 +70,19 @@ fun ModelsSection(model: ModelsModel) {
             is ModelPacks.OcrAvailability.Ready -> {
                 val names = o.scripts.map { scriptName(it) }
                 Text(stringResource(R.string.models_ocr_ready, names.joinToString(", ")), style = MaterialTheme.typography.bodyMedium)
+                if (o.unusable.isNotEmpty()) {
+                    val off = o.unusable.map { scriptName(it) }
+                    Text(stringResource(R.string.models_ocr_unusable, off.joinToString(", ")), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                }
             }
+            is ModelPacks.OcrAvailability.Mismatch -> {
+                val names = o.scripts.map { scriptName(it) }
+                Text(stringResource(R.string.models_ocr_mismatch, names.joinToString(", ")), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+            }
+            is ModelPacks.OcrAvailability.Broken -> Text(
+                stringResource(R.string.models_ocr_broken, o.ids.joinToString(", ") { id -> state.rows.firstOrNull { it.spec.id == id }?.spec?.fileName ?: id }),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
+            )
             is ModelPacks.OcrAvailability.DeviceTooSmall -> Text(
                 stringResource(R.string.models_ocr_too_small, memoryText(o.needRamMb.toLong()), androidVersion(o.needSdk), memoryText(o.haveRamMb)),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
