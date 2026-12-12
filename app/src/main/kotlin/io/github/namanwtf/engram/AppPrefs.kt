@@ -45,5 +45,21 @@ class AppPrefs(context: Context) {
     fun sourceOn(key: String, default: Boolean): Boolean = p.getBoolean("src_$key", default)
     fun setSourceOn(key: String, on: Boolean) { p.edit().putBoolean("src_$key", on).apply() }
 
+    /** Replaces every flag whose key starts with [prefix] (one app's notifications) with [flags], so a removed one does not linger. */
+    fun replaceScoped(prefix: String, flags: Map<String, Boolean>) {
+        val e = p.edit()
+        p.all.keys.filter { it.startsWith("src_$prefix") }.forEach { e.remove(it) }
+        flags.forEach { (k, v) -> e.putBoolean("src_$k", v) }
+        e.apply()
+    }
+
+    /** The system photo or calendar request has been shown at least once, by permission name. */
+    fun asked(permission: String): Boolean = p.getBoolean("asked_$permission", false)
+    fun markAsked(permission: String) { p.edit().putBoolean("asked_$permission", true).apply() }
+
+    /** Android blocked an access as a restricted setting the last time it was tried (shown on the Privacy screen until it is granted). */
+    fun restrictedSeen(source: String): Boolean = p.getBoolean("restricted_$source", false)
+    fun setRestrictedSeen(source: String, seen: Boolean) { p.edit().putBoolean("restricted_$source", seen).apply() }
+
     fun clear() { p.edit().clear().apply() }
 }

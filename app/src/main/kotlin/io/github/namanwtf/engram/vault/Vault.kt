@@ -2,6 +2,8 @@ package io.github.namanwtf.engram.vault
 
 import android.content.Context
 import io.github.namanwtf.engram.AppPrefs
+import io.github.namanwtf.engram.capture.CalendarSource
+import io.github.namanwtf.engram.capture.NotificationAccess
 import io.github.namanwtf.engram.capture.ScreenshotWatcher
 import io.github.namanwtf.engram.core.Ids
 import io.github.namanwtf.engram.core.crypto.Aead
@@ -205,6 +207,10 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     fun mirrorConsents(store: MemoryStore = session!!.store) {
         val prefs = AppPrefs(context)
         CaptureSource.entries.forEach { prefs.setSourceOn(it.wire, store.consents.isEnabled(it.wire)) }
+        // one flag per app the person picked, read by the notification listener while locked (an app never picked reads as off)
+        prefs.replaceScoped("notification:", store.consents.notificationAppStates().associate { (pkg, on) -> "notification:$pkg" to on })
+        runCatching { NotificationAccess.setListening(context, store.consents.isEnabled(CaptureSource.NOTIFICATION.wire)) }
+        runCatching { CalendarSource.schedule(context) } // arms the calendar job when that source is on (no-op otherwise)
         if (store.consents.isEnabled(CaptureSource.SCREENSHOT.wire) && prefs.lastScreenshotAdded == 0L) prefs.lastScreenshotAdded = clock() / 1000
         runCatching { ScreenshotWatcher.schedule(context) } // arms the job when the source is on and the job is not waiting (no-op otherwise)
     }
@@ -322,6 +328,8 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         listOf("engram.db", "engram.db-journal", "engram.db-wal", "engram.db-shm").forEach { File(context.filesDir, it).delete() }
         runCatching { keystore.delete() } // a failing Keystore must not leave the vault half-destroyed on screen
         AppPrefs(context).clear()
+        runCatching { NotificationAccess.setListening(context, false) } // every source is off again, the listener with it
+        runCatching { CalendarSource.cancel(context) }
         _inboxCount.value = 0
         _state.value = VaultState.UNINITIALIZED
     }

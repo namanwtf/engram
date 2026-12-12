@@ -9,6 +9,8 @@
     <!-- Reading screenshots: asked for only when the user switches the screenshot source on. -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <!-- Reading the calendars the user picks (never writing): asked for only when the user switches the calendar source on. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
     <!-- Lets the boot receiver re-arm the screenshot watcher (a JobScheduler content-trigger job, no polling) after a restart. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
@@ -21,6 +23,14 @@
         <package android:name="io.github.namanwtf.atom" />
         <package android:name="org.orbitmaps.app" />
         <package android:name="io.github.namanwtf.kaon" />
+    </queries>
+
+    <!-- The notification app picker lists apps that have a launcher icon; Engram does not ask to see every installed package. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
 
     <application
@@ -118,5 +128,24 @@
             android:name=".capture.ScreenshotJobService"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Reads the calendar again after it changed, only while charging and idle (a content-trigger job, no polling). -->
+        <service
+            android:name=".capture.CalendarJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Keeps notifications from apps the user picked. Disabled until the notification source is switched on (Android does not bind
+             a disabled listener), and only the system can bind it (BIND_NOTIFICATION_LISTENER_SERVICE). -->
+        <service
+            android:name=".capture.EngramNotificationListener"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/notification_listener_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>
