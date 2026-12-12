@@ -15,12 +15,14 @@ Checks, per APK (by aapt2) and, when given, on the merged manifest XML that Grad
 import argparse
 import glob
 import re
+import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import zipfile
 
+# The permission and component lists below are the design (docs/architecture.md): they pre-approve what later pull requests add, each
+# with its reason. A permission or component nothing declares yet does no harm; one that is not listed fails the build.
 ALLOWED_PERMISSIONS = {
     # app-lock (biometric prompt); the device credential fallback needs no permission
     "android.permission.USE_BIOMETRIC",
@@ -31,7 +33,7 @@ ALLOWED_PERMISSIONS = {
     "android.permission.READ_MEDIA_IMAGES",
     "android.permission.READ_EXTERNAL_STORAGE",
     "android.permission.READ_CALENDAR",
-    # WorkManager keeps its work across a reboot; it is a boot receiver of the library, not a poller
+    # JobScheduler jobs set to persist across a reboot (screenshot watcher, deferred indexing): a system callback, not a poller
     "android.permission.RECEIVE_BOOT_COMPLETED",
     # Android adds this for every app that uses the new permission model
     "io.github.namanwtf.engram.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
@@ -49,24 +51,36 @@ NEVER_ALLOWED = {
     "android.permission.REQUEST_INSTALL_PACKAGES",
     "android.permission.READ_CONTACTS",
 }
-# (component name suffix) exported on purpose; see docs/architecture.md
+APP_ID = "io.github.namanwtf.engram"
+# Components exported on purpose, by full class name; see docs/architecture.md
 EXPECTED_EXPORTED = {
-    ".MainActivity",                 # launcher
-    ".capture.ShareActivity",        # share sheet
-    ".capture.QuickCaptureActivity", # quick settings tile target
-    ".capture.CaptureTile",          # tile service (protected by BIND_QUICK_SETTINGS_TILE)
-    ".capture.EngramNotificationListener",  # protected by BIND_NOTIFICATION_LISTENER_SERVICE
-    ".link.CosmosLinkService",       # Cosmos Link provider; callers are checked by UID, package and certificate
-    ".link.LinkApprovalActivity",    # approval screen another app can open
+    APP_ID + ".MainActivity",                 # launcher
+    APP_ID + ".capture.ShareActivity",        # share sheet
+    APP_ID + ".capture.QuickCaptureActivity", # quick settings tile target
+    APP_ID + ".capture.CaptureTile",          # tile service (protected by BIND_QUICK_SETTINGS_TILE)
+    APP_ID + ".capture.EngramNotificationListener",  # protected by BIND_NOTIFICATION_LISTENER_SERVICE
+    APP_ID + ".link.CosmosLinkService",       # Cosmos Link provider; callers are checked by UID, package and certificate
+    APP_ID + ".link.LinkApprovalActivity",    # approval screen another app can open
     "androidx.profileinstaller.ProfileInstallReceiver",  # library receiver, protected by the DUMP permission
+}
+# components that must carry a system permission when exported
+NEEDS_PERMISSION = {
+    APP_ID + ".capture.CaptureTile": "android.permission.BIND_QUICK_SETTINGS_TILE",
+    APP_ID + ".capture.EngramNotificationListener": "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE",
 }
 # only in debug builds: Compose tooling and the Compose test manifest
 DEBUG_EXPORTED = {"androidx.compose.ui.tooling.PreviewActivity", "androidx.activity.ComponentActivity"}
 NETWORK_DEX_PATTERNS = [
     b"Ljava/net/HttpURLConnection;",
+    b"Ljava/net/URLConnection;",
     b"Ljavax/net/ssl/HttpsURLConnection;",
+    b"Ljavax/net/ssl/SSLSocket",
     b"Ljava/net/Socket;",
+    b"Ljava/net/ServerSocket;",
     b"Ljava/net/DatagramSocket;",
+    b"Ljava/nio/channels/SocketChannel;",
+    b"Landroid/net/ConnectivityManager;",
+    b"Landroid/net/http/",
     b"Landroid/webkit/WebView;",
     b"Landroid/app/DownloadManager;",
     b"Lokhttp3/",
@@ -89,8 +103,7 @@ def find_aapt2(explicit):
     found = shutil.which("aapt2")
     if found:
         return found
-    candidates = sorted(glob.glob("/opt/android-sdk/build-tools/*/aapt2") + glob.glob(
-        (__import__("os").environ.get("ANDROID_HOME", "/nonexistent")) + "/build-tools/*/aapt2"))
+    candidates = sorted(glob.glob(os.environ.get("ANDROID_HOME", "/nonexistent") + "/build-tools/*/aapt2"))
     if candidates:
         return candidates[-1]
     sys.exit("aapt2 not found (pass --aapt2)")
@@ -100,7 +113,7 @@ def check_permissions(perms, label, errors):
     for p in sorted(perms):
         if p in NEVER_ALLOWED:
             errors.append(f"{label}: forbidden permission {p}")
-        elif p not in ALLOWED_PERMISSIONS and not p.endswith(".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"):
+        elif p not in ALLOWED_PERMISSIONS and p not in (APP_ID + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION", APP_ID + ".debug.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"):
             errors.append(f"{label}: permission {p} is not on the allowed list of tools/ci/manifest_check.py")
 
 
@@ -114,33 +127,48 @@ def check_merged_manifest(path, errors):
         errors.append(f"{path}: android:allowBackup=\"false\" is not set")
 
 
+def check_components(tree, label, errors, debug):
+    """Every exported component must be on the expected list (full class name); a parser that sees no component at all is an error,
+    so a changed aapt2 output format cannot turn the check into a silent pass."""
+    lines = tree.splitlines()
+    i = 0
+    seen = 0
+    allowed = EXPECTED_EXPORTED | (DEBUG_EXPORTED if debug else set())
+    while i < len(lines):
+        m = re.match(r"(\s*)E: (activity|activity-alias|service|receiver|provider) ", lines[i])
+        if not m:
+            i += 1
+            continue
+        kind, name, exported, perm = m.group(2), None, False, None
+        j = i + 1
+        while j < len(lines) and not re.match(r"\s*E: ", lines[j]):
+            n = re.search(r'android:name\(0x[0-9a-f]+\)="([^"]+)"', lines[j])
+            if n and name is None:
+                name = n.group(1)
+            p = re.search(r'android:permission\(0x[0-9a-f]+\)="([^"]+)"', lines[j])
+            if p:
+                perm = p.group(1)
+            if re.search(r"android:exported\(0x[0-9a-f]+\)=true", lines[j]):
+                exported = True
+            j += 1
+        seen += 1
+        if exported and name:
+            if name not in allowed:
+                errors.append(f"{label}: unexpected exported {kind} {name}")
+            elif name in NEEDS_PERMISSION and perm != NEEDS_PERMISSION[name]:
+                errors.append(f"{label}: exported {name} must require {NEEDS_PERMISSION[name]} (has {perm})")
+        i = j
+    if seen == 0:
+        errors.append(f"{label}: no component found in the manifest dump (did aapt2's output format change?)")
+
+
 def check_apk(apk, aapt2, errors, debug):
     perms = set(re.findall(r"uses-permission(?:-sdk-23)?: name='([^']+)'", run([aapt2, "dump", "permissions", apk])))
     check_permissions(perms, apk, errors)
     tree = run([aapt2, "dump", "xmltree", "--file", "AndroidManifest.xml", apk])
     if not re.search(r"android:allowBackup\(0x[0-9a-f]+\)=false", tree):
         errors.append(f"{apk}: android:allowBackup is not false")
-    # exported components: the attributes of an element are the "A:" lines before its first child "E:" line
-    lines = tree.splitlines()
-    i = 0
-    while i < len(lines):
-        m = re.match(r"(\s*)E: (activity|activity-alias|service|receiver|provider) ", lines[i])
-        if not m:
-            i += 1
-            continue
-        kind, name, exported = m.group(2), None, False
-        j = i + 1
-        while j < len(lines) and not re.match(r"\s*E: ", lines[j]):
-            n = re.search(r'android:name\(0x[0-9a-f]+\)="([^"]+)"', lines[j])
-            if n and name is None:
-                name = n.group(1)
-            if re.search(r"android:exported\(0x[0-9a-f]+\)=true", lines[j]):
-                exported = True
-            j += 1
-        allowed = EXPECTED_EXPORTED | (DEBUG_EXPORTED if debug else set())
-        if exported and name and not any(name.endswith(sfx) for sfx in allowed):
-            errors.append(f"{apk}: unexpected exported {kind} {name}")
-        i = j
+    check_components(tree, apk, errors, debug)
     with zipfile.ZipFile(apk) as z:
         for name in z.namelist():
             if re.fullmatch(r"classes\d*\.dex", name):
@@ -163,7 +191,10 @@ def main():
     aapt2 = find_aapt2(a.aapt2)
     errors = []
     for m in a.merged_manifest:
-        for f in glob.glob(m):
+        files = glob.glob(m, recursive=True)
+        if not files:
+            errors.append(f"no merged manifest matches {m}")
+        for f in files:
             check_merged_manifest(f, errors)
     for pattern in a.apks:
         files = glob.glob(pattern)

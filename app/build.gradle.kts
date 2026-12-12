@@ -4,21 +4,21 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-// Version: bump versionName (and the code with it) in the pull request that should produce a new release. The release workflow
-// publishes a GitHub Release for it when no tag v<versionName> exists yet.
+// Version: bump versionName (and the code with it) in the pull request that should produce a new release (the release
+// workflow, once it exists, publishes a GitHub Release when no tag v<versionName> exists yet).
 val engramVersionName = "0.1.0"
 val engramVersionCode = 100
 
 android {
     namespace = "io.github.namanwtf.engram"
-    // the Compose libraries need API 37.1 or newer, which is the platform "android-37.0" revision 2
+    // the Compose libraries need API 37.1 or newer; AGP fetches the matching platform
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }
 
     defaultConfig {
         applicationId = "io.github.namanwtf.engram"
-        // Android 8.0: StrongBox/TEE keystore, adaptive icons, notification channels, JobScheduler content triggers. See docs/decisions.md.
+        // Android 8.0: TEE-backed AES-GCM Keystore keys (StrongBox on API 28+ where present), adaptive icons, channels, JobScheduler content triggers.
         minSdk = 26
         targetSdk = 36
         versionCode = engramVersionCode

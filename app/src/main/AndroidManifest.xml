@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- No INTERNET permission, ever: tools/ci/manifest_check.py fails the build if one appears in the merged manifest. -->
+    <!-- No INTERNET permission, ever. A library that asks for it is overruled here, and tools/ci/manifest_check.py fails the build if
+         one appears in the merged manifest or the APK anyway. -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
 
     <application
         android:name=".EngramApp"

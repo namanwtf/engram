@@ -2,16 +2,19 @@
 
 Private, encrypted, on-device memory for Android. Part of the Cosmos suite (with Atom, Orbit, Kaon and Valence).
 
-Engram keeps what you choose to keep, and what you let it see, in one encrypted place on your phone. It finds it again
-instantly, and turns it into a short list of useful next steps. It has **no network permission**: nothing is sent anywhere,
-there is no account, no cloud, no usage cap.
+> **Status: early.** This README describes what Engram is built to be. The "Status" table below says what exists in the repository today;
+> everything else is planned and is marked as such in the docs.
+
+Engram keeps what you choose to keep, and what you let it see, in one encrypted place on your phone, finds it again, and turns it
+into a short list of useful next steps. It has **no network permission** (CI fails the build if one appears): there is no account,
+no cloud and no usage cap.
 
 - **Any phone.** No root, no special button, no OEM feature. Android 8.0 or newer. Works on its own; gets more useful when the
   other Cosmos apps are installed (see [Cosmos Link](spec/cosmos-link-v1.md)).
 - **Quiet by default.** Engram prepares; it does not interrupt. It posts no notification to show activity, has no streaks or
   badges, and batches low-priority things for when you look.
-- **Yours.** Everything is encrypted with keys that only an unlocked Engram holds. Forgetting an item removes it from the log,
-  files, graph, search indexes and caches. You can export everything, encrypted, and restore it with a 24-word recovery phrase.
+- **Yours.** The database and files are encrypted with keys derived from a master key that is in memory only while Engram is unlocked (see the threat model for what a rooted phone can still do). Forgetting an item removes it from the log,
+  files, graph, search indexes and caches. You can export everything, encrypted, and restore it with a 17-word recovery phrase.
 
 ## What it captures (each source is off until you turn it on)
 
@@ -44,8 +47,14 @@ What could be verified (links are the sources; nothing else is claimed):
 
 ## Status
 
-Early. See [docs/decisions.md](docs/decisions.md) for what exists, [docs/threat-model.md](docs/threat-model.md) for the
-security design, and the latest release for what a build contains. Builds are made on GitHub Actions only.
+| Area | State |
+| --- | --- |
+| Repository, CI (build, tests, lint, manifest check that forbids network access, guards), Cosmos Link spec | in the repository |
+| Crypto formats, encrypted store schema, event log, search, graph, cards, forget (JVM-tested) | being merged in small pull requests |
+| Android vault, SQLCipher, capture sources, screens, Cosmos Link provider, export and recovery, release workflow | planned, in order |
+
+See [docs/decisions.md](docs/decisions.md), [docs/threat-model.md](docs/threat-model.md) (the design the code is held to) and
+[docs/architecture.md](docs/architecture.md). Builds are made on GitHub Actions only.
 
 ## Install
 

@@ -29,8 +29,10 @@ MCP-style JSON-RPC 2.0, one request per `call`, one response string back.
 
 - Methods: `initialize`, `tools/list`, `tools/call`.
 - Every payload (request params and result objects) carries `"v":1`. Unknown fields are ignored by both sides.
-- A message (request or response) is under 256 KB (262 144 bytes UTF-8). Larger results are paginated with an opaque string
-  `cursor` / `nextCursor`. Files and anything else large are fetched with `open(uri)`.
+- A message (request or response) is strictly under 256 KB (262 144 bytes UTF-8), measured on the whole serialised response.
+  Larger results are paginated with an opaque string `cursor` / `nextCursor`. Files and anything else large are fetched with
+  `open(uri)`. **(Engram)** The provider targets 200 KB per response, because a Binder transaction buffer is about 1 MB per
+  process and a Java string is two bytes per character in a Parcel.
 - Times are Unix epoch milliseconds (**Engram**).
 
 ### initialize
@@ -51,7 +53,7 @@ MCP-style JSON-RPC 2.0, one request per `call`, one response string back.
 ```
 
 **(Engram)** The tool's JSON result is in `structuredContent`, and the same JSON text is in `content[0].text` for generic MCP
-clients.
+clients. Both count towards the size limit, so page sizes are chosen on the serialised response.
 
 ### Errors
 
@@ -60,12 +62,11 @@ JSON-RPC errors: `-32700` parse, `-32600` invalid request, `-32601` unknown meth
 
 | Code | Name | Meaning |
 | --- | --- | --- |
-| -32001 | `locked` | The memory is locked (the user has not unlocked Engram). Reads fail; `memory.capture` is accepted into the sealed inbox instead. |
+| -32001 | `locked` | The memory is locked (the user has not unlocked Engram). Reads fail. `memory.capture` from a pinned-allowlist caller is accepted into the sealed inbox instead (`status:"queued"`). |
 | -32002 | `not_allowed` | The caller is not on the allowlist and has no approval for this data class. |
 | -32003 | `approval_required` | Same, but the user can approve: `data.dataClass` names the class, `data.approveAction` is the activity action to start with `startActivityForResult`. |
 | -32004 | `too_large` | The result would exceed 256 KB even for one entry. |
 | -32005 | `not_found` | Unknown id or uri. |
-| -32006 | `needs_confirmation` | The effect needs a tap in the provider app; `data.requestId` identifies the pending confirmation. |
 
 ## 3. Engram tools
 
@@ -119,15 +120,16 @@ Engram never writes plaintext to disk for this). Needs the same approval as read
 2. Any other app needs **explicit user approval per data class** (**Engram** data classes: `memory.read.general`,
    `memory.read.personal`, `memory.read.sensitive`, `memory.write`, `cards`). Approval is a screen in the provider the user
    taps; it can be revoked in the provider's Privacy screen.
-3. The caller verifies the provider the same way (package and certificate against its own pinned list) before it binds and
-   before it trusts a result.
+3. The caller verifies the provider the same way: it resolves the service to a package with `queryIntentServices`, checks that
+   package and its certificate against its own pinned list, and binds with an **explicit component** of that package, so what
+   answers is that package's service.
 4. No signing key is shared between apps.
 
 ## 5. Consent and audit
 
 The callee logs every read and write: caller package, data class, time (and result count). Anything that sends, pays, books or
-deletes needs a user tap in the provider app: such a tool call returns `needs_confirmation` and takes effect only when the
-user confirms.
+deletes needs a user tap in the provider app: **(Engram)** such a tool call returns the normal result
+`{"status":"pending_confirmation","requestId":...}` and takes effect only when the user confirms in the provider.
 
 ## 6. Battery
 

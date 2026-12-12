@@ -40,5 +40,51 @@ class Tests(unittest.TestCase):
         self.assertTrue(any("CAMERA" in e for e in check(UNKNOWN)))
 
 
+
+
+TREE_OK = """N: android=http://schemas.android.com/apk/res/android
+  E: manifest (line=2)
+    E: application (line=23)
+      A: http://schemas.android.com/apk/res/android:allowBackup(0x01010280)=false
+      E: activity (line=34)
+        A: http://schemas.android.com/apk/res/android:name(0x01010003)="io.github.namanwtf.engram.MainActivity" (Raw: "x")
+        A: http://schemas.android.com/apk/res/android:exported(0x01010010)=true
+        E: intent-filter (line=36)
+      E: service (line=63)
+        A: http://schemas.android.com/apk/res/android:name(0x01010003)="com.evil.Thing" (Raw: "x")
+        A: http://schemas.android.com/apk/res/android:exported(0x01010010)=true
+      E: service (line=70)
+        A: http://schemas.android.com/apk/res/android:name(0x01010003)="io.github.namanwtf.engram.capture.CaptureTile" (Raw: "x")
+        A: http://schemas.android.com/apk/res/android:exported(0x01010010)=true
+      E: activity (line=80)
+        A: http://schemas.android.com/apk/res/android:name(0x01010003)="com.other.MainActivity" (Raw: "x")
+        A: http://schemas.android.com/apk/res/android:exported(0x01010010)=false
+"""
+
+
+class ComponentTests(unittest.TestCase):
+    def run_tree(self, tree, debug=False):
+        errors = []
+        mc.check_components(tree, "apk", errors, debug)
+        return errors
+
+    def test_unlisted_and_suffix_lookalikes_fail(self):
+        errors = self.run_tree(TREE_OK)
+        self.assertTrue(any("com.evil.Thing" in e for e in errors))
+        self.assertFalse(any("MainActivity" in e and "com.other" in e for e in errors), "not exported, so fine")
+
+    def test_protected_component_needs_its_permission(self):
+        errors = self.run_tree(TREE_OK)
+        self.assertTrue(any("CaptureTile" in e and "BIND_QUICK_SETTINGS_TILE" in e for e in errors))
+
+    def test_empty_dump_fails_closed(self):
+        self.assertTrue(any("no component" in e for e in self.run_tree("nothing here")))
+
+    def test_internet_and_network_state_are_never_allowed(self):
+        errors = []
+        mc.check_permissions({"android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE", "android.permission.WAKE_LOCK"}, "x", errors)
+        self.assertEqual(3, len(errors))
+
+
 if __name__ == "__main__":
     unittest.main()

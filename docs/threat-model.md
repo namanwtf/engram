@@ -3,6 +3,9 @@
 Engram keeps what the user chooses to keep (and what the user lets it see) in one encrypted memory on the phone. This
 document is written before the code it constrains. If the code and this text disagree, one of them is a bug.
 
+> **Status:** design. This is the target the code is built and reviewed against; parts are not implemented yet. Statements about tests
+> (`ForgetTest`, instrumented SQLCipher tests) describe tests that are being added with the matching code.
+
 ## What is protected
 
 | Asset | Where it lives | Sensitivity |
@@ -26,12 +29,12 @@ document is written before the code it constrains. If the code and this text dis
 4. **A copy of the app's data directory** (a backup, a forensic image of a powered-off phone, `adb` on a device with
    debugging allowed but a locked screen). Database and files are ciphertext; the keys are wrapped by the Android Keystore
    and cannot be extracted from that copy.
-5. **The network.** Engram has no `INTERNET` permission. CI fails the build if the merged manifest of any APK declares it, or
-   any permission that reads network state, or any network class in the dex. There is no analytics, ad or crash-reporting SDK.
+5. **The network.** Engram has no `INTERNET` permission. CI fails the build if the merged manifest or the APK declares it, or
+   any permission that reads network state, or a network class appears in the release dex. There is no analytics, ad or crash-reporting SDK.
 6. **Mistakes in our own code** that would turn captured text into commands. Captured text is data. It is never put into a
    prompt as an instruction, never executed, never used to choose a tool. (Any future language model sees it inside a
    clearly delimited data block and its output is only ever a *suggestion* that needs a tap.)
-7. **Loss of the phone or its keystore** (reset, new phone, lock-screen change). A user-held recovery phrase and an
+7. **Loss of the phone or its keystore** (factory reset, new phone; and, in the planned Strong lock mode, a lock-screen change). A user-held recovery phrase and an
    encrypted export restore the memory on another phone.
 
 ## Out of scope
@@ -47,16 +50,15 @@ document is written before the code it constrains. If the code and this text dis
 ## Key hierarchy
 
 ```
- Android Keystore key "engram.wrap.v1" (AES-256-GCM, StrongBox when the phone has it, else TEE; never leaves the secure hardware)
+ Android Keystore key "engram.wrap.v1" (AES-256-GCM; StrongBox when the phone has it, else the TEE; Engram reads `KeyInfo` and shows on the Privacy screen whether the key is in secure hardware)
         │ wraps
         ▼
- Master key MK (256 bit random, created on this phone)  ──wrapped also by──►  Recovery key RK (from the 24-word phrase)
+ Master key MK (256 bit random, created on this phone)  ──wrapped also by──►  Recovery key RK (from the 17-word phrase)
         │ HKDF-SHA-256, one label per use
         ├── db key      → SQLCipher raw key (the database file is ciphertext, page by page)
         ├── file key    → wraps each file's own random 256-bit key (the key itself sits in the database row)
         ├── inbox key   → wraps the private half of the sealed-inbox key pair
-        ├── export key  → (the export file uses RK instead, so a new phone can read it)
-        └── index key   → reserved for on-disk caches (none today: caches are memory only)
+        └── (no other keys: the export file is encrypted under the recovery key; caches are memory only)
 ```
 
 - **The master key is never stored in the clear.** At rest it exists only wrapped by the Keystore key and wrapped by the
@@ -64,14 +66,14 @@ document is written before the code it constrains. If the code and this text dis
 - **Unlock** = the user passes biometric or device-credential authentication (androidx.biometric), the app unwraps MK,
   derives the sub-keys, opens the database. **Lock** = zero the keys, close the database, drop the in-memory indexes. Lock
   happens by user action, on screen-off, and after the auto-lock delay (default 1 minute in the background).
-- **Per-file random keys** mean that forgetting a file is a *crypto-erase* too: deleting the database row deletes the only
-  copy of the key that opens the (already deleted) ciphertext, which matters on flash storage where a delete does not
-  overwrite.
-- **Recovery phrase**: 24 words encoding 256 random bits plus a checksum (BIP-39 word list, MIT licence). It is shown once,
+- **Per-file random keys** make forgetting a file a *partial crypto-erase*: the file's key lives only in its database row, which is
+  securely deleted and vacuumed. An old flash copy of that database page is ciphertext under the master key, so the erase is only as
+  strong as the confidentiality of the master key plus the remanence of the flash.
+- **Recovery phrase**: 17 pronounceable words: 16 carry 256 random bits and one is a check word (no word list; see decisions D16). It is shown once,
   the user is asked to confirm three words, and Engram stores only the wrapped MK, never the phrase. Without the phrase
   *and* without the Keystore key the memory cannot be read by anyone, including us.
-- **Keystore invalidation**: if Android deletes the Keystore key (factory reset; lock screen removed on some phones), the
-  wrapped MK is useless. The recovery phrase is the way back. The onboarding makes writing it down a step, not an option
+- **Keystore invalidation**: if Android deletes the Keystore key (factory reset; and, only in the planned Strong lock mode whose key
+  requires device authentication, removing or changing the screen lock), the wrapped MK is useless. The recovery phrase is the way back. The onboarding makes writing it down a step, not an option
   buried in settings.
 
 ## Capture while locked: the sealed inbox
@@ -86,9 +88,9 @@ locked, but a locked Engram has no keys in memory. So:
 - On the next unlock Engram opens each envelope, ingests it into the database (the event log gets the item), and deletes
   the envelope file.
 - Anyone who can write into the inbox directory (on a rooted phone) can add junk items; they cannot read anything, and
-  items arriving from the inbox are marked `source=inbox` with the real capture source in the envelope header, so the audit
-  screen shows them. Envelopes carry a sequence number and an AEAD tag over their header, so a swapped or truncated
-  envelope is rejected.
+  The capture source and the caller are inside the sealed payload, so the audit screen shows the real source once ingested. What
+  stays visible outside is the file name (random), its size and modification time. A swapped, truncated or reordered envelope
+  fails authentication.
 
 ## Data at rest
 
@@ -123,12 +125,19 @@ database pages it is ciphertext under the master key, which is why the master ke
   compared with the pinned allowlist (`config/cosmos-trust.json`; release fingerprints come from repository variables at
   build time; a debug entry exists only in debug builds). Any other app must be approved by the user per data class on an
   Engram screen the other app can open but cannot click for the user.
-- Every call (allowed or refused) is written to the audit log with caller, data class and time.
-- Anything that sends, pays, books or deletes needs a tap in Engram: `cards.act` returns `needsConfirm` actions as a pending
-  prompt, never as an effect.
+- Every call made while Engram is unlocked (allowed or refused) is written to the audit log with caller, data class and time.
+- **While locked** there are no keys, so no per-app approval can be read and no audit row written: a locked Engram accepts
+  `memory.capture` only from callers on the pinned allowlist (sealed into the inbox with the caller recorded in the payload and
+  audited at the next unlock) and answers every other call `locked`; those refusals are not logged.
+- Anything that sends, pays, books or deletes needs a tap in Engram: such a call returns `pending_confirmation` and has no effect
+  until the user confirms.
+- The approval screen another app can open (`LinkApprovalActivity`) takes the caller from `getCallingPackage()` (never from extras),
+  sets `filterTouchesWhenObscured` and hides overlay windows on Android 12+, so a window drawn on top cannot tap for the user. A
+  malicious accessibility service is out of scope (see above).
 - Sensitive items are not returned to any app unless the user approved the `sensitive` class for that app, and never over a
   call made while Engram is locked.
-- Results are bounded (256 KB per message), so one call cannot bulk-export the memory.
+- Each message is bounded (256 KB), and approved callers are paged through cursors; a per-caller volume limit and the audit log
+  make bulk reading visible (planned: the limit itself). An approved app can read what it was approved for.
 
 ## Screens
 

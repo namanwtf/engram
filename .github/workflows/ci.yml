@@ -1,7 +1,7 @@
 name: CI
 
 # Pull requests and main: repository guard, build, unit tests, lint, merged-manifest check (no INTERNET), debug APK.
-# Emulator tests are in e2e.yml.
+# Emulator tests are planned (see docs/decisions.md D4).
 on:
   pull_request:
   push:
@@ -20,17 +20,19 @@ jobs:
     name: Repository guard
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      contents: read
-      pull-requests: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - name: No tool or assistant traces in files, names or commits
         env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
           HEAD_REF: ${{ github.head_ref }}
-        run: tools/ci/repo_guard.sh
+          BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+        run: |
+          # on a push to main, check the commits that push brought in (an all-zero "before" means a new branch: check nothing extra)
+          if [ "${BASE_REF#origin/}" = "$BASE_REF" ] && ! git rev-parse --verify -q "$BASE_REF" > /dev/null; then BASE_REF=origin/main; fi
+          BASE_REF="$BASE_REF" tools/ci/repo_guard.sh
 
   build:
     name: Build, unit tests, lint, manifest check

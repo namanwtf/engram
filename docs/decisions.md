@@ -1,7 +1,6 @@
 # Decisions
 
-Each decision has a date, the choice, and the reason. The owner is not waited for; anything that needs the owner is listed
-in the final report.
+Each decision has a date, the choice, and the reason.
 
 ## 2026-12-12
 
@@ -11,8 +10,9 @@ in seconds on any machine and on CI without an emulator. The Android part is glu
 services, Compose.
 
 **D2. minSdk 26 (Android 8.0), targetSdk 36, compileSdk 37.2.** 8.0 is the oldest release that has everything Engram needs
-(hardware-backed Keystore, adaptive icons, channels, JobScheduler content triggers, the TEE-backed AES-GCM Keystore keys).
-Below that Engram does not install. On Android 8 to 10 the biometric prompt falls back to the device credential screen.
+(TEE-backed AES-GCM Keystore keys; StrongBox where the phone has it, Android 9 and up; adaptive icons, channels, JobScheduler
+content triggers). Below that Engram does not install. Below Android 11 the unlock uses the system's device-credential confirmation
+screen instead of the biometric prompt.
 
 **D3. SQLCipher (`net.zetetic:sqlcipher-android`) for the database, brute-force vectors in memory (no sqlite-vec).**
 SQLCipher's community edition is BSD-style licensed and ships FTS5. sqlite-vec is a loadable native extension; loading an
@@ -22,8 +22,9 @@ stored as BLOBs inside the encrypted file and loaded into memory on unlock. If a
 be added behind the same `VectorIndex` interface.
 
 **D4. A `SqlDb` interface in `:core`, two implementations.** The phone uses SQLCipher; JVM tests use plain SQLite (sqlite-jdbc,
-FTS5 included). The *same* repository code and the *same* SQL run in both, so tests are meaningful. A small instrumented test
-on an emulator proves the SQLCipher side (file is not plaintext, wrong key fails, FTS5 works).
+FTS5 included). The *same* store code and the *same* SQL run in both. A small instrumented test on an emulator is meant to
+prove the SQLCipher side (file is not plaintext, wrong key fails, FTS5 works): it is planned, and until it runs green the
+SQLCipher claims in the threat model are design intent, not verified.
 
 **D5. No WorkManager.** Its merged manifest adds `WAKE_LOCK`, `FOREGROUND_SERVICE` and `ACCESS_NETWORK_STATE`, which the brief
 and the CI check rule out. Deferred work uses `JobScheduler` directly (charging constraint, MediaStore content trigger for the
@@ -49,19 +50,32 @@ recomputed with it (the `embeddings.model_id` column says which).
 llama.cpp is a later add; the extraction interface (`Extractor`) already allows it and treats its output as suggestions.
 
 **D11. Models are imported, not downloaded.** Engram has no network. A model file is imported with the system file picker and
-accepted only if its SHA-256 equals the pin in `models/models.json`. The files are published as release assets of this
-repository (`models-1`) so the user can download them in a browser and import them. A separate model-pack APK is possible
+accepted only if its SHA-256 equals a pin compiled into the app (planned: `models/models.json`). The files are to be published as
+release assets of this repository so the user can download them in a browser and import them. A separate model-pack APK is possible
 later; the import path is the one that exists now.
 
 **D12. Cards are produced by Engram alone.** `reply_owed`, `follow_up` and `travel` are computed from the user's own memory by
 rules, each with a `reason` string. Atom may later rank them and draft replies.
 
-**D13. Release versioning.** `versionName` is bumped in the pull request that should produce a release; the release workflow
-publishes a GitHub Release when no tag for that version exists. While the signing secrets are absent it publishes nothing and
-uploads a debug test build, labelled as such, as a workflow artifact. The workflow can be run by hand.
+**D13. Release versioning (planned).** `versionName` is bumped in the pull request that should produce a release; the release
+workflow will publish a GitHub Release when no tag for that version exists, signed with the repository's signing secrets only.
+Without them it publishes nothing and uploads a clearly labelled debug test build as a workflow artifact. It can be run by hand.
 
 **D14. Branches and commits.** Work is on short branches (`feat/...`, `fix/...`); no tool or assistant names appear anywhere.
-Commits are authored as the repository owner with the GitHub noreply address, and are not signed by this environment's key.
+Commits are authored as the repository owner with the GitHub noreply address.
 
 **D15. Metrics are three counters per day** (cards shown, acted, dismissed) plus "waited" (items prepared that did not
 interrupt anyone). They are stored in the encrypted database, shown on the Privacy screen, and never leave the phone.
+
+**D16. The recovery phrase is 17 pronounceable words with no word list** (16 words carry 256 bits, one is a check). A fixed word
+list would be one more thing to license and ship; five-letter consonant-vowel words can be read aloud and mistyped words are
+caught by the check word.
+
+**D17. "Off until enabled" means: any source that acts without a user gesture** (screenshots, notifications per app, calendar,
+other Cosmos apps) is off until the user switches it on. Typing a note, the share sheet, the tile, the camera, a voice note and
+"paste" are the user's own gesture and work from the start; each can be switched off on the Privacy screen.
+
+**D18. Locked-state calls from other apps.** While locked there are no keys, so no consent can be read and no audit row written.
+A locked Engram accepts `memory.capture` only from callers on the pinned allowlist (the capture is sealed into the inbox with the
+caller's package in its header and audited at the next unlock). Every other call is answered `locked`; those refusals are not
+logged (there is nowhere safe to log them).

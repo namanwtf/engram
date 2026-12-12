@@ -1,5 +1,7 @@
 # Architecture
 
+> **Status:** design, being built in small pull requests; see the status table in the README.
+
 ```
  capture sources ──► sealed inbox (public-key, write-only) ──► [unlock] ──► ingest ──► event log + items
  share, tile, screenshots,                                                       │
