@@ -12,6 +12,7 @@ spec.loader.exec_module(mc)
 GOOD = '<manifest><application android:allowBackup="false"/></manifest>'
 NET = '<manifest><uses-permission android:name="android.permission.INTERNET"/><application android:allowBackup="false"/></manifest>'
 BACKUP = '<manifest><application android:allowBackup="true"/></manifest>'
+QUERY_ALL = '<manifest><uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/><application android:allowBackup="false"/></manifest>'
 UNKNOWN = '<manifest><uses-permission android:name="android.permission.CAMERA"/><application android:allowBackup="false"/></manifest>'
 
 
@@ -35,6 +36,9 @@ class Tests(unittest.TestCase):
 
     def test_backup_is_caught(self):
         self.assertTrue(any("allowBackup" in e for e in check(BACKUP)))
+
+    def test_query_all_packages_is_caught(self):
+        self.assertTrue(any("QUERY_ALL_PACKAGES" in e for e in check(QUERY_ALL)))
 
     def test_unlisted_permission_is_caught(self):
         self.assertTrue(any("CAMERA" in e for e in check(UNKNOWN)))

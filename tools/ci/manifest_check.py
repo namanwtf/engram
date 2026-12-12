@@ -52,6 +52,8 @@ NEVER_ALLOWED = {
     "android.permission.SYSTEM_ALERT_WINDOW",
     "android.permission.REQUEST_INSTALL_PACKAGES",
     "android.permission.READ_CONTACTS",
+    # package visibility is asked for per package (<queries> of the pinned Cosmos apps), never for every installed app
+    "android.permission.QUERY_ALL_PACKAGES",
 }
 APP_ID = "io.github.namanwtf.engram"
 # Components exported on purpose, by full class name; see docs/architecture.md

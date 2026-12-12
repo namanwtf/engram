@@ -62,8 +62,17 @@ jobs:
             --merged-manifest 'app/build/intermediates/merged_manifest*/debug/**/AndroidManifest.xml' 'app/build/outputs/apk/debug/*.apk'
           python3 -I tools/ci/manifest_check.py --aapt2 "$bt/aapt2" \
             --merged-manifest 'app/build/intermediates/merged_manifest*/release/**/AndroidManifest.xml' 'app/build/outputs/apk/release/*.apk'
+      - name: Trust allowlist in the APKs (no debug entry in release, queries are the pinned packages)
+        run: |
+          bt="$ANDROID_HOME/build-tools/37.0.0"
+          python3 -I tools/ci/check_trust_asset.py --aapt2 "$bt/aapt2" --debug 'app/build/outputs/apk/debug/*.apk'
+          python3 -I tools/ci/check_trust_asset.py --aapt2 "$bt/aapt2" 'app/build/outputs/apk/release/*.apk'
+      - name: A mistyped fingerprint variable fails the build; two fingerprints are accepted
+        run: tools/ci/check_trust_vars.sh
       - name: Script tests
-        run: python3 -I tools/ci/test_manifest_check.py
+        run: |
+          python3 -I tools/ci/test_manifest_check.py
+          python3 -I tools/ci/test_check_trust_asset.py
       - uses: actions/upload-artifact@v4
         with:
           name: engram-debug-test-build
