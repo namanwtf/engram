@@ -26,12 +26,13 @@ import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.ui.common.EmptyState
 import io.github.namanwtf.engram.ui.common.ReadableBox
 import io.github.namanwtf.engram.ui.common.ScreenFrame
+import io.github.namanwtf.engram.ui.state.ModelsModel
 import io.github.namanwtf.engram.ui.state.PrivacyModel
 import io.github.namanwtf.engram.ui.theme.Spacing
 
-/** What Engram can see, who asked for what, what it counted, how it locks, and how to forget. All of it local. */
+/** What Engram can see, who asked for what, what it counted, how it locks, which models it has, and how to forget. All of it local. */
 @Composable
-fun PrivacyScreen(model: PrivacyModel) {
+fun PrivacyScreen(model: PrivacyModel, models: ModelsModel) {
     val state by model.state.collectAsStateWithLifecycle()
     val lock by model.lockSettings.collectAsStateWithLifecycle()
 
@@ -57,6 +58,7 @@ fun PrivacyScreen(model: PrivacyModel) {
                 AuditSection(state)
                 LockSection(lock, model)
                 RecoverySection(lock.phraseConfirmed)
+                ModelsSection(models)
                 ForgetSection(state, model)
                 Spacer(Modifier.height(Spacing.l))
             }

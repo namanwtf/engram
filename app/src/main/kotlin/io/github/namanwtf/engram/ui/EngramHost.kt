@@ -17,12 +17,16 @@ interface EngramHost {
 
     /** Does what a step of a permission flow asks: Android's dialog, the access page, or this app's settings page. */
     fun perform(source: CaptureSource, action: FlowAction)
+
+    /** Opens the system file picker for the model file [modelId] (no storage permission: the picker grants this one file). */
+    fun pickModelFile(modelId: String)
 }
 
 object NoHost : EngramHost {
     override fun onNeedsPermission(source: CaptureSource) = Unit
     override fun openAppSettings() = Unit
     override fun perform(source: CaptureSource, action: FlowAction) = Unit
+    override fun pickModelFile(modelId: String) = Unit
 }
 
 val LocalEngramHost = staticCompositionLocalOf<EngramHost> { NoHost }

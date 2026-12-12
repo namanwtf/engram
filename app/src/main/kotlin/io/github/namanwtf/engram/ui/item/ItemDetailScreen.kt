@@ -77,6 +77,7 @@ fun ItemDetailScreen(
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                         ItemBody(d.item)
                         if (d.item.kind == ItemKind.VOICE) VoiceSection(d, model)
+                        TextFromImageSection(d, model)
                         ItemMeta(d.item, model)
                         FactsSection(d, model)
                         CommitmentsSection(d, model)
@@ -113,7 +114,8 @@ private fun ItemBody(item: io.github.namanwtf.engram.core.model.Item) {
                 if (item.title.isNotBlank()) Text(item.title, style = MaterialTheme.typography.titleLarge)
                 if (item.kind == ItemKind.VOICE) Unit // the transcript is shown with the recording, with where it came from
                 else if (item.text.isNotBlank()) Text(item.text, style = MaterialTheme.typography.bodyLarge)
-                else if (item.title.isBlank()) Text(item.headline().ifEmpty { stringResource(R.string.item_no_text) }, style = MaterialTheme.typography.bodyLarge)
+                // a picture whose text was read shows it in "Text from image" below, so "no text" is not said here
+                else if (item.title.isBlank() && item.recognized.isEmpty()) Text(item.headline().ifEmpty { stringResource(R.string.item_no_text) }, style = MaterialTheme.typography.bodyLarge)
             }
         }
     }

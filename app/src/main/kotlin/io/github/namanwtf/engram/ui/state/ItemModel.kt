@@ -13,12 +13,18 @@ import io.github.namanwtf.engram.core.model.UserState
 import io.github.namanwtf.engram.voice.SpeechStatus
 import io.github.namanwtf.engram.core.voice.TranscribeOutcome
 import io.github.namanwtf.engram.voice.TranscribeProgress
+import io.github.namanwtf.engram.core.store.MemoryStore
+import io.github.namanwtf.engram.models.ModelPacks
+import io.github.namanwtf.engram.ocr.OcrRunner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.launch
 
@@ -36,6 +42,10 @@ data class ItemDetail(
     val transcribeJob: String? = null,
     /** For a voice note: whether this phone can transcribe at all. */
     val speech: SpeechStatus? = null,
+    /** Whether pictures can be read on this phone now (models imported, enough memory). */
+    val ocr: ModelPacks.OcrAvailability? = null,
+    /** A picture of this item is waiting to be read (while charging). */
+    val ocrQueued: Boolean = false,
 )
 
 sealed interface ItemLoad {
@@ -67,13 +77,46 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
                     transcript = if (voice) transcriptOf(id) else null,
                     transcribeJob = if (voice) jobState(id, "transcribe") else null,
                     speech = if (voice) c.app.voice.status() else null,
+                    ocrQueued = pendingJobs(MemoryStore.JOB_OCR).any { it.first == id },
                 ),
             )
         }
         when (r) {
-            is Outcome.Ok -> r.value
+            is Outcome.Ok -> (r.value as? ItemLoad.Ready)?.let { ready ->
+                val hasPicture = ready.detail.item.attachments.any { it.kind == "image" }
+                if (!hasPicture) ready
+                else ItemLoad.Ready(ready.detail.copy(ocr = withContext(Dispatchers.IO) { runCatching { OcrRunner.availability(c.app) }.getOrNull() }))
+            } ?: r.value
             is Outcome.Failed -> ItemLoad.Failed
             Outcome.Locked -> ItemLoad.Loading
+        }
+    }
+
+    private val _reading = MutableStateFlow<Set<String>>(emptySet())
+    /** Items whose pictures are being read right now (the "Read text now" button shows progress). */
+    val reading: StateFlow<Set<String>> = _reading
+
+    /** "Read text now": reads the item's pictures on demand. Stops if Engram locks (this scope is cancelled with the session). */
+    fun readTextNow(id: String) {
+        if (id in _reading.value) return
+        _reading.update { it + id }
+        scope.launch {
+            try {
+                val o = withContext(Dispatchers.Default) {
+                    val job = coroutineContext
+                    OcrRunner.readItem(c.app, id) { !job.isActive }
+                }
+                when (o) {
+                    is OcrRunner.Outcome.Read -> c.message(R.string.ocr_msg_read)
+                    OcrRunner.Outcome.NothingFound -> c.message(R.string.ocr_msg_nothing)
+                    OcrRunner.Outcome.NotReady -> c.message(R.string.ocr_msg_not_ready)
+                    is OcrRunner.Outcome.Failed, OcrRunner.Outcome.NoPicture -> c.message(R.string.ocr_msg_failed)
+                    OcrRunner.Outcome.Locked -> Unit
+                }
+            } finally {
+                _reading.update { it - id }
+                c.changed()
+            }
         }
     }
 

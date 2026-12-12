@@ -24,12 +24,15 @@ import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.ui.theme.Spacing
 
 /** What to call an item in a list: its title, or the first line of its text. */
-fun Item.headline(): String = title.trim().ifEmpty { text.trim().lineSequence().firstOrNull { it.isNotBlank() }.orEmpty() }
+fun Item.headline(): String = title.trim().ifEmpty { body().lineSequence().firstOrNull { it.isNotBlank() }.orEmpty() }
+
+/** The item's own text, or the text read from its pictures when it has none (a screenshot is listed by what it says). */
+private fun Item.body(): String = text.trim().ifEmpty { recognized.joinToString("\n") { it.text }.trim() }
 
 /** The rest of the text after the headline, one line's worth. */
 fun Item.preview(): String {
     val h = headline()
-    val body = text.trim().replace('\n', ' ')
+    val body = body().replace('\n', ' ')
     val rest = if (title.isBlank() && body.startsWith(h)) body.removePrefix(h).trim() else body
     return rest.take(160)
 }

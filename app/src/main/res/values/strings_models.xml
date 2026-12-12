@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Text from image, on the item screen -->
+    <string name="ocr_title">Text from image</string>
+    <string name="ocr_source_screenshot">From the screenshot</string>
+    <string name="ocr_source_picture">From the picture</string>
+    <string name="ocr_meta">%1$s · read on this phone · %2$s sure · %3$s</string>
+    <string name="ocr_none_yet">Engram has not read the text in this picture yet.</string>
+    <string name="ocr_queued">It will be read the next time the phone charges while Engram is open, or now.</string>
+    <string name="ocr_read_now">Read text now</string>
+    <string name="ocr_read_again">Read again</string>
+    <string name="ocr_reading">Reading the text…</string>
+    <string name="ocr_needs_models">To read text in pictures, import the text-reading models in Privacy, Models.</string>
+    <string name="ocr_too_small">This phone has too little memory to read text in pictures (it needs %1$s).</string>
+    <string name="ocr_msg_read">Text read from the picture</string>
+    <string name="ocr_msg_nothing">No text found in the picture</string>
+    <string name="ocr_msg_not_ready">Import the text-reading models first</string>
+    <string name="ocr_msg_failed">The picture could not be read</string>
+
+    <!-- Models section of the Privacy screen -->
+    <string name="models_title">Models</string>
+    <string name="models_body">Engram has no internet, so models are files you import. Download them in a browser, then import them here. They are public files: they stay on this phone, outside backups, and go when you delete the vault.</string>
+    <string name="models_ocr_ready">Text in pictures: ready (%1$s).</string>
+    <string name="models_ocr_missing">Text in pictures: off. Import the text detection model and a recognition model.</string>
+    <string name="models_ocr_too_small">Text in pictures: not available on this phone (needs %1$s of memory and Android %2$s; it has %3$s).</string>
+    <string name="models_also_hindi">Also read Hindi (Devanagari)</string>
+    <string name="models_also_hindi_body">Reads each line with both models and keeps the surer reading. Slower.</string>
+    <string name="models_script_latin">Latin</string>
+    <string name="models_script_devanagari">Hindi (Devanagari)</string>
+    <string name="models_role_detector">Text detection</string>
+    <string name="models_role_recognizer_latin">Latin text recognition</string>
+    <string name="models_role_recognizer_devanagari">Hindi (Devanagari) text recognition</string>
+    <string name="models_role_dictionary_latin">Latin character list</string>
+    <string name="models_role_dictionary_devanagari">Hindi (Devanagari) character list</string>
+    <string name="models_role_other">Model file</string>
+    <string name="models_needs">Licence %1$s · needs %2$s of memory</string>
+    <string name="models_not_installed">Not installed. File: %1$s</string>
+    <string name="models_where">Get it from: %1$s</string>
+    <string name="models_installed_size">Installed · %1$s</string>
+    <string name="models_sha">SHA-256: %1$s</string>
+    <string name="models_trust_pinned">Matches the hash built into Engram.</string>
+    <string name="models_trust_confirmed">No hash is built into Engram yet. You compared it with the publisher\'s page and accepted it on %1$s.</string>
+    <string name="models_pin_changed">This version of Engram expects a different file. Import it again.</string>
+    <string name="models_damaged">The stored file is damaged. Import it again.</string>
+    <string name="models_unfit">This phone has too little memory for this model.</string>
+    <string name="models_import">Import file</string>
+    <string name="models_import_cd">Import %1$s</string>
+    <string name="models_remove_cd">Remove %1$s</string>
+    <string name="models_checking">Checking %1$s…</string>
+    <string name="models_installed">Model installed</string>
+    <string name="models_removed">Model removed</string>
+    <string name="models_failed">The model could not be installed</string>
+    <string name="models_no_picker">This phone has no file picker</string>
+    <string name="models_memory">%1$s GB</string>
+
+    <string name="models_confirm_title">Check this file</string>
+    <string name="models_confirm_body">Engram does not have a built-in hash for this file yet. Compare the SHA-256 below with the one on the publisher\'s page. If they are the same, type the first 8 characters to accept it.</string>
+    <string name="models_confirm_size">Size: %1$s</string>
+    <string name="models_confirm_page">Publisher\'s page: %1$s</string>
+    <string name="models_confirm_field">First 8 characters</string>
+    <string name="models_confirm_wrong">Those characters do not match the start of this file\'s hash.</string>
+    <string name="models_confirm_accept">Accept</string>
+
+    <string name="models_rejected_title">Not installed</string>
+    <string name="models_rejected_hash">This file is not the one Engram expects: its SHA-256 differs from the built-in hash. It was not installed.\n\nIts SHA-256: %1$s</string>
+    <string name="models_rejected_size">This file has a different size from the one Engram expects. It was not installed.</string>
+    <string name="models_rejected_large">This file is larger than this model can be. It was not installed.</string>
+    <string name="models_rejected_empty">This file is empty.</string>
+    <string name="models_rejected_format">This is not the right kind of file for this model.</string>
+    <string name="models_rejected_read">The file could not be read.</string>
+    <string name="models_rejected_disk">There is not enough free space to import this file.</string>
+</resources>

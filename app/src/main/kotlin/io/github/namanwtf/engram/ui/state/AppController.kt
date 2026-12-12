@@ -39,6 +39,8 @@ class AppController(val app: EngramApp, val scope: CoroutineScope) {
     val vault: Vault = app.vault
     val prefs: AppPrefs = app.prefs
     val sources = SourceSwitches(this)
+    /** Imported model files: not part of the memory, so this lives across lock and unlock. */
+    val models = ModelsModel(this, scope)
 
     /** The microphone of the capture sheet. Outlives a rotation and a lock (a note being recorded is saved through the sealed inbox). */
     val voiceNotes = VoiceNotes(app, app.appScope, actor = "user", say = ::sayVoice)

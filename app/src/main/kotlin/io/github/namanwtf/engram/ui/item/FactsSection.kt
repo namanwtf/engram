@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.core.model.AnalysedText
 import io.github.namanwtf.engram.core.model.StoredExtraction
 import io.github.namanwtf.engram.core.model.UserState
 import io.github.namanwtf.engram.ui.common.Format
@@ -38,9 +39,8 @@ import io.github.namanwtf.engram.ui.state.ItemDetail
 import io.github.namanwtf.engram.ui.state.ItemModel
 import io.github.namanwtf.engram.ui.theme.Spacing
 
-/** The text Engram analysed: the title, a line break when both exist, then the body (core's `analyze` reads it this way). */
-private fun analysed(d: ItemDetail): String =
-    d.item.title + (if (d.item.title.isNotEmpty() && d.item.text.isNotEmpty()) "\n" else "") + d.item.text
+/** The text Engram analysed: title, body and the text read from its pictures, joined as core's `analyze` reads it. */
+private fun analysed(d: ItemDetail): String = AnalysedText.of(d.item)
 
 private fun quote(d: ItemDetail, e: StoredExtraction): String? {
     val s = analysed(d)

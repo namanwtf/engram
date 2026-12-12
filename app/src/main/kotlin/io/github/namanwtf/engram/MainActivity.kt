@@ -44,6 +44,9 @@ class MainActivity : FragmentActivity(), EngramHost {
         model.controller.voiceNotes.permissionResult(granted, permanent)
     }
 
+    // the system file picker for a model file: Android grants read access to the one file picked, no storage permission is needed
+    private val modelFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> model.controller.models.picked(uri) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         super.onCreate(savedInstanceState)
@@ -112,6 +115,15 @@ class MainActivity : FragmentActivity(), EngramHost {
             MicSource.hasPermission(this) -> voice.permissionResult(true, false)
             engram.prefs.micAccessAsked && !ActivityCompat.shouldShowRequestPermissionRationale(this, permission) -> voice.needsSettings()
             else -> { engram.prefs.micAccessAsked = true; micAccess.launch(permission) }
+        }
+    }
+
+    override fun pickModelFile(modelId: String) {
+        model.controller.models.picking = modelId
+        // ONNX files have no registered type, so every file is offered; the import checks what it is
+        try { modelFile.launch(arrayOf("*/*")) } catch (_: android.content.ActivityNotFoundException) {
+            model.controller.models.picking = null
+            model.controller.message(R.string.models_no_picker)
         }
     }
 

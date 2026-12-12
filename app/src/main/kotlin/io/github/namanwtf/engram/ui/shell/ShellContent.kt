@@ -30,7 +30,7 @@ fun DestinationContent(models: SessionModels, nav: NavState) {
         Dest.TIMELINE -> TimelineScreen(models.timeline, selectedItem, open)
         Dest.SEARCH -> SearchScreen(models.search, selectedItem, open)
         Dest.PEOPLE -> PeopleScreen(models.people, (first as? Detail.Person)?.id) { nav.select(Detail.Person(it)) }
-        Dest.PRIVACY -> PrivacyScreen(models.privacy)
+        Dest.PRIVACY -> PrivacyScreen(models.privacy, models.controller.models)
     }
 }
 
