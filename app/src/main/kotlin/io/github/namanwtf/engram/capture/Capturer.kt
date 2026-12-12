@@ -22,6 +22,8 @@ object Capturer {
         val app = context.engram
         if (app.vault.state.value == VaultState.UNINITIALIZED) return Outcome.NotSetUp
         if (!app.prefs.sourceOn(capture.source.wire, CaptureConsents.defaultFor(capture.source.wire))) return Outcome.SourceOff
+        // one app's notifications need that app's own switch as well (the real consent is checked again when the inbox is opened)
+        if (capture.source == CaptureSource.NOTIFICATION && (capture.app.isNullOrBlank() || !app.prefs.sourceOn("notification:${capture.app}", false))) return Outcome.SourceOff
         return try {
             app.vault.enqueue(capture)
             Outcome.Saved
