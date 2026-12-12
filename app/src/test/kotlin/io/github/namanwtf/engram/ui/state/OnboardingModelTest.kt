@@ -283,6 +283,17 @@ class OnboardingModelTest {
         assertEquals(OnboardStep.PHRASE, m.step.value, "no way into a restore while a new phrase is on screen")
     }
 
+    @Test fun noFilePickerIsSaidOnTheRestoreScreen() {
+        val b = fresh(); val m = model(b)
+        m.pickerUnavailable()
+        assertEquals(null, m.restore.value.error, "only on the restore screen")
+        m.openRestore()
+        m.pickerUnavailable()
+        assertEquals(RestoreError.NO_PICKER, m.restore.value.error)
+        m.fileChosen("content://doc/1")
+        assertEquals(null, m.restore.value.error)
+    }
+
     @Test fun aRestoreNeedsAFileAndAPhrase() {
         val b = fresh(); val m = model(b)
         m.openRestore()

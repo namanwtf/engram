@@ -13,6 +13,7 @@
     <string name="export_phrase_malformed">That is not a recovery phrase. Check the number of words and their spelling.</string>
     <string name="export_phrase_wrong">That phrase does not belong to this memory.</string>
     <string name="export_writing">Writing the export: %1$d%%</string>
+    <string name="export_checking">Reading the export back to check it: %1$d%%</string>
     <string name="export_keep_open">Keep Engram open until it is done. If it locks, the export stops and the unfinished file is deleted.</string>
     <plurals name="export_done">
         <item quantity="one">Export written: %1$d memory.</item>
@@ -22,8 +23,12 @@
         <item quantity="one">%1$d file included.</item>
         <item quantity="other">%1$d files included.</item>
     </plurals>
+    <string name="export_checked">The file was read back from where you saved it and checked.</string>
     <string name="export_failed">The export did not finish. The unfinished file was deleted.</string>
     <string name="export_failed_write">The file could not be written there. Try another place. The unfinished file was deleted.</string>
+    <string name="export_failed_stored">A file kept in this memory could not be read, so the export stopped. The unfinished file was deleted.</string>
+    <string name="export_failed_check">The saved file did not read back correctly, so it was deleted. Try another place.</string>
+    <string name="export_no_picker">This phone has no app to choose where files go, so nothing was exported.</string>
     <string name="export_failed_auth">Android could not check who you are, so nothing was exported.</string>
     <string name="export_cancelled">Export stopped. The unfinished file was deleted.</string>
 
@@ -33,13 +38,16 @@
     <string name="restore_privacy_title">Replace this empty memory?</string>
     <string name="restore_privacy_confirm">This empty memory, its key and its recovery phrase are deleted, and Engram opens the restore screen. The restored memory uses the phrase of the export.</string>
     <string name="restore_privacy_go">Delete and restore</string>
+    <string name="restore_privacy_auth_title">Delete this empty memory</string>
+    <string name="restore_privacy_auth_subtitle">Confirm it is you before Engram deletes it to restore an export</string>
+    <string name="restore_privacy_auth_failed">Android could not check who you are, so nothing was deleted.</string>
     <string name="restore_privacy_not_empty">This memory is not empty, so it cannot be replaced by a restore.</string>
 
     <!-- Restore (first screen) -->
     <string name="welcome_restore">Restore from an export</string>
     <string name="restore_title">Restore from an export</string>
     <string name="restore_body">Choose an export file made by Engram and type the 17-word recovery phrase it was made with. It goes into a new, empty memory on this phone, and that phrase stays the phrase of the restored memory.</string>
-    <string name="restore_sources_off">Every way of capturing starts off after a restore. Switch on the ones you want on the next screen.</string>
+    <string name="restore_sources_off">Every way of capturing starts off after a restore, the share sheet and the tile too: only notes you type in Engram work right away. Switch on the ones you want on the next screen.</string>
     <string name="restore_choose">Choose export file</string>
     <string name="restore_choose_other">Choose another file</string>
     <string name="restore_no_file">No file chosen yet.</string>
@@ -56,6 +64,8 @@
     <string name="restore_err_damaged">This export is damaged or incomplete, so none of it was restored.</string>
     <string name="restore_err_too_large">This export has a part larger than Engram writes, so none of it was restored.</string>
     <string name="restore_err_unreadable">The file could not be read. Choose it again.</string>
+    <string name="restore_err_no_room">The restored memory could not be stored on this phone, so nothing was kept. Free some space, then try again.</string>
+    <string name="restore_err_no_picker">This phone has no app to choose files with, so an export cannot be opened.</string>
     <string name="restore_err_cancelled">The restore stopped and nothing was kept.</string>
     <string name="restore_err_failed">The restore did not finish and nothing was kept. Try again.</string>
 

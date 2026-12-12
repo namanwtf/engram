@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.time.LocalDate
 
@@ -27,7 +28,9 @@ sealed interface ExportStage {
     data class Phrase(val problem: PhraseProblem? = null, val checking: Boolean = false) : ExportStage
     /** The system file picker is (about to be) open: the person chooses where the file goes. */
     data object ChooseFile : ExportStage
-    data class Writing(val fraction: Float) : ExportStage
+    /** Writing the file; then ([checking]) reading it back from its place and authenticating every byte of it. */
+    data class Writing(val fraction: Float, val checking: Boolean = false) : ExportStage
+    /** Written, closed, read back and checked. */
     data class Done(val items: Long, val files: Long) : ExportStage
     data class Failed(val message: Int) : ExportStage
 }
@@ -38,14 +41,15 @@ enum class PhraseProblem { NOT_A_PHRASE, NOT_THIS_MEMORY }
  * Export, step by step: the person proves who they are, types the recovery phrase (the vault keeps neither the phrase nor anything
  * made from it, so it is checked against the stored recovery copy of the key; decisions D41), chooses a place with the system file
  * picker (no storage permission), and the file is written by a coroutine in the open session with progress and cancel. Locking cancels
- * it. A cancelled or failed export deletes the half-written document. The recovery key lives only in this object, from the phrase check
- * to the end of the export, and is zeroed then.
+ * it. Once the document is closed it is read back from its place and authenticated from end to end; only then is the export logged
+ * and shown as done. A cancelled, failed or unreadable export deletes the document. The export root lives only in this object, from
+ * the phrase check to the end of the export, and is zeroed then.
  */
 class ExportModel(private val c: AppController, private val scope: CoroutineScope) {
     private val _stage = MutableStateFlow<ExportStage>(ExportStage.Idle)
     val stage: StateFlow<ExportStage> = _stage
 
-    private var recoveryKey: ByteArray? = null
+    private var exportRoot: ByteArray? = null
     private var job: Job? = null
     private var authClaimed = false
     private var pickerClaimed = false
@@ -77,13 +81,14 @@ class ExportModel(private val c: AppController, private val scope: CoroutineScop
         _stage.value = ExportStage.Phrase(checking = true)
         scope.launch {
             val result = withContext(Dispatchers.IO) {
-                if (Recovery.fromPhrase(phrase) == null) PhraseProblem.NOT_A_PHRASE to null
-                else c.vault.recoveryKeyFor(phrase)?.let { null to it } ?: (PhraseProblem.NOT_THIS_MEMORY to null)
+                val wellFormed = Recovery.fromPhrase(phrase)?.let { it.fill(0); true } ?: false
+                if (!wellFormed) PhraseProblem.NOT_A_PHRASE to null
+                else c.vault.exportRootFor(phrase)?.let { null to it } ?: (PhraseProblem.NOT_THIS_MEMORY to null)
             }
             if (_stage.value !is ExportStage.Phrase) { result.second?.fill(0); return@launch }
             val key = result.second
             if (key == null) { _stage.value = ExportStage.Phrase(problem = result.first); return@launch }
-            wipe(); recoveryKey = key
+            wipe(); exportRoot = key
             pickerClaimed = false
             _stage.value = ExportStage.ChooseFile
         }
@@ -92,13 +97,20 @@ class ExportModel(private val c: AppController, private val scope: CoroutineScop
     /** True once per file choice: the screen opens the picker exactly once. */
     fun claimPicker(): Boolean = (_stage.value == ExportStage.ChooseFile && !pickerClaimed).also { if (it) pickerClaimed = true }
 
+    /** No app on this phone opens the system file picker: nothing can be exported, and the person is told why. */
+    fun pickerUnavailable() {
+        if (_stage.value != ExportStage.ChooseFile) return
+        wipe()
+        _stage.value = ExportStage.Failed(R.string.export_no_picker)
+    }
+
     /** A name for the file, offered in the picker. */
     fun suggestedName(): String = "engram-" + LocalDate.now() + ".engram"
 
     /** The picker answered: a document to write into, or null when the person backed out. */
     fun onTarget(uri: Uri?) {
         if (_stage.value != ExportStage.ChooseFile) return
-        val key = recoveryKey
+        val key = exportRoot
         if (uri == null || key == null) { cancel(); return }
         _stage.value = ExportStage.Writing(0f)
         job = scope.launch(Dispatchers.IO) {
@@ -107,28 +119,51 @@ class ExportModel(private val c: AppController, private val scope: CoroutineScop
             try {
                 if (s == null) throw ExportException(ExportException.Reason.CANCELLED, "locked")
                 val resolver = c.app.contentResolver
-                val raw = runCatching { resolver.openOutputStream(uri, "wt") }.getOrNull() ?: resolver.openOutputStream(uri, "w") ?: error("no stream")
+                val stillMine = { !isActive || c.vault.session !== s }
                 var shown = -1
-                val summary = BufferedOutputStream(raw, 1 shl 16).use { out ->
+                fun show(fraction: Float, checking: Boolean) {
+                    val pct = (fraction.coerceIn(0f, 1f) * 100).toInt() + if (checking) 1000 else 0
+                    if (pct != shown) { shown = pct; _stage.value = ExportStage.Writing((pct % 1000) / 100f, checking) }
+                }
+                // 1. write, and close the document: only a closed document has reached its place
+                val raw = runCatching { resolver.openOutputStream(uri, "wt") }.getOrNull() ?: resolver.openOutputStream(uri, "w") ?: error("no stream")
+                val counted = CountingOutput(raw)
+                val summary = BufferedOutputStream(counted, 1 shl 16).use { out ->
                     Exporter(s.store).export(
                         key, out,
-                        progress = { done, total ->
-                            val pct = if (total <= 0) 100 else (done * 100 / total).toInt()
-                            if (pct != shown) { shown = pct; _stage.value = ExportStage.Writing(pct / 100f) }
-                        },
-                        cancelled = { !isActive || c.vault.session !== s },
+                        progress = { done, total -> show(if (total <= 0) 1f else done.toFloat() / total, false) },
+                        cancelled = stillMine,
                     )
                 }
+                // 2. read it back from where it went and authenticate all of it: what the provider kept is a whole export
+                val length = counted.count
+                try {
+                    (resolver.openInputStream(uri) ?: error("no stream")).use { input ->
+                        Exporter.verify(BufferedInputStream(input, 1 shl 16), key, summary.exportId, progress = { n -> show(if (length <= 0) 1f else n.toFloat() / length, true) }, cancelled = stillMine)
+                    }
+                } catch (e: ExportException) {
+                    throw if (e.reason == ExportException.Reason.CANCELLED) e else ReadBackFailed(e)
+                } catch (e: java.io.IOException) {
+                    throw ReadBackFailed(e)
+                }
+                // 3. only now does it count as exported
+                synchronized(s.store.lock) { if (c.vault.session === s) Exporter(s.store).logExported(summary) }
                 outcome = ExportStage.Done(summary.items, summary.files)
             } catch (e: CancellationException) {
                 outcome = ExportStage.Idle
+            } catch (e: ReadBackFailed) {
+                outcome = ExportStage.Failed(R.string.export_failed_check)
             } catch (e: ExportException) {
-                outcome = if (e.reason == ExportException.Reason.CANCELLED) ExportStage.Idle else ExportStage.Failed(R.string.export_failed)
+                outcome = when (e.reason) {
+                    ExportException.Reason.CANCELLED -> ExportStage.Idle
+                    ExportException.Reason.STORED_DAMAGED -> ExportStage.Failed(R.string.export_failed_stored)
+                    else -> ExportStage.Failed(R.string.export_failed)
+                }
             } catch (e: Exception) {
                 outcome = ExportStage.Failed(if (e is java.io.IOException || e is SecurityException) R.string.export_failed_write else R.string.export_failed)
             } finally {
                 wipe()
-                // a file that is not complete is of no use to anyone: take it away again
+                // a file that is not complete and checked is of no use to anyone: take it away again
                 if (outcome !is ExportStage.Done) runCatching { DocumentsContract.deleteDocument(c.app.contentResolver, uri) }
             }
             _stage.value = outcome
@@ -147,5 +182,16 @@ class ExportModel(private val c: AppController, private val scope: CoroutineScop
 
     fun dismiss() { if (_stage.value is ExportStage.Done || _stage.value is ExportStage.Failed) _stage.value = ExportStage.Idle }
 
-    private fun wipe() { recoveryKey?.fill(0); recoveryKey = null }
+    private fun wipe() { exportRoot?.fill(0); exportRoot = null }
+
+    /** The written file did not read back as a whole export. */
+    private class ReadBackFailed(cause: Throwable) : Exception(cause)
+
+    /** Counts the bytes that went to the document, for the progress of the read-back. */
+    private class CountingOutput(out: java.io.OutputStream) : java.io.FilterOutputStream(out) {
+        var count = 0L
+            private set
+        override fun write(b: Int) { out.write(b); count++ }
+        override fun write(b: ByteArray, off: Int, len: Int) { out.write(b, off, len); count += len }
+    }
 }

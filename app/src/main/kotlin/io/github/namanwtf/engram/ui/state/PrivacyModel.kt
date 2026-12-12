@@ -265,11 +265,29 @@ class PrivacyModel(private val c: AppController, private val scope: CoroutineSco
         }
     }
 
+    private val _restoreAuth = MutableStateFlow(false)
+    /** True while the person is asked to confirm with the screen lock that this empty memory may be replaced by a restore. */
+    val restoreAuth: StateFlow<Boolean> = _restoreAuth
+    private var restoreAuthClaimed = false
+
     /**
      * Restore only ever goes into a new, empty memory (decisions D42). When this memory is empty (nothing kept, nothing waiting in the
-     * inbox) it can be deleted and setup opens at the restore step; the restored memory then uses the export's phrase.
+     * inbox) it can be deleted and setup opens at the restore step; the restored memory then uses the export's phrase. Deleting the
+     * vault is asked for again with the screen lock (or fingerprint, face) first: [askReplaceEmptyByRestore] starts that, the screen
+     * asks Android once ([claimRestoreAuth]) and reports with [onRestoreAuth].
      */
-    fun replaceEmptyByRestore() {
+    fun askReplaceEmptyByRestore() { restoreAuthClaimed = false; _restoreAuth.value = true }
+
+    fun claimRestoreAuth(): Boolean = (_restoreAuth.value && !restoreAuthClaimed).also { if (it) restoreAuthClaimed = true }
+
+    /** The answer of the screen lock: only a success goes on to delete the empty memory. */
+    fun onRestoreAuth(ok: Boolean, problem: AuthProblem?) {
+        if (!_restoreAuth.value) return
+        _restoreAuth.value = false
+        if (ok) replaceEmptyByRestore() else if (problem != null) c.message(R.string.restore_privacy_auth_failed)
+    }
+
+    private fun replaceEmptyByRestore() {
         scope.launch {
             val empty = c.store { itemCount() == 0L && db.count("SELECT COUNT(*) FROM events") == 0L } == true && c.vault.pendingInbox.value == 0
             if (!empty) { c.message(R.string.restore_privacy_not_empty); return@launch }

@@ -57,6 +57,11 @@ class LabelsFormatTest {
         }
     }
 
+    @Test fun aRestoreSetsEverySwitchOnThisScreenOff() {
+        // the restore screen says every way of capturing starts off: every switch the app shows must be one a restore sets off
+        for (s in ToggleableSources) assertTrue(s.wire in io.github.namanwtf.engram.core.export.Restorer.SOURCES_OFF, "$s stays on after a restore")
+    }
+
     @Test fun attachmentKindsAndFileTypesReadInWords() {
         assertNotEquals(attachmentKindRes("image"), attachmentKindRes("audio"))
         assertEquals(attachmentKindRes("file"), attachmentKindRes("anything-else"))

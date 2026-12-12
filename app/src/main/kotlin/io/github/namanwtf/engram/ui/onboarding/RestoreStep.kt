@@ -61,7 +61,11 @@ fun RestoreStep(model: OnboardingModel) {
     Text(stringResource(R.string.restore_sources_off), style = MaterialTheme.typography.bodyMedium)
 
     OutlinedButton(
-        onClick = { app.allowSystemScreen(); picker.launch(arrayOf("*/*")) },
+        onClick = {
+            app.allowSystemScreen()
+            // a phone with no document picker (some stripped-down builds) gets a sentence, not a crash
+            if (runCatching { picker.launch(arrayOf("*/*")) }.isFailure) { app.systemScreenClosed(); model.pickerUnavailable() }
+        },
         enabled = !r.running,
         modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.minTouch),
     ) { Text(stringResource(if (r.file == null) R.string.restore_choose else R.string.restore_choose_other)) }
@@ -125,6 +129,8 @@ private fun RestoreError.messageRes(): Int = when (this) {
     RestoreError.DAMAGED -> R.string.restore_err_damaged
     RestoreError.TOO_LARGE -> R.string.restore_err_too_large
     RestoreError.UNREADABLE -> R.string.restore_err_unreadable
+    RestoreError.NO_ROOM -> R.string.restore_err_no_room
+    RestoreError.NO_PICKER -> R.string.restore_err_no_picker
     RestoreError.CANCELLED -> R.string.restore_err_cancelled
     RestoreError.FAILED -> R.string.restore_err_failed
 }

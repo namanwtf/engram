@@ -18,7 +18,14 @@ import java.util.Random
 enum class OnboardStep { WELCOME, PHRASE, VERIFY, SOURCES, INTERRUPTED, RESTORE }
 
 /** Why a restore did not happen. Whatever the reason, nothing of the export was kept and no vault is left behind. */
-enum class RestoreError { BAD_PHRASE, WRONG_PHRASE, NOT_AN_EXPORT, UNSUPPORTED, DAMAGED, TOO_LARGE, UNREADABLE, CANCELLED, FAILED }
+enum class RestoreError {
+    BAD_PHRASE, WRONG_PHRASE, NOT_AN_EXPORT, UNSUPPORTED, DAMAGED, TOO_LARGE, UNREADABLE,
+    /** The restored memory could not be written on this phone (most often: no room left). */
+    NO_ROOM,
+    /** No app on the phone can open the system file picker. */
+    NO_PICKER,
+    CANCELLED, FAILED,
+}
 
 /** How far a running restore is: reading the file, then rebuilding search and cards. [fraction] is null when it cannot be told. */
 data class RestoreProgress(val rebuilding: Boolean, val fraction: Float?)
@@ -214,6 +221,12 @@ class OnboardingModel(
         }
     }
 
+    /** The system file picker could not be opened (no app on this phone provides it): say so on the restore screen. */
+    fun pickerUnavailable() {
+        if (_step.value != OnboardStep.RESTORE || _restore.value.running) return
+        _restore.value = _restore.value.copy(error = RestoreError.NO_PICKER)
+    }
+
     /** Restores the chosen file with [phrase]. On success the phrase counts as checked (it was just typed in full) and setup goes on to the sources, all off. */
     fun startRestore(phrase: String) {
         val r = _restore.value
@@ -224,7 +237,7 @@ class OnboardingModel(
         scope.launch {
             val error = b.restore(file, phrase, { p -> _restore.value = _restore.value.copy(progress = p) }, { cancelRestoreAsked })
             if (error == null) {
-                b.phraseConfirmed = true
+                b.phraseConfirmed = true // the backend set it already, right after the commit; this keeps the model's own view in step
                 _restore.value = RestoreState()
                 _step.value = OnboardStep.SOURCES
                 loadConsents()

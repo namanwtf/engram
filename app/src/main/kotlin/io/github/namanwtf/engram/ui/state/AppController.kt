@@ -201,7 +201,11 @@ class AppOnboarding(private val c: AppController) : OnboardingBackend {
                             },
                             cancelled = { cancelled() || c.vault.session !== s },
                         )
+                        // the restore is committed: the phrase was just typed in full and opened the export, so it counts as checked
+                        // now, before anything else can go wrong (a later failure must not send the person to the phrase check again)
+                        c.prefs.phraseConfirmed = true
                         c.vault.mirrorConsents(s.store)
+                        c.vault.endRestore()
                     } catch (e: Throwable) {
                         // nothing of a restore that did not finish stays on the phone, not even the empty vault
                         runCatching { c.prefs.clear(); c.vault.destroy() }
@@ -220,11 +224,14 @@ class AppOnboarding(private val c: AppController) : OnboardingBackend {
                 ExportException.Reason.DAMAGED -> RestoreError.DAMAGED
                 ExportException.Reason.TOO_LARGE -> RestoreError.TOO_LARGE
                 ExportException.Reason.CANCELLED -> RestoreError.CANCELLED
-                ExportException.Reason.NOT_EMPTY -> RestoreError.FAILED
+                ExportException.Reason.UNREADABLE -> RestoreError.UNREADABLE
+                ExportException.Reason.NO_ROOM -> RestoreError.NO_ROOM
+                ExportException.Reason.NOT_EMPTY, ExportException.Reason.STORED_DAMAGED -> RestoreError.FAILED
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: java.io.IOException) {
+            // only the export is read outside the restorer (which reports its own writes as NO_ROOM): this is the file
             RestoreError.UNREADABLE
         } catch (e: SecurityException) {
             RestoreError.UNREADABLE

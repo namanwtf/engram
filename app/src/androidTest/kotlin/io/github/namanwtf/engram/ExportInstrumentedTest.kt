@@ -45,10 +45,11 @@ class ExportInstrumentedTest {
         val id = (s.store.capture(NewCapture(CaptureSource.MANUAL, ItemKind.PHOTO, "receipt from the chemist", createdAt = 1_000L,
             attachments = listOf(NewAttachment("image", "image/jpeg", photo)))) as CaptureResult.Stored).itemId
 
-        assertNull("another phrase does not key an export of this vault", a.recoveryKeyFor(Recovery.toPhrase(Recovery.newEntropy())))
-        val rk = checkNotNull(a.recoveryKeyFor(phrase)) { "the vault's own phrase keys its export" }
-        file.outputStream().use { Exporter(s.store).export(rk, it) }
-        rk.fill(0)
+        assertNull("another phrase does not key an export of this vault", a.exportRootFor(Recovery.toPhrase(Recovery.newEntropy())))
+        val root = checkNotNull(a.exportRootFor(phrase)) { "the vault's own phrase keys its export" }
+        val summary = file.outputStream().use { Exporter(s.store).export(root, it) }
+        file.inputStream().buffered().use { Exporter.verify(it, root, summary.exportId) }
+        root.fill(0)
         assertFalse("no clear text in the file", String(file.readBytes(), Charsets.ISO_8859_1).contains("chemist"))
         a.destroy()
 
@@ -61,6 +62,8 @@ class ExportInstrumentedTest {
             Restorer(b.session!!.store).restore(header, key, input)
         }
         b.mirrorConsents()
+        b.endRestore()
+        assertFalse("a restore switches the share sheet off too", AppPrefs(ctx).sourceOn(CaptureSource.SHARE.wire, true))
         val store = b.session!!.store
         val item = store.getItem(id)!!
         assertEquals("receipt from the chemist", item.text)
