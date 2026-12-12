@@ -609,14 +609,24 @@ sealed (AES-256-GCM, AAD `engram/backup-words/v1`) under a key derived from the 
 in `vault/words.sealed` next to the recovery wrap `mk.rec`. So they can only be read while the memory is open. Settings > Backup shows
 them only after a fresh check of the screen lock (biometric or device credential; with no screen lock at all, after a tap, D20), and
 only while they still open `mk.rec` to the open master key, compared in constant time: words that no longer match are never shown.
-Screenshots are allowed on that screen while the words are shown (people want to save them), the recents picture stays blank (Android
-13+), and leaving the screen hides them. Copy puts them on the clipboard marked sensitive (`EXTRA_IS_SENSITIVE`, Android 13+) and
-clears the clipboard after a minute if it still holds them, or if Android does not let Engram look. The screen says "Anyone with these
-words can open a copy of your memory." A quiet Home card, "Save your backup words", is shown until the person taps "I saved them" or
-dismisses it, and never again after that. A vault made by 0.1.0 keeps no words; recovering it with the typed words keeps them, and
-Settings can make new ones (the master key is wrapped again, so the old words stop opening it). Forget everything also makes new words
-(an export made before still opens only with the old ones), and deleting the vault deletes them. Cost: anyone who has the unlocked
-phone and passes its screen lock can read the words; before, nobody could, the person included (threat model).
+Screenshots are allowed on that screen while the words are shown (people want to save them); the screenshot watcher never files
+one taken while they were shown or within 30 seconds after (the times they were on screen are kept, as numbers only, in memory and in
+plain preferences, renewed every minute, so a process that dies with them on screen stops skipping after two minutes). Pausing the
+app hides them, and the window is made secure on that pause whatever D101 says, so the recents picture is blank on every version
+(Android 13+ also has `setRecentsScreenshotEnabled(false)`); leaving the screen hides them too. A screen that has no prompt to show
+(no FragmentActivity) fails the check unless Android says the phone has no screen lock at all: a missing prompt is never a pass. Copy
+puts them on the clipboard marked sensitive (the extra `android.content.extra.IS_SENSITIVE`, set on every version; Android 13+ honours
+it) and, after a minute, clears the clipboard only if it still holds Engram's clip; when Android does not let Engram look (it is in the
+background), the clearing waits until Engram is in front again and the clip is still its own, so something copied since is never
+wiped. The screen says "Anyone with these words can open a copy of your memory." A quiet Home card, "Save your backup words", stays
+until the person taps "I saved them"; "Not now" puts it away for 30 days, then it comes back. A vault made by 0.1.0 keeps no words.
+Settings > Backup says so plainly (Engram did not keep them; it does not say the memory has none) and offers "Type your words to keep
+them": the typed words are checked as an export checks them (they must open `mk.rec` to the open master key) and only then sealed
+in. Recovering such a vault with the typed words keeps them too. "Make new words" first warns that the old words stop opening this
+memory and that exports made before still need them, and asks to confirm; then the master key is wrapped again with new words. Forget
+everything also makes new words (an export made before still opens only with the old ones), and deleting the vault deletes them.
+Cost: anyone who has the unlocked phone and passes its screen lock can read the words; before, nobody could, the person included
+(threat model).
 
 **D101. "Hide Engram in screenshots and recent apps", on by default.** A switch in Settings > Privacy sets FLAG_SECURE on the main
 screen and the quick-capture sheet, live. It is on for a new install and after the vault is deleted. Off, screenshots and the recents
@@ -638,7 +648,9 @@ from the text and the facts found in it, in this order: a booking ("Flight to De
 deck to Riya"), a question ("Riya asked about Friday"), a date ("Dentist · Thu 4 pm"), else the first meaningful line, with Hindi
 templates for Devanagari text and tests in English, Hindi and Hinglish. They are stored (`items.auto_title`, `auto_summary`, `gist_v`,
 added by `MIGRATIONS[4]`, so `Schema.VERSION` is 5) and made again whenever the item is analysed again, a fact is rejected or restored,
-or a person is forgotten. The person's own title and summary (`items.title`, the new `items.summary`) are corrections and are never
+or a person is forgotten. Items kept before schema 5 (or by older rules, `gist_v`) get theirs after the unlock, in the background on
+the vault's worker thread, 50 at a time, holding the store's lock for one item at a time; opening the memory does not wait for it.
+The person's own title and summary (`items.title`, the new `items.summary`) are corrections and are never
 written by the rules. Search covers all four. Export format 1 carries `items.summary` and leaves the rule-made columns out on purpose
 (they are made again by analysis after a restore); `FORMAT1_SCHEMA` is 5. Format 1 has not shipped, so the format number stays 1.
 
@@ -648,8 +660,11 @@ are refused by the manifest check) and, when it is due, posts one notification o
 "You asked to be reminded. Tap to see it." with private visibility; nothing from the memory is in it. Tapping it opens the item once
 the memory is open. `POST_NOTIFICATIONS` is asked for (Android 13+) only the first time a reminder is set, after a short dialog. The
 reminder book (item id and time, nothing else) is a plain preferences file outside the vault, because the alarm has to fire while
-Engram is locked; forgetting an item or everything removes its reminder, deleting the vault clears the book, and the alarms are set
-again after a reboot. "Add to calendar" opens the calendar app's new-event screen (`ACTION_INSERT`; Engram writes nothing and needs no
+Engram is locked. Every forget, by any path (the person, a linked app over Cosmos Link, a source), tells the app which items went
+(`Forgetter.onForgotten`), and their reminders and any reminder notification on screen (tagged with the item id) go; the next unlock
+also drops reminders of items that no longer exist. Deleting the vault clears the book and every notification of Engram's. The
+alarms are set again after a reboot and whenever a reminder is set (a force stop drops them), not at every start of the process. The
+item screen reads the reminder time with the rest of the item, off the main thread. "Add to calendar" opens the calendar app's new-event screen (`ACTION_INSERT`; Engram writes nothing and needs no
 permission), and "Open link" opens an http or https address found in the item in the person's browser. Nothing happens without a tap.
 
 **D105. Screenshots of the screens are drawn on the JVM.** Robolectric 4.17 (MIT) in native graphics mode with Roborazzi 1.81.0

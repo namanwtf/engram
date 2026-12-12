@@ -52,7 +52,7 @@ document is written before the code it constrains. If the code and this text dis
 ## Key hierarchy
 
 ```
- Android Keystore key "engram.wrap.v1" (AES-256-GCM; StrongBox when the phone has it, else the TEE; Engram reads `KeyInfo` and shows on the Privacy screen whether the key is in secure hardware)
+ Android Keystore key "engram.wrap.v1" (AES-256-GCM; StrongBox when the phone has it, else the TEE; Engram reads `KeyInfo` and shows in Settings, Privacy whether the key is in secure hardware)
         │ wraps
         ▼
  Master key MK (256 bit random, created on this phone)  ──wrapped also by──►  Recovery key RK (from the 17-word phrase)
@@ -86,16 +86,25 @@ document is written before the code it constrains. If the code and this text dis
   after a tap (D20). **Anyone who has the unlocked phone and passes its screen lock can read them**, and with them open a copy of the
   memory anywhere (an export, or `mk.rec` from a copy of the data directory): before 0.2.0 nobody could, the owner included. A root
   process running as Engram's UID while the memory is open could read them as it can read everything else (see "What root can and
-  cannot do"). While the words are on screen, screenshots are allowed (the person may want one; Android 13+ keeps the recents picture
-  blank); a screenshot is then a copy of the words in the gallery and, if it syncs, in a cloud. Copy puts them on the clipboard marked
-  sensitive (Android 13+ hides it from the preview and the keyboard's suggestions) and clears the clipboard after 60 seconds if it still
-  holds them or Android does not let Engram look; a clipboard manager or keyboard app may already have kept a copy, and the clearing
-  needs the process to live that long. Forget everything replaces the words (an export made before still opens with the old ones);
-  deleting the vault deletes them.
+  cannot do"). While the words are on screen, screenshots are allowed (the person may want one); a screenshot is then a copy of the
+  words in the gallery and, if it syncs, in a cloud. Engram itself never files it: the screenshot watcher skips every screenshot taken
+  while the words were shown or within 30 seconds after (times only are recorded, in memory and in plain preferences). Pausing the app
+  hides the words and makes the window secure on that pause, so the recents picture is blank on every Android version. **Screen
+  recording, casting and accessibility services can read the words while they are shown**: the screen allows capture then, and an
+  accessibility service the person has enabled reads the screen's text whatever FLAG_SECURE says. Copy puts them on the clipboard
+  marked sensitive on every version (Android 13+ hides it from the preview; keyboards that honour the extra keep it out of their
+  suggestions) and clears the clipboard after 60 seconds only if it still holds Engram's clip; in the background Android does not let
+  Engram look, so the clearing waits until Engram is in front again. A clipboard manager or keyboard app may already have kept a copy,
+  and the clearing needs the process to live that long. **The words are Java Strings while shown, copied or typed**: they cannot be
+  zeroed and stay in the heap until it is collected (the 32 bytes behind them are zeroed after each use; so is the key derived from
+  them). A screen without a prompt to show fails the screen-lock check unless the phone has no screen lock at all. A vault made by
+  0.1.0 kept no words: the person can type them to keep them, and they are kept only if they open `mk.rec` to the open master key.
+  "Make new words" warns first that the old words stop opening this memory (exports made before still need them). Forget everything
+  replaces the words; deleting the vault deletes them.
   Without the words *and* without the Keystore key the memory cannot be read by anyone, including us.
 - **Keystore invalidation**: if Android deletes the Keystore key (factory reset; and, only in the planned Strong lock mode whose key
   requires device authentication, removing or changing the screen lock), the wrapped MK is useless. The backup words are the way back. The first run no longer makes writing them down a step (D100): a quiet
-  Home card asks once, and the words wait in Settings > Backup. A person who never saves them loses the memory with the phone.
+  Home card asks until the person says they saved them ("Not now" puts it away for 30 days), and the words wait in Settings > Backup. A person who never saves them loses the memory with the phone.
 
 ## Export and restore
 
@@ -184,7 +193,7 @@ locked, but a locked Engram has no keys in memory. So:
   reveals that a screenshot was taken at about that time, not what it shows). Which calendars are read is not in plain preferences.
   Names of inbox files and attachment files are time-ordered ids, so names and file times show when something was captured; an inbox
   file's name also says whether it holds a notification (see "Capture while locked"). Plain preferences also hold the number of waiting
-  notifications the inbox dropped to make room (a count, shown on the Privacy screen, reset when the notification source is forgotten).
+  notifications the inbox dropped to make room (a count, shown in Settings, reset when the notification source is forgotten).
 - **Text read from pictures** (OCR) is stored in the `recognized_text` table of the encrypted database, indexed in the same
   FTS5 table and embedded like the item's own text, and deleted with the item.
 - **Backups**: `allowBackup=false` and data-extraction rules exclude everything from cloud backup and device transfer. The
@@ -207,7 +216,7 @@ decrypted pictures and audio inside Engram's process.
   and 256 KiB, the tokenizer's ids bounded, D58). No other parser touches imported files; nothing in them is run as code by Engram.
 - A pinned entry is accepted only when the size and SHA-256 match exactly. An unpinned entry (all of them in this version)
   needs the user to compare the hash with the publisher's page and type its first 8 characters; that acceptance is recorded
-  and visible in Privacy, Models and the audit log. The hash is computed again just before the file is switched on, and again
+  and visible in Settings, Models and the audit log. The hash is computed again just before the file is switched on, and again
   just before a model is opened (once per file per process, D82), so bytes changed in place after the import are not parsed.
 - A speech model's files are compared with each other when first opened together (D83: encoder width, the decoder's layers and
   heads, the tokenizer's ids and languages, from the sessions' declared shapes), so files of different models do not run together.
@@ -246,7 +255,7 @@ forgotten on its own is not kept again when its app posts the same notification 
 source deletes these hashes and its consent rows before the file is compacted, and is audited even when there was nothing to forget.
 Forgetting the notification or the calendar source also switches it off and removes its list of apps or calendars, so
 nothing returns on its own. The audit log records *that* a forget happened (not its content). **A forget does not reach an export file** made before it: Engram
-handed that file over and cannot find it again. The Privacy screen says so next to the export button; old exports are the person's to
+handed that file over and cannot find it again. Settings, Backup says so next to the export button; old exports are the person's to
 delete (D96). Tests
 (`ForgetTest`) prove that after a forget the text appears nowhere in the database file, in the FTS tables, in the vector
 index or in the files directory. Honest limit: flash storage may keep an old *encrypted* copy of a page or file until the controller reuses the block. For
@@ -282,7 +291,7 @@ database pages it is ciphertext under the master key, which is why the master ke
   can read everything it was approved for, slowly, and the audit log (every read counted per app) is what makes that visible.
 - The log and the list of requests waiting for the user cannot be filled by a caller: refusals are written once per caller, class and
   minute, the log keeps 90 days and 20 000 rows, a caller has at most 20 requests waiting, and old requests are deleted.
-- The Privacy screen's buttons that run an app's request (forget, a card action) need a second tap in a dialog that shows Engram's own
+- The buttons in Settings that run an app's request (forget, a card action) need a second tap in a dialog that shows Engram's own
   summary, and the screen ignores touches under another window and hides overlay windows (Android 12+).
 - An app with the package name of a pinned Cosmos app but another signing key is turned away on the approval screen, and an app the
   user refused is not asked again. `done`, `dismiss` and `snooze` on a card, by an app that has the `cards` class, change the card and
@@ -302,7 +311,7 @@ nothing would be a false promise), and they will appear in the same change that 
 Every source that needs a system access goes through the same guided flow (`PermissionFlow`): Engram first says why in its own words;
 then Android asks (its dialog, or for notifications its settings page); a refusal is said plainly; if Android will not ask again the
 person is sent to the app's settings; and for notification access on a sideloaded install the flow explains Android's "restricted
-settings" (below). The switch is never "on" without access. If access is taken away later in Android's settings, the Privacy screen
+settings" (below). The switch is never "on" without access. If access is taken away later in Android's settings, Settings, Sources
 shows it per source ("Android does not allow this", with a Fix button) and says that nothing new is being kept.
 
 **Screenshots.** Photo access. A screenshot source that is switched on starts from the moment it was switched on (or, for a recovered
@@ -331,7 +340,7 @@ listener against the plain copy while locked and again by the store when the cap
   what is kept is Android's placeholder sentence, never the hidden content.
 - *Storage.* A kept notification is a capture like any other: sealed into the write-only inbox while Engram is locked (notifications
   may fill at most 300 of its 500 envelopes and 32 MiB; when the inbox is full the oldest waiting notifications are dropped first, so
-  they never block the person's own share or tile capture, and the Privacy screen says how many were dropped), filed into the
+  they never block the person's own share or tile capture, and Settings says how many were dropped), filed into the
   encrypted database at the next unlock (event log, item, extraction, full-text and vector index), classified by the sensitivity rules
   (one-time codes, a short number next to the word "code" or in "use NNNN to log in", bank debits and credits, payments and card
   spends with the verb before or after the amount, masked account and card numbers, balances and transfer references are
@@ -372,7 +381,7 @@ event keeps it from coming back (above, "Forget"); switching a calendar off stop
 forgotten.
 
 **Voice notes.** On from the start, like typing a note: each recording is the person's own gesture (D17), and the switch on the
-Privacy screen turns them off.
+Settings, Sources turns them off.
 
 - **The microphone is used only while the capture sheet (or the quick note over the lock screen) is open, between the tap on record
   and the tap on stop.** There is no service and no foreground notification trick: leaving the sheet (the home button, another app,
@@ -417,19 +426,22 @@ With "Hide Engram in screenshots and recent apps" on (the default, D101), the ma
 `FLAG_SECURE`, which blanks screenshots, screen recording and the recents thumbnail. With it off, screenshots, screen recordings and
 the recents picture show whatever Engram shows: that is the person's choice, and the switch says so. Whatever the switch says, the
 approval of another app (LinkApprovalActivity) and every field where the backup words are typed stay secure; the Backup screen allows
-screenshots while the words are shown (D100).
+screenshots while the words are shown (D100), and the screenshot watcher never files one taken then (see "Backup words").
 
 Engram posts one kind of notification only: a reminder the person set on an item (D104). Its text is the same for every reminder
 ("You asked to be reminded. Tap to see it."), with private visibility on the lock screen; nothing from the memory is in it. The
 reminder book (item ids and times) is a plain preferences file outside the vault, because the alarm must fire while Engram is locked:
-someone who can read app data learns which item ids have a reminder and when, not what the items say. Forgetting an item or everything
-removes its reminder; deleting the vault clears the book.
+someone who can read app data learns which item ids have a reminder and when, not what the items say. Every forget, whoever asks for
+it (the person, a linked app, a source), removes the reminder of what it forgot and takes away its notification if it is on screen;
+the next unlock also drops reminders of items that are gone. Deleting the vault clears the book and every notification of Engram's.
+Alarms are armed again at boot and whenever a reminder is set, not at every start of the process.
 
 ## Not verified without a real phone (0.2.0)
 
 The screens were checked as JVM screenshots (docs/screens) and unit tests; none of this ran on a device here: the biometric or
-screen-lock check before the backup words, FLAG_SECURE switching live and the recents picture with screenshots allowed, the sensitive
-clip and its clearing after a minute, the photo picker and its grace, the reminder alarm firing (inexact, so possibly late in Doze),
+screen-lock check before the backup words, FLAG_SECURE switching live and the recents picture with screenshots allowed (and the
+secure window on pause), the screenshot watcher skipping a screenshot of the words, the sensitive clip and its clearing after a minute
+or at the next focus, the photo picker and its grace, the reminder alarm firing (inexact, so possibly late in Doze),
 the notification permission dialog and the tap that opens the item, and the two-pane layout on a real foldable while folding.
 
 ## What root can and cannot do

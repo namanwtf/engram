@@ -5,13 +5,14 @@
 A simpler Engram.
 
 - First run is one screen: "Start", and you are in. No phrase to copy, no check, no list of sources. A small "Restore from a backup" brings back an export on a new phone.
-- Backup words (the old recovery phrase) are kept, encrypted, inside the memory. Settings > Backup shows them again after your screen lock, with a Copy button (the clipboard is cleared after a minute) and screenshots allowed. A quiet card on Home asks once to save them.
+- Backup words (the old recovery phrase) are kept, encrypted, inside the memory. Settings > Backup shows them again after your screen lock, with a Copy button (the clipboard is cleared after a minute, if it still holds them) and screenshots allowed; Engram never keeps a screenshot of them in the memory. Leaving or pausing the app hides them. A quiet card on Home asks you to save them; "Not now" puts it away for 30 days.
+- Set up with 0.1.0? Type your words once in Settings > Backup and Engram keeps them. Making new words warns first that the old ones stop working.
 - Export no longer asks you to type the words: after your screen lock it uses the words the memory keeps. Restore is shown only while the memory is empty.
 - Home has two tabs: For you (replies owed, follow-ups, trips, dates found in what you saved, promises you made, each with its reason) and Everything (every capture by day, with filters). Search sits on top of both. Timeline, People and Privacy tabs are gone; Settings is behind the gear.
-- Every capture gets a title and a one-line summary, made on the phone by rules, in English, Hindi and Hinglish. You can edit both; your edits are kept. Search covers them. (Database schema 5; export format 1 now holds schema 5.)
+- Every capture gets a title and a one-line summary, made on the phone by rules, in English, Hindi and Hinglish. You can edit both; your edits are kept. Search covers them. Older captures get theirs in the background after unlock. (Database schema 5; export format 1 now holds schema 5.)
 - The Add button keeps a note, a voice note or a picture from your gallery, with an optional note in the same item.
-- Items show their content first; "Why Engram noticed this" is folded below. Add to calendar, Remind me and Open link are one tap. Share, Edit and Forget are in a bar at the bottom.
-- Remind me (later today, tomorrow, next week) posts one plain notification when it is due. It is the only notification Engram posts.
+- Items show their content first, under a plain name (Flight, Train, Booking, Photo, Voice note, or Memory); "Why Engram noticed this" is folded below. Add to calendar, Remind me and Open link are one tap. Share, Edit and Forget are in a bar at the bottom.
+- Remind me (later today, tomorrow, next week) posts one plain notification when it is due. It is the only notification Engram posts. Forgetting the item (from anywhere, a linked app included) takes the reminder and its notification away.
 - Settings > Privacy has "Hide Engram in screenshots and recent apps", on by default.
 - The lock screen asks at once; Unlock shows only if you dismissed the prompt.
 - On an unfolded phone, the list and the open item sit side by side.
