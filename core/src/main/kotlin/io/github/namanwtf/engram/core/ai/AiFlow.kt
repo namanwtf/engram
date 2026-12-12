@@ -3,6 +3,8 @@ package io.github.namanwtf.engram.core.ai
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.store.Audit
 import io.github.namanwtf.engram.core.store.AuditAction
+import io.github.namanwtf.engram.core.store.MemoryStore
+import java.util.concurrent.CopyOnWriteArraySet
 
 /** One request, ready to send: the message and exactly what goes in it. */
 data class AiPlan(
@@ -37,6 +39,34 @@ object AiFlow {
         AiProtocol.parseGenerate(response, plan.requestId, plan.packed.ids, plan.privacy, plan.task.maxOutputChars)
 }
 
+/** The items of one request on its way to a provider; [forgotten] turns true when a forget takes any of them (D113). */
+class AiWatch internal constructor(val ids: Set<String>) {
+    @Volatile var forgotten = false
+        internal set
+}
+
+/**
+ * The requests that are logged but not yet handed over. A forget marks the ones that name a forgotten item inside its own transaction
+ * (under the store's lock, so before the forget is committed), and the client checks the mark right before it hands the items over.
+ */
+object AiInFlight {
+    private val watches = CopyOnWriteArraySet<AiWatch>()
+
+    internal fun watch(ids: Collection<String>): AiWatch = AiWatch(ids.toSet()).also { watches += it }
+
+    fun release(w: AiWatch) { watches -= w }
+
+    /** Called by the forget, inside its transaction. */
+    fun forgotten(ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        val gone = ids.toHashSet()
+        for (w in watches) if (w.ids.any { it in gone }) w.forgotten = true
+    }
+}
+
+/** A request logged as row [rowId] and watched by [watch] until [AiAudit.finish]. */
+data class AiPending(val rowId: Long, val watch: AiWatch)
+
 /**
  * The audit row of an AI request (D113): who it went to, the task, how many items and characters were sent and their ids, the privacy
  * mode, where the provider says it ran, and how it ended. Never the text. Kept like every other row (90 days, 20 000 rows).
@@ -65,15 +95,29 @@ object AiAudit {
         )
     }
 
-    /** The row written before [packed] is handed to [provider]: it names what is about to go. Returns the row id for [finish]. */
-    fun begin(audit: Audit, provider: String, task: AiTask, privacy: AiPrivacy, packed: AiPacker.Packed): Long =
-        record(audit, provider, task, privacy, packed, null, PENDING)
+    /**
+     * The row written before [packed] is handed to [provider]: it names what is about to go. Under the store's lock, so no forget runs
+     * in between: when an item of the plan is gone already, no row is written and the answer is [AiErrorKind.FORGOTTEN] (nothing may be
+     * sent). From here until [finish], a forget of one of the items marks the returned watch, and the client does not hand over.
+     */
+    fun begin(store: MemoryStore, provider: String, task: AiTask, privacy: AiPrivacy, packed: AiPacker.Packed): AiOutcome<AiPending> =
+        synchronized(store.lock) {
+            val ids = packed.ids.distinct()
+            if (store.itemsByIdsLight(ids).size != ids.size) return AiOutcome.Err(AiErrorKind.FORGOTTEN)
+            val row = record(store.audit, provider, task, privacy, packed, null, PENDING)
+            AiOutcome.Ok(AiPending(row, AiInFlight.watch(ids)))
+        }
 
     /**
      * The result of the request logged as [rowId]. When the data was not handed over after all, the row is cleared of ids and characters.
      * The ids are read back from the row, so an item forgotten in the meantime does not come back.
      */
-    fun finish(audit: Audit, rowId: Long, handedOver: Boolean, where: AiWhere?, result: String) {
+    fun finish(store: MemoryStore, pending: AiPending, handedOver: Boolean, where: AiWhere?, result: String) = synchronized(store.lock) {
+        AiInFlight.release(pending.watch)
+        finish(store.audit, pending.rowId, handedOver, where, result)
+    }
+
+    internal fun finish(audit: Audit, rowId: Long, handedOver: Boolean, where: AiWhere?, result: String) {
         val row = audit.get(rowId) ?: return
         val e = parse(row.detail) ?: return
         val ids = if (handedOver) e.ids else emptyList()

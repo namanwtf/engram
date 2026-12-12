@@ -44,8 +44,12 @@ enum class AiErrorKind(val wire: String) {
     DEADLINE("deadline"),
     /** The provider's process went away during the call. */
     GONE("gone"),
-    /** The memory locked before the request's audit row could be written, so nothing was sent. */
+    /** The request's audit row could not be written (a database error), so nothing was sent. */
     NOT_LOGGED("not_logged"),
+    /** The memory locked before the request's audit row could be written, so nothing was sent. */
+    LOCKED("locked"),
+    /** An item of the request was forgotten after it was planned, so nothing was sent. */
+    FORGOTTEN("forgotten"),
 }
 
 /** [where]: for [AiErrorKind.PRIVACY_BROKEN], where the provider says it ran (kept in the audit row). */

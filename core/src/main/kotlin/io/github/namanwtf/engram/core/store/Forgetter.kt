@@ -1,6 +1,7 @@
 package io.github.namanwtf.engram.core.store
 
 import io.github.namanwtf.engram.core.ai.AiAudit
+import io.github.namanwtf.engram.core.ai.AiInFlight
 import io.github.namanwtf.engram.core.crypto.VaultKeys
 import io.github.namanwtf.engram.core.db.count
 import io.github.namanwtf.engram.core.model.CaptureSource
@@ -158,6 +159,8 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
             store.graph.collectOrphans()
             // AI audit rows name the items they sent; ids are ULIDs (they carry the creation time), so they go with the item
             AiAudit.scrub(store.audit, ids)
+            // and a request about to hand one of them to Atom does not
+            AiInFlight.forgotten(ids)
             db.execute("DELETE FROM forget_lock")
             store.audit.log(actor, "forget", why, why, ids.size)
         }
