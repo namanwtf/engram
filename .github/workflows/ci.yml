@@ -25,6 +25,8 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+          # the commits of the change itself, not the merge commit GitHub makes for the check
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: No tool or assistant traces in files, names or commits
         env:
           HEAD_REF: ${{ github.head_ref }}
