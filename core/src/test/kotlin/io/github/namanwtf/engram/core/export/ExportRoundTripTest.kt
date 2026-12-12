@@ -162,7 +162,7 @@ class ExportRoundTripTest {
         val p = Phrase()
         val item = "01JF0000000000000000000000"
         val file = craft(p) { w ->
-            w.row(Table.ITEMS, listOf(item, "note", "manual", 1L, 1L, "", "plain words", null, "personal", "self", null, null, null, "01JF0000000000000000000001", "active"))
+            w.row(Table.ITEMS, listOf(item, "note", "manual", 1L, 1L, "", "plain words", null, "personal", "self", null, null, null, "01JF0000000000000000000001", "active", null, null))
             // an automatic fact and an extractor link that the real text does not support: a restore must make its own
             w.row(Table.EXTRACTIONS, listOf("01JF0000000000000000000002", item, "booking", "PLANTED", 0L, 5L, 0.99, "extractor:x@1", null, "{}", "auto", 1L))
             w.row(Table.LINKS, listOf("01JF0000000000000000000003", "item", item, "mentions", "entity", "01JF0000000000000000000004", 0.99, item, null, "extractor:x@1", 1L, "auto"))

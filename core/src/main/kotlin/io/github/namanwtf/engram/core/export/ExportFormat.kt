@@ -207,14 +207,18 @@ internal enum class Table(val code: Int, val sqlName: String, val cols: List<Col
         Col("sensitivity", ColType.TEXT), Col("consent", ColType.TEXT), Col("app", ColType.TEXT, true), Col("item_id", ColType.TEXT, true))),
     ITEMS(2, "items", listOf(Col("id", ColType.TEXT), Col("kind", ColType.TEXT), Col("source", ColType.TEXT), Col("created_at", ColType.INT), Col("updated_at", ColType.INT),
         Col("title", ColType.TEXT), Col("text", ColType.TEXT), Col("due_at", ColType.INT, true), Col("sensitivity", ColType.TEXT), Col("direction", ColType.TEXT),
-        Col("sender", ColType.TEXT, true), Col("app", ColType.TEXT, true), Col("thread", ColType.TEXT, true), Col("event_id", ColType.TEXT), Col("state", ColType.TEXT))),
+        Col("sender", ColType.TEXT, true), Col("app", ColType.TEXT, true), Col("thread", ColType.TEXT, true), Col("event_id", ColType.TEXT), Col("state", ColType.TEXT),
+        Col("source_key", ColType.TEXT, true), Col("source_hash", ColType.TEXT, true))),
     ENTITIES(3, "entities", listOf(Col("id", ColType.TEXT), Col("type", ColType.TEXT), Col("name", ColType.TEXT), Col("norm", ColType.TEXT), Col("created_at", ColType.INT),
         Col("user_state", ColType.TEXT))),
     ALIASES(4, "entity_aliases", listOf(Col("entity_id", ColType.TEXT), Col("alias_norm", ColType.TEXT))),
-    /** Only facts the user confirmed, corrected or rejected: the rest is found again by analysis. */
+    /**
+     * Facts the user confirmed, corrected or rejected, and facts a source stated (a calendar event's start, end, place, attendees),
+     * which no analysis can find again; what the rules found (`extractor:...`) is found again by analysis.
+     */
     EXTRACTIONS(5, "extractions", listOf(Col("id", ColType.TEXT), Col("item_id", ColType.TEXT), Col("kind", ColType.TEXT), Col("value", ColType.TEXT),
         Col("span_start", ColType.INT), Col("span_end", ColType.INT), Col("confidence", ColType.REAL), Col("extractor", ColType.TEXT), Col("epoch_ms", ColType.INT, true),
-        Col("attrs", ColType.TEXT), Col("user_state", ColType.TEXT), Col("created_at", ColType.INT)), where = "user_state != 'auto'"),
+        Col("attrs", ColType.TEXT), Col("user_state", ColType.TEXT), Col("created_at", ColType.INT)), where = "NOT (user_state = 'auto' AND extractor LIKE 'extractor:%')"),
     /** Links the user made or judged, and links from the capture itself (people typed in, the sender); extractor links are re-made. */
     LINKS(6, "links", listOf(Col("id", ColType.TEXT), Col("src_type", ColType.TEXT), Col("src_id", ColType.TEXT), Col("rel", ColType.TEXT), Col("dst_type", ColType.TEXT),
         Col("dst_id", ColType.TEXT), Col("confidence", ColType.REAL), Col("item_id", ColType.TEXT, true), Col("extraction_id", ColType.TEXT, true), Col("how", ColType.TEXT),
@@ -223,9 +227,18 @@ internal enum class Table(val code: Int, val sqlName: String, val cols: List<Col
     COMMITMENTS(7, "commitments", listOf(Col("id", ColType.TEXT), Col("item_id", ColType.TEXT), Col("extraction_id", ColType.TEXT, true), Col("direction", ColType.TEXT),
         Col("entity_id", ColType.TEXT, true), Col("what", ColType.TEXT), Col("due_at", ColType.INT, true), Col("state", ColType.TEXT), Col("confidence", ColType.REAL),
         Col("created_at", ColType.INT), Col("user_state", ColType.TEXT)), where = "user_state != 'auto' OR state != 'open'"),
-    CONSENTS(8, "capture_consents", listOf(Col("source", ColType.TEXT), Col("enabled", ColType.INT), Col("updated_at", ColType.INT), Col("detail", ColType.TEXT))),
+    CONSENTS(8, "capture_consents", listOf(Col("source", ColType.TEXT), Col("enabled", ColType.INT), Col("updated_at", ColType.INT), Col("detail", ColType.TEXT),
+        Col("identity", ColType.TEXT, true))),
+    /** Items forgotten one by one from a source that sends them again: they stay forgotten after a restore. */
+    TOMBSTONES(9, "source_tombstones", listOf(Col("source", ColType.TEXT), Col("key_hash", ColType.TEXT), Col("created_at", ColType.INT))),
+    /** Where each voice note's text came from (the text itself is the item's text), keyed by the attachment, whose id survives a restore. */
+    TRANSCRIPTS(10, "transcripts", listOf(Col("item_id", ColType.TEXT), Col("attachment_id", ColType.TEXT), Col("model_id", ColType.TEXT), Col("language", ColType.TEXT),
+        Col("confidence", ColType.REAL), Col("created_at", ColType.INT), Col("updated_at", ColType.INT), Col("user_state", ColType.TEXT))),
+    /** Text read from pictures (OCR): kept, so a restore does not need the model again, and analysed with the item. */
+    RECOGNIZED(11, "recognized_text", listOf(Col("id", ColType.TEXT), Col("item_id", ColType.TEXT), Col("attachment_id", ColType.TEXT, true), Col("kind", ColType.TEXT),
+        Col("text", ColType.TEXT), Col("confidence", ColType.REAL), Col("model_id", ColType.TEXT), Col("created_at", ColType.INT))),
     /** What the user did with each card, with an anchor that finds the same card again after the facts behind it are re-made. */
-    CARD_STATES(9, "cards", listOf(Col("kind", ColType.TEXT), Col("item_id", ColType.TEXT), Col("anchor", ColType.TEXT), Col("state", ColType.TEXT),
+    CARD_STATES(12, "cards", listOf(Col("kind", ColType.TEXT), Col("item_id", ColType.TEXT), Col("anchor", ColType.TEXT), Col("state", ColType.TEXT),
         Col("created_at", ColType.INT), Col("shown_at", ColType.INT, true), Col("acted_at", ColType.INT, true), Col("snooze_until", ColType.INT, true)));
 
     companion object {

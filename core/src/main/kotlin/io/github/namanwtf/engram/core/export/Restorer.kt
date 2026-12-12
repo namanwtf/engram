@@ -24,9 +24,13 @@ enum class RestorePhase { READING, REBUILDING }
  * rejected, promises they marked, and what they did with cards. Everything derived (full-text rows, vectors, automatic facts and links,
  * cards) is made again by running the same analysis as at capture, so a crafted file cannot plant search results or cards.
  *
- * Capture sources are never switched on by a restore: every source in [SOURCES_OFF] (every way of capturing but a note typed in
- * Engram) is set off, whatever the export says, and per-app switches (notifications of one app) are only carried when they are off
- * (decisions D43). The person switches on what they want afterwards.
+ * Capture sources are never switched on by a restore: every consent row of the export comes back **off** (one app's notifications,
+ * one calendar with the identity it was given for, each source), and every source in [SOURCES_OFF] (every way of capturing but a
+ * note typed in Engram) is set off at the end whatever the export says (decisions D93). The person switches on what they want.
+ *
+ * What a source or a model already did comes back as it was: items keep their source keys (so a calendar read updates them in place),
+ * keys forgotten one by one stay forgotten, transcripts and text read from pictures are kept, so only a file that was never read or
+ * transcribed waits for a model again. The models themselves are not in an export: they are imported again on the new phone.
  *
  * All of it happens in one database transaction under the store lock. If anything is wrong (wrong phrase, damage, truncation at any
  * point, a record out of order, an oversize part, a cancel) the transaction is rolled back and the files written so far are deleted:
@@ -124,6 +128,10 @@ class Restorer(private val store: MemoryStore) {
                     Rec.FILE_BEGIN -> file(rec.payload, reader)
                     Rec.END -> {
                         rebuild()
+                        // a transcript or a reading belongs to a file of its own item, which must have come with the export
+                        val orphans = db.count("SELECT COUNT(*) FROM transcripts t WHERE NOT EXISTS (SELECT 1 FROM attachments a WHERE a.id = t.attachment_id AND a.item_id = t.item_id)") +
+                            db.count("SELECT COUNT(*) FROM recognized_text r WHERE r.attachment_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM attachments a WHERE a.id = r.attachment_id AND a.item_id = r.item_id)")
+                        if (orphans > 0) throw damaged("text read from a file that is not in the export")
                         val n = Fields.decode(rec.payload, 0, listOf(Col("n", ColType.INT)))[0] as Long
                         if (n != records) throw damaged("the export says $n records, it holds $records")
                         // reaching the end of the decrypted stream is what proves the last chunk is there and is the last one
@@ -153,7 +161,13 @@ class Restorer(private val store: MemoryStore) {
                 Table.ITEMS -> {
                     id(v[0]); id(v[13])
                     // a value this build does not know is refused, never read as a default: a sensitivity must not quietly become a lower one
-                    known(v[1], ITEM_KINDS, "item kind"); known(v[8], SENSITIVITIES, "sensitivity"); known(v[9], DIRECTIONS, "direction"); known(v[14], ITEM_STATES, "item state")
+                    known(v[1], ITEM_KINDS, "item kind"); known(v[2], SOURCES, "item source"); known(v[8], SENSITIVITIES, "sensitivity")
+                    known(v[9], DIRECTIONS, "direction"); known(v[14], ITEM_STATES, "item state")
+                    // a source key may be anything the source said, within reason; its fingerprint is what Engram writes (hex SHA-256)
+                    if ((v[15] as String?)?.let { it.isEmpty() || it.length > MAX_KEY_CHARS } == true) throw damaged("source key")
+                    if ((v[16] as String?)?.let { !HASH.matches(it) } == true) throw damaged("source fingerprint")
+                    // two items with the same source key break the unique index: that is damage, not a row to drop quietly
+                    if (v[15] != null && db.count("SELECT COUNT(*) FROM items WHERE source = ? AND source_key = ?", listOf(v[2], v[15])) > 0) throw damaged("two items with one source key")
                     if ((v[5] as String).length > MemoryStore.MAX_TITLE_CHARS || (v[6] as String).length > MemoryStore.MAX_TEXT_CHARS) {
                         throw ExportException(ExportException.Reason.TOO_LARGE, "an item is longer than Engram keeps")
                     }
@@ -161,12 +175,30 @@ class Restorer(private val store: MemoryStore) {
                 }
                 Table.ENTITIES -> { id(v[0]); userState(v[5]); insert(t, v) }
                 Table.ALIASES -> insert(t, v)
-                Table.EXTRACTIONS -> { userState(v[10]); if (v[10] != "auto") insert(t, v) }
+                Table.EXTRACTIONS -> { userState(v[10]); if (!(v[10] == "auto" && (v[7] as String).startsWith("extractor:"))) { id(v[0]); itemExists(v[1]); insert(t, v) } }
                 Table.LINKS -> { userState(v[11]); if (!(v[11] == "auto" && (v[9] as String).startsWith("extractor:"))) insert(t, v) }
                 Table.COMMITMENTS -> { userState(v[10]); if (v[10] != "auto" || v[7] != "open") insert(t, v) }
                 Table.CONSENTS -> {
-                    // never on: an "off" is kept; an "on" is not carried (and every source is set off at the end anyway)
-                    if (v[1] == 0L) { store.consents.set(v[0] as String, false, "kept off by a restore"); keptOff++ } else reset++
+                    // every switch comes back, and every one comes back off: one app's notifications, one calendar (with what it was
+                    // given for), each source. The person switches on again what they want, each through its own permission flow.
+                    val key = v[0] as String
+                    if (key.length > MAX_KEY_CHARS || key.substringBefore(':') !in SOURCES || (key.contains(':') && key.substringAfter(':').isEmpty())) throw damaged("consent key")
+                    if (v[1] != 0L && v[1] != 1L) throw damaged("consent state")
+                    if ((v[4] as String?)?.let { it.length > MAX_KEY_CHARS } == true) throw damaged("consent identity")
+                    store.consents.set(key, false, if (v[1] == 0L) "kept off by a restore" else "set off by a restore", v[4] as String?)
+                    if (v[1] == 0L) keptOff++ else reset++
+                }
+                Table.TOMBSTONES -> { known(v[0], SOURCES, "source"); if (!HASH.matches(v[1] as String)) throw damaged("forgotten key"); insert(t, v) }
+                Table.TRANSCRIPTS -> {
+                    id(v[0]); id(v[1]); itemExists(v[0]); userState(v[7]); confidence(v[4])
+                    if ((v[2] as String).length > 200 || (v[3] as String).length > 40) throw damaged("transcript model")
+                    insert(t, v)
+                }
+                Table.RECOGNIZED -> {
+                    id(v[0]); id(v[1]); id(v[2], nullable = true); itemExists(v[1]); known(v[3], RECOGNIZED_KINDS, "kind of read text"); confidence(v[5])
+                    if ((v[4] as String).length > MemoryStore.MAX_TEXT_CHARS) throw ExportException(ExportException.Reason.TOO_LARGE, "read text longer than Engram keeps")
+                    if ((v[6] as String).length > 200) throw damaged("model of read text")
+                    insert(t, v)
                 }
                 Table.CARD_STATES -> { rebuild(); cardState(v) }
             }
@@ -240,10 +272,17 @@ class Restorer(private val store: MemoryStore) {
             store.storeBlob(id, itemId, meta[2] as String, meta[3] as String, size, meta[5] as Long, data, written)
             data.drainToEnd()
             files++
-            // a picture or a voice note without text waits for OCR or transcription again, as at capture
-            val kind = meta[2] as String
-            if ((kind == "image" || kind == "audio") && text.isBlank()) {
-                db.execute("INSERT INTO jobs(id, item_id, kind, created_at) VALUES(?,?,?,?)", listOf(Ids.new(store.now()), itemId, if (kind == "audio") "transcribe" else "ocr", store.now()))
+            // what was already read or transcribed came with the export: only what was not waits for a model again (models are not exported)
+            val needs = when (fileKind) {
+                // a voice note waits for transcription as at capture: no text of its own yet, and no transcript
+                "audio" -> text.isBlank() && db.count("SELECT COUNT(*) FROM transcripts WHERE item_id = ?", listOf(itemId)) == 0L
+                // a picture waits for OCR when it has no reading, even when the person typed text next to it
+                "image" -> db.count("SELECT COUNT(*) FROM recognized_text WHERE item_id = ? AND (attachment_id = ? OR attachment_id IS NULL)", listOf(itemId, id)) == 0L
+                else -> false
+            }
+            val job = if (fileKind == "audio") "transcribe" else MemoryStore.JOB_OCR
+            if (needs && db.count("SELECT COUNT(*) FROM jobs WHERE item_id = ? AND kind = ? AND state = 'pending'", listOf(itemId, job)) == 0L) {
+                db.execute("INSERT INTO jobs(id, item_id, kind, created_at) VALUES(?,?,?,?)", listOf(Ids.new(store.now()), itemId, job, store.now()))
             }
         }
 
@@ -253,6 +292,10 @@ class Restorer(private val store: MemoryStore) {
         }
 
         private fun userState(v: Any?) { if (v !in USER_STATES) throw damaged("user state") }
+
+        private fun itemExists(v: Any?) { if (db.count("SELECT COUNT(*) FROM items WHERE id = ?", listOf(v)) == 0L) throw damaged("text for an item that is not in the export") }
+
+        private fun confidence(v: Any?) { if (v !is Double || v.isNaN() || v < 0.0 || v > 1.0) throw damaged("confidence") }
 
         private fun known(v: Any?, allowed: Set<String>, what: String) { if (v !in allowed) throw damaged("unknown $what") }
     }
@@ -319,6 +362,10 @@ class Restorer(private val store: MemoryStore) {
         private val DIRECTIONS = Direction.entries.map { it.name.lowercase() }.toSet()
         private val ITEM_STATES = setOf("active", "done", "archived")
         private val FILE_KINDS = setOf("image", "audio", "file")
+        private val SOURCES = CaptureSource.entries.map { it.wire }.toSet()
+        private val RECOGNIZED_KINDS = setOf(MemoryStore.KIND_OCR)
+        private val HASH = Regex("[0-9a-f]{64}")
+        private const val MAX_KEY_CHARS = 1000
         private val MIME = Regex("[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*/[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*")
         private fun damaged(why: String) = ExportException(ExportException.Reason.DAMAGED, why)
     }

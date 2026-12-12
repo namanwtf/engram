@@ -24,7 +24,7 @@ import kotlin.test.assertTrue
 /** The key of an export is its own, a written file is read back before it counts, and every failure says what it is. */
 class ExportHardeningTest {
     private val p = Phrase()
-    private val item = listOf("A1", "note", "manual", 1L, 1L, "", "x", null, "personal", "self", null, null, null, "E1", "active")
+    private val item = listOf("A1", "note", "manual", 1L, 1L, "", "x", null, "personal", "self", null, null, null, "E1", "active", null, null)
 
     private fun withFile(): Pair<io.github.namanwtf.engram.core.store.StoreFixture, ByteArray> {
         val f = fixture()
