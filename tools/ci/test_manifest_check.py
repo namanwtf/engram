@@ -97,11 +97,16 @@ class ComponentTests(unittest.TestCase):
 
 class DexTests(unittest.TestCase):
     def test_onnxruntime_telemetry_is_a_tracker(self):
-        # ONNX Runtime 1.30+ carries an uploader; a bump that brings it back must fail the build
+        # ONNX Runtime 1.29+ carries an uploader; a bump that brings it back must fail the build
         self.assertIn(b"Lai/onnxruntime/telemetry/", mc.TRACKER_PATTERNS)
         dex = b"dex\n035\x00...Lai/onnxruntime/telemetry/HttpClient;..."
         self.assertTrue(any(p in dex for p in mc.TRACKER_PATTERNS))
         self.assertFalse(any(p in b"Lai/onnxruntime/OrtSession;" for p in mc.TRACKER_PATTERNS))
+
+    def test_onnxruntime_telemetry_classes_are_caught(self):
+        for cls in (b"Lai/onnxruntime/telemetry/HttpClient;", b"Lai/onnxruntime/TelemetryInitializer;", b"Lai/onnxruntime/x/OrtTelemetry;"):
+            self.assertTrue(mc.dex_findings("classes.dex", b"\x00" + cls + b"\x00", True), cls)
+        self.assertEqual([], mc.dex_findings("classes.dex", b"Lai/onnxruntime/OrtSession;Lai/onnxruntime/OnnxTensor;", False))
 
 
 if __name__ == "__main__":

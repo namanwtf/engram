@@ -96,6 +96,24 @@ TRACKER_PATTERNS = [
     # ONNX Runtime 1.29 and later ship an HTTP telemetry client started by a content provider; Engram pins a release without it
     b"Lai/onnxruntime/telemetry/", b"Lai/onnxruntime/TelemetryInitializer;",
 ]
+# any class of the ONNX Runtime package whose name says telemetry (the uploader, its startup initializer, a later rename)
+TRACKER_REGEXES = [re.compile(rb"Lai/onnxruntime/[A-Za-z0-9_/$]*elemetry")]
+
+
+def dex_findings(name, data, debug):
+    """What one dex file of an APK must not contain."""
+    found = []
+    for pat in TRACKER_PATTERNS:
+        if pat in data:
+            found.append(f"{name} references tracker/SDK package {pat.decode()}")
+    for rx in TRACKER_REGEXES:
+        m = rx.search(data)
+        if m:
+            found.append(f"{name} references tracker class {m.group(0).decode()}")
+    for pat in ([] if debug else NETWORK_DEX_PATTERNS):  # the debug build carries Compose tooling
+        if pat in data:
+            found.append(f"{name} references network class {pat.decode()}")
+    return found
 
 
 def run(cmd):
@@ -177,13 +195,7 @@ def check_apk(apk, aapt2, errors, debug):
     with zipfile.ZipFile(apk) as z:
         for name in z.namelist():
             if re.fullmatch(r"classes\d*\.dex", name):
-                data = z.read(name)
-                for pat in TRACKER_PATTERNS:
-                    if pat in data:
-                        errors.append(f"{apk}: {name} references tracker/SDK package {pat.decode()}")
-                for pat in ([] if debug else NETWORK_DEX_PATTERNS):  # the debug build carries Compose tooling
-                    if pat in data:
-                        errors.append(f"{apk}: {name} references network class {pat.decode()}")
+                errors.extend(f"{apk}: {e}" for e in dex_findings(name, z.read(name), debug))
 
 
 def main():
