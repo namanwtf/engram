@@ -356,6 +356,6 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     private companion object {
         const val WORKER_NAME = "engram-vault"
         val INBOX_AAD = "engram/inbox-key/v1".toByteArray()
-        const val MAX_ENVELOPE_BYTES = 64L * 1024 * 1024
+        const val MAX_ENVELOPE_BYTES = Envelope.MAX_SEALED_BYTES
     }
 }

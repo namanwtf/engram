@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.ui.common.ConfirmDialog
 import io.github.namanwtf.engram.ui.common.EmptyState
 import io.github.namanwtf.engram.ui.common.LoadError
@@ -75,6 +76,7 @@ fun ItemDetailScreen(
                     val d = (load as ItemLoad.Ready).detail
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                         ItemBody(d.item)
+                        if (d.item.kind == ItemKind.VOICE) VoiceSection(d, model)
                         ItemMeta(d.item, model)
                         FactsSection(d, model)
                         CommitmentsSection(d, model)
@@ -109,7 +111,8 @@ private fun ItemBody(item: io.github.namanwtf.engram.core.model.Item) {
         SelectionContainer {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 if (item.title.isNotBlank()) Text(item.title, style = MaterialTheme.typography.titleLarge)
-                if (item.text.isNotBlank()) Text(item.text, style = MaterialTheme.typography.bodyLarge)
+                if (item.kind == ItemKind.VOICE) Unit // the transcript is shown with the recording, with where it came from
+                else if (item.text.isNotBlank()) Text(item.text, style = MaterialTheme.typography.bodyLarge)
                 else if (item.title.isBlank()) Text(item.headline().ifEmpty { stringResource(R.string.item_no_text) }, style = MaterialTheme.typography.bodyLarge)
             }
         }

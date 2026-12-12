@@ -12,6 +12,9 @@ class CaptureModel(private val c: AppController, private val scope: CoroutineSco
     var saving by mutableStateOf(false)
         private set
 
+    /** The microphone (it lives in the controller, so a recording survives a rotation and is saved even if Engram locks). */
+    val voice get() = c.voiceNotes
+
     fun save(onSaved: () -> Unit = {}) {
         val t = text
         if (t.isBlank() || saving) return

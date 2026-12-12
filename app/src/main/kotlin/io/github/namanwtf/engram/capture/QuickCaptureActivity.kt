@@ -1,6 +1,17 @@
 package io.github.namanwtf.engram.capture
 
+import android.Manifest
+import android.app.Application
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.ActivityCompat
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModelProvider
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -33,18 +44,30 @@ import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewCapture
+import io.github.namanwtf.engram.engram
+import io.github.namanwtf.engram.ui.capture.VoiceRecordRow
+import io.github.namanwtf.engram.voice.MicSource
+import io.github.namanwtf.engram.voice.VoiceNotes
 
 /**
- * A small sheet to jot a note from the Quick Settings tile or a shortcut. It is shown over the lock screen and seals the note into the
- * inbox without unlocking Engram (the note is encrypted for the sealed inbox, which this screen cannot read back).
+ * A small sheet to jot a note, or record a voice note, from the Quick Settings tile or a shortcut. It is shown over the lock screen and
+ * seals the note into the inbox without unlocking Engram (the note is encrypted for the sealed inbox, which this screen cannot read back).
  */
 class QuickCaptureActivity : ComponentActivity() {
+    private val voiceModel by lazy { ViewModelProvider(this)[QuickVoiceModel::class.java] }
+
+    private val micAccess = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val permanent = !granted && !ActivityCompat.shouldShowRequestPermissionRationale(this, Manifest.permission.RECORD_AUDIO)
+        voiceModel.voice(this).permissionResult(granted, permanent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         @Suppress("DEPRECATION") window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
         // nothing typed here may show up in screenshots or the recents preview
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         val source = if (intent.getStringExtra(EXTRA_SOURCE) == CaptureSource.TILE.wire) CaptureSource.TILE else CaptureSource.MANUAL
+        val voice = voiceModel.voice(this, actor = source.wire)
         setContent {
             CaptureTheme {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
@@ -53,18 +76,66 @@ class QuickCaptureActivity : ComponentActivity() {
                             Capturer.toast(this, Capturer.submit(this, NewCapture(source, ItemKind.NOTE, text, createdAt = Capturer.now(), actor = source.wire)))
                             finish()
                         },
-                        onCancel = { finish() },
+                        onCancel = { voice.stopAndSave(); finish() },
+                        voice = {
+                            VoiceRecordRow(voice, onAskPermission = ::askMicrophone, onOpenSettings = ::openAppSettings)
+                        },
                     )
                 }
             }
         }
     }
 
+    override fun onStop() {
+        super.onStop()
+        // leaving the sheet (home, the screen turning off, another app) ends the recording and keeps it
+        if (!isChangingConfigurations) voiceModel.voice(this).stopAndSave()
+    }
+
+    private fun askMicrophone() {
+        val voice = voiceModel.voice(this)
+        val permission = Manifest.permission.RECORD_AUDIO
+        val prefs = engram.prefs
+        when {
+            MicSource.hasPermission(this) -> voice.permissionResult(true, false)
+            prefs.micAccessAsked && !ActivityCompat.shouldShowRequestPermissionRationale(this, permission) -> voice.needsSettings()
+            else -> { prefs.micAccessAsked = true; micAccess.launch(permission) }
+        }
+    }
+
+    private fun openAppSettings() {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+        try { startActivity(intent) } catch (_: Exception) { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } }
+    }
+
     companion object { const val EXTRA_SOURCE = "source" }
 }
 
+/** Keeps the microphone across a rotation of the quick note. Saving runs in the app's scope, so it finishes after the sheet closes. */
+class QuickVoiceModel(application: Application) : AndroidViewModel(application) {
+    private var notes: VoiceNotes? = null
+
+    fun voice(context: Context, actor: String = CaptureSource.TILE.wire): VoiceNotes = notes ?: run {
+        val app = context.engram
+        VoiceNotes(app, app.appScope, actor, say = { o -> say(app, o) }).also { notes = it }
+    }
+
+    private fun say(context: Context, o: VoiceNotes.Outcome) {
+        when (o) {
+            is VoiceNotes.Outcome.Problem -> Toast.makeText(context, o.res, Toast.LENGTH_LONG).show()
+            is VoiceNotes.Outcome.Saved -> when (o.capture) {
+                Capturer.Outcome.Saved -> Toast.makeText(context, R.string.voice_saved, Toast.LENGTH_SHORT).show()
+                Capturer.Outcome.SourceOff -> Toast.makeText(context, R.string.voice_off, Toast.LENGTH_SHORT).show()
+                else -> Capturer.toast(context, o.capture)
+            }
+        }
+    }
+
+    override fun onCleared() { notes?.stopAndSave() }
+}
+
 @Composable
-private fun QuickCaptureSheet(onSave: (String) -> Unit, onCancel: () -> Unit) {
+private fun QuickCaptureSheet(onSave: (String) -> Unit, onCancel: () -> Unit, voice: @Composable () -> Unit) {
     var text by remember { mutableStateOf("") } // not saved: nothing typed here goes into the system's saved state
     val focus = remember { FocusRequester() }
     androidx.compose.runtime.LaunchedEffect(Unit) { focus.requestFocus() }
@@ -77,6 +148,7 @@ private fun QuickCaptureSheet(onSave: (String) -> Unit, onCancel: () -> Unit) {
             minLines = 3, maxLines = 8,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         )
+        voice()
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
             Button(onClick = { if (text.isNotBlank()) onSave(text.trim()) }, enabled = text.isNotBlank()) { Text(stringResource(R.string.save)) }

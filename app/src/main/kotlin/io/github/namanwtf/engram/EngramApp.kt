@@ -10,12 +10,24 @@ import android.os.Looper
 import androidx.core.content.ContextCompat
 import io.github.namanwtf.engram.vault.Vault
 import io.github.namanwtf.engram.vault.VaultState
+import io.github.namanwtf.engram.voice.TranscribeJobService
+import io.github.namanwtf.engram.voice.VoiceTranscription
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 
 class EngramApp : Application() {
     lateinit var vault: Vault
         private set
     lateinit var prefs: AppPrefs
         private set
+    lateinit var voice: VoiceTranscription
+        private set
+
+    /** For work that must finish even when the screen that started it goes away (saving a voice note). */
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     @Volatile private var leftAt = 0L
 
@@ -23,11 +35,24 @@ class EngramApp : Application() {
         super.onCreate()
         vault = Vault(this)
         prefs = AppPrefs(this)
+        voice = VoiceTranscription(this, vault)
         io.github.namanwtf.engram.capture.ScreenshotWatcher.schedule(this)
+        // voice notes are turned into text while charging, and only while the memory is open: arm the job when something waits, drop it at lock
+        appScope.launch {
+            combine(vault.state, vault.pendingInbox) { s, n -> s to n }.collect { (state, _) ->
+                if (state == VaultState.UNLOCKED) armTranscription() else runCatching { TranscribeJobService.cancel(this@EngramApp) }
+            }
+        }
         // lock when the screen turns off (a dynamic receiver of this process only: it costs nothing while the process is not running)
         ContextCompat.registerReceiver(this, object : BroadcastReceiver() {
             override fun onReceive(c: Context?, i: Intent?) { if (prefs.lockOnScreenOff) vault.lock() }
         }, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
+    private fun armTranscription() {
+        val s = vault.session ?: return
+        val waiting = runCatching { synchronized(s.store.lock) { if (vault.session === s) s.store.pendingJobs("transcribe").isNotEmpty() else false } }.getOrDefault(false)
+        if (waiting) runCatching { TranscribeJobService.schedule(this) }
     }
 
     private val handler = Handler(Looper.getMainLooper())

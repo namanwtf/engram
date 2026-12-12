@@ -1,5 +1,6 @@
 package io.github.namanwtf.engram
 
+import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -19,6 +20,7 @@ import io.github.namanwtf.engram.ui.EngramRoot
 import io.github.namanwtf.engram.ui.common.hardenAgainstOverlays
 import io.github.namanwtf.engram.ui.state.FlowAction
 import io.github.namanwtf.engram.ui.state.MainViewModel
+import io.github.namanwtf.engram.voice.MicSource
 
 /**
  * The one screen of the app. A FragmentActivity because the biometric prompt needs one. Everything it shows is behind FLAG_SECURE, so
@@ -35,6 +37,11 @@ class MainActivity : FragmentActivity(), EngramHost {
     private fun runtimeAnswer(source: CaptureSource, granted: Boolean) {
         val permission = SourceAccess.permission(source) ?: return
         model.sources.permissionResult(source, granted, canAskAgain = ActivityCompat.shouldShowRequestPermissionRationale(this, permission))
+    }
+
+    private val micAccess = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val permanent = !granted && !ActivityCompat.shouldShowRequestPermissionRationale(this, Manifest.permission.RECORD_AUDIO)
+        model.controller.voiceNotes.permissionResult(granted, permanent)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,7 +61,10 @@ class MainActivity : FragmentActivity(), EngramHost {
     override fun onStop() {
         super.onStop()
         // folding, unfolding or rotating recreates the Activity: that is not leaving the app
-        if (!isChangingConfigurations) engram.onLeft()
+        if (!isChangingConfigurations) {
+            model.controller.voiceNotes.stopAndSave() // the microphone is used only while the sheet is on screen
+            engram.onLeft()
+        }
     }
 
     override fun onResume() {
@@ -69,6 +79,7 @@ class MainActivity : FragmentActivity(), EngramHost {
 
     /** The person read why and said continue: Android's dialog, its access page, or (when it will not ask again) the advice for settings. */
     override fun onNeedsPermission(source: CaptureSource) {
+        if (source == CaptureSource.VOICE) { askMicrophone(); return } // asked at the first tap of the microphone, not by the switch
         val permission = SourceAccess.permission(source)
         val askedBefore = permission != null && (engram.prefs.asked(permission) || (source == CaptureSource.SCREENSHOT && engram.prefs.photoAccessAsked))
         val canAskAgain = permission == null || ActivityCompat.shouldShowRequestPermissionRationale(this, permission)
@@ -91,6 +102,16 @@ class MainActivity : FragmentActivity(), EngramHost {
                 if (NotificationAccess.settingsIntents(this).none { runCatching { startActivity(it) }.isSuccess }) startActivity(Intent(Settings.ACTION_SETTINGS))
             }
             FlowAction.OPEN_APP_DETAILS -> openAppSettings()
+        }
+    }
+
+    private fun askMicrophone() {
+        val voice = model.controller.voiceNotes
+        val permission = Manifest.permission.RECORD_AUDIO
+        when {
+            MicSource.hasPermission(this) -> voice.permissionResult(true, false)
+            engram.prefs.micAccessAsked && !ActivityCompat.shouldShowRequestPermissionRationale(this, permission) -> voice.needsSettings()
+            else -> { engram.prefs.micAccessAsked = true; micAccess.launch(permission) }
         }
     }
 

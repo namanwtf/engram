@@ -1,0 +1,124 @@
+package io.github.namanwtf.engram.voice
+
+import android.content.Context
+import androidx.annotation.StringRes
+import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.capture.Capturer
+import io.github.namanwtf.engram.core.model.CaptureSource
+import io.github.namanwtf.engram.core.model.ItemKind
+import io.github.namanwtf.engram.core.model.NewAttachment
+import io.github.namanwtf.engram.core.model.NewCapture
+import io.github.namanwtf.engram.core.voice.VoiceFormat
+import io.github.namanwtf.engram.core.voice.Wav
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** The questions asked before the microphone is used for the first time. */
+enum class MicPrompt {
+    /** Say why, in Engram's words; on "Continue" Android asks. */
+    EXPLAIN,
+    /** Android will not ask again: only the app's settings can allow the microphone. */
+    SETTINGS,
+}
+
+/**
+ * The microphone button of the capture sheet and the quick note. A tap starts recording (after the one-time permission questions), a
+ * second tap stops it, and the note is saved at once through the sealed inbox, the same door every capture uses, so it works while
+ * Engram is locked. Leaving the screen stops and saves too ([stopAndSave] from the screen's onStop). The microphone is open only
+ * between the two taps; there is no service and nothing records in the background. [scope] must outlive the screen (the app's scope),
+ * so a save that has started is never cancelled by the screen closing.
+ */
+class VoiceNotes(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val actor: String,
+    private val say: (Outcome) -> Unit,
+    source: () -> PcmSource = { MicSource() },
+    private val hasPermission: () -> Boolean = { MicSource.hasPermission(context) },
+) {
+    /** What happened, for a short message. */
+    sealed interface Outcome {
+        data class Saved(val capture: Capturer.Outcome) : Outcome
+        data class Problem(@StringRes val res: Int) : Outcome
+    }
+
+    val recorder = VoiceRecorder(source)
+    val state: StateFlow<RecorderState> get() = recorder.state
+
+    private val _prompt = MutableStateFlow<MicPrompt?>(null)
+    val prompt: StateFlow<MicPrompt?> = _prompt
+
+    private val _saving = MutableStateFlow(false)
+    val saving: StateFlow<Boolean> = _saving
+
+    @Volatile private var startedAt = 0L
+
+    init {
+        recorder.onLimit = { scope.launch { stopAndSave() } } // ten minutes: keep what was said
+    }
+
+    /** The microphone button was tapped. */
+    fun toggle() {
+        if (recorder.isRecording) { stopAndSave(); return }
+        if (_saving.value) return
+        Capturer.refusal(context, CaptureSource.VOICE)?.let { tell(Outcome.Saved(it)); return } // not set up, or switched off: do not record at all
+        if (!hasPermission()) { _prompt.value = MicPrompt.EXPLAIN; return }
+        startNow()
+    }
+
+    private fun startNow() {
+        startedAt = System.currentTimeMillis()
+        try { recorder.start() } catch (_: Exception) { tell(Outcome.Problem(R.string.voice_mic_failed)) }
+    }
+
+    /** Android answered the microphone request. [permanent]: refused, and Android will not ask again. */
+    fun permissionResult(granted: Boolean, permanent: Boolean) {
+        _prompt.value = null
+        if (granted) { startNow(); return }
+        tell(Outcome.Problem(R.string.voice_mic_denied))
+        if (permanent) _prompt.value = MicPrompt.SETTINGS
+    }
+
+    /** Android will not show its request: say where to allow the microphone. */
+    fun needsSettings() { _prompt.value = MicPrompt.SETTINGS }
+
+    fun dismissPrompt() { _prompt.value = null }
+
+    /** Stops the microphone and keeps what was recorded. Nothing happens when not recording. */
+    fun stopAndSave() {
+        if (!recorder.isRecording) return
+        val pcm = recorder.stop()
+        if (pcm.size < MIN_SAMPLES) { pcm.fill(0); tell(Outcome.Problem(R.string.voice_too_short)); return }
+        _saving.value = true
+        val created = startedAt
+        scope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                val wav = Wav.encode(pcm)
+                pcm.fill(0)
+                try {
+                    Capturer.submit(
+                        context,
+                        NewCapture(
+                            source = CaptureSource.VOICE, kind = ItemKind.VOICE, text = "", createdAt = created, actor = actor,
+                            attachments = listOf(NewAttachment(VoiceFormat.ATTACHMENT_KIND, VoiceFormat.MIME, wav)),
+                        ),
+                    )
+                } finally { wav.fill(0) }
+            }
+            _saving.value = false
+            tell(Outcome.Saved(outcome))
+        }
+    }
+
+    /** Messages are shown on the main thread, whichever thread the recording ended on. */
+    private fun tell(o: Outcome) { scope.launch(Dispatchers.Main) { say(o) } }
+
+    companion object {
+        /** A tap that recorded less than this (0.3 s) is taken as a slip, not a note. */
+        const val MIN_SAMPLES = VoiceFormat.SAMPLE_RATE * 3 / 10
+    }
+}

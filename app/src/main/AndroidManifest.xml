@@ -11,6 +11,9 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <!-- Reading the calendars the user picks (never writing): asked for only when the user switches the calendar source on. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!-- Voice notes: asked for on the first tap of the microphone button, used only between the taps on record and stop while the
+         capture sheet is on screen. No foreground service: nothing records in the background. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Lets the boot receiver re-arm the screenshot watcher (a JobScheduler content-trigger job, no polling) after a restart. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
@@ -141,5 +144,10 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+        <!-- Turns waiting voice notes into text while the phone charges and Engram is unlocked (a JobScheduler job, no polling). -->
+        <service
+            android:name=".voice.TranscribeJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
 </manifest>

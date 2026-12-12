@@ -19,7 +19,7 @@
     <string name="source_tile_why">Save what you are looking at with one tap from the Quick Settings panel.</string>
     <string name="source_screenshot_why">Reads new screenshots on this phone, so a ticket or a chat you captured is not lost. Needs photo access.</string>
     <string name="source_camera_why">Keep a photo of a note, a receipt or a whiteboard. Only when you take or choose one.</string>
-    <string name="source_voice_why">Say it instead of typing it. Recorded only while you hold the button; turned into text on this phone.</string>
+    <string name="source_voice_why">Say it instead of typing it. Recorded only between your two taps on the microphone; turned into text on this phone.</string>
     <string name="source_notification_why">Keeps notifications from apps you pick, such as a question you have not answered. Needs notification access that you allow in Android\'s settings.</string>
     <string name="source_calendar_why">Reads the calendars you choose so plans and trips show up on Today and next to your notes. Never writes to them. Needs calendar access.</string>
     <string name="source_clipboard_why">Pastes what you copied, only when you tap paste inside Engram. It is never read in the background.</string>

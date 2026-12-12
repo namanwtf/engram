@@ -4,11 +4,19 @@ import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.model.Commitment
 import io.github.namanwtf.engram.core.model.EntityType
 import io.github.namanwtf.engram.core.model.Item
+import io.github.namanwtf.engram.core.model.ItemKind
+import io.github.namanwtf.engram.core.model.TranscriptInfo
 import io.github.namanwtf.engram.core.model.Link
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.model.StoredExtraction
 import io.github.namanwtf.engram.core.model.UserState
+import io.github.namanwtf.engram.voice.SpeechStatus
+import io.github.namanwtf.engram.voice.TranscribeOutcome
+import io.github.namanwtf.engram.voice.TranscribeProgress
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.mapLatest
@@ -22,6 +30,12 @@ data class ItemDetail(
     val extractions: List<StoredExtraction>,
     val links: List<LinkView>,
     val commitments: List<Commitment>,
+    /** For a voice note: where its text came from (null until it has been transcribed). */
+    val transcript: TranscriptInfo? = null,
+    /** For a voice note: the state of its transcription job ("pending", "failed", "done") or null. */
+    val transcribeJob: String? = null,
+    /** For a voice note: whether this phone can transcribe at all. */
+    val speech: SpeechStatus? = null,
 )
 
 sealed interface ItemLoad {
@@ -40,6 +54,7 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
         val r = c.attempt {
             val item = getItem(id) ?: return@attempt ItemLoad.Gone
             val names = graph.entities(null, 5000).associateBy { it.id }
+            val voice = item.kind == ItemKind.VOICE
             ItemLoad.Ready(
                 ItemDetail(
                     item = item,
@@ -49,6 +64,9 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
                         LinkView(l, e?.name, e?.id, e?.type)
                     },
                     commitments = graph.commitments(false, id),
+                    transcript = if (voice) transcriptOf(id) else null,
+                    transcribeJob = if (voice) jobState(id, "transcribe") else null,
+                    speech = if (voice) c.app.voice.status() else null,
                 ),
             )
         }
@@ -104,6 +122,34 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
     fun setSensitivity(id: String, s: Sensitivity) = change { updateItem(id, sensitivity = s) }
 
     fun clearDue(id: String) = change { updateItem(id, clearDue = true) }
+
+    /** The decrypted bytes of an attachment, in memory only (for playing a voice note). Null when locked or gone. */
+    suspend fun audio(attachmentId: String): ByteArray? = c.store { readAttachment(attachmentId) }
+
+    /** Voice notes being transcribed now, with how far each has got. */
+    val transcribing: StateFlow<Map<String, TranscribeProgress>> get() = c.app.voice.progress
+
+    /** "Transcribe now": runs at once (not waiting for the charger), off the main thread; stops if Engram locks. */
+    fun transcribeNow(id: String) {
+        c.scope.launch {
+            c.store { requeueJob(id, "transcribe") } ?: return@launch
+            c.changed()
+            val outcome = withContext(Dispatchers.Default) { c.app.voice.transcribe(id) }
+            when (outcome) {
+                TranscribeOutcome.DONE -> c.message(R.string.msg_transcribed)
+                TranscribeOutcome.KEPT_CORRECTION -> c.message(R.string.msg_transcript_kept)
+                TranscribeOutcome.NO_MODEL -> c.message(R.string.transcript_no_model)
+                TranscribeOutcome.FAILED -> c.message(R.string.msg_transcribe_failed)
+                TranscribeOutcome.LOCKED, TranscribeOutcome.STOPPED, TranscribeOutcome.NOTHING_TO_DO -> Unit
+            }
+            c.changed()
+        }
+    }
+
+    /** The person's own version of a transcript: it replaces the model's text and is never replaced by a later run. */
+    fun correctTranscript(id: String, text: String) {
+        scope.launch { c.changeAndSay(R.string.msg_item_updated, R.string.msg_save_failed) { correctTranscript(id, text.trim()) } }
+    }
 
     /** [then] runs only when the item was really forgotten. */
     fun forget(id: String, then: () -> Unit) {

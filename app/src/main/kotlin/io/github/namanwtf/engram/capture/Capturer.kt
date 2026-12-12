@@ -18,9 +18,17 @@ object Capturer {
         data class Failed(val why: String) : Outcome
     }
 
-    fun submit(context: Context, capture: NewCapture): Outcome {
+    /** Why a capture from [source] would be refused before anything is recorded or typed, or null when it would be kept. */
+    fun refusal(context: Context, source: CaptureSource): Outcome? {
         val app = context.engram
         if (app.vault.state.value == VaultState.UNINITIALIZED) return Outcome.NotSetUp
+        if (!app.prefs.sourceOn(source.wire, CaptureConsents.defaultFor(source.wire))) return Outcome.SourceOff
+        return null
+    }
+
+    fun submit(context: Context, capture: NewCapture): Outcome {
+        val app = context.engram
+        refusal(context, capture.source)?.let { return it }
         if (!allowed(capture, app.prefs::sourceOn)) return Outcome.SourceOff
         return try {
             app.vault.enqueue(capture)

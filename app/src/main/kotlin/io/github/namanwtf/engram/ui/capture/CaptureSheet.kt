@@ -17,7 +17,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -28,18 +30,25 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.core.model.CaptureSource
+import io.github.namanwtf.engram.ui.LocalEngramHost
 import io.github.namanwtf.engram.ui.state.CaptureModel
 import io.github.namanwtf.engram.ui.theme.Spacing
 
-/** Type a note and keep it. Voice and camera are added here when they exist. */
+/** Type a note, or record one, and keep it. Camera is added here when it exists. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CaptureSheet(model: CaptureModel, onDismiss: () -> Unit) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    val host = LocalEngramHost.current
+    val activity = LocalActivity.current
+    // the microphone is used only while this sheet is on screen: closing it stops and keeps the recording (a rotation does not)
+    val close = { model.voice.stopAndSave(); onDismiss() }
+    DisposableEffect(Unit) { onDispose { if (activity?.isChangingConfigurations != true) model.voice.stopAndSave() } }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    ModalBottomSheet(onDismissRequest = close, sheetState = sheetState) {
         Column(
             Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(horizontal = Spacing.m).padding(bottom = Spacing.m),
             verticalArrangement = Arrangement.spacedBy(Spacing.s),
@@ -55,8 +64,9 @@ fun CaptureSheet(model: CaptureModel, onDismiss: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp).focusRequester(focus),
             )
             Text(stringResource(R.string.capture_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            VoiceRecordRow(model.voice, onAskPermission = { host.onNeedsPermission(CaptureSource.VOICE) }, onOpenSettings = host::openAppSettings)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_cancel)) }
+                TextButton(onClick = close, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_cancel)) }
                 Button(
                     onClick = { model.save(onSaved = onDismiss) },
                     enabled = model.text.isNotBlank() && !model.saving,

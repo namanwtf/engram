@@ -3,6 +3,9 @@ package io.github.namanwtf.engram.ui.state
 import androidx.annotation.StringRes
 import io.github.namanwtf.engram.AppPrefs
 import io.github.namanwtf.engram.EngramApp
+import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.capture.Capturer
+import io.github.namanwtf.engram.voice.VoiceNotes
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.store.MemoryStore
 import io.github.namanwtf.engram.vault.Vault
@@ -37,6 +40,9 @@ class AppController(val app: EngramApp, val scope: CoroutineScope) {
     val prefs: AppPrefs = app.prefs
     val sources = SourceSwitches(this)
 
+    /** The microphone of the capture sheet. Outlives a rotation and a lock (a note being recorded is saved through the sealed inbox). */
+    val voiceNotes = VoiceNotes(app, app.appScope, actor = "user", say = ::sayVoice)
+
     val vaultState: StateFlow<VaultState> = vault.state
     val pendingInbox: StateFlow<Int> = vault.pendingInbox
 
@@ -52,6 +58,22 @@ class AppController(val app: EngramApp, val scope: CoroutineScope) {
     init {
         // the inbox is drained in the background after unlock and after a capture; its count falling to zero means new items exist
         scope.launch { combine(vault.state, vault.pendingInbox) { s, n -> s to n }.collect { changed() } }
+        // a transcript was stored (by the charging job or "Transcribe now")
+        scope.launch { app.voice.updates.collect { changed() } }
+    }
+
+    private fun sayVoice(o: VoiceNotes.Outcome) {
+        when (o) {
+            is VoiceNotes.Outcome.Problem -> message(o.res)
+            is VoiceNotes.Outcome.Saved -> message(
+                when (o.capture) {
+                    Capturer.Outcome.Saved -> R.string.voice_saved
+                    Capturer.Outcome.NotSetUp -> R.string.capture_not_set_up
+                    Capturer.Outcome.SourceOff -> R.string.voice_off
+                    is Capturer.Outcome.Failed -> R.string.capture_failed
+                },
+            )
+        }
     }
 
     fun changed() { _version.update { it + 1 } }
