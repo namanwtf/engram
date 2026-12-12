@@ -5,7 +5,8 @@
 ```
  capture sources ──► sealed inbox (public-key, write-only) ──► [unlock] ──► ingest ──► event log + items
  share, tile, screenshots,                                                       │
- notifications, voice, typed                                                     ├─► extraction jobs (rules now; OCR / speech when a model is present)
+ notifications (picked apps), typed                                              ├─► extraction jobs (rules now; OCR / speech when a model is present)
+ calendar (read while unlocked) ──────────────────────────────────► CalendarSync ┤
                                                                                  ├─► graph (entities, links, commitments)  provenance + confidence
                                                                                  ├─► indexes (FTS5, vectors)
                                                                                  └─► cards (reply_owed, follow_up, travel)
@@ -24,11 +25,31 @@
   - `cards/` card generation with reasons.
   - `link/` Cosmos Link JSON-RPC handler, trust policy, tools.
 - `:app` is Android: Keystore wrap, SQLCipher `SqlDb`, encrypted file store, capture sources, job scheduling, Compose UI, the
-  bound provider service.
+  bound provider service. The parts of a capture source that decide something are plain Kotlin in `:app` too, tested on the JVM:
+  `NotificationRules` (what a notification becomes, or why it is skipped) and `PermissionFlow` (the guided request for an access).
+
+## Capture sources
+
+| Source | Trigger | Consent keys | Access |
+| --- | --- | --- | --- |
+| Share sheet, tile, typed note | the person's gesture | `share`, `tile`, `manual` (on by default) | none |
+| Screenshots | JobScheduler content trigger on MediaStore | `screenshot` | photos (runtime) |
+| Notifications | `EngramNotificationListener` callbacks only (component disabled while off) | `notification` and `notification:<package>` | notification access (settings page; restricted settings on sideloaded Android 13+) |
+| Calendar | memory opened, "Read now", content-trigger job with charging + idle | `calendar` and `calendar:<id>` | calendar (runtime, read only) |
+
+Every capture goes through `MemoryStore.capture`, directly (calendar, while unlocked) or through the sealed inbox (`Capturer` →
+`Vault.enqueue`, every other source, in any lock state). `MemoryStore.consentKeysOf` names the consents a capture needs; all of them must
+be on. `SourceSwitches` is the one place that switches a source: it runs the `PermissionFlow`, sets the consent, refreshes the plain
+copy (`Vault.mirrorConsents`, which also enables or disables the listener component and arms the jobs) and starts or stops the work.
+
+A capture that carries a `sourceKey` (a calendar instance: `calendar:<calendar>:<event>:<start>`) updates the item with the same source
+and key instead of adding one; `items.source_hash` makes an unchanged re-import a no-op. Facts a source states itself (an event's start,
+end, place and attendees) are an extraction with the extractor `source:calendar`, which re-running the rules leaves alone.
+`CalendarSync` imports a window and forgets the instances of that window that the calendar no longer has.
 
 ## Data model (v1)
 
-`events` (append-only), `items`, `attachments`, `extractions`, `entities`, `entity_aliases`, `links`, `commitments`,
+`events` (append-only; a re-import adds an `update` entry), `items` (with `source_key`, `source_hash` since schema 2), `attachments`, `extractions`, `entities`, `entity_aliases`, `links`, `commitments`,
 `embeddings`, `items_fts`, `cards`, `audit`, `capture_consents`, `link_consents`, `metrics`, `jobs`, `meta`. Every derived row
 points back to the event or item it came from (`provenance`) with a `confidence` and a `user_state`
 (`auto | confirmed | corrected | rejected`), so a correction survives re-extraction and a rejected fact stays rejected.

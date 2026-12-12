@@ -185,3 +185,45 @@ visible automatically" (developer.android.com, last updated 2026-12-04), "any ap
 the documented rule; it has **not been tested on a device here** (there is no emulator in this environment), and whether a later
 `call()` from a bound client still sees its packages should be checked on a phone with a second app. If it fails, the failure is closed:
 the caller is unidentified and gets `approval_required` however often it is approved, which is confusing but safe.
+
+## 2026-12-12 (notifications, calendar, permission flows)
+
+**D26. Notifications are kept per app, from five fields, and never past Android's redaction.** A notification is kept only when the
+source is on and its app is on the person's list (both `notification` and `notification:<package>`); the listener checks the package
+against the plain copy before it reads anything else, and the store checks both consents again when the capture is filed. Only the
+title, the text, the expanded text, the app and the time are read; ongoing, foreground-service, group-summary, media and empty
+notifications are skipped, and the same content under the same key is kept once (a hash per key, in memory). A notification the app
+marked secret, or whose content Android 15+ replaced, is dropped whole: no marker item. A marker ("your bank sent something at 10:02")
+would be noise on Today and a small leak of its own, and it was the less useful of the two choices the brief allowed. The listener
+component is disabled until the source is on, so "off" does not depend on the listener ignoring callbacks. The list of picked packages
+is in plain preferences (the listener must decide while locked); the alternative, sealing every app's notifications into the inbox
+and filtering at unlock, would write other apps' content to disk. The apps to pick from are the launchable ones, found with a
+`<queries>` entry for the launcher intent, not `QUERY_ALL_PACKAGES`. Detecting Android 15's redaction compares the text with the system
+placeholder (by resource name and English wording), because there is no public flag; this is not verified on a phone.
+
+**D27. One permission flow for every source.** `PermissionFlow` is a small state machine in `:app` with no Android types (Explain →
+Requesting → Granted / Denied / NeedsRestrictedSettings / PermanentlyDenied), used for photos, calendar and notification access, and
+tested on the JVM. The screenshot flow that existed is now one user of it. A settings page gives no answer, so the flow checks the
+access when Engram comes back to the front, and only after it really went to the background. When notification access is still off
+after its page on Android 13+ and the app was not installed by a store (`getInstallSourceInfo`: package source "store", or a known
+store as installer), the flow shows the "Allow restricted settings" steps with a button to App info and checks again on return. The
+install-source test is a heuristic (an installer that does not declare itself a store makes Engram show the steps even where Android
+would not block); showing them needlessly costs a paragraph, missing them leaves the person stuck. A source that Android allowed while
+Engram had locked itself (the person was in settings for a while) is switched on at the next unlock.
+
+**D28. The calendar is read, never written, and re-imports update in place.** The instances of the next 30 days of each calendar the
+person switched on (`calendar:<id>`) become `event` items whose stable key is calendar, event id and instance start (schema version 2
+adds `items.source_key` with a unique index per source, and `items.source_hash` so an unchanged re-import writes nothing). Start, end,
+place and attendees are stored as a `booking` extraction with the extractor `source:calendar`, which re-running the rules does not
+replace; the item's due time is the start, so it shows on Today; an event with a place also makes a travel card (without "Add to
+calendar"). An instance kept from a calendar that is still on, starting inside the window and no longer in the calendar, is forgotten
+(a cancelled meeting leaves Today); a calendar that could not be read is left out of that check. The calendar is read when the memory
+opens, on demand, and from a content-trigger JobScheduler job that also requires charging and idle. That job does nothing while
+Engram is locked: a re-import must update and delete items, which the write-only inbox cannot do, and sealing a copy of the whole
+calendar into the inbox every night would fill it with data the calendar already holds. So in practice most reads happen when the
+memory is opened. Switching one calendar off stops reading it and keeps what was read (as with every source); forgetting the calendar
+source deletes all of it. An attendee given by name becomes a person; one given only by address does not.
+
+**D29. Bank and payment texts are sensitive.** Besides one-time codes, the sensitivity rules mark as `sensitive` texts that say debited
+or credited, a balance, a transfer reference (UPI, NEFT, IMPS, RTGS) or a masked account number, and the Hindi words for debit and
+credit. Notifications are where these arrive most; a sensitive item is never handed to another app without that class approved.
