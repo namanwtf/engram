@@ -126,13 +126,36 @@ locked, but a locked Engram has no keys in memory. So:
   Names of inbox files and attachment files are time-ordered ids, so names and file times show when something was captured; an inbox
   file's name also says whether it holds a notification (see "Capture while locked"). Plain preferences also hold the number of waiting
   notifications the inbox dropped to make room (a count, shown on the Privacy screen, reset when the notification source is forgotten).
+- **Text read from pictures** (OCR) is stored in the `recognized_text` table of the encrypted database, indexed in the same
+  FTS5 table and embedded like the item's own text, and deleted with the item.
 - **Backups**: `allowBackup=false` and data-extraction rules exclude everything from cloud backup and device transfer. The
   only way data leaves is the user-initiated encrypted export.
+
+## Imported models
+
+Model files are public and not secret, so they are stored unencrypted in `noBackupFilesDir/models` (no backup) and deleted with
+the memory. They are not data, though: a model is **code-like input**. Its graph decides what the runtime computes on
+decrypted pictures inside Engram's process.
+
+- Only ONNX Runtime 1.28.0 parses a model file, and only files of an id in the pin table, of the format the entry names, under
+  its size cap. Text files (character lists) are read as UTF-8 lines, at most 50,000 lines of at most 16 characters each. No
+  other parser touches imported files; nothing in them is run as code by Engram.
+- A pinned entry is accepted only when the size and SHA-256 match exactly. An unpinned entry (all of them in this version)
+  needs the user to compare the hash with the publisher's page and type its first 8 characters; that acceptance is recorded
+  and visible in Privacy, Models and the audit log. The hash is computed again just before the file is switched on.
+- What a malicious or broken model could do: crash Engram or exhaust its memory (the pictures are decoded at most 4096 pixels
+  on the long side and 12 megapixels; the runner catches out-of-memory per picture); produce wrong or planted text, which then
+  is searchable and feeds extraction and cards like any other captured text and is treated as data, never as instructions;
+  exploit a bug in the ONNX Runtime parser or kernels, which would run in Engram's process with access to the unlocked memory.
+  It cannot send anything anywhere: Engram has no INTERNET permission, and the 1.28.0 runtime has no uploader (checked by the
+  manifest and dex scan in CI). Custom operator libraries are never registered, so a model cannot ask ORT to load native code.
+- While a picture is being read its decrypted bytes and bitmap are in memory; the byte copy is zeroed after use, the bitmap is
+  left to the garbage collector. A reading stops between boxes when the memory locks.
 
 ## Forget
 
 Forgetting an item (or a person, or a whole source) deletes, in one transaction, the event-log entry content, the item, its
-extractions, graph links that exist only because of it, commitments, cards, embeddings, full-text rows and the attachment
+extractions, graph links that exist only because of it, commitments, cards, embeddings, full-text rows, text read from its pictures and the attachment
 rows with their keys; then deletes the files; then runs `VACUUM` and the FTS5 `optimize` so no page keeps the old text. The
 in-memory vector index and every cache is purged. Captures that were made while locked and are still waiting in the sealed inbox are part of what is forgotten: "forget
 everything" deletes every pending envelope, and "forget a source" opens each pending envelope with the inbox key (the source is
@@ -352,4 +375,5 @@ rooted by its owner who knows this is fine; a phone that is rooted by an attacke
 - A fresh install of the same app on a rooted phone could be tampered with by whoever installs it. Verify the release
   certificate fingerprint (published in the release notes).
 - Embedding vectors approximate the text they come from. They are stored only inside the encrypted database.
-- The model files come from third parties: we pin their SHA-256 and the licence of every one (`docs/models.md`).
+- The model files come from third parties: we record the licence of every one and pin their SHA-256 (`docs/models.md`). None is
+  pinned yet, so in this version the user's typed confirmation of the publisher's hash is the only check; see "Imported models".

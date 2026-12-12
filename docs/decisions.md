@@ -402,3 +402,35 @@ Only a real change counts: the edit dialog sends the text only when it differs f
 and before the first transcript a blank text is not a correction. So a voice note whose title alone was edited keeps waiting for its
 transcript, and a transcribed note whose title was edited keeps its automatic transcript (tested).
 
+## 2026-12-12 (models and OCR)
+
+**D70. The OCR job needs charging, not idle.** The memory locks when the screen goes off, and a locked memory cannot be read, so
+a job that also waited for the phone to be idle would almost never find the memory open. The job therefore requires charging
+only; it is scheduled when the memory is unlocked with OCR work waiting, stops between text boxes when charging stops or the
+memory locks, and is cancelled by "delete the memory". "Read text now" on an item runs the same code at once. No wake lock, no
+foreground service.
+
+**D71. ONNX Runtime is held at 1.28.0.** The Android packages 1.29.0 to 1.32.0 add a telemetry uploader
+(`ai.onnxruntime.telemetry`, an HTTP client and a startup provider) and the INTERNET and network-state permissions; 1.28.0 has
+none of these (checked by unpacking each AAR). Engram never has INTERNET, so later versions are not usable as published. The CI
+manifest check now also fails on the `ai/onnxruntime/telemetry/` package in the dex.
+
+**D72. Three ABIs and compressed native libraries.** The APK ships arm64-v8a, armeabi-v7a and x86_64 (for the emulator) and
+leaves out 32-bit x86. Native libraries are stored compressed and extracted at install (`useLegacyPackaging`), which takes the
+release APK from about 160 MB to about 38 MB at the cost of some install-time disk space.
+
+**D73. Text read from pictures is kept apart from the item's own text.** It lives in a `recognized_text` table (one row per
+picture, with the model id and the mean CTC confidence) added by schema migration step 1 to 2. The item's text stays what the
+user captured; search, vectors, extraction, sensitivity and cards read both through `AnalysedText.of(item)`. A new reading
+replaces the old one for that picture; forgetting the item deletes the rows (tested on a file database). The step is
+self-contained so it can be renumbered if another line of work takes version 2 first.
+
+**D74. Unpinned models need the hash typed.** Until a file is pinned, the import shows the computed SHA-256 and the
+publisher's page and asks for the first 8 characters, so accepting is a deliberate comparison rather than a tap. Installed files
+are content-addressed (`<id>-<hash prefix>.<format>`), switched on by an atomic rename after a second hash, and listed in an
+`installed.json` that records how each was trusted. Files live in `noBackupFilesDir` and are deleted with the memory.
+
+**D75. The optional e5-small sentence embedder is not in this version.** It would add a model of about 120 MB (int8), a
+SentencePiece tokenizer to write and test, a re-embedding of every item, and a second vector space next to the lexical one,
+with no phone to measure speed or quality on. The lexical vectors stay. It can be registered later as one more entry in the pin
+table.
