@@ -26,10 +26,15 @@ class VaultKeys(private val master: ByteArray) {
         fun newMasterKey(): ByteArray = Aead.randomBytes(32)
 
         /** The master key wrapped by the recovery key, stored next to the Keystore-wrapped copy. */
-        fun wrapForRecovery(master: ByteArray, entropy: ByteArray): ByteArray =
-            Aead.seal(Recovery.recoveryKey(entropy), master, "engram/mk-recovery/v1".toByteArray())
+        fun wrapForRecovery(master: ByteArray, entropy: ByteArray): ByteArray {
+            val k = Recovery.recoveryKey(entropy)
+            try { return Aead.seal(k, master, "engram/mk-recovery/v1".toByteArray()) } finally { k.fill(0) }
+        }
 
-        fun unwrapFromRecovery(wrapped: ByteArray, entropy: ByteArray): ByteArray =
-            Aead.open(Recovery.recoveryKey(entropy), wrapped, "engram/mk-recovery/v1".toByteArray())
+        /** The master key from its recovery copy. The key made from [entropy] is zeroed when done, whatever the outcome. */
+        fun unwrapFromRecovery(wrapped: ByteArray, entropy: ByteArray): ByteArray {
+            val k = Recovery.recoveryKey(entropy)
+            try { return Aead.open(k, wrapped, "engram/mk-recovery/v1".toByteArray()) } finally { k.fill(0) }
+        }
     }
 }

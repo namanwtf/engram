@@ -20,12 +20,20 @@ object BackupWords {
     /** The entropy, or null when [sealed] is damaged, not made with these keys, or does not open [mkRec] to this master key. */
     fun open(keys: VaultKeys, sealed: ByteArray, mkRec: ByteArray): ByteArray? {
         val entropy = try { Aead.open(keys.backup, sealed, AAD) } catch (_: CryptoException) { return null }
+        if (matches(keys, entropy, mkRec)) return entropy
+        entropy.fill(0)
+        return null
+    }
+
+    /**
+     * True when [entropy] opens the recovery copy [mkRec] to the master key of [keys]: words typed by the person (a memory made by 0.1.0
+     * kept none) that belong to this memory. Compared in constant time; every copy of a key made here is zeroed.
+     */
+    fun matches(keys: VaultKeys, entropy: ByteArray, mkRec: ByteArray): Boolean {
         val master = keys.masterCopy()
         val unwrapped = try { VaultKeys.unwrapFromRecovery(mkRec, entropy) } catch (_: CryptoException) { null }
         try {
-            if (unwrapped != null && MessageDigest.isEqual(unwrapped, master)) return entropy
-            entropy.fill(0)
-            return null
+            return unwrapped != null && MessageDigest.isEqual(unwrapped, master)
         } finally {
             master.fill(0); unwrapped?.fill(0)
         }

@@ -5,6 +5,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class BackupWordsTest {
     private val master = VaultKeys.newMasterKey()
@@ -30,5 +31,14 @@ class BackupWordsTest {
         val opened = BackupWords.open(keys, BackupWords.seal(keys, entropy), rec)!!
         val typed = Recovery.fromPhrase(Recovery.toPhrase(entropy))!!
         assertContentEquals(ExportFormat.exportRoot(typed), ExportFormat.exportRoot(opened))
+    }
+
+    @Test fun typedWordsMatchOnlyTheirOwnMemory() {
+        // a memory made by 0.1.0 kept no words: the person types them, and they are kept only if they open this memory's recovery copy
+        val typed = Recovery.fromPhrase(Recovery.toPhrase(entropy))!!
+        assertTrue(BackupWords.matches(keys, typed, rec))
+        assertFalse(BackupWords.matches(keys, Recovery.newEntropy(), rec), "someone else's words")
+        assertFalse(BackupWords.matches(VaultKeys(VaultKeys.newMasterKey()), typed, rec), "another memory")
+        assertFalse(BackupWords.matches(keys, typed, rec.copyOf(rec.size - 1)), "a damaged recovery copy")
     }
 }
