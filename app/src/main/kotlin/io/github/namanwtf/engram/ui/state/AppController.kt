@@ -72,7 +72,7 @@ class AppController(val app: EngramApp, val scope: CoroutineScope) {
     private val eventChannel = Channel<UiEvent>(Channel.BUFFERED)
     val events: Flow<UiEvent> = eventChannel.receiveAsFlow()
 
-    /** Set by the Privacy screen just before it deletes an empty memory to restore an export in its place. */
+    /** Set by Settings, Backup just before it deletes an empty memory to restore an export in its place. */
     @Volatile var restoreRequested = false
 
     /** A message drafted for the person to edit and send from the app they choose. Held here, not in saved state. */
@@ -95,15 +95,6 @@ class AppController(val app: EngramApp, val scope: CoroutineScope) {
         scope.launch { combine(vault.state, vault.pendingInbox) { s, n -> s to n }.collect { changed() } }
         // a transcript was stored (by the charging job or "Transcribe now")
         scope.launch { app.voice.updates.collect { changed() } }
-        // a forget (here, or by a linked app) takes the reminders of what it removed with it (D104)
-        scope.launch { version.collect { pruneReminders() } }
-    }
-
-    private suspend fun pruneReminders() {
-        val ids = withContext(Dispatchers.IO) { io.github.namanwtf.engram.remind.Reminders.book(app).all().keys }
-        if (ids.isEmpty()) return
-        val existing = store { ids.filter { getItem(it) != null }.toSet() } ?: return
-        withContext(Dispatchers.IO) { io.github.namanwtf.engram.remind.Reminders.retainOnly(app, existing) }
     }
 
     private fun sayVoice(o: VoiceNotes.Outcome) {

@@ -27,6 +27,7 @@ import io.github.namanwtf.engram.ocr.OcrRunner
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.BufferedOutputStream
+import io.github.namanwtf.engram.remind.Reminders
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.Callable
@@ -293,6 +294,9 @@ class Vault(private val context: Context, private val clock: () -> Long = System
             // a forget that could not finish compacting last time; one that was put off (a calendar sync removed events) while charging
             runCatching { store.forgetter.compactIfNeeded(includeDue = charging()) }
             runCatching { store.audit.prune() } // the activity log keeps 90 days
+            // a forget by any path takes the reminder of what it removed with it (D104); one made before this version is caught here
+            store.forgetter.onForgotten = { ids -> Reminders.cancel(context, ids) }
+            runCatching { Reminders.retainOnly(context, Reminders.book(context).all().keys.filter { store.getItem(it) != null }.toSet()) }
             mirrorConsents(store)
             synchronized(stateLock) {
                 session = Session(keys, db, store)
@@ -480,7 +484,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         runCatching { io.github.namanwtf.engram.voice.TranscribeJobService.cancel(context) }
         runCatching { ModelPacks.deleteAll(context) } // imported models go too, OCR and speech: "delete the vault" leaves nothing of Engram behind
         AppPrefs(context).clear()
-        runCatching { io.github.namanwtf.engram.remind.Reminders.clearAll(context) }
+        runCatching { Reminders.clearAll(context) }
         (context.applicationContext as? EngramApp)?.setHideInScreenshots(true) // the settings went back to their defaults
         runCatching { NotificationAccess.setListening(context, false) } // every source is off again, the listener with it
         holdInbox = false

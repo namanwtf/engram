@@ -53,6 +53,8 @@ data class ItemDetail(
     val ocr: ModelPacks.OcrAvailability? = null,
     /** A picture of this item is waiting to be read (while charging). */
     val ocrQueued: Boolean = false,
+    /** When "Remind me" is set for (D104), read with the rest, off the main thread. */
+    val reminderAt: Long? = null,
 )
 
 sealed interface ItemLoad {
@@ -85,6 +87,7 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
                     transcribeJob = if (voice) jobState(id, "transcribe") else null,
                     speech = if (voice) c.app.voice.status() else null,
                     ocrQueued = isJobPending(id, MemoryStore.JOB_OCR),
+                    reminderAt = runCatching { Reminders.book(c.app).at(id) }.getOrNull(),
                 ),
             )
         }
@@ -299,8 +302,6 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
             c.message(R.string.remind_cancelled)
         }
     }
-
-    override fun reminderAt(itemId: String): Long? = Reminders.book(c.app).at(itemId)
 
     override fun addToCalendar(title: String, startMs: Long?) = c.emit(UiEvent.CalendarInsert(title, startMs))
 

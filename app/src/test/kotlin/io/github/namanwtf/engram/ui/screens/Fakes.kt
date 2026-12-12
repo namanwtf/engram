@@ -149,7 +149,6 @@ class FakeItemActions : ItemActions {
     override fun forget(id: String, then: () -> Unit) = Unit
     override fun remind(item: Item, at: Long) = Unit
     override fun cancelReminder(item: Item) = Unit
-    override fun reminderAt(itemId: String): Long? = null
     override fun addToCalendar(title: String, startMs: Long?) = Unit
     override fun openLink(url: String) = Unit
     override fun share(text: String) = Unit

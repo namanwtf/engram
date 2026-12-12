@@ -51,8 +51,6 @@ class EngramApp : Application() {
         _hideInScreenshots.value = prefs.hideInScreenshots
         voice = VoiceTranscription(this, vault)
         io.github.namanwtf.engram.capture.ScreenshotWatcher.schedule(this)
-        // a force stop drops the alarms of the reminders the person set; a time already past fires at once
-        runCatching { io.github.namanwtf.engram.remind.Reminders.rearm(this) }
         // voice notes and pictures are turned into text while charging, and only while the memory is open: arm a job when something waits, drop both at lock
         appScope.launch {
             combine(vault.state, vault.pendingInbox) { s, n -> s to n }.collect { (state, _) ->

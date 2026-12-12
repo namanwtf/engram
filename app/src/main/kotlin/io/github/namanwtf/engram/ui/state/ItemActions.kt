@@ -39,8 +39,6 @@ interface ItemActions {
     /** "Remind me" at [at] (epoch ms), D104. */
     fun remind(item: Item, at: Long)
     fun cancelReminder(item: Item)
-    /** The reminder set for this item, or null. */
-    fun reminderAt(itemId: String): Long?
     /** "Add to calendar": the system's new-event screen, filled in; nothing is written by Engram. */
     fun addToCalendar(title: String, startMs: Long?)
     fun openLink(url: String)

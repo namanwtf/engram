@@ -230,7 +230,7 @@ private fun QuickActions(d: ItemDetail, actions: ItemActions) {
     val booking = kept.firstOrNull { it.kind == "booking" }
     val start = booking?.attrs?.get(BookingAttrs.START)?.toLongOrNull() ?: booking?.epochMs ?: item.dueAt ?: kept.firstOrNull { it.kind == "date" }?.epochMs
     val link = item.firstLink()
-    val reminder = remember(item.id, item.updatedAt, d) { actions.reminderAt(item.id) }
+    val reminder = d.reminderAt
     var remindMenu by remember { mutableStateOf(false) }
     FlowRow(Modifier.padding(horizontal = Spacing.m), horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         if (start != null) {
