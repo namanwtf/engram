@@ -19,6 +19,10 @@ import androidx.compose.ui.unit.dp
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.ui.common.SectionHeader
+import io.github.namanwtf.engram.ui.common.SizeUnit
+import io.github.namanwtf.engram.ui.common.attachmentKindRes
+import io.github.namanwtf.engram.ui.common.mimeLabelRes
+import io.github.namanwtf.engram.ui.common.sizeUnit
 import io.github.namanwtf.engram.ui.theme.Spacing
 import java.util.Locale
 
@@ -32,8 +36,11 @@ fun AttachmentsSection(item: Item) {
             Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.m, vertical = Spacing.xs), horizontalArrangement = Arrangement.spacedBy(Spacing.m), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.AttachFile, contentDescription = null, modifier = Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Column {
-                    Text(a.kind, style = MaterialTheme.typography.bodyLarge)
-                    Text("${a.mime} · ${size(a.size)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(attachmentKindRes(a.kind)), style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        stringResource(R.string.attachment_detail, stringResource(mimeLabelRes(a.mime)), sizeText(a.size)),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
@@ -41,8 +48,9 @@ fun AttachmentsSection(item: Item) {
     }
 }
 
-private fun size(bytes: Long): String = when {
-    bytes >= 1_048_576 -> String.format(Locale.getDefault(), "%.1f MB", bytes / 1_048_576.0)
-    bytes >= 1024 -> String.format(Locale.getDefault(), "%.0f KB", bytes / 1024.0)
-    else -> "$bytes B"
+@Composable
+private fun sizeText(bytes: Long): String = when (sizeUnit(bytes)) {
+    SizeUnit.MB -> stringResource(R.string.size_mb, String.format(Locale.getDefault(), "%.1f", bytes / 1_048_576.0))
+    SizeUnit.KB -> stringResource(R.string.size_kb, String.format(Locale.getDefault(), "%.0f", bytes / 1024.0))
+    SizeUnit.BYTES -> stringResource(R.string.size_bytes, bytes)
 }

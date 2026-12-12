@@ -29,7 +29,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,6 +40,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -158,7 +159,7 @@ private fun HitRow(hit: SearchHit, selected: Boolean, onClick: () -> Unit) {
     Column(
         Modifier.fillMaxWidth()
             .background(bg)
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = Spacing.m, vertical = Spacing.s)
             .semantics(mergeDescendants = true) {},
         verticalArrangement = Arrangement.spacedBy(Spacing.xs),
@@ -170,10 +171,17 @@ private fun HitRow(hit: SearchHit, selected: Boolean, onClick: () -> Unit) {
             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (hit.reasons.isNotEmpty()) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            // plain labels, not chips: the whole row is the one thing to tap
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 for (r in hit.reasons) {
                     val (res, arg) = searchReasonRes(r)
-                    SuggestionChip(onClick = onClick, label = { Text(if (arg != null) stringResource(res, arg) else stringResource(res)) })
+                    Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                        Text(
+                            if (arg != null) stringResource(res, arg) else stringResource(res),
+                            Modifier.padding(horizontal = Spacing.s, vertical = Spacing.xs),
+                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }

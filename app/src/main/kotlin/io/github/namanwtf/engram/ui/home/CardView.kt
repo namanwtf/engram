@@ -49,6 +49,8 @@ private fun actionLabel(a: CardAction): String = when (a.id) {
     "snooze" -> stringResource(R.string.card_action_snooze)
     "dismiss" -> stringResource(R.string.card_action_dismiss)
     "add_to_calendar" -> stringResource(R.string.card_action_calendar)
+    // the engine words this one two ways ("I replied" for a reply, "Done" for the rest); both are the same action
+    "done" -> stringResource(if (a.label == "I replied") R.string.card_action_replied else R.string.card_action_done)
     else -> a.label
 }
 
@@ -90,7 +92,7 @@ fun CardView(card: Card, onAction: (Card, CardAction) -> Unit, modifier: Modifie
 fun ConfirmCardActionDialog(p: PendingCardAction, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val calendar = p.action.id == "add_to_calendar"
     ConfirmDialog(
-        title = if (calendar) stringResource(R.string.confirm_calendar_title) else p.action.label,
+        title = if (calendar) stringResource(R.string.confirm_calendar_title) else actionLabel(p.action),
         text = if (calendar) stringResource(R.string.confirm_calendar_body, p.card.title) else stringResource(R.string.confirm_generic_body, p.card.title),
         confirmLabel = stringResource(R.string.action_continue),
         onConfirm = onConfirm,

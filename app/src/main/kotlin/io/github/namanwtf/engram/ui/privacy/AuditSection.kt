@@ -21,6 +21,7 @@ import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.model.AuditEntry
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.SectionHeader
+import io.github.namanwtf.engram.ui.common.labelRes
 import io.github.namanwtf.engram.ui.state.PrivacyState
 import io.github.namanwtf.engram.ui.theme.Spacing
 
@@ -65,16 +66,43 @@ private fun AuditRow(e: AuditEntry) {
         "engram" -> stringResource(R.string.audit_actor_engram)
         else -> e.actor
     }
-    val action = e.action.replace('_', ' ')
+    val known = auditActionRes(e.action)
+    val action = if (known != null) stringResource(known) else e.action.replace('_', ' ')
     Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.m).semantics(mergeDescendants = true) {}) {
         Text("$actor · $action", style = MaterialTheme.typography.bodyMedium)
         val line = buildList {
             add(Format.dateTime(e.ts))
-            if (e.dataClass.isNotBlank() && e.dataClass != "none") add(e.dataClass)
+            auditDataClass(e.dataClass)?.let { add(it) }
             if (e.n > 0) add(pluralStringResource(R.plurals.audit_items, e.n, e.n))
             add(stringResource(if (e.allowed) R.string.audit_allowed else R.string.audit_refused))
         }.joinToString(" · ")
         Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (e.detail.isNotBlank()) Text(e.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // the stored detail is English text of the engine: shown only for actions this screen does not know by name
+        if (known == null && e.detail.isNotBlank()) Text(e.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@androidx.annotation.StringRes
+private fun auditActionRes(action: String): Int? = when (action) {
+    "forget" -> R.string.audit_action_forget
+    "write" -> R.string.audit_action_write
+    "read" -> R.string.audit_action_read
+    "capture_refused" -> R.string.audit_action_refused
+    "inbox_rejected" -> R.string.audit_action_dropped
+    else -> null
+}
+
+/** The data class of a log row in words: how private it was, which source, or what was forgotten. Null when there is nothing to say. */
+@Composable
+private fun auditDataClass(dataClass: String): String? {
+    if (dataClass.isBlank() || dataClass == "none") return null
+    io.github.namanwtf.engram.core.model.Sensitivity.entries.firstOrNull { it.wire == dataClass }?.let { return stringResource(it.labelRes()) }
+    val source = dataClass.removePrefix("source:")
+    io.github.namanwtf.engram.core.model.CaptureSource.entries.firstOrNull { it.wire == source }?.let { return stringResource(it.labelRes()) }
+    return when (dataClass) {
+        "item" -> stringResource(R.string.audit_class_item)
+        "entity" -> stringResource(R.string.audit_class_entity)
+        "all" -> stringResource(R.string.audit_class_all)
+        else -> dataClass
     }
 }

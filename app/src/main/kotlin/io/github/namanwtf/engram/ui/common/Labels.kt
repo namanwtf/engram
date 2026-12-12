@@ -141,3 +141,23 @@ fun searchReasonRes(reason: String): Pair<Int, String?> = when {
     reason.startsWith("mentions") -> R.string.reason_mentions to reason.removePrefix("mentions").trim().ifEmpty { null }
     else -> R.string.reason_other to reason
 }
+
+/** What kind of file an attachment is, in words. The kinds Engram writes are "image", "audio" and "file"; anything else reads as a file. */
+@StringRes fun attachmentKindRes(kind: String): Int = when (kind) {
+    "image" -> R.string.attachment_image
+    "audio" -> R.string.attachment_audio
+    else -> R.string.attachment_file
+}
+
+/** The file type in words instead of a MIME string. */
+@StringRes fun mimeLabelRes(mime: String): Int {
+    val m = mime.lowercase().substringBefore(';').trim()
+    return when {
+        m.startsWith("image/") -> R.string.mime_image
+        m.startsWith("audio/") -> R.string.mime_audio
+        m.startsWith("video/") -> R.string.mime_video
+        m == "application/pdf" -> R.string.mime_pdf
+        m.startsWith("text/") -> R.string.mime_text
+        else -> R.string.mime_other
+    }
+}

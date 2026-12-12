@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.stringResource
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.model.EntityType
@@ -37,7 +38,7 @@ fun LinksSection(d: ItemDetail, model: ItemModel, onOpenPerson: (String) -> Unit
             val isPerson = v.targetType == EntityType.PERSON && v.targetEntityId != null
             Row(
                 Modifier.fillMaxWidth()
-                    .then(if (isPerson) Modifier.clickable { onOpenPerson(v.targetEntityId) } else Modifier)
+                    .then(if (isPerson) Modifier.clickable(role = Role.Button) { onOpenPerson(v.targetEntityId) } else Modifier)
                     .heightIn(min = Spacing.minTouch)
                     .padding(start = Spacing.m),
                 verticalAlignment = Alignment.CenterVertically,

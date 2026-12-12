@@ -32,11 +32,9 @@ data class HomeState(
     val upcoming: List<Item> = emptyList(),
 )
 
-/** A card action waiting for the person to confirm it (anything that leaves Engram needs a tap). */
-data class PendingCardAction(val card: Card, val action: CardAction)
-
 class HomeModel(private val c: AppController, private val scope: CoroutineScope) {
-    val pendingConfirm = MutableStateFlow<PendingCardAction?>(null)
+    private val gate = CardActionGate(::perform)
+    val pendingConfirm: StateFlow<PendingCardAction?> = gate.pending
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val state: StateFlow<HomeState> = c.version.mapLatest { load() }
@@ -70,25 +68,22 @@ class HomeModel(private val c: AppController, private val scope: CoroutineScope)
 
     // ---- card actions -----------------------------------------------------------------------------------------------------
 
-    fun onCardAction(card: Card, action: CardAction) {
-        if (action.needsConfirm) pendingConfirm.value = PendingCardAction(card, action) else perform(card, action, confirmed = false)
-    }
+    fun onCardAction(card: Card, action: CardAction) = gate.onAction(card, action)
 
-    fun confirmPending() {
-        val p = pendingConfirm.value ?: return
-        pendingConfirm.value = null
-        perform(p.card, p.action, confirmed = true)
-    }
+    fun confirmPending() = gate.confirm()
 
-    fun cancelPending() { pendingConfirm.value = null }
+    fun cancelPending() = gate.cancel()
 
     private fun perform(card: Card, action: CardAction, confirmed: Boolean) {
         scope.launch {
-            val result = c.mutate { if (confirmed) cards.actAsUser(card.id, action.id) else cards.act(card.id, action.id) } ?: return@launch
-            when (result) {
-                is ActResult.Done -> afterDone(card, result)
-                is ActResult.NeedsConfirmation -> pendingConfirm.value = PendingCardAction(card, action)
-                is ActResult.Failed -> c.message(R.string.msg_action_failed)
+            when (val r = c.change { if (confirmed) cards.actAsUser(card.id, action.id) else cards.act(card.id, action.id) }) {
+                is Outcome.Ok -> when (val result = r.value) {
+                    is ActResult.Done -> afterDone(card, result)
+                    is ActResult.NeedsConfirmation -> gate.ask(card, action)
+                    is ActResult.Failed -> c.message(R.string.msg_action_failed)
+                }
+                is Outcome.Failed -> c.message(R.string.msg_action_failed)
+                Outcome.Locked -> Unit
             }
         }
     }

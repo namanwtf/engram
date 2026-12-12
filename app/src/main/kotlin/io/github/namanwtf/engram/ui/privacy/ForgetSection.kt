@@ -24,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.namanwtf.engram.R
@@ -111,7 +112,7 @@ private fun SourcePicker(onPick: (CaptureSource) -> Unit, onDismiss: () -> Unit)
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 for (s in ForgettableSources) {
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = Spacing.minTouch).clickable { onPick(s) },
+                        Modifier.fillMaxWidth().heightIn(min = Spacing.minTouch).clickable(role = Role.Button) { onPick(s) },
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(Spacing.m),
                     ) {

@@ -388,4 +388,30 @@
     <string name="search_locked_title">Engram is locked</string>
     <string name="search_locked_body">Unlock Engram to search.</string>
     <string name="msg_search_more_failed">Could not load more results</string>
+
+    <!-- sizes, attachments, log -->
+    <string name="size_bytes">%1$d B</string>
+    <string name="size_kb">%1$s KB</string>
+    <string name="size_mb">%1$s MB</string>
+    <string name="attachment_image">Image</string>
+    <string name="attachment_audio">Sound recording</string>
+    <string name="attachment_file">File</string>
+    <string name="attachment_detail">%1$s · %2$s</string>
+    <string name="mime_image">Picture</string>
+    <string name="mime_audio">Audio</string>
+    <string name="mime_video">Video</string>
+    <string name="mime_pdf">PDF document</string>
+    <string name="mime_text">Text</string>
+    <string name="mime_other">Other file type</string>
+    <string name="fact_line">%1$s: %2$s</string>
+    <string name="audit_action_forget">Forgot</string>
+    <string name="audit_action_write">Kept a new memory</string>
+    <string name="audit_action_read">Read memories</string>
+    <string name="audit_action_refused">Refused a capture</string>
+    <string name="audit_action_dropped">Dropped a damaged capture</string>
+    <string name="audit_class_item">a memory</string>
+    <string name="audit_class_entity">a person</string>
+    <string name="audit_class_all">everything</string>
+    <string name="card_action_replied">I replied</string>
+    <string name="card_action_done">Done</string>
 </resources>

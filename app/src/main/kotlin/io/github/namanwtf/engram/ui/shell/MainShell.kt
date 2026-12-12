@@ -62,6 +62,13 @@ enum class WidthClass {
 }
 
 /**
+ * From this width (dp) a list and the opened thing fit side by side beside the rail: 80 for the rail, at least 280 for the list and 320 for
+ * the detail. A phone unfolded to about 700 dp gets both panes; from 600 to this width (a small tablet in portrait) the rail stays and one
+ * pane is shown at a time.
+ */
+val TwoPaneMinWidth: Dp = 680.dp
+
+/**
  * The signed-in app: bottom bar on a narrow screen, rail beside it on a wider one, and on a wide screen (an unfolded phone, a tablet) a
  * list on the left and the opened memory or person on the right.
  */
@@ -77,6 +84,7 @@ fun MainShell(models: SessionModels) {
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val width = WidthClass.of(maxWidth)
+        val twoPane = maxWidth >= TwoPaneMinWidth
         val imeUp = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
         BackHandler(enabled = nav.stack.isEmpty() && nav.dest != Dest.HOME) { nav.go(Dest.HOME) }
@@ -120,7 +128,7 @@ fun MainShell(models: SessionModels) {
                     }
                 }
                 Box(Modifier.weight(1f).fillMaxHeight()) {
-                    if (width == WidthClass.Expanded && nav.dest.hasDetail) {
+                    if (twoPane && nav.dest.hasDetail) {
                         TwoPane(models, nav)
                     } else {
                         SinglePane(models, nav)
@@ -146,11 +154,15 @@ private fun CaptureFab(small: Boolean = false, onClick: () -> Unit) {
 
 @Composable
 private fun TwoPane(models: SessionModels, nav: NavState) {
-    Row(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(0.42f).fillMaxHeight()) { DestinationContent(models, nav) }
-        VerticalDividerLine()
-        Box(Modifier.weight(0.58f).fillMaxHeight()) {
-            if (nav.top == null) DetailPlaceholder() else DetailContent(models, nav, showBack = nav.stack.size > 1)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // the list takes about two fifths, never less than it needs to read and never more than it needs on a big screen
+        val listWidth = (maxWidth * 0.4f).coerceIn(280.dp, 420.dp)
+        Row(Modifier.fillMaxSize()) {
+            Box(Modifier.width(listWidth).fillMaxHeight()) { DestinationContent(models, nav) }
+            VerticalDividerLine()
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                if (nav.top == null) DetailPlaceholder() else DetailContent(models, nav, showBack = nav.stack.size > 1)
+            }
         }
     }
 }

@@ -41,3 +41,20 @@ object Format {
 
     fun percent(confidence: Float): String = "${(confidence * 100).toInt().coerceIn(0, 100)}%"
 }
+
+/** The letter shown for a name: its first character as a whole (a code point, so a letter outside the basic plane or an emoji is not cut in half). */
+fun initialOf(name: String): String {
+    val t = name.trim()
+    if (t.isEmpty()) return "?"
+    val first = String(Character.toChars(t.codePointAt(0)))
+    return first.uppercase()
+}
+
+/** Which unit a size is shown in. */
+enum class SizeUnit { BYTES, KB, MB }
+
+fun sizeUnit(bytes: Long): SizeUnit = when {
+    bytes >= 1_048_576 -> SizeUnit.MB
+    bytes >= 1024 -> SizeUnit.KB
+    else -> SizeUnit.BYTES
+}

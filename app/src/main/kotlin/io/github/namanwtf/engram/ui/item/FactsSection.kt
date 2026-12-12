@@ -12,7 +12,6 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.automirrored.outlined.Undo
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
@@ -80,7 +79,7 @@ private fun FactCard(d: ItemDetail, e: StoredExtraction, model: ItemModel, modif
     OutlinedCard(modifier.fillMaxWidth()) {
         Column(Modifier.padding(Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalAlignment = Alignment.CenterVertically) {
-                AssistChip(onClick = {}, label = { Text(kindName) }, enabled = false)
+                Text(kindName, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 Text(
                     stringResource(R.string.facts_sure, Format.percent(e.confidence)),
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -125,7 +124,7 @@ private fun FactCard(d: ItemDetail, e: StoredExtraction, model: ItemModel, modif
 private fun RemovedFact(e: StoredExtraction, model: ItemModel, modifier: Modifier) {
     val kindName = extractionKindRes(e.kind)?.let { stringResource(it) } ?: e.kind
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("$kindName: ${e.value}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.fact_line, kindName, e.value), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         TextButton(onClick = { model.restoreExtraction(e) }, Modifier.heightIn(min = Spacing.minTouch)) {
             Icon(Icons.AutoMirrored.Outlined.Undo, contentDescription = null); Text(stringResource(R.string.action_undo), Modifier.padding(start = Spacing.xs))
         }

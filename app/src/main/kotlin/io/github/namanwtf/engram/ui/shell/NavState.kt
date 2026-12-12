@@ -32,10 +32,11 @@ sealed interface Detail {
     data class Person(val id: String) : Detail
 }
 
-private fun Detail.encode(): String = when (this) { is Detail.Item -> "i:$id"; is Detail.Person -> "p:$id" }
-private fun decode(s: String): Detail? = when {
-    s.startsWith("i:") -> Detail.Item(s.substring(2))
-    s.startsWith("p:") -> Detail.Person(s.substring(2))
+internal fun Detail.encode(): String = when (this) { is Detail.Item -> "i:$id"; is Detail.Person -> "p:$id" }
+/** The other half of [encode]. Anything that is not a well-formed id (empty, wrong prefix) is dropped: saved state can come from another version. */
+internal fun decodeDetail(s: String): Detail? = when {
+    s.startsWith("i:") && s.length > 2 -> Detail.Item(s.substring(2))
+    s.startsWith("p:") && s.length > 2 -> Detail.Person(s.substring(2))
     else -> null
 }
 
@@ -66,7 +67,11 @@ class NavState(initialDest: Dest, initialStack: List<Detail>) {
     companion object {
         val Saver: Saver<NavState, Any> = listSaver(
             save = { listOf(it.dest.name) + it.stack.map(Detail::encode) },
-            restore = { l -> NavState(Dest.valueOf(l[0]), l.drop(1).mapNotNull(::decode)) },
+            // an unknown or missing destination (state saved by another version, or damaged) falls back to Home; nothing here may throw
+            restore = { l ->
+                val strings = l.filterIsInstance<String>()
+                NavState(Dest.entries.firstOrNull { it.name == strings.firstOrNull() } ?: Dest.HOME, strings.drop(1).mapNotNull(::decodeDetail))
+            },
         )
     }
 }

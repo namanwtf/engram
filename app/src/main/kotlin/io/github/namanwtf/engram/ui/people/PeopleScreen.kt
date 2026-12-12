@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -32,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.model.Entity
 import io.github.namanwtf.engram.ui.common.EmptyState
+import io.github.namanwtf.engram.ui.common.initialOf
 import io.github.namanwtf.engram.ui.common.LoadError
 import io.github.namanwtf.engram.ui.common.ReadableBox
 import io.github.namanwtf.engram.ui.common.ScreenFrame
@@ -62,7 +64,7 @@ fun PeopleScreen(model: PeopleModel, selectedId: String?, onOpenPerson: (String)
 private fun PersonRow(p: Entity, selected: Boolean, onClick: () -> Unit) {
     val bg = if (selected) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent
     Row(
-        Modifier.fillMaxWidth().background(bg).clickable(onClick = onClick).heightIn(min = 64.dp).padding(horizontal = Spacing.m, vertical = Spacing.s).semantics(mergeDescendants = true) {},
+        Modifier.fillMaxWidth().background(bg).clickable(role = Role.Button, onClick = onClick).heightIn(min = 64.dp).padding(horizontal = Spacing.m, vertical = Spacing.s).semantics(mergeDescendants = true) {},
         horizontalArrangement = Arrangement.spacedBy(Spacing.m),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -79,7 +81,7 @@ private fun PersonRow(p: Entity, selected: Boolean, onClick: () -> Unit) {
 fun Initial(name: String, size: Int = 40) {
     Box(Modifier.size(size.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
         Text(
-            name.trim().firstOrNull()?.uppercase() ?: "?",
+            initialOf(name),
             style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer,
         )
     }
