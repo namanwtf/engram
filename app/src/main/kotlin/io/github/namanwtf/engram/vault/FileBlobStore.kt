@@ -3,6 +3,7 @@ package io.github.namanwtf.engram.vault
 import io.github.namanwtf.engram.core.store.BlobStore
 import java.io.File
 import java.io.InputStream
+import java.io.OutputStream
 
 /** Encrypted attachment files (the store gives it ciphertext) with random names. Written to a temp file, then renamed. */
 class FileBlobStore(private val dir: File) : BlobStore {
@@ -12,6 +13,15 @@ class FileBlobStore(private val dir: File) : BlobStore {
         require(name.matches(Regex("[A-Za-z0-9]+"))) { "bad blob name" }
         val tmp = File(dir, "$name.tmp")
         tmp.outputStream().use { input.copyTo(it) }
+        if (!tmp.renameTo(File(dir, name))) { tmp.delete(); error("could not store file") }
+    }
+
+    override fun writeWith(name: String, body: (OutputStream) -> Unit) {
+        require(name.matches(Regex("[A-Za-z0-9]+"))) { "bad blob name" }
+        val tmp = File(dir, "$name.tmp")
+        try {
+            tmp.outputStream().buffered(64 * 1024).use(body)
+        } catch (e: Throwable) { tmp.delete(); throw e }
         if (!tmp.renameTo(File(dir, name))) { tmp.delete(); error("could not store file") }
     }
 

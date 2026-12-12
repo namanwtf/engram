@@ -38,21 +38,32 @@ object StreamAead {
         output.write(header)
         val chunkKey = Hkdf.derive(key, salt, "engram/stream/v1")
         val keySpec = SecretKeySpec(chunkKey, "AES")
-        var current = ByteArray(CHUNK)
-        var currentLen = readFully(input, current)
-        var index = 0L
+        val current = ByteArray(CHUNK)
         val next = ByteArray(CHUNK)
-        while (true) {
-            // look one chunk ahead: the chunk is the last one when nothing follows it
-            val nextLen = if (currentLen == CHUNK) readFully(input, next) else 0
-            val last = nextLen == 0
-            output.write(sealChunk(keySpec, header, index, last, current, currentLen))
-            if (last) break
-            System.arraycopy(next, 0, current, 0, nextLen)
-            currentLen = nextLen
-            index++
+        try {
+            var currentLen = readFully(input, current)
+            var index = 0L
+            while (true) {
+                // look one chunk ahead: the chunk is the last one when nothing follows it
+                val nextLen = if (currentLen == CHUNK) readFully(input, next) else 0
+                val last = nextLen == 0
+                output.write(sealChunk(keySpec, header, index, last, current, currentLen))
+                if (last) break
+                System.arraycopy(next, 0, current, 0, nextLen)
+                currentLen = nextLen
+                index++
+            }
+            output.flush()
+        } finally {
+            current.fill(0); next.fill(0); chunkKey.fill(0) // the plaintext of the last chunks
         }
-        output.flush()
+    }
+
+    /** The size of the encrypted form of [plaintextLength] bytes: the header and a tag per chunk (an empty input is one empty chunk). */
+    fun sealedSize(plaintextLength: Long): Long {
+        require(plaintextLength >= 0)
+        val chunks = maxOf(1L, (plaintextLength + CHUNK - 1) / CHUNK)
+        return HEADER_LEN + plaintextLength + chunks * TAG
     }
 
     fun decrypt(key: ByteArray, input: InputStream, output: OutputStream) {
@@ -76,7 +87,9 @@ object StreamAead {
         while (true) {
             val nextLen = if (currentLen == CHUNK + TAG) readFully(input, next) else 0
             val last = nextLen == 0
-            output.write(openChunk(keySpec, header, index, last, current, currentLen))
+            val plain = openChunk(keySpec, header, index, last, current, currentLen)
+            output.write(plain)
+            plain.fill(0)
             if (last) break
             System.arraycopy(next, 0, current, 0, nextLen)
             currentLen = nextLen

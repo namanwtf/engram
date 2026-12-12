@@ -6,12 +6,22 @@ import io.github.namanwtf.engram.core.model.AuditEntry
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.Sensitivity
 import java.io.InputStream
+import java.io.OutputStream
 import java.time.Instant
 import java.time.ZoneOffset
 
 /** Encrypted bytes on disk (the app) or in memory (tests). The store gives it ciphertext only; names are random ids. */
 interface BlobStore {
     fun write(name: String, input: InputStream)
+    /**
+     * Writes what [body] puts into the stream. A store on disk streams it to the file; the default collects it in memory. Used for
+     * attachments so a long voice note is encrypted straight to its file instead of into another array first.
+     */
+    fun writeWith(name: String, body: (OutputStream) -> Unit) {
+        val b = java.io.ByteArrayOutputStream()
+        body(b)
+        write(name, java.io.ByteArrayInputStream(b.toByteArray()))
+    }
     fun read(name: String): InputStream
     fun delete(name: String)
     fun names(): List<String>

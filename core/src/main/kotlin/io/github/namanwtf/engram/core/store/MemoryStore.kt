@@ -140,8 +140,8 @@ class MemoryStore(
                     val attId = Ids.new(now())
                     val dek = Aead.randomBytes(32)
                     val blobName = Ids.new(now())
-                    blobs.write(blobName, StreamAead.encrypt(dek, a.bytes).inputStream())
                     written.add(blobName)
+                    blobs.writeWith(blobName) { out -> StreamAead.encrypt(dek, a.bytes.inputStream(), out) }
                     db.execute(
                         "INSERT INTO attachments(id, item_id, kind, mime, size, blob_name, wrapped_key, created_at) VALUES(?,?,?,?,?,?,?,?)",
                         listOf(attId, itemId, a.kind, a.mime, a.bytes.size.toLong(), blobName, Aead.seal(keys.files, dek, attId.toByteArray()), now()),
@@ -418,12 +418,19 @@ class MemoryStore(
         }
     }
 
-    /** Opens an attachment's decrypted bytes. The caller must close the stream. */
+    /**
+     * An attachment's decrypted bytes, decrypted from the file as a stream into one array of the recorded size (a long voice note is
+     * not read whole and then copied). The caller should zero the array when done.
+     */
     fun readAttachment(attachmentId: String): ByteArray? = synchronized(lock) {
-        val row = db.queryOne("SELECT blob_name, wrapped_key FROM attachments WHERE id = ?", listOf(attachmentId)) { it.getString(0) to it.getBlob(1) } ?: return null
+        val row = db.queryOne("SELECT blob_name, wrapped_key, size FROM attachments WHERE id = ?", listOf(attachmentId)) { Triple(it.getString(0), it.getBlob(1), it.getLong(2)) } ?: return null
         val dek = Aead.open(keys.files, row.second, attachmentId.toByteArray())
         try {
-            blobs.read(row.first).use { StreamAead.decrypt(dek, it.readBytes()) }
+            val out = SizedOutput(row.third)
+            try {
+                blobs.read(row.first).use { StreamAead.decrypt(dek, it.buffered(64 * 1024), out) }
+            } catch (t: Throwable) { out.wipe(); throw t }
+            out.bytes()
         } finally { dek.fill(0) }
     }
 
@@ -437,6 +444,19 @@ class MemoryStore(
         val dek = Aead.open(keys.files, row[1] as ByteArray, attachmentId.toByteArray())
         val input = try { blobs.read(row[0] as String) } catch (e: java.io.IOException) { dek.fill(0); return null }
         AttachmentSource(row[2] as String, row[3] as Long, input, dek)
+    }
+
+    /** Collects into an array of the expected size, grown (and the old copy zeroed) only if more arrives. */
+    private class SizedOutput(expected: Long) : java.io.OutputStream() {
+        private var buf = ByteArray(expected.coerceIn(0, Int.MAX_VALUE.toLong() - 16).toInt())
+        private var n = 0
+        override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            if (n + len > buf.size) { val bigger = buf.copyOf(maxOf(n + len, buf.size * 2)); buf.fill(0); buf = bigger }
+            System.arraycopy(b, off, buf, n, len); n += len
+        }
+        fun bytes(): ByteArray = if (n == buf.size) buf else buf.copyOf(n).also { buf.fill(0) }
+        fun wipe() = buf.fill(0)
     }
 
     fun updateItem(id: String, title: String? = null, text: String? = null, sensitivity: Sensitivity? = null, dueAt: Long? = null, clearDue: Boolean = false) = synchronized(lock) {

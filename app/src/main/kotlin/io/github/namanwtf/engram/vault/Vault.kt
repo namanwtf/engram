@@ -13,12 +13,15 @@ import io.github.namanwtf.engram.core.crypto.SealedBox
 import io.github.namanwtf.engram.core.crypto.VaultKeys
 import io.github.namanwtf.engram.core.db.Schema
 import io.github.namanwtf.engram.core.inbox.Envelope
+import io.github.namanwtf.engram.core.inbox.Filed
+import io.github.namanwtf.engram.core.inbox.SealedInbox
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.NewCapture
 import io.github.namanwtf.engram.core.store.CaptureResult
 import io.github.namanwtf.engram.core.store.MemoryStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.Callable
@@ -240,14 +243,28 @@ class Vault(private val context: Context, private val clock: () -> Long = System
      */
     fun enqueue(c: NewCapture) {
         val pub = File(root, "inbox.pub").takeIf { it.exists() }?.readBytes() ?: error("Engram is not set up yet")
-        val sealed = Envelope.seal(pub, c)
+        val size = Envelope.sealedSize(c)
         val notification = c.source == CaptureSource.NOTIFICATION
         synchronized(inboxDir) {
             val files = inboxDir.listFiles { x -> x.name.endsWith(InboxQuota.SUFFIX) }.orEmpty().map { InboxFile(it.name, it.length()) }
-            val drop = InboxQuota.admit(files, sealed.size.toLong(), notification) ?: error("the inbox is full")
+            val drop = InboxQuota.admit(files, size, notification) ?: error("the inbox is full")
             drop.forEach { File(inboxDir, it).delete() } // the oldest notifications waiting, so this capture fits
             AppPrefs(context).addDroppedNotifications(drop.size)
-            writeAtomic(File(inboxDir, Ids.new(clock()) + if (notification) InboxQuota.NOTIFICATION_SUFFIX else InboxQuota.SUFFIX), sealed)
+            // sealed straight into the file: a long voice note is not copied into another array first
+            val target = File(inboxDir, Ids.new(clock()) + if (notification) InboxQuota.NOTIFICATION_SUFFIX else InboxQuota.SUFFIX)
+            val tmp = File(inboxDir, target.name + ".tmp")
+            try {
+                FileOutputStream(tmp).use { fos ->
+                    val out = BufferedOutputStream(fos, 64 * 1024)
+                    Envelope.sealTo(pub, c, out)
+                    out.flush()
+                    fos.fd.sync()
+                }
+                if (!tmp.renameTo(target)) error("could not write the envelope")
+            } catch (e: Throwable) {
+                tmp.delete()
+                throw e
+            }
         }
         _inboxCount.value = countInbox()
         if (session != null) drainAsync()
@@ -255,13 +272,12 @@ class Vault(private val context: Context, private val clock: () -> Long = System
 
     fun drainAsync() { worker.execute { runCatching { drainNow() } } }
 
-    private val failures = HashMap<String, Int>()
-
     /**
      * Opens every envelope and stores it. An envelope that cannot be opened (damaged, or not made for this vault) is deleted and noted
-     * in the audit log; one that opens but cannot be stored is retried at the next unlock and set aside after three tries, so it can
-     * never block the ones behind it. Returns the number stored. Runs on the worker thread, after any drain already queued, and waits
-     * for it: two drains at once would store the same envelope twice.
+     * in the audit log; one that opens but cannot be stored (anything, an out-of-memory error on a huge envelope included) is retried at
+     * the next drain and set aside after three tries, which are counted on disk before each try, so it can never block the ones behind
+     * it, not even when it kills the process (see [SealedInbox]). Returns the number stored. Runs on the worker thread, after any drain
+     * already queued, and waits for it: two drains at once would store the same envelope twice.
      */
     fun drain(): Int =
         if (Thread.currentThread().name == WORKER_NAME) drainNow() else worker.submit(Callable { drainNow() }).get()
@@ -272,26 +288,20 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         val priv = Aead.open(s.keys.inbox, File(root, "inbox.key").readBytes(), INBOX_AAD)
         var stored = 0
         try {
-            for (f in (inboxDir.listFiles { x -> x.name.endsWith(".env") } ?: emptyArray()).sortedBy { it.name }) {
+            for (f in SealedInbox.envelopes(inboxDir)) {
                 s = session ?: break // locked meanwhile: stop, the rest waits for the next unlock
-                val capture = try {
-                    if (f.length() > MAX_ENVELOPE_BYTES) throw CryptoException("too large")
-                    Envelope.open(priv, pub, f.readBytes())
-                } catch (e: CryptoException) {
-                    s.store.audit.log("engram", "inbox_rejected", "none", "an envelope could not be opened and was deleted")
-                    f.delete(); continue
-                } catch (e: Exception) { continue }
-                try {
-                    synchronized(s.store.lock) {
-                        if (session !== s) return stored
-                        if (s.store.capture(capture) is CaptureResult.Stored) stored++
+                val cur = s
+                val filed = SealedInbox.fileOne(f, priv, pub, MAX_ENVELOPE_BYTES) { capture ->
+                    synchronized(cur.store.lock) {
+                        if (session !== cur) null else cur.store.capture(capture) is CaptureResult.Stored
                     }
-                    f.delete()
-                    failures.remove(f.name)
-                } catch (e: Exception) {
-                    val n = (failures[f.name] ?: 0) + 1
-                    failures[f.name] = n
-                    if (n >= 3) { f.renameTo(File(f.parentFile, f.name + ".failed")); failures.remove(f.name) }
+                }
+                when (filed) {
+                    Filed.STORED -> stored++
+                    Filed.REJECTED -> runCatching { cur.store.audit.log("engram", "inbox_rejected", "none", "an envelope could not be opened and was deleted") }
+                    Filed.SET_ASIDE -> runCatching { cur.store.audit.log("engram", "inbox_set_aside", "none", "an envelope failed three times and was set aside") }
+                    Filed.LOCKED -> break
+                    Filed.REFUSED, Filed.RETRY -> Unit
                 }
             }
         } finally { priv.fill(0) }
@@ -302,31 +312,22 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     /**
      * Deletes envelopes that are still waiting in the inbox, so "forget" also reaches what was captured and not yet filed. With no
      * [source], every pending envelope goes (no key needed). The capture source is inside the sealed payload (the file name only says
-     * whether it is a notification, for the inbox quota), so with a [source] each envelope is opened with the inbox key and only those from that source are deleted; that
+     * whether it is a notification, for the inbox quota), so with a [source] the header of each envelope is opened with the inbox key
+     * and only those from that source are deleted; that
      * needs the unlocked vault (throws [IllegalStateException] when locked). Envelopes that cannot be opened are left alone: they are
      * rejected at the next drain. Runs on the worker thread, after any drain in progress, and waits for it. Returns how many were deleted.
      */
     fun purgeInbox(source: CaptureSource? = null): Int = worker.submit(Callable { purge(source) }).get()
 
     private fun purge(source: CaptureSource?): Int {
-        val files = inboxDir.listFiles { x -> x.name.endsWith(".env") || x.name.endsWith(".env.failed") }.orEmpty()
-        var deleted = 0
-        if (source == null) {
-            for (f in files) if (f.delete()) deleted++
+        val deleted = if (source == null) {
+            SealedInbox.purgeAll(inboxDir)
         } else {
             val s = session ?: throw IllegalStateException("locked")
             val pub = File(root, "inbox.pub").readBytes()
             val priv = Aead.open(s.keys.inbox, File(root, "inbox.key").readBytes(), INBOX_AAD)
-            try {
-                for (f in files) {
-                    val capture = try {
-                        if (f.length() > MAX_ENVELOPE_BYTES) null else Envelope.open(priv, pub, f.readBytes())
-                    } catch (_: Exception) { null }
-                    if (capture != null && capture.source == source && f.delete()) deleted++
-                }
-            } finally { priv.fill(0) }
+            try { SealedInbox.purgeSource(inboxDir, priv, pub, MAX_ENVELOPE_BYTES, source) } finally { priv.fill(0) }
         }
-        failures.clear()
         _inboxCount.value = countInbox()
         return deleted
     }

@@ -12,7 +12,12 @@ import io.github.namanwtf.engram.core.model.Sensitivity
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.io.OutputStream
+import java.io.SequenceInputStream
+import java.util.Collections
 import java.nio.ByteBuffer
 
 @Serializable
@@ -62,7 +67,7 @@ object Envelope {
     /** The largest sealed envelope an inbox accepts. A 10-minute voice note (19.2 MB of WAV) fits in one envelope with room to spare. */
     const val MAX_SEALED_BYTES = 64L * 1024 * 1024
 
-    fun encode(c: NewCapture): ByteArray {
+    private fun headerBytes(c: NewCapture): ByteArray {
         val header = Header(
             source = c.source.wire, kind = c.kind.wire, text = c.text, title = c.title, createdAt = c.createdAt,
             sensitivity = c.sensitivity?.wire, direction = c.direction.name.lowercase(), sender = c.sender, app = c.app, thread = c.thread,
@@ -71,7 +76,20 @@ object Envelope {
             sourceKey = c.sourceKey,
             event = c.event?.let { EventHeader(it.calendarId, it.eventId, it.start, it.end, it.allDay, it.location, it.attendees) },
         )
-        val h = json.encodeToString(header).toByteArray(Charsets.UTF_8)
+        return json.encodeToString(header).toByteArray(Charsets.UTF_8)
+    }
+
+    /** The wire form as a stream over the capture's own arrays: the attachments are not copied. */
+    fun encodeStream(c: NewCapture): InputStream {
+        val h = headerBytes(c)
+        val parts = listOf<InputStream>(ByteArrayInputStream(ByteBuffer.allocate(4).putInt(h.size).array() + h)) + c.attachments.map { ByteArrayInputStream(it.bytes) }
+        return SequenceInputStream(Collections.enumeration(parts))
+    }
+
+    fun encodedSize(c: NewCapture): Long = 4L + headerBytes(c).size + c.attachments.sumOf { it.bytes.size.toLong() }
+
+    fun encode(c: NewCapture): ByteArray {
+        val h = headerBytes(c)
         val out = ByteArrayOutputStream(h.size + 4 + c.attachments.sumOf { it.bytes.size })
         out.write(ByteBuffer.allocate(4).putInt(h.size).array())
         out.write(h)
@@ -80,27 +98,125 @@ object Envelope {
     }
 
     fun decode(bytes: ByteArray): NewCapture {
-        if (bytes.size < 4) throw CryptoException("envelope too short")
-        val hl = ByteBuffer.wrap(bytes, 0, 4).int
-        if (hl <= 0 || hl > bytes.size - 4) throw CryptoException("bad envelope header")
-        val h = try { json.decodeFromString<Header>(String(bytes, 4, hl, Charsets.UTF_8)) } catch (e: Exception) { throw CryptoException("bad envelope header", e) }
-        if (h.v != 1) throw CryptoException("unknown envelope version ${h.v}")
-        var pos = 4 + hl
-        val atts = h.attachments.map { a ->
-            if (a.size < 0 || a.size > MAX_ATTACHMENT || pos + a.size > bytes.size) throw CryptoException("bad attachment size")
-            NewAttachment(a.kind, a.mime, bytes.copyOfRange(pos, pos + a.size)).also { pos += a.size }
-        }
-        return NewCapture(
-            source = CaptureSource.parse(h.source), kind = ItemKind.parse(h.kind), text = h.text, title = h.title, createdAt = h.createdAt,
-            sensitivity = h.sensitivity?.let { Sensitivity.parse(it) },
-            direction = Direction.entries.firstOrNull { it.name.equals(h.direction, true) } ?: Direction.SELF,
-            sender = h.sender, app = h.app, thread = h.thread, dueAt = h.dueAt, people = h.people, attachments = atts, actor = h.actor,
-            sourceKey = h.sourceKey,
-            event = h.event?.let { EventDetails(it.calendarId, it.eventId, it.start, it.end, it.allDay, it.location, it.attendees) },
-        )
+        val p = Parser(headerOnly = false)
+        p.write(bytes)
+        return p.result()
     }
+
+    private fun toCapture(h: Header, atts: List<NewAttachment>) = NewCapture(
+        source = CaptureSource.parse(h.source), kind = ItemKind.parse(h.kind), text = h.text, title = h.title, createdAt = h.createdAt,
+        sensitivity = h.sensitivity?.let { Sensitivity.parse(it) },
+        direction = Direction.entries.firstOrNull { it.name.equals(h.direction, true) } ?: Direction.SELF,
+        sender = h.sender, app = h.app, thread = h.thread, dueAt = h.dueAt, people = h.people, attachments = atts, actor = h.actor,
+        sourceKey = h.sourceKey,
+        event = h.event?.let { EventDetails(it.calendarId, it.eventId, it.start, it.end, it.allDay, it.location, it.attendees) },
+    )
 
     fun seal(inboxPublic: ByteArray, c: NewCapture): ByteArray = SealedBox.seal(inboxPublic, encode(c))
 
-    fun open(inboxPrivate: ByteArray, inboxPublic: ByteArray, sealed: ByteArray): NewCapture = decode(SealedBox.open(inboxPrivate, inboxPublic, sealed))
+    /** Seals [c] straight into [out]; nothing but the header is copied. */
+    fun sealTo(inboxPublic: ByteArray, c: NewCapture, out: OutputStream) = SealedBox.seal(inboxPublic, encodeStream(c), out)
+
+    /** The exact size of what [sealTo] writes. */
+    fun sealedSize(c: NewCapture): Long = SealedBox.sealedSize(encodedSize(c))
+
+    fun open(inboxPrivate: ByteArray, inboxPublic: ByteArray, sealed: ByteArray): NewCapture = open(inboxPrivate, inboxPublic, ByteArrayInputStream(sealed))
+
+    /**
+     * Opens an envelope from a stream. The decrypted bytes go straight into one array per attachment (allocated from the header), so a
+     * 10-minute voice note is held once, not three or four times. A failure zeroes whatever was already decrypted.
+     */
+    fun open(inboxPrivate: ByteArray, inboxPublic: ByteArray, input: InputStream): NewCapture {
+        val p = Parser(headerOnly = false)
+        try {
+            SealedBox.open(inboxPrivate, inboxPublic, input, p)
+            return p.result()
+        } catch (t: Throwable) {
+            p.wipe()
+            throw t
+        }
+    }
+
+    /**
+     * The capture source of an envelope, read from its first authenticated bytes without decrypting the attachments. Used to find the
+     * envelopes of one source for "forget". (A later chunk is not checked, so this says nothing about whether the rest is intact.)
+     */
+    fun peekSource(inboxPrivate: ByteArray, inboxPublic: ByteArray, input: InputStream): CaptureSource {
+        val p = Parser(headerOnly = true)
+        try {
+            SealedBox.open(inboxPrivate, inboxPublic, input, p)
+        } catch (_: HeaderRead) { }
+        return CaptureSource.parse((p.header ?: throw CryptoException("bad envelope header")).source)
+    }
+
+    private class HeaderRead : RuntimeException(null, null, false, false)
+
+    /** Takes the decrypted stream as it is written and splits it into the header and one exact array per attachment. */
+    private class Parser(private val headerOnly: Boolean) : OutputStream() {
+        private val len = ByteArray(4)
+        private var lenRead = 0
+        private var headerLen = -1
+        private var headerBuf: ByteArrayOutputStream? = null
+        var header: Header? = null
+            private set
+        private var arrays: List<ByteArray> = emptyList()
+        private var att = 0
+        private var pos = 0
+
+        override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
+
+        override fun write(b: ByteArray, off: Int, n: Int) {
+            var o = off; var left = n
+            while (left > 0) {
+                when {
+                    lenRead < 4 -> {
+                        len[lenRead++] = b[o++]; left--
+                        if (lenRead == 4) {
+                            headerLen = ByteBuffer.wrap(len).int
+                            if (headerLen <= 0 || headerLen > MAX_SEALED_BYTES) throw CryptoException("bad envelope header")
+                            headerBuf = ByteArrayOutputStream(minOf(headerLen, 64 * 1024))
+                        }
+                    }
+                    header == null -> {
+                        val hb = headerBuf!!
+                        val take = minOf(left, headerLen - hb.size())
+                        hb.write(b, o, take); o += take; left -= take
+                        if (hb.size() == headerLen) startAttachments(hb.toByteArray())
+                    }
+                    att < arrays.size -> {
+                        val a = arrays[att]
+                        val take = minOf(left, a.size - pos)
+                        System.arraycopy(b, o, a, pos, take); o += take; left -= take; pos += take
+                        if (pos == a.size) { att++; pos = 0 }
+                    }
+                    else -> return // bytes after the last attachment are ignored, as they always were
+                }
+            }
+        }
+
+        private fun startAttachments(bytes: ByteArray) {
+            headerBuf = null
+            val h = try { json.decodeFromString<Header>(String(bytes, Charsets.UTF_8)) } catch (e: Exception) { throw CryptoException("bad envelope header", e) }
+            if (h.v != 1) throw CryptoException("unknown envelope version ${h.v}")
+            var total = 0L
+            for (a in h.attachments) {
+                if (a.size < 0 || a.size > MAX_ATTACHMENT) throw CryptoException("bad attachment size")
+                total += a.size
+            }
+            if (total > MAX_SEALED_BYTES) throw CryptoException("bad attachment size")
+            header = h
+            if (headerOnly) throw HeaderRead()
+            arrays = h.attachments.map { ByteArray(it.size) }
+            while (att < arrays.size && arrays[att].isEmpty()) att++
+        }
+
+        fun result(): NewCapture {
+            if (lenRead < 4) throw CryptoException("envelope too short")
+            val h = header ?: throw CryptoException("bad envelope header")
+            if (att < arrays.size) throw CryptoException("bad attachment size")
+            return toCapture(h, h.attachments.mapIndexed { i, a -> NewAttachment(a.kind, a.mime, arrays[i]) })
+        }
+
+        fun wipe() { arrays.forEach { it.fill(0) } }
+    }
 }
