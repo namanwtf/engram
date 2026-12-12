@@ -63,6 +63,24 @@ class CryptoTest {
         assertFailsWith<CryptoException> { StreamAead.decrypt(key, "not engram data at all, sorry".toByteArray()) }
     }
 
+    @Test fun streamingEncryptAndDecryptSpeakTheSameFormatAndBindExtraData() {
+        val key = Aead.randomBytes(32)
+        for (n in listOf(0, 5, StreamAead.CHUNK, 2 * StreamAead.CHUNK + 3)) {
+            val data = ByteArray(n) { (it * 7).toByte() }
+            // pull encryption, push decryption through the old entry point, and the reverse
+            val pulled = StreamAead.encryptingStream(key, data.inputStream()).readBytes()
+            assertContentEquals(data, StreamAead.decrypt(key, pulled), "size $n")
+            val pushed = java.io.ByteArrayOutputStream().also { o -> StreamAead.Writer(key, o).use { it.write(data) } }.toByteArray()
+            assertContentEquals(data, StreamAead.decryptingStream(key, pushed.inputStream()).readBytes(), "size $n")
+            assertEquals(pushed.size, pulled.size)
+            // bytes bound in as associated data must match exactly
+            val bound = StreamAead.encryptingStream(key, data.inputStream(), "header".toByteArray()).readBytes()
+            assertContentEquals(data, java.io.ByteArrayOutputStream().also { StreamAead.decrypt(key, bound.inputStream(), it, "header".toByteArray()) }.toByteArray())
+            assertFailsWith<CryptoException> { StreamAead.decrypt(key, bound) }
+            assertFailsWith<CryptoException> { StreamAead.decrypt(key, bound.inputStream(), java.io.ByteArrayOutputStream(), "Header".toByteArray()) }
+        }
+    }
+
     @Test fun streamCiphertextDiffersEachTimeAndHidesPlaintext() {
         val key = Aead.randomBytes(32)
         val data = "secret secret secret".toByteArray()
