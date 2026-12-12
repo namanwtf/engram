@@ -170,6 +170,15 @@ object SensitivityRules {
         Regex("(?i)\\b(debited|credited|withdrawn|avl\\.? ?bal|available balance|upi ref|neft|imps|rtgs)\\b"),
         Regex("(?i)\\b(a/c|acct)\\s*(no\\.?\\s*)?[x*]+\\d{2,}"),
         Regex("(डेबिट|क्रेडिट|खाते में जमा|खाते से)"),
+        // card spends: "Txn of INR 500 on HDFC Bank Card XX1234", "INR 500 spent on card ending 1234", "Rs 500 kharch"
+        Regex("(?i)\\b(card|a/c|acct)\\s*(ending|no\\.?|number)?\\s*(in|with)?\\s*[x*]+\\s*\\d{3,4}\\b"),
+        Regex("(?i)\\bcard\\s+ending\\s*(in|with)?\\s*\\d{4}\\b"),
+        Regex("(?i)(\\b(inr|rs)\\.?|₹)\\s?[\\d,]+(\\.\\d+)?\\s*(spent|debited|paid|charged|kharch\\w*)\\b"),
+        Regex("(?i)\\b(spent|txn|transaction)\\b[^\\n]{0,30}?(\\b(inr|rs)\\.?|₹)\\s?\\d"),
+        Regex("(कार्ड|खर्च|लेनदेन)[^\\n]{0,30}?(रु|₹|\\d{4})"),
+        // a short number next to the word code: "482910 is your Instagram code", "your code is 4829", "aapka code 482910 hai"
+        Regex("(?i)(?<!\\d)\\d{4,8}(?!\\d)[^\\n\\d]{0,30}(\\bcode\\b|कोड|ओटीपी)"),
+        Regex("(?i)(\\bcode\\b|कोड|ओटीपी)[^\\n\\d]{0,20}(?<!\\d)\\d{4,8}(?!\\d)"),
     )
 
     fun classify(text: String, fallback: Sensitivity = Sensitivity.PERSONAL): Sensitivity {
