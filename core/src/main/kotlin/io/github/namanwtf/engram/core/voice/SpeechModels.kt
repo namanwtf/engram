@@ -16,6 +16,10 @@ fun interface ModelFiles {
  * How to run one Whisper export. The defaults are the input and output names of the ONNX exports made by Hugging Face Optimum
  * (as published by onnx-community: `encoder_model*.onnx`, `decoder_model_merged*.onnx` with a `use_cache_branch` input). Another export
  * can be described by a `whisper.json` file next to the model files that overrides any of these fields.
+ *
+ * `whisper.json` is **not pinned** (only the model files are): it is a plain file in the app's private model directory, so only Engram,
+ * or someone who can already replace the model files there, can write it. It is still read as untrusted: file names must be plain names
+ * in the model directory (`[A-Za-z0-9._-]`, no `..`), and every number is clamped to a sane range ([SpeechModels.sane]).
  */
 @Serializable
 data class WhisperConfig(
@@ -82,10 +86,10 @@ object SpeechModels {
         return null
     }
 
-    /** [default], with the fields a `whisper.json` in [dir] sets. A broken override file is ignored. */
+    /** [default], with the fields a `whisper.json` in [dir] sets. A broken or unsafe override file is ignored. */
     fun load(dir: File, default: WhisperConfig): WhisperConfig {
         val f = File(dir, OVERRIDE_FILE)
-        if (!f.isFile) return default
+        if (!f.isFile || f.length() > MAX_OVERRIDE_BYTES) return default
         return runCatching { merge(default, f.readText()) }.getOrDefault(default)
     }
 
@@ -93,6 +97,42 @@ object SpeechModels {
         val base = json.encodeToJsonElement(WhisperConfig.serializer(), default) as kotlinx.serialization.json.JsonObject
         val over = json.parseToJsonElement(overrideJson) as kotlinx.serialization.json.JsonObject
         val merged = kotlinx.serialization.json.JsonObject(base + over.filterKeys { it != "modelId" })
-        return json.decodeFromJsonElement(WhisperConfig.serializer(), merged)
+        return sane(json.decodeFromJsonElement(WhisperConfig.serializer(), merged), default)
+    }
+
+    private val FILE_NAME = Regex("[A-Za-z0-9._-]{1,128}")
+    private val LANGUAGE = Regex("[a-z]{2,3}")
+    private const val MAX_OVERRIDE_BYTES = 64 * 1024L
+    private const val MAX_NAME = 200
+
+    /** True for a plain file name inside the model directory: no separator, no `..`, not `.`. */
+    fun isSafeFileName(name: String): Boolean = FILE_NAME.matches(name) && ".." !in name && name != "."
+
+    /** The file [name] in [dir], refusing anything that is not a plain name there. */
+    fun fileIn(dir: File, name: String): File {
+        require(isSafeFileName(name)) { "unsafe model file name" }
+        return File(dir, name)
+    }
+
+    /**
+     * Throws for a file name that could leave the model directory or a name that is absurdly long; clamps the numbers: 80 mel bins (all
+     * this code computes), 1 to 32 layers, 1 to 64 heads, a head size of 1 to 256, 1 to [WhisperDecoder.MAX_TEXT_TOKENS] tokens, a RAM
+     * floor never below the built-in one, at most 10 two- or three-letter languages (English and Hindi when none is left).
+     */
+    fun sane(c: WhisperConfig, default: WhisperConfig): WhisperConfig {
+        for (n in c.files) require(isSafeFileName(n)) { "unsafe model file name" }
+        for (n in listOfNotNull(c.encoderInput, c.encoderOutput, c.decoderInputIds, c.decoderEncoderStates, c.useCacheBranch, c.pastPattern, c.presentPattern, c.logits)) {
+            require(n.length in 1..MAX_NAME) { "bad tensor name" }
+        }
+        require(c.nMels == LogMel.N_MELS) { "only ${LogMel.N_MELS} mel bins are supported" }
+        val langs = c.languages.filter { LANGUAGE.matches(it) }.distinct().take(10)
+        return c.copy(
+            layers = c.layers.coerceIn(1, 32),
+            heads = c.heads.coerceIn(1, 64),
+            headDim = c.headDim.coerceIn(1, 256),
+            maxTokens = c.maxTokens.coerceIn(1, WhisperDecoder.MAX_TEXT_TOKENS),
+            minRamMb = c.minRamMb.coerceIn(default.minRamMb, 65_536),
+            languages = langs.ifEmpty { listOf("en", "hi") },
+        )
     }
 }

@@ -4,6 +4,8 @@ import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 import kotlin.test.assertNull
 
 class SpeechModelsTest {
@@ -44,4 +46,32 @@ class SpeechModelsTest {
         assertEquals("past_key_values.3.decoder.key", SpeechModels.base.past(3, "decoder", "key"))
         assertEquals("present.0.encoder.value", SpeechModels.tiny.present(0, "encoder", "value"))
     }
+
+    @Test fun anOverrideThatLeavesTheModelDirectoryIsIgnored() {
+        val d = dirWith(*all)
+        for (bad in listOf("../../databases/engram.db", "/data/data/x/files/engram.db", "..", ".", "a/b.onnx", "sub\\x.onnx", "", "x".repeat(200))) {
+            for (field in listOf("encoderFile", "decoderFile", "decoderWithPastFile", "tokenizerFile")) {
+                File(d, SpeechModels.OVERRIDE_FILE).writeText("""{"$field":${kotlinx.serialization.json.JsonPrimitive(bad)}}""")
+                assertEquals(SpeechModels.base, SpeechModels.load(d, SpeechModels.base), "$field = $bad")
+            }
+        }
+        assertFailsWith<IllegalArgumentException> { SpeechModels.fileIn(d, "../x") }
+        assertEquals(File(d, "enc.onnx"), SpeechModels.fileIn(d, "enc.onnx"))
+        assertTrue(SpeechModels.isSafeFileName("encoder_model-q8.v2.onnx"))
+    }
+
+    @Test fun numbersInAnOverrideAreClamped() {
+        val d = dirWith(*all)
+        File(d, SpeechModels.OVERRIDE_FILE).writeText(
+            """{"layers":100000,"heads":-3,"headDim":99999,"maxTokens":5000000,"minRamMb":10,"languages":["en","../x","HI","hi","en"]}""",
+        )
+        val c = SpeechModels.load(d, SpeechModels.base)
+        assertEquals(32, c.layers); assertEquals(1, c.heads); assertEquals(256, c.headDim)
+        assertEquals(WhisperDecoder.MAX_TEXT_TOKENS, c.maxTokens)
+        assertEquals(SpeechModels.base.minRamMb, c.minRamMb, "an override cannot lower the RAM floor")
+        assertEquals(listOf("en", "hi"), c.languages)
+        File(d, SpeechModels.OVERRIDE_FILE).writeText("""{"nMels":128}""")
+        assertEquals(SpeechModels.base, SpeechModels.load(d, SpeechModels.base), "large-v3 style 128 mel bins are not supported")
+    }
 }
+
