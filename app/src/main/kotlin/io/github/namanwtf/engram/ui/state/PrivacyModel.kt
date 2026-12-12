@@ -210,7 +210,13 @@ class PrivacyModel(private val c: AppController, private val scope: CoroutineSco
     fun forgetSource(source: CaptureSource) {
         scope.launch {
             if (!purgeInbox(source)) { c.message(R.string.msg_forget_failed); return@launch }
-            if (c.changeAndSay(null, R.string.msg_forget_failed) { forgetter.forgetSource(source) } !is Outcome.Ok) return@launch
+            val r = c.changeAndSay(null, R.string.msg_forget_failed) {
+                forgetter.forgetSource(source)
+                // notifications and the calendar are switched off with it: the plain copy follows (and keeps no package names)
+                c.vault.mirrorConsents(this)
+            }
+            if (r !is Outcome.Ok) return@launch
+            withContext(Dispatchers.IO) { c.vault.applySources() } // the listener component goes back to disabled
             // something may have arrived while the memory was being cleared: it came after the forget, but it is from the source too
             c.message(if (purgeInbox(source)) R.string.msg_forgotten else R.string.msg_forget_failed)
         }

@@ -77,7 +77,8 @@ fun ForgetSection(state: PrivacyState, model: PrivacyModel) {
             if (picked == null) SourcePicker(onPick = { source = it }, onDismiss = close)
             else ConfirmDialog(
                 title = stringResource(R.string.forget_source_title, stringResource(picked.labelRes())),
-                text = stringResource(R.string.forget_source_body),
+                text = stringResource(R.string.forget_source_body) +
+                    if (picked in io.github.namanwtf.engram.core.store.Forgetter.SWITCHED_OFF_BY_FORGET) "\n\n" + stringResource(R.string.forget_source_switches_off) else "",
                 confirmLabel = stringResource(R.string.action_forget),
                 destructive = true,
                 onConfirm = { model.forgetSource(picked); close() },

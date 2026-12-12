@@ -6,10 +6,10 @@
     <string name="notif_explain_title">Let Engram keep notifications?</string>
     <string name="notif_explain_body">Engram can keep the notifications of apps you pick, so a question or a booking that arrives there is not lost. It keeps only the title, the text, the app and the time, and only from apps you add to the list on the Privacy screen; nothing from any other app. When Android hides what a notification says (one-time codes, hidden content), Engram keeps nothing of it. Everything stays encrypted on this phone. Android\'s settings open next: find Engram and allow notification access.</string>
     <string name="notif_denied_title">Notification access is still off</string>
-    <string name="notif_denied_body">Android\'s settings did not allow Engram to read notifications, so this stays off. Try again and switch Engram on in the list, or cancel.</string>
+    <string name="notif_denied_body">Android\'s settings did not allow Engram to read notifications, so this stays off. Try again and switch Engram on in the list, or cancel. If the switch is greyed out, open Engram\'s App info, tap the menu at the top right and allow restricted settings first.</string>
 
     <string name="restricted_title">Android blocked this setting</string>
-    <string name="restricted_body">Engram was not installed from an app store, so Android shows notification access as a restricted setting and greys it out. You can allow it for Engram:</string>
+    <string name="restricted_body">Engram was installed from a file, so Android may show notification access as a restricted setting and grey it out. You can allow it for Engram:</string>
     <string name="restricted_step_1">1. Tap Open App info below.</string>
     <string name="restricted_step_2">2. Tap the menu (three dots) at the top right.</string>
     <string name="restricted_step_3">3. Tap Allow restricted settings and confirm with your screen lock.</string>
@@ -44,4 +44,5 @@
     <string name="action_read_calendar_now">Read the calendar now</string>
 
     <string name="onboarding_pick_later">After setup, choose which apps or calendars on the Privacy screen.</string>
+    <string name="forget_source_switches_off">This source is also switched off, and its list of apps or calendars is cleared, so nothing comes back on its own. Switch it on again to start over.</string>
 </resources>

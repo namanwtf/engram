@@ -19,8 +19,8 @@ data class SourcePrompt(val source: CaptureSource, val step: FlowStep)
 /**
  * The one place where a capture source is switched on or off, for the Privacy screen and for setup. Switching changes three things
  * together: the consent in the encrypted database, its plain copy that the share sheet, the tile, the screenshot watcher and the
- * notification listener read while Engram is locked, and the thing that does the work (the screenshot job, the listener component, the
- * calendar job). A source that needs a system access goes through one [PermissionFlow] (explain, Android's request, then refused,
+ * notification listener read while Engram is locked, and the thing that does the work (the screenshot job, the listener component, a
+ * calendar read). A source that needs a system access goes through one [PermissionFlow] (explain, Android's request, then refused,
  * refused for good or blocked by restricted settings) and is not switched on until Android has allowed it, so the switch never says
  * "on" for something that cannot work.
  */
@@ -73,7 +73,7 @@ class SourceSwitches(private val c: AppController) {
 
     /** The Activity is in front again: a flow that sent the person to a settings page looks at the access now. */
     fun onHostResumed() {
-        val (source, flow) = current ?: return
+        val (source, flow) = current ?: run { resumePending(); return }
         val before = flow.step
         flow.onResumed(SourceAccess.granted(c.app, source), SourceAccess.restrictedPossible(c.app, source))
         if (flow.step != before) publish()
@@ -83,11 +83,31 @@ class SourceSwitches(private val c: AppController) {
         val source = current?.first
         current = null
         _prompt.value = null
-        // the listener component was enabled so the access page could list it; with the source still off it goes back to disabled
-        if (source == CaptureSource.NOTIFICATION) c.scope.launch(Dispatchers.IO) {
-            val on = c.store { consents.isEnabled(CaptureSource.NOTIFICATION.wire) } ?: false
-            if (!on) runCatching { NotificationAccess.setListening(c.app, false) }
+        if (source != null) abandon(source)
+    }
+
+    /**
+     * The flow for [source] ended without a grant. The listener component was enabled so the access page could list it; with the
+     * source still off it goes back to disabled (the plain copy is read, so this works while locked too).
+     */
+    private fun abandon(source: CaptureSource) {
+        if (c.prefs.pendingFlow == source.wire) c.prefs.pendingFlow = null
+        if (source == CaptureSource.NOTIFICATION && !c.prefs.sourceOn(CaptureSource.NOTIFICATION.wire, false)) {
+            c.scope.launch(Dispatchers.IO) { runCatching { NotificationAccess.setListening(c.app, false) } }
         }
+    }
+
+    /**
+     * A flow that sent the person to Android's settings and is no longer in memory (Engram's process was stopped meanwhile): the
+     * access is looked at again. Allowed, the source is switched on (at the next unlock if Engram is locked); not allowed, the flow
+     * counts as abandoned.
+     */
+    private fun resumePending() {
+        val wire = c.prefs.pendingFlow ?: return
+        val source = CaptureSource.entries.firstOrNull { it.wire == wire } ?: run { c.prefs.pendingFlow = null; return }
+        if (current?.first == source) return
+        if (!SourceAccess.granted(c.app, source)) { abandon(source); return }
+        if (c.vault.session != null) c.scope.launch { apply(source, true, "switched on after Android allowed access") }
     }
 
     private inline fun <T> withFlow(source: CaptureSource, block: (PermissionFlow) -> T): T? {
@@ -103,16 +123,20 @@ class SourceSwitches(private val c: AppController) {
             null -> { current = null; _prompt.value = null }
             FlowStep.GRANTED -> {
                 current = null; _prompt.value = null
-                c.prefs.setRestrictedSeen(source.wire, false)
+                SourceAccess.markRestricted(source, false)
                 c.scope.launch { apply(source, true, "switched on after Android allowed access") }
             }
-            FlowStep.REQUESTING -> _prompt.value = null // Android's own dialog or page is up
+            FlowStep.REQUESTING -> {
+                _prompt.value = null // Android's own dialog or page is up
+                c.prefs.pendingFlow = source.wire // so a grant survives Engram's process being stopped meanwhile
+            }
             FlowStep.DENIED -> if (flow.kind == AccessKind.RUNTIME) {
                 current = null; _prompt.value = null
+                abandon(source)
                 c.message(deniedMessage(source))
             } else _prompt.value = SourcePrompt(source, step)
             FlowStep.NEEDS_RESTRICTED_SETTINGS -> {
-                c.prefs.setRestrictedSeen(source.wire, true)
+                SourceAccess.markRestricted(source, true)
                 _prompt.value = SourcePrompt(source, step)
             }
             else -> _prompt.value = SourcePrompt(source, step)
@@ -133,39 +157,36 @@ class SourceSwitches(private val c: AppController) {
                 val armed = withContext(Dispatchers.IO) { ScreenshotWatcher.enable(c.app) }
                 if (!armed) { c.message(R.string.msg_source_not_started); return }
             }
-            CaptureSource.NOTIFICATION -> if (on) withContext(Dispatchers.IO) { runCatching { NotificationAccess.setListening(c.app, true) } }
             else -> Unit
         }
         val r = c.changeAndSay(null, R.string.msg_consent_failed) {
             consents.set(source.wire, on, detail)
-            c.vault.mirrorConsents(this) // the copy the outside doors read, in the same step as the database; also (dis)arms the listener and jobs
+            c.vault.mirrorConsents(this) // the copy the outside doors read, in the same step as the database (plain preferences only)
         }
-        // allowed while Engram locked itself (the person was in Android's settings for a while): switch it on at the next unlock
-        if (on && r is Outcome.Locked) pendingOn = source to detail
+        // allowed while Engram locked itself (the person was in Android's settings for a while): the pending flow stays and is
+        // finished at the next unlock
+        if (r is Outcome.Ok || !on) { if (c.prefs.pendingFlow == source.wire) c.prefs.pendingFlow = null }
+        // the listener component and the screenshot job follow the copy, outside the store's lock
+        withContext(Dispatchers.IO) { c.vault.applySources(rebindNotifications = on && source == CaptureSource.NOTIFICATION && r is Outcome.Ok) }
         val stop = (on && r !is Outcome.Ok) || (!on && r is Outcome.Ok)
         when (source) {
             CaptureSource.SCREENSHOT -> if (stop) withContext(Dispatchers.IO) { ScreenshotWatcher.disable(c.app) }
-            CaptureSource.NOTIFICATION -> if (stop) withContext(Dispatchers.IO) { runCatching { NotificationAccess.setListening(c.app, false) } }
-            CaptureSource.CALENDAR -> if (stop) CalendarSource.cancel(c.app) else if (on) syncCalendar()
+            CaptureSource.CALENDAR -> if (on && r is Outcome.Ok) syncCalendar()
             else -> Unit
         }
     }
 
-    private var pendingOn: Pair<CaptureSource, String>? = null
-
     /** The memory opened: finish a switch that was allowed while it was locked, and read the calendar (a source that is off reads nothing). */
     fun onUnlocked() {
-        val p = pendingOn
-        pendingOn = null
-        if (p != null) c.scope.launch { if (SourceAccess.granted(c.app, p.first)) apply(p.first, true, p.second) }
+        resumePending()
         syncCalendar()
     }
 
     /** Reads the calendar into the memory now (the open memory is needed), then lets the screens reload. */
     fun syncCalendar() {
         c.scope.launch {
-            withContext(Dispatchers.IO) { runCatching { CalendarSource.syncNow(c.app) } }
-            c.changed()
+            val r = withContext(Dispatchers.IO) { runCatching { CalendarSource.syncNow(c.app) }.getOrNull() }
+            if (r != null) c.changed()
         }
     }
 }
