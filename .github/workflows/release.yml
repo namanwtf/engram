@@ -54,8 +54,8 @@ jobs:
         id: version
         run: |
           set -euo pipefail
-          name="$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' app/build.gradle.kts | head -n 1)"
-          code="$(sed -n 's/^ *versionCode = \([0-9]*\)/\1/p' app/build.gradle.kts | head -n 1)"
+          name="$(sed -n 's/^val engramVersionName = "\(.*\)"/\1/p' app/build.gradle.kts | head -n 1)"
+          code="$(sed -n 's/^val engramVersionCode = \([0-9]*\)/\1/p' app/build.gradle.kts | head -n 1)"
           [[ "$name" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "::error::could not read a valid versionName (got '$name')"; exit 1; }
           [[ "$code" =~ ^[0-9]+$ ]] || { echo "::error::could not read versionCode"; exit 1; }
           echo "name=$name" >> "$GITHUB_OUTPUT"
@@ -64,7 +64,7 @@ jobs:
 
       # The same gates as a pull request, again on the exact commit that is released.
       - name: Unit tests
-        run: ./gradlew --no-daemon test testDebugUnitTest --stacktrace
+        run: tools/ci/retry_on_download_error.sh ./gradlew --no-daemon test testDebugUnitTest --stacktrace
 
       # The keystore exists only in $RUNNER_TEMP, only for the steps below, and is deleted at the end (the "Remove the keystore"
       # step runs even when the build fails). If the JDK cannot open it, or it holds a different key than expected, nothing is
@@ -118,7 +118,7 @@ jobs:
         run: |
           set -euo pipefail
           export ENGRAM_RELEASE_KEYSTORE_FILE="$RUNNER_TEMP/engram-release.p12"
-          ./gradlew --no-daemon :app:assembleRelease --stacktrace
+          tools/ci/retry_on_download_error.sh ./gradlew --no-daemon :app:assembleRelease --stacktrace
 
       - name: Remove the keystore
         if: always()
@@ -187,7 +187,7 @@ jobs:
             echo "::error::could not check for tag $tag"; cat "$RUNNER_TEMP/gh.err"; exit 1
           fi
           if [ "$tag_exists" = 1 ] || gh release view "$tag" > /dev/null 2>&1; then
-            echo "Release $tag already exists; bump versionName in app/build.gradle.kts to publish a new one."
+            echo "Release $tag already exists; bump engramVersionName in app/build.gradle.kts to publish a new one."
             echo "Release $tag already exists, nothing published." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
@@ -208,7 +208,7 @@ jobs:
           WHY: ${{ steps.key.outputs.why }}
         run: |
           set -euo pipefail
-          ./gradlew --no-daemon :app:assembleDebug --stacktrace
+          tools/ci/retry_on_download_error.sh ./gradlew --no-daemon :app:assembleDebug --stacktrace
           mkdir -p "$RUNNER_TEMP/debug-dist"
           cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/debug-dist/engram-DEBUG-TEST-BUILD-not-a-release.apk"
           {
