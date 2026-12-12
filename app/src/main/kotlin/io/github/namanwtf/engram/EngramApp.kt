@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import android.os.Handler
 import android.os.Looper
 import androidx.core.content.ContextCompat
+import io.github.namanwtf.engram.models.ModelPacks
 import io.github.namanwtf.engram.vault.Vault
 import io.github.namanwtf.engram.vault.VaultState
 import io.github.namanwtf.engram.voice.TranscribeJobService
@@ -29,6 +30,9 @@ class EngramApp : Application() {
     /** For work that must finish even when the screen that started it goes away (saving a voice note). */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /** Imported model files (public, not part of the encrypted memory). */
+    val models: ModelPacks by lazy { ModelPacks(this) }
+
     @Volatile private var leftAt = 0L
 
     override fun onCreate() {
@@ -43,6 +47,8 @@ class EngramApp : Application() {
                 if (state == VaultState.UNLOCKED) armTranscription() else runCatching { TranscribeJobService.cancel(this@EngramApp) }
             }
         }
+        // leftovers of a model import that a crash cut off (nothing else is importing this early in the process)
+        Thread({ runCatching { models.inventory.cleanUp() } }, "engram-models").start()
         // lock when the screen turns off (a dynamic receiver of this process only: it costs nothing while the process is not running)
         ContextCompat.registerReceiver(this, object : BroadcastReceiver() {
             override fun onReceive(c: Context?, i: Intent?) { if (prefs.lockOnScreenOff) vault.lock() }

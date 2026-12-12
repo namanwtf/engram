@@ -19,6 +19,8 @@ import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.NewCapture
 import io.github.namanwtf.engram.core.store.CaptureResult
 import io.github.namanwtf.engram.core.store.MemoryStore
+import io.github.namanwtf.engram.models.ModelPacks
+import io.github.namanwtf.engram.ocr.OcrJobService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.BufferedOutputStream
@@ -306,7 +308,14 @@ class Vault(private val context: Context, private val clock: () -> Long = System
             }
         } finally { priv.fill(0) }
         _inboxCount.value = countInbox()
+        armDeferredWork(s)
         return stored
+    }
+
+    /** Pictures waiting to be read: arm the charging-only OCR job (it does nothing without the models). */
+    private fun armDeferredWork(s: Session) {
+        val pending = runCatching { synchronized(s.store.lock) { if (session === s) s.store.pendingJobs(MemoryStore.JOB_OCR).isNotEmpty() else false } }.getOrDefault(false)
+        if (pending) runCatching { OcrJobService.schedule(context) }
     }
 
     /**
@@ -341,13 +350,15 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         if (!tmp.renameTo(target)) { target.delete(); check(tmp.renameTo(target)) { "could not write ${target.name}" } }
     }
 
-    /** Deletes everything (the vault, the database, files and the inbox) and the device key. Used by "forget everything and start over". */
+    /** Deletes everything (the vault, the database, files, the inbox and the imported models) and the device key. Used by "delete the vault". */
     @Synchronized fun destroy() {
         closeNow(detach(emit = false)) // no LOCKED state on the way: the screens go from the open memory straight to the first screen
         File(root, "vault.ok").delete() // first: from here on the vault no longer counts as existing, whatever happens next
         listOf(root, inboxDir, blobDir).forEach { d -> d.listFiles()?.forEach { it.delete() } }
         listOf("engram.db", "engram.db-journal", "engram.db-wal", "engram.db-shm").forEach { File(context.filesDir, it).delete() }
         runCatching { keystore.delete() } // a failing Keystore must not leave the vault half-destroyed on screen
+        runCatching { OcrJobService.cancel(context) }
+        runCatching { ModelPacks.deleteAll(context) } // imported models go too: "delete the vault" leaves nothing of Engram behind
         AppPrefs(context).clear()
         runCatching { NotificationAccess.setListening(context, false) } // every source is off again, the listener with it
         _inboxCount.value = 0

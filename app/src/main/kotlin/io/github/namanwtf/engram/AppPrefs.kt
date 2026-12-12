@@ -43,6 +43,11 @@ class AppPrefs(context: Context) {
         get() = p.getBoolean("mic_access_asked", false)
         set(v) { p.edit().putBoolean("mic_access_asked", v).apply() }
 
+    /** Read Devanagari (Hindi) text in pictures as well as Latin, on a phone whose language is not written in Devanagari. */
+    var ocrAlsoHindi: Boolean
+        get() = p.getBoolean("ocr_also_hindi", false)
+        set(v) { p.edit().putBoolean("ocr_also_hindi", v).apply() }
+
     /**
      * A plain copy of which capture sources are on, so a share, a tile tap or the screenshot watcher can refuse a capture while the vault is
      * locked (the real consent lives in the encrypted database and is checked again when the inbox is opened). It holds on/off flags only.
