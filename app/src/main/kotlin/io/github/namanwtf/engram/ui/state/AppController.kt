@@ -39,6 +39,13 @@ sealed interface UiEvent {
     data class Message(@StringRes val res: Int, val arg: String? = null) : UiEvent
     data class OpenItem(val itemId: String) : UiEvent
     data class CalendarInsert(val title: String, val startMs: Long?) : UiEvent
+    /** A web address written in an item, opened in the app the person uses for links (Engram itself has no network). */
+    data class OpenUrl(val url: String) : UiEvent
+    /** The item's words, handed to the share sheet; the person picks where they go. */
+    data class Share(val text: String) : UiEvent
+    /** Android's notification request, for "Remind me". */
+    data object AskNotifications : UiEvent
+    data object OpenAppSettings : UiEvent
 }
 
 /**
@@ -71,11 +78,32 @@ class AppController(val app: EngramApp, val scope: CoroutineScope) {
     /** A message drafted for the person to edit and send from the app they choose. Held here, not in saved state. */
     val draft = MutableStateFlow<String?>(null)
 
+    /** An item to open once the memory is open (a reminder's notification was tapped). Only an id. */
+    val pendingOpen = MutableStateFlow<String?>(null)
+
+    /** A picture chosen in the system's photo picker for the capture sheet (Android grants read access to that one picture). */
+    val pickedPicture = MutableStateFlow<android.net.Uri?>(null)
+
+    private val _notificationAnswer = Channel<Boolean>(Channel.CONFLATED)
+    /** The answer to Android's notification request (D104), for the reminder that asked. */
+    val notificationAnswers: Flow<Boolean> = _notificationAnswer.receiveAsFlow()
+
+    fun notificationAnswer(granted: Boolean) { _notificationAnswer.trySend(granted) }
+
     init {
         // the inbox is drained in the background after unlock and after a capture; its count falling to zero means new items exist
         scope.launch { combine(vault.state, vault.pendingInbox) { s, n -> s to n }.collect { changed() } }
         // a transcript was stored (by the charging job or "Transcribe now")
         scope.launch { app.voice.updates.collect { changed() } }
+        // a forget (here, or by a linked app) takes the reminders of what it removed with it (D104)
+        scope.launch { version.collect { pruneReminders() } }
+    }
+
+    private suspend fun pruneReminders() {
+        val ids = withContext(Dispatchers.IO) { io.github.namanwtf.engram.remind.Reminders.book(app).all().keys }
+        if (ids.isEmpty()) return
+        val existing = store { ids.filter { getItem(it) != null }.toSet() } ?: return
+        withContext(Dispatchers.IO) { io.github.namanwtf.engram.remind.Reminders.retainOnly(app, existing) }
     }
 
     private fun sayVoice(o: VoiceNotes.Outcome) {
@@ -147,27 +175,17 @@ sealed interface Outcome<out T> {
     data class Failed(val cause: Throwable) : Outcome<Nothing>
 }
 
-/** Setup's view of the app: the real vault, the plain preferences and the source switches. */
+/** The first run's view of the app: the real vault and the plain preferences. */
 class AppOnboarding(private val c: AppController) : OnboardingBackend {
     override val vaultState get() = c.vaultState
-    override var phraseConfirmed: Boolean
-        get() = c.prefs.phraseConfirmed
-        set(v) { c.prefs.phraseConfirmed = v }
     override var onboardingDone: Boolean
         get() = c.prefs.onboardingDone
         set(v) { c.prefs.onboardingDone = v }
 
-    override fun createVault(): String = c.vault.create()
-
-    override fun destroyVault() { c.prefs.clear(); c.vault.destroy() }
-
-    override suspend fun readConsents(sources: List<CaptureSource>): Map<CaptureSource, Boolean>? = c.store { sources.associateWith { consents.isEnabled(it.wire) } }
-
-    override suspend fun setConsent(source: CaptureSource, on: Boolean, detail: String) = c.sources.set(source, on, detail)
+    override fun createVault() = c.vault.create()
 
     override fun changed() = c.changed()
 
-    override val consentChanges: Flow<Any?> get() = c.version
 
     override fun fileName(file: String): String? = c.app.contentResolver.query(file.toUri(), arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
         if (it.moveToFirst()) it.getString(0) else null
@@ -203,7 +221,7 @@ class AppOnboarding(private val c: AppController) : OnboardingBackend {
                         )
                         // the restore is committed: the phrase was just typed in full and opened the export, so it counts as checked
                         // now, before anything else can go wrong (a later failure must not send the person to the phrase check again)
-                        c.prefs.phraseConfirmed = true
+                        c.prefs.phraseConfirmed = true; c.prefs.backupCardGone = true
                         s
                     } catch (e: Throwable) {
                         // nothing of a restore that did not finish stays on the phone, not even the empty vault

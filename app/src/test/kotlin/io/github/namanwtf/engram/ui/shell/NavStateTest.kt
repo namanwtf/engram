@@ -1,6 +1,7 @@
 package io.github.namanwtf.engram.ui.shell
 
 import androidx.compose.runtime.saveable.SaverScope
+import io.github.namanwtf.engram.ui.settings.SettingsPage
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -14,9 +15,9 @@ class NavStateTest {
     private fun restore(saved: Any): NavState? = NavState.Saver.restore(saved)
 
     @Test fun aPlaceSurvivesSavingAndRestoring() {
-        val n = NavState(Dest.PEOPLE, listOf(Detail.Person("p1"), Detail.Item("i1")))
+        val n = NavState(Dest.HOME, listOf(Detail.Person("p1"), Detail.Item("i1")))
         val back = restore(save(n))!!
-        assertEquals(Dest.PEOPLE, back.dest)
+        assertEquals(Dest.HOME, back.dest)
         assertEquals(listOf<Detail>(Detail.Person("p1"), Detail.Item("i1")), back.stack.toList())
         assertEquals(Detail.Item("i1"), back.top)
     }
@@ -37,14 +38,16 @@ class NavStateTest {
     }
 
     @Test fun malformedDetailsAreDroppedNotFatal() {
-        val back = restore(listOf("TIMELINE", "i:", "p:", "x:1", "", "i:ok", "nonsense", "p:also-ok"))!!
-        assertEquals(Dest.TIMELINE, back.dest)
-        assertEquals(listOf<Detail>(Detail.Item("ok"), Detail.Person("also-ok")), back.stack.toList())
+        val back = restore(listOf("SETTINGS", "i:", "p:", "x:1", "", "s:", "s:NOPE", "i:ok", "nonsense", "p:also-ok", "s:BACKUP"))!!
+        assertEquals(Dest.SETTINGS, back.dest)
+        assertEquals(listOf(Detail.Item("ok"), Detail.Person("also-ok"), Detail.Settings(SettingsPage.BACKUP)), back.stack.toList())
     }
 
     @Test fun anUnknownDestinationFallsBackToHome() {
         // saved by another version of the app, or damaged
         assertEquals(Dest.HOME, restore(listOf("INBOX_V2", "i:1"))!!.dest)
+        // the tabs of 0.1.0 are gone: a place saved there opens Home
+        for (old in listOf("TIMELINE", "SEARCH", "PEOPLE", "PRIVACY")) assertEquals(Dest.HOME, restore(listOf(old))!!.dest)
         assertEquals(Dest.HOME, restore(listOf("home"))!!.dest)
     }
 
@@ -53,8 +56,8 @@ class NavStateTest {
         assertNotNull(empty)
         assertEquals(Dest.HOME, empty.dest)
         assertTrue(empty.stack.isEmpty())
-        val odd = restore(listOf(42, "PRIVACY", 7L, "i:9"))!!
-        assertEquals(Dest.PRIVACY, odd.dest)
+        val odd = restore(listOf(42, "SETTINGS", 7L, "i:9"))!!
+        assertEquals(Dest.SETTINGS, odd.dest)
         assertEquals(listOf<Detail>(Detail.Item("9")), odd.stack.toList())
     }
 
@@ -70,9 +73,27 @@ class NavStateTest {
         assertEquals(2, n.stack.size)
         assertTrue(n.back())
         assertEquals(Detail.Item("a"), n.top)
-        n.go(Dest.SEARCH)
+        n.go(Dest.SETTINGS)
         assertTrue(n.stack.isEmpty())
-        assertEquals(Dest.SEARCH, n.dest)
+        assertEquals(Dest.SETTINGS, n.dest)
+        assertTrue(n.back(), "back from Settings goes Home")
+        assertEquals(Dest.HOME, n.dest)
         assertEquals(false, n.back())
+    }
+
+    @Test fun settingsPagesRoundTripAndOpenFromAnywhere() {
+        for (p in SettingsPage.entries) {
+            val back = restore(save(NavState(Dest.SETTINGS, listOf(Detail.Settings(p)))))!!
+            assertEquals(listOf<Detail>(Detail.Settings(p)), back.stack.toList())
+        }
+        val n = NavState(Dest.HOME, listOf(Detail.Item("a")))
+        n.openSettings(SettingsPage.BACKUP)
+        assertEquals(Dest.SETTINGS, n.dest)
+        assertEquals(Detail.Settings(SettingsPage.BACKUP), n.top)
+        assertTrue(n.back()); assertEquals(Dest.SETTINGS, n.dest)
+        assertTrue(n.back()); assertEquals(Dest.HOME, n.dest)
+        n.openItem("r1") // a tapped reminder
+        assertEquals(Dest.HOME, n.dest)
+        assertEquals(listOf<Detail>(Detail.Item("r1")), n.stack.toList())
     }
 }

@@ -33,6 +33,11 @@ private val LightColors = lightColorScheme(
     onSurfaceVariant = Color(0xFF46464F),
     outline = Color(0xFF777680),
     outlineVariant = Color(0xFFC7C5D0),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF5F2FA),
+    surfaceContainer = Color(0xFFEFEDF4),
+    surfaceContainerHigh = Color(0xFFE9E7EF),
+    surfaceContainerHighest = Color(0xFFE4E1E9),
     error = Color(0xFFBA1A1A),
     errorContainer = Color(0xFFFFDAD6),
     onErrorContainer = Color(0xFF410002),
@@ -58,17 +63,25 @@ private val DarkColors = darkColorScheme(
     onSurfaceVariant = Color(0xFFC7C5D0),
     outline = Color(0xFF91909A),
     outlineVariant = Color(0xFF46464F),
+    surfaceContainerLowest = Color(0xFF0E0E13),
+    surfaceContainerLow = Color(0xFF1B1B21),
+    surfaceContainer = Color(0xFF1F1F25),
+    surfaceContainerHigh = Color(0xFF2A292F),
+    surfaceContainerHighest = Color(0xFF35343A),
     error = Color(0xFFFFB4AB),
     errorContainer = Color(0xFF93000A),
     onErrorContainer = Color(0xFFFFDAD6),
 )
 
-/** Material You: wallpaper-derived colours on Android 12+, the quiet fallback palette otherwise. Light and dark follow the system. */
+/**
+ * Material You: wallpaper-derived colours on Android 12+, the quiet fallback palette otherwise. Light and dark follow the system.
+ * [dynamic] false always uses the fallback palette (the screenshot tests, so their pictures do not depend on a wallpaper).
+ */
 @Composable
-fun EngramTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+fun EngramTheme(dark: Boolean = isSystemInDarkTheme(), dynamic: Boolean = true, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val colors: ColorScheme = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        dynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         dark -> DarkColors
         else -> LightColors
     }

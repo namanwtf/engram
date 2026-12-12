@@ -41,6 +41,7 @@ fun EventEffects(models: SessionModels, nav: NavState, snackbar: SnackbarHostSta
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
+    val host = io.github.namanwtf.engram.ui.LocalEngramHost.current
     LaunchedEffect(models) {
         models.controller.events.collect { e ->
             when (e) {
@@ -50,6 +51,10 @@ fun EventEffects(models: SessionModels, nav: NavState, snackbar: SnackbarHostSta
                 }
                 is UiEvent.OpenItem -> nav.select(Detail.Item(e.itemId))
                 is UiEvent.CalendarInsert -> insertIntoCalendar(context, e, models)
+                is UiEvent.OpenUrl -> openUrl(context, e.url, models)
+                is UiEvent.Share -> share(context, e.text) { models.controller.message(it) }
+                UiEvent.AskNotifications -> host.askNotifications()
+                UiEvent.OpenAppSettings -> host.openAppSettings()
             }
         }
     }
@@ -63,6 +68,18 @@ private fun insertIntoCalendar(context: Context, e: UiEvent.CalendarInsert, mode
         intent.putExtra(CalendarContract.EXTRA_EVENT_END_TIME, it + 60 * 60 * 1000L)
     }
     try { context.startActivity(intent) } catch (_: ActivityNotFoundException) { models.controller.message(R.string.msg_no_calendar) }
+}
+
+/**
+ * A web address written in a memory, opened by the app the person uses for links (Engram has no network). Only http and https: a
+ * captured text must not be able to open another app's private scheme.
+ */
+private fun openUrl(context: Context, url: String, models: SessionModels) {
+    val uri = runCatching { android.net.Uri.parse(url) }.getOrNull()
+    val scheme = uri?.scheme?.lowercase()
+    if (uri == null || (scheme != "http" && scheme != "https")) { models.controller.message(R.string.msg_no_link_app); return }
+    val view = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
+    try { context.startActivity(view) } catch (_: ActivityNotFoundException) { models.controller.message(R.string.msg_no_link_app) }
 }
 
 /** A message Engram prepared. It is edited here and sent from whichever app the person picks; Engram sends nothing itself. */
