@@ -351,7 +351,7 @@ Cosmos Link (spec/cosmos-link-v1-ai.md). **Atom does not offer that role yet**: 
   where the provider said it ran, and the result. The row is written before anything is sent and updated with the result; if the
   row cannot be written (Engram locked, or a database error), nothing is sent, and a row left "pending" by a lock says the items
   were sent or about to be sent. An item forgotten after the request was planned is not sent: the row is written only if every
-  item still exists (checked under the store's lock), and a forget after that marks the request so the client does not hand the
+  item still exists and may still be sent (not sensitive now, not personal with that switch off; checked under the store's lock), and a forget after that marks the request so the client does not hand the
   items over; only a forget that starts while the items are already crossing the binder comes too late to stop them. The row
   holds no item text, no question and no answer. Item ids are ULIDs and carry the time the item was made, so forgetting an item
   removes its id from every AI row in the same transaction (the count of items sent stays). Other Cosmos Link audit rows hold

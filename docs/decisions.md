@@ -727,7 +727,10 @@ written (Engram locked, or a database error, told apart on screen) nothing is se
 "sent or about to be sent; no result was recorded". Writing the row and remembering it cannot be cut in half by Stop, and the
 result is written even if the request is stopped just then, so a request has exactly one row. `begin` runs under the store's lock
 and checks that every item of the plan still exists: an item forgotten after the plan was made means no row and the error
-`forgotten`, and nothing is sent. From then on the request is watched: the forget marks it inside its own transaction, and the
+`forgotten`, and nothing is sent. It also applies the plan's rule again to the items as they are then: an item marked sensitive since,
+or now personal while that switch is off, means no row and the error `changed`. The watch is released when the request ends,
+whatever happens to its result; a call still waiting for a thread when Engram gives up is dropped before it starts, so not even
+`initialize` reaches the provider. From then on the request is watched: the forget marks it inside its own transaction, and the
 client asks right before it hands the items over, under the same lock as the deadline check, so a forget before that moment means
 nothing is sent (the row ends `forgotten`, without ids). What is left is a forget that starts after that check, while the items are
 already crossing the binder: they were sent, and the forget removes the id from the row as below. The Audit screen shows
