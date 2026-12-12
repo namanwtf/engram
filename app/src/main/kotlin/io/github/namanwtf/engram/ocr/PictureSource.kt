@@ -21,8 +21,9 @@ import kotlin.math.roundToInt
  *
  * - an ordinary picture is decoded once with its long side at most [MAX_SIDE] (the detector never looks at more), turned upright from
  *   its EXIF orientation (ImageDecoder does that itself from Android 9; below, androidx.exifinterface reads the tag);
- * - a picture much taller than wide (a long screenshot) is never decoded whole: each band the pipeline asks for is decoded on its own
- *   with [BitmapRegionDecoder], its width at most [MAX_SIDE].
+ * - a picture much taller than wide once upright (a long screenshot) is never decoded whole: each band the pipeline asks for is
+ *   decoded on its own with [BitmapRegionDecoder] from the stored pixels (rows or columns, by the EXIF orientation), then turned
+ *   upright; its width is at most [MAX_SIDE].
  *
  * Transparent pixels are put on white (a transparent PNG would otherwise read as black). [close] clears the pixels still held.
  */
@@ -34,19 +35,28 @@ class PictureSource private constructor(
     /** Source pixels per pixel of this picture (bands only). */
     private val scale: Double,
     private val sample: Int,
+    /** EXIF orientation of the encoded pixels (bands only): each band is cut from the stored pixels and then turned upright. */
+    private val orientation: Int = ExifInterface.ORIENTATION_NORMAL,
 ) : ImageSource, Closeable {
 
     override fun rows(top: Int, bottom: Int): RgbImage {
         whole?.let { return it.rows(top, bottom) }
         val r = regions ?: error("closed")
         val srcW = r.width; val srcH = r.height
-        val y0 = (top * scale).roundToInt().coerceIn(0, srcH - 1)
-        val y1 = (bottom * scale).roundToInt().coerceIn(y0 + 1, srcH)
+        // rows of the upright picture are rows (1-4) or columns (5-8) of the stored one, counted from the far side for some turns
+        val alongColumns = orientation >= 5
+        val extent = if (alongColumns) srcW else srcH
+        val reversed = orientation in listOf(3, 4, 7, 8)
+        var a0 = (top * scale).roundToInt(); var a1 = (bottom * scale).roundToInt()
+        if (reversed) { val t = extent - a1; a1 = extent - a0; a0 = t }
+        a0 = a0.coerceIn(0, extent - 1); a1 = a1.coerceIn(a0 + 1, extent)
+        val rect = if (alongColumns) Rect(a0, 0, a1, srcH) else Rect(0, a0, srcW, a1)
         val opts = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.ARGB_8888 }
-        val bmp = r.decodeRegion(Rect(0, y0, srcW, y1), opts) ?: error("band $top..$bottom could not be decoded")
+        val bmp = r.decodeRegion(rect, opts) ?: error("band $top..$bottom could not be decoded")
         val wantH = bottom - top
         return try {
-            val img = pixels(bmp)
+            val raw = pixels(bmp)
+            val img = raw.oriented(orientation).also { if (it !== raw) raw.argb.fill(0) }
             if (img.width == width && img.height == wantH) img else img.resize(width, wantH).also { img.argb.fill(0) }
         } finally { bmp.recycle() }
     }
@@ -67,23 +77,26 @@ class PictureSource private constructor(
             val w = bounds.outWidth; val h = bounds.outHeight
             if (w <= 0 || h <= 0) return null
             val orientation = orientation(encoded)
-            if (orientation == ExifInterface.ORIENTATION_NORMAL && h > w * Strips.ASPECT) {
-                bands(encoded, w, h)?.let { return it }
-            }
+            val uprightW = if (orientation >= 5) h else w
+            val uprightH = if (orientation >= 5) w else h
+            if (uprightH > uprightW * Strips.ASPECT) bands(encoded, w, h, orientation)?.let { return it }
             val img = whole(encoded, w, h, orientation) ?: return null
             return PictureSource(img.width, img.height, img, null, 1.0, 1)
         }
 
-        private fun bands(encoded: ByteArray, w: Int, h: Int): PictureSource? {
+        /** [w] and [h] are the stored size; the bands are of the upright picture. */
+        private fun bands(encoded: ByteArray, w: Int, h: Int, orientation: Int): PictureSource? {
             val decoder = try {
                 @Suppress("DEPRECATION") // the (bytes, offset, length) form without the flag is Android 12 and later
                 BitmapRegionDecoder.newInstance(encoded, 0, encoded.size, false)
             } catch (_: Exception) { null } ?: return null
+            val across = if (orientation >= 5) h else w // the upright width
+            val along = if (orientation >= 5) w else h
             var sample = 1
-            while (w / (sample * 2) >= MAX_SIDE) sample *= 2
-            val outW = minOf(MAX_SIDE, w / sample)
-            val scale = w.toDouble() / outW
-            return PictureSource(outW, max(1, (h / scale).roundToInt()), null, decoder, scale, sample)
+            while (across / (sample * 2) >= MAX_SIDE) sample *= 2
+            val outW = minOf(MAX_SIDE, across / sample)
+            val scale = across.toDouble() / outW
+            return PictureSource(outW, max(1, (along / scale).roundToInt()), null, decoder, scale, sample, orientation)
         }
 
         /** The whole picture, upright, long side at most [MAX_SIDE]. */
