@@ -1,0 +1,234 @@
+package io.github.namanwtf.engram.ui.screens
+
+import android.app.Application
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.captureRoboImage
+import io.github.namanwtf.engram.ui.capture.CaptureSheetContent
+import io.github.namanwtf.engram.ui.common.LocalPictureLoader
+import io.github.namanwtf.engram.ui.home.HomeActions
+import io.github.namanwtf.engram.ui.home.HomeContent
+import io.github.namanwtf.engram.ui.item.ItemDetailContent
+import io.github.namanwtf.engram.ui.state.AuthProblem
+import io.github.namanwtf.engram.ui.lock.LockContent
+import io.github.namanwtf.engram.ui.onboarding.FirstRunContent
+import io.github.namanwtf.engram.ui.settings.BackupContent
+import io.github.namanwtf.engram.ui.privacy.ExportContent
+import io.github.namanwtf.engram.ui.state.ExportStage
+import io.github.namanwtf.engram.ui.settings.SettingsList
+import io.github.namanwtf.engram.ui.settings.SettingsPage
+import io.github.namanwtf.engram.ui.shell.AddButton
+import io.github.namanwtf.engram.ui.shell.DetailPlaceholder
+import io.github.namanwtf.engram.ui.shell.Dest
+import io.github.namanwtf.engram.ui.shell.SinglePaneLayout
+import io.github.namanwtf.engram.ui.shell.TwoPaneLayout
+import io.github.namanwtf.engram.ui.state.BackupView
+import io.github.namanwtf.engram.ui.state.CaptureMode
+import io.github.namanwtf.engram.ui.state.FeedFilter
+import io.github.namanwtf.engram.ui.state.HomeState
+import io.github.namanwtf.engram.ui.state.HomeTab
+import io.github.namanwtf.engram.ui.state.ItemDetail
+import io.github.namanwtf.engram.ui.state.ItemLoad
+import io.github.namanwtf.engram.ui.state.PromiseEntry
+import io.github.namanwtf.engram.ui.state.SearchState
+import io.github.namanwtf.engram.core.model.Card
+import io.github.namanwtf.engram.core.model.CardAction
+import io.github.namanwtf.engram.core.model.TranscriptInfo
+import io.github.namanwtf.engram.core.model.UserState
+import io.github.namanwtf.engram.ui.theme.EngramTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.ParameterizedRobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/**
+ * The screenshots in docs/screens, drawn on the JVM (Robolectric's native graphics, Roborazzi). Each screen in light and dark, on a
+ * phone and on an unfolded phone. Run with `./gradlew :app:testDebugUnitTest -Pscreenshots --tests '*ScreensTest*'` (see
+ * docs/screens/README.md). The data is made up ([Fakes]); the screens are the real ones, through their stateless parts.
+ */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], application = Application::class)
+class ScreensTest(private val device: Device, private val dark: Boolean) {
+    enum class Device(val size: String) {
+        PHONE("w411dp-h891dp"),
+        UNFOLDED("w841dp-h701dp"),
+    }
+
+    init {
+        // before the rule starts its activity
+        RuntimeEnvironment.setQualifiers(device.size + (if (dark) "-night" else "-notnight") + "-hdpi")
+    }
+
+    @get:Rule val rule = createComposeRule()
+
+    private val dir = File(System.getProperty("engram.screens") ?: "build/screens")
+
+    private fun shoot(name: String, devices: List<Device> = Device.entries, content: @Composable (twoPane: Boolean) -> Unit) {
+        if (device !in devices) return
+        run {
+            rule.setContent {
+                EngramTheme(dark = dark, dynamic = false) {
+                    CompositionLocalProvider(LocalPictureLoader provides Fakes.pictures) {
+                        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                            Box(Modifier.statusBarsPadding()) { content(device == Device.UNFOLDED) }
+                        }
+                    }
+                }
+            }
+            rule.waitForIdle()
+            val file = File(dir, "$name-${device.name.lowercase()}-${if (dark) "dark" else "light"}.png")
+            rule.onRoot().captureRoboImage(file.path, roborazziOptions = options)
+        }
+    }
+
+    private val options = RoborazziOptions(recordOptions = RoborazziOptions.RecordOptions(resizeScale = 0.6))
+
+    private val noHome = object : HomeActions {
+        override fun query(q: String) = Unit
+        override fun tab(t: HomeTab) = Unit
+        override fun filter(f: FeedFilter) = Unit
+        override fun openItem(id: String) = Unit
+        override fun openPerson(id: String) = Unit
+        override fun cardAction(card: Card, action: CardAction) = Unit
+        override fun promiseDone(p: PromiseEntry) = Unit
+        override fun loadMore() = Unit
+        override fun searchMore() = Unit
+        override fun retry() = Unit
+        override fun openBackup() = Unit
+        override fun dismissBackupCard() = Unit
+        override fun settings() = Unit
+        override fun lock() = Unit
+    }
+
+    private val full = HomeState(
+        loaded = true, cards = Fakes.cards, dates = Fakes.dates, promises = Fakes.promises, feed = Fakes.feed, feedEnd = true,
+        filters = FeedFilter.entries.toList(), people = Fakes.people,
+    )
+
+    @Composable
+    private fun Home(state: HomeState, tab: HomeTab, backupCard: Boolean, twoPane: Boolean, open: ItemDetail? = null) {
+        val list = @Composable {
+            HomeContent(state, tab, FeedFilter.ALL, "", SearchState(), backupCard, open?.item?.id, noHome)
+        }
+        val fab = @Composable { AddButton {} }
+        if (twoPane) TwoPaneLayout(list, detail = { if (open == null) DetailPlaceholder(Dest.HOME) else Item(open) }, fab = fab)
+        else SinglePaneLayout(list, fab)
+    }
+
+    @Composable
+    private fun Item(d: ItemDetail) {
+        ItemDetailContent(d.item.id, ItemLoad.Ready(d), FakeItemActions(), onBack = {}, onOpenPerson = {}, onGone = {})
+    }
+
+    private val flightDetail = ItemDetail(Fakes.flight, Fakes.flightFacts, emptyList(), emptyList())
+    private val pictureDetail = ItemDetail(Fakes.screenshot, emptyList(), emptyList(), emptyList())
+    private val voiceDetail = ItemDetail(
+        Fakes.voice, emptyList(), emptyList(), emptyList(),
+        transcript = TranscriptInfo(Fakes.voice.id, "a-voice", "whisper-base", "en", 0.86f, Fakes.today, Fakes.today, UserState.AUTO),
+        transcribeJob = "done",
+    )
+
+    @Test fun firstRun() = shoot("first-run") {
+        FirstRunContent(busy = false, failed = false, noScreenLock = false, onStart = {}, onRestore = {})
+    }
+
+    @Test fun homeForYou() = shoot("home") { two -> Home(full, HomeTab.FOR_YOU, backupCard = true, twoPane = two, open = if (two) flightDetail else null) }
+
+    @Test fun homeEverything() = shoot("home-everything") { two -> Home(full, HomeTab.EVERYTHING, backupCard = false, twoPane = two, open = if (two) pictureDetail else null) }
+
+    @Test fun homeEmpty() = shoot("home-empty") { two -> Home(HomeState(loaded = true, empty = true), HomeTab.FOR_YOU, backupCard = false, twoPane = two) }
+
+    @Test fun captureSheet() = shoot("capture") {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), tonalElevation = 1.dp, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Column(Modifier.padding(top = 24.dp)) {
+                    CaptureSheetContent(
+                        mode = CaptureMode.PICTURE, text = "Receipt for the new chair, keep for the warranty", onText = {},
+                        picture = Fakes.picture(1), pictureFailed = false, saving = false, recording = false,
+                        onChoose = {}, onPickAgain = {}, onSave = {}, onCancel = {}, voiceRow = {},
+                    )
+                }
+            }
+        }
+    }
+
+    @Test fun captureChoose() = shoot("capture-choose", devices = listOf(Device.PHONE)) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Column(Modifier.padding(top = 24.dp)) {
+                    CaptureSheetContent(
+                        mode = CaptureMode.CHOOSE, text = "", onText = {}, picture = null, pictureFailed = false, saving = false, recording = false,
+                        onChoose = {}, onPickAgain = {}, onSave = {}, onCancel = {}, voiceRow = {},
+                    )
+                }
+            }
+        }
+    }
+
+    @Test fun itemPicture() = shoot("item-picture") { two ->
+        if (two) Home(full, HomeTab.EVERYTHING, backupCard = false, twoPane = true, open = pictureDetail) else Item(pictureDetail)
+    }
+
+    @Test fun itemVoice() = shoot("item-voice") { two ->
+        if (two) Home(full, HomeTab.EVERYTHING, backupCard = false, twoPane = true, open = voiceDetail) else Item(voiceDetail)
+    }
+
+    @Test fun itemBooking() = shoot("item-booking", devices = listOf(Device.PHONE)) { Item(flightDetail) }
+
+    @Test fun settings() = shoot("settings") { two ->
+        if (two) TwoPaneLayout(list = { SettingsList(SettingsPage.BACKUP, {}, {}) }, detail = { Backup(BackupView.Hidden) }, fab = null)
+        else SettingsList(null, {}, {})
+    }
+
+    @Test fun backupWords() = shoot("backup-words") { two ->
+        val shown = BackupView.Shown(WORDS)
+        if (two) TwoPaneLayout(list = { SettingsList(SettingsPage.BACKUP, {}, {}) }, detail = { Backup(shown) }, fab = null)
+        else Backup(shown)
+    }
+
+    @Test fun lock() = shoot("lock") {
+        LockContent(noScreenLock = false, asking = false, busy = false, waiting = 2, failed = false, authProblem = AuthProblem.NONE,
+            onUnlock = {}, onContinueWithoutLock = {}, onUseWords = {})
+    }
+
+    @Composable
+    private fun Backup(view: BackupView) {
+        BackupContent(view, noScreenLock = false, onBack = {}, onShow = {}, onMakeNew = {}, onCopy = {}, onSaved = {}, onHide = {}) {
+            ExportContent(ExportStage.Idle, loaded = true, empty = false, restoreAsking = false, onExport = {}, onCancel = {}, onDismiss = {}, onRestore = {})
+        }
+    }
+
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0} dark={1}")
+        fun params(): List<Array<Any>> = Device.entries.flatMap { d -> listOf(false, true).map { arrayOf<Any>(d, it) } }
+
+        // made-up words in the shape of real ones (17 proquints); not a real memory's
+        val WORDS = listOf(
+            "lusab", "babad", "gutih", "tonoj", "zufam", "jikod", "fosun", "dapiv", "hulom",
+            "rovak", "siruz", "mobit", "nadig", "kujof", "pivas", "zatul", "bomig",
+        )
+    }
+}

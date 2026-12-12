@@ -17,6 +17,9 @@ testRunner = "1.7.0"
 # uploader started by a content provider); see docs/decisions.md D50. Do not bump without checking the AAR again.
 onnxruntime = "1.28.0"
 exifinterface = "1.4.2"
+# JVM screenshot tests of the screens (docs/screens/): Robolectric (MIT) draws them, Roborazzi (Apache-2.0) saves the PNGs
+robolectric = "4.17"
+roborazzi = "1.81.0"
 
 [libraries]
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
@@ -36,6 +39,9 @@ androidx-test-runner = { module = "androidx.test:runner", version.ref = "testRun
 sqlcipher-android = { module = "net.zetetic:sqlcipher-android", version.ref = "sqlcipher" }
 androidx-sqlite = { module = "androidx.sqlite:sqlite", version.ref = "androidxSqlite" }
 onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version.ref = "onnxruntime" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+roborazzi = { module = "io.github.takahirom.roborazzi:roborazzi", version.ref = "roborazzi" }
+roborazzi-compose = { module = "io.github.takahirom.roborazzi:roborazzi-compose", version.ref = "roborazzi" }
 androidx-exifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "exifinterface" }
 
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }

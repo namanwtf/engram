@@ -1,0 +1,159 @@
+package io.github.namanwtf.engram.ui.screens
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import io.github.namanwtf.engram.core.extract.Direction
+import io.github.namanwtf.engram.core.model.Attachment
+import io.github.namanwtf.engram.core.model.Card
+import io.github.namanwtf.engram.core.model.CardAction
+import io.github.namanwtf.engram.core.model.CardKind
+import io.github.namanwtf.engram.core.model.CaptureSource
+import io.github.namanwtf.engram.core.model.Commitment
+import io.github.namanwtf.engram.core.model.Entity
+import io.github.namanwtf.engram.core.model.EntityType
+import io.github.namanwtf.engram.core.model.Item
+import io.github.namanwtf.engram.core.model.ItemKind
+import io.github.namanwtf.engram.core.model.Link
+import io.github.namanwtf.engram.core.model.Sensitivity
+import io.github.namanwtf.engram.core.model.StoredExtraction
+import io.github.namanwtf.engram.core.model.UserState
+import io.github.namanwtf.engram.ui.common.PictureLoader
+import io.github.namanwtf.engram.ui.state.ItemActions
+import io.github.namanwtf.engram.ui.state.LinkView
+import io.github.namanwtf.engram.ui.state.NotifyPrompt
+import io.github.namanwtf.engram.ui.state.DateEntry
+import io.github.namanwtf.engram.ui.state.PromiseEntry
+import io.github.namanwtf.engram.voice.TranscribeProgress
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import java.time.LocalDate
+import java.time.ZoneId
+
+/** Made-up memories for the screenshots: the same every run (times are fixed to the start of today). */
+object Fakes {
+    private const val HOUR = 3_600_000L
+    private const val DAY = 24 * HOUR
+    val today: Long = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    private fun item(
+        id: String, kind: ItemKind, source: CaptureSource, at: Long, text: String, autoTitle: String, autoSummary: String,
+        attachments: List<Attachment> = emptyList(), sender: String? = null, app: String? = null, direction: Direction = Direction.SELF,
+    ) = Item(
+        id = id, kind = kind, source = source, createdAt = at, updatedAt = at, title = "", text = text, dueAt = null,
+        sensitivity = Sensitivity.PERSONAL, direction = direction, sender = sender, app = app, thread = null, state = "active",
+        attachments = attachments, autoTitle = autoTitle, autoSummary = autoSummary,
+    )
+
+    val flight = item(
+        "i-flight", ItemKind.NOTE, CaptureSource.SHARE, today + 9 * HOUR + 12 * 60_000,
+        "Your IndiGo flight 6E 2134 from Bengaluru to Delhi on Mon 15 Dec at 9:40 is confirmed. PNR ABX12K.",
+        "Flight to Delhi · Mon 9:40", "PNR ABX12K, from Bengaluru",
+    )
+    val screenshot = item(
+        "i-shot", ItemKind.SCREENSHOT, CaptureSource.SCREENSHOT, today + 8 * HOUR + 3 * 60_000,
+        "", "Riya asked about Friday", "\"Are we still on for Friday dinner?\"",
+        attachments = listOf(Attachment("a-shot", "i-shot", "image", "image/png", 120_000, today)),
+    )
+    val voice = item(
+        "i-voice", ItemKind.VOICE, CaptureSource.VOICE, today - DAY + 18 * HOUR + 40 * 60_000,
+        "Call the plumber about the kitchen tap before the weekend, and ask if he can come on Saturday morning.",
+        "Call the plumber about the kitchen tap", "before the weekend, Saturday morning",
+        attachments = listOf(Attachment("a-voice", "i-voice", "audio", "audio/ogg", 40_000, today - DAY)),
+    )
+    val hindi = item(
+        "i-hindi", ItemKind.NOTE, CaptureSource.MANUAL, today - DAY + 10 * HOUR,
+        "कल सुबह दस बजे डॉक्टर से मिलना है", "डॉक्टर · कल सुबह 10 बजे", "",
+    )
+    val promise = item(
+        "i-promise", ItemKind.MESSAGE, CaptureSource.NOTIFICATION, today - 2 * DAY + 16 * HOUR,
+        "I'll send the deck to Riya by Thursday", "You said you'd send the deck to Riya", "by Thursday",
+        app = "com.whatsapp", direction = Direction.OUTGOING,
+    )
+    val photo = item(
+        "i-photo", ItemKind.PHOTO, CaptureSource.CAMERA, today - 2 * DAY + 11 * HOUR,
+        "Whiteboard from the planning call", "Whiteboard from the planning call", "Launch steps for January",
+        attachments = listOf(Attachment("a-photo", "i-photo", "image", "image/jpeg", 300_000, today - 2 * DAY)),
+    )
+
+    val feed = listOf(flight, screenshot, voice, hindi, promise, photo)
+
+    val replyCard = Card(
+        "c-reply", CardKind.REPLY_OWED, "Riya asked about Friday", "\"Are we still on for Friday dinner?\"",
+        "She asked a question two days ago and you have not answered.", "item:i-shot", 80, Sensitivity.PERSONAL, null,
+        listOf(CardAction("replied", "I replied", false), CardAction("snooze", "Later", false)),
+    )
+    val travelCard = Card(
+        "c-travel", CardKind.TRAVEL, "Flight to Delhi on Monday", "6E 2134 · 9:40 · PNR ABX12K",
+        "A booking you shared is three days away.", "item:i-flight", 70, Sensitivity.PERSONAL, null,
+        listOf(CardAction("add_to_calendar", "Add to calendar", false), CardAction("dismiss", "Dismiss", false)),
+    )
+    val cards = listOf(replyCard, travelCard)
+    val dates = listOf(DateEntry(hindi, today + DAY + 10 * HOUR, hindi.createdAt))
+    val promises = listOf(
+        PromiseEntry(Commitment("k1", promise.id, "mine", "e-riya", "send the deck", today + 2 * DAY, "open", 0.9f, UserState.AUTO), promise, "Riya"),
+    )
+    val people = listOf(
+        Entity("e-riya", EntityType.PERSON, "Riya", emptyList(), UserState.AUTO, 4),
+        Entity("e-arjun", EntityType.PERSON, "Arjun Mehta", emptyList(), UserState.AUTO, 2),
+    )
+
+    val flightFacts = listOf(
+        StoredExtraction("x1", flight.id, "booking", "Flight 6E 2134 BLR to DEL", 0, 40, 0.9f, "rules", today + 3 * DAY + 9 * HOUR + 40 * 60_000, emptyMap(), UserState.AUTO),
+        StoredExtraction("x2", flight.id, "place", "Delhi", 50, 55, 0.8f, "rules", null, emptyMap(), UserState.AUTO),
+    )
+
+    /** A picture drawn here: a soft gradient with a few "lines of text", like a screenshot or a whiteboard. */
+    fun picture(seed: Int, w: Int = 480, h: Int = 360): ImageBitmap {
+        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val (a, z) = if (seed == 0) 0xFFDCE7FF.toInt() to 0xFFF6F0FF.toInt() else 0xFFFFF1DC.toInt() to 0xFFE8F6EE.toInt()
+        p.shader = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), a, z, Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
+        p.shader = null
+        p.color = 0x553C4A6B
+        for (i in 0 until 5) {
+            val top = 50f + i * 52f
+            c.drawRoundRect(40f, top, w - 40f - (i % 3) * 70f, top + 20f, 10f, 10f, p)
+        }
+        return b.asImageBitmap()
+    }
+
+    val pictures = PictureLoader { id, _ -> if (id == "a-shot") picture(0) else picture(1) }
+}
+
+/** Does nothing: the screenshots only draw. */
+class FakeItemActions : ItemActions {
+    override val reading: StateFlow<Set<String>> = MutableStateFlow(emptySet())
+    override val transcribing: StateFlow<Map<String, TranscribeProgress>> = MutableStateFlow(emptyMap())
+    override fun retry() = Unit
+    override fun readTextNow(id: String) = Unit
+    override fun transcribeNow(id: String) = Unit
+    override fun correctTranscript(id: String, text: String) = Unit
+    override suspend fun audio(attachmentId: String): ByteArray? = null
+    override suspend fun picture(attachmentId: String, maxPx: Int): ImageBitmap? = Fakes.pictures.load(attachmentId, maxPx)
+    override fun confirmExtraction(e: StoredExtraction) = Unit
+    override fun rejectExtraction(e: StoredExtraction, links: List<LinkView>, commitments: List<Commitment>) = Unit
+    override fun restoreExtraction(e: StoredExtraction) = Unit
+    override fun rejectLink(l: Link) = Unit
+    override fun setCommitmentState(id: String, state: String) = Unit
+    override fun renameEntity(entityId: String, name: String) = Unit
+    override fun setSensitivity(id: String, s: Sensitivity) = Unit
+    override fun clearDue(id: String) = Unit
+    override fun saveEdit(item: Item, title: String, summary: String, text: String) = Unit
+    override fun forget(id: String, then: () -> Unit) = Unit
+    override fun remind(item: Item, at: Long) = Unit
+    override fun cancelReminder(item: Item) = Unit
+    override fun reminderAt(itemId: String): Long? = null
+    override fun addToCalendar(title: String, startMs: Long?) = Unit
+    override fun openLink(url: String) = Unit
+    override fun share(text: String) = Unit
+    override val notifyPrompt: StateFlow<NotifyPrompt?> = MutableStateFlow(null)
+    override fun notifyContinue() = Unit
+    override fun notifyDismiss() = Unit
+}

@@ -126,6 +126,20 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true
+        // The screenshot tests (Robolectric and Roborazzi, docs/screens/README.md) run only with -Pscreenshots: they download an Android
+        // runtime of about 200 MB and write the pictures in docs/screens. Robolectric reaches into java.io on a recent JDK.
+        val screenshots = providers.gradleProperty("screenshots").isPresent
+        val screensDir = rootProject.file("docs/screens").absolutePath
+        unitTests.all {
+            it.jvmArgs("--add-opens=java.base/java.io=ALL-UNNAMED", "--add-exports=java.base/jdk.internal.access=ALL-UNNAMED")
+            if (screenshots) {
+                it.systemProperty("roborazzi.test.record", "true")
+                it.systemProperty("engram.screens", screensDir)
+            } else {
+                it.exclude("io/github/namanwtf/engram/ui/screens/**")
+            }
+        }
     }
 }
 
@@ -166,6 +180,11 @@ dependencies {
     debugImplementation(libs.compose.ui.tooling)
 
     testImplementation(libs.kotlin.test.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
 
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
