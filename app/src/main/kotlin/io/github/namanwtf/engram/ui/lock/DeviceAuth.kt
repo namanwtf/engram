@@ -13,79 +13,102 @@ import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import io.github.namanwtf.engram.ui.state.AuthProblem
 
 enum class AuthAvailability {
-    /** A screen lock (or fingerprint, face) is set up and can be asked for. */
+    /** A screen lock (or fingerprint, face) is set up and can be asked for, by the biometric prompt or the screen-lock confirmation. */
     READY,
-    /** The phone has no screen lock: there is nobody to ask. */
+    /** The phone has no screen lock at all: there is nobody to ask. This is the only state in which the lock screen offers to go on. */
     NO_SCREEN_LOCK,
-    /** Something else is wrong (no hardware, needs an update): treated like no lock, with its own message. */
-    UNAVAILABLE,
+}
+
+sealed interface AuthOutcome {
+    data object Success : AuthOutcome
+    /** The person backed out. Nothing to say. */
+    data object Cancelled : AuthOutcome
+    /** The check could not be done (locked out, hardware busy). The person is told why; the memory stays closed. */
+    data class Failed(val problem: AuthProblem) : AuthOutcome
 }
 
 /**
- * "Is this the phone's owner?" On Android 11 and up: the system biometric prompt (strong biometrics or the screen lock). Below that the
- * two cannot be combined in one prompt, so the screen-lock confirmation screen is used. Either way the answer only gates opening
- * the memory in Engram; the keys stay in the Keystore (see docs/threat-model.md, lock mode STANDARD).
+ * "Is this the phone's owner?" On Android 11 and up: the system biometric prompt (strong biometrics or the screen lock). Where that
+ * prompt is not available for any reason but the phone does have a screen lock, and below Android 11 (where the two cannot be combined
+ * in one prompt), the system's screen-lock confirmation screen is used. There is no path that opens the memory without one of the two
+ * unless the phone has no screen lock at all ([AuthAvailability.NO_SCREEN_LOCK]). The answer only gates opening the memory in Engram;
+ * the keys stay in the Keystore (see docs/threat-model.md, lock mode STANDARD).
+ *
+ * The [BiometricPrompt] is created once, with the composition, and reports to [report], which the caller keeps pointing at state that
+ * outlives the Activity (a ViewModel). So a result that arrives after a rotation or a fold still reaches the model.
  */
 class DeviceAuth internal constructor(
     private val activity: FragmentActivity,
     private val credentialLauncher: ActivityResultLauncher<Intent>,
-    private val pending: PendingResult,
+    private val report: (AuthOutcome) -> Unit,
 ) {
-    internal class PendingResult { var callback: ((Boolean) -> Unit)? = null }
-
     private val keyguard get() = activity.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
 
-    fun availability(): AuthAvailability {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            return when (BiometricManager.from(activity).canAuthenticate(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)) {
-                BiometricManager.BIOMETRIC_SUCCESS -> AuthAvailability.READY
-                BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> AuthAvailability.NO_SCREEN_LOCK
-                else -> if (keyguard.isDeviceSecure) AuthAvailability.UNAVAILABLE else AuthAvailability.NO_SCREEN_LOCK
-            }
-        }
-        return if (keyguard.isDeviceSecure) AuthAvailability.READY else AuthAvailability.NO_SCREEN_LOCK
-    }
+    private val prompt: BiometricPrompt? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        BiometricPrompt(
+            activity,
+            ContextCompat.getMainExecutor(activity),
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = report(AuthOutcome.Success)
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) = report(outcomeOfError(errorCode))
+                // a wrong finger is not the end: the prompt stays up and lets the person try again
+            },
+        )
+    } else null
 
-    /** Asks the person to prove who they are. [onResult] is true when they did. */
-    fun authenticate(title: String, subtitle: String, onResult: (Boolean) -> Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val prompt = BiometricPrompt(
-                activity,
-                ContextCompat.getMainExecutor(activity),
-                object : BiometricPrompt.AuthenticationCallback() {
-                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onResult(true)
-                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) = onResult(false)
-                    // a wrong finger is not the end: the prompt stays up and lets the person try again
-                },
-            )
+    /** True when the system biometric prompt can be used right now; false means the screen-lock confirmation is the way. */
+    private fun promptUsable(): Boolean =
+        prompt != null && BiometricManager.from(activity).canAuthenticate(BIOMETRIC_STRONG or DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS
+
+    fun availability(): AuthAvailability =
+        if (promptUsable() || keyguard.isDeviceSecure) AuthAvailability.READY else AuthAvailability.NO_SCREEN_LOCK
+
+    /** Asks the person to prove who they are. The answer arrives through the callback given to [rememberDeviceAuth]. */
+    fun authenticate(title: String, subtitle: String) {
+        if (promptUsable()) {
             val info = BiometricPrompt.PromptInfo.Builder()
                 .setTitle(title)
                 .setSubtitle(subtitle)
                 .setAllowedAuthenticators(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)
                 .build()
-            prompt.authenticate(info)
+            prompt!!.authenticate(info)
         } else {
             @Suppress("DEPRECATION")
             val intent = keyguard.createConfirmDeviceCredentialIntent(title, subtitle)
-            if (intent == null) { onResult(false); return }
-            pending.callback = onResult
-            credentialLauncher.launch(intent)
+            if (intent == null) report(AuthOutcome.Failed(AuthProblem.UNAVAILABLE)) else credentialLauncher.launch(intent)
+        }
+    }
+
+    internal companion object {
+        fun outcomeOfError(code: Int): AuthOutcome = when (code) {
+            BiometricPrompt.ERROR_USER_CANCELED, BiometricPrompt.ERROR_NEGATIVE_BUTTON, BiometricPrompt.ERROR_CANCELED -> AuthOutcome.Cancelled
+            BiometricPrompt.ERROR_LOCKOUT, BiometricPrompt.ERROR_LOCKOUT_PERMANENT -> AuthOutcome.Failed(AuthProblem.LOCKED_OUT)
+            BiometricPrompt.ERROR_HW_UNAVAILABLE, BiometricPrompt.ERROR_HW_NOT_PRESENT, BiometricPrompt.ERROR_NO_BIOMETRICS,
+            BiometricPrompt.ERROR_NO_DEVICE_CREDENTIAL, BiometricPrompt.ERROR_SECURITY_UPDATE_REQUIRED, BiometricPrompt.ERROR_UNABLE_TO_PROCESS,
+            -> AuthOutcome.Failed(AuthProblem.UNAVAILABLE)
+            else -> AuthOutcome.Failed(AuthProblem.OTHER)
         }
     }
 }
 
+/**
+ * One [DeviceAuth] per composition. [onResult] may change on every recomposition; the latest one is always called, and it should lead to
+ * state that lives in a ViewModel (the Activity can be recreated while the system prompt or the confirmation screen is open).
+ */
 @Composable
-fun rememberDeviceAuth(activity: FragmentActivity): DeviceAuth {
-    val pending = remember { DeviceAuth.PendingResult() }
+fun rememberDeviceAuth(activity: FragmentActivity, onResult: (AuthOutcome) -> Unit): DeviceAuth {
+    val latest by rememberUpdatedState(onResult)
+    // the launcher keeps its registration across recreation, so its result reaches the new composition's callback
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        val cb = pending.callback
-        pending.callback = null
-        cb?.invoke(r.resultCode == Activity.RESULT_OK)
+        latest(if (r.resultCode == Activity.RESULT_OK) AuthOutcome.Success else AuthOutcome.Cancelled)
     }
-    return remember(activity, launcher) { DeviceAuth(activity, launcher, pending) }
+    return remember(activity, launcher) { DeviceAuth(activity, launcher) { latest(it) } }
 }

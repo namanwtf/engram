@@ -9,10 +9,20 @@ import kotlinx.coroutines.withContext
 
 enum class UnlockProblem { NONE, KEY_LOST, FAILED }
 
+/** Why the check of who is holding the phone did not finish (a person backing out is not a problem and is not reported). */
+enum class AuthProblem { NONE, LOCKED_OUT, UNAVAILABLE, OTHER }
+
 /** The lock screen's state: asking the person who they are is the Activity's job, opening the memory is this one's. */
 class LockModel(private val c: AppController) {
     private val _problem = MutableStateFlow(UnlockProblem.NONE)
     val problem: StateFlow<UnlockProblem> = _problem
+
+    private val _authProblem = MutableStateFlow(AuthProblem.NONE)
+    val authProblem: StateFlow<AuthProblem> = _authProblem
+
+    fun authFailed(p: AuthProblem) { _authProblem.value = p }
+
+    fun clearAuthProblem() { _authProblem.value = AuthProblem.NONE }
 
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy
@@ -55,5 +65,5 @@ class LockModel(private val c: AppController) {
     }
 
     /** Back to a fresh lock screen (called when the memory locks). */
-    fun reset() { autoPrompted = false; _problem.value = UnlockProblem.NONE; _showRecovery.value = false; _recoveryWrong.value = false }
+    fun reset() { autoPrompted = false; _problem.value = UnlockProblem.NONE; _authProblem.value = AuthProblem.NONE; _showRecovery.value = false; _recoveryWrong.value = false }
 }

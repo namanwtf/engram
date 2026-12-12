@@ -168,6 +168,12 @@ rooted by its owner who knows this is fine; a phone that is rooted by an attacke
   process whenever the phone is booted; `unlock()` is reached after the biometric or device-credential check the app shows. Code
   running as Engram's UID (root, or a hooked process) can skip the check. A stronger mode (key that needs a fresh authentication,
   or `setUnlockedDeviceRequired`) is planned; it cannot be tested without a real phone, so it is not shipped untested.
+- **A phone with no screen lock at all.** Engram cannot ask who is holding it. The lock screen then says so and offers "Continue without
+  a lock check"; that button exists **only** when Android reports that no screen lock is set (`KeyguardManager.isDeviceSecure` is
+  false), and is checked again at the moment of the tap. If a screen lock exists but the system biometric prompt cannot be used for
+  any reason (hardware busy, security update pending, Android older than 11), Engram falls back to the system's screen-lock
+  confirmation screen; it never opens the memory without one of the two. An authentication error that is not the person backing out
+  (lockout, hardware unavailable) is shown and leaves the memory closed.
 - **Auto-lock** is enforced by a timer in the running process (and on screen-off, and on memory trim when the delay is zero). If the
   system kills the process, the keys go with it.
 - A forget that cannot finish compacting the database (not enough free space for VACUUM) says so and retries at the next unlock;

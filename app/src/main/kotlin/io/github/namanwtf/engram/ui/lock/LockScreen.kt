@@ -41,6 +41,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.ui.state.AppController
+import io.github.namanwtf.engram.ui.state.AuthProblem
 import io.github.namanwtf.engram.ui.state.LockModel
 import io.github.namanwtf.engram.ui.state.UnlockProblem
 import io.github.namanwtf.engram.ui.theme.Spacing
@@ -48,8 +49,15 @@ import io.github.namanwtf.engram.ui.theme.Spacing
 /** Nothing of the memory is on this screen: only that it is locked, and how many captures are waiting to be filed. */
 @Composable
 fun LockScreen(activity: FragmentActivity, controller: AppController, model: LockModel) {
-    val auth = rememberDeviceAuth(activity)
+    val auth = rememberDeviceAuth(activity) { outcome ->
+        when (outcome) {
+            AuthOutcome.Success -> model.unlock()
+            AuthOutcome.Cancelled -> Unit
+            is AuthOutcome.Failed -> model.authFailed(outcome.problem)
+        }
+    }
     val problem by model.problem.collectAsStateWithLifecycle()
+    val authProblem by model.authProblem.collectAsStateWithLifecycle()
     val busy by model.busy.collectAsStateWithLifecycle()
     val waiting by controller.pendingInbox.collectAsStateWithLifecycle()
     // looked at again each time the screen comes back, so setting a screen lock in Settings and returning works
@@ -58,7 +66,7 @@ fun LockScreen(activity: FragmentActivity, controller: AppController, model: Loc
     val promptTitle = stringResource(R.string.prompt_title)
     val promptSubtitle = stringResource(R.string.prompt_subtitle)
 
-    fun ask() { auth.authenticate(promptTitle, promptSubtitle) { ok -> if (ok) model.unlock() } }
+    fun ask() { model.clearAuthProblem(); auth.authenticate(promptTitle, promptSubtitle) }
 
     LaunchedEffect(Unit) {
         if (!model.autoPrompted && availability == AuthAvailability.READY) { model.autoPrompted = true; ask() }
@@ -82,8 +90,10 @@ fun LockScreen(activity: FragmentActivity, controller: AppController, model: Loc
                 AuthAvailability.READY -> Button(onClick = ::ask, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.minTouch)) {
                     Text(stringResource(R.string.lock_unlock))
                 }
-                AuthAvailability.NO_SCREEN_LOCK, AuthAvailability.UNAVAILABLE -> NoLockCard(availability, busy, model::unlock)
+                // the one case with nobody to ask: the phone has no screen lock at all. Checked again here, at the moment of the tap.
+                AuthAvailability.NO_SCREEN_LOCK -> NoLockCard(busy) { if (auth.availability() == AuthAvailability.NO_SCREEN_LOCK) model.unlock() }
             }
+            authProblem.messageRes()?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
             if (busy) CircularProgressIndicator(Modifier.size(28.dp))
             if (problem == UnlockProblem.FAILED) {
                 Text(stringResource(R.string.lock_failed), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
@@ -96,17 +106,21 @@ fun LockScreen(activity: FragmentActivity, controller: AppController, model: Loc
 }
 
 @Composable
-private fun NoLockCard(availability: AuthAvailability, busy: Boolean, onContinue: () -> Unit) {
+private fun NoLockCard(busy: Boolean, onContinue: () -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer)) {
         Column(Modifier.padding(Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-            Text(
-                stringResource(if (availability == AuthAvailability.NO_SCREEN_LOCK) R.string.lock_no_lock_title else R.string.lock_unavailable_title),
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Text(stringResource(if (availability == AuthAvailability.NO_SCREEN_LOCK) R.string.lock_no_lock_body else R.string.lock_unavailable_body))
+            Text(stringResource(R.string.lock_no_lock_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.lock_no_lock_body))
             OutlinedButton(onClick = onContinue, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.minTouch)) {
                 Text(stringResource(R.string.lock_continue_anyway))
             }
         }
     }
+}
+
+private fun AuthProblem.messageRes(): Int? = when (this) {
+    AuthProblem.NONE -> null
+    AuthProblem.LOCKED_OUT -> R.string.lock_auth_locked_out
+    AuthProblem.UNAVAILABLE -> R.string.lock_auth_unavailable
+    AuthProblem.OTHER -> R.string.lock_auth_other
 }

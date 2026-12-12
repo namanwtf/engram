@@ -107,9 +107,10 @@
     <string name="lock_use_phrase">Use my recovery phrase</string>
     <string name="lock_failed">Engram could not open the memory. Try again, or use your recovery phrase.</string>
     <string name="lock_no_lock_title">This phone has no screen lock</string>
-    <string name="lock_no_lock_body">Engram cannot ask who is holding the phone. Anyone who picks it up can open your memory. Set a PIN, pattern or fingerprint in the phone\'s Settings to protect it.</string>
-    <string name="lock_unavailable_title">The screen lock cannot be used right now</string>
-    <string name="lock_unavailable_body">Android did not offer a way to check who you are. You can go on, but until it works nothing stops someone else from opening your memory.</string>
+    <string name="lock_no_lock_body">Engram cannot ask who is holding the phone. Anyone who picks it up can open your memory. Set a PIN, pattern or fingerprint in the phone\'s Settings to protect it. This choice appears only when no screen lock is set at all.</string>
+    <string name="lock_auth_locked_out">Too many attempts. Wait a little, or use your screen lock PIN, pattern or password.</string>
+    <string name="lock_auth_unavailable">Android could not check who you are just now. Try again in a moment, or use your recovery phrase.</string>
+    <string name="lock_auth_other">The check did not finish. Try again.</string>
     <string name="lock_continue_anyway">Continue without a lock check</string>
     <string name="prompt_title">Unlock Engram</string>
     <string name="prompt_subtitle">Confirm it is you</string>
