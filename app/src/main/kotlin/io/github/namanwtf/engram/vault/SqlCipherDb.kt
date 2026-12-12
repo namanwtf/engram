@@ -17,17 +17,17 @@ class SqlCipherDb private constructor(private val db: SQLiteDatabase) : SqlDb {
     override fun execute(sql: String, args: List<Any?>): Int = synchronized(lock) {
         val head = sql.trimStart().take(6).uppercase()
         if (head.startsWith("PRAGMA") || head == "VACUUM") { // statements that may return rows or cannot run in a transaction
-            db.rawQuery(sql, emptyArray<Any?>()).use { it.moveToFirst() }
+            rawQuery(sql, emptyList()).use { it.moveToFirst() }
             return 0
         }
         db.execSQL(sql, args.map(::bindable).toTypedArray())
-        db.rawQuery("SELECT changes(), last_insert_rowid()", emptyArray<Any?>()).use { c ->
+        rawQuery("SELECT changes(), last_insert_rowid()", emptyList()).use { c ->
             c.moveToFirst(); lastId = c.getLong(1); return c.getInt(0)
         }
     }
 
     override fun <T> query(sql: String, args: List<Any?>, map: (Row) -> T): List<T> = synchronized(lock) {
-        db.rawQuery(sql, args.map(::bindable).toTypedArray()).use { c ->
+        rawQuery(sql, args).use { c ->
             val row = CursorRow(c)
             val out = ArrayList<T>(c.count)
             while (c.moveToNext()) out.add(map(row))
@@ -66,6 +66,11 @@ class SqlCipherDb private constructor(private val db: SQLiteDatabase) : SqlDb {
 
     override fun lastInsertRowId(): Long = synchronized(lock) { lastId }
     override fun close() = synchronized(lock) { db.close() }
+
+    // the Object... overload tries to bind even an empty array on some versions, so a statement without arguments takes the String[] overload
+    private fun rawQuery(sql: String, args: List<Any?>): Cursor =
+        if (args.isEmpty()) db.rawQuery(sql, null as Array<String>?)
+        else db.rawQuery(sql, args.map(::bindable).toTypedArray())
 
     private fun bindable(a: Any?): Any? = when (a) { is Boolean -> if (a) 1L else 0L; is Int -> a.toLong(); is Float -> a.toDouble(); else -> a }
 
