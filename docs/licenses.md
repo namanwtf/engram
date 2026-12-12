@@ -1,0 +1,18 @@
+# Third-party licences
+
+Only OSI-approved licences. Checked 2026-12-12 against each project's own licence file or package metadata.
+
+| Component | Use | Licence |
+| --- | --- | --- |
+| SQLCipher for Android (Zetetic) | encrypted database | BSD-style (community edition) |
+| SQLite | storage engine | public domain |
+| AndroidX, Jetpack Compose, Material 3 | UI | Apache-2.0 |
+| kotlinx.coroutines, kotlinx.serialization | async, JSON | Apache-2.0 |
+| BIP-39 English word list | recovery phrase words | MIT |
+| ONNX Runtime | OCR and embedding inference (added with those features) | MIT |
+| PaddleOCR PP-OCR models (ONNX conversions) | OCR | Apache-2.0 |
+| whisper.cpp and the Whisper `base` model | speech to text | MIT |
+| multilingual-e5-small | optional sentence embeddings | MIT |
+| sqlite-jdbc | JVM tests only | Apache-2.0 |
+
+Models are not part of the repository; `docs/models.md` lists each file with its source, licence and SHA-256.

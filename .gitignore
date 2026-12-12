@@ -1,0 +1,17 @@
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+.kotlin/
+captures/
+*.jks
+*.keystore
+*.p12
+.cxx/
+__pycache__/
+*.pyc
+# model files are fetched or imported, never committed
+models/*.bin
+models/*.onnx
+models/*.traineddata

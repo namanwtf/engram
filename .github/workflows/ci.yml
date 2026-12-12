@@ -1,0 +1,76 @@
+name: CI
+
+# Pull requests and main: repository guard, build, unit tests, lint, merged-manifest check (no INTERNET), debug APK.
+# Emulator tests are in e2e.yml.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    name: Repository guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: No tool or assistant traces in files, names or commits
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: tools/ci/repo_guard.sh
+
+  build:
+    name: Build, unit tests, lint, manifest check
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Android SDK platform
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"
+      - name: Unit tests
+        run: ./gradlew --no-daemon test testDebugUnitTest --stacktrace
+      - name: Debug and release (unsigned) APKs, lint
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease :app:lintDebug --stacktrace
+      - name: Merged manifest and APK check (no INTERNET, no network classes, no trackers)
+        run: |
+          bt="$ANDROID_HOME/build-tools/37.0.0"
+          python3 -I tools/ci/manifest_check.py --aapt2 "$bt/aapt2" --debug \
+            --merged-manifest 'app/build/intermediates/merged_manifest*/debug/**/AndroidManifest.xml' 'app/build/outputs/apk/debug/*.apk'
+          python3 -I tools/ci/manifest_check.py --aapt2 "$bt/aapt2" \
+            --merged-manifest 'app/build/intermediates/merged_manifest*/release/**/AndroidManifest.xml' 'app/build/outputs/apk/release/*.apk'
+      - name: Script tests
+        run: python3 -I tools/ci/test_manifest_check.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engram-debug-test-build
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: reports
+          path: |
+            **/build/reports
+            **/build/test-results
+          retention-days: 7
