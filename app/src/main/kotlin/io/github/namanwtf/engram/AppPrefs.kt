@@ -45,11 +45,15 @@ class AppPrefs(context: Context) {
     fun sourceOn(key: String, default: Boolean): Boolean = p.getBoolean("src_$key", default)
     fun setSourceOn(key: String, on: Boolean) { p.edit().putBoolean("src_$key", on).apply() }
 
-    /** Replaces every flag whose key starts with [prefix] (one app's notifications) with [flags], so a removed one does not linger. */
-    fun replaceScoped(prefix: String, flags: Map<String, Boolean>) {
+    /**
+     * Makes the flags whose key starts with [prefix] ("notification:") exactly [enabled]: only switched-on entries are written, and any
+     * other one is removed, so the plain file never keeps the package name of an app that was switched off or forgotten.
+     */
+    fun replaceScoped(prefix: String, enabled: Set<String>) {
+        val (remove, put) = scopedPlan(p.all.keys, prefix, enabled)
         val e = p.edit()
-        p.all.keys.filter { it.startsWith("src_$prefix") }.forEach { e.remove(it) }
-        flags.forEach { (k, v) -> e.putBoolean("src_$k", v) }
+        remove.forEach { e.remove(it) }
+        put.forEach { e.putBoolean(it, true) }
         e.apply()
     }
 
@@ -57,9 +61,21 @@ class AppPrefs(context: Context) {
     fun asked(permission: String): Boolean = p.getBoolean("asked_$permission", false)
     fun markAsked(permission: String) { p.edit().putBoolean("asked_$permission", true).apply() }
 
-    /** Android blocked an access as a restricted setting the last time it was tried (shown on the Privacy screen until it is granted). */
-    fun restrictedSeen(source: String): Boolean = p.getBoolean("restricted_$source", false)
-    fun setRestrictedSeen(source: String, seen: Boolean) { p.edit().putBoolean("restricted_$source", seen).apply() }
+    /**
+     * The source (its wire name) whose access flow sent the person to Android's settings and has not finished, so a grant made while
+     * Engram's process was gone is still applied, and an abandoned one is cleaned up. Holds the name of a source, nothing else.
+     */
+    var pendingFlow: String?
+        get() = p.getString("pending_flow", null)
+        set(v) { p.edit().apply { if (v == null) remove("pending_flow") else putString("pending_flow", v) }.apply() }
 
     fun clear() { p.edit().clear().apply() }
+
+    companion object {
+        /** The stored keys to remove and the keys to set (to true) so the flags under [prefix] are exactly [enabled]. */
+        fun scopedPlan(stored: Set<String>, prefix: String, enabled: Set<String>): Pair<Set<String>, Set<String>> {
+            val wanted = enabled.filter { it.startsWith(prefix) }.map { "src_$it" }.toSet()
+            return stored.filter { it.startsWith("src_$prefix") && it !in wanted }.toSet() to wanted
+        }
+    }
 }

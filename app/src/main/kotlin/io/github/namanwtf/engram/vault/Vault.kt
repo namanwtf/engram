@@ -1,8 +1,8 @@
 package io.github.namanwtf.engram.vault
 
 import android.content.Context
+import android.os.BatteryManager
 import io.github.namanwtf.engram.AppPrefs
-import io.github.namanwtf.engram.capture.CalendarSource
 import io.github.namanwtf.engram.capture.NotificationAccess
 import io.github.namanwtf.engram.capture.ScreenshotWatcher
 import io.github.namanwtf.engram.core.Ids
@@ -184,7 +184,8 @@ class Vault(private val context: Context, private val clock: () -> Long = System
             Schema.migrate(db)
             val store = MemoryStore(db, keys, FileBlobStore(blobDir))
             store.open()
-            runCatching { store.forgetter.compactIfNeeded() } // a forget that could not finish compacting last time
+            // a forget that could not finish compacting last time; one that was put off (a calendar sync removed events) while charging
+            runCatching { store.forgetter.compactIfNeeded(includeDue = charging()) }
             runCatching { store.audit.prune() } // the activity log keeps 90 days
             mirrorConsents(store)
             synchronized(stateLock) {
@@ -196,22 +197,37 @@ class Vault(private val context: Context, private val clock: () -> Long = System
             keys.wipe()
             throw e
         }
+        applySources()
         drainAsync()
     }
 
+    private fun charging(): Boolean = runCatching { context.getSystemService(BatteryManager::class.java).isCharging }.getOrDefault(false)
+
     /**
-     * Copies the on/off state of each capture source to plain preferences so outside entry points (share, tile, the screenshot watcher)
-     * can refuse while locked. Called when the memory opens and after every change of a consent, so the copy never lags the database.
-     * A screenshot consent that arrives without a position (a recovered vault on a new phone) starts watching from now, not from the past.
+     * Copies the on/off state of each capture source to plain preferences so outside entry points (share, tile, the screenshot watcher,
+     * the notification listener) can refuse while locked. Called when the memory opens and after every change of a consent, so the copy
+     * never lags the database. Only plain preferences are written (it runs under the store's lock); [applySources] then starts or stops
+     * what does the work. A screenshot consent that arrives without a position (a recovered vault on a new phone) starts watching from
+     * now, not from the past.
      */
     fun mirrorConsents(store: MemoryStore = session!!.store) {
         val prefs = AppPrefs(context)
         CaptureSource.entries.forEach { prefs.setSourceOn(it.wire, store.consents.isEnabled(it.wire)) }
-        // one flag per app the person picked, read by the notification listener while locked (an app never picked reads as off)
-        prefs.replaceScoped("notification:", store.consents.notificationAppStates().associate { (pkg, on) -> "notification:$pkg" to on })
-        runCatching { NotificationAccess.setListening(context, store.consents.isEnabled(CaptureSource.NOTIFICATION.wire)) }
-        runCatching { CalendarSource.schedule(context) } // arms the calendar job when that source is on (no-op otherwise)
+        // one flag per app that is switched on, read by the notification listener while locked; no trace of the others
+        prefs.replaceScoped("notification:", store.consents.notificationApps().map { "notification:$it" }.toSet())
         if (store.consents.isEnabled(CaptureSource.SCREENSHOT.wire) && prefs.lastScreenshotAdded == 0L) prefs.lastScreenshotAdded = clock() / 1000
+    }
+
+    /**
+     * Makes the listener component and the screenshot job follow the copied switches. Talks to Android's package manager and job
+     * scheduler, so it is called outside the store's lock. [rebindNotifications]: the notification source was just switched on, so the
+     * listener (which steps away while the source is off) is asked to connect again. While an access flow for notifications is waiting
+     * in Android's settings the component stays enabled, or the settings page could not list it.
+     */
+    fun applySources(rebindNotifications: Boolean = false) {
+        val prefs = AppPrefs(context)
+        val listen = prefs.sourceOn(CaptureSource.NOTIFICATION.wire, false)
+        if (listen || prefs.pendingFlow != CaptureSource.NOTIFICATION.wire) runCatching { NotificationAccess.setListening(context, listen, rebindNotifications) }
         runCatching { ScreenshotWatcher.schedule(context) } // arms the job when the source is on and the job is not waiting (no-op otherwise)
     }
 
@@ -219,15 +235,18 @@ class Vault(private val context: Context, private val clock: () -> Long = System
 
     /**
      * Seals a capture to the inbox public key and writes it to disk. Works while locked. When unlocked it is ingested at once.
-     * The inbox is capped (count and bytes) so another app cannot fill the disk through a share intent.
+     * The inbox is capped (count and bytes) so another app cannot fill the disk through a share intent; notifications have a smaller
+     * share of their own and make room for anything else (see [InboxQuota]).
      */
     fun enqueue(c: NewCapture) {
         val pub = File(root, "inbox.pub").takeIf { it.exists() }?.readBytes() ?: error("Engram is not set up yet")
         val sealed = Envelope.seal(pub, c)
+        val notification = c.source == CaptureSource.NOTIFICATION
         synchronized(inboxDir) {
-            val files = inboxDir.listFiles { x -> x.name.endsWith(".env") }.orEmpty()
-            check(files.size < MAX_INBOX_FILES && files.sumOf { it.length() } + sealed.size <= MAX_INBOX_BYTES) { "the inbox is full" }
-            writeAtomic(File(inboxDir, Ids.new(clock()) + ".env"), sealed)
+            val files = inboxDir.listFiles { x -> x.name.endsWith(InboxQuota.SUFFIX) }.orEmpty().map { InboxFile(it.name, it.length()) }
+            val drop = InboxQuota.admit(files, sealed.size.toLong(), notification) ?: error("the inbox is full")
+            drop.forEach { File(inboxDir, it).delete() } // the oldest notifications waiting, so this capture fits
+            writeAtomic(File(inboxDir, Ids.new(clock()) + if (notification) InboxQuota.NOTIFICATION_SUFFIX else InboxQuota.SUFFIX), sealed)
         }
         _inboxCount.value = countInbox()
         if (session != null) drainAsync()
@@ -281,8 +300,8 @@ class Vault(private val context: Context, private val clock: () -> Long = System
 
     /**
      * Deletes envelopes that are still waiting in the inbox, so "forget" also reaches what was captured and not yet filed. With no
-     * [source], every pending envelope goes (no key needed). The capture source is inside the sealed payload (the file name and size
-     * say nothing), so with a [source] each envelope is opened with the inbox key and only those from that source are deleted; that
+     * [source], every pending envelope goes (no key needed). The capture source is inside the sealed payload (the file name only says
+     * whether it is a notification, for the inbox quota), so with a [source] each envelope is opened with the inbox key and only those from that source are deleted; that
      * needs the unlocked vault (throws [IllegalStateException] when locked). Envelopes that cannot be opened are left alone: they are
      * rejected at the next drain. Runs on the worker thread, after any drain in progress, and waits for it. Returns how many were deleted.
      */
@@ -329,7 +348,6 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         runCatching { keystore.delete() } // a failing Keystore must not leave the vault half-destroyed on screen
         AppPrefs(context).clear()
         runCatching { NotificationAccess.setListening(context, false) } // every source is off again, the listener with it
-        runCatching { CalendarSource.cancel(context) }
         _inboxCount.value = 0
         _state.value = VaultState.UNINITIALIZED
     }
@@ -337,8 +355,6 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     private companion object {
         const val WORKER_NAME = "engram-vault"
         val INBOX_AAD = "engram/inbox-key/v1".toByteArray()
-        const val MAX_INBOX_FILES = 500
-        const val MAX_INBOX_BYTES = 256L * 1024 * 1024
         const val MAX_ENVELOPE_BYTES = 64L * 1024 * 1024
     }
 }
