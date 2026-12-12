@@ -115,12 +115,14 @@ locked, but a locked Engram has no keys in memory. So:
   so reordering and truncation are detected), one random key per file.
 - **Not encrypted by us, on purpose**: model files (public), the Android-side name of the package and the size of the
   database file. And, in plain app preferences, so that a share, a tile tap or the notification listener can refuse while locked: an
-  on/off flag per capture source and per app on the notification list (so the package names of those apps are readable there),
+  on/off flag per capture source and one flag per app that is switched on in the notification list (so the package names of those
+  apps are readable there; an app switched off, and every app when the notification source is forgotten, is removed from the copy),
   refreshed from the database at every unlock and after every change of a consent, so the copy never lags the real setting; the lock
-  settings, whether onboarding is done, whether a system permission was asked for once and whether Android blocked notification access
-  as a restricted setting; and the position of the screenshot watcher (the time and media id of the last screenshot seen, which
+  settings, whether onboarding is done, whether a system permission was asked for once, and which source's access flow is waiting in
+  Android's settings (a source name, nothing else); and the position of the screenshot watcher (the time and media id of the last screenshot seen, which
   reveals that a screenshot was taken at about that time, not what it shows). Which calendars are read is not in plain preferences.
-  Names of inbox files and attachment files are time-ordered ids, so file times show when something was captured.
+  Names of inbox files and attachment files are time-ordered ids, so file times show when something was captured; an inbox file's
+  name also says whether it holds a notification (`.n.env`), so notifications can have their own share of the inbox (below).
 - **Backups**: `allowBackup=false` and data-extraction rules exclude everything from cloud backup and device transfer. The
   only way data leaves is the user-initiated encrypted export.
 
@@ -131,8 +133,14 @@ extractions, graph links that exist only because of it, commitments, cards, embe
 rows with their keys; then deletes the files; then runs `VACUUM` and the FTS5 `optimize` so no page keeps the old text. The
 in-memory vector index and every cache is purged. Captures that were made while locked and are still waiting in the sealed inbox are part of what is forgotten: "forget
 everything" deletes every pending envelope, and "forget a source" opens each pending envelope with the inbox key (the source is
-inside the sealed payload, not in the file name) and deletes those from that source; envelopes that cannot be opened are left for the
-next drain to reject. A calendar event that was deleted from the calendar is forgotten the same way at the next read. The audit log records *that* a forget happened (not its content). Tests
+inside the sealed payload; the file name only says whether it is a notification) and deletes those from that source; envelopes that cannot be opened are left for the
+next drain to reject. A calendar event that was deleted from the calendar is forgotten the same way at the next read, except that the file is not
+compacted then (that would rewrite the whole database at every opening): compaction is noted as due and runs at the next forget the
+person asks for, or at an unlock while the phone is charging; until then the deleted rows are zeroed in place (`secure_delete`) but the
+full-text index may keep fragments, encrypted. A calendar event forgotten on its own leaves a SHA-256 of its source key (calendar,
+event id and start) in the encrypted database, so the next read does not bring it back; those hashes go when the calendar source is
+forgotten. Forgetting the notification or the calendar source also switches it off and removes its list of apps or calendars, so
+nothing returns on its own. The audit log records *that* a forget happened (not its content). Tests
 (`ForgetTest`) prove that after a forget the text appears nowhere in the database file, in the FTS tables, in the vector
 index or in the files directory. Honest limit: flash storage may keep an old *encrypted* copy of a page or file until the controller reuses the block. For
 files that copy is useless because its random key lived only in the deleted (and securely deleted, vacuumed) database row. For
@@ -192,12 +200,15 @@ vault on a new phone, from the moment the vault was opened): old screenshots are
 on the list (a capture needs both the `notification` consent and the app's own `notification:<package>` consent, checked by the
 listener against the plain copy while locked and again by the store when the capture is filed).
 
-- *What the listener sees.* Android hands a listener with notification access every notification of every app; that is how the API
-  works and Engram cannot narrow it. Engram's listener looks at the package name first and returns at once for an app that is not on the
+- *What the listener sees.* Android hands a listener with notification access every notification of every app, including those of a
+  work profile or a private space; that is how the API works and Engram cannot narrow it. Engram's listener first drops anything posted
+  in another profile (another Android user) without reading it, whatever app it comes from; then it looks at the package name and returns at once for an app that is not on the
   list, without reading the notification. For an app on the list it reads five things: the title, the text, the expanded ("big")
   text, the app and the time, plus the flags that decide whether it is kept. It skips ongoing notifications, foreground-service
   notifications, group summaries, media controls, empty ones and repeats of the same content under the same key (the repeat check keeps
-  a hash per key, in memory only). It never reads notifications that were already on screen when it connected, never replies, dismisses
+  a hash per key, in memory only, recorded once the capture is in the inbox; after Engram's process is restarted the check starts
+  empty, so an update of a notification that was already kept can be kept a second time). In a group chat the group's name is not
+  taken for a person; the sender is the name the app gives for the newest message. It never reads notifications that were already on screen when it connected, never replies, dismisses
   or acts on one, and uses no timer: it only runs when Android calls it. Engram's own notifications are never kept (it posts none).
 - *Redaction.* A notification whose app marked it secret (`VISIBILITY_SECRET`) is dropped whole: nothing is kept, not even a marker.
   On Android 15 and newer, Android itself replaces the content of notifications it finds sensitive (one-time codes) before a listener
@@ -206,28 +217,37 @@ listener against the plain copy while locked and again by the store when the cap
   Engram compares the text with Android's placeholder (looked up by name in the system resources, and its English wording) and drops a
   match whole. **Not verified on a phone:** whether those resource names exist on a given Android 15 build; where the check misses,
   what is kept is Android's placeholder sentence, never the hidden content.
-- *Storage.* A kept notification is a capture like any other: sealed into the write-only inbox while Engram is locked, filed into the
+- *Storage.* A kept notification is a capture like any other: sealed into the write-only inbox while Engram is locked (notifications
+  may fill at most 300 of its 500 envelopes and 32 MiB; when the inbox is full the oldest waiting notifications are dropped first, so
+  they never block the person's own share or tile capture), filed into the
   encrypted database at the next unlock (event log, item, extraction, full-text and vector index), classified by the sensitivity rules
-  (one-time codes, bank debits and credits, balances and transfer references are `sensitive`), and forgotten with "forget a source" or
-  item by item. The plain copy of the consents (below, "Data at rest") holds one flag per app the person put on the list, so the
+  (one-time codes and a short number next to the word "code", bank debits and credits, card spends, balances and transfer
+  references are `sensitive`, in English, Hindi and Hinglish), and forgotten with "forget a source" or
+  item by item. The plain copy of the consents (above, "Data at rest") holds one flag per app that is switched on, so the
   **package names of those apps are readable** by anyone with a copy of the app's data directory; the content is not.
-- *Off means off.* The listener component is disabled in the manifest and enabled only while the source is on; switching the source off
-  disables it again, and Android does not bind a disabled listener, even while access is still granted in Android's settings.
-- *Restricted settings.* On Android 13 and newer, an app that was not installed by an app store cannot be given notification access
+- *Off means off.* The listener component is disabled in the manifest and enabled only while the source is on (and, briefly, while
+  its access page is open, so Android can list it); switching the source off, abandoning the access flow or forgetting the source
+  disables it again, and Android does not bind a disabled listener, even while access is still granted in Android's settings. If
+  Engram's process is stopped while the person is on the access page, the waiting flow is finished when Engram comes back: switched on
+  if access was granted, the component disabled again if not.
+- *Restricted settings.* On Android 13 and newer, an app installed from a file (sideloaded) cannot be given notification access
   until the person chooses "Allow restricted settings" in its App info menu. When access is still off after the access page on such an
-  install (Engram checks the install source with `getInstallSourceInfo`), Engram shows those steps with a button to its App info, and
-  checks again when the person comes back. It cannot and does not change that setting itself.
+  install (Engram reads the package source with `getInstallSourceInfo`: a local or downloaded file), Engram shows those steps with a
+  button to its App info, and checks again when the person comes back. That guess is kept in memory only, so a plain "back" without
+  allowing does not mark the source as blocked for good. It cannot and does not change that setting itself. **Not verified on a
+  phone:** which package source each installer (browser, file manager, F-Droid, Obtainium) records.
 
 **Calendar.** Read only (`READ_CALENDAR`; Engram never inserts, changes or deletes a calendar entry; "Add to calendar" on a card hands
 an entry to the calendar app, where the person saves it). Off until the source is switched on *and* a calendar is chosen
 (`calendar:<id>`). It reads the instances of the next 30 days: title, start, end, place, description (cut at 4,000 characters) and the
 names (or addresses) of the other people invited; cancelled events and ones the person declined are skipped. The calendar is read
-when the memory opens, when the person taps "Read the calendar now", and from a JobScheduler job that Android starts after the
-calendar changed and only while the phone is charging and idle. Reading needs the open memory (a re-import updates items in place and
-removes cancelled events, which the write-only inbox cannot do), so that job does nothing while Engram is locked; the calendar still
-has the data and the next opening catches up. Events become encrypted items like any other capture; an attendee's name becomes a person
-in the graph. Forgetting the calendar source deletes every item it made with everything derived from it; switching a calendar off stops
-reading it and keeps what was read until it is forgotten.
+when the memory opens, when the source or a calendar is switched on, and when the person taps "Read the calendar now"; one read at a
+time, and nothing in the background (no job, no polling). Reading needs the open memory (a re-import updates items in place and
+removes cancelled events, which the write-only inbox cannot do); the calendar still has the data and the next opening catches up. At
+most 1,000 instances are read per calendar; when there are more, only those before the first one left out are checked for removal. Events become encrypted items like any other capture; an attendee's name becomes a person
+in the graph. Forgetting the calendar source deletes every item it made with everything derived from it and switches the source off; forgetting one
+event keeps it from coming back (above, "Forget"); switching a calendar off stops reading it and keeps what was read until it is
+forgotten.
 
 ## Screens
 

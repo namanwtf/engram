@@ -192,7 +192,13 @@ the caller is unidentified and gets `approval_required` however often it is appr
 source is on and its app is on the person's list (both `notification` and `notification:<package>`); the listener checks the package
 against the plain copy before it reads anything else, and the store checks both consents again when the capture is filed. Only the
 title, the text, the expanded text, the app and the time are read; ongoing, foreground-service, group-summary, media and empty
-notifications are skipped, and the same content under the same key is kept once (a hash per key, in memory). A notification the app
+notifications are skipped, and the same content under the same key is kept once (a hash per key, in memory, recorded only after the
+capture is in the inbox; it does not survive a restart of the process). Anything posted in another profile (work profile, private
+space) is dropped before it is read: the person picked apps of their own profile. In a group chat the sender is the app's name for
+the newest message's author, never the group's title. Notifications get their own share of the sealed inbox (300 of 500 envelopes,
+32 MiB) and are dropped oldest first when it is full, so a flood of them cannot block a share or tile capture; the file name marks a
+notification envelope for that. Forgetting the notification source switches it off and removes the app list, and the plain copy
+holds only apps that are switched on. A notification the app
 marked secret, or whose content Android 15+ replaced, is dropped whole: no marker item. A marker ("your bank sent something at 10:02")
 would be noise on Today and a small leak of its own, and it was the less useful of the two choices the brief allowed. The listener
 component is disabled until the source is on, so "off" does not depend on the listener ignoring callbacks. The list of picked packages
@@ -205,11 +211,15 @@ placeholder (by resource name and English wording), because there is no public f
 Requesting → Granted / Denied / NeedsRestrictedSettings / PermanentlyDenied), used for photos, calendar and notification access, and
 tested on the JVM. The screenshot flow that existed is now one user of it. A settings page gives no answer, so the flow checks the
 access when Engram comes back to the front, and only after it really went to the background. When notification access is still off
-after its page on Android 13+ and the app was not installed by a store (`getInstallSourceInfo`: package source "store", or a known
-store as installer), the flow shows the "Allow restricted settings" steps with a button to App info and checks again on return. The
-install-source test is a heuristic (an installer that does not declare itself a store makes Engram show the steps even where Android
-would not block); showing them needlessly costs a paragraph, missing them leaves the person stuck. A source that Android allowed while
-Engram had locked itself (the person was in settings for a while) is switched on at the next unlock.
+after its page on Android 13+ and the app was installed from a file (`getInstallSourceInfo().packageSource` is `LOCAL_FILE` or
+`DOWNLOADED_FILE`), the flow shows the "Allow restricted settings" steps with a button to App info and checks again on return; for
+any other install the "still off" dialog mentions the setting in one sentence. That "blocked" state is kept in memory only, so a plain
+"back" does not mark the source as blocked for good. The source whose flow is waiting in Android's settings is written to plain
+preferences (its name only), so a grant made while Engram's process was stopped is applied when Engram comes back (at the next
+unlock if it is locked) and an abandoned flow disables the listener component again. A source that Android allowed while Engram had
+locked itself is switched on at the next unlock the same way. Enabling or disabling the listener and arming the screenshot job talk
+to Android's package manager and job scheduler, so they run after the consent change, outside the store's lock; the listener is asked
+to re-bind only when its component was just enabled or the source was just switched on.
 
 **D28. The calendar is read, never written, and re-imports update in place.** The instances of the next 30 days of each calendar the
 person switched on (`calendar:<id>`) become `event` items whose stable key is calendar, event id and instance start (schema version 2
@@ -218,12 +228,21 @@ place and attendees are stored as a `booking` extraction with the extractor `sou
 replace; the item's due time is the start, so it shows on Today; an event with a place also makes a travel card (without "Add to
 calendar"). An instance kept from a calendar that is still on, starting inside the window and no longer in the calendar, is forgotten
 (a cancelled meeting leaves Today); a calendar that could not be read is left out of that check. The calendar is read when the memory
-opens, on demand, and from a content-trigger JobScheduler job that also requires charging and idle. That job does nothing while
-Engram is locked: a re-import must update and delete items, which the write-only inbox cannot do, and sealing a copy of the whole
-calendar into the inbox every night would fill it with data the calendar already holds. So in practice most reads happen when the
-memory is opened. Switching one calendar off stops reading it and keeps what was read (as with every source); forgetting the calendar
-source deletes all of it. An attendee given by name becomes a person; one given only by address does not.
+opens, when the source or a calendar is switched on, and on demand, one read at a time. There is no background job: a re-import must
+update and delete items, which the write-only inbox cannot do, so a job would need the open memory, and a job that waits for charging
+and idle almost always finds Engram locked and would wake for nothing at every calendar change (sealing a copy of the whole calendar
+into the inbox instead would fill it with data the calendar already holds). Removals found by a read are forgotten with the calendar
+as the actor and without compacting at once (a full-text optimize and `VACUUM` under the store's lock at every opening); compaction is
+noted as due and runs at the next forget the person asks for or at an unlock while charging. A read that stopped at 1,000 instances
+only checks for removal before the first instance it left out. Switching one calendar off stops reading it and keeps what was read
+(as with every source). Forgetting one event leaves a hash of its source key (`source_tombstones`, schema 2) so the next read does not
+bring it back; forgetting the calendar source deletes all of it, those hashes included, and switches the source off with every
+calendar's switch, so nothing returns at the next opening. An attendee given by name becomes a person; one given only by address does
+not; people who are no longer named anywhere are cleaned up once per read.
 
 **D29. Bank and payment texts are sensitive.** Besides one-time codes, the sensitivity rules mark as `sensitive` texts that say debited
-or credited, a balance, a transfer reference (UPI, NEFT, IMPS, RTGS) or a masked account number, and the Hindi words for debit and
-credit. Notifications are where these arrive most; a sensitive item is never handed to another app without that class approved.
+or credited, a balance, a transfer reference (UPI, NEFT, IMPS, RTGS), a masked account or card number ("card XX1234", "card ending
+1234"), a spend with an amount ("INR 500 spent", "Txn of INR 500", "Rs 500 kharch"), a 4 to 8 digit number next to the word "code"
+(also कोड and ओटीपी), and the Hindi words for debit, credit, card, spending and transaction. The code rule also marks a few harmless
+texts (a postal code); a false "sensitive" only hides an item from other apps, a missed one exposes it. Notifications are where these
+arrive most; a sensitive item is never handed to another app without that class approved.
