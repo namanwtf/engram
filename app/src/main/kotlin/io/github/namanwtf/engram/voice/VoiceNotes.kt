@@ -61,6 +61,9 @@ class VoiceNotes(
 
     @Volatile private var startedAt = 0L
 
+    /** A few words typed next to the recording (the capture sheet's optional note). Kept as the voice note's title, in the same item. */
+    @Volatile var note: String = ""
+
     init {
         recorder.onLimit = { scope.launch { stopAndSave() } } // ten minutes: keep what was said
         // the microphone failed mid-note: say so, and keep what was said until then
@@ -104,6 +107,8 @@ class VoiceNotes(
         if (Wav.sampleCount(wav) < MIN_SAMPLES) { wav.fill(0); tell(Outcome.Problem(R.string.voice_too_short)); return }
         _saving.value = true
         val created = startedAt
+        val title = note.trim().take(MAX_NOTE)
+        note = ""
         scope.launch {
             val outcome: Outcome = withContext(Dispatchers.IO) {
                 try {
@@ -111,7 +116,7 @@ class VoiceNotes(
                         Capturer.submit(
                             context,
                             NewCapture(
-                                source = CaptureSource.VOICE, kind = ItemKind.VOICE, text = "", createdAt = created, actor = actor,
+                                source = CaptureSource.VOICE, kind = ItemKind.VOICE, text = "", title = title, createdAt = created, actor = actor,
                                 attachments = listOf(NewAttachment(VoiceFormat.ATTACHMENT_KIND, VoiceFormat.MIME, wav)),
                             ),
                         ),
@@ -136,5 +141,6 @@ class VoiceNotes(
     companion object {
         /** A tap that recorded less than this (0.3 s) is taken as a slip, not a note. */
         const val MIN_SAMPLES = VoiceFormat.SAMPLE_RATE * 3 / 10
+        const val MAX_NOTE = 500
     }
 }

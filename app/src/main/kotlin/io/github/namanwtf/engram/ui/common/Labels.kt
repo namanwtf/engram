@@ -56,6 +56,18 @@ import io.github.namanwtf.engram.core.model.UserState
     CaptureSource.IMPORT -> R.string.source_import_why
 }
 
+/** The one line under a source's switch in Settings; [whyRes] is the longer explanation behind "More". */
+@StringRes fun CaptureSource.shortRes(): Int = when (this) {
+    CaptureSource.SHARE -> R.string.source_share_short
+    CaptureSource.TILE -> R.string.source_tile_short
+    CaptureSource.SCREENSHOT -> R.string.source_screenshot_short
+    CaptureSource.CAMERA -> R.string.source_camera_short
+    CaptureSource.VOICE -> R.string.source_voice_short
+    CaptureSource.NOTIFICATION -> R.string.source_notification_short
+    CaptureSource.CALENDAR -> R.string.source_calendar_short
+    else -> whyRes()
+}
+
 fun CaptureSource.icon(): ImageVector = when (this) {
     CaptureSource.MANUAL -> Icons.Outlined.Draw
     CaptureSource.SHARE -> Icons.Outlined.Share
@@ -77,7 +89,7 @@ fun CaptureSource.icon(): ImageVector = when (this) {
  * filter and "Forget a source" talk about every source.) Add a source here in the same change that makes it work.
  */
 val ToggleableSources: List<CaptureSource> =
-    listOf(CaptureSource.SHARE, CaptureSource.TILE, CaptureSource.SCREENSHOT, CaptureSource.NOTIFICATION, CaptureSource.CALENDAR, CaptureSource.VOICE)
+    listOf(CaptureSource.SHARE, CaptureSource.TILE, CaptureSource.VOICE, CaptureSource.CAMERA, CaptureSource.SCREENSHOT, CaptureSource.NOTIFICATION, CaptureSource.CALENDAR)
 
 @StringRes fun ItemKind.labelRes(): Int = when (this) {
     ItemKind.NOTE -> R.string.kind_note

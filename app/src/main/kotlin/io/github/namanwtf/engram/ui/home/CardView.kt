@@ -57,7 +57,7 @@ private fun actionLabel(a: CardAction): String = when (a.id) {
 /** A card says what, shows its reason in plain words, and offers its actions. No badge, no count, no red. */
 @Composable
 fun CardView(card: Card, onAction: (Card, CardAction) -> Unit, modifier: Modifier = Modifier) {
-    ElevatedCard(modifier.fillMaxWidth()) {
+    ElevatedCard(modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
         Column(Modifier.padding(Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalAlignment = Alignment.CenterVertically) {
                 Icon(card.kind.icon(), contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)

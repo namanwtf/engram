@@ -1,115 +1,406 @@
 package io.github.namanwtf.engram.ui.home
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
-import io.github.namanwtf.engram.ui.common.EmptyState
+import io.github.namanwtf.engram.core.model.Card
+import io.github.namanwtf.engram.core.model.CardAction
+import io.github.namanwtf.engram.core.model.Entity
+import io.github.namanwtf.engram.core.store.SearchHit
 import io.github.namanwtf.engram.ui.common.Format
-import io.github.namanwtf.engram.ui.common.ItemRow
 import io.github.namanwtf.engram.ui.common.LoadError
-import io.github.namanwtf.engram.ui.common.ReadableBox
-import io.github.namanwtf.engram.ui.common.ScreenFrame
-import io.github.namanwtf.engram.ui.common.SectionHeader
-import io.github.namanwtf.engram.ui.state.CaptureModel
-import io.github.namanwtf.engram.ui.state.HomeModel
+import io.github.namanwtf.engram.ui.common.displayTitle
+import io.github.namanwtf.engram.ui.common.initialOf
+import io.github.namanwtf.engram.ui.state.DateEntry
+import io.github.namanwtf.engram.ui.state.FeedFilter
+import io.github.namanwtf.engram.ui.state.HomeState
+import io.github.namanwtf.engram.ui.state.HomeTab
+import io.github.namanwtf.engram.ui.state.PromiseEntry
+import io.github.namanwtf.engram.ui.state.SearchPhase
+import io.github.namanwtf.engram.ui.state.SearchState
+import io.github.namanwtf.engram.ui.state.SessionModels
 import io.github.namanwtf.engram.ui.theme.Spacing
 
-/** "Today": what needs a look, what is coming up, and a field to jot something down. Quiet when there is nothing. */
+/** What Home does when tapped; the screenshot tests pass no-ops. */
+interface HomeActions {
+    fun query(q: String)
+    fun tab(t: HomeTab)
+    fun filter(f: FeedFilter)
+    fun openItem(id: String)
+    fun openPerson(id: String)
+    fun cardAction(card: Card, action: CardAction)
+    fun promiseDone(p: PromiseEntry)
+    fun loadMore()
+    fun searchMore()
+    fun retry()
+    fun openBackup()
+    fun dismissBackupCard()
+    fun settings()
+    fun lock()
+}
+
+/** Home (D102): search on top, then "For you" (what needs a look) and "Everything" (every capture, newest first). */
 @Composable
-fun HomeScreen(
-    model: HomeModel,
-    capture: CaptureModel,
+fun HomeScreen(models: SessionModels, selectedItemId: String?, onOpenItem: (String) -> Unit, onOpenPerson: (String) -> Unit, onSettings: () -> Unit, onOpenBackup: () -> Unit) {
+    val home = models.home
+    val search = models.search
+    val state by home.state.collectAsStateWithLifecycle()
+    val tab by home.tab.collectAsStateWithLifecycle()
+    val filter by home.filter.collectAsStateWithLifecycle()
+    val found by search.state.collectAsStateWithLifecycle()
+    val backupCard by home.backupCard.collectAsStateWithLifecycle()
+    val pending by home.pendingConfirm.collectAsStateWithLifecycle()
+    val actions = object : HomeActions {
+        override fun query(q: String) { search.query = q }
+        override fun tab(t: HomeTab) { home.tab.value = t }
+        override fun filter(f: FeedFilter) = home.setFilter(f)
+        override fun openItem(id: String) = onOpenItem(id)
+        override fun openPerson(id: String) = onOpenPerson(id)
+        override fun cardAction(card: Card, action: CardAction) = home.onCardAction(card, action)
+        override fun promiseDone(p: PromiseEntry) = home.promiseDone(p)
+        override fun loadMore() = home.loadMore()
+        override fun searchMore() = search.loadMore()
+        override fun retry() = home.retry()
+        override fun openBackup() = onOpenBackup()
+        override fun dismissBackupCard() = home.dismissBackupCard()
+        override fun settings() = onSettings()
+        override fun lock() = models.privacy.lockNow()
+    }
+    HomeContent(state, tab, filter, search.query, found, backupCard, selectedItemId, actions)
+    pending?.let { p -> ConfirmCardActionDialog(p, onConfirm = home::confirmPending, onDismiss = home::cancelPending) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HomeContent(
+    state: HomeState,
+    tab: HomeTab,
+    filter: FeedFilter,
+    query: String,
+    found: SearchState,
+    backupCard: Boolean,
     selectedItemId: String?,
-    onOpenItem: (String) -> Unit,
-    onLock: () -> Unit,
+    actions: HomeActions,
 ) {
-    val state by model.state.collectAsStateWithLifecycle()
-    val pending by model.pendingConfirm.collectAsStateWithLifecycle()
-    var laterOpen by rememberSaveable { mutableStateOf(false) }
-    val resources = LocalResources.current
+    Column(Modifier.fillMaxSize()) {
+        TopAppBar(
+            title = { Text(stringResource(R.string.app_name)) },
+            actions = {
+                IconButton(onClick = actions::lock) { Icon(Icons.Outlined.Lock, contentDescription = stringResource(R.string.home_lock_now)) }
+                IconButton(onClick = actions::settings) { Icon(Icons.Outlined.Settings, contentDescription = stringResource(R.string.settings_title)) }
+            },
+        )
+        SearchField(query, actions::query)
+        val searching = query.isNotBlank()
+        if (!searching) {
+            PrimaryTabRow(selectedTabIndex = tab.ordinal, containerColor = Color.Transparent) {
+                Tab(tab == HomeTab.FOR_YOU, onClick = { actions.tab(HomeTab.FOR_YOU) }, text = { Text(stringResource(R.string.home_tab_for_you)) }, modifier = Modifier.heightIn(min = Spacing.minTouch))
+                Tab(tab == HomeTab.EVERYTHING, onClick = { actions.tab(HomeTab.EVERYTHING) }, text = { Text(stringResource(R.string.home_tab_everything)) }, modifier = Modifier.heightIn(min = Spacing.minTouch))
+            }
+        }
+        when {
+            searching -> SearchResults(query, found, selectedItemId, actions)
+            state.failed -> LoadError(actions::retry)
+            tab == HomeTab.FOR_YOU -> ForYou(state, backupCard, selectedItemId, actions)
+            else -> Everything(state, filter, selectedItemId, actions)
+        }
+    }
+}
 
-    ScreenFrame(
-        title = stringResource(R.string.dest_home),
-        actions = {
-            IconButton(onClick = onLock) { Icon(Icons.Outlined.Lock, contentDescription = stringResource(R.string.home_lock_now)) }
+@Composable
+private fun SearchField(query: String, onQuery: (String) -> Unit) {
+    val focus = LocalFocusManager.current
+    TextField(
+        value = query,
+        onValueChange = onQuery,
+        placeholder = { Text(stringResource(R.string.search_hint)) },
+        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+        trailingIcon = {
+            if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) { Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.action_clear)) }
         },
+        singleLine = true,
+        shape = RoundedCornerShape(28.dp),
+        colors = TextFieldDefaults.colors(
+            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.m, vertical = Spacing.xs).heightIn(min = 56.dp),
+    )
+}
+
+private val listPadding = PaddingValues(start = Spacing.m, end = Spacing.m, top = Spacing.s, bottom = 112.dp)
+
+@Composable
+private fun OneLine(text: String) {
+    Text(
+        text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.xl),
+    )
+}
+
+@Composable
+private fun Heading(text: String) {
+    Text(
+        text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = Spacing.m, bottom = Spacing.xs).semantics { heading() },
+    )
+}
+
+// ---- For you ---------------------------------------------------------------------------------------------------------------
+
+@Composable
+private fun ForYou(state: HomeState, backupCard: Boolean, selectedItemId: String?, actions: HomeActions) {
+    var laterOpen by rememberSaveable { mutableStateOf(false) }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding, verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        if (backupCard) item(key = "backup") { BackupCard(actions::openBackup, actions::dismissBackupCard) }
+        if (state.loaded && state.forYouEmpty) {
+            item(key = "empty") { OneLine(stringResource(if (state.empty) R.string.home_empty else R.string.home_for_you_empty)) }
+        }
+        if (state.cards.isNotEmpty()) {
+            item(key = "cards-h") { Heading(stringResource(R.string.home_needs_you)) }
+            items(state.cards, key = { "card-" + it.id }) { card -> CardView(card, actions::cardAction) }
+        }
+        if (state.dates.isNotEmpty()) {
+            item(key = "dates-h") { Heading(stringResource(R.string.home_coming_up)) }
+            items(state.dates, key = { "date-" + it.item.id }) { d -> DateRow(d, d.item.id == selectedItemId) { actions.openItem(d.item.id) } }
+        }
+        if (state.promises.isNotEmpty()) {
+            item(key = "promises-h") { Heading(stringResource(R.string.home_promises)) }
+            items(state.promises, key = { "promise-" + it.commitment.id }) { p -> PromiseRow(p, actions) }
+        }
+        if (state.later.isNotEmpty()) {
+            item(key = "later-h") {
+                TextButton(onClick = { laterOpen = !laterOpen }, modifier = Modifier.heightIn(min = Spacing.minTouch)) {
+                    Icon(if (laterOpen) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, contentDescription = null)
+                    Text(pluralStringResource(R.plurals.home_later, state.later.size, state.later.size), Modifier.padding(start = Spacing.s))
+                }
+            }
+            if (laterOpen) items(state.later, key = { "later-" + it.id }) { card -> CardView(card, actions::cardAction) }
+        }
+    }
+}
+
+/** "Save your backup words" (D100): quiet, once, gone when saved or dismissed. */
+@Composable
+private fun BackupCard(onOpen: () -> Unit, onDismiss: () -> Unit) {
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(start = Spacing.m, top = Spacing.m, end = Spacing.xs), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            Icon(Icons.Outlined.Key, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                Text(stringResource(R.string.backup_card_title), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.backup_card_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.backup_card_dismiss)) }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.s, vertical = Spacing.xs), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = onOpen, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.backup_card_open)) }
+        }
+    }
+}
+
+@Composable
+private fun DateRow(d: DateEntry, selected: Boolean, onClick: () -> Unit) {
+    val resources = LocalResources.current
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        ReadableBox {
-            LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                item(key = "quick") { QuickCapture(capture, Modifier.padding(horizontal = Spacing.m)) }
-
-                if (state.failed) item(key = "failed") { LoadError(model::retry) }
-
-                if (state.loaded && state.cards.isEmpty() && state.upcoming.isEmpty() && state.later.isEmpty()) {
-                    item(key = "empty") {
-                        EmptyState(Icons.Outlined.Inbox, stringResource(R.string.home_empty_title), stringResource(R.string.home_empty_body))
-                    }
+        Row(
+            Modifier.clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) {}.heightIn(min = 72.dp).padding(horizontal = Spacing.m, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.m), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.widthIn(min = 64.dp)) {
+                Column(Modifier.padding(horizontal = Spacing.s, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(Format.dayHeading(resources, Format.day(d.at)), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer, maxLines = 1)
+                    Text(Format.time(d.at), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onPrimaryContainer, maxLines = 1)
                 }
-
-                if (state.cards.isNotEmpty()) {
-                    item(key = "cards-h") { SectionHeader(stringResource(R.string.home_cards)) }
-                    items(state.cards, key = { "card-" + it.id }) { card ->
-                        CardView(card, model::onCardAction, Modifier.padding(horizontal = Spacing.m))
-                    }
-                }
-
-                if (state.upcoming.isNotEmpty()) {
-                    item(key = "up-h") { SectionHeader(stringResource(R.string.home_upcoming)) }
-                    items(state.upcoming, key = { "up-" + it.id }) { item ->
-                        ItemRow(
-                            item,
-                            onClick = { onOpenItem(item.id) },
-                            supporting = item.dueAt?.let { Format.when_(resources, it) },
-                            selected = item.id == selectedItemId,
-                        )
-                    }
-                }
-
-                if (state.later.isNotEmpty()) {
-                    item(key = "later-h") {
-                        TextButton(onClick = { laterOpen = !laterOpen }, Modifier.padding(horizontal = Spacing.s)) {
-                            Icon(if (laterOpen) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, contentDescription = null)
-                            Text(pluralStringResource(R.plurals.home_later, state.later.size, state.later.size), Modifier.padding(start = Spacing.s))
-                        }
-                    }
-                    if (laterOpen) items(state.later, key = { "later-" + it.id }) { card ->
-                        CardView(card, model::onCardAction, Modifier.padding(horizontal = Spacing.m))
-                    }
-                }
-                item(key = "end") { Spacer(Modifier.height(88.dp)) }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(d.item.displayTitle().ifEmpty { stringResource(R.string.item_title) }, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    stringResource(R.string.home_date_reason, Format.dayHeading(resources, Format.day(d.savedAt))),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
+}
 
-    pending?.let { p ->
-        ConfirmCardActionDialog(p, onConfirm = model::confirmPending, onDismiss = model::cancelPending)
+@Composable
+private fun PromiseRow(p: PromiseEntry, actions: HomeActions) {
+    val resources = LocalResources.current
+    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(start = Spacing.m, end = Spacing.s, top = 12.dp, bottom = Spacing.xs)) {
+            Row(
+                Modifier.fillMaxWidth().clickable(role = Role.Button, enabled = p.item != null) { p.item?.let { actions.openItem(it.id) } }.semantics(mergeDescendants = true) {},
+                verticalAlignment = Alignment.Top,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        if (p.toName != null) stringResource(R.string.home_promise_to, p.commitment.what, p.toName) else stringResource(R.string.home_promise, p.commitment.what),
+                        style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                    val said = p.item?.createdAt
+                    if (said != null) {
+                        Text(
+                            stringResource(R.string.home_promise_reason, Format.dayHeading(resources, Format.day(said))),
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { actions.promiseDone(p) }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_done)) }
+            }
+        }
+    }
+}
+
+// ---- Everything ------------------------------------------------------------------------------------------------------------
+
+@Composable
+private fun Everything(state: HomeState, filter: FeedFilter, selectedItemId: String?, actions: HomeActions) {
+    val resources = LocalResources.current
+    val active = if (filter in state.filters) filter else FeedFilter.ALL
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding, verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        if (state.filters.size > 1) {
+            item(key = "chips") {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    items(state.filters) { f ->
+                        FilterChip(active == f, onClick = { actions.filter(f) }, label = { Text(stringResource(f.labelRes())) }, modifier = Modifier.heightIn(min = Spacing.minTouch))
+                    }
+                }
+            }
+        }
+        if (active == FeedFilter.PEOPLE) {
+            items(state.people, key = { "person-" + it.id }) { p -> PersonRow(p) { actions.openPerson(p.id) } }
+            return@LazyColumn
+        }
+        if (state.loaded && state.feed.isEmpty()) item(key = "empty") { OneLine(stringResource(R.string.home_empty)) }
+        var lastDay: java.time.LocalDate? = null
+        for (item in state.feed) {
+            val day = Format.day(item.createdAt)
+            if (day != lastDay) {
+                lastDay = day
+                item(key = "day-$day") { Heading(Format.dayHeading(resources, day)) }
+            }
+            item(key = item.id) { FeedRow(item, onClick = { actions.openItem(item.id) }, selected = item.id == selectedItemId) }
+        }
+        if (!state.feedEnd) item(key = "more") {
+            OutlinedButton(onClick = actions::loadMore, modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.home_show_more)) }
+        }
+    }
+}
+
+private fun FeedFilter.labelRes(): Int = when (this) {
+    FeedFilter.ALL -> R.string.filter_all
+    FeedFilter.SCREENSHOTS -> R.string.filter_screenshots
+    FeedFilter.PICTURES -> R.string.filter_pictures
+    FeedFilter.VOICE -> R.string.filter_voice
+    FeedFilter.NOTES -> R.string.filter_notes
+    FeedFilter.NOTIFICATIONS -> R.string.filter_notifications
+    FeedFilter.PEOPLE -> R.string.filter_people
+}
+
+@Composable
+private fun PersonRow(p: Entity, onClick: () -> Unit) {
+    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) {}.heightIn(min = 64.dp).padding(horizontal = Spacing.m, vertical = Spacing.s),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.m), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.tertiaryContainer, modifier = Modifier.size(40.dp)) {
+                Text(initialOf(p.name), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onTertiaryContainer, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
+            }
+            Text(p.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+// ---- search ------------------------------------------------------------------------------------------------------------------
+
+@Composable
+private fun SearchResults(query: String, found: SearchState, selectedItemId: String?, actions: HomeActions) {
+    val settled = found.key?.query == query.trim()
+    Column(Modifier.fillMaxSize()) {
+        if (!settled || found.phase == SearchPhase.LOADING) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = Spacing.m))
+        when {
+            found.phase == SearchPhase.FAILED && settled -> LoadError(actions::retry)
+            found.phase == SearchPhase.DONE && settled && found.hits.isEmpty() -> OneLine(stringResource(R.string.search_nothing, query.trim()))
+            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding, verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                items(found.hits, key = { it.item.id }) { hit: SearchHit ->
+                    FeedRow(hit.item, onClick = { actions.openItem(hit.item.id) }, selected = hit.item.id == selectedItemId, supporting = hit.snippet.replace("[", "").replace("]", "").ifBlank { null })
+                }
+                if (found.canLoadMore) item(key = "more") {
+                    OutlinedButton(onClick = actions::searchMore, enabled = !found.loadingMore, modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.minTouch)) {
+                        Text(stringResource(R.string.search_more))
+                    }
+                }
+            }
+        }
     }
 }
