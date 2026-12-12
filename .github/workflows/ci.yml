@@ -52,9 +52,9 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"
       - name: Unit tests
-        run: ./gradlew --no-daemon test testDebugUnitTest --stacktrace
+        run: tools/ci/retry_on_download_error.sh ./gradlew --no-daemon test testDebugUnitTest --stacktrace
       - name: Debug and release (unsigned) APKs, lint
-        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease :app:lintDebug --stacktrace
+        run: tools/ci/retry_on_download_error.sh ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease :app:lintDebug --stacktrace
       - name: Merged manifest and APK check (no INTERNET, no network classes, no trackers)
         run: |
           bt="$ANDROID_HOME/build-tools/37.0.0"

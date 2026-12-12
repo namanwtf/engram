@@ -60,7 +60,7 @@ jobs:
 
       # Build first so a compile error fails fast, before an emulator is booted.
       - name: Build the app and test APKs
-        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+        run: tools/ci/retry_on_download_error.sh ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
 
       - name: Emulator tests
         uses: reactivecircus/android-emulator-runner@v2.38.0
@@ -74,7 +74,7 @@ jobs:
           disable-animations: true
           script: |
             adb logcat -c
-            ./gradlew --no-daemon :app:connectedDebugAndroidTest; status=$?; mkdir -p app/build/e2e; if [ $status -ne 0 ]; then adb logcat -d > app/build/e2e/logcat.txt; fi; exit $status
+            ./gradlew --no-daemon :app:connectedDebugAndroidTest; status=$?; mkdir -p app/build/e2e; if [ $status -ne 0 ]; then adb logcat -d > app/build/e2e/logcat.txt; python3 -I tools/ci/print_test_failures.py app/build/outputs/androidTest-results; adb logcat -d -s AndroidRuntime:E TestRunner:E | tail -60; fi; exit $status
 
       - name: Upload test reports
         if: always()
