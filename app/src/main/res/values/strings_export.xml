@@ -4,6 +4,7 @@
     <string name="export_section">Export and restore</string>
     <string name="export_body">Export writes everything Engram keeps, files included, to one file in a place you choose. The file is encrypted with your 17-word recovery phrase: anyone who has both the file and the phrase can read it, and nobody can without the phrase.</string>
     <string name="export_forget_note">An export is a copy of that moment. Forgetting something later does not reach a file you already made: delete old exports yourself.</string>
+    <string name="restore_calendar_note">On a new phone, calendar events are read again as new items.</string>
     <string name="export_models_note">The models that read pictures and voice notes are not in the export. After a restore, import them again on that phone; what they already read comes back with the export.</string>
     <string name="export_start">Export memory</string>
     <string name="export_auth_title">Export your memory</string>
@@ -62,6 +63,7 @@
     <string name="restore_err_wrong_phrase">This export was made with a different recovery phrase.</string>
     <string name="restore_err_not_export">This file is not an Engram export.</string>
     <string name="restore_err_unsupported">This export was made by a newer version of Engram. Update Engram, then try again.</string>
+    <string name="restore_err_older">This export was made by an older version of Engram, which this version cannot read. Nothing was restored.</string>
     <string name="restore_err_damaged">This export is damaged or incomplete, so none of it was restored.</string>
     <string name="restore_err_too_large">This export has a part larger than Engram writes, so none of it was restored.</string>
     <string name="restore_err_unreadable">The file could not be read. Choose it again.</string>

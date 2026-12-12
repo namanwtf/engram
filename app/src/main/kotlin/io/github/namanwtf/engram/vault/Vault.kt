@@ -89,8 +89,9 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     /**
      * Creates an empty vault for a restore: a new master key and a new device key, wrapped for recovery with the phrase of the export
      * ([entropy], which the person has just typed and the export's header has accepted), so the same 17 words open the restored memory.
-     * Leaves the vault unlocked, with the inbox held: a capture that arrives meanwhile (a share from another app) waits sealed in the
-     * inbox instead of landing in the memory the restore is about to fill, and is stored by [endRestore]. The caller fills the vault
+     * Leaves the vault unlocked, with the inbox held, so nothing lands in the memory the restore is about to fill. A capture that arrives
+     * meanwhile (a share from another app) is refused, not filed later: when [endRestore] opens the inbox, the restore has just switched
+     * share off, so the store turns it away and the envelope is deleted. The caller fills the vault
      * with [io.github.namanwtf.engram.core.export.Restorer], then calls [endRestore], or [destroy]s it if that fails.
      */
     @Synchronized fun createForRestore(entropy: ByteArray) {
@@ -99,7 +100,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         try { createWith(entropy) } catch (e: Throwable) { holdInbox = false; throw e } // the entropy is not kept: only the recovery wrap made from it
     }
 
-    /** The restore is in: captures that waited in the inbox meanwhile are stored now. */
+    /** The restore is in: the inbox is opened again (a capture that waited there is refused, every source being off now). */
     fun endRestore() { holdInbox = false; if (session != null) drainAsync() }
 
     /**

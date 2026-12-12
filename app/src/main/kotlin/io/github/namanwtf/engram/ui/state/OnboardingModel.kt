@@ -19,7 +19,12 @@ enum class OnboardStep { WELCOME, PHRASE, VERIFY, SOURCES, INTERRUPTED, RESTORE 
 
 /** Why a restore did not happen. Whatever the reason, nothing of the export was kept and no vault is left behind. */
 enum class RestoreError {
-    BAD_PHRASE, WRONG_PHRASE, NOT_AN_EXPORT, UNSUPPORTED, DAMAGED, TOO_LARGE, UNREADABLE,
+    BAD_PHRASE, WRONG_PHRASE, NOT_AN_EXPORT,
+    /** Made by a newer Engram (a later format or schema). */
+    UNSUPPORTED,
+    /** Made by an older Engram, whose format this version no longer reads. */
+    OLDER,
+    DAMAGED, TOO_LARGE, UNREADABLE,
     /** The restored memory could not be written on this phone (most often: no room left). */
     NO_ROOM,
     /** No app on the phone can open the system file picker. */

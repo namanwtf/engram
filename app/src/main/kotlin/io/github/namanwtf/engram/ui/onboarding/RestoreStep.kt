@@ -60,6 +60,7 @@ fun RestoreStep(model: OnboardingModel) {
     Text(stringResource(R.string.restore_body), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Text(stringResource(R.string.restore_sources_off), style = MaterialTheme.typography.bodyMedium)
     Text(stringResource(R.string.export_models_note), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(stringResource(R.string.restore_calendar_note), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
     OutlinedButton(
         onClick = {
@@ -127,6 +128,7 @@ private fun RestoreError.messageRes(): Int = when (this) {
     RestoreError.WRONG_PHRASE -> R.string.restore_err_wrong_phrase
     RestoreError.NOT_AN_EXPORT -> R.string.restore_err_not_export
     RestoreError.UNSUPPORTED -> R.string.restore_err_unsupported
+    RestoreError.OLDER -> R.string.restore_err_older
     RestoreError.DAMAGED -> R.string.restore_err_damaged
     RestoreError.TOO_LARGE -> R.string.restore_err_too_large
     RestoreError.UNREADABLE -> R.string.restore_err_unreadable

@@ -189,7 +189,7 @@ class AppOnboarding(private val c: AppController) : OnboardingBackend {
                 val entropy = Recovery.fromPhrase(phrase)!!
                 try {
                     c.vault.createForRestore(entropy)
-                    try {
+                    val s = try {
                         val s = c.vault.session ?: throw ExportException(ExportException.Reason.CANCELLED, "locked")
                         var shown = -1
                         Restorer(s.store).restore(
@@ -204,13 +204,19 @@ class AppOnboarding(private val c: AppController) : OnboardingBackend {
                         // the restore is committed: the phrase was just typed in full and opened the export, so it counts as checked
                         // now, before anything else can go wrong (a later failure must not send the person to the phrase check again)
                         c.prefs.phraseConfirmed = true
-                        c.vault.mirrorConsents(s.store)
-                        c.vault.endRestore()
+                        s
                     } catch (e: Throwable) {
                         // nothing of a restore that did not finish stays on the phone, not even the empty vault
                         runCatching { c.prefs.clear(); c.vault.destroy() }
                         throw e
                     }
+                    // committed: nothing from here on may destroy the restored memory. If the copy of the switches the outside doors read
+                    // cannot be made, a door may still take a capture into the sealed inbox, but the store reads the switches themselves
+                    // and refuses it; the copy is made again at the next unlock. So the failure only goes in the log.
+                    runCatching { c.vault.mirrorConsents(s.store) }.onFailure {
+                        runCatching { s.store.audit.log("engram", "restore_mirror_failed", "none", "the switches could not be copied after a restore") }
+                    }
+                    c.vault.endRestore()
                 } finally { key.fill(0); entropy.fill(0) }
             }
             c.changed()
@@ -220,7 +226,7 @@ class AppOnboarding(private val c: AppController) : OnboardingBackend {
                 ExportException.Reason.BAD_PHRASE -> RestoreError.BAD_PHRASE
                 ExportException.Reason.WRONG_PHRASE -> RestoreError.WRONG_PHRASE
                 ExportException.Reason.NOT_AN_EXPORT -> RestoreError.NOT_AN_EXPORT
-                ExportException.Reason.UNSUPPORTED_VERSION -> RestoreError.UNSUPPORTED
+                ExportException.Reason.UNSUPPORTED_VERSION -> if (e.older) RestoreError.OLDER else RestoreError.UNSUPPORTED
                 ExportException.Reason.DAMAGED -> RestoreError.DAMAGED
                 ExportException.Reason.TOO_LARGE -> RestoreError.TOO_LARGE
                 ExportException.Reason.CANCELLED -> RestoreError.CANCELLED
