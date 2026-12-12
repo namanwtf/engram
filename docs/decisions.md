@@ -82,7 +82,28 @@ logged (there is nowhere safe to log them).
 
 **D19. Extraction is rules first, and says how sure it is.** The rule extractor needs no model and runs in milliseconds on the
 first 20,000 characters of an item. Every result has a span, a confidence and the rule that made it; the user can correct or
-reject any of them and a correction survives re-extraction. Known gaps, to be closed by tests first: "last week" and "this weekend",
-dd/mm dates with no year, "12 baje raat" meaning midnight, Hindi person names without a title or "जी", and the choice of the
-start time of a booking when a message holds several unrelated dates. An optional small language model may later help with exactly
-these; it is never required.
+reject any of them and a correction survives re-extraction. Every regex runs under a deadline of about 300 ms for the whole
+extraction (a `CharSequence` view whose `charAt` throws once the time is spent); a text that runs out of time returns what the
+finished stages found, and the tests assert that no ordinary shape ever needs the deadline. An optional small language model may
+later help with the gaps below; it is never required.
+
+Known gaps, to be closed by tests first:
+- "last week" and "this weekend"; Hindi person names without a title or "जी"; the choice of the start time of a booking when a
+  message holds several unrelated dates.
+- dd/mm versus mm/dd: "03/04/2026" reads as 3 April (the Indian order) and is flagged `ambiguous` with confidence 0.7; the
+  user's locale is not consulted. A year-less numeric date ("3/4") is not recognised.
+- Time zone abbreviations are fixed offsets and the date part is still resolved in the device zone ("tomorrow 5pm PST" is
+  tomorrow of the device). CST, BST and IST are flagged `ambiguous` unless the device zone is that zone.
+- A booking whose start is date-only carries `startPrecision=day`, but `CardEngine.travel` (the store, on the feat/core-store
+  line) does not read it yet: it should show a date without a time and must not schedule a time based reminder from it.
+- Cancelled or delayed bookings are kept with a confidence below 0.6 and `status=cancelled|delayed`; nothing links them to the
+  booking they cancel. Free-cancellation boilerplate is ignored by a short phrase list, not understood.
+- Quoted replies are cut by marker lines (`>`, "On ... wrote:", "-----Original Message-----", an Outlook "From:/Sent:" block).
+  A forwarded message ("Forwarded message" with a Gmail header) is kept on purpose; replies with no markers are not detected.
+- "meeting" and the other event words are kept only with a date in the same sentence and without praise or thanks before them
+  ("great meeting on Monday"); other nouns of that kind ("the dinner was nice on Friday") may still slip through.
+- Questions in a message that carries OTP or promotion words, and questions put to "anyone / everyone / guys", stay below 0.6.
+  The word lists are English only.
+- Version numbers are rejected as dates by shape (dotted dates need a four digit year, no `.digit` after, no letter before);
+  "03/04/05" is still read as a (flagged) date.
+- A PNR is shared by all legs of one paragraph only when the paragraph names exactly one reference for that kind of booking.
