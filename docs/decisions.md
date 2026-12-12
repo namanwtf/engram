@@ -198,7 +198,10 @@ space) is dropped before it is read: the person picked apps of their own profile
 the newest message's author, never the group's title. Notifications get their own share of the sealed inbox (300 of 500 envelopes,
 32 MiB) and are dropped oldest first when it is full, so a flood of them cannot block a share or tile capture; the file name marks a
 notification envelope for that. Forgetting the notification source switches it off and removes the app list, and the plain copy
-holds only apps that are switched on. A notification the app
+holds only apps that are switched on. Each kept notification has a source key (`notification:<package>:<Android's key>:<SHA-256 of
+title and text, 16 hex>`), so the unique index and the forget tombstones cover notifications as they cover calendar events: a repeat
+after a restart is the same item, and one forgotten on its own is not kept again. The dedupe in memory only saves work. The number of
+notifications dropped by the inbox quota is counted in plain preferences and shown on the Privacy screen. A notification the app
 marked secret, or whose content Android 15+ replaced, is dropped whole: no marker item. A marker ("your bank sent something at 10:02")
 would be noise on Today and a small leak of its own, and it was the less useful of the two choices the brief allowed. The listener
 component is disabled until the source is on, so "off" does not depend on the listener ignoring callbacks. The list of picked packages
@@ -215,7 +218,8 @@ after its page on Android 13+ and the app was installed from a file (`getInstall
 `DOWNLOADED_FILE`), the flow shows the "Allow restricted settings" steps with a button to App info and checks again on return; for
 any other install the "still off" dialog mentions the setting in one sentence. That "blocked" state is kept in memory only, so a plain
 "back" does not mark the source as blocked for good. The source whose flow is waiting in Android's settings is written to plain
-preferences (its name only), so a grant made while Engram's process was stopped is applied when Engram comes back (at the next
+preferences (its name only) whenever the flow hands over to Android (its dialog, the access page, or App info after "refused for
+good"), so a grant made while Engram's process was stopped is applied when Engram comes back (at the next
 unlock if it is locked) and an abandoned flow disables the listener component again. A source that Android allowed while Engram had
 locked itself is switched on at the next unlock the same way. Enabling or disabling the listener and arming the screenshot job talk
 to Android's package manager and job scheduler, so they run after the consent change, outside the store's lock; the listener is asked
@@ -238,12 +242,15 @@ only checks for removal before the first instance it left out. Switching one cal
 (as with every source). Forgetting one event leaves a hash of its source key (`source_tombstones`, schema 2) so the next read does not
 bring it back; forgetting the calendar source deletes all of it, those hashes included, and switches the source off with every
 calendar's switch, so nothing returns at the next opening. An attendee given by name becomes a person; one given only by address does
-not; people who are no longer named anywhere are cleaned up once per read.
+not; people who are no longer named anywhere are cleaned up once per read, and forgetting a person also removes their name from the
+event's stated attendees. A read asked for while one runs is not dropped: the running one reads once more. A re-import keeps a
+sensitivity the person lowered unless the new text classifies higher than the old text did.
 
 **D29. Bank and payment texts are sensitive.** Besides one-time codes, the sensitivity rules mark as `sensitive` texts that say debited
 or credited, a balance, a transfer reference (UPI, NEFT, IMPS, RTGS), a masked account or card number ("card XX1234", "card ending
 1234"), a spend with an amount ("INR 500 spent", "Txn of INR 500", "Rs 500 kharch"), a 4 to 8 digit number next to the word "code"
-(also कोड and ओटीपी), and the Hindi words for debit, credit, card, spending and transaction. The code rule also marks a few harmless
+(also कोड and ओटीपी) or in "use NNNN to log in / verify / sign in", a payment with the verb first ("Paid Rs. 500", "Sent Rs.20.00"),
+"AC X1234", and the Hinglish "kat gaye" / "kharcha" near an amount, and the Hindi words for debit, credit, card, spending and transaction. The code rule also marks a few harmless
 texts (a postal code); a false "sensitive" only hides an item from other apps, a missed one exposes it. Notifications are where these
 arrive most; a sensitive item is never handed to another app without that class approved.
 
@@ -257,3 +264,10 @@ notification is never `general` by default (the capture falls back to `personal`
 only an explicit approval opens. The cost, said plainly: the pinned apps that hold `personal` (Valence, Atom) can read ordinary kept
 notifications without asking. Tested in `NotificationLinkTest`: no grant gets nothing, `general` gets no notification item, snippet or
 text, `personal` gets chat notifications and never a code.
+
+**D31. A calendar consent is for a calendar, not for an id.** `Calendars._ID` is local to the phone and can be given to another
+calendar after one is removed (an account is taken off and another added). The per-calendar consent therefore also stores the
+calendar's account name, account type and display name (`capture_consents.identity`, schema 2). A read skips a calendar whose identity
+no longer matches, neither reading nor emptying it, and the Privacy screen shows it as "needs choosing again" with its switch off;
+switching it on records the new identity. A renamed calendar also needs choosing again: a false "changed" costs one tap, a missed one
+would read a calendar the person never chose.

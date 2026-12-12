@@ -44,7 +44,8 @@ copy (`Vault.mirrorConsents`, plain preferences only, under the store's lock) an
 listener component and arms the screenshot job (`Vault.applySources`). The sealed inbox gives notifications their own share
 (`InboxQuota`).
 
-A capture that carries a `sourceKey` (a calendar instance: `calendar:<calendar>:<event>:<start>`) updates the item with the same source
+A capture that carries a `sourceKey` (a calendar instance: `calendar:<calendar>:<event>:<start>`; a notification:
+`notification:<package>:<key>:<content hash>`) updates the item with the same source
 and key instead of adding one; `items.source_hash` makes an unchanged re-import a no-op. Facts a source states itself (an event's start,
 end, place and attendees) are an extraction with the extractor `source:calendar`, which re-running the rules leaves alone.
 `CalendarSync` imports a window and forgets the instances of that window that the calendar no longer has (without compacting at

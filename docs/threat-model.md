@@ -93,15 +93,17 @@ locked, but a locked Engram has no keys in memory. So:
 - At setup Engram creates a P-256 key pair. The **public key** is stored in the clear. The **private key** is wrapped by the
   inbox key (derived from MK) and so is only usable while unlocked.
 - A capture while locked writes a **sealed envelope** with ephemeral-static ECDH + HKDF + AES-256-GCM (ECIES). The writer
-  can encrypt but never decrypt: it is **write-only**. The envelope file name is a random id; its size is the only metadata.
+  can encrypt but never decrypt: it is **write-only**. The envelope file name is a time-ordered id ending in `.env`, or `.n.env`
+  for a notification (so notifications can have their own share of the inbox); the name, the size and the file time are its only
+  metadata.
 - On the next unlock Engram opens each envelope, ingests it into the database (the event log gets the item), and deletes
   the envelope file.
 - The lock screen shows **how many** captures are waiting (a count of envelope files, never their content), so anyone who sees a
   locked phone can see that something was captured, and roughly how much, but not what.
-- Anyone who can write into the inbox directory (on a rooted phone) can add junk items; they cannot read anything, and
-  The capture source and the caller are inside the sealed payload, so the audit screen shows the real source once ingested. What
-  stays visible outside is the file name (random), its size and modification time. A swapped, truncated or reordered envelope
-  fails authentication.
+- Anyone who can write into the inbox directory (on a rooted phone) can add junk items; they cannot read anything. The capture
+  source and the caller are inside the sealed payload, so the audit screen shows the real source once ingested. What stays visible
+  outside is the file name (when it was captured, and whether it is a notification), its size and modification time. A swapped,
+  truncated or reordered envelope fails authentication.
 
 ## Data at rest
 
@@ -121,8 +123,9 @@ locked, but a locked Engram has no keys in memory. So:
   settings, whether onboarding is done, whether a system permission was asked for once, and which source's access flow is waiting in
   Android's settings (a source name, nothing else); and the position of the screenshot watcher (the time and media id of the last screenshot seen, which
   reveals that a screenshot was taken at about that time, not what it shows). Which calendars are read is not in plain preferences.
-  Names of inbox files and attachment files are time-ordered ids, so file times show when something was captured; an inbox file's
-  name also says whether it holds a notification (`.n.env`), so notifications can have their own share of the inbox (below).
+  Names of inbox files and attachment files are time-ordered ids, so names and file times show when something was captured; an inbox
+  file's name also says whether it holds a notification (see "Capture while locked"). Plain preferences also hold the number of waiting
+  notifications the inbox dropped to make room (a count, shown on the Privacy screen, reset when the notification source is forgotten).
 - **Backups**: `allowBackup=false` and data-extraction rules exclude everything from cloud backup and device transfer. The
   only way data leaves is the user-initiated encrypted export.
 
@@ -139,7 +142,10 @@ compacted then (that would rewrite the whole database at every opening): compact
 person asks for, or at an unlock while the phone is charging; until then the deleted rows are zeroed in place (`secure_delete`) but the
 full-text index may keep fragments, encrypted. A calendar event forgotten on its own leaves a SHA-256 of its source key (calendar,
 event id and start) in the encrypted database, so the next read does not bring it back; those hashes go when the calendar source is
-forgotten. Forgetting the notification or the calendar source also switches it off and removes its list of apps or calendars, so
+forgotten. A kept notification carries a source key too (its app, Android's key for it and a hash of its title and text), so one
+forgotten on its own is not kept again when its app posts the same notification after Engram's process restarted. Forgetting a
+source deletes these hashes and its consent rows before the file is compacted, and is audited even when there was nothing to forget.
+Forgetting the notification or the calendar source also switches it off and removes its list of apps or calendars, so
 nothing returns on its own. The audit log records *that* a forget happened (not its content). Tests
 (`ForgetTest`) prove that after a forget the text appears nowhere in the database file, in the FTS tables, in the vector
 index or in the files directory. Honest limit: flash storage may keep an old *encrypted* copy of a page or file until the controller reuses the block. For
@@ -219,10 +225,12 @@ listener against the plain copy while locked and again by the store when the cap
   what is kept is Android's placeholder sentence, never the hidden content.
 - *Storage.* A kept notification is a capture like any other: sealed into the write-only inbox while Engram is locked (notifications
   may fill at most 300 of its 500 envelopes and 32 MiB; when the inbox is full the oldest waiting notifications are dropped first, so
-  they never block the person's own share or tile capture), filed into the
+  they never block the person's own share or tile capture, and the Privacy screen says how many were dropped), filed into the
   encrypted database at the next unlock (event log, item, extraction, full-text and vector index), classified by the sensitivity rules
-  (one-time codes and a short number next to the word "code", bank debits and credits, card spends, balances and transfer
-  references are `sensitive`, in English, Hindi and Hinglish), and forgotten with "forget a source" or
+  (one-time codes, a short number next to the word "code" or in "use NNNN to log in", bank debits and credits, payments and card
+  spends with the verb before or after the amount, masked account and card numbers, balances and transfer references are
+  `sensitive`, in English, Hindi and Hinglish; a calendar re-import does not undo a sensitivity the person lowered unless the new text
+  looks more private), and forgotten with "forget a source" or
   item by item. The plain copy of the consents (above, "Data at rest") holds one flag per app that is switched on, so the
   **package names of those apps are readable** by anyone with a copy of the app's data directory; the content is not.
 - *Other apps.* Notification items reach a linked app (search results, their snippets, `memory.get`, cards) by the same rule as every
@@ -245,7 +253,9 @@ listener against the plain copy while locked and again by the store when the cap
 
 **Calendar.** Read only (`READ_CALENDAR`; Engram never inserts, changes or deletes a calendar entry; "Add to calendar" on a card hands
 an entry to the calendar app, where the person saves it). Off until the source is switched on *and* a calendar is chosen
-(`calendar:<id>`). It reads the instances of the next 30 days: title, start, end, place, description (cut at 4,000 characters) and the
+(`calendar:<id>`). The phone's calendar id can be given to another calendar after one is removed, so the consent also records the
+calendar's account, account type and name; a calendar whose id now belongs to another calendar is not read and shows "needs choosing
+again" until the person switches it on again. It reads the instances of the next 30 days: title, start, end, place, description (cut at 4,000 characters) and the
 names (or addresses) of the other people invited; cancelled events and ones the person declined are skipped. The calendar is read
 when the memory opens, when the source or a calendar is switched on, and when the person taps "Read the calendar now"; one read at a
 time, and nothing in the background (no job, no polling). Reading needs the open memory (a re-import updates items in place and
