@@ -13,11 +13,13 @@ class VaultKeys(private val master: ByteArray) {
     val files: ByteArray = Hkdf.derive(master, null, "engram/files/v1")
     /** Wraps the sealed-inbox private key. */
     val inbox: ByteArray = Hkdf.derive(master, null, "engram/inbox/v1")
+    /** Seals the backup words kept inside the vault, so Settings can show them again (D100). */
+    val backup: ByteArray = Hkdf.derive(master, null, "engram/backup-words/v1")
 
     fun masterCopy(): ByteArray = master.copyOf()
 
     fun wipe() {
-        master.fill(0); db.fill(0); files.fill(0); inbox.fill(0)
+        master.fill(0); db.fill(0); files.fill(0); inbox.fill(0); backup.fill(0)
     }
 
     companion object {

@@ -51,6 +51,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     private val dbFile = File(context.filesDir, "engram.db")
     private val blobDir = File(context.filesDir, "blobs")
     private val keystore = KeystoreWrapper()
+    private val words = BackupWordsFile(root)
     /** One thread for the inbox and for closing a locked session, so the two never overlap and a close always runs after the work it interrupted. */
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, WORKER_NAME).apply { isDaemon = true } }
 
@@ -77,13 +78,12 @@ class Vault(private val context: Context, private val clock: () -> Long = System
 
     // ---- lifecycle ------------------------------------------------------------------------------------------------------
 
-    /** Creates the vault and returns the recovery phrase (shown once, never stored). Leaves the vault unlocked. */
-    @Synchronized fun create(): String {
-        val entropy = Recovery.newEntropy()
-        createWith(entropy)
-        val phrase = Recovery.toPhrase(entropy)
-        entropy.fill(0)
-        return phrase
+    /**
+     * Creates the vault and leaves it unlocked. The backup words are kept sealed inside it, to be read in Settings > Backup after a
+     * screen-lock check (D100); nothing is shown here.
+     */
+    @Synchronized fun create() {
+        createWith(Recovery.newEntropy())
     }
 
     /**
@@ -97,7 +97,8 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     @Synchronized fun createForRestore(entropy: ByteArray) {
         require(entropy.size == 32) { "entropy must be 32 bytes" }
         holdInbox = true
-        try { createWith(entropy) } catch (e: Throwable) { holdInbox = false; throw e } // the entropy is not kept: only the recovery wrap made from it
+        // the entropy becomes this memory's backup words, kept sealed inside it like those of a new memory (D100)
+        try { createWith(entropy) } catch (e: Throwable) { holdInbox = false; throw e }
     }
 
     /** The restore is in: the inbox is opened again (a capture that waited there is refused, every source being off now). */
@@ -106,8 +107,8 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     /**
      * The export root of this vault ([io.github.namanwtf.engram.core.export.ExportFormat.exportRoot]), when [phrase] is this vault's
      * phrase: the phrase must unwrap the stored recovery copy of the master key, and that must be the master key of the open memory.
-     * Null when it is not (or the memory is locked). The phrase is not kept; the caller zeroes the returned key when done. The vault
-     * never stores the phrase or anything derived from it, which is why an export needs the phrase typed again.
+     * Null when it is not (or the memory is locked). The phrase is not kept; the caller zeroes the returned key when done. Only used
+     * when this memory keeps no backup words (made by 0.1.0 and never recovered); otherwise see [storedExportRoot].
      */
     fun exportRootFor(phrase: String): ByteArray? {
         val s = session ?: return null
@@ -120,6 +121,15 @@ class Vault(private val context: Context, private val clock: () -> Long = System
                 return if (java.security.MessageDigest.isEqual(master, current)) ExportFormat.exportRoot(entropy) else null
             } finally { master.fill(0); current.fill(0) }
         } finally { entropy.fill(0) }
+    }
+
+    /**
+     * The export root made from the backup words kept in this memory (D106: after a fresh screen-lock check, the person no longer types
+     * them for an export). Null when none are kept or the memory is locked. The caller zeroes the result.
+     */
+    fun storedExportRoot(): ByteArray? {
+        val s = session ?: return null
+        return runCatching { synchronized(s.store.lock) { words.exportRoot(if (session === s) s.keys else null) } }.getOrNull()
     }
 
     private fun createWith(entropy: ByteArray) {
@@ -137,6 +147,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
             val pair = SealedBox.generateKeyPair()
             writeAtomic(File(root, "inbox.pub"), pair.public.encoded)
             writeAtomic(File(root, "inbox.key"), Aead.seal(keys.inbox, pair.private.encoded, INBOX_AAD))
+            words.write(keys, entropy)
             open(keys) // the database must open before the vault counts as created
             writeAtomic(File(root, "vault.ok"), "1".toByteArray()) // last: its presence means every file above is complete
         } catch (e: Throwable) {
@@ -148,6 +159,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
             throw e
         } finally {
             master.fill(0)
+            entropy.fill(0)
         }
     }
 
@@ -170,10 +182,37 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         closeNow(detach(emit = true))
         keystore.delete(); keystore.ensureKey()
         writeAtomic(File(root, "mk.ks"), keystore.wrap(master))
-        open(VaultKeys(master))
+        val keys = VaultKeys(master)
+        // the words just typed are the backup words: kept, so Settings can show them again (a vault from 0.1.0 had none)
+        runCatching { if (words.read(keys) == null) words.write(keys, entropy) }
+        entropy.fill(0)
+        open(keys)
         if (lockCount != before) lock() // a lock was asked for while this was opening (screen off): it still applies
         return true
     }
+
+    // ---- the backup words (D100) ------------------------------------------------------------------------------------------
+
+    /**
+     * The backup words, read from inside the open memory; null when none are kept. Throws [IllegalStateException] when locked. The
+     * screen asks for the screen lock first (a fresh check, not the unlock of a minute ago).
+     */
+    fun backupWords(): String? {
+        val s = session ?: throw IllegalStateException("locked")
+        return synchronized(s.store.lock) { words.read(if (session === s) s.keys else null) }
+    }
+
+    /** Makes new backup words for the open memory (the old ones stop working) and returns them. Throws when locked. */
+    @Synchronized fun newBackupWords(): String {
+        val s = session ?: throw IllegalStateException("locked")
+        return synchronized(s.store.lock) {
+            check(session === s) { "locked" }
+            words.replace(s.keys)
+        }
+    }
+
+    /** After "forget everything": the words that opened the old memory go, and new ones are made for the empty one. */
+    fun replaceBackupWordsAfterForget(): String? = runCatching { words.delete(); newBackupWords() }.getOrNull()
 
     /**
      * Locks the memory. Never blocks the caller (it is called from the main thread): the vault is LOCKED and [session] is null when this
@@ -400,13 +439,6 @@ class Vault(private val context: Context, private val clock: () -> Long = System
 
     private fun countInbox() = inboxDir.listFiles { x -> x.name.endsWith(".env") }?.size ?: 0
 
-    /** Writes to a temporary file, forces it to disk, then renames (so a power cut leaves the old file or the new one, never half). */
-    private fun writeAtomic(target: File, bytes: ByteArray) {
-        val tmp = File(target.parentFile, target.name + ".tmp")
-        FileOutputStream(tmp).use { it.write(bytes); it.flush(); it.fd.sync() }
-        if (!tmp.renameTo(target)) { target.delete(); check(tmp.renameTo(target)) { "could not write ${target.name}" } }
-    }
-
     /** Deletes everything (the vault, the database, files, the inbox and the imported models) and the device key. Used by "delete the vault". */
     @Synchronized fun destroy() {
         closeNow(detach(emit = false)) // no LOCKED state on the way: the screens go from the open memory straight to the first screen
@@ -418,6 +450,8 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         runCatching { io.github.namanwtf.engram.voice.TranscribeJobService.cancel(context) }
         runCatching { ModelPacks.deleteAll(context) } // imported models go too, OCR and speech: "delete the vault" leaves nothing of Engram behind
         AppPrefs(context).clear()
+        runCatching { io.github.namanwtf.engram.remind.Reminders.clearAll(context) }
+        (context.applicationContext as? EngramApp)?.setHideInScreenshots(true) // the settings went back to their defaults
         runCatching { NotificationAccess.setListening(context, false) } // every source is off again, the listener with it
         holdInbox = false
         _inboxCount.value = 0

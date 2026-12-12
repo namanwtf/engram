@@ -1,0 +1,34 @@
+package io.github.namanwtf.engram.core.crypto
+
+import io.github.namanwtf.engram.core.export.ExportFormat
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+
+class BackupWordsTest {
+    private val master = VaultKeys.newMasterKey()
+    private val keys = VaultKeys(master.copyOf())
+    private val entropy = Recovery.newEntropy()
+    private val rec = VaultKeys.wrapForRecovery(master, entropy)
+
+    @Test fun sealedWordsOpenWithTheSameKeysAndMatchTheRecoveryCopy() {
+        val sealed = BackupWords.seal(keys, entropy)
+        assertFalse(sealed.toList().windowed(entropy.size).any { it == entropy.toList() }, "the entropy is not in the sealed bytes")
+        assertContentEquals(entropy, BackupWords.open(keys, sealed, rec))
+    }
+
+    @Test fun otherKeysDamageOrStaleWordsGiveNothing() {
+        val sealed = BackupWords.seal(keys, entropy)
+        assertNull(BackupWords.open(VaultKeys(VaultKeys.newMasterKey()), sealed, rec), "another memory's keys")
+        assertNull(BackupWords.open(keys, sealed.copyOf().also { it[it.size - 1] = (it[it.size - 1].toInt() xor 1).toByte() }, rec), "damaged")
+        // new words were made (a new recovery copy) and the second write was cut off: the old words must not be shown
+        assertNull(BackupWords.open(keys, sealed, VaultKeys.wrapForRecovery(master, Recovery.newEntropy())), "stale")
+    }
+
+    @Test fun theExportRootFromKeptWordsIsTheOneFromTypedWords() {
+        val opened = BackupWords.open(keys, BackupWords.seal(keys, entropy), rec)!!
+        val typed = Recovery.fromPhrase(Recovery.toPhrase(entropy))!!
+        assertContentEquals(ExportFormat.exportRoot(typed), ExportFormat.exportRoot(opened))
+    }
+}
