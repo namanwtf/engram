@@ -16,6 +16,8 @@ Only OSI-approved licences. Checked 2026-12-12 against each project's own licenc
 | Whisper tiny / base, multilingual (OpenAI), as ONNX exports (encoder, merged decoder) with their `tokenizer.json` and `generation_config.json` | speech to text (imported by the user; pin-table entries `speech-whisper-*`) | MIT (OpenAI's release of the code and weights); the label of each onnx-community repository is to be checked before it is pinned, see `docs/models.md` |
 | multilingual-e5-small | optional sentence embeddings (not in this version, D75) | MIT |
 | sqlite-jdbc | JVM tests only | Apache-2.0 |
+| Robolectric 4.17 (`org.robolectric:robolectric`, with its native graphics runtime) | JVM screenshot tests only (`-Pscreenshots`, D105); not in the app | MIT (checked in the package's POM) |
+| Roborazzi 1.81.0 (`io.github.takahirom.roborazzi:roborazzi`, `roborazzi-compose`) | JVM screenshot tests only (D105); not in the app | Apache-2.0 (checked in the package's POM) |
 
 Models are not part of the repository; `docs/models.md` lists each file with its source, licence and SHA-256.
 
