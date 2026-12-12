@@ -128,7 +128,7 @@ the keys is queued on the vault's single worker thread (after any filing of capt
 close. The cost is a short window in which keys are still in memory behind the lock screen; the alternative froze the screen for as
 long as a `VACUUM` took.
 
-**D23. The recovery phrase is shown once and cannot be shown or made again in this version.** It is dropped from memory when checked
+**D23. The recovery phrase is shown once and cannot be shown or made again in this version.** (Superseded by D100: the words are now kept sealed in the vault and can be shown again.) It is dropped from memory when checked
 or when the memory locks; a setup cut off before the check starts over with a new (still empty) vault. Making a new phrase for a
 vault that has data needs the master key to be re-wrapped, which is planned with the strong lock mode and is not built.
 
@@ -527,12 +527,12 @@ own label (`engram/export-root/v1`); the body key is HKDF-SHA-256 of that root w
 recovery wrap `mk.rec`: one key, one use. It is never the database or file key either. (An earlier draft of this branch derived the
 export key from the recovery key; it was changed before the format shipped, so format 1 has only the separated derivation.) The body is length-prefixed records (event log, items, people,
 corrections, consents, card states, files in 64 KiB pieces) so it can be streamed both ways and reused later by a sync (none is built).
-The check value in the header tells a wrong phrase from a damaged file. Format 1 is fixed at database schema 4: the header always
-says 4 and a reader refuses any other schema, telling an older file from a newer one. A test walks every table and column of a
+The check value in the header tells a wrong phrase from a damaged file. Format 1 is fixed at database schema 5 (D103 came before format 1 shipped): the header always
+says 5 and a reader refuses any other schema, telling an older file from a newer one. A test walks every table and column of a
 migrated database and fails unless each is exported or left out on a list with its reason, so a migration cannot drop data from
 exports unnoticed. See docs/export-format.md.
 
-**D91. The phrase is typed at export time.** The vault keeps neither the phrase nor anything made from it after setup (D23), so there
+**D91. The phrase is typed at export time.** (Superseded by D106 for a memory that keeps its backup words; still how a memory made by 0.1.0 exports.) The vault keeps neither the phrase nor anything made from it after setup (D23), so there
 is no "already unwrapped" recovery key to use. Keeping one would make every unlocked session able to write a file that opens with the
 phrase alone. Instead the person proves who they are (biometric or screen lock), types the 17 words, and Engram checks them by
 unwrapping its stored recovery copy of the master key and comparing it with the open master key (constant-time) before it asks where to
@@ -596,3 +596,74 @@ first, like the export does.
 memory, and are public files anyone can get again; putting hundreds of megabytes of them in every export would make exports slow and
 large for nothing. After a restore the person imports them again on the new phone; the export and restore screens say so. What the
 models already produced (transcripts, read text) is in the export, so nothing has to be read again unless it never was.
+
+## 2026-12-12 (simpler app)
+
+Numbered from D100, after the export decisions (D90 to D98).
+
+**D100. One first screen, and backup words that can be shown again (supersedes D23).** The first run is one screen: the name, "Keep
+what matters. Only on this phone." and "Start". Start makes the vault and opens Home; there is no phrase to copy, no check of three
+words and no list of sources (each source stays off until it is switched on in Settings, with its own permission flow). With no
+screen lock the screen says so in one line and Start still works (D20). The 32 bytes behind the 17 backup words are kept in the vault,
+sealed (AES-256-GCM, AAD `engram/backup-words/v1`) under a key derived from the master key (HKDF label `engram/backup-words/v1`),
+in `vault/words.sealed` next to the recovery wrap `mk.rec`. So they can only be read while the memory is open. Settings > Backup shows
+them only after a fresh check of the screen lock (biometric or device credential; with no screen lock at all, after a tap, D20), and
+only while they still open `mk.rec` to the open master key, compared in constant time: words that no longer match are never shown.
+Screenshots are allowed on that screen while the words are shown (people want to save them), the recents picture stays blank (Android
+13+), and leaving the screen hides them. Copy puts them on the clipboard marked sensitive (`EXTRA_IS_SENSITIVE`, Android 13+) and
+clears the clipboard after a minute if it still holds them, or if Android does not let Engram look. The screen says "Anyone with these
+words can open a copy of your memory." A quiet Home card, "Save your backup words", is shown until the person taps "I saved them" or
+dismisses it, and never again after that. A vault made by 0.1.0 keeps no words; recovering it with the typed words keeps them, and
+Settings can make new ones (the master key is wrapped again, so the old words stop opening it). Forget everything also makes new words
+(an export made before still opens only with the old ones), and deleting the vault deletes them. Cost: anyone who has the unlocked
+phone and passes its screen lock can read the words; before, nobody could, the person included (threat model).
+
+**D101. "Hide Engram in screenshots and recent apps", on by default.** A switch in Settings > Privacy sets FLAG_SECURE on the main
+screen and the quick-capture sheet, live. It is on for a new install and after the vault is deleted. Off, screenshots and the recents
+picture show Engram. Some screens stay secure whatever the switch says: the approval of another app (LinkApprovalActivity and its
+dialogs, against tapjacking and screen capture by the app asking), and every field where the backup words are typed (restore,
+recovery, the export of a memory without kept words). The Backup screen is the one exception the other way (D100).
+
+**D102. Home has two tabs, Settings sits behind a gear.** "For you" opens first: reply-owed, follow-up and travel cards, dates found
+in captures in the next two weeks, and open promises the person made, each with its one-line reason. "Everything" is every capture,
+newest first, grouped by day, with filter chips (screenshots, pictures, voice, notes, notifications, people). The search field sits on
+top and covers both. The Timeline, Search, People and Privacy tabs are gone; people open from the People chip and from items. Settings
+has five pages: Sources, Backup, Models, Privacy, Forget; the longer explanations are folded. The "Add" button opens a sheet with Note,
+Voice and Picture: a picture comes from the system photo picker (no storage permission), with an optional typed note kept in the same
+item, and is filed as a CAMERA capture, which now has its own switch ("Pictures you add", on by default like the other things the
+person does by hand). An unfolded phone (any window that is not compact by WindowSizeClass) shows the list beside what is open.
+
+**D103. Every capture gets a title and a one-line summary, made on the phone by rules (schema 5).** In `:core`, `GistRules` makes them
+from the text and the facts found in it, in this order: a booking ("Flight to Delhi · Mon 9:40"), a promise ("You said you'd send the
+deck to Riya"), a question ("Riya asked about Friday"), a date ("Dentist · Thu 4 pm"), else the first meaningful line, with Hindi
+templates for Devanagari text and tests in English, Hindi and Hinglish. They are stored (`items.auto_title`, `auto_summary`, `gist_v`,
+added by `MIGRATIONS[4]`, so `Schema.VERSION` is 5) and made again whenever the item is analysed again, a fact is rejected or restored,
+or a person is forgotten. The person's own title and summary (`items.title`, the new `items.summary`) are corrections and are never
+written by the rules. Search covers all four. Export format 1 carries `items.summary` and leaves the rule-made columns out on purpose
+(they are made again by analysis after a restore); `FORMAT1_SCHEMA` is 5. Format 1 has not shipped, so the format number stays 1.
+
+**D104. "Remind me" posts the only notification Engram ever posts.** On an item, "Remind me" offers later today, tomorrow at 9 and next
+week. It sets an inexact `AlarmManager` alarm (`set`, RTC_WAKEUP; never exact alarms, `SCHEDULE_EXACT_ALARM` and `USE_EXACT_ALARM`
+are refused by the manifest check) and, when it is due, posts one notification on a "Reminders you set" channel at default importance:
+"You asked to be reminded. Tap to see it." with private visibility; nothing from the memory is in it. Tapping it opens the item once
+the memory is open. `POST_NOTIFICATIONS` is asked for (Android 13+) only the first time a reminder is set, after a short dialog. The
+reminder book (item id and time, nothing else) is a plain preferences file outside the vault, because the alarm has to fire while
+Engram is locked; forgetting an item or everything removes its reminder, deleting the vault clears the book, and the alarms are set
+again after a reboot. "Add to calendar" opens the calendar app's new-event screen (`ACTION_INSERT`; Engram writes nothing and needs no
+permission), and "Open link" opens an http or https address found in the item in the person's browser. Nothing happens without a tap.
+
+**D105. Screenshots of the screens are drawn on the JVM.** Robolectric 4.17 (MIT) in native graphics mode with Roborazzi 1.81.0
+(Apache-2.0) draws the stateless parts of each main screen with made-up data, in light and dark, on a phone (411 x 891 dp) and an
+unfolded phone (841 x 701 dp), into docs/screens. The tests run only with `-Pscreenshots`: they download an Android runtime of about
+200 MB from Maven Central, so they are not part of CI. Robolectric 4.18 needs a native runtime jar that Maven Central would not serve
+here (HTTP 429), so 4.17 is used. docs/screens/README.md says how to make them again.
+
+**D106. An export is keyed by the kept backup words; restore stays on the first screen (supersedes D91).** Since D100 the vault keeps
+the words, so after the screen-lock check an export takes the export root from them (`HKDF(entropy, "engram/export-root/v1")`,
+exactly as from typed words; a test checks both give the same key) and the person types nothing. A memory made by 0.1.0 that keeps no
+words still has them typed and checked as in D91. The first screen has a small "Restore from a backup" under Start, which opens the
+restore screen of D92: a new phone has no kept words, so they are typed there, and the restored memory keeps them as its backup words.
+Settings > Backup shows Restore only while the memory is empty. A restore still switches every source off (D93), the models note stays
+(D98), and the two-minute grace of D95 is used only for system screens (the file pickers, the screen-lock confirmation and the photo
+picker). The fields where words are typed are secure whatever the screenshot switch says (D101).
+
