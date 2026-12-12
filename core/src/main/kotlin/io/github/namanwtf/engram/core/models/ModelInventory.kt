@@ -93,6 +93,7 @@ class ModelInventory(val dir: File, val catalog: ModelCatalog, private val now: 
     @Synchronized fun status(id: String): ModelStatus {
         val spec = catalog[id] ?: return ModelStatus.NotInstalled
         val r = read().installed.firstOrNull { it.id == id } ?: return ModelStatus.NotInstalled
+        if (!sane(r, spec)) return ModelStatus.Damaged(r) // installed.json was edited, or written by something else
         if (spec.sha256 != null && spec.sha256 != r.sha256) return ModelStatus.PinChanged(r)
         val f = File(dir, r.storedName)
         if (!f.isFile || f.length() != r.size) return ModelStatus.Damaged(r)
@@ -150,7 +151,7 @@ class ModelInventory(val dir: File, val catalog: ModelCatalog, private val now: 
             staged.file.delete()
             return ActivateResult.Failed("the checked file changed")
         }
-        val stored = "${spec.id}-${staged.sha256.take(16)}.${spec.format}"
+        val stored = storedName(spec, staged.sha256)
         val target = File(dir, stored)
         try {
             Files.move(staged.file.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
@@ -164,7 +165,7 @@ class ModelInventory(val dir: File, val catalog: ModelCatalog, private val now: 
         )
         val old = read().installed.firstOrNull { it.id == spec.id }
         write(InventoryFile(installed = read().installed.filter { it.id != spec.id } + record))
-        if (old != null && old.storedName != stored) File(dir, old.storedName).delete()
+        if (old != null && old.storedName != stored) fileOf(old)?.delete()
         return ActivateResult.Installed(record)
     }
 
@@ -175,7 +176,7 @@ class ModelInventory(val dir: File, val catalog: ModelCatalog, private val now: 
         val inv = read()
         val r = inv.installed.firstOrNull { it.id == id } ?: return false
         write(inv.copy(installed = inv.installed.filter { it.id != id }))
-        File(dir, r.storedName).delete()
+        fileOf(r)?.delete()
         return true
     }
 
@@ -187,6 +188,14 @@ class ModelInventory(val dir: File, val catalog: ModelCatalog, private val now: 
         val keep = read().installed.map { it.storedName }.toSet() + recordFile.name
         dir.listFiles()?.forEach { f -> if (f.name !in keep) f.delete() }
     }
+
+    /** The record's file, only when its name has the form this class gives (so a bad record can never point outside [dir]). */
+    private fun fileOf(r: InstalledModel): File? = if (STORED_NAME.matches(r.storedName)) File(dir, r.storedName) else null
+
+    private fun sane(r: InstalledModel, spec: ModelSpec) =
+        SHA.matches(r.sha256) && r.storedName == storedName(spec, r.sha256) && STORED_NAME.matches(r.storedName)
+
+    private fun storedName(spec: ModelSpec, sha: String) = "${spec.id}-${sha.take(16)}.${spec.format}"
 
     private fun reject(part: File, reason: StageResult.Reason, detail: String = ""): StageResult.Rejected {
         part.delete()
@@ -211,6 +220,9 @@ class ModelInventory(val dir: File, val catalog: ModelCatalog, private val now: 
 
     companion object {
         const val CONFIRM_CHARS = 8
+        /** `<model id>-<first 16 hex digits of the SHA-256>.<format>`: no path separators, no dots but the one before the format. */
+        val STORED_NAME = Regex("[a-z0-9][a-z0-9-]{1,63}-[0-9a-f]{16}\\.(onnx|text)")
+        private val SHA = Regex("[0-9a-f]{64}")
         private const val BUFFER = 64 * 1024
         /** Protobuf tag of field 1 (ModelProto.ir_version, varint): every ONNX file written by the usual exporters starts with it. */
         private const val ONNX_FIRST_BYTE = 0x08

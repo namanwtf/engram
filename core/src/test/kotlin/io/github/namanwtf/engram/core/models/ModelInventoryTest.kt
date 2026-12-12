@@ -195,4 +195,24 @@ class ModelInventoryTest {
         i.discard(staged)
         assertTrue(files().isEmpty())
     }
+    @Test fun aRecordThatNamesAFileOutsideTheFolderIsDamagedAndNothingOutsideIsDeleted() {
+        val outside = File(dir.parentFile, "engram-outside-" + System.nanoTime()).apply { writeText("keep me") }
+        try {
+            val bytes = onnxBytes(4000)
+            val i = inv(spec(sha = null, size = null))
+            val staged = assertIs<StageResult.Ready>(i.stage("test-det", bytes.inputStream())).staged
+            assertIs<ActivateResult.Installed>(i.activate(staged, staged.prefix))
+            val record = File(dir, "installed.json")
+            val good = record.readText()
+            for (bad in listOf(outside.absolutePath, "test-det-${sha(bytes).take(16)}.text", "test-det-0000000000000000.onnx", "x/test-det-${sha(bytes).take(16)}.onnx", "../" + outside.name)) {
+                val stored = Regex("\"storedName\":\"[^\"]*\"").find(good)!!.value
+                record.writeText(good.replace(stored, "\"storedName\":\"" + bad.replace("\\", "\\\\") + "\""))
+                assertIs<ModelStatus.Damaged>(i.status("test-det"), bad)
+                assertNull(i.fileFor("test-det"), bad)
+            }
+            assertTrue(i.remove("test-det")) // the record now points at ../<outside>
+            i.cleanUp()
+            assertEquals("keep me", outside.readText(), "remove() never deletes outside the models folder")
+        } finally { outside.delete() }
+    }
 }
