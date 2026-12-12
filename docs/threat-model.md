@@ -187,17 +187,24 @@ Model files are public and not secret, so they are stored unencrypted in `noBack
 the memory. They are not data, though: a model is **code-like input**. Its graph decides what the runtime computes on
 decrypted pictures and audio inside Engram's process.
 
-- **Speech models are not in the import yet.** The OCR files go through the checks below; the speech models are opened from
-  `noBackupFilesDir/models/<model id>/` (D54), which nothing in Engram writes, so on a phone there is no way to install one and no
-  check applies to files placed there by other means (a debug build's `run-as`). Their JSON side files are read as untrusted input
-  (D58, see the voice section). The import's start-up clean-up deletes only plain files, never those directories.
+- **OCR and speech files go through the same import (D79).** The speech code opens only the import's checked, content-addressed
+  files (`<id>-<16 hex>.<format>` in that folder, names the inventory gives from its record and checks against the entry, so no name
+  can lead outside it); there are no speech directories and no unpinned side file any more (`whisper.json` is gone, D80). The
+  start-up clean-up deletes only plain files the record does not name.
 
 - Of the imported files, only ONNX Runtime 1.28.0 parses a model file, and only files of an id in the pin table, of the format the entry names, under
-  its size cap. Text files (character lists) are read as UTF-8 lines, at most 50,000 lines of at most 16 characters each. No
-  other parser touches imported files; nothing in them is run as code by Engram.
+  its size cap. Text files are checked to be UTF-8 at import; character lists are read as UTF-8 lines, at most 50,000 lines of at
+  most 16 characters each; the speech tokenizer and generation settings are parsed by kotlinx.serialization's JSON parser (at most 8 MB
+  and 256 KiB, the tokenizer's ids bounded, D58). No other parser touches imported files; nothing in them is run as code by Engram.
 - A pinned entry is accepted only when the size and SHA-256 match exactly. An unpinned entry (all of them in this version)
   needs the user to compare the hash with the publisher's page and type its first 8 characters; that acceptance is recorded
-  and visible in Privacy, Models and the audit log. The hash is computed again just before the file is switched on.
+  and visible in Privacy, Models and the audit log. The hash is computed again just before the file is switched on, and again
+  just before a model is opened (once per file per process, D82), so bytes changed in place after the import are not parsed.
+- A speech model's files are compared with each other when first opened together (D83: encoder width, the decoder's layers and
+  heads, the tokenizer's ids and languages, from the sessions' declared shapes), so files of different models do not run together.
+  This is a check against mistakes, not against a hostile file: a crafted file can declare any shapes.
+- One kind of model work at a time (D81): Whisper and the OCR models are never loaded together in the process, which bounds the
+  native memory a run can take (an availability measure; a crash or kill loses no data, every try is counted on disk first).
 - What a malicious or broken model could do: crash Engram or exhaust its memory (pictures are decoded at most 2000 pixels on
   the long side, long screenshots one band at a time; out-of-memory during a reading is caught, and a picture gets 3 tries);
   produce wrong or planted text, which then
@@ -379,8 +386,9 @@ Privacy screen turns them off.
   charging-constrained job that is cancelled at lock, so in practice only while Engram is open on the charger (D55; the item says so).
   A note is tried at most three times, counted before the model runs (D56). The speech model is a public file and is not encrypted;
   the transcript is item text, in the encrypted database, and its origin (model, language, confidence) is a row next to it.
-- **The model's side files are untrusted input.** `whisper.json` is not pinned: its file names are confined to the model directory and
-  its numbers clamped; `tokenizer.json` ids are bounded; a file that breaks a rule is ignored (D58).
+- **The model's side files are imported like the model.** `tokenizer.json` and `generation_config.json` are entries of the pin table
+  with their own hash and size cap, imported through the same check; `tokenizer.json` ids are still bounded, so even an accepted
+  hostile tokenizer cannot make Engram allocate gigabytes (D58). `whisper.json` is no longer read (D80).
 - **Linked apps see a transcript as item text.** Cosmos Link search snippets and `memory.get` carry the transcript under the same data
   class and grant as the item, by its sensitivity (which a transcript can raise, never lower); there is no separate transcript grant,
   and the audio is served by `open` under that same grant (D61).

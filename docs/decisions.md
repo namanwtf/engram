@@ -314,7 +314,8 @@ overlap, so a word on a 30-second boundary can be cut.
 imported model or null. The stand-in looks in `noBackupFilesDir/models/<id>/`; the model import (file picker, SHA-256 pins, the list
 on the Privacy screen) is built on another branch and replaces it. The speech model ids and file names are listed in
 `docs/models.md` so the two can be joined. Without a model, a voice note is kept with its audio and the item says "Transcript: import
-the speech model to enable"; with a model but too little RAM, it says so and "Transcribe now" is not offered.
+the speech model to enable"; with a model but too little RAM, it says so and "Transcribe now" is not offered. *Superseded by D79:
+speech opens the import's files by id.*
 
 ## 2026-12-12 (voice notes, after review)
 
@@ -355,7 +356,8 @@ approximation of BPE's first token); the timestamp tokens are always suppressed.
 be plain names in that directory (`[A-Za-z0-9._-]`, no `..`, checked again where the files are opened), tensor names are bounded,
 `nMels` must be 80, and every number is clamped (layers 1-32, heads 1-64, head size 1-256, tokens 1-440, a RAM floor never below the
 built-in one, at most ten two- or three-letter languages). A file that breaks a rule is ignored as a whole. The tokenizer is checked
-too: ids from 0 to 262,144 only, so a hostile `tokenizer.json` cannot make Engram allocate gigabytes.
+too: ids from 0 to 262,144 only, so a hostile `tokenizer.json` cannot make Engram allocate gigabytes. *Superseded by D80: there is
+no `whisper.json` any more; the tokenizer bounds stay.*
 
 **D59. The inbox streams, and counts each try on disk.** A voice note's WAV array is sealed straight into the inbox file
 (`Envelope.sealTo`), and an envelope is opened from the file as a stream into one exact array per attachment (`Envelope.open` over an
@@ -464,6 +466,49 @@ be loaded, or that fails while running, ends the run with every job still queued
 not about memory marks the file broken. Problems of one picture (too little memory, a missing or damaged file) count a try, 3 at
 most, so they neither block the queue nor loop. Failed OCR jobs go back to the queue when the installed models change.
 
+## 2026-12-12 (speech joins the model import)
+
+**D79. Speech opens the import's own files; there are no speech directories.** Each Whisper file is an entry of the pin table
+(`speech-whisper-{base,tiny}-{encoder,decoder,tokenizer,generation-config}`, `"model"` naming the model, MIT, no hash), imported
+like an OCR file: pinned path exact size and SHA-256, unpinned path the typed first 8 characters of the hash, recorded in
+`installed.json` and the audit log. `ModelFiles.file(id)` hands the speech code the inventory's content-addressed file, so there is
+one place for model files, one hash check, one atomic switch, and remove and "delete the memory" already cover speech. The other
+option, the inventory materialising a `<model id>/` folder with the publisher's names (by copying or linking), was rejected: a second
+copy of up to 300 MB, or links whose targets can change, and a second layout that remove, clean-up and delete-all must keep in step.
+Removing a speech file never touches an OCR file and the reverse (tested on the JVM and on the emulator); importing or removing a
+speech file is no reason to put failed OCR jobs back in the queue, so that key counts OCR files only. An import arms only the
+charging job of a kind with work waiting (before, any import armed the OCR job).
+
+**D80. `whisper.json` is dropped.** It was the one file the speech code read that no pin covered (D58), and with content-addressed
+files there is no model directory to put it in. A different export (other names, a split decoder) now needs its own entries in the
+compiled pin table, so a new build anyway; the code keeps a `decoder-with-past` role for that day. The path-name rule moves to the
+inventory: it hands out only names of the form `<id>-<16 hex>.<format>` that its record gives and that match the entry, directly
+in its folder (tested with records pointing outside it).
+
+**D81. One lock for heavy model work.** Whisper (job 4203) and OCR (job 4204) share the charging constraint, and each loads tens to
+hundreds of megabytes of native memory; on a 2 GB phone both at once risk a native out-of-memory kill. `ModelWorkLock` (in `:core`,
+tested on the JVM with threads) lets one kind hold the models at a time; the same kind shares (its runner serialises it). A job of
+the other kind waits on a monitor that is woken when the holder lets go, when Android stops the job, or when the memory locks: no
+polling, no wake lock, no timer. Stopped while waiting, it has read and counted nothing (OCR ends its run as `NotReady`) and asks to
+be run again. A tap ("Transcribe now", "Read text now") goes before waiting jobs and asks a running job of the other kind to stop
+at its next step; that job leaves its work queued with no try counted and asks JobScheduler to run it again (`jobFinished(true)`).
+The first opening of newly imported files takes the lock too. Rejected: ending the second job at once and re-arming it when the
+first is done (a race with JobScheduler's own bookkeeping of the job that just ended, for no gain).
+
+**D82. A model's hash is computed again just before it is opened.** The size check at every status read does not see bytes that
+changed in place. Before ONNX Runtime parses a speech or OCR model, its SHA-256 is computed again from its bytes, once per stored file
+per process (again if its modification time changes); a file whose bytes no longer match is not opened and shows as damaged until it
+is imported again. Cost: hashing the whole model once per process (base int8 is expected to be under 100 MB; the ceilings allow 300 MB), a second or
+two per 100 MB on a phone (not measured).
+
+**D83. A speech model's files are checked against each other when first opened together.** The import cannot tell base's encoder
+from tiny's, or an English-only tokenizer from a multilingual one. When the files of a model are first opened together (after the
+last one is imported, at start, and at every run), the shapes the sessions declare are compared with the model: 80 mel bins, encoder
+width, the decoder cache's layers, heads and head size, a vocabulary that holds every tokenizer id, and `<|en|>` and `<|hi|>` in the
+tokenizer. Metadata only, nothing runs. A mismatch shows the model as "these files do not belong together" and it is not used; a file
+the runtime (or the tokenizer parser) refuses shows it as damaged. Recorded per set of stored files, so any new import is checked
+again; a failure for want of memory is never recorded. Which dimensions the real exports declare is not verified; an open dimension
+is not held against them.
 
 ## 2026-12-12 (export, import and recovery)
 

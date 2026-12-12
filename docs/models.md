@@ -4,16 +4,17 @@ Engram has no network, so models are **imported**: the user downloads a file in 
 (Privacy, Models, Import) with the system file picker. Engram asks for no storage permission: the picker hands it one
 document. The pin table is `core/src/main/resources/io/github/namanwtf/engram/core/models/models.json`, compiled into the app.
 
-**Status.** The import (pin table, hash check, Privacy, Models) exists and holds the OCR files. The speech models are **not in
-it yet**: speech looks for its files in `noBackupFilesDir/models/<model id>/` through `ModelFiles.path` (D54), and nothing in
-Engram writes those directories, so on a phone voice notes are kept as audio without text until speech joins the import (see
-"Joining speech to the import" below). No model file of either kind is pinned yet.
+**Status.** The import (pin table, hash check, Privacy, Models) holds the OCR files and the speech (Whisper) files: on a phone a
+speech model can now be installed by importing its files one by one in Privacy, Models, Voice notes to text (D79). The speech code
+opens the import's own checked files; there are no speech directories any more. **No model file of either kind is pinned yet**, so
+every import goes through the typed-hash confirmation, and nothing of either kind has been run against a real file (see "What is not
+verified").
 
 | Purpose | Model | Licence | Source | In the import |
 | --- | --- | --- | --- | --- |
 | OCR | PP-OCR detection + Latin and Devanagari recognition (ONNX), with their character lists | Apache-2.0 | PaddleOCR / RapidOCR conversions | yes, unpinned (table below) |
-| Speech to text | Whisper base, multilingual, ONNX (int8) | MIT (weights, OpenAI); export: see below | huggingface.co/onnx-community/whisper-base | no |
-| Speech to text (small phones) | Whisper tiny, multilingual, ONNX (int8) | MIT (weights, OpenAI); export: see below | huggingface.co/onnx-community/whisper-tiny | no |
+| Speech to text | Whisper base, multilingual, ONNX (int8) | MIT (weights, OpenAI); export: see below | huggingface.co/onnx-community/whisper-base | yes, unpinned (table below) |
+| Speech to text (small phones) | Whisper tiny, multilingual, ONNX (int8) | MIT (weights, OpenAI); export: see below | huggingface.co/onnx-community/whisper-tiny | yes, unpinned (table below) |
 | Embeddings (optional) | multilingual-e5-small (int8 ONNX) | MIT | huggingface.co/intfloat | not in this version (D75) |
 
 Minimum for the on-device models: Android 8.0; about 1.5 GB of RAM for OCR, 2 GB for whisper-tiny, 3 GB for whisper-base (all
@@ -72,46 +73,92 @@ lexical-vector search, rule-based extraction and the cards.
 
 ## Speech (voice notes)
 
-Not in the import yet (see Status above). The speech code opens its files from `noBackupFilesDir/models/<model id>/` under
-these names (when speech joins the import it may store them under other names; these are the names the speech code opens):
+### Pin table
 
-| Model id | Files (all required) | RAM floor (Android's total, about) | Layers / heads |
-| --- | --- | --- | --- |
-| `speech-whisper-base` | `encoder_model_quantized.onnx`, `decoder_model_merged_quantized.onnx`, `tokenizer.json` | 2,700 MB (a "3 GB" phone) | 6 / 8 |
-| `speech-whisper-tiny` | `encoder_model_quantized.onnx`, `decoder_model_merged_quantized.onnx`, `tokenizer.json` | 1,700 MB (a "2 GB" phone) | 4 / 6 |
+One entry per file; the id is `<model id>-<role>` and the entry names its model (`"model"` in `models.json`), which is how the speech
+code finds it (`SpeechModels.fileId`). A unit test checks that every model the speech code knows has its files in the table, with the
+same RAM floor, the MIT licence and no hash.
 
-- Base is used when it is imported and the phone has enough memory; otherwise tiny; otherwise there is no transcription ("Transcribe
-  now" is hidden, recording keeps working).
-- In the onnx-community repositories the ONNX files are under `onnx/` and `tokenizer.json` is at the top. Only the 80-mel models
-  (tiny, base, small, medium) fit; large-v3 uses 128 mel bins and is not supported. Float16 exports are not supported (the code feeds
-  float32).
+| Id | File (publisher's name) | Where in the repository | Format | Licence | maxBytes (a ceiling) | SHA-256 | Needs |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `speech-whisper-base-encoder` | `encoder_model_quantized.onnx` | `onnx/` | onnx | MIT | 100 MB | **not pinned** | 2,700 MB RAM |
+| `speech-whisper-base-decoder` | `decoder_model_merged_quantized.onnx` | `onnx/` | onnx | MIT | 200 MB | **not pinned** | 2,700 MB RAM |
+| `speech-whisper-base-tokenizer` | `tokenizer.json` | top | text | MIT | 8 MB | **not pinned** | 2,700 MB RAM |
+| `speech-whisper-base-generation-config` | `generation_config.json` (optional) | top | text | MIT | 256 KiB | **not pinned** | 2,700 MB RAM |
+| `speech-whisper-tiny-encoder` | `encoder_model_quantized.onnx` | `onnx/` | onnx | MIT | 50 MB | **not pinned** | 1,700 MB RAM |
+| `speech-whisper-tiny-decoder` | `decoder_model_merged_quantized.onnx` | `onnx/` | onnx | MIT | 120 MB | **not pinned** | 1,700 MB RAM |
+| `speech-whisper-tiny-tokenizer` | `tokenizer.json` | top | text | MIT | 8 MB | **not pinned** | 1,700 MB RAM |
+| `speech-whisper-tiny-generation-config` | `generation_config.json` (optional) | top | text | MIT | 256 KiB | **not pinned** | 1,700 MB RAM |
+
+The repositories are huggingface.co/onnx-community/whisper-base and huggingface.co/onnx-community/whisper-tiny. The sizes are not
+known here; `maxBytes` only bounds the disk an unpinned import can use. As for OCR, no hash is written that was not computed from
+the real file: to pin a file the owner downloads it, checks that transcription works with it on a phone, publishes it as a release
+asset of this repository and fills `sizeBytes` and `sha256`. A split export (`decoder_model` plus `decoder_with_past_model`) is
+supported by the code (role `decoder-with-past`) but has no entry, so it cannot be imported in this version.
+
+### How speech uses the import
+
+- `ModelFiles.file(id)` gives the speech code the import's checked file of an id: its content-addressed copy
+  `<id>-<16 hex>.<format>` in `noBackupFilesDir/models` (the only names the inventory hands out, checked against the record, so no
+  name from a file can lead outside the folder). There is no second copy and no `<model id>/` directory; removing, re-importing and
+  "delete the memory" work on these files as on the OCR ones, and a speech file and an OCR file never share an entry (tested).
+- A model is **ready** when its encoder, decoder and tokenizer are installed and sound; the generation settings are used when
+  imported and sound, and a problem with them does not stop the model (their row says so). Otherwise it is **not installed** (none
+  of the three), **partly installed** (the screen lists the missing files), **damaged** (a file is gone, has changed, or could not
+  be opened) or a **mismatch** (a file differs from the pin of this build, or the files do not belong together, see below). Base
+  is used when it is ready and the phone has its memory; otherwise tiny; otherwise there is no transcription: "Transcribe now" is
+  hidden, the charging job is not armed, recording keeps working.
+- **Hash again before use (D82).** Just before the model is opened, the SHA-256 of each file is computed again from its bytes, once
+  per file per process (and again if the file's time changes); a file whose bytes no longer match is not opened and shows as damaged
+  until it is imported again. The same applies to the OCR models.
+- **Do the files belong together (D83).** The first time a model's files are opened together (right after the last one is imported,
+  at start for files never opened, and at every run), the shapes the ONNX sessions declare are compared with the model: 80 mel
+  bins; an encoder as wide as the model (384 for tiny, 512 for base); exactly this model's layers, heads and head size in the
+  decoder's cache; a vocabulary that holds every tokenizer id; a tokenizer with `<|en|>` and `<|hi|>`. This catches base's encoder
+  imported as tiny's, a decoder of another size, an English-only tokenizer, a file of another kind in a slot. Dimensions an export
+  leaves open are not held against it. The result is kept per set of stored files (preferences file `model_probes`), so a new import
+  of any of them is checked again; a failure for want of memory is never recorded.
+- `whisper.json` is gone (D80): every file the speech code reads is a file of the pin table, so there is nothing unpinned left to
+  read. Another export needs its own entries in the table, which means a new build anyway.
 - Input and output names are those of Hugging Face Optimum exports: encoder `input_features` → `last_hidden_state`; merged decoder
   `input_ids`, `encoder_hidden_states`, `past_key_values.{layer}.{decoder|encoder}.{key|value}`, `use_cache_branch` → `logits`,
-  `present.{layer}.{decoder|encoder}.{key|value}`. A file `whisper.json` next to the model can override any field of `WhisperConfig`
-  (file names, these names, a separate `decoder_with_past_model.onnx`, layer and head counts), so another export can be used without
-  a new build. **`whisper.json` is not pinned** (it is not one of the model files the import checks): it is read as untrusted, its file
-  names must be plain names in the model directory (`[A-Za-z0-9._-]`, no `..`) and its numbers are clamped; a file that breaks a rule
-  is ignored (decisions D58).
-- Optional: `generation_config.json` from the same repository (it is at the top, next to `tokenizer.json`). When present its
-  `suppress_tokens` and `begin_suppress_tokens` are used; without it the same non-speech list is built from the vocabulary (D57).
-  It should be pinned like the other files when speech joins the import.
+  `present.{layer}.{decoder|encoder}.{key|value}`. Only the 80-mel models (tiny, base, small, medium) fit; large-v3 uses 128 mel bins
+  and is not supported. Float16 exports are not supported (the code feeds float32).
+- When `generation_config.json` is imported its `suppress_tokens` and `begin_suppress_tokens` are used; without it the same non-speech
+  list is built from the vocabulary (D57).
 - Language detection chooses between English and Hindi only, from a throwaway decoder step on `<|startoftranscript|>`. Then a fresh
   decoder run (no cache) gets the four-token prompt `<|startoftranscript|> <|lang|> <|transcribe|> <|notimestamps|>` and one token per
   step after that. Tokens are decoded greedily (temperature 0), without timestamps, up to 440 per 30-second window (a window that
   needs more is decoded again in halves, then quarters); windows do not overlap.
-- Each note is tried at most three times (counted before the model runs, so a crash counts); see D56.
+- Each note is tried at most three times (counted before the model runs); see D56.
 - Runtime: ONNX Runtime 1.28.0 for Android (MIT), which needs Android 7.0; Engram's floor stays Android 8.0.
 
-**Not verified here** (no network to Hugging Face, no phone): that the exports have exactly these input and output names and shapes
-(they are written from Optimum's export conventions, not read from the files); that ONNX Runtime accepts the empty key/value tensors
-fed at the first step, and a four-token first step on the uncached branch (the shape Optimum traces, but not checked against the
-files); that the `suppress_tokens` of the published `generation_config.json` are what the code expects, and that the fallback list
-built from the vocabulary matches Whisper's own (it is built from exact vocabulary lookups, not from the BPE merges); whether 440
-tokens with halving is enough for the fastest Hindi; speed and memory on a phone (whisper-base int8 is expected to need a few hundred MB while it runs, and may take
-longer than the audio lasts on a mid-range phone); accuracy on Hindi and Hinglish (tiny is known to be weak on Hindi); the SHA-256 of
-each file; the licence label of each onnx-community repository (OpenAI released the Whisper code and weights under MIT; Hugging Face
-model cards of Whisper label them Apache-2.0; both are OSI licences, but the label of the exact export must be checked before it is
-pinned).
+### One model at a time (D81)
+
+The transcription job (4203) and the OCR job (4204) both wait for the charger, so Android may start them together. Every run that
+loads a model (the two jobs, "Transcribe now", "Read text now", and the first opening after an import) takes one lock
+(`ModelWorkLock`, tested on the JVM), so Whisper and the OCR models are never loaded at the same time in the process; on a 2 GB
+phone both together could get Engram killed for memory. Work of the same kind shares the lock (its own runner already does one
+thing at a time). A job that finds the other kind running waits, without polling: it is woken when the other run ends, when
+Android stops it (it then asks to be run again; nothing was read or counted) or when the memory locks. A button the person taps goes
+before a waiting job, and a running job of the other kind stops at its next step (between decoding steps or text boxes), leaves its
+work queued with no try counted, and asks JobScheduler to run it again later. While a run the person started is going, the button of
+the other kind waits for it.
+
+### What is not verified for speech
+
+No network to Hugging Face and no phone here, so: the exact files, sizes and SHA-256 of the onnx-community exports; whether their
+pages show a SHA-256 for every file (Hugging Face shows one for files stored with Git LFS; whether `tokenizer.json` and
+`generation_config.json` are is not known, and without it the person has to compute the hash elsewhere to compare); that the exports
+have exactly these input and output names and shapes, and which dimensions they declare (the fit check only uses what they declare;
+an export that declares nothing is only checked by name); that ONNX Runtime accepts the empty key/value tensors fed at the first step,
+and a four-token first step on the uncached branch; that the `suppress_tokens` of the published `generation_config.json` are what the
+code expects, and that the fallback list matches Whisper's own; whether 440 tokens with halving is enough for the fastest Hindi;
+speed and memory on a phone (whisper-base int8 is expected to need a few hundred MB while it runs, and may take longer than the audio
+lasts on a mid-range phone), and so the RAM floors; accuracy on Hindi and Hinglish (tiny is known to be weak on Hindi); how long
+hashing a file again takes on a slow phone (a second or two per 100 MB is expected); the licence label of each onnx-community
+repository (OpenAI released the Whisper code and weights under MIT; Hugging Face model cards of Whisper label them Apache-2.0; both
+are OSI licences, but the label of the exact export must be checked before it is pinned).
 
 ## Import
 
@@ -127,12 +174,14 @@ pinned).
    (content-addressed, so a half-written file can never take the name of a good one); `installed.json` is rewritten through a
    temporary file and a rename. The previous file of that id is deleted after the switch.
 5. **At start.** Files in the folder that `installed.json` does not name (left by a crash) and staging files are deleted.
-   Only plain files: the speech directories (`<model id>/`) in the same folder are never touched by this clean-up (tested).
-   An installed file whose size no longer matches is shown as damaged and not used; one whose hash differs from the pin of a
-   later app version is shown as "pin changed" and not used until imported again.
+   Only plain files: a directory in the folder (the `<model id>/` speech folders that builds before D79 looked in, which nothing
+   ever wrote) is never touched by this clean-up (tested). An installed file whose size no longer matches is shown as damaged and
+   not used; one whose hash differs from the pin of a later app version is shown as "pin changed" and not used until imported
+   again.
+6. **Before use.** The hash is computed again just before a model is opened, once per file per process (D82).
 
 Model files are **not encrypted**: they are public. They live in `noBackupFilesDir/models`, which is excluded from backup, and
-"delete the memory" deletes the folder, speech directories included. Privacy, Models shows each model's licence, memory need, installed size, SHA-256 and
+"delete the memory" deletes the folder, OCR and speech files alike (tested on the JVM and on the emulator). Privacy, Models shows each model's licence, memory need, installed size, SHA-256 and
 how it was trusted, with a Remove button.
 
 ## When OCR runs
@@ -140,7 +189,8 @@ how it was trusted, with a Remove button.
 Never at capture. Capturing an item with a picture (a screenshot, a shared picture or photo) queues an `ocr` job in the
 database. The jobs run (a) when the user taps "Read text now" on the item, or (b) in a JobScheduler job (id 4204) that requires
 charging. The job is armed when the memory is unlocked (and after each filing of captures) if OCR is ready and jobs are waiting,
-and after a model is imported. Results go through `MemoryStore.setImageText`, which updates the full-text index, the vectors,
+and after a model is imported if jobs are waiting (an import arms only the job of a kind that has work queued). Both ways take the
+model lock first (see "One model at a time"). Results go through `MemoryStore.setImageText`, which updates the full-text index, the vectors,
 the extracted facts, the sensitivity and the cards, and are stored in the encrypted database.
 
 How a run ends (`OcrBatch`, tested on the JVM):
@@ -175,6 +225,8 @@ The infrastructure is generic: a feature knows model **ids**, and gets a file ba
 - `app`: `EngramApp.models` is a `ModelPacks` with
   - `spec(id): ModelSpec?`
   - `fileFor(id): File?` – the installed, checked file, or null; open it read-only and do not move it;
+  - `verifiedFile(id): File?` – the same after its hash was computed again (once per process): call it just before opening;
+  - `work: ModelWorkLock` – take it around anything that loads a model;
   - `usable(id): Boolean` – the entry exists and this phone has the RAM and the Android version it needs;
   - `device(): DeviceFit`.
 
@@ -183,13 +235,8 @@ new one added to `ModelCatalog.FORMATS` and to the content check in `ModelInvent
 `minRamMb` and `sha256` (or `null`); it then appears in Privacy, Models with an Import button, and the feature calls
 `fileFor(id)`.
 
-### Joining speech to the import (not done)
-
-Speech needs three or four files per model in one directory, opened by fixed names, and finds them with
-`ModelFiles.path(modelId)`. Joining it means: one `models.json` entry per file (`feature` `"speech"`, a `role` per file, the
-JSON files as `"text"`), and a `ModelFiles` in `:app` that returns a directory only when every file of that model is installed
-and checked, for example by linking or copying the checked files into `<model id>/` under the names above, or by letting the
-speech code open `fileFor(id)` per role. Neither is built; until then there is no way on a phone to install a speech model.
+A model made of several files (as speech is) gives each file its own entry with `"model"` set and the id `<model>-<role>`, and
+asks for them by those ids.
 
 ## Plan: a model-pack app (not built)
 
@@ -207,7 +254,7 @@ that contains the pinned files as assets and is **signed with the same owner key
 
 ## What is not verified
 
-For speech, see the end of the Speech section. For OCR: no real model has been run: the files could not be downloaded in the
+For speech, see "What is not verified for speech" above. For OCR: no real model has been run: the files could not be downloaded in the
 build environment. The pre- and post-processing is tested
 on synthetic tensors only. Not verified, and needing a real phone with the real files: that ONNX Runtime 1.28.0 loads these
 files on arm64 and armv7; the input and output shapes the engine expects (one input; detector output `[1,1,H,W]`
