@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
+
+Engram can now use Atom as its AI, when you allow it. Nothing changes until you switch it on, and Engram still has no internet permission.
 
 - AI from Atom, off by default (Settings > Privacy): Engram can ask Atom, the Cosmos AI app, to answer a question over your search
   results ("Ask"), draft a reply for a reply-owed card, or summarize a follow-up or trip. Choose "Only Atom's on-device models" or
