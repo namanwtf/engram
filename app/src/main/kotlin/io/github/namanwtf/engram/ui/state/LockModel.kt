@@ -1,0 +1,59 @@
+package io.github.namanwtf.engram.ui.state
+
+import io.github.namanwtf.engram.vault.KeyLostException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+enum class UnlockProblem { NONE, KEY_LOST, FAILED }
+
+/** The lock screen's state: asking the person who they are is the Activity's job, opening the memory is this one's. */
+class LockModel(private val c: AppController) {
+    private val _problem = MutableStateFlow(UnlockProblem.NONE)
+    val problem: StateFlow<UnlockProblem> = _problem
+
+    private val _busy = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> = _busy
+
+    private val _showRecovery = MutableStateFlow(false)
+    val showRecovery: StateFlow<Boolean> = _showRecovery
+
+    private val _recoveryWrong = MutableStateFlow(false)
+    val recoveryWrong: StateFlow<Boolean> = _recoveryWrong
+
+    /** The prompt is shown by itself once per time the lock screen appears; after that the person taps the button. */
+    var autoPrompted = false
+
+    /** The person has been checked (biometric, screen lock, or they chose to go on without one): open the memory. */
+    fun unlock() {
+        if (_busy.value) return
+        _busy.value = true
+        c.scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try { c.vault.unlock(); UnlockProblem.NONE } catch (e: KeyLostException) { UnlockProblem.KEY_LOST } catch (e: Exception) { UnlockProblem.FAILED }
+            }
+            _busy.value = false
+            _problem.value = result
+            if (result == UnlockProblem.KEY_LOST) _showRecovery.value = true
+        }
+    }
+
+    fun openRecovery() { _recoveryWrong.value = false; _showRecovery.value = true }
+
+    fun closeRecovery() { _showRecovery.value = false; _recoveryWrong.value = false }
+
+    fun recover(phrase: String) {
+        if (_busy.value) return
+        _busy.value = true; _recoveryWrong.value = false
+        c.scope.launch {
+            val ok = withContext(Dispatchers.IO) { try { c.vault.recover(phrase) } catch (e: Exception) { false } }
+            _busy.value = false
+            if (ok) { _problem.value = UnlockProblem.NONE; _showRecovery.value = false } else _recoveryWrong.value = true
+        }
+    }
+
+    /** Back to a fresh lock screen (called when the memory locks). */
+    fun reset() { autoPrompted = false; _problem.value = UnlockProblem.NONE; _showRecovery.value = false; _recoveryWrong.value = false }
+}

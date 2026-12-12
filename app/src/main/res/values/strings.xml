@@ -1,4 +1,360 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Engram</string>
+
+    <!-- sources -->
+    <string name="source_manual">Typed note</string>
+    <string name="source_share">Share sheet</string>
+    <string name="source_tile">Quick Settings tile</string>
+    <string name="source_screenshot">Screenshots</string>
+    <string name="source_camera">Camera and photos</string>
+    <string name="source_voice">Voice notes</string>
+    <string name="source_notification">Notifications</string>
+    <string name="source_calendar">Calendar</string>
+    <string name="source_clipboard">Clipboard (when you tap paste)</string>
+    <string name="source_link">Other Cosmos apps</string>
+    <string name="source_import">Import</string>
+    <string name="source_manual_why">Things you type into Engram yourself.</string>
+    <string name="source_share_why">Keep a link, text or image you send to Engram from another app\'s Share menu.</string>
+    <string name="source_tile_why">Save what you are looking at with one tap from the Quick Settings panel.</string>
+    <string name="source_screenshot_why">Reads new screenshots on this phone, so a ticket or a chat you captured is not lost. Needs photo access.</string>
+    <string name="source_camera_why">Keep a photo of a note, a receipt or a whiteboard. Only when you take or choose one.</string>
+    <string name="source_voice_why">Say it instead of typing it. Recorded only while you hold the button; turned into text on this phone.</string>
+    <string name="source_notification_why">Notices what arrives in other apps, such as a question you have not answered. Needs notification access that you grant in Settings.</string>
+    <string name="source_calendar_why">Reads your calendar so plans and trips show up next to your notes. Needs calendar access.</string>
+    <string name="source_clipboard_why">Pastes what you copied, only when you tap paste inside Engram. It is never read in the background.</string>
+    <string name="source_link_why">Lets an app you approved ask Engram for things. Every request is written to the log.</string>
+    <string name="source_import_why">Memories brought in from an Engram export.</string>
+
+    <!-- item kinds, sensitivity, states -->
+    <string name="kind_note">Note</string>
+    <string name="kind_message">Message</string>
+    <string name="kind_screenshot">Screenshot</string>
+    <string name="kind_photo">Photo</string>
+    <string name="kind_voice">Voice note</string>
+    <string name="kind_web">Web page</string>
+    <string name="kind_event">Event</string>
+    <string name="kind_other">Other</string>
+    <string name="sensitivity_general">General</string>
+    <string name="sensitivity_personal">Personal</string>
+    <string name="sensitivity_sensitive">Sensitive</string>
+    <string name="state_auto">Found by Engram</string>
+    <string name="state_confirmed">You confirmed</string>
+    <string name="state_corrected">You corrected</string>
+    <string name="state_rejected">You removed</string>
+    <string name="card_reply_owed">Reply owed</string>
+    <string name="card_follow_up">Follow-up</string>
+    <string name="card_travel">Travel</string>
+    <string name="card_other">Reminder</string>
+    <string name="ext_date">Date</string>
+    <string name="ext_person">Person</string>
+    <string name="ext_org">Organisation</string>
+    <string name="ext_place">Place</string>
+    <string name="ext_promise">Promise</string>
+    <string name="ext_question">Question</string>
+    <string name="ext_booking">Booking</string>
+    <string name="ext_amount">Amount</string>
+    <string name="reason_words">Words match</string>
+    <string name="reason_similar">Similar wording</string>
+    <string name="reason_recent">Recent</string>
+    <string name="reason_mentions">Mentions %1$s</string>
+    <string name="reason_other">%1$s</string>
+
+    <!-- dates -->
+    <string name="day_today">Today</string>
+    <string name="day_yesterday">Yesterday</string>
+    <string name="day_tomorrow">Tomorrow</string>
+
+    <!-- messages -->
+    <string name="msg_saved">Saved</string>
+    <string name="msg_save_failed">Could not save that</string>
+    <string name="msg_action_failed">That did not work</string>
+    <string name="msg_fact_removed">Removed. Engram will not suggest it again.</string>
+    <string name="msg_item_updated">Updated</string>
+    <string name="msg_forgotten">Forgotten</string>
+    <string name="msg_forgotten_all">Everything has been forgotten</string>
+    <string name="msg_merged">Merged</string>
+    <string name="msg_person_removed">Removed</string>
+    <string name="msg_no_calendar">No calendar app found on this phone</string>
+    <string name="msg_no_share_app">Nothing to share with</string>
+    <string name="msg_copied">Copied</string>
+
+    <!-- common actions -->
+    <string name="action_cancel">Cancel</string>
+    <string name="action_back">Back</string>
+    <string name="action_save">Save</string>
+    <string name="action_done">Done</string>
+    <string name="action_next">Next</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_share">Share</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_close">Close</string>
+    <string name="action_forget">Forget</string>
+    <string name="action_rename">Rename</string>
+    <string name="action_remove">Remove</string>
+    <string name="action_confirm">Confirm</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_continue">Continue</string>
+    <string name="action_clear">Clear</string>
+    <string name="typed_confirm_prompt">To go on, type: %1$s</string>
+
+    <!-- lock -->
+    <string name="lock_title">Engram is locked</string>
+    <string name="lock_body">Your memory is closed. Unlock it with your fingerprint, face or screen lock.</string>
+    <plurals name="lock_waiting">
+        <item quantity="one">%1$d capture is waiting to be filed when you unlock.</item>
+        <item quantity="other">%1$d captures are waiting to be filed when you unlock.</item>
+    </plurals>
+    <string name="lock_unlock">Unlock</string>
+    <string name="lock_use_phrase">Use my recovery phrase</string>
+    <string name="lock_failed">Engram could not open the memory. Try again, or use your recovery phrase.</string>
+    <string name="lock_no_lock_title">This phone has no screen lock</string>
+    <string name="lock_no_lock_body">Engram cannot ask who is holding the phone. Anyone who picks it up can open your memory. Set a PIN, pattern or fingerprint in the phone\'s Settings to protect it.</string>
+    <string name="lock_unavailable_title">The screen lock cannot be used right now</string>
+    <string name="lock_unavailable_body">Android did not offer a way to check who you are. You can go on, but until it works nothing stops someone else from opening your memory.</string>
+    <string name="lock_continue_anyway">Continue without a lock check</string>
+    <string name="prompt_title">Unlock Engram</string>
+    <string name="prompt_subtitle">Confirm it is you</string>
+    <string name="recovery_title">Recovery phrase</string>
+    <string name="recovery_key_lost">This phone\'s key for Engram is gone. That happens after a reset or when the screen lock is removed.</string>
+    <string name="recovery_body">Type the 17 words you wrote down when you set Engram up. Spaces between the words are enough.</string>
+    <string name="recovery_field">17 words</string>
+    <string name="recovery_wrong">That phrase does not open this memory. Check each word and the order.</string>
+    <string name="recovery_open">Open my memory</string>
+
+    <!-- onboarding -->
+    <string name="onboarding_step">Step %1$d of %2$d</string>
+    <string name="welcome_title">Engram</string>
+    <string name="welcome_lead">A private memory for the things you would otherwise forget.</string>
+    <string name="welcome_point_offline_title">Nothing leaves this phone</string>
+    <string name="welcome_point_offline_body">Engram has no internet permission. It cannot send your notes anywhere, even by mistake.</string>
+    <string name="welcome_point_lock_title">Locked with your screen lock</string>
+    <string name="welcome_point_lock_body">Everything is encrypted. It opens with your fingerprint, face or PIN, and closes again when you leave.</string>
+    <string name="welcome_point_choice_title">You choose what it sees</string>
+    <string name="welcome_point_choice_body">Each way of adding things is a switch you control, and you can forget anything, any time.</string>
+    <string name="welcome_point_phrase_title">A recovery phrase, shown once</string>
+    <string name="welcome_point_phrase_body">If this phone\'s key is ever lost, only that phrase can open your memory. Not even we can.</string>
+    <string name="welcome_create">Create my private memory</string>
+    <string name="welcome_failed">Engram could not set itself up on this phone. Try again.</string>
+    <string name="phrase_title">Your recovery phrase</string>
+    <string name="phrase_body">Write these 17 words on paper, in order. Keep the paper somewhere safe and away from this phone.</string>
+    <string name="phrase_warning">This is the only time Engram shows it. It is not saved on the phone, and nobody can look it up for you.</string>
+    <string name="phrase_wrote_it">I wrote it down</string>
+    <string name="verify_title">Check the phrase</string>
+    <string name="verify_body">Type these three words from your paper to be sure it was copied right.</string>
+    <string name="verify_word_n">Word %1$d</string>
+    <string name="verify_wrong">One or more words do not match. Look at your paper again, or go back to see the phrase.</string>
+    <string name="verify_show_again">Show the phrase again</string>
+    <string name="sources_title">What may Engram notice?</string>
+    <string name="sources_body">Each source is a switch. Things you do yourself start on. Things that happen in the background start off, and ask for the phone\'s permission when you turn them on.</string>
+    <string name="sources_later">You can change any of these later under Privacy.</string>
+    <string name="sources_finish">Open Engram</string>
+    <string name="interrupted_title">Setup was not finished</string>
+    <string name="interrupted_body">The memory was created, but the recovery phrase was never checked, and it cannot be shown a second time. Since nothing has been saved yet, the safe way forward is to start again with a new one.</string>
+    <string name="interrupted_restart">Start again</string>
+    <string name="interrupted_confirm_title">Start again?</string>
+    <string name="interrupted_confirm_body">The empty memory on this phone is deleted and a new one is made, with a new phrase.</string>
+
+    <!-- destinations -->
+    <string name="dest_home">Today</string>
+    <string name="dest_timeline">Timeline</string>
+    <string name="dest_search">Search</string>
+    <string name="dest_people">People</string>
+    <string name="dest_privacy">Privacy</string>
+
+    <!-- home -->
+    <string name="home_lock_now">Lock Engram now</string>
+    <string name="home_cards">Needs a look</string>
+    <string name="home_upcoming">Coming up</string>
+    <plurals name="home_later">
+        <item quantity="one">%1$d more, for later</item>
+        <item quantity="other">%1$d more, for later</item>
+    </plurals>
+    <string name="home_empty_title">Nothing needs you right now</string>
+    <string name="home_empty_body">Engram keeps quiet. When a reply is owed, a promise is due or a trip is near, it shows up here with the reason.</string>
+    <string name="quick_hint">Jot something down</string>
+    <string name="quick_save">Save note</string>
+    <string name="card_why">Why you are seeing this</string>
+    <string name="card_action_open">Open</string>
+    <string name="card_action_draft">Draft a reply</string>
+    <string name="card_action_snooze">Tomorrow</string>
+    <string name="card_action_dismiss">Dismiss</string>
+    <string name="card_action_calendar">Add to calendar</string>
+    <string name="confirm_calendar_title">Add to your calendar?</string>
+    <string name="confirm_calendar_body">Engram will open your calendar app with the details of \"%1$s\". Nothing is added until you save it there.</string>
+    <string name="confirm_generic_body">Do this for \"%1$s\"?</string>
+    <string name="draft_title">Draft</string>
+    <string name="draft_hint">Edit it here, then send it from the app you choose. Engram never sends anything.</string>
+
+    <!-- timeline -->
+    <string name="filter_all">All</string>
+    <string name="timeline_empty_title">Nothing kept yet</string>
+    <string name="timeline_empty_body">Notes you type and things you share to Engram appear here, newest first.</string>
+    <string name="timeline_empty_filtered_title">Nothing from this source</string>
+    <string name="timeline_empty_filtered_body">Pick another source, or choose All.</string>
+
+    <!-- search -->
+    <string name="search_hint">Search your memory</string>
+    <string name="search_idle_title">Ask your memory</string>
+    <string name="search_idle_body">Type a name, a place or a few words. English, Hindi and Hinglish all work.</string>
+    <string name="search_none_title">Nothing found</string>
+    <string name="search_none_body">Try fewer words, or another spelling. The filters above may be hiding it.</string>
+    <string name="range_any">Any time</string>
+    <string name="range_week">Past week</string>
+    <string name="range_month">Past month</string>
+    <string name="range_year">Past year</string>
+
+    <!-- item detail -->
+    <string name="item_title">Memory</string>
+    <string name="item_edit">Edit</string>
+    <string name="item_forget">Forget this</string>
+    <string name="item_forget_title">Forget this memory?</string>
+    <string name="item_forget_body">The text, its files and everything Engram found in it are deleted from this phone. This cannot be undone.</string>
+    <string name="item_gone_title">This memory is gone</string>
+    <string name="item_gone_body">It was forgotten or merged. Go back to the list.</string>
+    <string name="item_no_text">No text</string>
+    <string name="meta_kept">Kept</string>
+    <string name="meta_edited">Edited</string>
+    <string name="meta_due">Due</string>
+    <string name="meta_from">From</string>
+    <string name="meta_app">App</string>
+    <string name="meta_direction">Direction</string>
+    <string name="meta_privacy">Privacy</string>
+    <string name="meta_change_privacy">Change privacy level</string>
+    <string name="direction_incoming">Received</string>
+    <string name="direction_outgoing">Sent</string>
+    <string name="sensitivity_general_hint">Fine to show other approved apps.</string>
+    <string name="sensitivity_personal_hint">Shown only to apps you approved.</string>
+    <string name="sensitivity_sensitive_hint">Never shared with any app unless you allow it.</string>
+    <string name="facts_title">What Engram found</string>
+    <string name="facts_none">Nothing left. You removed the facts it found.</string>
+    <string name="facts_sure">%1$s sure</string>
+    <string name="facts_why_quote">Why: found in \"%1$s\"</string>
+    <string name="facts_why_plain">Why: found in the text by Engram\'s reading rules</string>
+    <string name="facts_correct_name">Correct the name</string>
+    <string name="facts_name_label">Name</string>
+    <string name="facts_wrong">This is wrong</string>
+    <string name="facts_show_removed">Show %1$d removed</string>
+    <string name="facts_hide_removed">Hide removed</string>
+    <string name="commitments_title">Promises</string>
+    <string name="commitment_mine">You said you would</string>
+    <string name="commitment_theirs">They said they would</string>
+    <string name="commitment_due">Due %1$s</string>
+    <string name="commitment_state_open">Open</string>
+    <string name="commitment_state_done">Done</string>
+    <string name="commitment_reopen">Reopen</string>
+    <string name="commitment_not_one">Not a promise</string>
+    <string name="links_title">Connected to</string>
+    <string name="links_mentions">Mentions %1$s</string>
+    <string name="links_detail">%1$s sure · %2$s</string>
+    <string name="links_how_auto">found by Engram</string>
+    <string name="links_how_you">set by you</string>
+    <string name="links_remove">Remove the link to %1$s</string>
+    <string name="attachments_title">Files kept with it</string>
+    <string name="attachments_note">Files stay encrypted on this phone.</string>
+    <string name="edit_title_label">Title</string>
+    <string name="edit_text_label">Text</string>
+
+    <!-- people -->
+    <string name="people_empty_title">No people yet</string>
+    <string name="people_empty_body">Names that appear in what you keep, such as who wrote to you or who you promised something, are gathered here.</string>
+    <plurals name="people_memories">
+        <item quantity="one">%1$d memory</item>
+        <item quantity="other">%1$d memories</item>
+    </plurals>
+    <string name="person_title">Person</string>
+    <string name="person_more">More about this person</string>
+    <string name="person_gone_title">This person is gone</string>
+    <string name="person_gone_body">They were removed, merged or forgotten. Go back to the list.</string>
+    <string name="person_also">Also written as %1$s</string>
+    <string name="person_i_owe">You said you would</string>
+    <string name="person_they_owe">They said they would</string>
+    <string name="person_memories">Memories</string>
+    <string name="person_no_memories">No memories mention them any more.</string>
+    <string name="person_merge">Same as another person</string>
+    <string name="person_merge_title">Merge %1$s into…</string>
+    <string name="person_merge_body">Pick the person they are the same as. Their memories and promises move there.</string>
+    <string name="person_merge_none">There is nobody else to merge with.</string>
+    <string name="person_merge_confirm">Merge</string>
+    <string name="person_not_person">This is not a person</string>
+    <string name="person_not_person_title">Remove %1$s?</string>
+    <string name="person_not_person_body">They are hidden from People and Engram will not make them again. The memories that mention them stay.</string>
+    <string name="person_forget">Forget this person</string>
+    <string name="person_forget_title">Forget %1$s?</string>
+    <string name="person_forget_body">Engram forgets the person, their links and their promises. This cannot be undone.</string>
+    <plurals name="person_forget_items">
+        <item quantity="one">Also forget the %1$d memory that mentions them</item>
+        <item quantity="other">Also forget the %1$d memories that mention them</item>
+    </plurals>
+
+    <!-- capture sheet -->
+    <string name="capture_title">Keep something</string>
+    <string name="capture_hint">A thought, a promise, a plan, a name…</string>
+    <string name="capture_note">Saved on this phone, encrypted. Dates, names and promises are picked out for you to check.</string>
+    <string name="capture_open">New note</string>
+
+    <!-- privacy -->
+    <string name="privacy_promise">Nothing leaves this phone. Engram has no internet permission.</string>
+    <plurals name="privacy_kept">
+        <item quantity="one">%1$d memory kept.</item>
+        <item quantity="other">%1$d memories kept.</item>
+    </plurals>
+    <string name="privacy_key">Key protection: %1$s.</string>
+    <string name="privacy_sources">What Engram may notice</string>
+    <string name="privacy_sources_body">Switching a source off stops new things from it. What is already kept stays until you forget it below.</string>
+    <string name="privacy_notification_apps">Apps whose notifications are kept</string>
+    <string name="metrics_title">Staying quiet</string>
+    <plurals name="metrics_waited">
+        <item quantity="one">Past 7 days: %1$d thing was prepared quietly instead of interrupting you.</item>
+        <item quantity="other">Past 7 days: %1$d things were prepared quietly instead of interrupting you.</item>
+    </plurals>
+    <string name="metrics_shown">Cards shown</string>
+    <string name="metrics_acted">Cards you acted on</string>
+    <string name="metrics_dismissed">Cards you dismissed</string>
+    <string name="metrics_note">Counted on this phone only. Never sent anywhere.</string>
+    <string name="audit_callers">Apps that asked for your memories</string>
+    <string name="audit_callers_none">No other app has read anything.</string>
+    <plurals name="audit_reads">
+        <item quantity="one">%1$d request, %2$d things returned</item>
+        <item quantity="other">%1$d requests, %2$d things returned</item>
+    </plurals>
+    <string name="audit_log">Activity log</string>
+    <string name="audit_none">Nothing recorded yet.</string>
+    <string name="audit_more">Show more</string>
+    <string name="audit_actor_you">You</string>
+    <string name="audit_actor_engram">Engram</string>
+    <plurals name="audit_items">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <string name="audit_allowed">allowed</string>
+    <string name="audit_refused">refused</string>
+    <string name="lock_section">Locking</string>
+    <string name="lock_delay_title">Lock after leaving Engram</string>
+    <string name="lock_delay_now">Right away</string>
+    <string name="lock_delay_1m">After 1 minute</string>
+    <string name="lock_delay_5m">After 5 minutes</string>
+    <string name="lock_delay_15m">After 15 minutes</string>
+    <string name="lock_screen_off">Lock when the screen turns off</string>
+    <string name="lock_now">Lock now</string>
+    <string name="recovery_section">Recovery phrase</string>
+    <string name="recovery_ok_title">You wrote your phrase down</string>
+    <string name="recovery_unconfirmed_title">Your phrase was not checked</string>
+    <string name="recovery_reminder">It is the only way back in if this phone\'s key is lost, for example after a reset. Engram does not keep it and cannot show it again, so keep your paper safe.</string>
+    <string name="forget_section">Forget</string>
+    <string name="forget_body">To forget one memory or one person, open it and choose Forget. Here you can forget a whole source or everything.</string>
+    <string name="forget_source">Forget everything from a source</string>
+    <string name="forget_source_title">Forget everything from %1$s?</string>
+    <string name="forget_source_body">Every memory that came from this source is deleted from this phone. This cannot be undone.</string>
+    <string name="forget_everything">Forget everything</string>
+    <string name="forget_everything_title">Forget everything?</string>
+    <string name="forget_everything_body">All memories, people, files and promises are deleted from this phone. Your settings and recovery phrase stay. This cannot be undone.</string>
+    <string name="forget_everything_phrase">forget everything</string>
+    <string name="forget_delete_vault">Delete the vault and start over</string>
+    <string name="forget_delete_title">Delete the vault?</string>
+    <string name="forget_delete_body">Everything is deleted, including the keys and settings, and your recovery phrase will no longer open anything. Engram goes back to its first screen.</string>
+    <string name="forget_delete_phrase">delete vault</string>
+
+    <string name="pane_empty_title">Nothing open</string>
+    <string name="pane_empty_body">Pick a memory or a person from the list to see it here.</string>
 </resources>

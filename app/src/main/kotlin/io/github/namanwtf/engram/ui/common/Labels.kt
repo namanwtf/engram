@@ -1,0 +1,144 @@
+package io.github.namanwtf.engram.ui.common
+
+import androidx.annotation.StringRes
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.Draw
+import androidx.compose.material.icons.outlined.Downloading
+import androidx.compose.material.icons.outlined.Hub
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.Screenshot
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Sms
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.automirrored.outlined.Notes
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.ui.graphics.vector.ImageVector
+import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.core.model.CaptureSource
+import io.github.namanwtf.engram.core.model.CardKind
+import io.github.namanwtf.engram.core.model.ItemKind
+import io.github.namanwtf.engram.core.model.Sensitivity
+import io.github.namanwtf.engram.core.model.UserState
+
+@StringRes fun CaptureSource.labelRes(): Int = when (this) {
+    CaptureSource.MANUAL -> R.string.source_manual
+    CaptureSource.SHARE -> R.string.source_share
+    CaptureSource.TILE -> R.string.source_tile
+    CaptureSource.SCREENSHOT -> R.string.source_screenshot
+    CaptureSource.CAMERA -> R.string.source_camera
+    CaptureSource.VOICE -> R.string.source_voice
+    CaptureSource.NOTIFICATION -> R.string.source_notification
+    CaptureSource.CALENDAR -> R.string.source_calendar
+    CaptureSource.CLIPBOARD -> R.string.source_clipboard
+    CaptureSource.LINK -> R.string.source_link
+    CaptureSource.IMPORT -> R.string.source_import
+}
+
+/** One plain line on why a source is useful and what it reads. Shown beside its switch. */
+@StringRes fun CaptureSource.whyRes(): Int = when (this) {
+    CaptureSource.MANUAL -> R.string.source_manual_why
+    CaptureSource.SHARE -> R.string.source_share_why
+    CaptureSource.TILE -> R.string.source_tile_why
+    CaptureSource.SCREENSHOT -> R.string.source_screenshot_why
+    CaptureSource.CAMERA -> R.string.source_camera_why
+    CaptureSource.VOICE -> R.string.source_voice_why
+    CaptureSource.NOTIFICATION -> R.string.source_notification_why
+    CaptureSource.CALENDAR -> R.string.source_calendar_why
+    CaptureSource.CLIPBOARD -> R.string.source_clipboard_why
+    CaptureSource.LINK -> R.string.source_link_why
+    CaptureSource.IMPORT -> R.string.source_import_why
+}
+
+fun CaptureSource.icon(): ImageVector = when (this) {
+    CaptureSource.MANUAL -> Icons.Outlined.Draw
+    CaptureSource.SHARE -> Icons.Outlined.Share
+    CaptureSource.TILE -> Icons.Outlined.Bolt
+    CaptureSource.SCREENSHOT -> Icons.Outlined.Screenshot
+    CaptureSource.CAMERA -> Icons.Outlined.PhotoCamera
+    CaptureSource.VOICE -> Icons.Outlined.Mic
+    CaptureSource.NOTIFICATION -> Icons.Outlined.Notifications
+    CaptureSource.CALENDAR -> Icons.Outlined.CalendarMonth
+    CaptureSource.CLIPBOARD -> Icons.Outlined.ContentPaste
+    CaptureSource.LINK -> Icons.Outlined.Hub
+    CaptureSource.IMPORT -> Icons.Outlined.Downloading
+}
+
+/** The sources a person can switch on or off. Typed notes are always the person's own act, and the rest are not capture. */
+val ToggleableSources: List<CaptureSource> = listOf(
+    CaptureSource.SHARE, CaptureSource.TILE, CaptureSource.CLIPBOARD, CaptureSource.CAMERA, CaptureSource.VOICE,
+    CaptureSource.SCREENSHOT, CaptureSource.NOTIFICATION, CaptureSource.CALENDAR,
+)
+
+/** Sources that act without a gesture: off until enabled, and the ones that need a system permission. */
+fun CaptureSource.isBackground(): Boolean = this == CaptureSource.SCREENSHOT || this == CaptureSource.NOTIFICATION || this == CaptureSource.CALENDAR
+
+@StringRes fun ItemKind.labelRes(): Int = when (this) {
+    ItemKind.NOTE -> R.string.kind_note
+    ItemKind.MESSAGE -> R.string.kind_message
+    ItemKind.SCREENSHOT -> R.string.kind_screenshot
+    ItemKind.PHOTO -> R.string.kind_photo
+    ItemKind.VOICE -> R.string.kind_voice
+    ItemKind.WEB -> R.string.kind_web
+    ItemKind.EVENT -> R.string.kind_event
+    ItemKind.OTHER -> R.string.kind_other
+}
+
+fun ItemKind.icon(): ImageVector = when (this) {
+    ItemKind.NOTE -> Icons.AutoMirrored.Outlined.Notes
+    ItemKind.MESSAGE -> Icons.Outlined.Sms
+    ItemKind.SCREENSHOT -> Icons.Outlined.Screenshot
+    ItemKind.PHOTO -> Icons.Outlined.Image
+    ItemKind.VOICE -> Icons.Outlined.Mic
+    ItemKind.WEB -> Icons.Outlined.Language
+    ItemKind.EVENT -> Icons.Outlined.Event
+    ItemKind.OTHER -> Icons.Outlined.MoreHoriz
+}
+
+@StringRes fun Sensitivity.labelRes(): Int = when (this) {
+    Sensitivity.GENERAL -> R.string.sensitivity_general
+    Sensitivity.PERSONAL -> R.string.sensitivity_personal
+    Sensitivity.SENSITIVE -> R.string.sensitivity_sensitive
+}
+
+@StringRes fun UserState.labelRes(): Int = when (this) {
+    UserState.AUTO -> R.string.state_auto
+    UserState.CONFIRMED -> R.string.state_confirmed
+    UserState.CORRECTED -> R.string.state_corrected
+    UserState.REJECTED -> R.string.state_rejected
+}
+
+@StringRes fun CardKind.labelRes(): Int = when (this) {
+    CardKind.REPLY_OWED -> R.string.card_reply_owed
+    CardKind.FOLLOW_UP -> R.string.card_follow_up
+    CardKind.TRAVEL -> R.string.card_travel
+    CardKind.OTHER -> R.string.card_other
+}
+
+/** The extraction kinds the rules produce (see core ExtractionKind, stored lower case). Unknown kinds fall back to their own name. */
+@StringRes fun extractionKindRes(kind: String): Int? = when (kind) {
+    "date" -> R.string.ext_date
+    "person" -> R.string.ext_person
+    "org" -> R.string.ext_org
+    "place" -> R.string.ext_place
+    "promise" -> R.string.ext_promise
+    "question" -> R.string.ext_question
+    "booking" -> R.string.ext_booking
+    "amount" -> R.string.ext_amount
+    else -> null
+}
+
+/** What a few lines of core's search reasons mean in the person's language. "mentions <name>" keeps the name. */
+fun searchReasonRes(reason: String): Pair<Int, String?> = when {
+    reason == "words match" -> R.string.reason_words to null
+    reason == "similar wording" -> R.string.reason_similar to null
+    reason == "recent" -> R.string.reason_recent to null
+    reason.startsWith("mentions") -> R.string.reason_mentions to reason.removePrefix("mentions").trim().ifEmpty { null }
+    else -> R.string.reason_other to reason
+}
