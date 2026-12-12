@@ -1,0 +1,198 @@
+package io.github.namanwtf.engram.core.models
+
+import java.io.File
+import java.io.InputStream
+import java.nio.file.Files
+import java.security.MessageDigest
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class ModelCatalogTest {
+    @Test fun builtInTableIsSoundAndHonest() {
+        val c = ModelCatalog.builtIn()
+        assertTrue(c.models.isNotEmpty())
+        assertEquals(emptyList(), c.problems())
+        for (m in c.models) {
+            assertTrue(m.licence in OsiLicences.ALLOWED, m.id)
+            // nothing is pinned until the owner has the real files: a made-up hash would be worse than none
+            if (m.sha256 == null) assertNull(m.sizeBytes, m.id)
+        }
+        val ocr = c.forFeature("ocr")
+        assertTrue(ocr.any { it.role == "detector" })
+        assertTrue(ocr.any { it.role == "recognizer" && it.script == "latin" })
+        assertTrue(ocr.any { it.role == "recognizer" && it.script == "devanagari" })
+        assertTrue(ocr.filter { it.format == "onnx" }.isNotEmpty())
+    }
+
+    @Test fun problemsAreFound() {
+        val ok = spec()
+        val bad = listOf(
+            ok.copy(id = "Bad Id"), ok.copy(licence = "CC-BY-NC-4.0"), ok.copy(sha256 = "ABC"), ok.copy(sha256 = "a".repeat(64)),
+            ok.copy(sourceUrl = "http://example.org"), ok.copy(fileName = "../x.onnx"), ok.copy(format = "pickle"), ok.copy(maxBytes = 0),
+        )
+        for (b in bad) assertTrue(ModelCatalog(listOf(b)).problems().isNotEmpty(), b.toString())
+        assertTrue(ModelCatalog(listOf(ok, ok)).problems().any { "duplicate" in it })
+        assertEquals(emptyList(), ModelCatalog(listOf(ok)).problems())
+    }
+
+    @Test fun deviceFit() {
+        val m = spec().copy(minRamMb = 1536, minSdk = 26)
+        assertTrue(DeviceFit(2048, 26).fits(m))
+        assertFalse(DeviceFit(1024, 34).fits(m))
+        assertFalse(DeviceFit(4096, 25).fits(m))
+    }
+}
+
+internal fun spec(id: String = "test-det", sha: String? = null, size: Long? = null, max: Long = 1_000_000, format: String = "onnx") = ModelSpec(
+    id = id, feature = "ocr", role = "detector", purpose = "test", format = format, fileName = "x.$format", licence = "Apache-2.0",
+    sourceUrl = "https://example.org/x", publisherPage = "https://example.org/", sizeBytes = size, maxBytes = max, sha256 = sha, minRamMb = 1024,
+)
+
+class ModelInventoryTest {
+    private val dir: File = Files.createTempDirectory("engram-models").toFile()
+    private var clock = 1_000L
+
+    @AfterTest fun cleanup() { dir.deleteRecursively() }
+
+    private fun onnxBytes(n: Int, seed: Int = 1): ByteArray = ByteArray(n) { i -> if (i == 0) 0x08 else ((i * 31 + seed) and 0xff).toByte() }
+    private fun sha(b: ByteArray) = ModelInventory.hex(MessageDigest.getInstance("SHA-256").digest(b))
+    private fun inv(vararg specs: ModelSpec) = ModelInventory(dir, ModelCatalog(specs.toList())) { clock }
+    private fun files() = dir.listFiles()!!.map { it.name }.sorted()
+
+    @Test fun aPinnedFileIsSwitchedOnWithoutAsking() {
+        val bytes = onnxBytes(200_000)
+        val i = inv(spec(sha = sha(bytes), size = bytes.size.toLong()))
+        val staged = assertIs<StageResult.Ready>(i.stage("test-det", bytes.inputStream())).staged
+        assertTrue(staged.pinned)
+        val rec = assertIs<ActivateResult.Installed>(i.activate(staged)).record
+        assertEquals(Trust.PINNED.wire, rec.trust)
+        val f = assertNotNull(i.fileFor("test-det"))
+        assertTrue(f.readBytes().contentEquals(bytes))
+        assertEquals(listOf("installed.json", rec.storedName), files())
+        assertTrue(rec.storedName.startsWith("test-det-") && rec.storedName.endsWith(".onnx"))
+    }
+
+    @Test fun aPinnedFileWithAnotherHashIsRefusedAndLeavesNothing() {
+        val bytes = onnxBytes(5000)
+        val i = inv(spec(sha = sha(onnxBytes(5000, seed = 2)), size = 5000))
+        val r = assertIs<StageResult.Rejected>(i.stage("test-det", bytes.inputStream()))
+        assertEquals(StageResult.Reason.HASH_MISMATCH, r.reason)
+        assertEquals(sha(bytes), r.detail)
+        assertTrue(files().isEmpty())
+        assertNull(i.fileFor("test-det"))
+    }
+
+    @Test fun aPinnedSizeMustMatchExactly() {
+        val bytes = onnxBytes(5000)
+        assertEquals(StageResult.Reason.SIZE_MISMATCH, assertIs<StageResult.Rejected>(inv(spec(sha = sha(bytes), size = 4999)).stage("test-det", bytes.inputStream())).reason)
+        assertEquals(StageResult.Reason.SIZE_MISMATCH, assertIs<StageResult.Rejected>(inv(spec(sha = sha(bytes), size = 5001)).stage("test-det", bytes.inputStream())).reason)
+        assertTrue(files().isEmpty())
+    }
+
+    @Test fun anUnpinnedFileNeedsTheFirstEightCharactersOfItsHash() {
+        val bytes = onnxBytes(10_000)
+        val i = inv(spec())
+        val staged = assertIs<StageResult.Ready>(i.stage("test-det", bytes.inputStream())).staged
+        assertFalse(staged.pinned)
+        assertEquals(sha(bytes), staged.sha256)
+        assertEquals(sha(bytes).take(8), staged.prefix)
+        assertEquals(ActivateResult.WrongConfirmation, i.activate(staged, null))
+        assertEquals(ActivateResult.WrongConfirmation, i.activate(staged, "00000000"))
+        assertEquals(ActivateResult.WrongConfirmation, i.activate(staged, sha(bytes).take(7)))
+        assertNull(i.fileFor("test-det"), "nothing is switched on before the confirmation")
+        // spaces and capitals are forgiven
+        val rec = assertIs<ActivateResult.Installed>(i.activate(staged, " " + sha(bytes).take(8).uppercase())).record
+        assertEquals(Trust.CONFIRMED.wire, rec.trust)
+        assertEquals(sha(bytes).take(8), rec.confirmedPrefix)
+        assertEquals(clock, rec.installedAt)
+        assertNotNull(i.fileFor("test-det"))
+        // the decision is kept across restarts
+        assertEquals(rec, inv(spec()).installed().single())
+    }
+
+    @Test fun oversizedUnpinnedImportStopsAtTheLimitWithoutReadingItAll() {
+        var served = 0L
+        val endless = object : InputStream() {
+            override fun read(): Int = throw UnsupportedOperationException()
+            override fun read(b: ByteArray, off: Int, len: Int): Int { b.fill(0x08, off, off + len); served += len; return len }
+        }
+        val r = assertIs<StageResult.Rejected>(inv(spec(max = 300_000)).stage("test-det", endless))
+        assertEquals(StageResult.Reason.TOO_LARGE, r.reason)
+        assertTrue(served < 300_000 + 128 * 1024, "read $served bytes")
+        assertTrue(files().isEmpty())
+    }
+
+    @Test fun formatChecks() {
+        assertEquals(StageResult.Reason.NOT_ONNX, assertIs<StageResult.Rejected>(inv(spec()).stage("test-det", "PK zip".toByteArray().inputStream())).reason)
+        assertEquals(StageResult.Reason.EMPTY, assertIs<StageResult.Rejected>(inv(spec()).stage("test-det", ByteArray(0).inputStream())).reason)
+        val dict = spec(id = "test-dict", format = "text")
+        assertIs<StageResult.Ready>(inv(dict).stage("test-dict", "a\nb\nह\n".toByteArray().inputStream()))
+        assertEquals(StageResult.Reason.NOT_TEXT, assertIs<StageResult.Rejected>(inv(dict).stage("test-dict", byteArrayOf(0xC3.toByte(), 0x28))).reason)
+        assertEquals(StageResult.Reason.UNKNOWN_MODEL, assertIs<StageResult.Rejected>(inv(spec()).stage("nope", ByteArray(1).inputStream())).reason)
+    }
+
+    private fun ModelInventory.stage(id: String, b: ByteArray) = stage(id, b.inputStream())
+
+    @Test fun aFileAcceptedBeforeAPinExistedIsNotUsedWhenThePinSaysOtherwise() {
+        val bytes = onnxBytes(4000)
+        val first = inv(spec())
+        first.activate(assertIs<StageResult.Ready>(first.stage("test-det", bytes)).staged, sha(bytes).take(8))
+        // an app update pins a different file
+        val later = inv(spec(sha = sha(onnxBytes(4000, seed = 9)), size = 4000))
+        assertIs<ModelStatus.PinChanged>(later.status("test-det"))
+        assertNull(later.fileFor("test-det"))
+        // and the same file once pinned is fine
+        assertIs<ModelStatus.Ready>(inv(spec(sha = sha(bytes), size = 4000)).status("test-det"))
+    }
+
+    @Test fun aDamagedFileIsNotUsed() {
+        val bytes = onnxBytes(4000)
+        val i = inv(spec())
+        val rec = assertIs<ActivateResult.Installed>(i.activate(assertIs<StageResult.Ready>(i.stage("test-det", bytes)).staged, sha(bytes).take(8))).record
+        File(dir, rec.storedName).appendBytes(byteArrayOf(1))
+        assertIs<ModelStatus.Damaged>(i.status("test-det"))
+        assertNull(i.fileFor("test-det"))
+    }
+
+    @Test fun reimportReplacesTheOldFile() {
+        val a = onnxBytes(3000, 1); val b = onnxBytes(3500, 2)
+        val i = inv(spec())
+        i.activate(assertIs<StageResult.Ready>(i.stage("test-det", a)).staged, sha(a).take(8))
+        i.activate(assertIs<StageResult.Ready>(i.stage("test-det", b)).staged, sha(b).take(8))
+        assertTrue(i.fileFor("test-det")!!.readBytes().contentEquals(b))
+        assertEquals(2, files().size) // the record and the one file
+    }
+
+    @Test fun removeDeleteAllAndCleanUp() {
+        val bytes = onnxBytes(3000)
+        val i = inv(spec(), spec(id = "test-rec"))
+        i.activate(assertIs<StageResult.Ready>(i.stage("test-det", bytes)).staged, sha(bytes).take(8))
+        i.activate(assertIs<StageResult.Ready>(i.stage("test-rec", bytes)).staged, sha(bytes).take(8))
+        assertTrue(i.remove("test-det"))
+        assertNull(i.fileFor("test-det")); assertNotNull(i.fileFor("test-rec"))
+        assertFalse(i.remove("test-det"))
+        // leftovers of an import cut off by a crash: a staging file and a file no record names
+        File(dir, ".staging-x.part").writeBytes(bytes)
+        File(dir, "test-det-0000000000000000.onnx").writeBytes(bytes)
+        i.cleanUp()
+        assertEquals(2, files().size)
+        assertNotNull(i.fileFor("test-rec"))
+        i.deleteAll()
+        assertTrue(files().isEmpty())
+        assertNull(i.fileFor("test-rec"))
+    }
+
+    @Test fun discardThrowsTheStagedFileAway() {
+        val i = inv(spec())
+        val staged = assertIs<StageResult.Ready>(i.stage("test-det", onnxBytes(100))).staged
+        assertEquals(1, files().size)
+        i.discard(staged)
+        assertTrue(files().isEmpty())
+    }
+}
