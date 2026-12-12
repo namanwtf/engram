@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.namanwtf.engram.R
@@ -24,7 +25,6 @@ import io.github.namanwtf.engram.ui.common.attachmentKindRes
 import io.github.namanwtf.engram.ui.common.mimeLabelRes
 import io.github.namanwtf.engram.ui.common.sizeUnit
 import io.github.namanwtf.engram.ui.theme.Spacing
-import java.util.Locale
 
 /** What was kept alongside the text: kind, type and size only. The files stay encrypted. */
 @Composable
@@ -49,8 +49,11 @@ fun AttachmentsSection(item: Item) {
 }
 
 @Composable
-private fun sizeText(bytes: Long): String = when (sizeUnit(bytes)) {
-    SizeUnit.MB -> stringResource(R.string.size_mb, String.format(Locale.getDefault(), "%.1f", bytes / 1_048_576.0))
-    SizeUnit.KB -> stringResource(R.string.size_kb, String.format(Locale.getDefault(), "%.0f", bytes / 1024.0))
-    SizeUnit.BYTES -> stringResource(R.string.size_bytes, bytes)
+private fun sizeText(bytes: Long): String {
+    val locale = LocalConfiguration.current.locales[0] // observable: recomposes when the phone's language changes
+    return when (sizeUnit(bytes)) {
+        SizeUnit.MB -> stringResource(R.string.size_mb, String.format(locale, "%.1f", bytes / 1_048_576.0))
+        SizeUnit.KB -> stringResource(R.string.size_kb, String.format(locale, "%.0f", bytes / 1024.0))
+        SizeUnit.BYTES -> stringResource(R.string.size_bytes, bytes)
+    }
 }
