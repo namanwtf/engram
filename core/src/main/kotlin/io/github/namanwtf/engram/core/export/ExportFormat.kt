@@ -4,7 +4,6 @@ import io.github.namanwtf.engram.core.crypto.Aead
 import io.github.namanwtf.engram.core.crypto.Hkdf
 import io.github.namanwtf.engram.core.crypto.Recovery
 import io.github.namanwtf.engram.core.crypto.StreamAead
-import io.github.namanwtf.engram.core.db.Schema
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.EOFException
@@ -12,12 +11,15 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.security.MessageDigest
 
-/** Why an export could not be read or written. The screens turn each reason into a sentence. */
-class ExportException(val reason: Reason, message: String, cause: Throwable? = null) : Exception(message, cause) {
+/**
+ * Why an export could not be read or written. The screens turn each reason into a sentence. [older] is set with
+ * [Reason.UNSUPPORTED_VERSION] when the file comes from an older Engram (an earlier schema), not a newer one.
+ */
+class ExportException(val reason: Reason, message: String, cause: Throwable? = null, val older: Boolean = false) : Exception(message, cause) {
     enum class Reason {
         /** Not an Engram export at all. */
         NOT_AN_EXPORT,
-        /** An export of a format or schema this build does not know (a newer Engram made it). */
+        /** An export of a format or schema this build does not read: a newer Engram made it, or an older one ([ExportException.older]). */
         UNSUPPORTED_VERSION,
         /** The words are not a recovery phrase (wrong number of words, a word that cannot be one, the check word does not match). */
         BAD_PHRASE,
@@ -86,6 +88,11 @@ class ExportHeader internal constructor(
 
 object ExportFormat {
     const val FORMAT = 1
+    /**
+     * Format 1 holds the tables and columns of database schema 4, and only those: the header says so, and a file of any other schema
+     * is refused. A migration that changes what is stored needs a new format (a guard test walks the schema to make sure of it).
+     */
+    const val FORMAT1_SCHEMA = 4
     const val MAX_HEADER = 4096
     /** No record is larger than this (an item's text is at most 256,000 characters, under 1 MiB of UTF-8). */
     const val MAX_RECORD = 4 * 1024 * 1024
@@ -119,7 +126,7 @@ object ExportFormat {
         val text = buildString {
             append("engram-export=1\n")
             append("format=").append(FORMAT).append('\n')
-            append("schema=").append(Schema.VERSION).append('\n')
+            append("schema=").append(FORMAT1_SCHEMA).append('\n')
             append("created=").append(createdAt).append('\n')
             append("export_id=").append(hex(exportId)).append('\n')
             append("kdf=hkdf-sha256\n")
@@ -130,7 +137,7 @@ object ExportFormat {
             append("check=").append(hex(check)).append('\n')
         }.toByteArray(Charsets.UTF_8)
         val bytes = MAGIC + byteArrayOf(FORMAT.toByte(), (text.size ushr 8).toByte(), text.size.toByte()) + text
-        return ExportHeader(FORMAT, Schema.VERSION, createdAt, exportId, check, bytes) to key
+        return ExportHeader(FORMAT, FORMAT1_SCHEMA, createdAt, exportId, check, bytes) to key
     }
 
     /** Reads and checks the header; [input] is left at the first byte of the body. Never reads more than [MAX_HEADER] bytes of header. */
@@ -139,7 +146,7 @@ object ExportFormat {
         try { readExactly(input, pre) } catch (e: EOFException) { throw ExportException(ExportException.Reason.NOT_AN_EXPORT, "too short", e) }
         if (!pre.copyOfRange(0, MAGIC.size).contentEquals(MAGIC)) throw ExportException(ExportException.Reason.NOT_AN_EXPORT, "no export magic")
         val format = pre[4].toInt() and 0xff
-        if (format != FORMAT) throw ExportException(ExportException.Reason.UNSUPPORTED_VERSION, "export format $format")
+        if (format != FORMAT) throw ExportException(ExportException.Reason.UNSUPPORTED_VERSION, "export format $format", older = format < FORMAT)
         val len = ((pre[5].toInt() and 0xff) shl 8) or (pre[6].toInt() and 0xff)
         if (len > MAX_HEADER) throw ExportException(ExportException.Reason.TOO_LARGE, "header of $len bytes")
         val text = ByteArray(len)
@@ -154,7 +161,9 @@ object ExportFormat {
         }
         if (map["engram-export"] != "1" || map["format"] != FORMAT.toString()) throw ExportException(ExportException.Reason.UNSUPPORTED_VERSION, "header format")
         val schema = map["schema"]?.toIntOrNull() ?: throw damaged("schema")
-        if (schema < 1 || schema > Schema.VERSION) throw ExportException(ExportException.Reason.UNSUPPORTED_VERSION, "schema $schema, this build knows ${Schema.VERSION}")
+        if (schema != FORMAT1_SCHEMA) {
+            throw ExportException(ExportException.Reason.UNSUPPORTED_VERSION, "schema $schema, format $FORMAT holds schema $FORMAT1_SCHEMA", older = schema < FORMAT1_SCHEMA)
+        }
         if (map["kdf"] != "hkdf-sha256" || map["key"] != "recovery-phrase" || map["root_info"] != ROOT_LABEL || map["info"] != EXPORT_LABEL || map["chunk"] != StreamAead.CHUNK.toString()) {
             throw ExportException(ExportException.Reason.UNSUPPORTED_VERSION, "key derivation")
         }
