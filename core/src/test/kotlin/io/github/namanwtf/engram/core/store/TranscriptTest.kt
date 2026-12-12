@@ -164,6 +164,35 @@ class TranscriptTest {
         assertEquals("written elsewhere", f.store.getItem(id)!!.text)
     }
 
+    /** The edit dialog saves the title and the text together: a new title alone is not a correction of the words. */
+    @Test fun aTitleOnlyEditKeepsTheTranscriptionWaiting() {
+        val f = StoreFixture()
+        val id = voice(f)
+        f.store.updateItem(id, title = "Groceries", text = "") // what the dialog sends when only the title changed
+        assertEquals("Groceries", f.store.getItem(id)!!.title)
+        assertNull(f.store.transcriptOf(id), "no 'written by you' record")
+        assertEquals("pending", f.store.jobState(id, "transcribe")); assertEquals(listOf(id to "transcribe"), f.store.pendingJobs("transcribe"))
+        // blank text typed before the first transcript is not a correction either
+        f.store.updateItem(id, text = "   ")
+        assertNull(f.store.transcriptOf(id)); assertEquals("pending", f.store.jobState(id, "transcribe"))
+        f.store.updateItem(id, text = "")
+        val att = f.store.getItem(id)!!.attachments.single().id
+        assertEquals(TranscriptWrite.STORED, f.store.setTranscript(id, att, "buy rice and dal", "m", "en", 0.8f))
+    }
+
+    @Test fun aTitleOnlyEditDoesNotRelabelATranscriptAsCorrected() {
+        val f = StoreFixture()
+        val id = voice(f)
+        val att = f.store.getItem(id)!!.attachments.single().id
+        f.store.setTranscript(id, att, "buy rice and dal", "m", "en", 0.8f)
+        f.store.updateItem(id, title = "Groceries", text = "buy rice and dal")
+        assertEquals(UserState.AUTO, f.store.transcriptOf(id)!!.userState)
+        assertEquals("m", f.store.transcriptOf(id)!!.modelId)
+        // a real change to the words is a correction
+        f.store.updateItem(id, title = "Groceries", text = "buy rice and dal, and atta")
+        assertEquals(UserState.CORRECTED, f.store.transcriptOf(id)!!.userState)
+    }
+
     @Test fun triesAreCountedBeforeTheWorkAndCapped() {
         val f = StoreFixture()
         val id = voice(f)

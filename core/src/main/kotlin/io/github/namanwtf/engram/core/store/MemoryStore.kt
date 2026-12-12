@@ -503,24 +503,32 @@ class MemoryStore(
     fun updateItem(id: String, title: String? = null, text: String? = null, sensitivity: Sensitivity? = null, dueAt: Long? = null, clearDue: Boolean = false) = synchronized(lock) {
         db.transaction {
             if (title != null) db.execute("UPDATE items SET title = ?, updated_at = ? WHERE id = ?", listOf(title, now(), id))
-            if (text != null) {
-                db.execute("UPDATE items SET text = ?, updated_at = ? WHERE id = ?", listOf(text.take(MAX_TEXT_CHARS), now(), id))
-                // the person's own words: a transcript they edited is never replaced by a later run. Text written on a voice note before
-                // its first transcript is theirs too: it gets a 'corrected' record (no model) and the waiting transcription is dropped.
-                db.execute(
-                    "INSERT INTO transcripts(item_id, attachment_id, model_id, language, confidence, created_at, updated_at, user_state) " +
-                        "SELECT i.id, COALESCE((SELECT a.id FROM attachments a WHERE a.item_id = i.id AND a.kind = 'audio' ORDER BY a.created_at LIMIT 1), ''), " +
-                        "'', '', 0, ?, ?, 'corrected' FROM items i WHERE i.id = ? AND i.kind = 'voice' " +
-                        "ON CONFLICT(item_id) DO UPDATE SET user_state = 'corrected', updated_at = excluded.updated_at",
-                    listOf(now(), now(), id),
-                )
-                db.execute("UPDATE jobs SET state = 'done' WHERE item_id = ? AND kind = 'transcribe' AND state != 'done'", listOf(id))
+            val before = if (text != null) db.queryOne("SELECT text, kind FROM items WHERE id = ?", listOf(id)) { it.getString(0) to it.getString(1) } else null
+            val newText = text?.take(MAX_TEXT_CHARS)
+            // only a real change to the text counts: saving the edit dialog with just a new title must not touch the transcript or its job
+            val textChanged = newText != null && before != null && newText != before.first
+            if (textChanged) {
+                db.execute("UPDATE items SET text = ?, updated_at = ? WHERE id = ?", listOf(newText, now(), id))
+                // the person's own words: a transcript they edited is never replaced by a later run. Words written on a voice note before
+                // its first transcript are theirs too (they get a 'corrected' record with no model, and the waiting transcription is
+                // dropped), but only when there are words: an empty text is not a correction (D62).
+                val hasTranscript = db.count("SELECT COUNT(*) FROM transcripts WHERE item_id = ?", listOf(id)) > 0
+                if (before!!.second == ItemKind.VOICE.wire && (hasTranscript || newText!!.isNotBlank())) {
+                    db.execute(
+                        "INSERT INTO transcripts(item_id, attachment_id, model_id, language, confidence, created_at, updated_at, user_state) " +
+                            "SELECT i.id, COALESCE((SELECT a.id FROM attachments a WHERE a.item_id = i.id AND a.kind = 'audio' ORDER BY a.created_at LIMIT 1), ''), " +
+                            "'', '', 0, ?, ?, 'corrected' FROM items i WHERE i.id = ? " +
+                            "ON CONFLICT(item_id) DO UPDATE SET user_state = 'corrected', updated_at = excluded.updated_at",
+                        listOf(now(), now(), id),
+                    )
+                    db.execute("UPDATE jobs SET state = 'done' WHERE item_id = ? AND kind = 'transcribe' AND state != 'done'", listOf(id))
+                }
             }
             if (sensitivity != null) db.execute("UPDATE items SET sensitivity = ?, updated_at = ? WHERE id = ?", listOf(sensitivity.wire, now(), id))
             if (dueAt != null) db.execute("UPDATE items SET due_at = ?, updated_at = ? WHERE id = ?", listOf(dueAt, now(), id))
             if (clearDue) db.execute("UPDATE items SET due_at = NULL, updated_at = ? WHERE id = ?", listOf(now(), id))
-            if (sensitivity == null && (title != null || text != null)) reclassify(id)
-            if (title != null || text != null) analyze(id)
+            if (sensitivity == null && (title != null || textChanged)) reclassify(id)
+            if (title != null || textChanged) analyze(id)
         }
         cards.refreshForItem(id)
     }

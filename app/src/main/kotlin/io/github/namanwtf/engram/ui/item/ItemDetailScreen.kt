@@ -88,7 +88,7 @@ fun ItemDetailScreen(
                         ) { Text(stringResource(R.string.item_forget), color = MaterialTheme.colorScheme.error) }
                         Spacer(Modifier.height(Spacing.m))
                     }
-                    if (editing) EditItemDialog(d.item, onSave = { t, x -> model.saveText(itemId, t, x); editing = false }, onDismiss = { editing = false })
+                    if (editing) EditItemDialog(d.item, onSave = { t, x -> model.saveText(d.item, t, x); editing = false }, onDismiss = { editing = false })
                     if (forgetting) {
                         ConfirmDialog(
                             title = stringResource(R.string.item_forget_title),

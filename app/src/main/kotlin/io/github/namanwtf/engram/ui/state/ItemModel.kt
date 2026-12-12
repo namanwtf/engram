@@ -115,8 +115,15 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
         change { db.transaction { graph.renameEntity(entityId, name.trim()) } }
     }
 
-    fun saveText(id: String, title: String, text: String) {
-        scope.launch { c.changeAndSay(R.string.msg_item_updated, R.string.msg_save_failed) { updateItem(id, title = title.trim(), text = text.trim()) } }
+    /**
+     * Saves the edit dialog. Only what changed is sent: an unchanged text is not written again, so a new title on a voice note does not
+     * count as the person's own words and its transcription keeps waiting (D62).
+     */
+    fun saveText(item: Item, title: String, text: String) {
+        val t = title.trim().takeIf { it != item.title.trim() }
+        val x = text.trim().takeIf { it != item.text.trim() }
+        if (t == null && x == null) return
+        scope.launch { c.changeAndSay(R.string.msg_item_updated, R.string.msg_save_failed) { updateItem(item.id, title = t, text = x) } }
     }
 
     fun setSensitivity(id: String, s: Sensitivity) = change { updateItem(id, sensitivity = s) }
