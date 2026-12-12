@@ -1,8 +1,18 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.2.0
 
-A simpler Engram.
+A simpler Engram, and much more it can keep. Everything still stays on this phone: the app has no internet permission.
+
+New things it can keep (each one off until you switch it on):
+- Notifications, app by app. Android's hidden content stays hidden; one-time codes and bank messages are marked sensitive. Work-profile notifications are never read.
+- Your calendar, calendar by calendar, read when you unlock or ask, with no background job.
+- Voice notes, recorded in Engram and turned into text on the phone (English, Hindi, Hinglish) while charging or when you tap "Transcribe now".
+- Text in pictures and screenshots, read on the phone while charging or when you tap "Read text now".
+
+The models for voice and pictures are not in the app: you import the files once in Settings > Models, and Engram checks each one before use. Encrypted export and restore (Settings > Backup) move your whole memory to a new phone in one file that only your backup words can open.
+
+What changed in the app:
 
 - First run is one screen: "Start", and you are in. No phrase to copy, no check, no list of sources. A small "Restore from a backup" brings back an export on a new phone.
 - Backup words (the old recovery phrase) are kept, encrypted, inside the memory. Settings > Backup shows them again after your screen lock, with a Copy button (the clipboard is cleared after a minute, if it still holds them) and screenshots allowed; Engram never keeps a screenshot of them in the memory. Leaving or pausing the app hides them. A quiet card on Home asks you to save them; "Not now" puts it away for 30 days.
