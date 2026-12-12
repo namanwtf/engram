@@ -109,8 +109,13 @@ class MemoryStore(
      * updates many items and cleans up once at the end).
      */
     fun capture(raw: NewCapture, collectOrphans: Boolean = true): CaptureResult = synchronized(lock) {
-        // one huge item must not make every list and search fail (a cursor window is about 2 MB)
-        val c = raw.copy(text = raw.text.take(MAX_TEXT_CHARS), title = raw.title.take(MAX_TITLE_CHARS))
+        // one huge item must not make every list and search fail (a cursor window is about 2 MB); names and keys a source sends are
+        // bounded too, so whatever is stored also passes the checks of a restore
+        val c = raw.copy(
+            text = raw.text.take(MAX_TEXT_CHARS), title = raw.title.take(MAX_TITLE_CHARS),
+            sender = raw.sender?.take(MAX_NAME_CHARS), app = raw.app?.take(MAX_NAME_CHARS), thread = raw.thread?.take(MAX_NAME_CHARS),
+            sourceKey = raw.sourceKey?.let(::boundedKey),
+        )
         val needed = consentKeysOf(c)
         val consentKey = needed?.last() ?: c.source.wire
         if (c.source != CaptureSource.IMPORT && c.source != CaptureSource.LINK && (needed == null || needed.any { !consents.isEnabled(it) })) {
@@ -309,7 +314,8 @@ class MemoryStore(
      * Stores the text OCR read from one picture of an item (replacing an earlier reading of the same picture), marks the item's OCR job
      * done, and then does what an edit of the text does: sensitivity is raised if the new text looks private (an OTP in a screenshot is
      * only known once it is read), the rules run again over title + text + read text, and the full-text row, the vector and the cards
-     * follow. Blank [text] just records that the picture was read and held nothing. Returns false when the item is gone.
+     * follow. Blank [text] is kept as a reading with no text: the picture was read and held nothing, so it is not read again (after a
+     * restore either); search, analysis and the item's readings ([Item.recognized]) leave it out. Returns false when the item is gone.
      */
     fun setImageText(itemId: String, attachmentId: String?, text: String, confidence: Float, modelId: String): Boolean = synchronized(lock) {
         val ok = db.transaction {
@@ -317,12 +323,10 @@ class MemoryStore(
             if (attachmentId != null) db.execute("DELETE FROM recognized_text WHERE item_id = ? AND kind = ? AND attachment_id = ?", listOf(itemId, KIND_OCR, attachmentId))
             else db.execute("DELETE FROM recognized_text WHERE item_id = ? AND kind = ? AND attachment_id IS NULL", listOf(itemId, KIND_OCR))
             val clean = text.trim().take(MAX_TEXT_CHARS)
-            if (clean.isNotEmpty()) {
-                db.execute(
-                    "INSERT INTO recognized_text(id, item_id, attachment_id, kind, text, confidence, model_id, created_at) VALUES(?,?,?,?,?,?,?,?)",
-                    listOf(Ids.new(now()), itemId, attachmentId, KIND_OCR, clean, confidence.toDouble().coerceIn(0.0, 1.0), modelId.take(200), now()),
-                )
-            }
+            db.execute(
+                "INSERT INTO recognized_text(id, item_id, attachment_id, kind, text, confidence, model_id, created_at) VALUES(?,?,?,?,?,?,?,?)",
+                listOf(Ids.new(now()), itemId, attachmentId, KIND_OCR, clean, confidence.toDouble().coerceIn(0.0, 1.0), modelId.take(MAX_MODEL_CHARS), now()),
+            )
             db.execute("UPDATE items SET updated_at = ? WHERE id = ?", listOf(now(), itemId))
             db.execute("UPDATE jobs SET state = 'done' WHERE item_id = ? AND kind = ?", listOf(itemId, JOB_OCR))
             reclassify(itemId)
@@ -333,10 +337,11 @@ class MemoryStore(
         ok
     }
 
+    /** The readings of an item's pictures that found text (a picture read with nothing on it is not listed). */
     fun recognizedText(itemId: String): List<RecognizedText> = synchronized(lock) { recognizedInternal(itemId) }
 
     private fun recognizedInternal(itemId: String): List<RecognizedText> = db.query(
-        "SELECT id, item_id, attachment_id, kind, text, confidence, model_id, created_at FROM recognized_text WHERE item_id = ? ORDER BY attachment_id, id",
+        "SELECT id, item_id, attachment_id, kind, text, confidence, model_id, created_at FROM recognized_text WHERE item_id = ? AND text != '' ORDER BY attachment_id, id",
         listOf(itemId),
     ) { RecognizedText(it.getString(0), it.getString(1), it.getStringOrNull(2), it.getString(3), it.getString(4), it.getDouble(5).toFloat(), it.getString(6), it.getLong(7)) }
 
@@ -359,7 +364,7 @@ class MemoryStore(
                 "INSERT INTO transcripts(item_id, attachment_id, model_id, language, confidence, created_at, updated_at, user_state) VALUES(?,?,?,?,?,?,?,'auto') " +
                     "ON CONFLICT(item_id) DO UPDATE SET attachment_id = excluded.attachment_id, model_id = excluded.model_id, language = excluded.language, " +
                     "confidence = excluded.confidence, updated_at = excluded.updated_at, user_state = 'auto'",
-                listOf(itemId, attachmentId, modelId.take(100), language.take(40), confidence.toDouble().coerceIn(0.0, 1.0), now(), now()),
+                listOf(itemId, attachmentId, modelId.take(MAX_MODEL_CHARS), language.take(MAX_LANGUAGE_CHARS), confidence.toDouble().coerceIn(0.0, 1.0), now(), now()),
             )
             db.execute("UPDATE items SET text = ?, updated_at = ? WHERE id = ?", listOf(text.take(MAX_TEXT_CHARS), now(), itemId))
             reclassify(itemId)
@@ -662,6 +667,12 @@ class MemoryStore(
 
     companion object {
         const val MAX_TEXT_CHARS = 256_000
+        /** The longest model id and language tag kept with a transcript or a reading. */
+        const val MAX_MODEL_CHARS = 100
+        const val MAX_LANGUAGE_CHARS = 40
+        /** The longest sender, app or thread name kept with an item, and the longest source key. */
+        const val MAX_NAME_CHARS = 1000
+        const val MAX_KEY_CHARS = 1000
         const val JOB_OCR = "ocr"
         const val KIND_OCR = "ocr"
         const val MAX_TITLE_CHARS = 500
@@ -671,6 +682,12 @@ class MemoryStore(
         const val FORGOTTEN = "forgotten"
 
         /** The hash kept for a forgotten source key (the key itself names a calendar and an event; the hash only lets it be recognised). */
+        /**
+         * A source key of at most [MAX_KEY_CHARS]: a longer one (an app's notification tag can be anything) keeps its start, so a
+         * prefix search still finds it, and ends with the SHA-256 of the whole key, so it stays the same key and stays distinct.
+         */
+        fun boundedKey(key: String): String = if (key.length <= MAX_KEY_CHARS) key else key.take(MAX_KEY_CHARS - 65) + "#" + keyHash(key)
+
         fun keyHash(sourceKey: String): String =
             MessageDigest.getInstance("SHA-256").digest(sourceKey.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 
