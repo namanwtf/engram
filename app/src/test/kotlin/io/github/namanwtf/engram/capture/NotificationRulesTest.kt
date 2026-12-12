@@ -100,6 +100,16 @@ class NotificationRulesTest {
         assertTrue(!d.repeated("c", 2))
     }
 
+    @Test fun theSameNotificationHasTheSameSourceKeyAfterARestart() {
+        // a fresh dedupe is what a restarted process has: the key does not depend on it
+        val first = (decide(n(), dedupe = NotificationDedupe()) as NotificationDecision.Keep).capture.sourceKey!!
+        val afterRestart = (decide(n(), dedupe = NotificationDedupe()) as NotificationDecision.Keep).capture.sourceKey
+        assertEquals(first, afterRestart)
+        assertTrue(first.startsWith("notification:com.chat:0|com.chat|1|null|10:"))
+        val updated = (decide(n(text = "and the budget too"), dedupe = NotificationDedupe()) as NotificationDecision.Keep).capture.sourceKey
+        assertTrue(updated != first, "new content under the same key is a new item")
+    }
+
     @Test fun nothingFromAWorkProfileOrPrivateSpaceEvenForAnAllowedApp() {
         assertEquals(SkipReason.OTHER_PROFILE, skipped(n().copy(ownProfile = false)))
         assertEquals(SkipReason.OTHER_PROFILE, skipped(n(pkg = own).copy(ownProfile = false)))

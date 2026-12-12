@@ -4,6 +4,7 @@ import io.github.namanwtf.engram.core.extract.Direction
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewCapture
+import io.github.namanwtf.engram.core.store.NotificationKey
 
 /**
  * What the listener read from one posted notification, as plain values (no Android types, so every rule below is tested on the JVM).
@@ -114,6 +115,9 @@ object NotificationRules {
                 app = n.pkg,
                 thread = n.conversation?.takeIf { it.isNotBlank() }?.let { "${n.pkg}|$it" } ?: if (n.messaging && title.isNotEmpty()) "${n.pkg}|$title" else null,
                 actor = "notification",
+                // the same notification with the same content always has the same key, in any process: a repeat after a restart is the
+                // same item, and one the person forgot is not kept again
+                sourceKey = sourceKey(n.pkg, n.key, title, body),
             ),
         )
     }
@@ -130,6 +134,9 @@ object NotificationRules {
     /** The values of `PackageInstaller.PACKAGE_SOURCE_LOCAL_FILE` and `PACKAGE_SOURCE_DOWNLOADED_FILE` (Android 13). */
     const val PACKAGE_SOURCE_LOCAL_FILE = 3
     const val PACKAGE_SOURCE_DOWNLOADED_FILE = 4
+
+    /** See [NotificationKey.of]. */
+    fun sourceKey(pkg: String, key: String, title: String, body: String): String = NotificationKey.of(pkg, key, title, body)
 
     /** Text as the person would read it: no control characters, no runs of blank space. */
     fun clean(s: CharSequence?): String {

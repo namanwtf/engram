@@ -11,6 +11,7 @@ import android.provider.CalendarContract.Instances
 import androidx.core.content.ContextCompat
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.store.CalendarInstance
+import io.github.namanwtf.engram.core.store.CalendarMapping
 import io.github.namanwtf.engram.core.store.CalendarSync
 import io.github.namanwtf.engram.core.store.CalendarSyncReport
 import io.github.namanwtf.engram.engram
@@ -19,7 +20,10 @@ import java.time.ZoneId
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** A calendar on the phone, as the Privacy screen lists it. */
-data class PhoneCalendar(val id: String, val name: String, val account: String, val owner: String?)
+data class PhoneCalendar(val id: String, val name: String, val account: String, val owner: String?, val accountType: String = "") {
+    /** What a consent for it is given for: the id alone can be reused by another calendar. */
+    val identity: String get() = CalendarMapping.identity(account, accountType, name)
+}
 
 /**
  * Reads the phone's calendars (never writes to them) into the memory: the instances of the next 30 days of every calendar the person
@@ -32,8 +36,9 @@ object CalendarSource {
     const val WINDOW_DAYS = 30L
     private const val MAX_PER_CALENDAR = 1_000
 
-    /** One sync at a time: a second request while one runs is dropped (the running one reads the same calendars). */
+    /** One sync at a time. A request that arrives while one runs is not dropped: the running one reads once more when it ends. */
     private val running = AtomicBoolean(false)
+    private val again = AtomicBoolean(false)
 
     /** What was read from one calendar; [readUntil] is set when the reading stopped early, at the begin of the first instance left out. */
     class Read(val instances: List<CalendarInstance>, val readUntil: Long?)
@@ -45,8 +50,8 @@ object CalendarSource {
         if (!hasAccess(context)) return emptyList()
         val out = ArrayList<PhoneCalendar>()
         runCatching {
-            context.contentResolver.query(Calendars.CONTENT_URI, arrayOf(Calendars._ID, Calendars.CALENDAR_DISPLAY_NAME, Calendars.ACCOUNT_NAME, Calendars.OWNER_ACCOUNT), null, null, null)?.use { cur ->
-                while (cur.moveToNext()) out += PhoneCalendar(cur.getLong(0).toString(), cur.getString(1).orEmpty(), cur.getString(2).orEmpty(), cur.getString(3))
+            context.contentResolver.query(Calendars.CONTENT_URI, arrayOf(Calendars._ID, Calendars.CALENDAR_DISPLAY_NAME, Calendars.ACCOUNT_NAME, Calendars.OWNER_ACCOUNT, Calendars.ACCOUNT_TYPE), null, null, null)?.use { cur ->
+                while (cur.moveToNext()) out += PhoneCalendar(cur.getLong(0).toString(), cur.getString(1).orEmpty(), cur.getString(2).orEmpty(), cur.getString(3), cur.getString(4).orEmpty())
             }
         }
         return out.sortedWith(compareBy({ it.account.lowercase() }, { it.name.lowercase() }))
@@ -103,35 +108,48 @@ object CalendarSource {
 
     /**
      * Reads the calendars that are switched on and brings the memory in line. Null when it cannot run (locked, no access, the source is
-     * off, another sync is running). Blocking: call it off the main thread. The calendar provider is read outside the store's lock.
+     * off, another sync is running: that one reads once more when it ends). Blocking: call it off the main thread. The calendar
+     * provider is read outside the store's lock.
      */
     fun syncNow(context: Context): CalendarSyncReport? {
         if (!hasAccess(context)) return null
-        if (!running.compareAndSet(false, true)) return null
+        if (!running.compareAndSet(false, true)) { again.set(true); return null }
         try {
-            val vault = context.engram.vault
-            val s = vault.session ?: return null
-            val enabled = synchronized(s.store.lock) {
-                if (vault.session !== s || !s.store.consents.isEnabled(CaptureSource.CALENDAR.wire)) return null
-                s.store.consents.calendarStates().filterValues { it }.keys
-            }
-            if (enabled.isEmpty()) return CalendarSyncReport()
-            val (from, to) = window()
-            val read = HashSet<String>()
-            val until = HashMap<String, Long>()
-            val all = ArrayList<CalendarInstance>()
-            for (cal in calendars(context).filter { it.id in enabled }) {
-                // a calendar that cannot be read is left out of the removal check, so its events are not taken for deleted
-                runCatching { instances(context, cal, from, to) }.onSuccess { r ->
-                    all += r.instances; read += cal.id
-                    r.readUntil?.let { until[cal.id] = it }
-                }
-            }
-            return try {
-                synchronized(s.store.lock) { if (vault.session !== s) null else CalendarSync(s.store).sync(all, read, from, to, until) }
-            } catch (_: Exception) { null }
+            var report: CalendarSyncReport?
+            do {
+                again.set(false)
+                report = syncOnce(context)
+            } while (again.get())
+            return report
         } finally {
             running.set(false)
         }
+    }
+
+    private fun syncOnce(context: Context): CalendarSyncReport? {
+        val vault = context.engram.vault
+        val s = vault.session ?: return null
+        val enabled = synchronized(s.store.lock) {
+            if (vault.session !== s || !s.store.consents.isEnabled(CaptureSource.CALENDAR.wire)) return null
+            s.store.consents.calendarStates().filterValues { it }.keys
+        }
+        if (enabled.isEmpty()) return CalendarSyncReport()
+        val (from, to) = window()
+        val read = HashSet<String>()
+        val until = HashMap<String, Long>()
+        val all = ArrayList<CalendarInstance>()
+        val phone = calendars(context).filter { it.id in enabled }
+        for (cal in phone) {
+            // a calendar that cannot be read is left out of the removal check, so its events are not taken for deleted
+            runCatching { instances(context, cal, from, to) }.onSuccess { r ->
+                all += r.instances; read += cal.id
+                r.readUntil?.let { until[cal.id] = it }
+            }
+        }
+        // the store reads only calendars that are still the ones their consent was given for
+        val identities = phone.associate { it.id to it.identity }
+        return try {
+            synchronized(s.store.lock) { if (vault.session !== s) null else CalendarSync(s.store).sync(all, read, from, to, until, identities) }
+        } catch (_: Exception) { null }
     }
 }
