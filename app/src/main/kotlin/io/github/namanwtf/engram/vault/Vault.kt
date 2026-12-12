@@ -415,7 +415,8 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         listOf("engram.db", "engram.db-journal", "engram.db-wal", "engram.db-shm").forEach { File(context.filesDir, it).delete() }
         runCatching { keystore.delete() } // a failing Keystore must not leave the vault half-destroyed on screen
         runCatching { OcrJobService.cancel(context) }
-        runCatching { ModelPacks.deleteAll(context) } // imported models go too: "delete the vault" leaves nothing of Engram behind
+        runCatching { io.github.namanwtf.engram.voice.TranscribeJobService.cancel(context) }
+        runCatching { ModelPacks.deleteAll(context) } // imported models go too, OCR and speech: "delete the vault" leaves nothing of Engram behind
         AppPrefs(context).clear()
         runCatching { NotificationAccess.setListening(context, false) } // every source is off again, the listener with it
         holdInbox = false

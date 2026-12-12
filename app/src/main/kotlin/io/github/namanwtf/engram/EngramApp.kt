@@ -50,11 +50,17 @@ class EngramApp : Application() {
                     // both model jobs are armed only while the memory is open (arming at unlock goes through the inbox drain)
                     runCatching { TranscribeJobService.cancel(this@EngramApp) }
                     io.github.namanwtf.engram.ocr.OcrJobService.cancel(this@EngramApp)
+                    models.work.wake() // a run waiting for the model lock sees the lock at once and ends
                 }
             }
         }
-        // leftovers of a model import that a crash cut off (nothing else is importing this early in the process)
-        Thread({ runCatching { models.inventory.cleanUp() }; runCatching { models.probeNew() } }, "engram-models").apply { priority = Thread.MIN_PRIORITY }.start()
+        // leftovers of a model import that a crash cut off (nothing else is importing this early in the process), then a first look at
+        // models never opened (each under the shared model lock, behind any run already going)
+        Thread({
+            runCatching { models.inventory.cleanUp() }
+            runCatching { io.github.namanwtf.engram.ocr.OcrRunner.probeNew(this, onDemand = false) }
+            runCatching { VoiceTranscription.probeNew(this, onDemand = false) }
+        }, "engram-models").apply { priority = Thread.MIN_PRIORITY }.start()
         // lock when the screen turns off (a dynamic receiver of this process only: it costs nothing while the process is not running)
         ContextCompat.registerReceiver(this, object : BroadcastReceiver() {
             override fun onReceive(c: Context?, i: Intent?) { if (prefs.lockOnScreenOff) vault.lock() }

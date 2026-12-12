@@ -84,7 +84,7 @@ class VoiceInstrumentedTest {
         assertFalse(plain)
 
         // without an imported model nothing is transcribed, and nothing breaks
-        if (Speech.status(ctx) is SpeechStatus.NoModel) {
+        if (Speech.status(app) is SpeechStatus.NoModel) {
             assertEquals(TranscribeOutcome.NO_MODEL, app.voice.transcribe(item.id))
             assertEquals("pending", store.jobState(item.id, "transcribe"))
         }

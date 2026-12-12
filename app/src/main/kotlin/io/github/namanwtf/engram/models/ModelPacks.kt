@@ -7,17 +7,25 @@ import io.github.namanwtf.engram.core.models.DeviceFit
 import io.github.namanwtf.engram.core.models.ModelCatalog
 import io.github.namanwtf.engram.core.models.ModelInventory
 import io.github.namanwtf.engram.core.models.ModelSpec
+import io.github.namanwtf.engram.core.models.ModelStatus
+import io.github.namanwtf.engram.core.models.ModelWorkLock
 import io.github.namanwtf.engram.core.ocr.CtcDictionary
 import io.github.namanwtf.engram.core.ocr.OcrReadiness
 import io.github.namanwtf.engram.core.ocr.OcrScript
 import io.github.namanwtf.engram.core.ocr.RecognizerFacts
+import io.github.namanwtf.engram.core.voice.SpeechFiles
+import io.github.namanwtf.engram.core.voice.SpeechFit
+import io.github.namanwtf.engram.core.voice.SpeechModelState
+import io.github.namanwtf.engram.core.voice.SpeechModels
+import io.github.namanwtf.engram.core.voice.WhisperConfig
 import java.io.File
 
 /**
- * The model files imported on this phone, for every feature (OCR here; speech and embeddings register their ids in `models.json`).
+ * The model files imported on this phone, for every feature (OCR and speech; embeddings would register their ids in `models.json`).
  *
- * The API other features use is small: [fileFor] gives the checked file of a model id (or null), [usable] says whether the phone may
- * run it, [spec] gives its pin-table entry. Files live in `noBackupFilesDir/models`: never in a backup or a device transfer, removed
+ * The API other features use is small: [fileFor] gives the checked file of a model id (or null), [verifiedFile] the same after its
+ * hash was computed again (call it just before opening the file), [usable] says whether the phone may run it, [spec] gives its
+ * pin-table entry. [work] is the one lock every heavy model run takes, so speech and OCR never load their models at the same time. Files live in `noBackupFilesDir/models`: never in a backup or a device transfer, removed
  * by "delete the vault", not encrypted (they are public files; see docs/threat-model.md).
  */
 class ModelPacks(private val context: Context) {
@@ -28,6 +36,12 @@ class ModelPacks(private val context: Context) {
 
     /** The checked file of [id], or null when it is not installed (or damaged, or no longer matches the pin). */
     fun fileFor(id: String): File? = inventory.fileFor(id)
+
+    /** [fileFor] after the file's SHA-256 was computed again (once per process): for the moment just before a model is opened. */
+    fun verifiedFile(id: String): File? = inventory.verifiedFileFor(id)
+
+    /** Held by every run that loads a model: one kind (speech or OCR) at a time in this process (decisions D81). */
+    val work = ModelWorkLock()
 
     /** Total RAM and Android version of this phone. */
     fun device(): DeviceFit {
@@ -87,13 +101,57 @@ class ModelPacks(private val context: Context) {
         }
     }
 
-    /** Opens every installed OCR model that was not opened yet, so the screens can tell whether it fits (a few seconds; off the main thread). */
+    /**
+     * Opens every installed OCR model that was not opened yet, so the screens can tell whether it fits (a few seconds; off the main
+     * thread). The caller holds [work] (`OcrRunner.probeNew` takes it).
+     */
     fun probeNew() {
         for (id in listOf(OCR_DETECTOR) + OcrScript.entries.map { recognizerId(it) }) {
             val f = fileFor(id) ?: continue
             if (probes.get(f.name) != null) continue
+            if (verifiedFile(id) == null) continue // its bytes changed: shown as damaged, never opened
             io.github.namanwtf.engram.ocr.OcrEngine.probe(f)?.let { probes.put(f.name, it) }
         }
+    }
+
+    // ---- speech ---------------------------------------------------------------------------------------------------------
+
+    /** What the files of each speech model add up to, best model first. */
+    fun speechStates(): Map<String, SpeechModelState> = SpeechModels.all.associate { it.modelId to speechState(it) }
+
+    fun speechState(model: WhisperConfig): SpeechModelState = SpeechModels.state(model, inventory::status, speechFit(model))
+
+    /** What opening this model's installed files together showed, or null when they were not opened together yet. */
+    fun speechFit(model: WhisperConfig): SpeechFit? = speechKey(model)?.let { probes.speech(it) }
+
+    fun putSpeechFit(model: WhisperConfig, fit: SpeechFit) { speechKey(model)?.let { probes.putSpeech(it, fit) } }
+
+    /** The stored names of the model's installed ONNX files and tokenizer, in a fixed order; null while one is not installed. */
+    private fun speechKey(model: WhisperConfig): List<String>? {
+        val roles = listOf(SpeechModels.ROLE_ENCODER, SpeechModels.ROLE_DECODER, SpeechModels.ROLE_DECODER_WITH_PAST, SpeechModels.ROLE_TOKENIZER)
+        val names = roles.map { role ->
+            val id = SpeechModels.fileId(model.modelId, role)
+            when (val st = inventory.status(id)) {
+                is ModelStatus.Ready -> st.record.storedName
+                else -> if (role == SpeechModels.ROLE_DECODER_WITH_PAST) "" else return null
+            }
+        }
+        return names.filter { it.isNotEmpty() }
+    }
+
+    /**
+     * The model's files with each hash computed again just before they are opened (D82); null when one no longer matches (it is then
+     * shown as damaged) or is not installed.
+     */
+    fun verifiedSpeechFiles(model: WhisperConfig, files: SpeechFiles): SpeechFiles? {
+        fun v(role: String, f: File?): File? = f?.let { verifiedFile(SpeechModels.fileId(model.modelId, role)) }
+        return SpeechFiles(
+            encoder = v(SpeechModels.ROLE_ENCODER, files.encoder) ?: return null,
+            decoder = v(SpeechModels.ROLE_DECODER, files.decoder) ?: return null,
+            tokenizer = v(SpeechModels.ROLE_TOKENIZER, files.tokenizer) ?: return null,
+            generationConfig = v(SpeechModels.ROLE_GENERATION_CONFIG, files.generationConfig),
+            decoderWithPast = files.decoderWithPast?.let { v(SpeechModels.ROLE_DECODER_WITH_PAST, it) ?: return null },
+        )
     }
 
     companion object {

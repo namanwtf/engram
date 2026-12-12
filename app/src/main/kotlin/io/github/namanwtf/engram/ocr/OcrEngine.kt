@@ -106,9 +106,13 @@ class OcrEngine private constructor(
     }
 
     companion object {
-        /** Opens the models for [scripts] that are installed and usable (see [ModelPacks.ocr]). Records what it finds in [ModelPacks.probes]. */
+        /**
+         * Opens the models for [scripts] that are installed and usable (see [ModelPacks.ocr]). Records what it finds in [ModelPacks.probes].
+         * The caller holds the shared model lock ([ModelPacks.work]).
+         */
         fun load(packs: ModelPacks, scripts: List<OcrScript>): Load {
-            val detFile = packs.fileFor(ModelPacks.OCR_DETECTOR) ?: return Load.Missing(listOf(ModelPacks.OCR_DETECTOR))
+            // each file's hash is computed again before the runtime parses it (once per process, D82); a changed file is not opened
+            val detFile = packs.verifiedFile(ModelPacks.OCR_DETECTOR) ?: return Load.Missing(listOf(ModelPacks.OCR_DETECTOR))
             val env = OrtEnvironment.getEnvironment()
             val opened = ArrayList<OrtSession>()
             var current: File = detFile
@@ -123,7 +127,7 @@ class OcrEngine private constructor(
                     val used = ArrayList<String>()
                     val files = HashMap<OcrScript, String>()
                     for (script in scripts) {
-                        val recFile = packs.fileFor(ModelPacks.recognizerId(script)) ?: continue
+                        val recFile = packs.verifiedFile(ModelPacks.recognizerId(script)) ?: continue
                         current = recFile
                         val session = env.createSession(recFile.absolutePath, opts)
                         val probe = probeOf(session)

@@ -7,6 +7,7 @@ import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
 import io.github.namanwtf.engram.EngramApp
+import io.github.namanwtf.engram.core.models.ModelWork
 import io.github.namanwtf.engram.core.ocr.ModelProbe
 import io.github.namanwtf.engram.core.ocr.OcrBatch
 import io.github.namanwtf.engram.core.ocr.OcrItem
@@ -26,7 +27,8 @@ import kotlin.concurrent.withLock
  * encrypted and the text is written to the encrypted database), so it stops as soon as Engram locks.
  *
  * The store's lock is held only to read a picture and to write the result, never while the networks run, so the screens stay usable.
- * One reading at a time (the models take tens of megabytes); the engine is kept open while a batch runs and closed after.
+ * One reading at a time (the models take tens of megabytes); the engine is kept open while a batch runs and closed after. Every run
+ * first takes the shared model lock ([ModelPacks.work], D81), so OCR never loads its models while speech has Whisper loaded.
  */
 object OcrRunner {
     private val lock = ReentrantLock()
@@ -42,19 +44,32 @@ object OcrRunner {
 
     fun availability(context: Context): ModelPacks.OcrAvailability = context.engram.models.ocr(scripts(context))
 
-    /** Reads every picture of [itemId] now. Blocking: call it off the main thread. A too-large picture is not counted against the job. */
+    /**
+     * Reads every picture of [itemId] now. Blocking: call it off the main thread. A too-large picture is not counted against the job.
+     * Waits while speech holds the models (a background transcription is asked to stop at its next step); Locked if the memory locks
+     * or [shouldStop] says so meanwhile.
+     */
     fun readItem(app: EngramApp, itemId: String, shouldStop: () -> Boolean = { false }): OcrOutcome {
-        val outcome = lock.withLock { readLocked(app, itemId, shouldStop) }
-        if (!batchRunning) closeEngine()
-        return outcome
+        val lease = app.models.work.acquire(ModelWork.OCR, onDemand = true) { shouldStop() || app.vault.session == null } ?: return OcrOutcome.Locked
+        return lease.use {
+            val outcome = lock.withLock { readLocked(app, itemId, shouldStop) }
+            if (!batchRunning) closeEngine()
+            outcome
+        }
     }
+
+    /** How a charging run ended: its summary (null when locked), and whether it stopped to let a transcription the person asked for in. */
+    data class Run(val summary: OcrBatch.Summary?, val gaveWay: Boolean)
 
     /**
      * Works through the queued OCR jobs until none is left, the memory locks, or [shouldStop] says so ([OcrBatch] decides what each
      * outcome does to its job). The models are loaded once for the run; when they cannot be, the run ends and every job stays queued.
      */
-    fun runPending(app: EngramApp, shouldStop: () -> Boolean): OcrBatch.Summary? {
-        val s = app.vault.session ?: return null
+    fun runPending(app: EngramApp, shouldStop: () -> Boolean): Run {
+        val s = app.vault.session ?: return Run(null, false)
+        // speech has its models loaded: wait for it (no polling: woken when it is done, or when this job is stopped or the memory locks)
+        val lease = app.models.work.acquire(ModelWork.OCR, onDemand = false) { shouldStop() || app.vault.session !== s }
+            ?: return Run(OcrBatch.Summary(0, 0, 0, OcrOutcome.NotReady), false) // nothing read, nothing counted against any job
         batchRunning = true
         try {
             val jobs = object : OcrBatch.Jobs {
@@ -62,19 +77,32 @@ object OcrRunner {
                 override fun stillPending(itemId: String) = onStore(app, s) { isJobPending(itemId, MemoryStore.JOB_OCR) } ?: false
                 override fun retry(itemId: String, why: String, maxAttempts: Int) = onStore(app, s) { retryJob(itemId, MemoryStore.JOB_OCR, why, maxAttempts) } ?: true
             }
-            return OcrBatch.run(jobs, { shouldStop() || app.vault.session !== s }) { id -> lock.withLock { readLocked(app, id, shouldStop) } }
+            val stop = { shouldStop() || lease.giveWay }
+            val summary = OcrBatch.run(jobs, { stop() || app.vault.session !== s }) { id -> lock.withLock { readLocked(app, id, stop) } }
+            return Run(summary, lease.giveWay)
         } finally {
             batchRunning = false
             closeEngine()
+            lease.close()
         }
     }
 
     /**
-     * A model was installed, replaced or removed: OCR jobs that failed are tried again, once per set of installed files. Call with the
+     * Opens every installed OCR model that was not opened yet (see [ModelPacks.probeNew]) under the model lock: as work the person asked
+     * for right after an import ([onDemand]), else behind whatever runs.
+     */
+    fun probeNew(app: EngramApp, onDemand: Boolean) {
+        val lease = app.models.work.acquire(ModelWork.OCR, onDemand) { false } ?: return
+        lease.use { app.models.probeNew() }
+    }
+
+    /**
+     * An OCR model was installed, replaced or removed: OCR jobs that failed are tried again, once per set of installed OCR files. Call with the
      * store's lock held (from the vault when it opens, or right after an import while it is open).
      */
     fun requeueIfModelsChanged(app: EngramApp, store: MemoryStore) {
-        val key = app.models.inventory.installed().map { it.storedName }.sorted().joinToString(",")
+        // OCR files only: importing or removing a speech model is no reason to read failed pictures again
+        val key = app.models.inventory.installed().filter { app.models.spec(it.id)?.feature == "ocr" }.map { it.storedName }.sorted().joinToString(",")
         if (app.prefs.ocrRequeuedFor == key) return
         store.requeueFailedJobs(MemoryStore.JOB_OCR)
         app.prefs.ocrRequeuedFor = key
@@ -137,15 +165,20 @@ class OcrJobService : JobService() {
         stopped = false
         val app = applicationContext as EngramApp
         Thread({
-            try { OcrRunner.runPending(app) { stopped } } catch (_: Throwable) { /* failures are noted per job; the next unlock re-arms */ }
-            // not rescheduled from here: when the memory locked mid-run, the next unlock arms the job again (Vault.armDeferredWork)
-            jobFinished(params, false)
+            val run = try { OcrRunner.runPending(app) { stopped } } catch (_: Throwable) { null } // failures are noted per job; the next unlock re-arms
+            // not rescheduled after a lock: the next unlock arms the job again (Vault.armDeferredWork). Rescheduled when it stopped to
+            // let a transcription the person asked for go first, so the pictures left are read later.
+            jobFinished(params, run?.gaveWay == true && !stopped)
         }, "engram-ocr").apply { priority = Thread.MIN_PRIORITY }.start()
         return true
     }
 
     /** Charging stopped (or Android needs the resources): stop between boxes and ask to be run again later. */
-    override fun onStopJob(params: JobParameters): Boolean { stopped = true; return true }
+    override fun onStopJob(params: JobParameters): Boolean {
+        stopped = true
+        (applicationContext as EngramApp).models.work.wake() // a run still waiting for the model lock sees it at once
+        return true
+    }
 
     companion object {
         private const val JOB_ID = 4204

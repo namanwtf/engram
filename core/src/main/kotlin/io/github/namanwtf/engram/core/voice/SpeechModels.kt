@@ -1,35 +1,40 @@
 package io.github.namanwtf.engram.core.voice
 
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
+import io.github.namanwtf.engram.core.models.ModelStatus
 import java.io.File
 
 /**
- * Where an imported model's files are. The import itself (file picker, SHA-256 pins, the list on the Privacy screen) is built elsewhere;
- * speech only asks for a model's directory and gets null when the model has not been imported.
+ * The installed, checked files of the pin table (`models.json`), by entry id. On the phone this is the model import's inventory: each
+ * file is its content-addressed copy in `noBackupFilesDir/models`, switched on only after its SHA-256 was checked (decisions D79).
  */
 fun interface ModelFiles {
-    fun path(modelId: String): File?
+    fun file(id: String): File?
+}
+
+/** The files of one Whisper model, each one checked file of the import. */
+data class SpeechFiles(
+    val encoder: File,
+    /** A merged decoder (first step and cached steps in one file) or, with [decoderWithPast], the first-step decoder. */
+    val decoder: File,
+    val tokenizer: File,
+    /** Whisper's `generation_config.json` (its suppression lists), when imported; without it the list is built from the vocabulary. */
+    val generationConfig: File? = null,
+    /** For an export with separate `decoder_model` and `decoder_with_past_model` files (no such entry is in the pin table yet). */
+    val decoderWithPast: File? = null,
+) {
+    /** Every file of the set, for a record of what was opened together. */
+    val all: List<File> get() = listOfNotNull(encoder, decoder, decoderWithPast, tokenizer)
 }
 
 /**
  * How to run one Whisper export. The defaults are the input and output names of the ONNX exports made by Hugging Face Optimum
- * (as published by onnx-community: `encoder_model*.onnx`, `decoder_model_merged*.onnx` with a `use_cache_branch` input). Another export
- * can be described by a `whisper.json` file next to the model files that overrides any of these fields.
+ * (as published by onnx-community: `encoder_model*.onnx`, `decoder_model_merged*.onnx` with a `use_cache_branch` input).
  *
- * `whisper.json` is **not pinned** (only the model files are): it is a plain file in the app's private model directory, so only Engram,
- * or someone who can already replace the model files there, can write it. It is still read as untrusted: file names must be plain names
- * in the model directory (`[A-Za-z0-9._-]`, no `..`), and every number is clamped to a sane range ([SpeechModels.sane]).
+ * There is no `whisper.json` override any more (D80): every file Engram opens is a file of the pin table, and another export needs its
+ * own entries there, so a new build anyway.
  */
-@Serializable
 data class WhisperConfig(
     val modelId: String,
-    val encoderFile: String = "encoder_model_quantized.onnx",
-    /** A merged decoder (first step and cached steps in one file) or, with [decoderWithPastFile], the first-step decoder. */
-    val decoderFile: String = "decoder_model_merged_quantized.onnx",
-    /** Set for an export that has separate `decoder_model` and `decoder_with_past_model` files. */
-    val decoderWithPastFile: String? = null,
-    val tokenizerFile: String = "tokenizer.json",
     val nMels: Int = LogMel.N_MELS,
     val layers: Int,
     val heads: Int,
@@ -53,14 +58,42 @@ data class WhisperConfig(
 ) {
     fun past(layer: Int, kind: String, kv: String) = pastPattern.replace("{layer}", layer.toString()).replace("{kind}", kind).replace("{kv}", kv)
     fun present(layer: Int, kind: String, kv: String) = presentPattern.replace("{layer}", layer.toString()).replace("{kind}", kind).replace("{kv}", kv)
-    val files: List<String> get() = listOfNotNull(encoderFile, decoderFile, decoderWithPastFile, tokenizerFile)
+    /** The encoder's width (d_model): 384 for tiny, 512 for base. */
+    val width: Int get() = heads * headDim
 }
 
-/** The speech models Engram knows. Model ids and file names are listed in docs/models.md so the import can pin them. */
+/** What one speech model's files add up to, for the Models screen, the voice notes and the charging job. */
+sealed interface SpeechModelState {
+    /** None of its required files is imported. */
+    data object NotInstalled : SpeechModelState
+    /** Some required files are imported, these are not (pin-table ids). */
+    data class Partial(val missing: List<String>) : SpeechModelState
+    /** Every required file is installed and checked; transcription can run if the phone has the memory. */
+    data class Ready(val files: SpeechFiles) : SpeechModelState
+    /** A file is gone, has changed on disk, or ONNX Runtime could not open it ([unopenable]): import those files again. */
+    data class Damaged(val ids: List<String>, val unopenable: Boolean = false) : SpeechModelState
+    /**
+     * The files do not belong together or are not what this version expects: [pinChanged] lists files whose hash differs from the pin of
+     * this build; otherwise [why] says how the opened models disagree (another model's encoder, an English-only tokenizer...).
+     */
+    data class Mismatch(val pinChanged: List<String>, val why: String? = null) : SpeechModelState
+}
+
+/** The speech models Engram knows. Their files are entries of `models.json` with the ids `<model id>-<role>` (docs/models.md). */
 object SpeechModels {
     const val BASE = "speech-whisper-base"
     const val TINY = "speech-whisper-tiny"
-    const val OVERRIDE_FILE = "whisper.json"
+
+    const val ROLE_ENCODER = "encoder"
+    const val ROLE_DECODER = "decoder"
+    const val ROLE_TOKENIZER = "tokenizer"
+    const val ROLE_GENERATION_CONFIG = "generation-config"
+    const val ROLE_DECODER_WITH_PAST = "decoder-with-past"
+
+    /** Without these a model does not run. */
+    val REQUIRED_ROLES = listOf(ROLE_ENCODER, ROLE_DECODER, ROLE_TOKENIZER)
+    /** Used when imported. */
+    val OPTIONAL_ROLES = listOf(ROLE_GENERATION_CONFIG, ROLE_DECODER_WITH_PAST)
 
     /** whisper-base: 6 layers, 8 heads, d_model 512. About 3 GB of RAM recommended. */
     val base = WhisperConfig(modelId = BASE, layers = 6, heads = 8, minRamMb = 2_700)
@@ -70,69 +103,107 @@ object SpeechModels {
     /** Best first. */
     val all = listOf(base, tiny)
 
-    private val json = Json { ignoreUnknownKeys = true }
+    fun config(modelId: String): WhisperConfig? = all.firstOrNull { it.modelId == modelId }
+
+    /** The pin-table id of one file of a model. */
+    fun fileId(modelId: String, role: String) = "$modelId-$role"
+
+    /** The model's files when every required one is given by [files], else null. */
+    fun files(model: WhisperConfig, files: ModelFiles): SpeechFiles? {
+        fun f(role: String) = files.file(fileId(model.modelId, role))
+        return SpeechFiles(
+            encoder = f(ROLE_ENCODER) ?: return null,
+            decoder = f(ROLE_DECODER) ?: return null,
+            tokenizer = f(ROLE_TOKENIZER) ?: return null,
+            generationConfig = f(ROLE_GENERATION_CONFIG),
+            decoderWithPast = f(ROLE_DECODER_WITH_PAST),
+        )
+    }
 
     /**
-     * The model to use: the best one that is imported (all its files present) and fits in [totalRamMb]. Null when none is, and then
-     * voice notes are kept without text and "Transcribe now" is not offered.
+     * What a model's files add up to. [status] gives the import's status of each file id; [fit] is what opening the files together
+     * showed (null until they have been opened). A problem with an optional file does not stop the model (its own row says so).
      */
-    fun choose(files: ModelFiles, totalRamMb: Long): Pair<WhisperConfig, File>? {
+    fun state(model: WhisperConfig, status: (String) -> ModelStatus, fit: SpeechFit?): SpeechModelState {
+        val required = REQUIRED_ROLES.associate { fileId(model.modelId, it) to status(fileId(model.modelId, it)) }
+        if (required.values.all { it == ModelStatus.NotInstalled }) return SpeechModelState.NotInstalled
+        val pinChanged = required.filterValues { it is ModelStatus.PinChanged }.keys.toList()
+        if (pinChanged.isNotEmpty()) return SpeechModelState.Mismatch(pinChanged)
+        val damaged = required.filterValues { it is ModelStatus.Damaged }.keys.toList()
+        if (damaged.isNotEmpty()) return SpeechModelState.Damaged(damaged)
+        val missing = required.filterValues { it == ModelStatus.NotInstalled }.keys.toList()
+        if (missing.isNotEmpty()) return SpeechModelState.Partial(missing)
+        when (fit) {
+            is SpeechFit.Mismatch -> return SpeechModelState.Mismatch(emptyList(), fit.why)
+            is SpeechFit.Unopenable -> return SpeechModelState.Damaged(required.keys.toList(), unopenable = true)
+            SpeechFit.Fits, null -> Unit
+        }
+        // optional files are used only when they are installed and sound
+        val ready = files(model) { id -> (status(id) as? ModelStatus.Ready)?.file } ?: return SpeechModelState.Partial(missing)
+        return SpeechModelState.Ready(ready)
+    }
+
+    /**
+     * The model to use: the best one that is ready and fits in [totalRamMb]. Null when none is, and then voice notes are kept without
+     * text, "Transcribe now" is not offered and the charging job is not armed.
+     */
+    fun choose(states: Map<String, SpeechModelState>, totalRamMb: Long): Pair<WhisperConfig, SpeechFiles>? {
         for (m in all) {
             if (totalRamMb < m.minRamMb) continue
-            val dir = files.path(m.modelId) ?: continue
-            val cfg = load(dir, m)
-            if (cfg.files.all { File(dir, it).isFile }) return cfg to dir
+            val s = states[m.modelId] as? SpeechModelState.Ready ?: continue
+            return m to s.files
         }
         return null
     }
+}
 
-    /** [default], with the fields a `whisper.json` in [dir] sets. A broken or unsafe override file is ignored. */
-    fun load(dir: File, default: WhisperConfig): WhisperConfig {
-        val f = File(dir, OVERRIDE_FILE)
-        if (!f.isFile || f.length() > MAX_OVERRIDE_BYTES) return default
-        return runCatching { merge(default, f.readText()) }.getOrDefault(default)
-    }
+/** What an ONNX export declares about its tensors (from ONNX Runtime's session metadata); -1 for a dimension the export leaves open. */
+data class WhisperShapes(
+    val encoderInputs: Map<String, LongArray>,
+    val encoderOutputs: Map<String, LongArray>,
+    /** The decoder that gets the cache: the merged decoder, or the decoder-with-past of a split pair. */
+    val cachedDecoderInputs: Map<String, LongArray>,
+    val decoderOutputs: Map<String, LongArray>,
+)
 
-    internal fun merge(default: WhisperConfig, overrideJson: String): WhisperConfig {
-        val base = json.encodeToJsonElement(WhisperConfig.serializer(), default) as kotlinx.serialization.json.JsonObject
-        val over = json.parseToJsonElement(overrideJson) as kotlinx.serialization.json.JsonObject
-        val merged = kotlinx.serialization.json.JsonObject(base + over.filterKeys { it != "modelId" })
-        return sane(json.decodeFromJsonElement(WhisperConfig.serializer(), merged), default)
-    }
+/** Whether the files of a speech model work together, as found by opening them once (decisions D83). */
+sealed interface SpeechFit {
+    data object Fits : SpeechFit
+    /** They open, but do not belong together or are not the model this id names. */
+    data class Mismatch(val why: String) : SpeechFit
+    /** ONNX Runtime refused a file, or the tokenizer could not be read (not for want of memory). */
+    data class Unopenable(val why: String) : SpeechFit
 
-    private val FILE_NAME = Regex("[A-Za-z0-9._-]{1,128}")
-    private val LANGUAGE = Regex("[a-z]{2,3}")
-    private const val MAX_OVERRIDE_BYTES = 64 * 1024L
-    private const val MAX_NAME = 200
-
-    /** True for a plain file name inside the model directory: no separator, no `..`, not `.`. */
-    fun isSafeFileName(name: String): Boolean = FILE_NAME.matches(name) && ".." !in name && name != "."
-
-    /** The file [name] in [dir], refusing anything that is not a plain name there. */
-    fun fileIn(dir: File, name: String): File {
-        require(isSafeFileName(name)) { "unsafe model file name" }
-        return File(dir, name)
-    }
-
-    /**
-     * Throws for a file name that could leave the model directory or a name that is absurdly long; clamps the numbers: 80 mel bins (all
-     * this code computes), 1 to 32 layers, 1 to 64 heads, a head size of 1 to 256, 1 to [WhisperDecoder.MAX_TEXT_TOKENS] tokens, a RAM
-     * floor never below the built-in one, at most 10 two- or three-letter languages (English and Hindi when none is left).
-     */
-    fun sane(c: WhisperConfig, default: WhisperConfig): WhisperConfig {
-        for (n in c.files) require(isSafeFileName(n)) { "unsafe model file name" }
-        for (n in listOfNotNull(c.encoderInput, c.encoderOutput, c.decoderInputIds, c.decoderEncoderStates, c.useCacheBranch, c.pastPattern, c.presentPattern, c.logits)) {
-            require(n.length in 1..MAX_NAME) { "bad tensor name" }
+    companion object {
+        /**
+         * Compares what the opened sessions declare with [cfg] and the tokenizer: the encoder reads 80 mel bins and is as wide as this
+         * model (384 for tiny, 512 for base); the decoder's cache has exactly this model's layers, heads and head size; its vocabulary
+         * holds every id of the tokenizer; the tokenizer knows the languages Engram detects (an English-only tokenizer does not). A
+         * dimension the export leaves open is not held against it. Metadata only: nothing is run.
+         */
+        fun check(cfg: WhisperConfig, shapes: WhisperShapes, tokenizer: WhisperTokenizer): SpeechFit {
+            fun known(d: Long?) = d != null && d > 0
+            val input = shapes.encoderInputs[cfg.encoderInput] ?: return Mismatch("the encoder has no input ${cfg.encoderInput}")
+            if (input.size == 3 && known(input[1]) && input[1] != cfg.nMels.toLong()) return Mismatch("the encoder reads ${input[1]} mel bins, not ${cfg.nMels}")
+            val hidden = shapes.encoderOutputs[cfg.encoderOutput] ?: return Mismatch("the encoder has no output ${cfg.encoderOutput}")
+            if (known(hidden.lastOrNull()) && hidden.last() != cfg.width.toLong()) return Mismatch("the encoder is ${hidden.last()} wide, this model ${cfg.width}")
+            val dec = shapes.cachedDecoderInputs
+            if (cfg.decoderInputIds !in dec) return Mismatch("the decoder has no input ${cfg.decoderInputIds}")
+            val states = dec[cfg.decoderEncoderStates]
+            if (states != null && known(states.lastOrNull()) && states.last() != cfg.width.toLong()) return Mismatch("the decoder expects an encoder ${states.last()} wide, not ${cfg.width}")
+            for (layer in 0 until cfg.layers) for (kind in listOf("decoder", "encoder")) for (kv in listOf("key", "value")) {
+                val name = cfg.past(layer, kind, kv)
+                val shape = dec[name] ?: return Mismatch("the decoder has no cache input $name (another model or export)")
+                // [batch, heads, length, head size]
+                if (shape.size == 4 && known(shape[1]) && shape[1] != cfg.heads.toLong()) return Mismatch("the decoder has ${shape[1]} heads, this model ${cfg.heads}")
+                if (shape.size == 4 && known(shape[3]) && shape[3] != cfg.headDim.toLong()) return Mismatch("the decoder's head size is ${shape[3]}, not ${cfg.headDim}")
+            }
+            if (cfg.past(cfg.layers, "decoder", "key") in dec) return Mismatch("the decoder has more than ${cfg.layers} layers (another model)")
+            val logits = shapes.decoderOutputs[cfg.logits] ?: return Mismatch("the decoder has no output ${cfg.logits}")
+            if (known(logits.lastOrNull()) && tokenizer.size > logits.last()) return Mismatch("the tokenizer has ${tokenizer.size} tokens, the decoder writes ${logits.last()}")
+            val noLanguage = cfg.languages.filter { tokenizer.id("<|$it|>") == null }
+            if (noLanguage.isNotEmpty()) return Mismatch("the tokenizer has no " + noLanguage.joinToString { "<|$it|>" } + " (an English-only model?)")
+            return Fits
         }
-        require(c.nMels == LogMel.N_MELS) { "only ${LogMel.N_MELS} mel bins are supported" }
-        val langs = c.languages.filter { LANGUAGE.matches(it) }.distinct().take(10)
-        return c.copy(
-            layers = c.layers.coerceIn(1, 32),
-            heads = c.heads.coerceIn(1, 64),
-            headDim = c.headDim.coerceIn(1, 256),
-            maxTokens = c.maxTokens.coerceIn(1, WhisperDecoder.MAX_TEXT_TOKENS),
-            minRamMb = c.minRamMb.coerceIn(default.minRamMb, 65_536),
-            languages = langs.ifEmpty { listOf("en", "hi") },
-        )
     }
 }

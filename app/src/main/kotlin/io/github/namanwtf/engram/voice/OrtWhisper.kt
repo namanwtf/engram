@@ -5,25 +5,26 @@ import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import io.github.namanwtf.engram.core.voice.DecoderRun
 import io.github.namanwtf.engram.core.voice.EncodedAudio
+import ai.onnxruntime.TensorInfo
 import io.github.namanwtf.engram.core.voice.LogMel
-import io.github.namanwtf.engram.core.voice.SpeechModels
+import io.github.namanwtf.engram.core.voice.SpeechFiles
 import io.github.namanwtf.engram.core.voice.WhisperConfig
 import io.github.namanwtf.engram.core.voice.WhisperModel
-import java.io.File
+import io.github.namanwtf.engram.core.voice.WhisperShapes
 import java.nio.FloatBuffer
 import java.nio.LongBuffer
 
 /**
  * A Whisper ONNX export (encoder + decoder with key/value cache) on ONNX Runtime, CPU only, in this process. Each [decoder] run starts
  * with the uncached branch on the whole prompt and then feeds one token per step on the cached branch, the shapes every export traces. The input and output names
- * come from [WhisperConfig] (defaults: Hugging Face Optimum exports; a `whisper.json` next to the model can rename them). Only the inputs
- * a session really declares are fed, so a merged decoder (`use_cache_branch`) and a split pair (`decoder_model` + `decoder_with_past`)
- * both work.
+ * come from [WhisperConfig] (Hugging Face Optimum exports). Only the inputs a session really declares are fed, so a merged decoder
+ * (`use_cache_branch`) and a split pair (`decoder_model` + `decoder_with_past`) both work. The files are the import's checked,
+ * content-addressed files ([SpeechFiles]); nothing here builds a path from a name.
  *
  * Not verified in this repository: no model file can be downloaded where it is built, so this class is compiled but has not run against
  * a real export. The decoding logic around it is unit-tested with a scripted model.
  */
-class OrtWhisper(private val cfg: WhisperConfig, dir: File, threads: Int = defaultThreads()) : WhisperModel {
+class OrtWhisper(private val cfg: WhisperConfig, files: SpeechFiles, threads: Int = defaultThreads()) : WhisperModel {
     private val env = OrtEnvironment.getEnvironment()
     private val opts = OrtSession.SessionOptions().apply {
         setIntraOpNumThreads(threads)
@@ -36,15 +37,21 @@ class OrtWhisper(private val cfg: WhisperConfig, dir: File, threads: Int = defau
     init {
         val opened = ArrayList<OrtSession>()
         try {
-            // the names were checked when whisper.json was read; checked again here, so no name can leave the model directory
-            encoder = env.createSession(SpeechModels.fileIn(dir, cfg.encoderFile).path, opts).also { opened += it }
-            decoder = env.createSession(SpeechModels.fileIn(dir, cfg.decoderFile).path, opts).also { opened += it }
-            decoderWithPast = cfg.decoderWithPastFile?.let { env.createSession(SpeechModels.fileIn(dir, it).path, opts).also { s -> opened += s } }
+            encoder = env.createSession(files.encoder.path, opts).also { opened += it }
+            decoder = env.createSession(files.decoder.path, opts).also { opened += it }
+            decoderWithPast = files.decoderWithPast?.let { env.createSession(it.path, opts).also { s -> opened += s } }
         } catch (e: Throwable) {
             opened.forEach { runCatching { it.close() } }
             opts.close()
             throw e
         }
+    }
+
+    /** What the sessions declare, for [io.github.namanwtf.engram.core.voice.SpeechFit.check] (metadata only, nothing is run). */
+    fun shapes(): WhisperShapes {
+        fun of(m: Map<String, ai.onnxruntime.NodeInfo>) = m.mapValues { (_, n) -> (n.info as? TensorInfo)?.shape ?: LongArray(0) }
+        val cached = decoderWithPast ?: decoder
+        return WhisperShapes(of(encoder.inputInfo), of(encoder.outputInfo), of(cached.inputInfo), of(cached.outputInfo))
     }
 
     private class Encoded(val result: OrtSession.Result, val hidden: OnnxTensor) : EncodedAudio {
