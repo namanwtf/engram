@@ -41,10 +41,15 @@ class EngramApp : Application() {
         prefs = AppPrefs(this)
         voice = VoiceTranscription(this, vault)
         io.github.namanwtf.engram.capture.ScreenshotWatcher.schedule(this)
-        // voice notes are turned into text while charging, and only while the memory is open: arm the job when something waits, drop it at lock
+        // voice notes and pictures are turned into text while charging, and only while the memory is open: arm a job when something waits, drop both at lock
         appScope.launch {
             combine(vault.state, vault.pendingInbox) { s, n -> s to n }.collect { (state, _) ->
-                if (state == VaultState.UNLOCKED) armTranscription() else runCatching { TranscribeJobService.cancel(this@EngramApp) }
+                if (state == VaultState.UNLOCKED) armTranscription()
+                else {
+                    // both model jobs are armed only while the memory is open (arming at unlock goes through the inbox drain)
+                    runCatching { TranscribeJobService.cancel(this@EngramApp) }
+                    io.github.namanwtf.engram.ocr.OcrJobService.cancel(this@EngramApp)
+                }
             }
         }
         // leftovers of a model import that a crash cut off (nothing else is importing this early in the process)

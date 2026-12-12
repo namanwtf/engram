@@ -13,7 +13,7 @@ sqliteJdbc = "3.55.0.0"
 androidxSqlite = "2.5.2"
 testExt = "1.3.0"
 testRunner = "1.7.0"
-# 1.28.0 is the newest release without the telemetry client that 1.30.0 and later add (INTERNET, ACCESS_NETWORK_STATE, an HTTP
+# 1.28.0 is the newest release without the telemetry client that 1.29.0 and later add (INTERNET, ACCESS_NETWORK_STATE, an HTTP
 # uploader started by a content provider); see docs/decisions.md D50. Do not bump without checking the AAR again.
 onnxruntime = "1.28.0"
 exifinterface = "1.4.2"

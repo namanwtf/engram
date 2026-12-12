@@ -159,6 +159,7 @@ class OcrJobService : JobService() {
                 else js.schedule(
                     JobInfo.Builder(JOB_ID, ComponentName(context, OcrJobService::class.java))
                         .setRequiresCharging(true)
+                        .setRequiresBatteryNotLow(true)
                         .build(),
                 ) == JobScheduler.RESULT_SUCCESS
             }
