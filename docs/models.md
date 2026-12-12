@@ -28,7 +28,8 @@ classes needs a list of C - 2 lines. A pair that does not fit is refused (D78): 
 
 After an import, and at start for files not seen yet, Engram opens each OCR model once with ONNX Runtime and records whether it
 opens, the list inside it and the class count the model states (in the preferences file `model_probes`, keyed by the stored
-file name, so a replaced file is checked again). "Text in pictures: ready", the "Read text now" button and the charging job all
+file name). The record of a file is dropped when it is removed or imported again, so a re-import is always checked afresh, and a
+failure for want of memory (including the runtime's own native allocation errors) is never recorded: the next run tries again. "Text in pictures: ready", the "Read text now" button and the charging job all
 require a detector that opens and at least one recognizer with a list that fits. A model that states no class count is checked
 at its first run instead; a mismatch found then is recorded the same way.
 
@@ -38,8 +39,9 @@ read by every chosen recognizer and the more confident reading is kept, so Hingl
 
 Pictures are decoded with bounded memory (D77): an ordinary picture with its long side at most 2000 pixels (what the detector
 uses at most), turned upright from its EXIF orientation (ImageDecoder from Android 9, androidx.exifinterface on Android 8); a
-picture more than 2.5 times taller than wide (a long screenshot) is never decoded whole but read in square bands, each decoded
-on its own with `BitmapRegionDecoder`, overlapping by a tenth so a line on a cut is read once, from the band that holds it.
+picture more than 2.5 times taller than wide once upright (a long screenshot) is never decoded whole but read in square bands,
+each decoded on its own with `BitmapRegionDecoder` from the stored pixels (rows or columns, by its EXIF orientation) and then
+turned upright, overlapping by a tenth so a line on a cut is read once, from the band that holds it.
 Model inputs go through one reused direct buffer.
 
 The RAM figure is total memory as `ActivityManager.MemoryInfo.totalMem` reports it; 1.5 GB is an estimate (a 2000-pixel picture,
@@ -125,16 +127,23 @@ the extracted facts, the sensitivity and the cards, and are stored in the encryp
 
 How a run ends (`OcrBatch`, tested on the JVM):
 
-- Each queued item is read at most once per run; the models are loaded once per run.
+- Each queued item is read at most once per run, and an item read with "Read text now" while the run goes is skipped; the
+  models are loaded once per run.
 - The memory locks, or charging stops: the run stops between text boxes. On a lock the job ends with
   `jobFinished(params, false)` and is not rescheduled by itself; the next unlock arms it again. When Android stops it
   (`onStopJob`, charging ended), it asks to be run again.
 - The models cannot be loaded (a file ONNX Runtime refuses, or not enough memory to open them): the run ends and every job stays
-  queued; nothing is marked failed. A refused file is recorded, so OCR is not offered with it until it is imported again.
+  queued; nothing is marked failed. A refused file (not a memory failure) is recorded, so OCR is not offered with it until it is
+  imported again.
+- A network fails while it runs (the runtime raises an error, or its output has the wrong shape, as when a recognizer file was
+  imported in the detector's place): the run ends, the jobs stay queued with no try counted, that file is recorded as broken and
+  the engine is closed. The Models screen then asks for the file again.
 - A recognizer and its list do not fit: the run ends, nothing is stored, the jobs stay queued.
-- A picture runs out of memory: the job counts a try and stays queued; after 3 tries it is marked failed, so it cannot loop.
-  "Read text now" on such a picture says it is too large right now and counts nothing.
-- A picture that cannot be read at all (broken file): its job is marked failed.
+- A picture runs out of memory (Java or native): the job counts a try and stays queued; after 3 tries it is marked failed.
+- A picture whose stored file is missing or damaged (it fails decryption) counts a try the same way and is failed after 3, so it
+  can neither stop the items behind it nor loop.
+- A picture Android cannot decode is read as holding no text: an empty reading is recorded and its job is done.
+- "Read text now" counts no tries; whatever goes wrong is said in a message.
 - When the set of installed model files changes (an import, a replacement, a removal), failed OCR jobs are put back in the
   queue with their tries reset, once per set of files.
 

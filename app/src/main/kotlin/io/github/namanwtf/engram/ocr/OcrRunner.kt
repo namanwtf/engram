@@ -7,9 +7,9 @@ import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
 import io.github.namanwtf.engram.EngramApp
-import io.github.namanwtf.engram.core.ocr.DictionaryMismatch
 import io.github.namanwtf.engram.core.ocr.ModelProbe
 import io.github.namanwtf.engram.core.ocr.OcrBatch
+import io.github.namanwtf.engram.core.ocr.OcrItem
 import io.github.namanwtf.engram.core.ocr.OcrLanguages
 import io.github.namanwtf.engram.core.ocr.OcrOutcome
 import io.github.namanwtf.engram.core.ocr.OcrScript
@@ -59,7 +59,7 @@ object OcrRunner {
         try {
             val jobs = object : OcrBatch.Jobs {
                 override fun pending() = onStore(app, s) { pendingJobs(MemoryStore.JOB_OCR).map { it.first } }
-                override fun fail(itemId: String, why: String) { onStore(app, s) { failJob(itemId, MemoryStore.JOB_OCR, why) } }
+                override fun stillPending(itemId: String) = onStore(app, s) { isJobPending(itemId, MemoryStore.JOB_OCR) } ?: false
                 override fun retry(itemId: String, why: String, maxAttempts: Int) = onStore(app, s) { retryJob(itemId, MemoryStore.JOB_OCR, why, maxAttempts) } ?: true
             }
             return OcrBatch.run(jobs, { shouldStop() || app.vault.session !== s }) { id -> lock.withLock { readLocked(app, id, shouldStop) } }
@@ -89,43 +89,26 @@ object OcrRunner {
 
     private fun readLocked(app: EngramApp, itemId: String, shouldStop: () -> Boolean): OcrOutcome {
         val s = app.vault.session ?: return OcrOutcome.Locked
-        val scripts = scripts(app)
-        val ready = app.models.ocr(scripts) as? ModelPacks.OcrAvailability.Ready ?: return OcrOutcome.NotReady
-        val item = onStore(app, s) { getItem(itemId) } ?: return if (app.vault.session !== s) OcrOutcome.Locked else OcrOutcome.NoPicture
-        val pictures = item.attachments.filter { it.kind == "image" }
-        if (pictures.isEmpty()) {
-            onStore(app, s) { setImageText(itemId, null, "", 0f, "none") } // nothing to read: the job is done
-            return OcrOutcome.NoPicture
-        }
+        val ready = app.models.ocr(scripts(app)) as? ModelPacks.OcrAvailability.Ready ?: return OcrOutcome.NotReady
         val e = ensureEngine(app, ready.scripts) ?: return OcrOutcome.NotReady
-        val stop = { shouldStop() || app.vault.session !== s }
-        val results = ArrayList<Triple<String, String, Float>>()
-        for (a in pictures) {
-            if (stop()) return OcrOutcome.Locked
-            val bytes = onStore(app, s) { readAttachment(a.id) } ?: return if (app.vault.session !== s) OcrOutcome.Locked else OcrOutcome.Failed("unreadable")
-            val r = try {
-                e.read(bytes, stop)
-            } catch (m: DictionaryMismatch) {
-                // found at the first run (the model did not state its class count): recorded, so OCR is not offered with this pair again
-                m.script?.let { sc -> e.recognizerFiles[sc]?.let { f -> app.models.probes.put(f, (app.models.probes.get(f) ?: ModelProbe(true)).copy(classes = m.modelClasses)) } }
-                closeEngine()
-                return OcrOutcome.Mismatch(m.script)
-            } catch (t: OutOfMemoryError) {
-                return OcrOutcome.TooLarge("OutOfMemoryError")
-            } catch (t: Exception) {
-                return OcrOutcome.Failed(t.javaClass.simpleName)
-            } finally {
-                bytes.fill(0)
-            }
-            if (r == null) { results += Triple(a.id, "", 0f); continue } // not a picture Android can decode
-            if (r.stopped) return OcrOutcome.Locked
-            results += Triple(a.id, r.text, r.confidence)
+        val access = object : OcrItem.StoreAccess {
+            override fun <T> on(block: MemoryStore.() -> T): T? = onStore(app, s, block)
         }
-        onStore(app, s) { results.forEach { (att, text, conf) -> setImageText(itemId, att, text, conf, e.modelId) } } ?: return OcrOutcome.Locked
-        val chars = results.sumOf { it.second.length }
-        if (chars == 0) return OcrOutcome.NothingFound
-        val conf = results.filter { it.second.isNotEmpty() }.let { rs -> rs.sumOf { (it.third * it.second.length).toDouble() } / rs.sumOf { it.second.length } }
-        return OcrOutcome.Read(chars, conf.toFloat())
+        val outcome = OcrItem.read(access, itemId, e.modelId, { shouldStop() || app.vault.session !== s }) { bytes, stop -> e.read(bytes, stop) }
+        when (outcome) {
+            // found while running: recorded per file, so OCR is not offered with it again until it is replaced
+            is OcrOutcome.Mismatch -> {
+                outcome.script?.let { sc -> e.recognizerFiles[sc]?.let { f -> app.models.probes.put(f, (app.models.probes.get(f) ?: ModelProbe(true)).copy(classes = outcome.modelClasses ?: 0)) } }
+                closeEngine()
+            }
+            is OcrOutcome.ModelFailed -> {
+                val f = if (outcome.script == null) e.detectorFile else e.recognizerFiles[outcome.script]
+                if (f != null) app.models.probes.put(f, ModelProbe(opened = false))
+                closeEngine()
+            }
+            else -> Unit
+        }
+        return outcome
     }
 
     /** The engine for [scripts], loaded at most once per set of files; null when it cannot be loaded now (the run then ends). */

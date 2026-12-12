@@ -105,13 +105,16 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
             try {
                 val o = withContext(Dispatchers.Default) {
                     val job = coroutineContext
-                    OcrRunner.readItem(c.app, id) { !job.isActive }
+                    // nothing that goes wrong in a reading may take the app down: it is said in words
+                    try { OcrRunner.readItem(c.app, id) { !job.isActive } } catch (t: OutOfMemoryError) { OcrOutcome.TooLarge("OutOfMemoryError") }
+                    catch (t: kotlinx.coroutines.CancellationException) { throw t } catch (t: Exception) { OcrOutcome.Failed(t.javaClass.simpleName) }
                 }
                 when (o) {
                     is OcrOutcome.Read -> c.message(R.string.ocr_msg_read)
                     OcrOutcome.NothingFound -> c.message(R.string.ocr_msg_nothing)
                     OcrOutcome.NotReady -> c.message(R.string.ocr_msg_not_ready)
                     is OcrOutcome.Mismatch -> c.message(R.string.ocr_msg_mismatch)
+                    is OcrOutcome.ModelFailed -> c.message(R.string.ocr_msg_model_failed)
                     is OcrOutcome.TooLarge -> c.message(R.string.ocr_msg_too_large)
                     is OcrOutcome.Failed, OcrOutcome.NoPicture -> c.message(R.string.ocr_msg_failed)
                     OcrOutcome.Locked -> Unit

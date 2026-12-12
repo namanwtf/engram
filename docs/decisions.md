@@ -452,6 +452,7 @@ pictures (panoramas) are not cut and are read shrunk.
 **D78. A model that does not fit is refused, and only a broken picture fails a job.** A recogniser's class count must equal its
 list plus blank and space; otherwise no text is decoded, the pair is recorded as mismatched and OCR is not offered with it, so a
 wrong dictionary can never store shifted text. Each model is opened once after import to learn this early. A model that cannot
-be loaded ends the run with every job still queued; running out of memory on a picture counts a try (3 at most); only an
-unreadable picture marks its job failed. Failed OCR jobs go back to the queue when the installed models change.
+be loaded, or that fails while running, ends the run with every job still queued and no try counted, and only a failure that is
+not about memory marks the file broken. Problems of one picture (too little memory, a missing or damaged file) count a try, 3 at
+most, so they neither block the queue nor loop. Failed OCR jobs go back to the queue when the installed models change.
 

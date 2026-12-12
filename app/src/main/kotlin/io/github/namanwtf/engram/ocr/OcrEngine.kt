@@ -9,6 +9,8 @@ import io.github.namanwtf.engram.core.ocr.Chw
 import io.github.namanwtf.engram.core.ocr.CtcDictionary
 import io.github.namanwtf.engram.core.ocr.DetectionModel
 import io.github.namanwtf.engram.core.ocr.ModelProbe
+import io.github.namanwtf.engram.core.ocr.ModelRunFailure
+import io.github.namanwtf.engram.core.ocr.OcrItem
 import io.github.namanwtf.engram.core.ocr.OcrPipeline
 import io.github.namanwtf.engram.core.ocr.OcrResult
 import io.github.namanwtf.engram.core.ocr.OcrScript
@@ -34,8 +36,10 @@ class OcrEngine private constructor(
     private val buffer: InputBuffer,
     /** Stored with the text so a later reader can tell which models read it. */
     val modelId: String,
-    /** The stored file name of each script's recogniser, to record a mismatch found at the first run. */
+    /** The stored file name of each script's recogniser, to record a mismatch or failure found at a run. */
     val recognizerFiles: Map<OcrScript, String>,
+    /** The stored file name of the detector. */
+    val detectorFile: String,
 ) : Closeable {
 
     /** Reads a picture given as encoded bytes (PNG, JPEG, WebP, HEIF). Null when Android cannot decode it. */
@@ -68,13 +72,19 @@ class OcrEngine private constructor(
             return OnnxTensor.createTensor(env, b, input.shape)
         }
 
-        fun release() { buf = null }
+        /** Clears the buffer (it held picture data) and lets it go. */
+        fun release() {
+            buf?.let { b -> b.clear(); val zeros = FloatArray(4096); while (b.hasRemaining()) b.put(zeros, 0, minOf(zeros.size, b.remaining())) }
+            buf = null
+        }
     }
 
     private class OnnxDetector(private val env: OrtEnvironment, private val s: OrtSession, private val buffer: InputBuffer) : DetectionModel {
         private val name = s.inputNames.first()
-        override fun probabilityMap(input: Chw): FloatArray = buffer.tensor(env, input).use { t ->
-            s.run(mapOf(name to t)).use { res -> floats(res.get(0) as OnnxTensor) } // [1, 1, H, W]
+        override fun probabilityMap(input: Chw): FloatArray = failing(null) {
+            buffer.tensor(env, input).use { t ->
+                s.run(mapOf(name to t)).use { res -> floats(res.get(0) as? OnnxTensor ?: throw ModelRunFailure(null, "detector output is not a tensor")) } // [1, 1, H, W]
+            }
         }
     }
 
@@ -83,12 +93,14 @@ class OcrEngine private constructor(
         override val script: OcrScript, override val dictionary: CtcDictionary,
     ) : RecognitionModel {
         private val name = s.inputNames.first()
-        override fun run(input: Chw): RecOutput = buffer.tensor(env, input).use { t ->
-            s.run(mapOf(name to t)).use { res ->
-                val out = res.get(0) as OnnxTensor
-                val shape = out.info.shape // [1, steps, classes]
-                require(shape.size == 3) { "unexpected recognition output ${shape.toList()}" }
-                RecOutput(floats(out), shape[1].toInt(), shape[2].toInt())
+        override fun run(input: Chw): RecOutput = failing(script) {
+            buffer.tensor(env, input).use { t ->
+                s.run(mapOf(name to t)).use { res ->
+                    val out = res.get(0) as? OnnxTensor ?: throw ModelRunFailure(script, "recognition output is not a tensor")
+                    val shape = out.info.shape // [1, steps, classes]
+                    if (shape.size != 3) throw ModelRunFailure(script, "unexpected recognition output ${shape.toList()}")
+                    RecOutput(floats(out), shape[1].toInt(), shape[2].toInt())
+                }
             }
         }
     }
@@ -135,16 +147,17 @@ class OcrEngine private constructor(
                         else Load.Missing(missing.ifEmpty { scripts.map { ModelPacks.recognizerId(it) } })
                     }
                     val id = "ppocr-onnx:" + used.joinToString("+")
-                    return Load.Ok(OcrEngine(opened, OcrPipeline(OnnxDetector(env, det, buffer), recs), buffer, id, files))
+                    return Load.Ok(OcrEngine(opened, OcrPipeline(OnnxDetector(env, det, buffer), recs), buffer, id, files, detFile.name))
                 }
             } catch (e: OutOfMemoryError) {
                 opened.forEach { runCatching { it.close() } }
                 return Load.Failed("OutOfMemoryError", outOfMemory = true)
             } catch (e: Exception) {
                 opened.forEach { runCatching { it.close() } }
-                // the runtime refused this file: it is marked so OCR is not offered with it until it is imported again
-                if (e is OrtException) packs.probes.put(current.name, ModelProbe(opened = false))
-                return Load.Failed(e.javaClass.simpleName, outOfMemory = false)
+                val memory = OcrItem.outOfMemory(e)
+                // the runtime refused this file (not for want of memory): it is marked so OCR is not offered with it until it is imported again
+                if (e is OrtException && !memory) packs.probes.put(current.name, ModelProbe(opened = false))
+                return Load.Failed(e.javaClass.simpleName, outOfMemory = memory)
             }
         }
 
@@ -154,7 +167,7 @@ class OcrEngine private constructor(
          */
         fun probe(file: File): ModelProbe? = try {
             options().use { opts -> OrtEnvironment.getEnvironment().createSession(file.absolutePath, opts).use { probeOf(it) } }
-        } catch (_: OutOfMemoryError) { null } catch (_: OrtException) { ModelProbe(opened = false) } catch (_: Exception) { null }
+        } catch (_: OutOfMemoryError) { null } catch (e: OrtException) { if (OcrItem.outOfMemory(e)) null else ModelProbe(opened = false) } catch (_: Exception) { null }
 
         private fun options() = OrtSession.SessionOptions().apply {
             setIntraOpNumThreads(2)
@@ -173,6 +186,13 @@ class OcrEngine private constructor(
         private fun embedded(s: OrtSession): CtcDictionary? {
             val meta = runCatching { s.metadata.customMetadata["character"] }.getOrNull() ?: return null
             return runCatching { CtcDictionary.parse(meta) }.getOrNull()
+        }
+
+        /** Runs [block], turning a runtime error into a [ModelRunFailure] of this network (a problem of the model, not of the picture). */
+        private inline fun <T> failing(script: OcrScript?, block: () -> T): T = try {
+            block()
+        } catch (e: OrtException) {
+            throw ModelRunFailure(script, e.message.orEmpty().take(200), e)
         }
 
         /** The output as a float array, without a second copy when the runtime already gave one backed by an array. */

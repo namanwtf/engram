@@ -21,6 +21,9 @@ class ModelProbes(context: Context) {
         p.edit().putString(storedName, "${if (probe.opened) 1 else 0}|${probe.embeddedTokens ?: ""}|${probe.classes ?: ""}").apply()
     }
 
+    /** Forgets what was learnt about a file (it was removed or imported again): it is opened afresh before OCR uses it. */
+    fun remove(storedName: String) { p.edit().remove(storedName).apply() }
+
     companion object {
         private const val FILE = "model_probes"
         fun clear(context: Context) { context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().clear().commit() }

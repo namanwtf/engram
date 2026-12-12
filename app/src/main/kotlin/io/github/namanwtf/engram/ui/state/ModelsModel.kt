@@ -125,6 +125,7 @@ class ModelsModel(private val c: AppController, private val scope: CoroutineScop
                 c.store { audit.log("user", "model_import", "none", "${r.record.id} ${r.record.trust}") }
                 c.message(R.string.models_installed)
                 withContext(Dispatchers.IO) {
+                    packs.probes.remove(r.record.storedName) // the same file imported again is checked again
                     runCatching { packs.probeNew() } // opens the new file once: does it load, does it fit its dictionary
                     c.store { OcrRunner.requeueIfModelsChanged(c.app, this) } // pictures that failed get another try with the new model
                     runCatching { OcrJobService.schedule(c.app) }
@@ -144,7 +145,15 @@ class ModelsModel(private val c: AppController, private val scope: CoroutineScop
 
     fun remove(id: String) {
         scope.launch {
-            val ok = withContext(Dispatchers.IO) { packs.inventory.remove(id).also { if (it) c.store { OcrRunner.requeueIfModelsChanged(c.app, this) } } }
+            val ok = withContext(Dispatchers.IO) {
+                val stored = packs.inventory.installed().firstOrNull { it.id == id }?.storedName
+                packs.inventory.remove(id).also { removed ->
+                    if (removed) {
+                        stored?.let { packs.probes.remove(it) }
+                        c.store { OcrRunner.requeueIfModelsChanged(c.app, this) }
+                    }
+                }
+            }
             if (ok) { c.store { audit.log("user", "model_remove", "none", id) }; c.message(R.string.models_removed) }
             afterChange()
         }

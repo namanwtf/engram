@@ -17,11 +17,12 @@
     <string name="ocr_msg_not_ready">Import the text-reading models first</string>
     <string name="ocr_msg_failed">The picture could not be read</string>
     <string name="ocr_msg_mismatch">The text-reading model and its dictionary do not match. Nothing was saved.</string>
+    <string name="ocr_msg_model_failed">A text-reading model failed while reading. Import it again in Privacy, Models.</string>
     <string name="ocr_msg_too_large">The picture is too large to read right now. It will be tried again while charging.</string>
     <string name="ocr_mismatch">The text-reading model and its dictionary do not match, so text in pictures is off. Import a matching pair in Privacy, Models.</string>
-    <string name="ocr_broken">A text-reading model could not be opened. Import it again in Privacy, Models.</string>
+    <string name="ocr_broken">A text-reading model could not be opened or failed while reading. Import it again in Privacy, Models.</string>
     <string name="models_ocr_mismatch">Text in pictures: off. The model and dictionary do not match (%1$s). Import the dictionary that belongs to the model.</string>
-    <string name="models_ocr_broken">Text in pictures: off. This file could not be opened: %1$s. Import it again.</string>
+    <string name="models_ocr_broken">Text in pictures: off. This file could not be opened or failed while reading: %1$s. Import it again.</string>
     <string name="models_ocr_unusable">Not used: %1$s (the model and its dictionary do not match, the dictionary is missing, or the file could not be opened).</string>
 
     <!-- Models section of the Privacy screen -->
