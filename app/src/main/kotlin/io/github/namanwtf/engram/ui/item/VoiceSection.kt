@@ -48,7 +48,7 @@ import io.github.namanwtf.engram.core.voice.SpeechModels
 import io.github.namanwtf.engram.ui.capture.clock
 import io.github.namanwtf.engram.ui.common.SectionHeader
 import io.github.namanwtf.engram.ui.state.ItemDetail
-import io.github.namanwtf.engram.ui.state.ItemModel
+import io.github.namanwtf.engram.ui.state.ItemActions
 import io.github.namanwtf.engram.ui.theme.Spacing
 import io.github.namanwtf.engram.voice.SpeechStatus
 import io.github.namanwtf.engram.voice.VoicePlayer
@@ -57,7 +57,7 @@ import kotlinx.coroutines.launch
 
 /** A voice note: play it (decrypted into memory only), read its transcript with where it came from, correct it, or transcribe it now. */
 @Composable
-fun VoiceSection(d: ItemDetail, model: ItemModel) {
+fun VoiceSection(d: ItemDetail, model: ItemActions) {
     val audio = d.item.attachments.firstOrNull { it.kind == "audio" } ?: return
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         PlayerRow(audio.id, model)
@@ -66,7 +66,7 @@ fun VoiceSection(d: ItemDetail, model: ItemModel) {
 }
 
 @Composable
-private fun PlayerRow(attachmentId: String, model: ItemModel) {
+private fun PlayerRow(attachmentId: String, model: ItemActions) {
     val player = remember { VoicePlayer() }
     val scope = rememberCoroutineScope()
     var playing by remember { mutableStateOf(false) }
@@ -123,7 +123,7 @@ private fun PlayerRow(attachmentId: String, model: ItemModel) {
 }
 
 @Composable
-private fun TranscriptBlock(d: ItemDetail, model: ItemModel) {
+private fun TranscriptBlock(d: ItemDetail, model: ItemActions) {
     val item = d.item
     val progress by model.transcribing.collectAsStateWithLifecycle()
     val running = progress[item.id]

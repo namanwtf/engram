@@ -18,12 +18,12 @@ import io.github.namanwtf.engram.core.model.Commitment
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.SectionHeader
 import io.github.namanwtf.engram.ui.state.ItemDetail
-import io.github.namanwtf.engram.ui.state.ItemModel
+import io.github.namanwtf.engram.ui.state.ItemActions
 import io.github.namanwtf.engram.ui.theme.Spacing
 
 /** Promises in this item, both ways: what you said you would do and what someone said to you. */
 @Composable
-fun CommitmentsSection(d: ItemDetail, model: ItemModel) {
+fun CommitmentsSection(d: ItemDetail, model: ItemActions) {
     val list = d.commitments.filter { it.state != "dropped" }
     if (list.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
@@ -33,7 +33,7 @@ fun CommitmentsSection(d: ItemDetail, model: ItemModel) {
 }
 
 @Composable
-private fun CommitmentCard(c: Commitment, model: ItemModel, modifier: Modifier) {
+private fun CommitmentCard(c: Commitment, model: ItemActions, modifier: Modifier) {
     val mine = c.direction == "mine"
     val done = c.state == "done"
     OutlinedCard(modifier.fillMaxWidth()) {

@@ -32,12 +32,12 @@ import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.LabelValue
 import io.github.namanwtf.engram.ui.common.icon
 import io.github.namanwtf.engram.ui.common.labelRes
-import io.github.namanwtf.engram.ui.state.ItemModel
+import io.github.namanwtf.engram.ui.state.ItemActions
 import io.github.namanwtf.engram.ui.theme.Spacing
 
 /** Where it came from, when, how private it is. Sensitivity is stated in words and can be changed. */
 @Composable
-fun ItemMeta(item: Item, model: ItemModel) {
+fun ItemMeta(item: Item, model: ItemActions) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         Row(Modifier.padding(horizontal = Spacing.m), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
             Icon(item.source.icon(), contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -61,7 +61,7 @@ fun ItemMeta(item: Item, model: ItemModel) {
 }
 
 @Composable
-private fun SensitivityRow(item: Item, model: ItemModel) {
+private fun SensitivityRow(item: Item, model: ItemActions) {
     var open by remember { mutableStateOf(false) }
     Row(Modifier.padding(horizontal = Spacing.m), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.meta_privacy), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = Spacing.m))

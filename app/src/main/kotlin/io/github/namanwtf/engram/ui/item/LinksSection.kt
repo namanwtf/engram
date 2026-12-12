@@ -24,12 +24,12 @@ import io.github.namanwtf.engram.core.model.UserState
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.SectionHeader
 import io.github.namanwtf.engram.ui.state.ItemDetail
-import io.github.namanwtf.engram.ui.state.ItemModel
+import io.github.namanwtf.engram.ui.state.ItemActions
 import io.github.namanwtf.engram.ui.theme.Spacing
 
 /** Who and what this item is connected to, how sure Engram is, and where the connection came from. A wrong one can be cut. */
 @Composable
-fun LinksSection(d: ItemDetail, model: ItemModel, onOpenPerson: (String) -> Unit) {
+fun LinksSection(d: ItemDetail, model: ItemActions, onOpenPerson: (String) -> Unit) {
     val links = d.links.filter { it.link.userState != UserState.REJECTED && it.targetName != null }
     if (links.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {

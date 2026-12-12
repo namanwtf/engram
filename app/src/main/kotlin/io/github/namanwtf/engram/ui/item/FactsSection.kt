@@ -36,7 +36,7 @@ import io.github.namanwtf.engram.ui.common.SectionHeader
 import io.github.namanwtf.engram.ui.common.extractionKindRes
 import io.github.namanwtf.engram.ui.common.labelRes
 import io.github.namanwtf.engram.ui.state.ItemDetail
-import io.github.namanwtf.engram.ui.state.ItemModel
+import io.github.namanwtf.engram.ui.state.ItemActions
 import io.github.namanwtf.engram.ui.theme.Spacing
 
 /** The text Engram analysed: title, body and the text read from its pictures, joined as core's `analyze` reads it. */
@@ -50,7 +50,7 @@ private fun quote(d: ItemDetail, e: StoredExtraction): String? {
 
 /** What Engram found in the text, each with how sure it is and why. Every fact can be confirmed or removed; removed facts stay removed. */
 @Composable
-fun FactsSection(d: ItemDetail, model: ItemModel) {
+fun FactsSection(d: ItemDetail, model: ItemActions) {
     val live = d.extractions.filter { it.userState != UserState.REJECTED }
     val removed = d.extractions.filter { it.userState == UserState.REJECTED }
     var showRemoved by rememberSaveable { mutableStateOf(false) }
@@ -70,7 +70,7 @@ fun FactsSection(d: ItemDetail, model: ItemModel) {
 }
 
 @Composable
-private fun FactCard(d: ItemDetail, e: StoredExtraction, model: ItemModel, modifier: Modifier) {
+private fun FactCard(d: ItemDetail, e: StoredExtraction, model: ItemActions, modifier: Modifier) {
     val kindName = extractionKindRes(e.kind)?.let { stringResource(it) } ?: e.kind
     val entityLink = d.links.firstOrNull { it.link.extractionId == e.id && it.targetEntityId != null }
     var renaming by remember { mutableStateOf(false) }
@@ -121,7 +121,7 @@ private fun FactCard(d: ItemDetail, e: StoredExtraction, model: ItemModel, modif
 }
 
 @Composable
-private fun RemovedFact(e: StoredExtraction, model: ItemModel, modifier: Modifier) {
+private fun RemovedFact(e: StoredExtraction, model: ItemActions, modifier: Modifier) {
     val kindName = extractionKindRes(e.kind)?.let { stringResource(it) } ?: e.kind
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.fact_line, kindName, e.value), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

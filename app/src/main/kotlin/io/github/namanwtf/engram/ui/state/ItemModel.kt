@@ -31,6 +31,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
+import androidx.compose.ui.graphics.ImageBitmap
+import io.github.namanwtf.engram.remind.Reminders
+import io.github.namanwtf.engram.ui.common.decodePicture
 
 /** A link of an item, with the name of what it points at ("mentions Asha Sharma"). */
 data class LinkView(val link: Link, val targetName: String?, val targetEntityId: String?, val targetType: EntityType?)
@@ -61,7 +64,7 @@ sealed interface ItemLoad {
 }
 
 /** Reading one item with everything derived from it, and the person's corrections to it. */
-class ItemModel(private val c: AppController, private val scope: CoroutineScope) {
+class ItemModel(private val c: AppController, private val scope: CoroutineScope) : ItemActions {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     fun detail(id: String): Flow<ItemLoad> = c.version.mapLatest {
@@ -98,10 +101,10 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
 
     private val _reading = MutableStateFlow<Set<String>>(emptySet())
     /** Items whose pictures are being read right now (the "Read text now" button shows progress). */
-    val reading: StateFlow<Set<String>> = _reading
+    override val reading: StateFlow<Set<String>> = _reading
 
     /** "Read text now": reads the item's pictures on demand. Stops if Engram locks (this scope is cancelled with the session). */
-    fun readTextNow(id: String) {
+    override fun readTextNow(id: String) {
         if (id in _reading.value) return
         _reading.update { it + id }
         scope.launch {
@@ -128,7 +131,7 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
         }
     }
 
-    fun retry() { c.changed() }
+    override fun retry() { c.changed() }
 
     /**
      * Runs a blocking model call on the IO pool (it may wait minutes for the model lock while the other kind of model runs, which
@@ -150,10 +153,10 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
         scope.launch { c.changeAndSay(null, R.string.msg_action_failed, block) }
     }
 
-    fun confirmExtraction(e: StoredExtraction) = change { graph.setExtractionState(e.id, UserState.CONFIRMED) }
+    override fun confirmExtraction(e: StoredExtraction) = change { graph.setExtractionState(e.id, UserState.CONFIRMED) }
 
     /** "This is wrong": the fact is hidden and never comes back when the text is read again. Its links and promise go with it. */
-    fun rejectExtraction(e: StoredExtraction, links: List<LinkView>, commitments: List<Commitment>) {
+    override fun rejectExtraction(e: StoredExtraction, links: List<LinkView>, commitments: List<Commitment>) {
         scope.launch {
             // "removed" is said only when it was (the change is one transaction: it happens completely or not at all)
             c.changeAndSay(R.string.msg_fact_removed, R.string.msg_action_failed) {
@@ -170,41 +173,43 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
         }
     }
 
-    fun restoreExtraction(e: StoredExtraction) = change { db.transaction { graph.setExtractionState(e.id, UserState.AUTO); refreshGist(e.itemId) } }
+    override fun restoreExtraction(e: StoredExtraction) = change { db.transaction { graph.setExtractionState(e.id, UserState.AUTO); refreshGist(e.itemId) } }
 
-    fun rejectLink(l: Link) = change { graph.setLinkState(l.id, UserState.REJECTED) }
+    override fun rejectLink(l: Link) = change { graph.setLinkState(l.id, UserState.REJECTED) }
 
-    fun setCommitmentState(id: String, state: String) = change { graph.setCommitmentState(id, state) }
+    override fun setCommitmentState(id: String, state: String) = change { graph.setCommitmentState(id, state) }
 
     /** The person's name on a fact was spelled wrong or is someone else: rename the person it points at (this may merge two people). */
-    fun renameEntity(entityId: String, name: String) {
+    override fun renameEntity(entityId: String, name: String) {
         if (name.isBlank()) return
         change { db.transaction { graph.renameEntity(entityId, name.trim()) } }
     }
 
     /**
-     * Saves the edit dialog. Only what changed is sent: an unchanged text is not written again, so a new title on a voice note does not
-     * count as the person's own words and its transcription keeps waiting (D62).
+     * Saves the edit sheet. Only what changed is sent: an unchanged text is not written again, so a new title on a voice note does not
+     * count as the person's own words and its transcription keeps waiting (D62). A title or summary typed here is the person's own and
+     * the rules never write over it (D103); an emptied summary goes back to the rules' one.
      */
-    fun saveText(item: Item, title: String, text: String) {
+    override fun saveEdit(item: Item, title: String, summary: String, text: String) {
         val t = title.trim().takeIf { it != item.title.trim() }
+        val sm = summary.trim().takeIf { it != item.summary.orEmpty().trim() }
         val x = text.trim().takeIf { it != item.text.trim() }
-        if (t == null && x == null) return
-        scope.launch { c.changeAndSay(R.string.msg_item_updated, R.string.msg_save_failed) { updateItem(item.id, title = t, text = x) } }
+        if (t == null && x == null && sm == null) return
+        scope.launch { c.changeAndSay(R.string.msg_item_updated, R.string.msg_save_failed) { updateItem(item.id, title = t, text = x, summary = sm) } }
     }
 
-    fun setSensitivity(id: String, s: Sensitivity) = change { updateItem(id, sensitivity = s) }
+    override fun setSensitivity(id: String, s: Sensitivity) = change { updateItem(id, sensitivity = s) }
 
-    fun clearDue(id: String) = change { updateItem(id, clearDue = true) }
+    override fun clearDue(id: String) = change { updateItem(id, clearDue = true) }
 
     /** The decrypted bytes of an attachment, in memory only (for playing a voice note). Null when locked or gone. */
-    suspend fun audio(attachmentId: String): ByteArray? = c.store { readAttachment(attachmentId) }
+    override suspend fun audio(attachmentId: String): ByteArray? = c.store { readAttachment(attachmentId) }
 
     /** Voice notes being transcribed now, with how far each has got. */
-    val transcribing: StateFlow<Map<String, TranscribeProgress>> get() = c.app.voice.progress
+    override val transcribing: StateFlow<Map<String, TranscribeProgress>> get() = c.app.voice.progress
 
     /** "Transcribe now": runs at once (not waiting for the charger), off the main thread; stops if Engram locks. */
-    fun transcribeNow(id: String) {
+    override fun transcribeNow(id: String) {
         c.scope.launch {
             c.store { requeueJob(id, "transcribe") } ?: return@launch
             c.changed()
@@ -227,14 +232,79 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
     }
 
     /** The person's own version of a transcript: it replaces the model's text and is never replaced by a later run. */
-    fun correctTranscript(id: String, text: String) {
+    override fun correctTranscript(id: String, text: String) {
         scope.launch { c.changeAndSay(R.string.msg_item_updated, R.string.msg_save_failed) { correctTranscript(id, text.trim()) } }
     }
 
-    /** [then] runs only when the item was really forgotten. */
-    fun forget(id: String, then: () -> Unit) {
+    /** [then] runs only when the item was really forgotten. Its reminder goes with it (D104). */
+    override fun forget(id: String, then: () -> Unit) {
         scope.launch {
-            if (c.changeAndSay(R.string.msg_forgotten, R.string.msg_forget_failed) { forgetter.forgetItem(id) } is Outcome.Ok) then()
+            if (c.changeAndSay(R.string.msg_forgotten, R.string.msg_forget_failed) { forgetter.forgetItem(id) } is Outcome.Ok) {
+                withContext(Dispatchers.IO) { Reminders.cancel(c.app, listOf(id)) }
+                then()
+            }
         }
     }
+
+    override suspend fun picture(attachmentId: String, maxPx: Int): ImageBitmap? {
+        val bytes = c.store { readAttachment(attachmentId) } ?: return null
+        return withContext(Dispatchers.Default) { try { decodePicture(bytes, maxPx) } finally { bytes.fill(0) } }
+    }
+
+    // ---- reminders (D104) ---------------------------------------------------------------------------------------------------
+
+    private val _notifyPrompt = MutableStateFlow<NotifyPrompt?>(null)
+    override val notifyPrompt: StateFlow<NotifyPrompt?> = _notifyPrompt
+    private var waiting: Pair<String, Long>? = null
+    private val _reminders = MutableStateFlow(0)
+
+    init {
+        scope.launch {
+            c.notificationAnswers.collect { granted ->
+                val w = waiting ?: return@collect
+                if (granted) { waiting = null; setReminder(w.first, w.second) } else _notifyPrompt.value = NotifyPrompt.SETTINGS
+            }
+        }
+    }
+
+    override fun remind(item: Item, at: Long) {
+        if (Reminders.canNotify(c.app)) { setReminder(item.id, at); return }
+        waiting = item.id to at
+        _notifyPrompt.value = NotifyPrompt.EXPLAIN
+    }
+
+    private fun setReminder(itemId: String, at: Long) {
+        scope.launch {
+            withContext(Dispatchers.IO) { Reminders.set(c.app, itemId, at) }
+            _reminders.value++
+            c.changed()
+            c.message(R.string.remind_set, io.github.namanwtf.engram.ui.common.Format.when_(c.app.resources, at))
+        }
+    }
+
+    override fun notifyContinue() {
+        when (_notifyPrompt.value) {
+            NotifyPrompt.EXPLAIN -> { _notifyPrompt.value = null; c.emit(UiEvent.AskNotifications) }
+            NotifyPrompt.SETTINGS -> { _notifyPrompt.value = null; waiting = null; c.emit(UiEvent.OpenAppSettings) }
+            null -> Unit
+        }
+    }
+
+    override fun notifyDismiss() { _notifyPrompt.value = null; waiting = null }
+
+    override fun cancelReminder(item: Item) {
+        scope.launch {
+            withContext(Dispatchers.IO) { Reminders.cancel(c.app, listOf(item.id)) }
+            c.changed()
+            c.message(R.string.remind_cancelled)
+        }
+    }
+
+    override fun reminderAt(itemId: String): Long? = Reminders.book(c.app).at(itemId)
+
+    override fun addToCalendar(title: String, startMs: Long?) = c.emit(UiEvent.CalendarInsert(title, startMs))
+
+    override fun openLink(url: String) = c.emit(UiEvent.OpenUrl(url))
+
+    override fun share(text: String) = c.emit(UiEvent.Share(text))
 }

@@ -22,25 +22,6 @@ import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.ui.theme.Spacing
 
-/** Edit the title and text of an item. What Engram found is read again from the new text; facts you removed stay removed. */
-@Composable
-fun EditItemDialog(item: Item, onSave: (title: String, text: String) -> Unit, onDismiss: () -> Unit) {
-    var title by remember { mutableStateOf(item.title) }
-    var text by remember { mutableStateOf(item.text) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.item_edit)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                OutlinedTextField(title, { title = it }, label = { Text(stringResource(R.string.edit_title_label)) }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(text, { text = it }, label = { Text(stringResource(R.string.edit_text_label)) }, minLines = 4, modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp))
-            }
-        },
-        confirmButton = { TextButton(onClick = { onSave(title, text) }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_save)) } },
-        dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_cancel)) } },
-    )
-}
-
 /** One line of text to type, for names. */
 @Composable
 fun TextInputDialog(title: String, label: String, initial: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {

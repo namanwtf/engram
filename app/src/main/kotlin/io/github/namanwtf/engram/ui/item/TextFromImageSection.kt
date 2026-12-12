@@ -30,7 +30,7 @@ import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.SectionHeader
 import io.github.namanwtf.engram.ui.common.memoryText
 import io.github.namanwtf.engram.ui.state.ItemDetail
-import io.github.namanwtf.engram.ui.state.ItemModel
+import io.github.namanwtf.engram.ui.state.ItemActions
 import io.github.namanwtf.engram.ui.theme.Spacing
 
 /**
@@ -39,7 +39,7 @@ import io.github.namanwtf.engram.ui.theme.Spacing
  * is given, so it reads the same folded (one pane) and unfolded (the detail pane).
  */
 @Composable
-fun TextFromImageSection(d: ItemDetail, model: ItemModel) {
+fun TextFromImageSection(d: ItemDetail, model: ItemActions) {
     val hasPicture = d.item.attachments.any { it.kind == "image" }
     if (!hasPicture && d.item.recognized.isEmpty()) return
     val reading by model.reading.collectAsStateWithLifecycle()
