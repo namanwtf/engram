@@ -69,6 +69,7 @@ fun aiErrorRes(error: AiError, personalHeld: Boolean = false): Int = when (error
     AiErrorKind.NOT_LOGGED -> R.string.ai_err_not_logged
     AiErrorKind.LOCKED -> R.string.ai_err_locked
     AiErrorKind.FORGOTTEN -> R.string.ai_err_forgotten
+    AiErrorKind.CHANGED -> R.string.ai_err_changed
 }
 
 /** "Answered by Gemma on this phone" / "... in the cloud, through Atom". */

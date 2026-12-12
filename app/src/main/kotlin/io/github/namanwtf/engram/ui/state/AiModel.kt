@@ -10,6 +10,7 @@ import io.github.namanwtf.engram.core.ai.AiFlow
 import io.github.namanwtf.engram.core.ai.AiInfo
 import io.github.namanwtf.engram.core.ai.AiMode
 import io.github.namanwtf.engram.core.ai.AiOutcome
+import io.github.namanwtf.engram.core.ai.AiInFlight
 import io.github.namanwtf.engram.core.ai.AiPending
 import io.github.namanwtf.engram.core.ai.AiPlan
 import io.github.namanwtf.engram.core.ai.AiSettings
@@ -203,7 +204,7 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
             val beforeSend: suspend (String) -> AiErrorKind? = { provider ->
                 // not cancellable half way: either the row is written and remembered here, or neither, so a request has one row
                 withContext(NonCancellable) {
-                    when (val r = c.attempt { AiAudit.begin(this, provider, plan.task, plan.privacy, plan.packed) }) {
+                    when (val r = c.attempt { AiAudit.begin(this, provider, plan) }) {
                         is Outcome.Ok -> when (val b = r.value) {
                             is AiOutcome.Ok -> { pendingRef.set(b.value); null }
                             is AiOutcome.Err -> b.error.kind
@@ -213,7 +214,7 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
                     }
                 }
             }
-            val sent = try {
+            val sent = try { try {
                 client.generate(
                     plan,
                     beforeSend = beforeSend,
@@ -224,6 +225,9 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
                 // the person pressed Stop, changed a setting, or Engram locked: the binding is already released
                 withContext(NonCancellable) { audit(plan, pendingRef.get(), null, CANCELLED, null, handedOver.get()) }
                 throw e
+            } } finally {
+                // the forget no longer needs to tell this request anything, whether or not its result could be written
+                pendingRef.get()?.let { AiInFlight.release(it.watch) }
             }
             val outcome = sent.outcome
             val pending = pendingRef.get()
@@ -305,7 +309,7 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
         /** The audit result of a request the person stopped (or that a lock cut off). */
         const val CANCELLED = "cancelled"
         /** Errors of the step that writes the row: no row was written, so there is nothing to finish. */
-        private val NO_ROW = setOf(AiErrorKind.LOCKED, AiErrorKind.NOT_LOGGED, AiErrorKind.FORGOTTEN)
+        private val NO_ROW = setOf(AiErrorKind.LOCKED, AiErrorKind.NOT_LOGGED, AiErrorKind.FORGOTTEN, AiErrorKind.CHANGED)
 
         fun sameQuestion(a: String, b: String): Boolean = a.trim().lowercase() == b.trim().lowercase()
 

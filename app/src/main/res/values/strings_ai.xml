@@ -58,6 +58,7 @@
     <string name="ai_err_user_disabled">AI for other apps is switched off in Atom.</string>
     <string name="ai_err_not_logged">Engram could not write the request to its audit log, so nothing was sent. Try again.</string>
     <string name="ai_err_locked">Engram locked before the request could be written to the audit log, so nothing was sent.</string>
+    <string name="ai_err_changed">Something this request would have sent is now sensitive or personal, so nothing was sent. Try again.</string>
     <string name="ai_err_forgotten">Something this request would have sent was forgotten, so nothing was sent.</string>
     <string name="ai_err_failed">Atom did not answer properly. Try again.</string>
     <string name="ai_err_privacy">Atom answered from the cloud although you chose on-device only. The answer was not shown.</string>

@@ -28,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
@@ -158,6 +159,7 @@ class AiClient(
         var abandoned = false
         var handedOver = false
         var r: AiOutcome<String> = AiOutcome.Err(AiErrorKind.DEADLINE)
+        var call: Deferred<AiOutcome<String>>? = null
         try {
             r = withTimeoutOrNull(holdMs) {
                 val binder = connected.await() ?: return@withTimeoutOrNull AiOutcome.Err(AiErrorKind.BIND_FAILED)
@@ -168,7 +170,9 @@ class AiClient(
                 }
                 if (again != null) return@withTimeoutOrNull AiOutcome.Err(again)
                 val provider = ICosmosProvider.Stub.asInterface(binder)
-                calls.async {
+                call = calls.async {
+                    // still in line when Engram gave up (both call threads busy): not even initialize goes
+                    if (synchronized(lock) { abandoned }) return@async AiOutcome.Err(AiErrorKind.DEADLINE)
                     try {
                         val init = provider.call(AiProtocol.initializeRequest(AiFlow.INIT_ID, BuildConfig.VERSION_NAME)) ?: return@async AiOutcome.Err(AiErrorKind.BAD_RESPONSE)
                         initError(init)?.let { return@async AiOutcome.Err(it) }
@@ -190,11 +194,13 @@ class AiClient(
                         // a provider that throws (SecurityException, IllegalStateException, ...) across the binder
                         AiOutcome.Err(AiErrorKind.FAILED)
                     }
-                }.await()
+                }
+                call!!.await()
             } ?: AiOutcome.Err(AiErrorKind.DEADLINE)
         } finally {
-            // first abandon (so a late initialize sends nothing), then read what was handed over, then unbind
+            // first abandon (so a late initialize sends nothing), then drop a call still in line (it never starts), then unbind
             synchronized(lock) { abandoned = true }
+            call?.cancel()
             runCatching { context.unbindService(conn) }
         }
         return r to synchronized(lock) { handedOver }
