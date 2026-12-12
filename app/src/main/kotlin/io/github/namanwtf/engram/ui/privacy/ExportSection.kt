@@ -39,7 +39,8 @@ import io.github.namanwtf.engram.core.export.ExportFormat
 import io.github.namanwtf.engram.engram
 import io.github.namanwtf.engram.ui.common.ConfirmDialog
 import io.github.namanwtf.engram.ui.common.SectionHeader
-import io.github.namanwtf.engram.ui.lock.AuthAvailability
+import io.github.namanwtf.engram.ui.lock.checkOwner
+import io.github.namanwtf.engram.ui.state.AuthProblem
 import io.github.namanwtf.engram.ui.lock.AuthOutcome
 import io.github.namanwtf.engram.ui.lock.DeviceAuth
 import io.github.namanwtf.engram.ui.common.SecureDialog
@@ -70,9 +71,10 @@ fun ExportSection(export: ExportModel, state: PrivacyState, privacy: PrivacyMode
     LaunchedEffect(stage) {
         when (stage) {
             ExportStage.Authenticating -> if (export.claimAuth()) {
-                // a phone with no screen lock has nobody to ask (decisions D20)
-                if (auth == null || auth.availability() == AuthAvailability.NO_SCREEN_LOCK) export.onAuthenticated()
-                else auth.authenticate(promptTitle, promptSubtitle, beforeSystemScreen)
+                // a phone with no screen lock has nobody to ask (decisions D20); with a lock and no prompt to show, the check fails
+                auth.checkOwner(context, promptTitle, promptSubtitle, beforeSystemScreen, proceed = export::onAuthenticated) {
+                    export.onAuthFailed(AuthProblem.UNAVAILABLE)
+                }
             }
             ExportStage.ChooseFile -> if (export.claimPicker()) {
                 beforeSystemScreen()
@@ -84,8 +86,9 @@ fun ExportSection(export: ExportModel, state: PrivacyState, privacy: PrivacyMode
     }
     LaunchedEffect(restoreAuth) {
         if (restoreAuth && privacy.claimRestoreAuth()) {
-            if (auth == null || auth.availability() == AuthAvailability.NO_SCREEN_LOCK) privacy.onRestoreAuth(true, null)
-            else auth.authenticate(restoreTitle, restoreSubtitle, beforeSystemScreen)
+            auth.checkOwner(context, restoreTitle, restoreSubtitle, beforeSystemScreen, proceed = { privacy.onRestoreAuth(true, null) }) {
+                privacy.onRestoreAuth(false, AuthProblem.UNAVAILABLE)
+            }
         }
     }
 

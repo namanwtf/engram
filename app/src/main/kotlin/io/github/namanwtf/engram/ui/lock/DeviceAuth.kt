@@ -106,6 +106,34 @@ class DeviceAuth internal constructor(
     }
 }
 
+/** What a fresh check of the owner does: go on (the phone has no screen lock at all, D20), show the prompt, or fail. */
+enum class OwnerCheck { PROCEED, ASK, FAIL }
+
+/**
+ * The one rule for a fresh check (the backup words, an export, a restore): only a phone that really has no screen lock goes on without
+ * one. With no prompt to show ([hasPrompt] false: the screen has no FragmentActivity) and a screen lock set, the check fails; it never
+ * counts as passed.
+ */
+fun ownerCheck(hasPrompt: Boolean, noScreenLock: Boolean): OwnerCheck = when {
+    noScreenLock -> OwnerCheck.PROCEED
+    hasPrompt -> OwnerCheck.ASK
+    else -> OwnerCheck.FAIL
+}
+
+/** Whether the phone has no screen lock at all, asked of Android without a [DeviceAuth]. When Android cannot say, it has one. */
+fun phoneHasNoScreenLock(context: Context): Boolean =
+    runCatching { !(context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isDeviceSecure }.getOrDefault(false)
+
+/** Runs [ownerCheck] with this screen's [DeviceAuth] (or none): [proceed] or [fail] is called, or the prompt is shown. */
+fun DeviceAuth?.checkOwner(context: Context, title: String, subtitle: String, beforeSystemScreen: () -> Unit, proceed: () -> Unit, fail: () -> Unit) {
+    val noLock = if (this == null) phoneHasNoScreenLock(context) else availability() == AuthAvailability.NO_SCREEN_LOCK
+    when (ownerCheck(this != null, noLock)) {
+        OwnerCheck.PROCEED -> proceed()
+        OwnerCheck.ASK -> this!!.authenticate(title, subtitle, beforeSystemScreen)
+        OwnerCheck.FAIL -> fail()
+    }
+}
+
 /**
  * One [DeviceAuth] per composition. [onResult] may change on every recomposition; the latest one is always called, and it should lead to
  * state that lives in a ViewModel (the Activity can be recreated while the system prompt or the confirmation screen is open).
