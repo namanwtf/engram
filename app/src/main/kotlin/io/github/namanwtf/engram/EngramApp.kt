@@ -33,11 +33,8 @@ class EngramApp : Application() {
     /** Imported model files (public, not part of the encrypted memory). */
     val models: ModelPacks by lazy { ModelPacks(this) }
 
-    @Volatile private var leftAt = 0L
-    /** The lock delay that applied when the main screen was left (see [allowSystemScreen]). */
-    @Volatile private var leftDelay = 0L
-    /** Until this time a system screen that Engram itself opened (file picker, screen-lock check) does not count as leaving. */
-    @Volatile private var systemScreenUntil = 0L
+    /** When the lock falls (main thread only). */
+    private val timing = LockTiming()
 
     override fun onCreate() {
         super.onCreate()
@@ -74,48 +71,35 @@ class EngramApp : Application() {
     private val lockNow = Runnable { vault.lock() }
 
     /**
-     * Engram is about to open a system screen on top of itself (the file picker for an export or a restore, the screen-lock check
-     * before an export). For at most [SYSTEM_SCREEN_GRACE_MS] that is not "leaving": the lock waits that long at least, even with
-     * "lock at once" chosen. Locking on screen-off still applies. See docs/decisions.md D45.
+     * Engram is about to open a system screen on top of itself (the file picker for an export or a restore, the screen-lock
+     * confirmation where the biometric prompt cannot be used). For at most two minutes that is not "leaving". See [LockTiming].
      */
-    fun allowSystemScreen() { systemScreenUntil = System.currentTimeMillis() + SYSTEM_SCREEN_GRACE_MS }
+    fun allowSystemScreen() { timing.allowSystemScreen(System.currentTimeMillis()) }
 
-    /** The system screen answered: from now on leaving Engram counts as leaving again. */
-    fun systemScreenClosed() { systemScreenUntil = 0 }
-
-    private fun currentDelay(): Long {
-        val now = System.currentTimeMillis()
-        val delay = prefs.lockDelayMs
-        return if (now < systemScreenUntil) maxOf(delay, systemScreenUntil - now) else delay
-    }
+    /** The system screen answered (or could not be opened): from now on leaving Engram counts as leaving again. */
+    fun systemScreenClosed() { act(timing.systemScreenClosed(System.currentTimeMillis(), prefs.lockDelayMs, unlocked())) }
 
     /** The main screen left the foreground: lock now, or after the user's delay (a plain timer, no wake lock). */
-    fun onLeft() {
-        leftAt = System.currentTimeMillis()
-        handler.removeCallbacks(lockNow)
-        if (vault.state.value != VaultState.UNLOCKED) return
-        val delay = currentDelay()
-        leftDelay = delay
-        if (delay <= 0L) vault.lock() else handler.postDelayed(lockNow, delay)
-    }
+    fun onLeft() { act(timing.left(System.currentTimeMillis(), prefs.lockDelayMs, unlocked())) }
 
     /** The main screen came back: if the delay has run out while the process was frozen, lock; otherwise stay open. */
-    fun onReturned() {
-        handler.removeCallbacks(lockNow)
-        val gone = leftAt
-        leftAt = 0
-        systemScreenUntil = 0
-        if (gone != 0L && vault.state.value == VaultState.UNLOCKED && System.currentTimeMillis() - gone >= leftDelay) vault.lock()
-    }
+    fun onReturned() { act(timing.returned(System.currentTimeMillis(), unlocked())) }
 
     /** Memory is being reclaimed and the UI is hidden: with an immediate lock configured, do not keep keys around. */
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= TRIM_MEMORY_UI_HIDDEN && currentDelay() <= 0L) vault.lock()
+        if (level >= TRIM_MEMORY_UI_HIDDEN && timing.delay(System.currentTimeMillis(), prefs.lockDelayMs) <= 0L) vault.lock()
     }
 
-    private companion object {
-        const val SYSTEM_SCREEN_GRACE_MS = 120_000L
+    private fun unlocked() = vault.state.value == VaultState.UNLOCKED
+
+    private fun act(a: LockTiming.Action) {
+        when (a) {
+            LockTiming.Action.Keep -> Unit
+            LockTiming.Action.Cancel -> handler.removeCallbacks(lockNow)
+            LockTiming.Action.LockNow -> { handler.removeCallbacks(lockNow); vault.lock() }
+            is LockTiming.Action.LockIn -> { handler.removeCallbacks(lockNow); handler.postDelayed(lockNow, a.ms) }
+        }
     }
 }
 

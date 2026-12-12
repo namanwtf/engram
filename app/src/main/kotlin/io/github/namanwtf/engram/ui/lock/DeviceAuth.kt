@@ -71,8 +71,12 @@ class DeviceAuth internal constructor(
     fun availability(): AuthAvailability =
         if (promptUsable() || keyguard.isDeviceSecure) AuthAvailability.READY else AuthAvailability.NO_SCREEN_LOCK
 
-    /** Asks the person to prove who they are. The answer arrives through the callback given to [rememberDeviceAuth]. */
-    fun authenticate(title: String, subtitle: String) {
+    /**
+     * Asks the person to prove who they are. The answer arrives through the callback given to [rememberDeviceAuth].
+     * [beforeSystemScreen] runs only when the answer comes from a separate system screen (the screen-lock confirmation, which stops
+     * Engram's activity); the biometric prompt is drawn over Engram without stopping it, so it needs nothing.
+     */
+    fun authenticate(title: String, subtitle: String, beforeSystemScreen: () -> Unit = {}) {
         if (promptUsable()) {
             val info = BiometricPrompt.PromptInfo.Builder()
                 .setTitle(title)
@@ -83,7 +87,10 @@ class DeviceAuth internal constructor(
         } else {
             @Suppress("DEPRECATION")
             val intent = keyguard.createConfirmDeviceCredentialIntent(title, subtitle)
-            if (intent == null) report(AuthOutcome.Failed(AuthProblem.UNAVAILABLE)) else credentialLauncher.launch(intent)
+            if (intent == null) { report(AuthOutcome.Failed(AuthProblem.UNAVAILABLE)); return }
+            beforeSystemScreen()
+            // a phone without the confirmation screen (a stripped-down build) answers "unavailable", never a crash
+            if (runCatching { credentialLauncher.launch(intent) }.isFailure) report(AuthOutcome.Failed(AuthProblem.UNAVAILABLE))
         }
     }
 
