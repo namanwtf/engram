@@ -9,6 +9,7 @@ import io.github.namanwtf.engram.core.models.StageResult
 import io.github.namanwtf.engram.core.ocr.OcrScript
 import io.github.namanwtf.engram.models.ModelPacks
 import io.github.namanwtf.engram.ocr.OcrEngine
+import io.github.namanwtf.engram.ocr.PictureSource
 import io.github.namanwtf.engram.vault.Vault
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -58,11 +59,37 @@ class ModelsInstrumentedTest {
         bmp.eraseColor(Color.TRANSPARENT)
         bmp.setPixel(3, 4, Color.BLACK)
         val png = ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
-        val img = checkNotNull(OcrEngine.decode(png)) { "a PNG decodes" }
+        val src = checkNotNull(PictureSource.open(png)) { "a PNG decodes" }
+        val img = src.rows(0, src.height)
         assertEquals(40, img.width); assertEquals(20, img.height)
         assertEquals(0xFFFFFFFF.toInt(), img.pixel(0, 0))
         assertEquals(0xFF000000.toInt(), img.pixel(3, 4))
-        assertNull(OcrEngine.decode(byteArrayOf(1, 2, 3)))
+        src.close()
+        assertNull(PictureSource.open(byteArrayOf(1, 2, 3)))
+    }
+
+    @Test fun aTallScreenshotIsDecodedOneBandAtATime() {
+        val bmp = Bitmap.createBitmap(300, 3000, Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(Color.WHITE)
+        for (x in 10 until 50) bmp.setPixel(x, 2500, Color.BLACK)
+        val png = ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        val src = checkNotNull(PictureSource.open(png))
+        assertEquals(300, src.width); assertEquals(3000, src.height)
+        val band = src.rows(2400, 2700)
+        assertEquals(300, band.width); assertEquals(300, band.height)
+        assertEquals(0xFF000000.toInt(), band.pixel(20, 100))
+        src.close()
+    }
+
+    @Test fun aLargePictureIsDecodedAtMostAtTheDetectorsSize() {
+        val bmp = Bitmap.createBitmap(4000, 3000, Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(Color.WHITE)
+        val jpeg = ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
+        bmp.recycle()
+        val src = checkNotNull(PictureSource.open(jpeg))
+        assertTrue("${src.width}x${src.height}", maxOf(src.width, src.height) <= PictureSource.MAX_SIDE)
+        assertTrue(src.width > src.height)
+        src.close()
     }
 
     @Test fun withoutModelsTheEngineSaysWhatIsMissing() {

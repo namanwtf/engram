@@ -16,6 +16,7 @@ testRunner = "1.7.0"
 # 1.28.0 is the newest release without the telemetry client that 1.30.0 and later add (INTERNET, ACCESS_NETWORK_STATE, an HTTP
 # uploader started by a content provider); see docs/decisions.md D50. Do not bump without checking the AAR again.
 onnxruntime = "1.28.0"
+exifinterface = "1.4.2"
 
 [libraries]
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
@@ -35,6 +36,7 @@ androidx-test-runner = { module = "androidx.test:runner", version.ref = "testRun
 sqlcipher-android = { module = "net.zetetic:sqlcipher-android", version.ref = "sqlcipher" }
 androidx-sqlite = { module = "androidx.sqlite:sqlite", version.ref = "androidxSqlite" }
 onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version.ref = "onnxruntime" }
+androidx-exifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "exifinterface" }
 
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 compose-ui = { module = "androidx.compose.ui:ui" }

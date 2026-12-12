@@ -155,6 +155,7 @@ dependencies {
     implementation(libs.androidx.sqlite)
     // speech to text (Whisper) and OCR on the phone; pinned to a release without a telemetry client, see docs/decisions.md D50, D71
     implementation(libs.onnxruntime.android)
+    implementation(libs.androidx.exifinterface) // orientation of photos on Android 8 and 8.1 (ImageDecoder applies it from Android 9)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)
