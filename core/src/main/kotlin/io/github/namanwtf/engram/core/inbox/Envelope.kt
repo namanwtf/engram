@@ -59,6 +59,8 @@ private data class Header(
 object Envelope {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     const val MAX_ATTACHMENT = 32 * 1024 * 1024
+    /** The largest sealed envelope an inbox accepts. A 10-minute voice note (19.2 MB of WAV) fits in one envelope with room to spare. */
+    const val MAX_SEALED_BYTES = 64L * 1024 * 1024
 
     fun encode(c: NewCapture): ByteArray {
         val header = Header(
