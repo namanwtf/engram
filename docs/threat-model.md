@@ -143,14 +143,18 @@ decrypted pictures inside Engram's process.
 - A pinned entry is accepted only when the size and SHA-256 match exactly. An unpinned entry (all of them in this version)
   needs the user to compare the hash with the publisher's page and type its first 8 characters; that acceptance is recorded
   and visible in Privacy, Models and the audit log. The hash is computed again just before the file is switched on.
-- What a malicious or broken model could do: crash Engram or exhaust its memory (the pictures are decoded at most 4096 pixels
-  on the long side and 12 megapixels; the runner catches out-of-memory per picture); produce wrong or planted text, which then
+- What a malicious or broken model could do: crash Engram or exhaust its memory (pictures are decoded at most 2000 pixels on
+  the long side, long screenshots one band at a time; out-of-memory during a reading is caught, and a picture gets 3 tries);
+  produce wrong or planted text, which then
   is searchable and feeds extraction and cards like any other captured text and is treated as data, never as instructions;
   exploit a bug in the ONNX Runtime parser or kernels, which would run in Engram's process with access to the unlocked memory.
   It cannot send anything anywhere: Engram has no INTERNET permission, and the 1.28.0 runtime has no uploader (checked by the
   manifest and dex scan in CI). Custom operator libraries are never registered, so a model cannot ask ORT to load native code.
-- While a picture is being read its decrypted bytes and bitmap are in memory; the byte copy is zeroed after use, the bitmap is
-  left to the garbage collector. A reading stops between boxes when the memory locks.
+- A recogniser whose output does not fit its character list is refused rather than decoded, so a mismatched pair cannot store
+  plausible-looking shifted text.
+- While a picture is being read its decrypted bytes and pixels are in memory; the encoded bytes, the pixel arrays (whole picture,
+  bands and crops) and the detector input are zeroed after use, the Android bitmaps are recycled (their memory is not cleared by
+  us). A reading stops between boxes when the memory locks.
 
 ## Forget
 
@@ -194,6 +198,9 @@ database pages it is ciphertext under the master key, which is why the master ke
 - Sensitive items are not returned to any app unless the user approved the `sensitive` class for that app, and never over a
   call made while Engram is locked. One rule decides every read (search, get, forget, open, cards): the exact class for the item's
   sensitivity must be granted; approving a read class also approves the ones below it, and turning one off turns off those above it.
+- Text read from an item's pictures (OCR) is part of that item's text (D76): it is in the item's full-text row, so search
+  snippets can quote it, and it falls under the same data class and grant as the item. It also raises the item's sensitivity
+  (an OTP read from a screenshot makes the item sensitive), so a linked app without the `sensitive` class never sees it.
 - Each message is bounded (256 KB; pages are cut on the real serialised size to 200 KB), and approved callers are paged through
   cursors that are signed per process and tied to caller, query and grants, with a ceiling of 500 results per query. A query is at most
   1 000 characters and a caller gets one search or card list at a time; `open` serves at most 32 MiB, four files at once, decrypted

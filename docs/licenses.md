@@ -9,6 +9,7 @@ Only OSI-approved licences. Checked 2026-12-12 against each project's own licenc
 | AndroidX, Jetpack Compose, Material 3 | UI | Apache-2.0 |
 | kotlinx.coroutines, kotlinx.serialization | async, JSON | Apache-2.0 |
 | ONNX Runtime for Android 1.28.0 (`com.microsoft.onnxruntime:onnxruntime-android`) | speech to text and OCR inference; embeddings (not in this version) | MIT (POM on Maven Central; the AAR carries no licence file) |
+| androidx.exifinterface 1.4.2 | orientation of photos before OCR (Android 8) | Apache-2.0 (checked in the package's POM) |
 | PaddleOCR PP-OCR models: PP-OCRv4 detection, PP-OCRv4 English and PP-OCRv3 Devanagari recognition | OCR, imported by the user | Apache-2.0 (PaddleOCR repository licence) |
 | RapidOCR ONNX conversions of those models | OCR, imported by the user | Apache-2.0 (RapidOCR repository licence) |
 | PaddleOCR character lists `en_dict.txt`, `devanagari_dict.txt` | OCR, imported by the user | Apache-2.0 |

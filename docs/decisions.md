@@ -434,3 +434,24 @@ are content-addressed (`<id>-<hash prefix>.<format>`), switched on by an atomic 
 SentencePiece tokenizer to write and test, a re-embedding of every item, and a second vector space next to the lexical one,
 with no phone to measure speed or quality on. The lexical vectors stay. It can be registered later as one more entry in the pin
 table.
+
+**D76. Text read from a picture is part of the item's text for linked apps.** The full-text column that search snippets quote
+holds the item's text and its OCR text, so a linked app's search can return either. Rather than strip OCR text from what linked
+apps see, it is treated as the item's text: the same data class and grant decide, and because the OCR text goes through the same
+sensitivity check, an item whose picture shows an OTP becomes sensitive and needs the `sensitive` class. `memory.get` returns the
+item's own text only. A test (`LinkOcrTextTest`) checks that an app without the class gets none of it.
+
+**D77. Pictures are decoded small, long screenshots in bands.** The detector never uses more than 2000 pixels on the long side,
+so a picture is decoded at that size at most (ImageDecoder with a target size from Android 9, which also turns it upright from
+its EXIF orientation; on Android 8 power-of-two sampling plus scaling while decoding, and the orientation read with
+androidx.exifinterface). A picture more than 2.5 times taller than wide is read in square bands overlapping by a tenth, each
+decoded on its own; each band owns the rows up to the middle of its overlaps and boxes found twice are dropped. Shrinking a long
+screenshot whole would make its text too small to find, and decoding it whole would not fit in memory on a small phone. Very wide
+pictures (panoramas) are not cut and are read shrunk.
+
+**D78. A model that does not fit is refused, and only a broken picture fails a job.** A recogniser's class count must equal its
+list plus blank and space; otherwise no text is decoded, the pair is recorded as mismatched and OCR is not offered with it, so a
+wrong dictionary can never store shifted text. Each model is opened once after import to learn this early. A model that cannot
+be loaded ends the run with every job still queued; running out of memory on a picture counts a try (3 at most); only an
+unreadable picture marks its job failed. Failed OCR jobs go back to the queue when the installed models change.
+

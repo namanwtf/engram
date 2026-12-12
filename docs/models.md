@@ -20,15 +20,31 @@ dictionary) is a ceiling, not the size. The exact folder of each file inside the
 file the owner downloads it, checks that OCR works with it on a phone, publishes it as a release asset of this repository and
 fills `sizeBytes` and `sha256` in `models.json`.
 
-The dictionaries are optional: when one is missing, the recognizer reads its character list from the ONNX file's
-`character` metadata (which RapidOCR conversions carry). Which of the two the real files need is not verified.
+A recognizer needs a character list: the imported dictionary, or, when none is imported, the list in the ONNX file's
+`character` metadata (which RapidOCR conversions carry). Which of the two the real files need is not verified. The list must
+fit the model exactly: blank, one class per line, then the space (PaddleOCR's `use_space_char`), so a model with C output
+classes needs a list of C - 2 lines. A pair that does not fit is refused (D78): nothing is read with it, the Models screen says
+"the model and dictionary do not match", and no shifted text is ever stored.
+
+After an import, and at start for files not seen yet, Engram opens each OCR model once with ONNX Runtime and records whether it
+opens, the list inside it and the class count the model states (in the preferences file `model_probes`, keyed by the stored
+file name, so a replaced file is checked again). "Text in pictures: ready", the "Read text now" button and the charging job all
+require a detector that opens and at least one recognizer with a list that fits. A model that states no class count is checked
+at its first run instead; a mismatch found then is recorded the same way.
 
 Which recognizers run: the phone's language picks the script (Hindi, Marathi, Nepali and the other Devanagari languages read
 Devanagari first, then Latin; every other language reads Latin), and the "Also read Hindi" switch adds Devanagari. Each line is
 read by every chosen recognizer and the more confident reading is kept, so Hinglish screenshots get both.
 
-The RAM figure is total memory as `ActivityManager.MemoryInfo.totalMem` reports it; 1.5 GB is an estimate (detection at up to
-2000 pixels on the long side plus one recognizer) and has not been measured on a phone. A phone below it shows the models as
+Pictures are decoded with bounded memory (D77): an ordinary picture with its long side at most 2000 pixels (what the detector
+uses at most), turned upright from its EXIF orientation (ImageDecoder from Android 9, androidx.exifinterface on Android 8); a
+picture more than 2.5 times taller than wide (a long screenshot) is never decoded whole but read in square bands, each decoded
+on its own with `BitmapRegionDecoder`, overlapping by a tenth so a line on a cut is read once, from the band that holds it.
+Model inputs go through one reused direct buffer.
+
+The RAM figure is total memory as `ActivityManager.MemoryInfo.totalMem` reports it; 1.5 GB is an estimate (a 2000-pixel picture,
+its detector input and output, and one recognizer: very roughly 100 MB of Java heap and native memory together) and has not been
+measured on a phone. A phone below it shows the models as
 "too big for this phone", OCR is not offered, and everything else keeps working: typed notes, share, full-text and
 lexical-vector search, rule-based extraction and the cards.
 
@@ -102,10 +118,25 @@ how it was trusted, with a Remove button.
 ## When OCR runs
 
 Never at capture. Capturing an item with a picture (a screenshot, a shared picture or photo) queues an `ocr` job in the
-database. The jobs run (a) when the user taps "Read text now" on the item, or (b) in a JobScheduler job that requires
-charging, scheduled when the memory is unlocked and jobs are waiting. The job stops between text boxes when charging stops or
-the memory locks, and asks to be run again. Results go through `MemoryStore.setImageText`, which updates the full-text index,
-the vectors, the extracted facts, the sensitivity and the cards, and are stored in the encrypted database.
+database. The jobs run (a) when the user taps "Read text now" on the item, or (b) in a JobScheduler job (id 4204) that requires
+charging. The job is armed when the memory is unlocked (and after each filing of captures) if OCR is ready and jobs are waiting,
+and after a model is imported. Results go through `MemoryStore.setImageText`, which updates the full-text index, the vectors,
+the extracted facts, the sensitivity and the cards, and are stored in the encrypted database.
+
+How a run ends (`OcrBatch`, tested on the JVM):
+
+- Each queued item is read at most once per run; the models are loaded once per run.
+- The memory locks, or charging stops: the run stops between text boxes. On a lock the job ends with
+  `jobFinished(params, false)` and is not rescheduled by itself; the next unlock arms it again. When Android stops it
+  (`onStopJob`, charging ended), it asks to be run again.
+- The models cannot be loaded (a file ONNX Runtime refuses, or not enough memory to open them): the run ends and every job stays
+  queued; nothing is marked failed. A refused file is recorded, so OCR is not offered with it until it is imported again.
+- A recognizer and its list do not fit: the run ends, nothing is stored, the jobs stay queued.
+- A picture runs out of memory: the job counts a try and stays queued; after 3 tries it is marked failed, so it cannot loop.
+  "Read text now" on such a picture says it is too large right now and counts nothing.
+- A picture that cannot be read at all (broken file): its job is marked failed.
+- When the set of installed model files changes (an import, a replacement, a removal), failed OCR jobs are put back in the
+  queue with their tries reset, once per set of files.
 
 ## API for other features
 
