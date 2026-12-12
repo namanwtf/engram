@@ -75,6 +75,42 @@ class Vault(private val context: Context, private val clock: () -> Long = System
 
     /** Creates the vault and returns the recovery phrase (shown once, never stored). Leaves the vault unlocked. */
     @Synchronized fun create(): String {
+        val entropy = Recovery.newEntropy()
+        createWith(entropy)
+        val phrase = Recovery.toPhrase(entropy)
+        entropy.fill(0)
+        return phrase
+    }
+
+    /**
+     * Creates an empty vault for a restore: a new master key and a new device key, wrapped for recovery with the phrase of the export
+     * ([entropy], which the person has just typed and the export's header has accepted), so the same 17 words open the restored memory.
+     * Leaves the vault unlocked. The caller fills it with [io.github.namanwtf.engram.core.export.Restorer] and [destroy]s it if that fails.
+     */
+    @Synchronized fun createForRestore(entropy: ByteArray) {
+        require(entropy.size == 32) { "entropy must be 32 bytes" }
+        createWith(entropy) // not kept: only the recovery wrap made from it is stored
+    }
+
+    /**
+     * The recovery key, when [phrase] is this vault's phrase: the phrase must unwrap the stored recovery copy of the master key, and
+     * that must be the master key of the open memory. Null when it is not (or the memory is locked). The phrase is not kept; the caller
+     * zeroes the returned key when done. Used to key an export, because the vault never stores the phrase or anything derived from it.
+     */
+    fun recoveryKeyFor(phrase: String): ByteArray? {
+        val s = session ?: return null
+        val entropy = Recovery.fromPhrase(phrase) ?: return null
+        try {
+            val rec = File(root, "mk.rec").takeIf { it.exists() }?.readBytes() ?: return null
+            val master = try { VaultKeys.unwrapFromRecovery(rec, entropy) } catch (_: CryptoException) { return null }
+            val current = s.keys.masterCopy()
+            try {
+                return if (java.security.MessageDigest.isEqual(master, current)) Recovery.recoveryKey(entropy) else null
+            } finally { master.fill(0); current.fill(0) }
+        } finally { entropy.fill(0) }
+    }
+
+    private fun createWith(entropy: ByteArray) {
         check(_state.value == VaultState.UNINITIALIZED) { "vault exists" }
         // an earlier attempt that died half-way left files but no vault.ok: start clean
         listOf(root, inboxDir, blobDir).forEach { d -> d.listFiles()?.forEach { it.delete() } }
@@ -83,7 +119,6 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         keystore.ensureKey()
         val master = VaultKeys.newMasterKey()
         val keys = VaultKeys(master.copyOf())
-        val entropy = Recovery.newEntropy()
         try {
             writeAtomic(File(root, "mk.ks"), keystore.wrap(master))
             writeAtomic(File(root, "mk.rec"), VaultKeys.wrapForRecovery(master, entropy))
@@ -102,9 +137,6 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         } finally {
             master.fill(0)
         }
-        val phrase = Recovery.toPhrase(entropy)
-        entropy.fill(0)
-        return phrase
     }
 
     /** Unwraps the master key with the Keystore and opens the memory. The caller has already checked who the user is (biometric / PIN). */

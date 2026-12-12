@@ -34,6 +34,10 @@ class EngramApp : Application() {
     val models: ModelPacks by lazy { ModelPacks(this) }
 
     @Volatile private var leftAt = 0L
+    /** The lock delay that applied when the main screen was left (see [allowSystemScreen]). */
+    @Volatile private var leftDelay = 0L
+    /** Until this time a system screen that Engram itself opened (file picker, screen-lock check) does not count as leaving. */
+    @Volatile private var systemScreenUntil = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -69,12 +73,26 @@ class EngramApp : Application() {
     private val handler = Handler(Looper.getMainLooper())
     private val lockNow = Runnable { vault.lock() }
 
+    /**
+     * Engram is about to open a system screen on top of itself (the file picker for an export or a restore, the screen-lock check
+     * before an export). For at most [SYSTEM_SCREEN_GRACE_MS] that is not "leaving": the lock waits that long at least, even with
+     * "lock at once" chosen. Locking on screen-off still applies. See docs/decisions.md D45.
+     */
+    fun allowSystemScreen() { systemScreenUntil = System.currentTimeMillis() + SYSTEM_SCREEN_GRACE_MS }
+
+    private fun currentDelay(): Long {
+        val now = System.currentTimeMillis()
+        val delay = prefs.lockDelayMs
+        return if (now < systemScreenUntil) maxOf(delay, systemScreenUntil - now) else delay
+    }
+
     /** The main screen left the foreground: lock now, or after the user's delay (a plain timer, no wake lock). */
     fun onLeft() {
         leftAt = System.currentTimeMillis()
         handler.removeCallbacks(lockNow)
         if (vault.state.value != VaultState.UNLOCKED) return
-        val delay = prefs.lockDelayMs
+        val delay = currentDelay()
+        leftDelay = delay
         if (delay <= 0L) vault.lock() else handler.postDelayed(lockNow, delay)
     }
 
@@ -83,13 +101,18 @@ class EngramApp : Application() {
         handler.removeCallbacks(lockNow)
         val gone = leftAt
         leftAt = 0
-        if (gone != 0L && vault.state.value == VaultState.UNLOCKED && System.currentTimeMillis() - gone >= prefs.lockDelayMs) vault.lock()
+        systemScreenUntil = 0
+        if (gone != 0L && vault.state.value == VaultState.UNLOCKED && System.currentTimeMillis() - gone >= leftDelay) vault.lock()
     }
 
     /** Memory is being reclaimed and the UI is hidden: with an immediate lock configured, do not keep keys around. */
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= TRIM_MEMORY_UI_HIDDEN && prefs.lockDelayMs <= 0L) vault.lock()
+        if (level >= TRIM_MEMORY_UI_HIDDEN && currentDelay() <= 0L) vault.lock()
+    }
+
+    private companion object {
+        const val SYSTEM_SCREEN_GRACE_MS = 120_000L
     }
 }
 
