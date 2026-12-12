@@ -25,13 +25,43 @@ class MemoryBlobStore : BlobStore {
     override fun names() = blobs.keys.toList()
 }
 
-/** The audit log: what was captured, what each app read, what was forgotten. Never holds the content itself. */
-class Audit(private val db: SqlDb, private val now: () -> Long) {
+/** The actions the audit log knows by name. Rows written by other apps' calls carry the tool name; reads are listed in [AuditAction.reads]. */
+object AuditAction {
+    const val READ = "read"
+    const val SEARCH = "memory.search"
+    const val GET = "memory.get"
+    const val OPEN = "open"
+    const val CARDS_LIST = "cards.list"
+    const val CARDS_ACT = "cards.act"
+    const val CAPTURE = "memory.capture"
+    const val REFUSED = "refused"
+    /** Every action that hands memory content to a caller: counted per app on the Privacy screen. */
+    val reads = listOf(READ, SEARCH, GET, OPEN, CARDS_LIST)
+}
+
+/**
+ * The audit log: what was captured, what each app read, what was forgotten. Never holds the content itself.
+ * It cannot grow without bound: rows older than [RETENTION_MS] go at unlock ([prune]) and the table never keeps more than [MAX_ROWS]
+ * (checked every [CHECK_EVERY] rows written), and a caller that is refused again and again is written once a minute ([logRefusal]).
+ */
+class Audit(private val db: SqlDb, private val now: () -> Long, private val maxRows: Int = MAX_ROWS) {
+    private var sinceCheck = 0
+
     fun log(actor: String, action: String, dataClass: String, detail: String = "", n: Int = 0, allowed: Boolean = true) {
         db.execute(
             "INSERT INTO audit(ts, actor, action, data_class, detail, n, allowed) VALUES(?,?,?,?,?,?,?)",
             listOf(now(), actor, action, dataClass, detail.take(200), n, if (allowed) 1 else 0),
         )
+        if (++sinceCheck >= CHECK_EVERY) { sinceCheck = 0; capRows() }
+    }
+
+    /** A refusal of [actor] for [dataClass]: one row per caller, class and minute, however often it asks. */
+    fun logRefusal(actor: String, dataClass: String) {
+        val recent = db.query(
+            "SELECT 1 FROM audit WHERE ts >= ? AND actor = ? AND action = ? AND data_class = ? AND allowed = 0 LIMIT 1",
+            listOf(now() - REFUSAL_WINDOW_MS, actor, AuditAction.REFUSED, dataClass),
+        ) { 1 }
+        if (recent.isEmpty()) log(actor, AuditAction.REFUSED, dataClass, "", 0, allowed = false)
     }
 
     fun list(limit: Int = 200, actor: String? = null): List<AuditEntry> {
@@ -44,8 +74,23 @@ class Audit(private val db: SqlDb, private val now: () -> Long) {
 
     /** Reads per calling app: (actor, number of read calls, items returned), for the Privacy screen. */
     fun readsByActor(): List<Triple<String, Int, Int>> = db.query(
-        "SELECT actor, COUNT(*), SUM(n) FROM audit WHERE action = 'read' AND allowed = 1 GROUP BY actor ORDER BY COUNT(*) DESC",
+        "SELECT actor, COUNT(*), SUM(n) FROM audit WHERE action IN (${AuditAction.reads.joinToString(",") { "'$it'" }}) AND allowed = 1 GROUP BY actor ORDER BY COUNT(*) DESC",
     ) { Triple(it.getString(0), it.getInt(1), it.getInt(2)) }
+
+    /** Deletes rows older than the retention (90 days), and rows beyond the cap. Called at unlock. */
+    fun prune() {
+        db.execute("DELETE FROM audit WHERE ts < ?", listOf(now() - RETENTION_MS))
+        capRows()
+    }
+
+    private fun capRows() { db.execute("DELETE FROM audit WHERE id <= (SELECT MAX(id) FROM audit) - ?", listOf(maxRows)) }
+
+    companion object {
+        const val RETENTION_MS = 90L * 24 * 3_600_000
+        const val MAX_ROWS = 20_000
+        const val CHECK_EVERY = 200
+        const val REFUSAL_WINDOW_MS = 60_000L
+    }
 }
 
 /**

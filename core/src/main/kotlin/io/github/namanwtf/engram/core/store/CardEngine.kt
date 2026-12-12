@@ -35,6 +35,10 @@ class CardEngine(private val store: MemoryStore) {
     private val db get() = store.db
     private val json = Json
 
+    private companion object {
+        const val CARD_COLS = "SELECT id, kind, item_id, title, subtitle, reason, priority, sensitivity, expires_at, actions, state, created_at, shown_at FROM cards"
+    }
+
     private val openAction = CardAction("open", "Open", false)
     private val draftAction = CardAction("draft", "Draft a reply", false)
     private val doneReply = CardAction("done", "I replied", false)
@@ -79,20 +83,11 @@ class CardEngine(private val store: MemoryStore) {
      * Open cards, most important first. [markShown] counts each card once as shown (for the local statistics).
      * Cards below [minPriority] are the "later" list: still returned when [minPriority] is 0.
      */
-    fun list(kinds: Set<CardKind>? = null, limit: Int = 50, offset: Int = 0, minPriority: Int = 0, maxSensitivity: Sensitivity = Sensitivity.SENSITIVE, markShown: Boolean = false): List<Card> = synchronized(store.lock) {
+    fun list(kinds: Set<CardKind>? = null, limit: Int = 50, offset: Int = 0, minPriority: Int = 0, allowed: Set<Sensitivity> = Sensitivity.entries.toSet(), markShown: Boolean = false): List<Card> = synchronized(store.lock) {
+        if (allowed.isEmpty()) return emptyList()
         refresh()
-        val all = db.query(
-            "SELECT id, kind, item_id, title, subtitle, reason, priority, sensitivity, expires_at, actions, state, created_at, shown_at FROM cards " +
-                "WHERE state = 'open' AND priority >= ? AND sensitivity IN (${store.allowed(maxSensitivity)}) ORDER BY priority DESC, created_at DESC",
-            listOf(minPriority),
-        ) {
-            Card(
-                id = it.getString(0), kind = CardKind.parse(it.getString(1)), sourceRef = it.getString(2), title = it.getString(3), subtitle = it.getString(4),
-                reason = it.getString(5), priority = it.getInt(6), sensitivity = Sensitivity.parse(it.getString(7)), expiresAt = it.getLongOrNull(8),
-                actions = json.decodeFromString<List<StoredAction>>(it.getString(9)).map { a -> CardAction(a.id, a.label, a.needsConfirm) },
-                state = it.getString(10), createdAt = it.getLong(11),
-            ) to it.getLongOrNull(12)
-        }.filter { kinds == null || it.first.kind in kinds }
+        val all = db.query("$CARD_COLS WHERE state = 'open' AND priority >= ? AND sensitivity IN (${allowed.joinToString(",") { "'${it.wire}'" }}) ORDER BY priority DESC, created_at DESC", listOf(minPriority)) { cardOf(it) to it.getLongOrNull(12) }
+            .filter { kinds == null || it.first.kind in kinds }
         val page = all.drop(offset).take(limit)
         if (markShown) for ((c, shownAt) in page) if (shownAt == null) {
             db.execute("UPDATE cards SET shown_at = ? WHERE id = ?", listOf(store.now(), c.id))
@@ -101,24 +96,31 @@ class CardEngine(private val store: MemoryStore) {
         page.map { it.first }
     }
 
-    fun get(id: String): Card? = list(limit = 1000).firstOrNull { it.id == id }
+    /** One open card by id, read directly (no recomputing of all cards). */
+    fun get(id: String): Card? = synchronized(store.lock) { db.query("$CARD_COLS WHERE id = ? AND state = 'open'", listOf(id)) { cardOf(it) }.firstOrNull() }
+
+    private fun cardOf(it: io.github.namanwtf.engram.core.db.Row) = Card(
+        id = it.getString(0), kind = CardKind.parse(it.getString(1)), sourceRef = it.getString(2), title = it.getString(3), subtitle = it.getString(4),
+        reason = it.getString(5), priority = it.getInt(6), sensitivity = Sensitivity.parse(it.getString(7)), expiresAt = it.getLongOrNull(8),
+        actions = json.decodeFromString<List<StoredAction>>(it.getString(9)).map { a -> CardAction(a.id, a.label, a.needsConfirm) },
+        state = it.getString(10), createdAt = it.getLong(11),
+    )
 
     /** Performs an action. Anything that leaves Engram (calendar insert, sending a draft) is `needsConfirm` and is only ever prepared here. */
-    fun act(cardId: String, actionId: String): ActResult = actInternal(cardId, actionId, confirmed = false)
+    fun act(cardId: String, actionId: String, caller: String = "user"): ActResult = actInternal(cardId, actionId, confirmed = false, caller = caller)
 
     /** For a screen where the user has just tapped "confirm" themselves. Never call this on behalf of another app. */
     fun actAsUser(cardId: String, actionId: String): ActResult = actInternal(cardId, actionId, confirmed = true)
 
     /** Only [io.github.namanwtf.engram.core.link.Confirmations] (the user's tap in Engram) may run an action that needs one. */
-    internal fun actInternal(cardId: String, actionId: String, confirmed: Boolean): ActResult = synchronized(store.lock) {
+    internal fun actInternal(cardId: String, actionId: String, confirmed: Boolean, caller: String = "user"): ActResult = synchronized(store.lock) {
         val row = db.query("SELECT kind, item_id, state, actions FROM cards WHERE id = ?", listOf(cardId)) { arrayOf(it.getString(0), it.getString(1), it.getString(2), it.getString(3)) }.firstOrNull()
             ?: return ActResult.Failed("unknown card")
         val actions = json.decodeFromString<List<StoredAction>>(row[3])
         val action = actions.firstOrNull { it.id == actionId } ?: return ActResult.Failed("unknown action")
         if (action.needsConfirm && !confirmed) {
-            val req = Ids.new(store.now())
-            db.execute("INSERT INTO pending_confirmations(id, kind, payload, caller, created_at) VALUES(?,?,?,?,?)", listOf(req, "card_action", "$cardId|$actionId|${row[1]}", "user", store.now()))
-            return ActResult.NeedsConfirmation(req)
+            // made and attributed to [caller] in this one locked step; a request that is already waiting is returned as it is
+            return ActResult.NeedsConfirmation(io.github.namanwtf.engram.core.link.Confirmations(store).request("card_action", "$cardId|$actionId|${row[1]}", caller, audit = false))
         }
         when (actionId) {
             "open" -> ActResult.Done(deepLink = "engram://item/${row[1]}")

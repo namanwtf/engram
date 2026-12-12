@@ -9,9 +9,15 @@ import kotlin.math.pow
 data class SearchFilter(
     val kinds: Set<ItemKind>? = null,
     val since: Long? = null,
-    /** Items above this sensitivity are never returned (apps get what they were approved for). */
-    val maxSensitivity: Sensitivity = Sensitivity.SENSITIVE,
-)
+    /** Only items of these sensitivities are returned (apps get exactly the classes they were approved for). */
+    val allowed: Set<Sensitivity> = Sensitivity.entries.toSet(),
+) {
+    companion object {
+        /** Everything up to and including [max]: for the app's own screens. */
+        fun upTo(max: Sensitivity, kinds: Set<ItemKind>? = null, since: Long? = null) =
+            SearchFilter(kinds, since, Sensitivity.entries.filterTo(LinkedHashSet()) { it.ordinal <= max.ordinal })
+    }
+}
 
 data class SearchHit(val item: Item, val score: Double, val snippet: String, val reasons: List<String>)
 
@@ -28,10 +34,13 @@ class SearchEngine(private val store: MemoryStore) {
     }
 
     fun search(query: String, limit: Int = 20, offset: Int = 0, filter: SearchFilter = SearchFilter()): List<SearchHit> = synchronized(store.lock) {
+        // a page past the pool is empty; a page that starts inside it ends at most at its end (so limit + offset cannot grow without bound)
+        if (limit <= 0 || offset < 0 || offset >= POOL || filter.allowed.isEmpty()) return emptyList()
+        val take = minOf(limit, POOL - offset)
         val q = query.trim()
         if (q.isEmpty()) {
-            return store.items(limit + offset, null, null, filter.maxSensitivity)
-                .filter { passes(it, filter) }.drop(offset).take(limit)
+            // newest first, filtered and paged in SQL: nothing but the page is read
+            return store.itemsPage(take, offset, filter.kinds, filter.since, filter.allowed)
                 .map { SearchHit(it, 0.0, snippetOf(it.text), listOf("recent")) }
         }
         val pool = POOL // the same candidates for every page, so paging with an offset neither skips nor repeats
@@ -52,18 +61,20 @@ class SearchEngine(private val store: MemoryStore) {
         add(graph, "mentions " + entityIds.mapNotNull { store.graph.entity(it)?.name }.firstOrNull().orEmpty(), 0.6)
         if (fused.isEmpty()) return emptyList()
         val snippets = fts.toMap().mapValues { it.value }
-        val items = store.itemsByIds(fused.keys.toList()).filter { it.state != "archived" && passes(it, filter) }
+        // candidates are read without their people and files; only the page that is returned gets those
+        val items = store.itemsByIdsLight(fused.keys.toList()).filter { it.state != "archived" && passes(it, filter) }
         val now = store.now()
-        return items.map { item ->
+        val ranked = items.map { item ->
             val ageDays = ((now - item.createdAt).coerceAtLeast(0)) / 86_400_000.0
             val recency = 1.0 + 0.25 * 0.5.pow(ageDays / 30.0)
             val why = reasons[item.id].orEmpty().toMutableList().also { if (ageDays < 3) it.add("recent") }
             SearchHit(item, (fused[item.id] ?: 0.0) * recency, snippets[item.id]?.takeIf { it.isNotBlank() } ?: snippetOf(item.text), why)
-        }.sortedByDescending { it.score }.drop(offset).take(limit)
+        }.sortedByDescending { it.score }.drop(offset).take(take)
+        return ranked.map { it.copy(item = store.withExtras(it.item)) }
     }
 
     private fun passes(i: Item, f: SearchFilter): Boolean =
-        i.sensitivity.ordinal <= f.maxSensitivity.ordinal && (f.kinds == null || i.kind in f.kinds) && (f.since == null || i.createdAt >= f.since)
+        i.sensitivity in f.allowed && (f.kinds == null || i.kind in f.kinds) && (f.since == null || i.createdAt >= f.since)
 
     /** (item id, snippet) best first. */
     private fun ftsRanked(query: String, limit: Int): List<Pair<String, String>> {

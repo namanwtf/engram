@@ -109,8 +109,8 @@ class ReviewFixesTest {
     @Test fun cardSensitivityFollowsTheItem() {
         val f = StoreFixture(extractor = stub())
         val id = f.note("Hi. Can you send the deck?", direction = Direction.INCOMING, sender = "Asha", thread = "t", kind = ItemKind.MESSAGE)
-        assertEquals(1, f.store.cards.list(maxSensitivity = Sensitivity.PERSONAL).size)
+        assertEquals(1, f.store.cards.list(allowed = setOf(Sensitivity.GENERAL, Sensitivity.PERSONAL)).size)
         f.store.updateItem(id, sensitivity = Sensitivity.SENSITIVE)
-        assertEquals(0, f.store.cards.list(maxSensitivity = Sensitivity.PERSONAL).size)
+        assertEquals(0, f.store.cards.list(allowed = setOf(Sensitivity.GENERAL, Sensitivity.PERSONAL)).size)
     }
 }

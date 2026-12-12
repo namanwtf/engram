@@ -14,13 +14,13 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 
 /** A store over plain SQLite, in memory or in a file, with a clock the test moves. */
-class StoreFixture(file: File? = null, extractor: Extractor = RuleExtractor) {
+class StoreFixture(file: File? = null, extractor: Extractor = RuleExtractor, embedder: io.github.namanwtf.engram.core.search.Embedder = HashingEmbedder()) {
     val zone: ZoneId = ZoneId.of("Asia/Kolkata")
     var clock: Long = ZonedDateTime.of(2026, 12, 11, 10, 0, 0, 0, zone).toInstant().toEpochMilli() // Friday
     val db = JdbcSqlDb.migrated(file)
     val blobs = MemoryBlobStore()
     val keys = VaultKeys(VaultKeys.newMasterKey())
-    val store = MemoryStore(db, keys, blobs, HashingEmbedder(), extractor, { clock }, zone)
+    val store = MemoryStore(db, keys, blobs, embedder, extractor, { clock }, zone)
 
     init { store.open() }
 

@@ -99,7 +99,7 @@ class LinkTest {
         assertEquals(-32002, assertFailsWith<LinkException> { c.searchAll("hotel") }.code)
         LinkConsents(f.db) { f.clock }.grant("com.example.stranger", strangerCert, DataClass.READ_GENERAL)
         assertEquals(1, c.searchAll("hotel").size)
-        // "not now" on the approval screen is stored the same way
+        // "Don't allow" on the approval screen is stored the same way ("Not now" stores nothing)
         LinkConsents(f.db) { f.clock }.revokeAll("com.example.stranger")
         assertEquals(-32002, assertFailsWith<LinkException> { c.searchAll("hotel") }.code)
         val fresh = Caller(10004, listOf(CallerPackage("com.example.newapp", setOf(strangerCert))))

@@ -56,7 +56,7 @@ class SearchTest {
         f.note("Your OTP is 482913 for the bank")
         val ok = f.note("bank statement downloaded")
         assertEquals(2, f.store.search.search("bank").size)
-        val capped = f.store.search.search("bank", filter = SearchFilter(maxSensitivity = Sensitivity.PERSONAL))
+        val capped = f.store.search.search("bank", filter = SearchFilter.upTo(Sensitivity.PERSONAL))
         assertEquals(listOf(ok), capped.map { it.item.id })
     }
 

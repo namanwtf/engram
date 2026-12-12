@@ -26,6 +26,19 @@ import io.github.namanwtf.engram.core.search.VectorCodec
 import io.github.namanwtf.engram.core.search.VectorIndex
 import java.time.ZoneId
 
+/** One attachment's decrypted content, produced a chunk at a time. Holds the file key until it is used or closed. */
+class AttachmentSource internal constructor(val mime: String, val size: Long, private val blob: java.io.InputStream, private var dek: ByteArray?) : java.io.Closeable {
+    /** Decrypts the file into [out] chunk by chunk, then closes this source (also when [out] or the file fails). */
+    fun copyTo(out: java.io.OutputStream) {
+        val key = dek ?: throw IllegalStateException("already used")
+        try { StreamAead.decrypt(key, blob, out) } finally { close() }
+    }
+
+    override fun close() {
+        try { blob.close() } finally { dek?.fill(0); dek = null }
+    }
+}
+
 sealed interface CaptureResult {
     data class Stored(val itemId: String, val eventId: String) : CaptureResult
     /** The source is switched off; nothing was stored. */
@@ -201,10 +214,28 @@ class MemoryStore(
         db.query("SELECT $ITEM_COLS FROM items WHERE ${where.joinToString(" AND ")} ORDER BY created_at DESC, rid DESC LIMIT ?", args) { toItem(it) }.map { withExtras(it) }
     }
 
-    fun itemsByIds(ids: List<String>): List<Item> = synchronized(lock) {
+    fun itemsByIds(ids: List<String>): List<Item> = synchronized(lock) { itemsByIdsLight(ids).map { withExtras(it) } }
+
+    /** Like [itemsByIds] in the order of [ids], without people and attachments (for ranking many candidates before a page is chosen). */
+    internal fun itemsByIdsLight(ids: List<String>): List<Item> = synchronized(lock) {
         if (ids.isEmpty()) return emptyList()
-        val byId = db.query("SELECT $ITEM_COLS FROM items WHERE id IN (${ids.joinToString(",") { "?" }})", ids) { toItem(it) }.associateBy { it.id }
-        ids.mapNotNull { byId[it] }.map { withExtras(it) }
+        val byId = HashMap<String, Item>()
+        for (chunk in ids.chunked(400)) { // far below the limit on the number of SQL variables
+            db.query("SELECT $ITEM_COLS FROM items WHERE id IN (${chunk.joinToString(",") { "?" }})", chunk) { toItem(it) }.forEach { byId[it.id] = it }
+        }
+        ids.mapNotNull { byId[it] }
+    }
+
+    /** A page of items, newest first, not archived, filtered and cut in SQL: [offset] and [limit] are applied by the database. */
+    fun itemsPage(limit: Int, offset: Int, kinds: Set<ItemKind>?, since: Long?, allowed: Set<Sensitivity>): List<Item> = synchronized(lock) {
+        if (limit <= 0 || offset < 0 || allowed.isEmpty() || (kinds != null && kinds.isEmpty())) return emptyList()
+        val where = ArrayList<String>(); val args = ArrayList<Any?>()
+        where += "state != 'archived'"
+        where += "sensitivity IN (${allowed.joinToString(",") { "'${it.wire}'" }})"
+        if (kinds != null) { where += "kind IN (${kinds.joinToString(",") { "?" }})"; kinds.forEach { args += it.wire } }
+        if (since != null) { where += "created_at >= ?"; args += since }
+        args += limit; args += offset
+        db.query("SELECT $ITEM_COLS FROM items WHERE ${where.joinToString(" AND ")} ORDER BY created_at DESC, rid DESC LIMIT ? OFFSET ?", args) { toItem(it) }.map { withExtras(it) }
     }
 
     fun itemCount(): Long = synchronized(lock) { db.count("SELECT COUNT(*) FROM items") }
@@ -222,6 +253,18 @@ class MemoryStore(
         try {
             blobs.read(row.first).use { StreamAead.decrypt(dek, it.readBytes()) }
         } finally { dek.fill(0) }
+    }
+
+    /**
+     * An attachment ready to be decrypted a chunk at a time, for callers that must not hold a whole file in memory (see [readAttachment]).
+     * The file key is unwrapped here, under the lock; reading the file happens afterwards and holds no lock. The caller must call
+     * [AttachmentSource.copyTo] or [AttachmentSource.close].
+     */
+    fun openAttachment(attachmentId: String): AttachmentSource? = synchronized(lock) {
+        val row = db.queryOne("SELECT blob_name, wrapped_key, mime, size FROM attachments WHERE id = ?", listOf(attachmentId)) { arrayOf(it.getString(0), it.getBlob(1), it.getString(2), it.getLong(3)) } ?: return null
+        val dek = Aead.open(keys.files, row[1] as ByteArray, attachmentId.toByteArray())
+        val input = try { blobs.read(row[0] as String) } catch (e: java.io.IOException) { dek.fill(0); return null }
+        AttachmentSource(row[2] as String, row[3] as Long, input, dek)
     }
 
     fun updateItem(id: String, title: String? = null, text: String? = null, sensitivity: Sensitivity? = null, dueAt: Long? = null, clearDue: Boolean = false) = synchronized(lock) {
