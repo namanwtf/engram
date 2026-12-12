@@ -116,22 +116,26 @@ class ModelPacks(private val context: Context) {
 
     // ---- speech ---------------------------------------------------------------------------------------------------------
 
-    /** What the files of each speech model add up to, best model first. */
-    fun speechStates(): Map<String, SpeechModelState> = SpeechModels.all.associate { it.modelId to speechState(it) }
+    /** What the files of each speech model add up to, best model first, from one reading of the inventory's record. */
+    fun speechStates(): Map<String, SpeechModelState> {
+        val status = inventory.snapshot()
+        return SpeechModels.all.associate { it.modelId to speechState(it, status) }
+    }
 
-    fun speechState(model: WhisperConfig): SpeechModelState = SpeechModels.state(model, inventory::status, speechFit(model))
+    fun speechState(model: WhisperConfig, status: (String) -> ModelStatus = inventory.snapshot()): SpeechModelState =
+        SpeechModels.state(model, status, speechFit(model, status))
 
     /** What opening this model's installed files together showed, or null when they were not opened together yet. */
-    fun speechFit(model: WhisperConfig): SpeechFit? = speechKey(model)?.let { probes.speech(it) }
+    fun speechFit(model: WhisperConfig, status: (String) -> ModelStatus = inventory.snapshot()): SpeechFit? = speechKey(model, status)?.let { probes.speech(it) }
 
-    fun putSpeechFit(model: WhisperConfig, fit: SpeechFit) { speechKey(model)?.let { probes.putSpeech(it, fit) } }
+    fun putSpeechFit(model: WhisperConfig, fit: SpeechFit) { speechKey(model, inventory.snapshot())?.let { probes.putSpeech(it, fit) } }
 
     /** The stored names of the model's installed ONNX files and tokenizer, in a fixed order; null while one is not installed. */
-    private fun speechKey(model: WhisperConfig): List<String>? {
+    private fun speechKey(model: WhisperConfig, status: (String) -> ModelStatus): List<String>? {
         val roles = listOf(SpeechModels.ROLE_ENCODER, SpeechModels.ROLE_DECODER, SpeechModels.ROLE_DECODER_WITH_PAST, SpeechModels.ROLE_TOKENIZER)
         val names = roles.map { role ->
             val id = SpeechModels.fileId(model.modelId, role)
-            when (val st = inventory.status(id)) {
+            when (val st = status(id)) {
                 is ModelStatus.Ready -> st.record.storedName
                 else -> if (role == SpeechModels.ROLE_DECODER_WITH_PAST) "" else return null
             }

@@ -94,9 +94,11 @@ class ModelInventory(val dir: File, val catalog: ModelCatalog, private val now: 
 
     @Synchronized fun installed(): List<InstalledModel> = read().installed
 
-    @Synchronized fun status(id: String): ModelStatus {
+    @Synchronized fun status(id: String): ModelStatus = statusIn(read(), corrupt, id)
+
+    private fun statusIn(inv: InventoryFile, corrupt: Set<String>, id: String): ModelStatus {
         val spec = catalog[id] ?: return ModelStatus.NotInstalled
-        val r = read().installed.firstOrNull { it.id == id } ?: return ModelStatus.NotInstalled
+        val r = inv.installed.firstOrNull { it.id == id } ?: return ModelStatus.NotInstalled
         if (!sane(r, spec)) return ModelStatus.Damaged(r) // installed.json was edited, or written by something else
         if (spec.sha256 != null && spec.sha256 != r.sha256) return ModelStatus.PinChanged(r)
         val f = File(dir, r.storedName)
@@ -118,12 +120,26 @@ class ModelInventory(val dir: File, val catalog: ModelCatalog, private val now: 
         val f = ready.file
         val stamp = f.lastModified()
         synchronized(this) { if (rechecked[f.name] == stamp) return f }
-        val ok = try { sha256(f) == ready.record.sha256 } catch (_: IOException) { false } // hashed outside the lock: other calls go on
+        // hashed outside the lock, so other calls go on; a read error is the disk, not the file: nothing is recorded, the next open retries
+        val ok = try { sha256(f) == ready.record.sha256 } catch (_: IOException) { return null }
         synchronized(this) {
-            // the record may have changed while hashing (a re-import or a removal): only the file that was hashed is marked
+            // the record or the file may have changed while hashing (a re-import, a removal): a verdict is kept only for the very file
+            // that was hashed, still named by the record, unchanged since
+            val same = (status(id) as? ModelStatus.Ready)?.record == ready.record && f.lastModified() == stamp && f.length() == ready.record.size
+            if (!same) return null
             if (ok) rechecked[f.name] = stamp else corrupt += f.name
         }
-        return if (ok && f.isFile && f.length() == ready.record.size) f else null
+        return if (ok) f else null
+    }
+
+    /**
+     * The status of every id from one reading of `installed.json`, for a caller that asks about many ids at once (a speech model's
+     * files): they all see the same record, even if an import switches a file on meanwhile.
+     */
+    @Synchronized fun snapshot(): (String) -> ModelStatus {
+        val inv = read()
+        val bad = corrupt.toSet()
+        return { id -> statusIn(inv, bad, id) }
     }
 
     fun stage(id: String, input: InputStream): StageResult {
