@@ -13,7 +13,7 @@ class OcrBatchTest {
     /** The jobs of a real store, as the runner on the phone uses them. */
     private class StoreJobs(val s: MemoryStore) : OcrBatch.Jobs {
         override fun pending() = s.pendingJobs(MemoryStore.JOB_OCR).map { it.first }
-        override fun fail(itemId: String, why: String) { s.failJob(itemId, MemoryStore.JOB_OCR, why) }
+        override fun stillPending(itemId: String) = s.isJobPending(itemId, MemoryStore.JOB_OCR)
         override fun retry(itemId: String, why: String, maxAttempts: Int) = s.retryJob(itemId, MemoryStore.JOB_OCR, why, maxAttempts)
     }
 
@@ -54,8 +54,8 @@ class OcrBatchTest {
         assertEquals(1, last.failed)
         assertEquals(listOf(ids[1]), pending(f), "after its last try it no longer loops")
 
-        // a broken picture fails at once
-        OcrBatch.run(StoreJobs(f.store), { false }) { OcrOutcome.Failed("decode") }
+        // a picture that cannot be read is tried a few times too, then failed
+        repeat(OcrBatch.MAX_ATTEMPTS) { OcrBatch.run(StoreJobs(f.store), { false }) { OcrOutcome.Failed("unreadable") } }
         assertTrue(pending(f).isEmpty())
 
         // a new or replaced model: everything that failed is tried again, from zero tries
@@ -67,7 +67,6 @@ class OcrBatchTest {
     @Test fun eachItemIsReadOnceAndAStopIsHonoured() {
         val jobs = object : OcrBatch.Jobs {
             override fun pending() = listOf("a", "b", "a", "c")
-            override fun fail(itemId: String, why: String) = error("not expected")
             override fun retry(itemId: String, why: String, maxAttempts: Int) = error("not expected")
         }
         val read = ArrayList<String>()

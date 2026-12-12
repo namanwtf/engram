@@ -149,7 +149,8 @@ class OcrPipeline(
 
     /**
      * Reads [image]. [shouldStop] is asked between boxes; when it says yes, what was read so far is returned with `stopped = true`.
-     * Throws [DictionaryMismatch] when a recogniser's output does not fit its dictionary (nothing is returned that could be shifted).
+     * Throws [DictionaryMismatch] when a recogniser's output does not fit its dictionary (nothing is returned that could be shifted),
+     * and [ModelRunFailure] when a network's output has the wrong shape.
      */
     fun read(image: ImageSource, shouldStop: () -> Boolean = { false }): OcrResult {
         val read = ArrayList<ReadBox>()
@@ -163,7 +164,7 @@ class OcrPipeline(
                 val input = DetPreprocess.tensor(band, detMinSide, detMaxSide)
                 val map = detector.probabilityMap(input)
                 input.data.fill(0f)
-                require(map.size == input.width * input.height) { "detector output ${map.size}, expected ${input.width}x${input.height}" }
+                if (map.size != input.width * input.height) throw ModelRunFailure(null, "detector output ${map.size}, expected ${input.width}x${input.height}")
                 val found = post.boxes(map, input.width, input.height, band.width, band.height)
                 for (box in found.sortedWith(compareBy<TextBox>({ it.quad.centerY }, { it.quad.minX }))) {
                     val global = box.quad.shifted(strip.top.toDouble())
@@ -179,6 +180,7 @@ class OcrPipeline(
                     var bestScript: OcrScript? = null
                     for (r in recognizers) {
                         val out = r.run(tensor)
+                        if (out.steps <= 0 || out.classes <= 0 || out.scores.size < out.steps * out.classes) throw ModelRunFailure(r.script, "recognition output ${out.steps}x${out.classes}")
                         if (!r.dictionary.matches(out.classes)) throw DictionaryMismatch(r.script, out.classes, r.dictionary.size)
                         val d = CtcDecoder.decode(out.scores, out.steps, out.classes, r.dictionary)
                         if (best == null || d.confidence > best.confidence) { best = d; bestScript = r.script }

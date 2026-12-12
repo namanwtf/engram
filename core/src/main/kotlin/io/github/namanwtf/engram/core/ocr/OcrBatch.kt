@@ -1,5 +1,7 @@
 package io.github.namanwtf.engram.core.ocr
 
+import io.github.namanwtf.engram.core.store.MemoryStore
+
 /** How reading the pictures of one item ended. */
 sealed interface OcrOutcome {
     data class Read(val characters: Int, val confidence: Float) : OcrOutcome
@@ -9,16 +11,22 @@ sealed interface OcrOutcome {
     data object NotReady : OcrOutcome
     data object Locked : OcrOutcome
     /** A recogniser and its dictionary do not fit together: nothing is stored, the job stays queued until the files are replaced. */
-    data class Mismatch(val script: OcrScript?) : OcrOutcome
+    data class Mismatch(val script: OcrScript?, val modelClasses: Int? = null) : OcrOutcome
+    /**
+     * A network failed while it ran (the runtime refused it, or its output had the wrong shape): a problem of the model, not of the
+     * picture. [script] is the recogniser's, null for the detector. The run ends and the job stays queued.
+     */
+    data class ModelFailed(val script: OcrScript?, val why: String) : OcrOutcome
     /** The picture did not fit in the memory free right now: tried again later, a few times. */
     data class TooLarge(val why: String) : OcrOutcome
-    /** This item cannot be read (a broken picture): the job is marked failed. */
+    /** This item's picture could not be read (a missing or damaged file): counted as a try, failed after a few. */
     data class Failed(val why: String) : OcrOutcome
 }
 
 /**
  * The order of work of one OCR run, apart from Android so it is tested on the JVM: each queued item once, stop at the first outcome that
- * says nothing more can be read now, count a too-large picture as a try, fail only what is broken in itself.
+ * says nothing more can be read now (models missing or failing), count a too-large or unreadable picture as a try (failed after
+ * [MAX_ATTEMPTS]), so one bad item can neither stop the queue behind it nor loop for ever.
  */
 object OcrBatch {
     const val MAX_ATTEMPTS = 3
@@ -26,7 +34,8 @@ object OcrBatch {
     interface Jobs {
         /** Item ids with a queued OCR job, oldest first; null when the memory locked. */
         fun pending(): List<String>?
-        fun fail(itemId: String, why: String)
+        /** False when the job is no longer waiting (read on demand while this run was going). */
+        fun stillPending(itemId: String): Boolean = true
         /** Counts one try; returns false when the job has now used its tries and was marked failed. */
         fun retry(itemId: String, why: String, maxAttempts: Int): Boolean
     }
@@ -40,11 +49,12 @@ object OcrBatch {
         for (id in pending) {
             if (!seen.add(id)) continue // read once per run, even if it was queued twice
             if (shouldStop()) return Summary(done, retried, failed, OcrOutcome.Locked)
+            if (!jobs.stillPending(id)) continue // read on demand meanwhile
             when (val o = read(id)) {
                 is OcrOutcome.Read, OcrOutcome.NothingFound, OcrOutcome.NoPicture -> done++
-                OcrOutcome.Locked, OcrOutcome.NotReady, is OcrOutcome.Mismatch -> return Summary(done, retried, failed, o)
+                OcrOutcome.Locked, OcrOutcome.NotReady, is OcrOutcome.Mismatch, is OcrOutcome.ModelFailed -> return Summary(done, retried, failed, o)
                 is OcrOutcome.TooLarge -> { retried++; if (!jobs.retry(id, o.why, MAX_ATTEMPTS)) failed++ }
-                is OcrOutcome.Failed -> { failed++; jobs.fail(id, o.why) }
+                is OcrOutcome.Failed -> { retried++; if (!jobs.retry(id, o.why, MAX_ATTEMPTS)) failed++ }
             }
         }
         return Summary(done, retried, failed, null)
@@ -111,5 +121,79 @@ sealed interface OcrReadiness {
                 else -> Ready(usable, mismatched + noDictionary + recognizers.filter { recognizerId(it.script) in broken }.map { it.script })
             }
         }
+    }
+}
+
+/** A network failed while running (refused by the runtime, or an output of the wrong shape). [script] is null for the detector. */
+class ModelRunFailure(val script: OcrScript?, message: String, cause: Throwable? = null) : RuntimeException(message, cause)
+
+/**
+ * Reads the pictures of one item and files the text through [MemoryStore.setImageText]. Apart from Android so the handling of what can
+ * go wrong is tested on the JVM: a missing or damaged picture file, too little memory, a model that fails, a dictionary that does
+ * not fit. Store calls go through [StoreAccess.on], which returns null when the memory locked meanwhile (and holds the store's lock only for that
+ * call, never while the networks run).
+ */
+object OcrItem {
+    /** The open store, or null from [on] when the memory locked. */
+    interface StoreAccess {
+        fun <T> on(block: MemoryStore.() -> T): T?
+    }
+
+    fun read(
+        access: StoreAccess,
+        itemId: String,
+        modelId: String,
+        stop: () -> Boolean,
+        recognise: (ByteArray, () -> Boolean) -> OcrResult?,
+    ): OcrOutcome {
+        fun <T> store(block: MemoryStore.() -> T): T? = access.on(block)
+        val item = try { store { getItem(itemId) } } catch (_: OutOfMemoryError) { return OcrOutcome.TooLarge("OutOfMemoryError") }
+            catch (e: Exception) { return OcrOutcome.Failed("unreadable: " + e.javaClass.simpleName) }
+            ?: return if (stop()) OcrOutcome.Locked else OcrOutcome.NoPicture
+        val pictures = item.attachments.filter { it.kind == "image" }
+        if (pictures.isEmpty()) {
+            store { setImageText(itemId, null, "", 0f, "none") } // nothing to read: the job is done
+            return OcrOutcome.NoPicture
+        }
+        val results = ArrayList<Triple<String, String, Float>>()
+        for (a in pictures) {
+            if (stop()) return OcrOutcome.Locked
+            val bytes = try { store { readAttachment(a.id) } } catch (_: OutOfMemoryError) { return OcrOutcome.TooLarge("OutOfMemoryError") }
+                catch (e: Exception) { return OcrOutcome.Failed("unreadable: " + e.javaClass.simpleName) } // a missing or damaged file
+                ?: return if (stop()) OcrOutcome.Locked else OcrOutcome.Failed("unreadable: no such picture")
+            val r = try {
+                recognise(bytes, stop)
+            } catch (m: DictionaryMismatch) {
+                return OcrOutcome.Mismatch(m.script, m.modelClasses)
+            } catch (f: ModelRunFailure) {
+                return if (outOfMemory(f)) OcrOutcome.TooLarge("native: " + f.message.orEmpty().take(80)) else OcrOutcome.ModelFailed(f.script, f.message.orEmpty().take(200))
+            } catch (_: OutOfMemoryError) {
+                return OcrOutcome.TooLarge("OutOfMemoryError")
+            } catch (e: Exception) {
+                return OcrOutcome.Failed(e.javaClass.simpleName)
+            } finally {
+                bytes.fill(0)
+            }
+            if (r == null) { results += Triple(a.id, "", 0f); continue } // not a picture Android can decode: read as holding no text
+            if (r.stopped) return OcrOutcome.Locked
+            results += Triple(a.id, r.text, r.confidence)
+        }
+        store { results.forEach { (att, text, conf) -> setImageText(itemId, att, text, conf, modelId) } } ?: return OcrOutcome.Locked
+        val chars = results.sumOf { it.second.length }
+        if (chars == 0) return OcrOutcome.NothingFound
+        val conf = results.filter { it.second.isNotEmpty() }.let { rs -> rs.sumOf { (it.third * it.second.length).toDouble() } / rs.sumOf { it.second.length } }
+        return OcrOutcome.Read(chars, conf.toFloat())
+    }
+
+    /** The runtime reports running out of native memory as an ordinary error; its message says so. */
+    fun outOfMemory(t: Throwable): Boolean {
+        var c: Throwable? = t
+        while (c != null) {
+            if (c is OutOfMemoryError) return true
+            val m = c.message.orEmpty().lowercase()
+            if ("bad_alloc" in m || "failed to allocate" in m || "out of memory" in m) return true
+            c = c.cause
+        }
+        return false
     }
 }
