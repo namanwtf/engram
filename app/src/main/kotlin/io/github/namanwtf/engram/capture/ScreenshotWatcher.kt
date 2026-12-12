@@ -20,7 +20,8 @@ import io.github.namanwtf.engram.engram
 
 /**
  * Notices new screenshots without polling: a JobScheduler job that Android wakes when the media database changes. It reads only images
- * that live in a "Screenshots" folder and were added after the moment the user switched this source on.
+ * that live in a "Screenshots" folder and were added after the moment the user switched this source on, and never one taken while
+ * Engram showed the backup words ([WordsOnScreen]).
  */
 object ScreenshotWatcher {
     private const val JOB_ID = 4201
@@ -86,6 +87,11 @@ object ScreenshotWatcher {
                 val added = c.getLong(1)
                 // the same second can hold several shots: skip only those already taken
                 if (added == since && id <= prefs.lastScreenshotId) continue
+                // taken while the backup words were on screen (or just after): never filed into the memory, skipped for good (D100)
+                if (WordsOnScreen.covers(prefs, added)) {
+                    if (added > newest || (added == newest && id > newestId)) { newest = added; newestId = id }
+                    continue
+                }
                 val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
                 val bytes = try { context.contentResolver.openInputStream(uri)?.use { readLimited(it, 16 * 1024 * 1024) } } catch (_: Exception) { null }
                 if (bytes == null || bytes.isEmpty()) { // unreadable or too large: skip it for good, a retry would not help

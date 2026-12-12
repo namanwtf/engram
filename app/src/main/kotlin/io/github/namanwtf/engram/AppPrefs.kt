@@ -25,12 +25,22 @@ class AppPrefs(context: Context) {
         set(v) { p.edit().putBoolean("onboarding_done", v).apply() }
 
     /**
-     * The Home card "Save your backup words" is gone for good: the person said they saved them, or dismissed it (D100). A person who
-     * checked the phrase during 0.1.0's setup never sees it.
+     * The Home card "Save your backup words" is gone for good: the person said they saved them (D100). A person who checked the phrase
+     * during 0.1.0's setup never sees it.
      */
     var backupCardGone: Boolean
         get() = p.getBoolean("backup_card_gone", phraseConfirmed)
         set(v) { p.edit().putBoolean("backup_card_gone", v).apply() }
+
+    /** "Not now" on that card: it stays away until this time (milliseconds), then comes back (D100). */
+    var backupCardSnoozedUntil: Long
+        get() = p.getLong("backup_card_snoozed_until", 0L)
+        set(v) { p.edit().putLong("backup_card_snoozed_until", v).apply() }
+
+    /** When the backup words were on screen ([io.github.namanwtf.engram.capture.WordsWindows]): times only, nothing about the words. */
+    var wordsShown: String
+        get() = p.getString("words_shown", "").orEmpty()
+        set(v) { p.edit().putString("words_shown", v).apply() }
 
     /** Hide Engram in screenshots and in the recent apps screen (FLAG_SECURE). On unless the person switches it off (D101). */
     var hideInScreenshots: Boolean
@@ -97,7 +107,7 @@ class AppPrefs(context: Context) {
         get() = p.getString("pending_flow", null)
         set(v) { p.edit().apply { if (v == null) remove("pending_flow") else putString("pending_flow", v) }.apply() }
 
-    /** How many waiting notifications the inbox dropped to make room (a count, shown on the Privacy screen). */
+    /** How many waiting notifications the inbox dropped to make room (a count, shown in Settings). */
     val droppedNotifications: Long get() = p.getLong("dropped_notifications", 0L)
     fun addDroppedNotifications(n: Int) { if (n > 0) p.edit().putLong("dropped_notifications", droppedNotifications + n).apply() }
     fun resetDroppedNotifications() { p.edit().remove("dropped_notifications").apply() }
