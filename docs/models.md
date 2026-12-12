@@ -114,9 +114,12 @@ supported by the code (role `decoder-with-past`) but has no entry, so it cannot 
 - **Do the files belong together (D83).** The first time a model's files are opened together (right after the last one is imported,
   at start for files never opened, and at every run), the shapes the ONNX sessions declare are compared with the model: 80 mel
   bins; an encoder as wide as the model (384 for tiny, 512 for base); exactly this model's layers, heads and head size in the
-  decoder's cache; a vocabulary that holds every tokenizer id; a tokenizer with `<|en|>` and `<|hi|>`. This catches base's encoder
-  imported as tiny's, a decoder of another size, an English-only tokenizer, a file of another kind in a slot. Dimensions an export
-  leaves open are not held against it. The result is kept per set of stored files (preferences file `model_probes`), so a new import
+  decoder's cache; a decoder that writes exactly as many tokens as the tokenizer has (51,865 for the multilingual models); a tokenizer
+  with `<|en|>` and `<|hi|>`. English-only (`.en`) models are refused: their tokenizers list every language token too, one id lower,
+  so they are told by a decoder writing 51,864 tokens or a `<|startoftranscript|>` that is not 50,258. This catches base's encoder
+  imported as tiny's, a decoder of another size, an English-only model or tokenizer, a file of another kind in a slot. Dimensions an
+  export leaves open are not held against it. A `tokenizer.json` without the 1,501 timestamp tokens is refused too (its size differs);
+  whether the onnx-community files carry them is not verified. The result is kept per set of stored files (preferences file `model_probes`), so a new import
   of any of them is checked again; a failure for want of memory is never recorded.
 - `whisper.json` is gone (D80): every file the speech code reads is a file of the pin table, so there is nothing unpinned left to
   read. Another export needs its own entries in the table, which means a new build anyway.
@@ -136,14 +139,16 @@ supported by the code (role `decoder-with-past`) but has no entry, so it cannot 
 ### One model at a time (D81)
 
 The transcription job (4203) and the OCR job (4204) both wait for the charger, so Android may start them together. Every run that
-loads a model (the two jobs, "Transcribe now", "Read text now", and the first opening after an import) takes one lock
+loads a model (the two jobs, "Transcribe now", "Read text now", and the check of newly imported files) takes one lock
 (`ModelWorkLock`, tested on the JVM), so Whisper and the OCR models are never loaded at the same time in the process; on a 2 GB
 phone both together could get Engram killed for memory. Work of the same kind shares the lock (its own runner already does one
 thing at a time). A job that finds the other kind running waits, without polling: it is woken when the other run ends, when
 Android stops it (it then asks to be run again; nothing was read or counted) or when the memory locks. A button the person taps goes
 before a waiting job, and a running job of the other kind stops at its next step (between decoding steps or text boxes), leaves its
-work queued with no try counted, and asks JobScheduler to run it again later. While a run the person started is going, the button of
-the other kind waits for it.
+work queued with no try counted, and asks JobScheduler to run it again later if work is left. While a run the person started is
+going, the button of the other kind waits for it (on the IO pool; leaving the screen or locking ends the wait at once). The check of
+newly imported files takes a hold that is never shared, not even with its own kind, so it never loads a model next to one a run has
+loaded.
 
 ### What is not verified for speech
 

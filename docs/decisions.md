@@ -492,7 +492,8 @@ the other kind waits on a monitor that is woken when the holder lets go, when An
 polling, no wake lock, no timer. Stopped while waiting, it has read and counted nothing (OCR ends its run as `NotReady`) and asks to
 be run again. A tap ("Transcribe now", "Read text now") goes before waiting jobs and asks a running job of the other kind to stop
 at its next step; that job leaves its work queued with no try counted and asks JobScheduler to run it again (`jobFinished(true)`).
-The first opening of newly imported files takes the lock too. Rejected: ending the second job at once and re-arming it when the
+The first opening of newly imported files (a check) takes an **exclusive** hold, shared with nobody, not even its own kind:
+otherwise a check could load base next to a running tiny, or open the model a cold-started job 4203 is opening. Rejected: ending the second job at once and re-arming it when the
 first is done (a race with JobScheduler's own bookkeeping of the job that just ended, for no gain).
 
 **D82. A model's hash is computed again just before it is opened.** The size check at every status read does not see bytes that
@@ -502,10 +503,13 @@ is imported again. Cost: hashing the whole model once per process (base int8 is 
 two per 100 MB on a phone (not measured).
 
 **D83. A speech model's files are checked against each other when first opened together.** The import cannot tell base's encoder
-from tiny's, or an English-only tokenizer from a multilingual one. When the files of a model are first opened together (after the
-last one is imported, at start, and at every run), the shapes the sessions declare are compared with the model: 80 mel bins, encoder
-width, the decoder cache's layers, heads and head size, a vocabulary that holds every tokenizer id, and `<|en|>` and `<|hi|>` in the
-tokenizer. Metadata only, nothing runs. A mismatch shows the model as "these files do not belong together" and it is not used; a file
+from tiny's, or an English-only (`.en`) model from a multilingual one. When the files of a model are first opened together (after
+the last one is imported, at start, and at every run), the shapes the sessions declare are compared with the model: 80 mel bins,
+encoder width, the decoder cache's layers, heads and head size; a decoder that writes exactly as many tokens as the tokenizer has;
+`<|en|>` and `<|hi|>` in the tokenizer. English-only models cannot be told by their language tokens (their tokenizers list all of
+them too, every special id one lower), so a decoder writing 51,864 tokens, or a tokenizer whose `<|startoftranscript|>` is not 50,258,
+is refused as English-only. A tokenizer without the 1,501 timestamp tokens (older tokenizer files) is refused too, as its size differs
+from the decoder's; supporting one would need the timestamps handled by id. Metadata only, nothing runs. A mismatch shows the model as "these files do not belong together" and it is not used; a file
 the runtime (or the tokenizer parser) refuses shows it as damaged. Recorded per set of stored files, so any new import is checked
 again; a failure for want of memory is never recorded. Which dimensions the real exports declare is not verified; an open dimension
 is not held against them.
