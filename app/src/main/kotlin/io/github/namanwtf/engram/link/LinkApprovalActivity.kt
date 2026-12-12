@@ -34,6 +34,7 @@ import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.link.DataClass
 import io.github.namanwtf.engram.core.link.LinkConsents
 import io.github.namanwtf.engram.engram
+import io.github.namanwtf.engram.ui.lock.AuthOutcome
 import io.github.namanwtf.engram.ui.lock.rememberDeviceAuth
 import io.github.namanwtf.engram.ui.theme.EngramTheme
 import io.github.namanwtf.engram.vault.VaultState
@@ -78,12 +79,6 @@ class LinkApprovalActivity : FragmentActivity() {
         }
     }
 
-    override fun onStop() {
-        super.onStop()
-        // an approval left half-way is a "not now"
-        if (!isFinishing && !isChangingConfigurations) finish()
-    }
-
     @Composable
     private fun Unknown(close: () -> Unit) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -96,8 +91,14 @@ class LinkApprovalActivity : FragmentActivity() {
     private fun Approval(pkg: String, certs: Set<String>, dataClass: String) {
         val app = engram
         val state by app.vault.state.collectAsStateWithLifecycle()
-        val auth = rememberDeviceAuth(this)
         var failed by remember { mutableStateOf(false) }
+        val auth = rememberDeviceAuth(this) { outcome ->
+            when (outcome) {
+                AuthOutcome.Success -> failed = !runCatching { app.vault.unlock() }.isSuccess
+                is AuthOutcome.Failed -> failed = true
+                AuthOutcome.Cancelled -> Unit
+            }
+        }
         val title = stringResource(R.string.link_unlock_prompt_title)
         val subtitle = stringResource(R.string.link_unlock_prompt_subtitle)
         val label = remember(pkg) { runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg) }
@@ -123,9 +124,7 @@ class LinkApprovalActivity : FragmentActivity() {
                 TextButton(onClick = { answer(pkg, certs, dataClass, allow = false) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.link_never)) }
             } else {
                 Text(stringResource(R.string.link_unlock_first), style = MaterialTheme.typography.bodyMedium)
-                Button(onClick = {
-                    auth.authenticate(title, subtitle) { ok -> if (ok) failed = !runCatching { app.vault.unlock() }.isSuccess else failed = true }
-                }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.link_unlock)) }
+                Button(onClick = { auth.authenticate(title, subtitle) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.link_unlock)) }
                 OutlinedButton(onClick = { finish() }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.link_not_now)) }
                 if (failed) Text(stringResource(R.string.link_unlock_failed), color = MaterialTheme.colorScheme.error)
             }
