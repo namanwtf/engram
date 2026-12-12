@@ -19,64 +19,86 @@ import java.util.Locale
  */
 internal object BookingRules {
     private val IC = RegexOption.IGNORE_CASE
-    private fun re(p: String, vararg o: RegexOption) = Regex(p, setOf(*o))
+    /** Every scanning pattern starts with a letter or a digit; a pattern anchored with `^` is only run on a short slice. */
+    private fun re(p: String, vararg o: RegexOption) = Regex(if (p.startsWith("^")) p else "(?=[\\p{L}\\p{N}])$p", setOf(*o))
 
     private const val BOUND = """(?<![\p{L}\p{N}])"""
     private const val RBOUND = """(?![\p{L}\p{N}])"""
 
     // ---- flights ----
     private const val AIRLINE =
-        """flight|flt|indigo|air\s*india|vistara|spicejet|akasa(?:\s+air)?|air\s*asia|go\s*first|goair|emirates|qatar|etihad|lufthansa|british\s+airways|singapore\s+airlines|turkish(?:\s+airlines)?|fly\s*dubai|jet\s*airways|alliance\s+air|star\s+air"""
+        """flight|flt|indigo|air[ \t]{0,2}india|vistara|spicejet|akasa(?:[ \t]{1,3}air)?|air[ \t]{0,2}asia|go[ \t]{0,2}first|goair|emirates|qatar|etihad|lufthansa|british[ \t]{1,3}airways|singapore[ \t]{1,3}airlines|turkish(?:[ \t]{1,3}airlines)?|fly[ \t]{0,2}dubai|jet[ \t]{0,2}airways|alliance[ \t]{1,3}air|star[ \t]{1,3}air"""
+
+    /**
+     * Every gap between two tokens in the patterns below is bounded: an unbounded `\s*` next to another optional
+     * quantifier is cubic on a run of spaces ("PNR" followed by 1,600 spaces took seconds).
+     */
+    private const val SEP = """[\s:=#-]{0,5}"""
     private val FLIGHT_A = re(
-        """$BOUND(?:$AIRLINE)(?:\s+(?:airlines?|airways?))?\s*(?:no\.?|number|#)?\s*[:-]?\s*([A-Za-z0-9]{2})\s?-?\s?([0-9]{1,4})$RBOUND""", IC,
+        """$BOUND(?:$AIRLINE)(?:[ \t]{1,3}(?:airlines?|airways?))?(?:[\s]{0,3}(?:no\.?|number)(?![\p{L}]))?$SEP([A-Za-z0-9]{2})[ \t]?-?[ \t]?([0-9]{1,4})$RBOUND""", IC,
     )
     private val FLIGHT_B = re(
         """(?<![\p{L}\p{N}-])(${Gazetteer.AIRLINE_CODES.joinToString("|")})\s?-?\s?([0-9]{2,4})$RBOUND""",
     )
     private val FLIGHT_CONTEXT = re(
-        """(?<![\p{L}])(?:flights?|boarding|pnr|depart\w*|dep|arriv\w*|arr|airport|terminal|gate|e-?ticket|web\s*check|check-?in|airways|airlines|sector|baggage|pax)(?![\p{L}])""", IC,
+        """(?<![\p{L}])(?:flights?|boarding|pnr|depart\w*|dep|arriv\w*|arr|airport|terminal|gate|e-?ticket|web[ \t]{0,2}check|check-?in|airways|airlines|sector|baggage|pax)(?![\p{L}])""", IC,
     )
     private val ROUTE_IATA = re(
-        """(?<![\p{L}\p{N}])([A-Z]{3})\s*(?:to|-|–|—|→|->|➝|➔|=>|/)\s*([A-Z]{3})(?![\p{L}\p{N}])""",
+        """(?<![\p{L}\p{N}])([A-Z]{3})[ \t]{0,3}(?:to|-|–|—|→|->|➝|➔|=>|/)[ \t]{0,3}([A-Z]{3})(?![\p{L}\p{N}])""",
     )
     private const val CITY = """\p{Lu}[\p{L}]+(?:[ ]\p{Lu}[\p{L}]+)?"""
-    private val ROUTE_CITY = re("""(?:(?i:from)\s+)?($CITY)\s*(?:(?i:to)|->|→|➝|–|—|-)\s*($CITY)(?![\p{L}])""")
+    private val ROUTE_CITY = re("""(?:(?i:from)[ \t]{1,3})?($CITY)[ \t]{0,3}(?:(?i:to)|->|→|➝|–|—|-)[ \t]{0,3}($CITY)(?![\p{L}])""")
 
     // ---- PNR / reference ----
     private val REF = re(
-        """(?<![\p{L}\p{N}])(?i:(pnr)|booking\s*(?:id|ref(?:erence)?|number|no\.?|code)|confirmation\s*(?:code|number|no\.?|id)|record\s+locator|reservation\s*(?:code|number|no\.?|id)|ref(?:erence)?\s*(?:no\.?|number)|ticket\s*(?:no\.?|number|id))\s*(?:no\.?|number|#)?\s*(?:(?i:is)|:|-|=)?\s*([A-Z0-9]{5,10})(?![\p{L}\p{N}])""",
+        """(?<![\p{L}\p{N}])(?i:(pnr)|booking[ \t]{0,2}(?:id|ref(?:erence)?|number|no\.?|code)|confirmation[ \t]{0,2}(?:code|number|no\.?|id)|record[ \t]{1,3}locator|reservation[ \t]{0,2}(?:code|number|no\.?|id)|ref(?:erence)?[ \t]{0,2}(?:no\.?|number)|ticket[ \t]{0,2}(?:no\.?|number|id))$SEP(?:(?i:no\.?|number|is)(?![\p{L}])$SEP)?([A-Z0-9]{5,10})(?![\p{L}\p{N}])""",
     )
 
     // ---- trains, buses ----
-    private val TRAIN = re("""$BOUND(?:train|trn)\s*(?:no\.?|number|#)?\s*[:-]?\s*([0-9]{5})$RBOUND""", IC)
+    private val TRAIN = re("""$BOUND(?:train|trn)$SEP(?:(?:no\.?|number)(?![\p{L}])$SEP)?([0-9]{5})$RBOUND""", IC)
     private val BUS = re(
-        """$BOUND(?:redbus|abhibus|zingbus|intrcity|bus\s+(?:ticket|booking|booked|confirmed|no\.?|number)|your\s+bus|volvo\s+bus|(?:ac\s+)?sleeper\s+bus)(?![\p{L}])""", IC,
+        """$BOUND(?:redbus|abhibus|zingbus|intrcity|bus[ \t]{1,3}(?:ticket|booking|booked|confirmed|no\.?|number)|your[ \t]{1,3}bus|volvo[ \t]{1,3}bus|(?:ac[ \t]{1,3})?sleeper[ \t]{1,3}bus)(?![\p{L}])""", IC,
     )
 
     // ---- hotels, cabs ----
     private val CHECK_IN_OUT = re("""$BOUND(?:check[\s-]?in|check[\s-]?out)(?![\p{L}])""", IC)
-    private val WEB_CHECKIN = re("""(?:web|online|airport|self|mobile)\s*[-]?\s*$""", IC)
+    private val WEB_CHECKIN = re("""(?:web|online|airport|self|mobile)\s{0,3}[-]?\s{0,3}$""", IC)
+    private val STAY_WORD = re("""$BOUND(?:stay|stays|room|rooms|nights?|suite|villa|hostel|guests?|reservation|lodge|inn)(?![\p{L}])""", IC)
+    private val CHECK_IN_WITH = re("""^\s{0,3}(?:with|on|for)(?![\p{L}])""", IC)
+    private val WEB_CHECKIN_ANY = re("""(?:web|online|airport|self|mobile)[ \t]{0,3}-?[ \t]{0,3}check-?in""")
+    private val AROUND_TRAIN = re("""(?<![a-z])(?:irctc|train|rail|coach|berth|sleeper|rajdhani|shatabdi|express)(?![a-z])""")
+    private val AROUND_BUS = re("""(?<![a-z])(?:bus|redbus|abhibus|volvo)(?![a-z])""")
+    private val AROUND_HOTEL = re("""(?<![a-z])(?:hotel|resort|stay|room|check-?in|airbnb|oyo)(?![a-z])""")
     private val HOTEL_WORD = re("""$BOUND(?:hotel|resort|homestay|airbnb|oyo|treebo|fabhotels|booking\.com)(?![\p{L}])""", IC)
-    private val BOOK_VERB = re("""(?<![\p{L}])(?:book(?:ed|ing)?|reserv\w*|confirm\w*|stay|kar\s+diya|बुक)""", IC)
-    private val HOTEL_NAME = re("""(?:hotel|resort)\s+((?-i:\p{Lu}[\p{L}&'-]+(?:\s+\p{Lu}[\p{L}&'-]+){0,2}))""", IC)
+    private val BOOK_VERB = re("""(?<![\p{L}])(?:book(?:ed|ing)?|reserv\w*|confirm\w*|stay|kar\s{1,3}diya|बुक)""", IC)
+    private val HOTEL_NAME = re("""(?:hotel|resort)\s{1,3}((?-i:\p{Lu}[\p{L}&'-]+(?:\s{1,3}\p{Lu}[\p{L}&'-]+){0,2}))""", IC)
     private val CAB = re(
-        """$BOUND(?:your\s+(uber|ola|rapido|lyft|bolt|meru|indrive|namma\s+yatri|blu\s?smart)(?:\s+(?:ride|trip|cab|auto|booking|driver|taxi|bike))?|(uber|ola|rapido)\s+(?:ride|trip|cab|booking|auto)|(?:cab|taxi|ride)\s+(?:is\s+|has\s+)?(?:booked|confirmed|arriving|arrived|on\s+the\s+way)|your\s+(?:cab|taxi|ride|driver)\s+(?:is\s+|has\s+)?(?:booked|confirmed|arriving|arrived|here|on\s+the\s+way)|driver\s+(?:is\s+)?(?:arriving|on\s+the\s+way|assigned))(?![\p{L}])""",
+        """$BOUND(?:your\s{1,3}(uber|ola|rapido|lyft|bolt|meru|indrive|namma\s{1,3}yatri|blu\s?smart)(?:\s{1,3}(?:ride|trip|cab|auto|booking|driver|taxi|bike))?|(uber|ola|rapido)\s{1,3}(?:ride|trip|cab|booking|auto)|(?:cab|taxi|ride)\s{1,3}(?:is\s{1,3}|has\s{1,3})?(?:booked|confirmed|arriving|arrived|on\s{1,3}the\s{1,3}way)|your\s{1,3}(?:cab|taxi|ride|driver)\s{1,3}(?:is\s{1,3}|has\s{1,3})?(?:booked|confirmed|arriving|arrived|here|on\s{1,3}the\s{1,3}way)|driver\s{1,3}(?:is\s{1,3})?(?:arriving|on\s{1,3}the\s{1,3}way|assigned))(?![\p{L}])""",
         IC,
     )
 
     // ---- appointments, events ----
     private val APPOINTMENT_WORD = re("""$BOUND(?:appointments?|appt|अपॉइंटमेंट|अपॉयंटमेंट)(?![\p{L}\p{M}])""", IC)
     private val MEDICAL_WORD = re(
-        """$BOUND(dentist|physio(?:therapist)?|check-?up|consultation|salon|haircut|vaccination|dermatologist|orthopaedic|orthopedic|optician|eye\s+test|डेंटिस्ट)(?![\p{L}\p{M}])""", IC,
+        """$BOUND(dentist|physio(?:therapist)?|check-?up|consultation|salon|haircut|vaccination|dermatologist|orthopaedic|orthopedic|optician|eye\s{1,3}test|डेंटिस्ट)(?![\p{L}\p{M}])""", IC,
     )
-    private val DOCTOR_NAME = re("""(?<![\p{L}])Dr\.?\s+\p{Lu}""")
+    private val DOCTOR_NAME = re("""(?<![\p{L}])Dr\.?\s{1,3}\p{Lu}""")
     private val EVENT_WORD = re(
         """$BOUND(meeting|mtg|standup|stand-up|interview|webinar|conference|seminar|workshop|concert|wedding|shaadi|lecture|party|lunch|dinner|brunch|मीटिंग|शादी|सेमिनार|इंटरव्यू)(?![\p{L}\p{M}])""", IC,
     )
-    private val WITH_PERSON = re("""(?<![\p{L}])with\s+((?:(?-i:(?:Dr|Mr|Mrs|Ms|Prof)\.?\s*\p{Lu}[\p{L}]+)|(?-i:\p{Lu}[\p{L}]+(?:\s+\p{Lu}[\p{L}]+)?)))""", IC)
+    private val WITH_PERSON = re("""(?<![\p{L}])with\s{1,3}((?:(?-i:(?:Dr|Mr|Mrs|Ms|Prof)\.?\s{0,3}\p{Lu}[\p{L}]+)|(?-i:\p{Lu}[\p{L}]+(?:\s{1,3}\p{Lu}[\p{L}]+)?)))""", IC)
 
-    private val START_NEGATIVE = re("""(?:check-?out|booked|issued|generated|sent|dated|received|booking\s+date|date\s+of\s+booking|txn|paid|debited|credited)\s*(?:on|at|:)?\s*$""", IC)
-    private val START_POSITIVE = re("""(?:departs?|departure|dep|depart|check-?in|check-?out|journey|travel|date|on|at|for|from|starts?|scheduled|time|pickup|arriving|arrival|arr|boarding)\s*[:-]?\s*$""", IC)
+    /** "has been cancelled", "refund initiated", "flight is delayed": the booking is not (or no longer) what it says. */
+    private val NEGATIVE = re(
+        """(?<![\p{L}])(?:cancell?(?:ed|ation|ing|s)?|refund(?:ed|s)?|postponed|rescheduled|delayed|no\s{1,3}longer|called\s{1,3}off)(?![\p{L}])""", IC,
+    )
+    private val DELAYED = re("""(?<![\p{L}])(?:delayed|postponed|rescheduled)(?![\p{L}])""", IC)
+    /** Cancellation words that belong to a live booking: "free cancellation", "cancellation policy", "to cancel visit ...". */
+    private val CANCEL_BOILERPLATE = re(
+        """free\s{1,3}cancell?ation|cancell?ation\s{1,3}(?:policy|charges?|fees?|terms|window|period|deadline|until|before|available|allowed)|(?:can|may|could)\s{1,3}be\s{1,3}(?:cancell?ed|refunded)|(?:to|or|you\s{1,3}can|if\s{1,3}you\s{1,3}(?:wish|want|need)\s{1,3}to)\s{1,3}cancel|non-?refundable|refund\s{1,3}policy|(?:no|full)\s{1,3}refund|cancel\s{1,3}(?:anytime|for\s{1,3}free|free|at\s{1,3}least|by|before|within|up\s{1,3}to|\d)|(?:please|kindly|must|should|will|do)\s{1,3}(?:cancel|reschedule)|reschedule\s{1,3}or\s{1,3}cancel|(?:reply|text|send)\s{1,3}(?:c|cancel|stop)(?:\s{1,3}to\s{1,3}cancel)?""", IC,
+    )
+    private val START_NEGATIVE = re("""(?:check-?out|booked|issued|generated|sent|dated|received|booking\s{1,3}date|date\s{1,3}of\s{1,3}booking|txn|paid|debited|credited)\s{0,3}(?:on|at|:)?\s{0,3}$""", IC)
+    private val START_POSITIVE = re("""(?:departs?|departure|dep|depart|check-?in|check-?out|journey|travel|date|on|at|for|from|starts?|scheduled|time|pickup|arriving|arrival|arr|boarding)\s{0,3}[:-]?\s{0,3}$""", IC)
 
     /** A hard stop for pathological texts (thousands of "check-in"): later anchors are ignored. */
     private const val MAX_CANDIDATES = 300
@@ -106,9 +128,12 @@ internal object BookingRules {
         references(masked, cands)
         appointments(masked, sentences, dates, cands)
 
+        val refs = cands.filter { it.ref != null && it.number == null && !it.local }
         val merged = merge(masked, cands)
+        shareReferences(masked, merged, refs)
         val out = ArrayList<Extraction>()
         for (c in merged) {
+            Deadline.check()
             val e = build(text, masked, sentences, c, dates, ctx.zone) ?: continue
             out.add(e)
         }
@@ -119,7 +144,8 @@ internal object BookingRules {
 
     private fun flights(m: String, out: MutableList<Cand>) {
         val taken = ArrayList<IntRange>()
-        for (mt in FLIGHT_A.findAll(m)) {
+        for (mt in FLIGHT_A.findAll(g(m))) {
+            if (out.size >= MAX_CANDIDATES) return
             val code = mt.groupValues[1].uppercase(Locale.ROOT)
             val hasDigit = code.any { it.isDigit() }
             val hasLetter = code.any { it.isLetter() }
@@ -127,10 +153,11 @@ internal object BookingRules {
             taken.add(mt.range)
             out.add(Cand("flight", mt.range.first, mt.range.last + 1, 0.9f, number = "$code-${mt.groupValues[2]}"))
         }
-        for (mt in FLIGHT_B.findAll(m)) {
+        for (mt in FLIGHT_B.findAll(g(m))) {
+            if (out.size >= MAX_CANDIDATES) return
             if (taken.any { it.first <= mt.range.last && mt.range.first <= it.last }) continue
             val win = window(m, mt.range.first, mt.range.last + 1, 150)
-            val ctxOk = FLIGHT_CONTEXT.containsMatchIn(m.substring(win.first, win.last + 1)) ||
+            val ctxOk = FLIGHT_CONTEXT.containsMatchIn(g(m.substring(win.first, win.last + 1))) ||
                 ROUTE_IATA.containsMatchIn(m.substring(mt.range.last + 1, minOf(m.length, mt.range.last + 40)))
             if (!ctxOk) continue
             out.add(Cand("flight", mt.range.first, mt.range.last + 1, 0.85f, number = "${mt.groupValues[1]}-${mt.groupValues[2]}"))
@@ -138,48 +165,60 @@ internal object BookingRules {
     }
 
     private fun trains(m: String, out: MutableList<Cand>) {
-        for (mt in TRAIN.findAll(m)) out.add(Cand("train", mt.range.first, mt.range.last + 1, 0.9f, number = mt.groupValues[1]))
+        for (mt in TRAIN.findAll(g(m))) if (out.size < MAX_CANDIDATES) out.add(Cand("train", mt.range.first, mt.range.last + 1, 0.9f, number = mt.groupValues[1]))
     }
 
     private fun buses(m: String, out: MutableList<Cand>) {
-        for (mt in BUS.findAll(m)) out.add(Cand("bus", mt.range.first, mt.range.last + 1, 0.8f))
+        for (mt in BUS.findAll(g(m))) if (out.size < MAX_CANDIDATES) out.add(Cand("bus", mt.range.first, mt.range.last + 1, 0.8f))
     }
 
     /** What a sentence says about hotels, flights and dates; computed once per sentence so repeated anchors stay linear. */
-    private class SentenceFacts(val flightContext: Boolean, val hotelWord: Boolean, val bookVerb: Boolean, val hasDate: Boolean)
+    private class SentenceFacts(
+        val flightContext: Boolean,
+        val hotelWord: Boolean,
+        val bookVerb: Boolean,
+        /** A calendar date (not just a clock time such as "at 3") is named. */
+        val hasDate: Boolean,
+        /** "I'll check in at 3": a promise about oneself, not a booking. */
+        val promise: Boolean,
+    )
 
     private fun hotels(m: String, sentences: List<Span>, dates: List<DateHit>, out: MutableList<Cand>) {
         val facts = HashMap<Span, SentenceFacts>()
         fun factsOf(sp: Span): SentenceFacts = facts.getOrPut(sp) {
-            val s = m.substring(sp.start, sp.end)
+            val s = g(m.substring(sp.start, sp.end))
             SentenceFacts(
-                flightContext = FLIGHT_CONTEXT.containsMatchIn(CHECK_IN_OUT.replace(s, " ")),
-                hotelWord = HOTEL_WORD.containsMatchIn(s),
+                flightContext = FLIGHT_CONTEXT.containsMatchIn(g(CHECK_IN_OUT.replace(s, " "))),
+                hotelWord = HOTEL_WORD.containsMatchIn(s) || STAY_WORD.containsMatchIn(s),
                 bookVerb = BOOK_VERB.containsMatchIn(s),
-                hasDate = dates.any { it.start >= sp.start && it.end <= sp.end },
+                hasDate = dates.any { it.hasDate && it.start >= sp.start && it.end <= sp.end },
+                promise = PromiseRules.mentionsCommitment(s.toString()),
             )
         }
-        for (mt in CHECK_IN_OUT.findAll(m)) {
+        for (mt in CHECK_IN_OUT.findAll(g(m))) {
             if (out.size >= MAX_CANDIDATES) return
             val before = m.substring(maxOf(0, mt.range.first - 12), mt.range.first)
             if (WEB_CHECKIN.containsMatchIn(before)) continue
             val sp = sentenceOf(sentences, mt.range.first) ?: continue
             val f = factsOf(sp)
             if (f.flightContext && !f.hotelWord) continue
-            if (!f.hasDate && !f.hotelWord) continue
+            if (!f.hasDate && !f.hotelWord) continue // "check in at 3" needs a real date or a stay word
+            if (!f.hotelWord && f.promise) continue // "I'll check in with you tomorrow"
+            if (!f.hotelWord && CHECK_IN_WITH.containsMatchIn(m.substring(mt.range.last + 1, minOf(m.length, mt.range.last + 12)))) continue
             out.add(Cand("hotel", mt.range.first, mt.range.last + 1, 0.8f, sentence = sp))
         }
-        for (mt in HOTEL_WORD.findAll(m)) {
+        for (mt in HOTEL_WORD.findAll(g(m))) {
             if (out.size >= MAX_CANDIDATES) return
             val sp = sentenceOf(sentences, mt.range.first) ?: continue
             if (!factsOf(sp).bookVerb) continue
-            val name = HOTEL_NAME.find(m, mt.range.first)?.takeIf { it.range.first == mt.range.first }?.groupValues?.get(1)
+            val name = HOTEL_NAME.matchAt(g(m), mt.range.first)?.groupValues?.get(1)
             out.add(Cand("hotel", mt.range.first, mt.range.last + 1, 0.8f, label = name, sentence = sp))
         }
     }
 
     private fun cabs(m: String, out: MutableList<Cand>) {
-        for (mt in CAB.findAll(m)) {
+        for (mt in CAB.findAll(g(m))) {
+            if (out.size >= MAX_CANDIDATES) return
             val brand = (mt.groupValues[1].ifEmpty { mt.groupValues[2] }).trim()
             val label = brand.takeIf { it.isNotEmpty() }?.split(' ')?.joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } }
             out.add(Cand("cab", mt.range.first, mt.range.last + 1, 0.85f, label = label))
@@ -188,7 +227,8 @@ internal object BookingRules {
 
     /** PNR / booking reference anchors; their type is decided by what sits around them. */
     private fun references(m: String, out: MutableList<Cand>) {
-        for (mt in REF.findAll(m)) {
+        for (mt in REF.findAll(g(m))) {
+            if (out.size >= MAX_CANDIDATES) return
             val ref = mt.groupValues[2]
             val isPnr = mt.groupValues[1].isNotEmpty()
             val hasDigit = ref.any { it.isDigit() }
@@ -196,25 +236,26 @@ internal object BookingRules {
             val win = window(m, mt.range.first, mt.range.last + 1, 160)
             // the keyword that matched ("PNR") says nothing about the kind of booking
             val around = (m.substring(win.first, maxOf(win.first, mt.range.first)) + " " + m.substring(minOf(mt.range.last + 1, win.last + 1), win.last + 1))
-                .lowercase(Locale.ROOT).replace(Regex("(?:web|online|airport|self|mobile)\\s*-?\\s*check-?in"), " ")
+                .lowercase(Locale.ROOT).let { WEB_CHECKIN_ANY.replace(g(it), " ") }
             val neighbour = out.filter { !it.local && it.ref == null && closeTogether(m, it.start, it.end, mt.range.first, mt.range.last + 1) }
                 .minByOrNull { kotlin.math.abs(it.start - mt.range.first) }
             val type = when {
                 neighbour != null -> neighbour.type
                 ref.length == 10 && ref.all { it.isDigit() } -> "train"
-                Regex("""(?<![a-z])(?:irctc|train|rail|coach|berth|sleeper|rajdhani|shatabdi|express)(?![a-z])""").containsMatchIn(around) -> "train"
-                Regex("""(?<![a-z])(?:bus|redbus|abhibus|volvo)(?![a-z])""").containsMatchIn(around) -> "bus"
-                Regex("""(?<![a-z])(?:hotel|resort|stay|room|check-?in|airbnb|oyo)(?![a-z])""").containsMatchIn(around) -> "hotel"
+                AROUND_TRAIN.containsMatchIn(g(around)) -> "train"
+                AROUND_BUS.containsMatchIn(g(around)) -> "bus"
+                AROUND_HOTEL.containsMatchIn(g(around)) -> "hotel"
                 else -> "flight"
             }
-            val guessed = neighbour == null && !(FLIGHT_CONTEXT.containsMatchIn(around) || type != "flight")
+            val guessed = neighbour == null && !(FLIGHT_CONTEXT.containsMatchIn(g(around)) || type != "flight")
             out.add(Cand(type, mt.range.first, mt.range.last + 1, if (guessed) 0.6f else 0.8f, ref = ref))
         }
     }
 
     private fun appointments(m: String, sentences: List<Span>, dates: List<DateHit>, out: MutableList<Cand>) {
         for (sp in sentences) {
-            val s = m.substring(sp.start, sp.end)
+            Deadline.check()
+            val s = g(m.substring(sp.start, sp.end))
             val hasDate = dates.any { it.start >= sp.start && it.end <= sp.end }
             val question = s.trimEnd().endsWith("?")
             val person = WITH_PERSON.find(s)?.groupValues?.get(1)?.let { normalisePerson(it) }
@@ -233,12 +274,14 @@ internal object BookingRules {
                 }
                 (med != null || (dr != null && hasDate)) && hasDate -> {
                     type = "appointment"; anchor = (med ?: dr)!!.range; conf = 0.8f
-                    val kind = med?.groupValues?.get(1)?.lowercase(Locale.ROOT)?.replace(Regex("\\s+"), " ")
+                    val kind = med?.groupValues?.get(1)?.lowercase(Locale.ROOT)?.replace(WHITESPACE, " ")
                     label = (kind?.replaceFirstChar { it.uppercase() }?.let { "$it appointment" } ?: "Appointment") +
                         (person?.let { " with $it" } ?: "")
                 }
-                ev != null && hasDate -> {
+                ev != null && hasDate && !isReminiscence(s, ev.range) -> {
                     type = "event"; anchor = ev.range; conf = if (ev.groupValues[1].lowercase(Locale.ROOT) in SOCIAL) 0.65f else 0.75f
+                    // "the meeting was on Monday": something that already happened is not a booking to keep
+                    if (Tense.score(s.toString()).isPast) conf -= 0.25f
                     label = ev.groupValues[1].replaceFirstChar { it.uppercase() } + (person?.let { " with $it" } ?: "")
                 }
             }
@@ -248,10 +291,25 @@ internal object BookingRules {
         }
     }
 
+    /** "Great meeting on Monday", "Nice meeting you yesterday", "thanks for the dinner on Friday": a remark, not a plan. */
+    private fun isReminiscence(s: CharSequence, word: IntRange): Boolean {
+        val before = s.substring(maxOf(0, word.first - 40), word.first)
+        val after = s.substring(word.last + 1, minOf(s.length, word.last + 14))
+        return PRAISE_BEFORE.containsMatchIn(before) || MEETING_YOU.containsMatchIn(after)
+    }
+
+    private val PRAISE_BEFORE = re(
+        """(?<![\p{L}])(?:great|nice|good|lovely|wonderful|fun|productive|pleasure|enjoyed|loved|liked|glad|thanks\s{1,3}for|thank\s{1,3}you\s{1,3}for|enjoyable)\s{1,3}(?:(?:a|the|our|that|this|last|today['’]?s|yesterday['’]?s)\s{1,3})?$""", IC,
+    )
+    private val MEETING_YOU = re("""^\s{0,3}(?:you|u|with\s{1,3}(?:you|u)|both|all)(?![\p{L}])""", IC)
+
+    private val WHITESPACE = Regex("""\s+""")
+    private val TITLE_PREFIX = Regex("""^(Dr|Mr|Mrs|Ms|Prof)\.?\s{0,3}""")
+
     private val SOCIAL = setOf("lunch", "dinner", "brunch", "party")
 
     private fun normalisePerson(p: String): String =
-        p.replace(Regex("^(Dr|Mr|Mrs|Ms|Prof)\\.?\\s*"), "$1. ").trim()
+        p.replace(TITLE_PREFIX, "$1. ").trim()
 
     // ---------- merging ----------
 
@@ -288,6 +346,27 @@ internal object BookingRules {
             typed.add(c)
         }
         return typed
+    }
+
+    /**
+     * A round trip: "PNR ABC123. Flight 6E-512 DEL-BOM 14 Dec. Flight 6E-513 BOM-DEL 20 Dec." The reference belongs to both
+     * legs, so each leg gets it as REF (its own number stays in NUMBER). Only when the paragraph names exactly one
+     * reference for that kind of booking.
+     */
+    private fun shareReferences(m: String, merged: List<Cand>, refs: List<Cand>) {
+        if (refs.isEmpty()) return
+        for (c in merged) {
+            if (c.ref != null || c.local || c.number == null || c.type !in setOf("flight", "train", "bus")) continue
+            val same = refs.filter { it.type == c.type && sameParagraph(m, it, c) }.map { it.ref }.distinct()
+            if (same.size == 1) c.ref = same[0]
+        }
+    }
+
+    private fun sameParagraph(m: String, a: Cand, b: Cand): Boolean {
+        val lo = minOf(a.end, b.end)
+        val hi = maxOf(a.start, b.start)
+        if (hi <= lo) return true
+        return !m.substring(lo, hi).contains("\n\n")
     }
 
     private fun closeTogether(m: String, a: Cand, b: Cand): Boolean = closeTogether(m, a.start, a.end, b.start, b.end)
@@ -404,6 +483,16 @@ internal object BookingRules {
         )
     }
 
+    /** "cancelled" or "delayed" when the paragraph around the booking says its trip is off or moved; else null. */
+    private fun statusAround(m: String, c: Cand): String? {
+        val w = window(m, c.start, c.end, 220)
+        if (w.isEmpty()) return null
+        val s = g(CANCEL_BOILERPLATE.replace(g(m.substring(w.first, w.last + 1)), " "))
+        if (!NEGATIVE.containsMatchIn(s)) return null
+        val onlyDelay = NEGATIVE.findAll(s).all { DELAYED.matches(it.value) }
+        return if (onlyDelay) "delayed" else "cancelled"
+    }
+
     private fun isoDate(epochMs: Long, zone: ZoneId): String =
         Instant.ofEpochMilli(epochMs).atZone(zone).toLocalDate().toString()
 
@@ -412,6 +501,8 @@ internal object BookingRules {
         val start = pickStart(m, c, dates, zone, sentences)
         var conf = c.conf
         if (start != null && c.type != "appointment" && c.type != "event") conf = minOf(0.95f, conf + 0.03f)
+        val status = statusAround(m, c)
+        if (status != null) conf = minOf(conf, 0.4f)
         if (conf < 0.3f) return null
         var s = c.start
         var e = c.end
@@ -437,6 +528,7 @@ internal object BookingRules {
         }
         val attrs = LinkedHashMap<String, String>()
         attrs[BookingAttrs.TYPE] = c.type
+        if (status != null) attrs[BookingExtraAttrs.STATUS] = status
         val ref = c.ref ?: c.number
         if (ref != null) attrs[BookingAttrs.REF] = ref
         if (c.ref != null && c.number != null) attrs[BookingExtraAttrs.NUMBER] = c.number!!

@@ -18,6 +18,8 @@ object DateAttrs {
 object BookingExtraAttrs {
     /** Flight or train number ("6E-512", "12951"). [BookingAttrs.REF] holds the PNR / booking reference when there is one. */
     const val NUMBER = "number"
+    /** `cancelled` or `delayed` when the text says the booking is off or has moved; such a booking has a low confidence. */
+    const val STATUS = "status"
 }
 
 object Precision {
