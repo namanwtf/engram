@@ -96,7 +96,7 @@ internal object Lexicon {
         7 to listOf("july", "jul", "julai", "जुलाई"),
         8 to listOf("august", "aug", "agast", "agust", "अगस्त"),
         9 to listOf("september", "sept", "sep", "sitambar", "sitamber", "sitambr", "सितंबर", "सितम्बर"),
-        10 to listOf("october", "oct", "aktubar", "aktoobar", "october", "अक्टूबर", "अक्तूबर"),
+        10 to listOf("october", "oct", "aktubar", "aktoobar", "अक्टूबर", "अक्तूबर"),
         11 to listOf("november", "nov", "navambar", "navember", "navambr", "नवंबर", "नवम्बर"),
         12 to listOf("december", "dec", "disambar", "disember", "disambr", "दिसंबर", "दिसम्बर"),
     )
@@ -144,7 +144,7 @@ internal object Lexicon {
 
     /** After a Hindi duration: "3 din mein/baad/tak". */
     val AFTER_WORDS: String = alt("mein", "me", "mai", "baad", "bad", "ke baad", "ke andar", "tak", "में", "बाद", "के बाद", "के अंदर", "तक")
-    val AGO_WORDS: String = alt("pehle", "pahle", "pehle", "पहले")
+    val AGO_WORDS: String = alt("pehle", "pahle", "पहले")
 
     // ---- day parts ----
 
@@ -153,7 +153,7 @@ internal object Lexicon {
     val PARTS: Table = table(
         Part.MORNING.ordinal to listOf("morning", "subah", "subha", "suba", "savere", "sawere", "सुबह", "सवेरे"),
         Part.AFTERNOON.ordinal to listOf("afternoon", "dopahar", "dophar", "dupahar", "dopehar", "दोपहर"),
-        Part.EVENING.ordinal to listOf("evening", "shaam", "shaam", "sham", "saanjh", "शाम", "संध्या"),
+        Part.EVENING.ordinal to listOf("evening", "shaam", "sham", "saanjh", "शाम", "संध्या"),
         Part.NIGHT.ordinal to listOf("night", "raat", "raatri", "रात", "रात्रि"),
     )
 

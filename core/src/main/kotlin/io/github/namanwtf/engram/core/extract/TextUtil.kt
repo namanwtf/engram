@@ -27,24 +27,50 @@ internal object Rx {
 }
 
 /**
- * URLs and e-mail / UPI addresses carry '?', '.', digits and dates that are not prose. They are blanked out (same
- * length, so offsets stay valid) before any rule looks at the text.
+ * Text that is not the writer's own prose is blanked out (same length, so offsets stay valid) before any rule looks at it:
+ *  - URLs and e-mail / UPI addresses carry '?', '.', digits and dates that are not prose;
+ *  - quoted replies: lines starting with '>', everything after "On ... wrote:", after "-----Original Message-----" and
+ *    after an Outlook style "From: ... / Sent: ..." header block (a Gmail "Forwarded message" block is kept: that is
+ *    content someone chose to pass on);
+ *  - Unicode space separators (no-break space, narrow no-break space, thin space, ideographic space ...) become plain
+ *    spaces, because `\s` does not match them ("10:30\u202FPM").
  */
 internal object Masking {
     private val URL = Regex("""(?i)(?<![\p{L}\p{N}])(?:https?://|www\.)[^\s<>"]+""")
     private val ADDRESS = Regex("""(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)*""")
     private const val TRAILING = ".,;:!?)]}'\"”’"
 
+    private val QUOTED_LINE = Regex("""(?m)^[ \t]*>.*$""")
+    private val WROTE = Regex("""(?m)^[ \t]*On[ \t][^\n]{3,200}(?:\n[^\n]{0,120})?[ \t\r\n]{0,6}wrote:""")
+    private val ORIGINAL = Regex("""(?mi)^[ \t]*-{2,}[ \t]*original[ \t]+message[ \t]*-{2,}[ \t]*$""")
+    private val FROM_BLOCK = Regex("""(?m)^[ \t]*From:[^\n]{0,200}\n(?:[ \t]*(?:Sent|Date|To|Cc|Subject)[ \t]*:[^\n]{0,300}\n){0,3}?[ \t]*Sent[ \t]*:""")
+
     fun mask(text: String): String {
         if (text.isEmpty()) return text
         val sb = StringBuilder(text)
-        for (m in URL.findAll(text)) {
+        for (i in sb.indices) {
+            val c = sb[i]
+            if (c != ' ' && Character.getType(c) == Character.SPACE_SEPARATOR.toInt()) sb[i] = ' '
+        }
+        val spaced = sb.toString()
+        blankFrom(sb, spaced, ORIGINAL)
+        blankFrom(sb, spaced, WROTE)
+        blankFrom(sb, spaced, FROM_BLOCK)
+        for (m in QUOTED_LINE.findAll(g(spaced))) blank(sb, m.range.first, m.range.last + 1)
+        val prose = sb.toString()
+        for (m in URL.findAll(g(prose))) {
             var e = m.range.last + 1
-            while (e > m.range.first && text[e - 1] in TRAILING) e--
+            while (e > m.range.first && prose[e - 1] in TRAILING) e--
             blank(sb, m.range.first, e)
         }
-        for (m in ADDRESS.findAll(text)) blank(sb, m.range.first, m.range.last + 1)
+        for (m in ADDRESS.findAll(g(prose))) blank(sb, m.range.first, m.range.last + 1)
         return sb.toString()
+    }
+
+    /** Blanks everything from the first match of [re] to the end of the text. */
+    private fun blankFrom(sb: StringBuilder, text: String, re: Regex) {
+        val m = re.find(g(text)) ?: return
+        blank(sb, m.range.first, sb.length)
     }
 
     private fun blank(sb: StringBuilder, from: Int, to: Int) {

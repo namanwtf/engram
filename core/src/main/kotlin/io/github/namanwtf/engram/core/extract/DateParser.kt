@@ -9,6 +9,7 @@ import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.time.temporal.TemporalAdjusters
 
@@ -48,12 +49,22 @@ data class DateHit(
  *  - A clock time without am/pm and without a day part is read as business hours: 1-6 pm, 7-11 am, 12 noon, 13-23 as is.
  *  - A bare time ("at 5pm", "17:30") with no date is today, unless it is already earlier than now and the sentence is
  *    in the future tense, in which case it is tomorrow.
- *  - EOD / COB is today 18:00, "tonight" today 21:00.
+ *  - EOD / COB is today 18:00, "tonight" today 21:00. "midnight" and "12 baje raat" are the coming midnight.
+ *  - A year-less date in a past-tense phrase ("paid on 5 Dec") is the most recent such day, this year or last; the tense is
+ *    read from the few words before the date, so "paid on 5 Dec, flight on 15 Jan" gets one of each.
+ *  - Numeric dates read day first ("03/04/2026" is 3 April) and are flagged `ambiguous` (confidence 0.7) when both numbers
+ *    are 12 or less and differ. A dotted date needs a four digit year, and a number followed by `.digit` or preceded by a
+ *    letter is a version or an address ("v2.5.10", "10.2.15.3"), not a date.
+ *  - A time zone after a clock time ("5pm PST", "15:00 UTC+5:30") converts the time to an instant; CST, BST and IST are
+ *    flagged `ambiguous` unless the device zone is that zone. A time may follow a label directly ("Dep:17:00").
+ *  - Digits may be Devanagari everywhere ("१५ दिसंबर २०२६", "५ बजे").
  */
 object DateParser {
     fun parse(text: String, ctx: ExtractionContext): List<DateHit> =
         try {
-            Run(text, ctx).hits()
+            Deadline.scope { Run(text, ctx).hits() }
+        } catch (e: DeadlineExceeded) {
+            throw e
         } catch (e: Exception) {
             emptyList()
         } catch (e: StackOverflowError) {
@@ -78,55 +89,79 @@ private class Atom(
     var ambiguous: Boolean = false,
     /** A lone part of day that is meaningful by itself (EOD). */
     var standalone: Boolean = false,
+    /** The clock time carried its own zone ("5pm PST", "15:00 UTC+5:30"). */
+    var tz: ZoneOffset? = null,
+    /** "midnight" / "12 baje raat": with no date it is the coming midnight, not the one that just passed. */
+    var midnight: Boolean = false,
 )
 
 private object P {
     private val IC = RegexOption.IGNORE_CASE
-    private fun re(p: String) = Regex(p, IC)
+
+    /**
+     * Every pattern starts with a letter, a digit or '@'. Saying so up front keeps long runs of blanks and punctuation
+     * cheap to scan: the engine would otherwise try every alternation at every position.
+     */
+    private fun re(p: String) = Regex("(?=[\\p{L}\\p{N}@])$p", IC)
 
     private val M = Lexicon.MONTHS.pattern
-    private const val DAY = "(?:3[01]|[12][0-9]|0?[1-9])(?![0-9])"
+    // Digits are ASCII or Devanagari (the times already allowed both): the pieces below are built from these classes.
+    private const val D0 = "[0\u0966]"
+    private const val D01 = "[01\u0967\u0966]"
+    private const val D12 = "[12\u0967\u0968]"
+    private const val D3 = "[3\u0969]"
+    private const val NZ = "[1-9\u0967-\u096F]"
+    private const val DAY = "(?:$D3$D01|$D12$D|$D0?$NZ)(?!$D)"
+    private const val MONTH_NUM = "(?:$D0?$NZ|[1\u0967][0-2\u0966-\u0968])"
+    private const val YEAR20 = "[2\u0968][0\u0966]$D{2}"
+    private const val YEAR4 = "(?:[1\u0967][9\u096F]|[2\u0968][0\u0966])$D{2}"
     private const val ORD = "(?:st|nd|rd|th)"
     private val NUMWORD = Lexicon.NUMBER_WORDS.pattern
     private val NUMTOK_EN = "(?:[0-9]{1,3}|a|an|$NUMWORD)"
     private val NUMTOK_HI = "(?:$D{1,3}|$NUMWORD)"
     private val PART = Lexicon.PARTS.pattern
+    /** Time zone abbreviations and offsets that may follow a clock time ("5pm PST", "15:00 UTC+5:30"). */
+    private const val TZ = """(?:(?:utc|gmt)(?:[ ]?[+\u2212-][0-9]{1,2}(?::?[0-9]{2})?)?|pst|pdt|mst|mdt|cst|cdt|est|edt|bst|cet|cest|eet|eest|ist|sgt|hkt|jst|kst|aest|aedt|nzst|nzdt|pkt|msk|sast|wib)(?![\p{L}\p{N}])"""
+    private const val TZ_TAIL = "(?:[ \t]{0,2}($TZ))?"
 
     // --- absolute dates ---
-    val ISO = re("""(?<![0-9/.-])((?:19|20)[0-9]{2})[-/.](0?[1-9]|1[0-2])[-/.](0?[1-9]|[12][0-9]|3[01])(?![0-9])""")
-    val NUMERIC = re("""(?<![0-9/.-])(0?[1-9]|[12][0-9]|3[01])([/.-])(0?[1-9]|[12][0-9]|3[01])\2((?:20)?[0-9]{2})(?![0-9/])""")
-    private const val YEAR_TAIL = """(?:[\s,]+(20[0-9]{2})(?![0-9])|[-/'’](20[0-9]{2})(?![0-9])|[-/'’]([0-9]{2})(?![0-9:]|\s*[ap]\.?m))?"""
-    val DAY_MONTH = re("""$LB($DAY)$ORD?(?:\s+of)?[\s.,/-]{0,2}($M)(?![\p{L}\p{M}])(?:\.(?=\s*20[0-9]{2}))?$YEAR_TAIL""")
-    val MONTH_DAY = re("""$LB($M)(?![\p{L}\p{M}])\.?\s*($DAY)$ORD?(?![0-9:])(?:[\s,]+(20[0-9]{2})(?![0-9]))?""")
-    val DAY_TARIKH = re("""$LB($DAY)\s*(?:${Lexicon.alt("tarikh", "tareekh", "taarikh", "तारीख")})$RB""")
-    val DAY_ORDINAL = re("""(?<![0-9])(?:on|by|before|until|till|due|the)\s+($DAY)$ORD$RB""")
+    val ISO = re("""(?<![\p{L}\p{N}/.-])($YEAR4)[-/.]($MONTH_NUM)[-/.]($DAY)(?!$D|\.$D)""")
+    val NUMERIC = re("""(?<![\p{L}\p{N}/.-])($DAY)([/.-])($DAY)\2($YEAR20|$D{2})(?!$D|/|\.$D)""")
+    private const val YEAR_TAIL = """(?:[\s,]{1,3}($YEAR20)(?!$D)|[-/'’]($YEAR20)(?!$D)|[-/'’]($D{2})(?!$D|:|[ \t]{0,2}[ap]\.?m))?"""
+    val DAY_MONTH = re("""$LB($DAY)$ORD?(?:[ \t]{1,3}of)?[\s.,/-]{0,2}($M)(?![\p{L}\p{M}])(?:\.(?=[ \t]{0,2}$YEAR20))?$YEAR_TAIL""")
+    val MONTH_DAY = re("""$LB($M)(?![\p{L}\p{M}])\.?[ \t]{0,3}($DAY)$ORD?(?![0-9:])(?:[\s,]{1,3}($YEAR20)(?!$D))?""")
+    val DAY_TARIKH = re("""$LB($DAY)[ \t]{0,3}(?:${Lexicon.alt("tarikh", "tareekh", "taarikh", "\u0924\u093E\u0930\u0940\u0916")})$RB""")
+    val DAY_ORDINAL = re("""(?<![0-9])(?:on|by|before|until|till|due|the)[ \t]{1,3}($DAY)$ORD$RB""")
 
     // --- durations ---
-    val IN_EN = re("""$LB(?:in|within|after)\s+($NUMTOK_EN)\s*(${Lexicon.UNITS_EN.pattern})$RB""")
-    val IN_HI = re("""$LB($NUMTOK_HI)\s*(${Lexicon.UNITS_HI.pattern})\s+(?:${Lexicon.AFTER_WORDS})$RB""")
-    val AGO_EN = re("""$LB($NUMTOK_EN)\s*(${Lexicon.UNITS_EN.pattern})\s+ago$RB""")
-    val AGO_HI = re("""$LB($NUMTOK_HI)\s*(${Lexicon.UNITS_HI.pattern})\s+(?:${Lexicon.AGO_WORDS})$RB""")
+    val IN_EN = re("""$LB(?:in|within|after)[ \t]{1,3}($NUMTOK_EN)[ \t]{0,3}(${Lexicon.UNITS_EN.pattern})$RB""")
+    val IN_HI = re("""$LB($NUMTOK_HI)[ \t]{0,3}(${Lexicon.UNITS_HI.pattern})[ \t]{1,3}(?:${Lexicon.AFTER_WORDS})$RB""")
+    val AGO_EN = re("""$LB($NUMTOK_EN)[ \t]{0,3}(${Lexicon.UNITS_EN.pattern})[ \t]{1,3}ago$RB""")
+    val AGO_HI = re("""$LB($NUMTOK_HI)[ \t]{0,3}(${Lexicon.UNITS_HI.pattern})[ \t]{1,3}(?:${Lexicon.AGO_WORDS})$RB""")
 
     // --- clock times ---
     private val HOURTOK = "(?:$D{1,2}|$NUMWORD)"
+    /** "shaam ko 5 baje", "5 baje shaam", "saade teen baje". Every gap is bounded: whitespace runs must not multiply. */
     val BAJE = re(
-        """$LB(?:($PART)(?![\p{L}\p{M}])\s*(?:(?:${Lexicon.PART_CONNECTORS})(?![\p{L}\p{M}]))?\s*[,:-]?\s*)?""" +
-            """(?:(${Lexicon.FRACTIONS.pattern})\s+)?($HOURTOK)(?:[:.]($D{2}))?\s*(?:${Lexicon.BAJE})(?![\p{L}\p{M}])""" +
-            """(?:\s+(?:ko\s+)?($PART)(?![\p{L}\p{M}]))?""",
+        """$LB(?:($PART)(?![\p{L}\p{M}])(?:[ \t]{0,3}(?:${Lexicon.PART_CONNECTORS})(?![\p{L}\p{M}]))?[\s,:-]{0,6})?""" +
+            """(?:(${Lexicon.FRACTIONS.pattern})[ \t]{1,3})?($HOURTOK)(?:[:.]($D{2}))?[ \t]{0,3}(?:${Lexicon.BAJE})(?![\p{L}\p{M}])""" +
+            """(?:[ \t]{1,3}(?:ko[ \t]{1,3})?($PART)(?![\p{L}\p{M}]))?""",
     )
-    val DEDH_DHAI = re("""$LB(${Lexicon.DEDH_DHAI.pattern})\s*(?:${Lexicon.BAJE})$RB""")
+    val DEDH_DHAI = re("""$LB(${Lexicon.DEDH_DHAI.pattern})[ \t]{0,3}(?:${Lexicon.BAJE})$RB""")
     /** "5-6pm", "10 to 11:30 am": a range; the hit is its start. The meridiem of the end applies to the start unless that would run backwards. */
     val AM_PM_RANGE = re(
-        """(?<![\p{L}\p{N}:.])($D{1,2})(?:[:.]($D{2}))?\s*(?:-|\u2013|\u2014|to|till|until)\s*($D{1,2})(?:[:.]($D{2}))?\s*(a\.m\.|p\.m\.|am|pm)(?![\p{L}\p{N}])""",
+        """(?<![\p{L}\p{N}.]|[\p{N}]:|[.]:)($D{1,2})(?:[:.]($D{2}))?[ \t]{0,3}(?:-|\u2013|\u2014|to|till|until)[ \t]{0,3}($D{1,2})(?:[:.]($D{2}))?[ \t]{0,3}(a\.m\.|p\.m\.|am|pm)(?![\p{L}\p{N}])$TZ_TAIL""",
     )
-    val AM_PM = re("""(?<![\p{L}\p{N}:.])($D{1,2})(?:[:.]($D{2}))?\s*(a\.m\.|p\.m\.|am|pm)(?![\p{L}\p{N}])""")
-    val H24 = re("""(?<![\p{L}\p{N}:.])([01]?[0-9]|2[0-3]):([0-5][0-9])(?![\p{N}]|:[0-9])(?:\s*(?:hrs?|hours|ist)(?![\p{L}]))?""")
-    val MILITARY = re("""(?<![\p{L}\p{N}:.])([01][0-9]|2[0-3])([0-5][0-9])\s*(?:hrs|hours|hr)(?![\p{L}])""")
-    val NOON = re("""$LB(?:at\s+)?noon$RB""")
-    val OCLOCK = re("""$LB($D{1,2})\s*o['’]?\s?clock$RB""")
+    val AM_PM = re("""(?<![\p{L}\p{N}.]|[\p{N}]:|[.]:)($D{1,2})(?:[:.]($D{2}))?[ \t]{0,3}(a\.m\.|p\.m\.|am|pm)(?![\p{L}\p{N}])$TZ_TAIL""")
+    /** 24-hour "17:00", also straight after a label ("Dep:17:00"); "hrs" makes it explicit; a time zone may follow. */
+    val H24 = re("""(?<![\p{L}\p{N}.]|[\p{N}]:|[.]:)([01]?[0-9]|2[0-3]):([0-5][0-9])(?![\p{N}]|:[0-9])([ \t]{0,3}(?:hrs?|hours)(?![\p{L}]))?$TZ_TAIL""")
+    val MILITARY = re("""(?<![\p{L}\p{N}.]|[\p{N}]:|[.]:)([01][0-9]|2[0-3])([0-5][0-9])[ \t]{0,3}(?:hrs|hours|hr)(?![\p{L}])$TZ_TAIL""")
+    val NOON = re("""$LB(?:at[ \t]{1,3})?noon$RB""")
+    val MIDNIGHT = re("""$LB(?:at[ \t]{1,3})?(?:12[ \t]{1,3})?mid-?night$RB""")
+    val OCLOCK = re("""$LB($D{1,2})[ \t]{0,3}o['’]?[ \t]?clock$RB""")
     private const val NOT_A_HOUR =
-        """(?!$D|:|%|[./,-]$D|\s*(?:%|(?:people|persons?|pax|times?|rs|inr|km|kg|years?|yrs?|months?|days?|weeks?|hours?|hrs?|mins?|minutes?|items?|rupees?|am|pm|a\.m|p\.m|baje|seats?|guests?|of|क्या|बजे)(?![\p{L}\p{M}])))"""
-    val AT_HOUR = re("""(?:$LB(at|around|by|before|till|until)\s*|(@)\s*)($D{1,2})$NOT_A_HOUR""")
+        """(?!$D|:|%|[./,-]$D|[ \t]{0,3}(?:%|(?:people|persons?|pax|times?|rs|inr|km|kg|years?|yrs?|months?|days?|weeks?|hours?|hrs?|mins?|minutes?|items?|rupees?|am|pm|a\.m|p\.m|baje|seats?|guests?|of|\u0915\u094D\u092F\u093E|\u092C\u091C\u0947)(?![\p{L}\p{M}])))"""
+    val AT_HOUR = re("""(?:$LB(at|around|by|before|till|until)[ \t]{0,3}|(@)[ \t]{0,3})($D{1,2})$NOT_A_HOUR""")
 
     // --- named moments ---
     val EOD = re("""$LB(?:eod|cob|e\.o\.d\.?|end\s+of\s+(?:the\s+)?day|close\s+of\s+business)$RB""")
@@ -151,7 +186,7 @@ private object P {
 
     val SHORT_WEEKDAY_CUE = re("""(?:on|by|this|next|last|till|until|before|from|coming)\s+$""")
     val RECURRING_CUE = re("""(?:every|each|har|हर)\s+$""")
-    val TAK_AFTER = re("""^\s*(?:tak|तक)$RB""")
+    val TAK_AFTER = Regex("""^\s{0,3}(?:tak|तक)$RB""", IC)
 }
 
 private class Run(private val text: String, private val ctx: ExtractionContext) {
@@ -187,21 +222,27 @@ private class Run(private val text: String, private val ctx: ExtractionContext) 
         scan(P.NUMERIC) { m ->
             var d = m.int(1)
             var mo = m.int(3)
+            val sep = m.groupValues[2]
+            val yearText = m.groupValues[4]
+            // "2.5.10" and "10.2.15.3" are version numbers and addresses: a dotted date needs a four digit year
+            if (sep == "." && yearText.length < 4) return@scan null
             if (mo > 12 && d <= 12) { val t = d; d = mo; mo = t }
+            // "03/04/2026" reads as 3 April or 4 March: dd/mm is assumed, but the hit is flagged and less sure
+            val ambiguous = d <= 12 && mo <= 12 && d != mo
             val y = m.int(4).let { if (it < 100) 2000 + it else it }
-            atom(m, 0.95f, date = ymd(y, mo, d), form = Form.ABSOLUTE)
+            atom(m, if (ambiguous) 0.7f else 0.95f, date = ymd(y, mo, d), form = Form.ABSOLUTE)?.also { it.ambiguous = ambiguous }
         }
         scan(P.DAY_MONTH) { m ->
             val month = Lexicon.MONTHS.lookup(m.groupValues[2]) ?: return@scan null
             val year = m.groupValues[3].ifEmpty { m.groupValues[4] }.ifEmpty { m.groupValues[5] }.let { y ->
-                if (y.isEmpty()) null else y.toInt().let { if (it < 100) 2000 + it else it }
+                if (y.isEmpty()) null else Rx.intOf(y).let { if (it < 100) 2000 + it else it }
             }
-            atom(m, if (year != null) 0.95f else 0.9f, date = absolute(m.int(1), month, year), form = Form.ABSOLUTE)
+            atom(m, if (year != null) 0.95f else 0.9f, date = absolute(m.int(1), month, year, m.range.first), form = Form.ABSOLUTE)
         }
         scan(P.MONTH_DAY) { m ->
             val month = Lexicon.MONTHS.lookup(m.groupValues[1]) ?: return@scan null
-            val year = m.groupValues[3].ifEmpty { null }?.toInt()
-            atom(m, if (year != null) 0.95f else 0.9f, date = absolute(m.int(2), month, year), form = Form.ABSOLUTE)
+            val year = m.groupValues[3].ifEmpty { null }?.let { Rx.intOf(it) }
+            atom(m, if (year != null) 0.95f else 0.9f, date = absolute(m.int(2), month, year, m.range.first), form = Form.ABSOLUTE)
         }
         scan(P.DAY_TARIKH) { m -> atom(m, 0.8f, date = nextDayOfMonth(m.int(1)), form = Form.ABSOLUTE) }
         scan(P.DAY_ORDINAL) { m ->
@@ -226,25 +267,24 @@ private class Run(private val text: String, private val ctx: ExtractionContext) 
             if (h1 !in 1..12 || h2 !in 1..12 || min !in 0..59) return@scan null
             val endPm = m.groupValues[5].startsWith("p", ignoreCase = true)
             val startPm = if (h1 % 12 > h2 % 12) !endPm else endPm
-            Atom(m.range.first, m.range.last + 1, 0.9f, hour = (h1 % 12) + if (startPm) 12 else 0, minute = min, explicit = true)
+            clock(m, 0.9f, (h1 % 12) + if (startPm) 12 else 0, min, true, m.groupValues[6])
         }
         scan(P.AM_PM) { m ->
             val h = Rx.intOf(m.groupValues[1])
             val min = m.groupValues[2].ifEmpty { "0" }.let { Rx.intOf(it) }
             if (h !in 1..12 || min !in 0..59) return@scan null
             val pm = m.groupValues[3].startsWith("p", ignoreCase = true)
-            Atom(m.range.first, m.range.last + 1, 0.95f, hour = (h % 12) + if (pm) 12 else 0, minute = min, explicit = true)
+            clock(m, 0.95f, (h % 12) + if (pm) 12 else 0, min, true, m.groupValues[4])
         }
         scan(P.H24) { m ->
             val hs = m.groupValues[1]
-            val h = hs.toInt()
-            val explicit = h >= 13 || hs.length == 2
-            Atom(m.range.first, m.range.last + 1, if (explicit) 0.9f else 0.7f, hour = h, minute = m.int(2), explicit = explicit)
+            val h = Rx.intOf(hs)
+            val explicit = h >= 13 || hs.length == 2 || m.groupValues[3].isNotEmpty()
+            clock(m, if (explicit) 0.9f else 0.7f, h, m.int(2), explicit, m.groupValues[4])
         }
-        scan(P.MILITARY) { m ->
-            Atom(m.range.first, m.range.last + 1, 0.9f, hour = m.int(1), minute = m.int(2), explicit = true)
-        }
+        scan(P.MILITARY) { m -> clock(m, 0.9f, m.int(1), m.int(2), true, m.groupValues[3]) }
         scan(P.NOON) { m -> Atom(m.range.first, m.range.last + 1, 0.9f, hour = 12, explicit = true) }
+        scan(P.MIDNIGHT) { m -> Atom(m.range.first, m.range.last + 1, 0.85f, hour = 0, explicit = true, midnight = true) }
         scan(P.OCLOCK) { m ->
             val h = Rx.intOf(m.groupValues[1])
             if (h !in 1..12) null else Atom(m.range.first, m.range.last + 1, 0.75f, hour = h)
@@ -290,7 +330,7 @@ private class Run(private val text: String, private val ctx: ExtractionContext) 
     }
 
     private fun scan(re: Regex, build: (MatchResult) -> Atom?) {
-        for (m in re.findAll(masked)) {
+        for (m in re.findAll(g(masked))) {
             val a = build(m) ?: continue
             if (a.date == null && a.hour == null && a.part == null && a.instant == null) continue
             if (!claim(a.start, a.end)) continue
@@ -309,15 +349,45 @@ private class Run(private val text: String, private val ctx: ExtractionContext) 
     private fun atom(m: MatchResult, conf: Float, date: LocalDate?, form: Form): Atom? =
         if (date == null) null else Atom(m.range.first, m.range.last + 1, conf, date = date, form = form)
 
+    /** A clock-time atom; [tzText] is the zone suffix the pattern captured ("PST", "UTC+5:30") or empty. */
+    private fun clock(m: MatchResult, conf: Float, hour: Int, minute: Int, explicit: Boolean, tzText: String): Atom? {
+        if (hour !in 0..23 || minute !in 0..59) return null
+        val a = Atom(m.range.first, m.range.last + 1, conf, hour = hour, minute = minute, explicit = explicit)
+        if (tzText.isNotEmpty()) {
+            val z = Zones.parse(tzText) ?: return a
+            a.tz = z.offset
+            // CST, BST, IST ... mean different zones in different countries; unless the device zone settles it, say so
+            if (z.ambiguous && ctx.zone.rules.getOffset(now.toInstant()) != z.offset) {
+                a.ambiguous = true
+                a.conf = minOf(a.conf, 0.75f)
+            }
+        }
+        return a
+    }
+
     private fun ymd(y: Int, m: Int, d: Int): LocalDate? =
         try { LocalDate.of(y, m, d) } catch (e: DateTimeException) { null }
 
-    /** Year-less dates: this year, or next year when this year's day is already behind us. */
-    private fun absolute(day: Int, month: Int, year: Int?): LocalDate? {
+    /**
+     * Year-less dates: this year, or next year when this year's day is already behind us. In a past-tense phrase
+     * ("paid on 5 Dec") it is the other way round: the most recent such day, this year or last.
+     */
+    private fun absolute(day: Int, month: Int, year: Int?, at: Int): LocalDate? {
         if (year != null) return ymd(year, month, day)
         val thisYear = ymd(today.year, month, day)
+        if (localTense(at).isPast) {
+            if (thisYear != null && !thisYear.isAfter(today)) return thisYear
+            return ymd(today.year - 1, month, day) ?: thisYear
+        }
         if (thisYear != null && !thisYear.isBefore(today)) return thisYear
         return ymd(today.year + 1, month, day) ?: thisYear
+    }
+
+    /** Tense cues in the few words before [pos] (same sentence): "paid on", "was on", "debited on". */
+    private fun localTense(pos: Int): Tense.Score {
+        val idx = Sentences.indexAt(sentences, pos)
+        val from = if (idx < 0) maxOf(0, pos - 24) else maxOf(sentences[idx].start, pos - 24)
+        return Tense.score(masked.substring(from, pos))
     }
 
     /** "the 15th": the next day with that number, today included. */
@@ -370,7 +440,10 @@ private class Run(private val text: String, private val ctx: ExtractionContext) 
         }
         if (hour !in 0..23 || minute !in 0..59) return null
         val explicit = hour > 12 || hour == 0
-        return Atom(m.range.first, m.range.last + 1, if (part != null || explicit) 0.9f else 0.75f, hour = hour, minute = minute, explicit = explicit, part = part)
+        return Atom(
+            m.range.first, m.range.last + 1, if (part != null || explicit) 0.9f else 0.75f, hour = hour, minute = minute,
+            explicit = explicit, part = part, midnight = part == Part.NIGHT && hour == 12 && minute == 0,
+        )
     }
 
     private fun weekday(m: MatchResult): Atom? {
@@ -439,6 +512,7 @@ private class Run(private val text: String, private val ctx: ExtractionContext) 
             hour = timeSrc.hour, minute = timeSrc.minute, explicit = timeSrc.explicit,
             part = a.part ?: b.part,
             ambiguous = a.ambiguous || b.ambiguous,
+            tz = timeSrc.tz, midnight = timeSrc.midnight && dateSrc.date == null,
         )
     }
 
@@ -470,14 +544,17 @@ private class Run(private val text: String, private val ctx: ExtractionContext) 
             a.part != null -> { time = LocalTime.of(a.part!!.defaultHour, 0); precision = DatePrecision.DAYPART }
             else -> { time = LocalTime.MIDNIGHT; precision = DatePrecision.DAY }
         }
+        val zone: java.time.ZoneId = a.tz ?: ctx.zone
         var date = a.date
         if (date == null) {
             date = today
-            if (hasTime && ZonedDateTime.of(date, time, ctx.zone).isBefore(now) && tenseAt(a.start).isFuture) {
+            if (hasTime && a.midnight) {
+                date = date.plusDays(1)
+            } else if (hasTime && ZonedDateTime.of(date, time, zone).isBefore(now) && tenseAt(a.start).isFuture) {
                 date = date.plusDays(1)
             }
         }
-        val epoch = ZonedDateTime.of(date, time, ctx.zone).toInstant().toEpochMilli()
+        val epoch = ZonedDateTime.of(date, time, zone).toInstant().toEpochMilli()
         return DateHit(a.start, a.end, epoch, precision, a.conf, a.ambiguous, hasDate, hasTime)
     }
 }
