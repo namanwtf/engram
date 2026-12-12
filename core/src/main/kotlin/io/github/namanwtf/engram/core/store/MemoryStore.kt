@@ -336,7 +336,7 @@ class MemoryStore(
     fun recognizedText(itemId: String): List<RecognizedText> = synchronized(lock) { recognizedInternal(itemId) }
 
     private fun recognizedInternal(itemId: String): List<RecognizedText> = db.query(
-        "SELECT id, item_id, attachment_id, kind, text, confidence, model_id, created_at FROM recognized_text WHERE item_id = ? ORDER BY created_at, id",
+        "SELECT id, item_id, attachment_id, kind, text, confidence, model_id, created_at FROM recognized_text WHERE item_id = ? ORDER BY attachment_id, id",
         listOf(itemId),
     ) { RecognizedText(it.getString(0), it.getString(1), it.getStringOrNull(2), it.getString(3), it.getString(4), it.getDouble(5).toFloat(), it.getString(6), it.getLong(7)) }
 
@@ -473,7 +473,23 @@ class MemoryStore(
         ) { it.getString(0) to it.getString(1) }
     }
 
-    fun requeueFailedJobs() = synchronized(lock) { db.execute("UPDATE jobs SET state = 'pending' WHERE state = 'failed'") }
+    /**
+     * Counts a failed try of a job that may work later (a picture too large for the memory free right now): it stays pending until it
+     * has failed [maxAttempts] times, then it is marked failed. Returns true while it is still pending.
+     */
+    fun retryJob(itemId: String, jobKind: String, error: String, maxAttempts: Int): Boolean = synchronized(lock) {
+        db.transaction {
+            db.execute("UPDATE jobs SET attempts = attempts + 1, last_error = ? WHERE item_id = ? AND kind = ? AND state = 'pending'", listOf(error.take(200), itemId, jobKind))
+            db.execute("UPDATE jobs SET state = 'failed' WHERE item_id = ? AND kind = ? AND state = 'pending' AND attempts >= ?", listOf(itemId, jobKind, maxAttempts))
+            db.count("SELECT COUNT(*) FROM jobs WHERE item_id = ? AND kind = ? AND state = 'pending'", listOf(itemId, jobKind)) > 0
+        }
+    }
+
+    /** Failed jobs (of [kind], or of every kind) are tried again, from zero attempts: for example after a new model was installed. */
+    fun requeueFailedJobs(kind: String? = null) = synchronized(lock) {
+        if (kind == null) db.execute("UPDATE jobs SET state = 'pending', attempts = 0 WHERE state = 'failed'")
+        else db.execute("UPDATE jobs SET state = 'pending', attempts = 0 WHERE state = 'failed' AND kind = ?", listOf(kind))
+    }
 
     // ---- reading --------------------------------------------------------------------------------------------------------
 

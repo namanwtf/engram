@@ -1,6 +1,8 @@
 package io.github.namanwtf.engram.core.store
 
+import io.github.namanwtf.engram.core.db.Schema
 import io.github.namanwtf.engram.core.db.count
+import io.github.namanwtf.engram.core.db.queryOne
 import io.github.namanwtf.engram.core.model.AnalysedText
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.CardKind
@@ -121,6 +123,41 @@ class RecognizedTextTest {
         f.store.setImageText(id, null, "something", 0.9f, "m")
         f.store.forgetter.forgetAll()
         assertEquals(0, f.db.count("SELECT COUNT(*) FROM recognized_text"))
+    }
+
+    @Test fun readingsKeepTheOrderOfThePicturesWhenOneIsReadAgain() {
+        val f = StoreFixture()
+        f.store.consents.set(CaptureSource.SCREENSHOT.wire, true)
+        val id = f.note("", source = CaptureSource.SCREENSHOT, kind = ItemKind.SCREENSHOT, attachments = png + png)
+        val (a, b) = f.store.getItem(id)!!.attachments.map { it.id }.sorted()
+        f.store.setImageText(id, a, "first picture", 0.9f, "m")
+        f.store.setImageText(id, b, "second picture", 0.9f, "m")
+        f.clock += 60_000
+        f.store.setImageText(id, a, "first picture again", 0.9f, "m") // a later reading of the first picture stays first
+        assertEquals(listOf("first picture again", "second picture"), f.store.recognizedText(id).map { it.text })
+    }
+
+    @Test fun aVersionOneDatabaseWithDataIsMigrated() {
+        val file = Files.createTempFile("engram-v1", ".db").toFile()
+        try {
+            val f = StoreFixture(file)
+            val id = screenshot(f)
+            val note = f.note("Lunch with Asha on Friday at Toit")
+            // make it what an earlier build left: no recognized_text table, schema version 1
+            f.db.execute("DROP TABLE recognized_text")
+            f.db.execute("PRAGMA user_version = 1")
+            f.db.close()
+
+            val g = StoreFixture(file)
+            assertEquals(Schema.VERSION, g.db.queryOne("PRAGMA user_version") { it.getInt(0) })
+            assertEquals("Lunch with Asha on Friday at Toit", g.store.getItem(note)!!.text)
+            assertEquals(listOf(note), g.store.search.search("toit").map { it.item.id })
+            assertEquals(listOf(id to "ocr"), g.store.pendingJobs("ocr"), "the queued reading survives")
+            assertTrue(g.store.recognizedText(id).isEmpty())
+            assertTrue(g.store.setImageText(id, null, "quokkaticket PNR XYZ123", 0.8f, "m"))
+            assertEquals(id, g.store.search.search("quokkaticket").single().item.id)
+            g.db.close()
+        } finally { file.delete() }
     }
 
     private fun raw(f: File): String = String(f.readBytes() + (File(f.path + "-journal").takeIf { it.exists() }?.readBytes() ?: ByteArray(0)), Charsets.ISO_8859_1)
