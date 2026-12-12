@@ -81,6 +81,32 @@ class LinkHandler(
         }
     }
 
+    /** The answer to `open(uri)`. */
+    sealed interface FileResult {
+        class Ok(val mime: String, val bytes: ByteArray) : FileResult
+        data object NotFound : FileResult
+        data object Locked : FileResult
+        class Denied(val dataClass: String, val approvable: Boolean) : FileResult
+    }
+
+    /** `engram://file/<attachment id>`: the decrypted bytes, if the caller may read the item that owns the file. */
+    fun openFile(uri: String, caller: Caller): FileResult {
+        val store = host.store() ?: return FileResult.Locked
+        val id = uri.removePrefix("engram://file/").takeIf { uri.startsWith("engram://file/") && it.isNotEmpty() && it.length <= 64 && it.all { c -> c.isLetterOrDigit() || c == '_' || c == '-' } } ?: return FileResult.NotFound
+        val grants = grantsOf(caller, store)
+        val row = store.db.query("SELECT item_id, mime FROM attachments WHERE id = ?", listOf(id)) { it.getString(0) to it.getString(1) }.firstOrNull() ?: return FileResult.NotFound
+        val item = store.getItem(row.first) ?: return FileResult.NotFound
+        val cls = DataClass.readFor(item.sensitivity)
+        val max = grants.maxRead
+        if (max == null || item.sensitivity.ordinal > max.ordinal) {
+            store.audit.log(caller.label, "refused", cls, "", 0, allowed = false)
+            return FileResult.Denied(cls, approvable = cls !in grants.revoked)
+        }
+        val bytes = store.readAttachment(id) ?: return FileResult.NotFound
+        store.audit.log(caller.label, "open", cls, "", 1)
+        return FileResult.Ok(row.second, bytes)
+    }
+
     // ---- envelope -------------------------------------------------------------------------------------------------------
 
     private fun respond(id: JsonElement, result: JsonObject): String {

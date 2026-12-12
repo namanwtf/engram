@@ -9,6 +9,27 @@ plugins {
 val engramVersionName = "0.1.0"
 val engramVersionCode = 100
 
+// config/cosmos-trust.json with the certificate fingerprints filled in from the environment (the repository variables ENGRAM_CERT_SHA256,
+// VALENCE_CERT_SHA256 and so on). The result is an asset of the app: the one place the provider reads its allowlist from.
+abstract class ResolveTrust : DefaultTask() {
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val config: RegularFileProperty
+    @get:Input abstract val fingerprints: MapProperty<String, String>
+    @get:OutputDirectory abstract val outDir: DirectoryProperty
+
+    @TaskAction fun run() {
+        val root = groovy.json.JsonSlurper().parse(config.get().asFile) as Map<*, *>
+        val apps = (root["apps"] as List<*>).map { a ->
+            a as Map<*, *>
+            val raw = fingerprints.get()[a["certVar"] as String].orEmpty().filter { it != ':' && !it.isWhitespace() }.lowercase()
+            val ok = raw.length == 64 && raw.all { it in '0'..'9' || it in 'a'..'f' }
+            linkedMapOf("name" to a["name"], "package" to a["package"], "certs" to (if (ok) listOf(raw) else emptyList<String>()), "classes" to a["classes"])
+        }
+        val out = outDir.get().asFile.resolve("cosmos-trust.json")
+        out.parentFile.mkdirs()
+        out.writeText(groovy.json.JsonOutput.toJson(linkedMapOf("v" to 1, "apps" to apps)))
+    }
+}
+
 android {
     namespace = "io.github.namanwtf.engram"
     // the Compose libraries need API 37.1 or newer; AGP fetches the matching platform
@@ -82,6 +103,20 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val resolve = tasks.register<ResolveTrust>("resolveTrust${variant.name.replaceFirstChar { it.uppercase() }}") {
+            config.set(rootProject.layout.projectDirectory.file("config/cosmos-trust.json"))
+            fingerprints.set(
+                listOf("ENGRAM_CERT_SHA256", "VALENCE_CERT_SHA256", "ATOM_CERT_SHA256", "ORBIT_CERT_SHA256", "KAON_CERT_SHA256")
+                    .associateWith { providers.environmentVariable(it).getOrElse("") },
+            )
+            outDir.set(layout.buildDirectory.dir("generated/trust/${variant.name}"))
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(resolve, ResolveTrust::outDir)
     }
 }
 

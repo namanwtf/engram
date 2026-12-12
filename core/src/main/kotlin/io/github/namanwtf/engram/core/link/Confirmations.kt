@@ -48,7 +48,7 @@ class Confirmations(private val store: MemoryStore) {
             "forget" -> { val r = store.forgetter.forgetItem(row[1]); "Forgot ${r.items} item" }
             "card_action" -> {
                 val p = row[1].split('|')
-                when (val r = store.cards.act(p[0], p[1], confirmed = true)) {
+                when (val r = store.cards.actInternal(p[0], p[1], confirmed = true)) {
                     is ActResult.Done -> r.deepLink ?: r.text ?: "Done"
                     is ActResult.Failed -> r.reason
                     is ActResult.NeedsConfirmation -> "Needs a confirmation"

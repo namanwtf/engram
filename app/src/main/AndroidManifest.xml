@@ -80,6 +80,15 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+        <!-- Cosmos Link v1 provider. Exported on purpose: every call is checked against the pinned allowlist and the user's approvals. -->
+        <service
+            android:name=".link.CosmosLinkService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="io.github.namanwtf.cosmos.action.LINK" />
+            </intent-filter>
+            <meta-data android:name="io.github.namanwtf.cosmos.PROVIDER" android:value="1" />
+        </service>
 
         <service
             android:name=".capture.ScreenshotJobService"
