@@ -1,0 +1,107 @@
+package io.github.namanwtf.engram.ui.shell
+
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.PersistableBundle
+import android.provider.CalendarContract
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.ui.state.SessionModels
+import io.github.namanwtf.engram.ui.state.UiEvent
+import io.github.namanwtf.engram.ui.theme.Spacing
+import kotlinx.coroutines.launch
+
+/** Reacts to the one-off events: a short message, a jump to a memory, handing a calendar entry to the calendar app. */
+@Composable
+fun EventEffects(models: SessionModels, nav: NavState, snackbar: SnackbarHostState) {
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(models) {
+        models.controller.events.collect { e ->
+            when (e) {
+                is UiEvent.Message -> scope.launch {
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(resources.getString(e.res, e.arg ?: ""))
+                }
+                is UiEvent.OpenItem -> nav.select(Detail.Item(e.itemId))
+                is UiEvent.CalendarInsert -> insertIntoCalendar(context, e, models)
+            }
+        }
+    }
+}
+
+/** Opens the calendar app's "new event" screen. Engram has no calendar permission here: the person saves it there, or does not. */
+private fun insertIntoCalendar(context: Context, e: UiEvent.CalendarInsert, models: SessionModels) {
+    val intent = Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI).putExtra(CalendarContract.Events.TITLE, e.title)
+    e.startMs?.let {
+        intent.putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, it)
+        intent.putExtra(CalendarContract.EXTRA_EVENT_END_TIME, it + 60 * 60 * 1000L)
+    }
+    try { context.startActivity(intent) } catch (_: ActivityNotFoundException) { models.controller.message(R.string.msg_no_calendar) }
+}
+
+/** A message Engram prepared. It is edited here and sent from whichever app the person picks; Engram sends nothing itself. */
+@Composable
+fun DraftDialog(initial: String, onShown: (Int) -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var text by remember(initial) { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.draft_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                Text(stringResource(R.string.draft_hint), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                OutlinedTextField(text, { text = it }, minLines = 3, modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp))
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { share(context, text, onShown) }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_share)) }
+        },
+        dismissButton = {
+            Column {
+                TextButton(onClick = { copy(context, text); onShown(R.string.msg_copied) }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_copy)) }
+                TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_close)) }
+            }
+        },
+    )
+}
+
+private fun copy(context: Context, text: String) {
+    val cm = context.getSystemService(ClipboardManager::class.java)
+    val clip = ClipData.newPlainText("", text)
+    // keep the keyboard and the clipboard preview from showing what was copied
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+    }
+    cm.setPrimaryClip(clip)
+}
+
+private fun share(context: Context, text: String, onShown: (Int) -> Unit) {
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+    try { context.startActivity(Intent.createChooser(send, null)) } catch (_: ActivityNotFoundException) { onShown(R.string.msg_no_share_app) }
+}
