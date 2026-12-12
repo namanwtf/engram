@@ -183,6 +183,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
             val store = MemoryStore(db, keys, FileBlobStore(blobDir))
             store.open()
             runCatching { store.forgetter.compactIfNeeded() } // a forget that could not finish compacting last time
+            runCatching { store.audit.prune() } // the activity log keeps 90 days
             mirrorConsents(store)
             synchronized(stateLock) {
                 session = Session(keys, db, store)

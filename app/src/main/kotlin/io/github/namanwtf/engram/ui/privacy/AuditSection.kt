@@ -18,7 +18,9 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.core.link.DataClass
 import io.github.namanwtf.engram.core.model.AuditEntry
+import io.github.namanwtf.engram.core.store.AuditAction
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.SectionHeader
 import io.github.namanwtf.engram.ui.common.labelRes
@@ -89,6 +91,19 @@ private fun auditActionRes(action: String): Int? = when (action) {
     "read" -> R.string.audit_action_read
     "capture_refused" -> R.string.audit_action_refused
     "inbox_rejected" -> R.string.audit_action_dropped
+    AuditAction.SEARCH -> R.string.audit_action_search
+    AuditAction.GET -> R.string.audit_action_get
+    AuditAction.OPEN -> R.string.audit_action_open
+    AuditAction.CARDS_LIST -> R.string.audit_action_cards_list
+    AuditAction.CARDS_ACT -> R.string.audit_action_cards_act
+    AuditAction.CAPTURE -> R.string.audit_action_capture
+    AuditAction.REFUSED -> R.string.audit_action_turned_away
+    "link_allowed" -> R.string.audit_action_link_allowed
+    "link_denied" -> R.string.audit_action_link_denied
+    "link_revoked" -> R.string.audit_action_link_revoked
+    "confirmation_requested" -> R.string.audit_action_confirm_requested
+    "confirmation_accepted" -> R.string.audit_action_confirm_accepted
+    "confirmation_rejected" -> R.string.audit_action_confirm_rejected
     else -> null
 }
 
@@ -99,6 +114,13 @@ private fun auditDataClass(dataClass: String): String? {
     io.github.namanwtf.engram.core.model.Sensitivity.entries.firstOrNull { it.wire == dataClass }?.let { return stringResource(it.labelRes()) }
     val source = dataClass.removePrefix("source:")
     io.github.namanwtf.engram.core.model.CaptureSource.entries.firstOrNull { it.wire == source }?.let { return stringResource(it.labelRes()) }
+    when (dataClass) {
+        DataClass.READ_GENERAL -> return stringResource(R.string.link_class_general)
+        DataClass.READ_PERSONAL -> return stringResource(R.string.link_class_personal)
+        DataClass.READ_SENSITIVE -> return stringResource(R.string.link_class_sensitive)
+        DataClass.WRITE -> return stringResource(R.string.link_class_write)
+        DataClass.CARDS -> return stringResource(R.string.link_class_cards)
+    }
     return when (dataClass) {
         "item" -> stringResource(R.string.audit_class_item)
         "entity" -> stringResource(R.string.audit_class_entity)

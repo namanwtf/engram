@@ -3,7 +3,7 @@
     <string name="link_title">Let this app use your memory?</string>
     <string name="link_app">%1$s</string>
     <string name="link_package">Package: %1$s</string>
-    <string name="link_cert">Signing certificate: %1$s</string>
+    <string name="link_cert">Signing certificate (SHA-256):</string>
     <string name="link_cert_note">The app name can be set by anyone. The package and certificate say who it really is.</string>
     <string name="link_wants">It is asking for:</string>
     <string name="link_allow">Allow</string>
@@ -12,6 +12,8 @@
     <string name="link_unlock_first">Unlock Engram to answer this.</string>
     <string name="link_unlock_failed">Could not unlock. Try again, or open Engram.</string>
     <string name="link_unlock">Unlock</string>
+    <string name="link_not_real_title">This is not the real app</string>
+    <string name="link_not_real_body">The app %1$s uses the name of one of your other apps, but it is not signed with that app’s key. Engram has turned it away and asks you nothing. If you did not install it on purpose, remove it.</string>
     <string name="link_unknown_caller">Engram could not tell which app is asking, so it cannot show you a request.</string>
     <string name="link_close">Close</string>
     <string name="link_already">This app is already allowed to do this.</string>
@@ -32,7 +34,24 @@
     <string name="privacy_pending_body">An app asked for these. Nothing happens unless you confirm.</string>
     <string name="privacy_pending_confirm">Confirm</string>
     <string name="privacy_pending_reject">Decline</string>
+    <string name="privacy_pending_sure">Do this now?</string>
+    <string name="privacy_pending_sure_body">It happens as soon as you confirm. Engram wrote this summary from your memory; the app that asked did not.</string>
+    <string name="privacy_app_off">Off. The app is not asked again until you turn this on.</string>
     <string name="privacy_pending_from">Asked by %1$s</string>
     <string name="msg_confirmed">%1$s</string>
     <string name="msg_confirm_gone">That request has expired.</string>
+
+    <string name="audit_action_search">An app searched your memories</string>
+    <string name="audit_action_get">An app read one memory</string>
+    <string name="audit_action_open">An app opened an attached file</string>
+    <string name="audit_action_cards_list">An app looked at your cards</string>
+    <string name="audit_action_cards_act">An app acted on a card</string>
+    <string name="audit_action_capture">An app added a memory</string>
+    <string name="audit_action_turned_away">Turned an app away</string>
+    <string name="audit_action_link_allowed">App allowed</string>
+    <string name="audit_action_link_denied">App refused</string>
+    <string name="audit_action_link_revoked">App turned off</string>
+    <string name="audit_action_confirm_requested">An app asked for your confirmation</string>
+    <string name="audit_action_confirm_accepted">Request confirmed</string>
+    <string name="audit_action_confirm_rejected">Request declined</string>
 </resources>

@@ -15,11 +15,13 @@ import io.github.namanwtf.engram.capture.ScreenshotWatcher
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.ui.EngramHost
 import io.github.namanwtf.engram.ui.EngramRoot
+import io.github.namanwtf.engram.ui.common.hardenAgainstOverlays
 import io.github.namanwtf.engram.ui.state.MainViewModel
 
 /**
  * The one screen of the app. A FragmentActivity because the biometric prompt needs one. Everything it shows is behind FLAG_SECURE, so
- * the recents thumbnail is blank and screenshots and screen recording are blocked.
+ * the recents thumbnail is blank and screenshots and screen recording are blocked. It ignores touches while another window covers it and
+ * asks Android to hide overlay windows (API 31+), since its Privacy screen confirms things other apps asked for.
  */
 class MainActivity : FragmentActivity(), EngramHost {
     private val model by lazy { ViewModelProvider(this)[MainViewModel::class.java] }
@@ -35,6 +37,8 @@ class MainActivity : FragmentActivity(), EngramHost {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent { EngramRoot(activity = this, host = this) }
+        // the Privacy screen has buttons that confirm other apps' requests (forget, card actions): a window drawn on top must not be able to tap them
+        window.hardenAgainstOverlays()
     }
 
     override fun onStart() {

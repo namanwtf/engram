@@ -2,6 +2,7 @@ package io.github.namanwtf.engram.ui.state
 
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.link.Confirmations
+import io.github.namanwtf.engram.core.link.DataClass
 import io.github.namanwtf.engram.core.link.LinkConsents
 import io.github.namanwtf.engram.core.model.AuditEntry
 import io.github.namanwtf.engram.core.model.CaptureSource
@@ -32,8 +33,11 @@ data class MetricsSummary(
 /** An app whose notifications may be kept: its name as the phone shows it (the package name when Android does not say), and whether it is on. */
 data class NotificationApp(val pkg: String, val label: String, val enabled: Boolean)
 
-/** What one other app is allowed to do right now (granted, not revoked). */
-data class LinkApp(val packageName: String, val classes: List<String>)
+/** One data class of another app and whether it is on. An app the user refused or turned off stays listed, with the switch off. */
+data class LinkClass(val dataClass: String, val enabled: Boolean)
+
+/** What one other app has been asked about or allowed to do, in the order of [DataClass.all]. */
+data class LinkApp(val packageName: String, val classes: List<LinkClass>)
 
 data class PrivacyState(
     val loaded: Boolean = false,
@@ -82,7 +86,9 @@ class PrivacyModel(private val c: AppController, private val scope: CoroutineSco
                 ),
                 itemCount = itemCount(),
                 keyProtection = protection,
-                linkApps = LinkConsents(db, now).list().filter { it.revokedAt == null }.groupBy { it.packageName }.map { (pkg, e) -> LinkApp(pkg, e.map { it.dataClass }) },
+                linkApps = LinkConsents(db, now).list().groupBy { it.packageName }.map { (pkg, e) ->
+                    LinkApp(pkg, e.sortedBy { DataClass.all.indexOf(it.dataClass) }.map { LinkClass(it.dataClass, it.revokedAt == null) })
+                },
                 pending = Confirmations(this).pending(),
             )
         }
@@ -116,8 +122,22 @@ class PrivacyModel(private val c: AppController, private val scope: CoroutineSco
 
     // ---- other apps -------------------------------------------------------------------------------------------------------
 
-    fun revokeLink(pkg: String, dataClass: String) {
-        scope.launch { c.mutate { LinkConsents(db, now).revoke(pkg, dataClass); audit.log("user", "link_revoked", dataClass, pkg, 1) } }
+    /**
+     * The switch of one data class of one app. Off turns it and every read class above it off; on (the only way back for an app the
+     * user refused) turns it and the read classes below it on, bound to the certificate the app was refused or allowed with.
+     */
+    fun setLinkClass(pkg: String, dataClass: String, enabled: Boolean) {
+        scope.launch {
+            c.mutate {
+                val consents = LinkConsents(db, now)
+                if (enabled) {
+                    val cert = consents.list().firstOrNull { it.packageName == pkg && it.dataClass == dataClass }?.certSha256
+                    if (!cert.isNullOrEmpty()) { consents.grant(pkg, cert, dataClass); audit.log("user", "link_allowed", dataClass, pkg, 1) }
+                } else {
+                    consents.revoke(pkg, dataClass); audit.log("user", "link_revoked", dataClass, pkg, 1)
+                }
+            }
+        }
     }
 
     /** The user's tap on a request an app made (forget, a card action). Only this runs it. */
