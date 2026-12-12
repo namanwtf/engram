@@ -17,18 +17,26 @@ import kotlinx.serialization.json.jsonObject
 /** Loads the pinned allowlist: `config/cosmos-trust.json`, resolved at build time into the asset `cosmos-trust.json`. */
 object TrustConfig {
     @Volatile private var cached: TrustPolicy? = null
+    @Volatile private var cachedApps: List<PinnedApp>? = null
 
     fun policy(context: Context): TrustPolicy = cached ?: synchronized(this) { cached ?: load(context).also { cached = it } }
 
-    private fun load(context: Context): TrustPolicy {
+    /** The entries of the config file as built into this APK, without the debug build's own entry. */
+    fun pinnedApps(context: Context): List<PinnedApp> = cachedApps ?: synchronized(this) { cachedApps ?: read(context).also { cachedApps = it } }
+
+    private fun read(context: Context): List<PinnedApp> {
         val text = context.assets.open("cosmos-trust.json").use { String(it.readBytes()) }
-        val apps = (Json.parseToJsonElement(text).jsonObject["apps"] as? JsonArray).orEmpty().map { it.jsonObject }.map { a ->
+        return (Json.parseToJsonElement(text).jsonObject["apps"] as? JsonArray).orEmpty().map { it.jsonObject }.map { a ->
             PinnedApp(
                 name = a.s("name"), packageName = a.s("package"),
                 certSha256 = (a["certs"] as? JsonArray).orEmpty().mapNotNull { Fingerprint.normalize((it as? JsonPrimitive)?.contentOrNull) }.toSet(),
                 classes = (a["classes"] as? JsonArray).orEmpty().map { (it as JsonPrimitive).content }.filter { it in DataClass.all }.toSet(),
             )
-        }.toMutableList()
+        }
+    }
+
+    private fun load(context: Context): TrustPolicy {
+        val apps = pinnedApps(context).toMutableList()
         // A debug build trusts itself, so its own tests can play a client. This branch is a constant false in release builds.
         if (BuildConfig.DEBUG_TRUST) {
             val self = CallerIdentity.certs(context.packageManager, context.packageName).orEmpty()
