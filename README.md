@@ -14,12 +14,14 @@ no cloud and no usage cap.
 - **Quiet by default.** Engram prepares; it does not interrupt. It posts no notification to show activity, has no streaks or
   badges, and batches low-priority things for when you look.
 - **Yours.** The database and files are encrypted with keys derived from a master key that is in memory only while Engram is unlocked (see the threat model for what a rooted phone can still do). Forgetting an item removes it from the log,
-  files, graph, search indexes and caches. You can export everything, encrypted, and restore it into a new memory with a 17-word recovery phrase (a restore
+  files, graph, search indexes and caches. You can export everything, encrypted, and restore it into a new memory with your 17 backup words (a restore
   switches every capture source off, and a forget does not reach an export you made earlier).
+- **Simple.** One "Start" button and you are in. Your backup words wait in Settings > Backup, where you can see them again after
+  your screen lock, copy them or take a screenshot.
 
 ## What it captures (each source is off until you turn it on)
 
-Share sheet, Quick Settings tile, screenshot folder watcher, camera/photo, voice notes (transcribed on the phone), typed notes,
+Share sheet, Quick Settings tile, screenshot folder watcher, pictures from your gallery (with a note), voice notes (transcribed on the phone), typed notes,
 notifications from apps you pick, calendar, and the clipboard only when you tap "paste". Android hides the content of sensitive
 notifications from listeners and Engram does not try to get around that.
 
@@ -30,7 +32,15 @@ notifications from listeners and Engram does not try to get around that.
   waiting for a reply),
 - a graph of people, organisations, places and commitments, with provenance and confidence on every link, that you can correct,
 - search that combines full text, meaning (vectors) and recency, in English, Hindi and Hinglish,
-- three kinds of cards on Home, each saying why it is there: **reply owed**, **follow up**, **travel**.
+- a title and a one-line summary for every capture ("Flight to Delhi · Mon 9:40", "You said you'd send the deck to Riya"),
+  made on the phone by rules; you can edit both,
+- Home in two tabs: **For you** (replies owed, follow-ups, trips, dates found in what you saved, promises you made, each saying
+  why it is there) and **Everything** (every capture by day, with filters), with one search field over both,
+- one-tap actions on an item: **Add to calendar** (the calendar app's own screen), **Remind me** (later today, tomorrow, next
+  week: the only notification Engram ever posts) and **Open link**,
+- a two-pane layout on an unfolded phone.
+
+Screenshots of every main screen, light and dark, phone and unfolded: [docs/screens](docs/screens/README.md).
 
 ## How it differs from Nothing's Essential Space
 
@@ -52,7 +62,8 @@ What could be verified (links are the sources; nothing else is claimed):
 | --- | --- |
 | Repository, CI (build, tests, lint, manifest check that forbids network access, guards), Cosmos Link spec | in the repository |
 | Crypto formats, encrypted store schema, event log, search, graph, cards, forget (JVM-tested) | being merged in small pull requests |
-| Encrypted export and restore with the recovery phrase ([format](docs/export-format.md)): format, streaming export, read-back check and restore JVM-tested; the screens (Privacy, first run) are built and not yet tried on a phone | in the repository |
+| Simpler app (0.2.0, unreleased): one-screen first run, backup words in Settings, Home with For you and Everything, titles and summaries, reminders, screenshot switch; JVM-tested and drawn as JVM screenshots, not yet tried on a phone | in the repository |
+| Encrypted export and restore with the backup words ([format](docs/export-format.md)): format, streaming export, read-back check and restore JVM-tested; the screens (Settings > Backup, first run) are built and not yet tried on a phone | in the repository |
 | Android vault, SQLCipher, capture sources, screens, Cosmos Link provider, release workflow | planned, in order |
 
 See [docs/decisions.md](docs/decisions.md), [docs/threat-model.md](docs/threat-model.md) (the design the code is held to) and

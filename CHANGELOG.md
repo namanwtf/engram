@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.0 (unreleased)
+
+A simpler Engram.
+
+- First run is one screen: "Start", and you are in. No phrase to copy, no check, no list of sources. A small "Restore from a backup" brings back an export on a new phone.
+- Backup words (the old recovery phrase) are kept, encrypted, inside the memory. Settings > Backup shows them again after your screen lock, with a Copy button (the clipboard is cleared after a minute) and screenshots allowed. A quiet card on Home asks once to save them.
+- Export no longer asks you to type the words: after your screen lock it uses the words the memory keeps. Restore is shown only while the memory is empty.
+- Home has two tabs: For you (replies owed, follow-ups, trips, dates found in what you saved, promises you made, each with its reason) and Everything (every capture by day, with filters). Search sits on top of both. Timeline, People and Privacy tabs are gone; Settings is behind the gear.
+- Every capture gets a title and a one-line summary, made on the phone by rules, in English, Hindi and Hinglish. You can edit both; your edits are kept. Search covers them. (Database schema 5; export format 1 now holds schema 5.)
+- The Add button keeps a note, a voice note or a picture from your gallery, with an optional note in the same item.
+- Items show their content first; "Why Engram noticed this" is folded below. Add to calendar, Remind me and Open link are one tap. Share, Edit and Forget are in a bar at the bottom.
+- Remind me (later today, tomorrow, next week) posts one plain notification when it is due. It is the only notification Engram posts.
+- Settings > Privacy has "Hide Engram in screenshots and recent apps", on by default.
+- The lock screen asks at once; Unlock shows only if you dismissed the prompt.
+- On an unfolded phone, the list and the open item sit side by side.
+- Screenshots of every main screen are in docs/screens.
+
 ## 0.1.0
 
 First test release. Engram keeps a private, encrypted memory on this phone. Nothing leaves the phone: the app has no internet permission.
