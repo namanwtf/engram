@@ -45,8 +45,10 @@ object AuditAction {
     const val CARDS_ACT = "cards.act"
     const val CAPTURE = "memory.capture"
     const val REFUSED = "refused"
-    /** Every action that hands memory content to a caller: counted per app on the Privacy screen. */
-    val reads = listOf(READ, SEARCH, GET, OPEN, CARDS_LIST)
+    /** Engram handed items to an AI provider for one request the person made (D113); the actor is the provider's package. */
+    const val AI_GENERATE = "ai.generate"
+    /** Every action that hands memory content to another app: counted per app on the Privacy screen. */
+    val reads = listOf(READ, SEARCH, GET, OPEN, CARDS_LIST, AI_GENERATE)
 }
 
 /**
@@ -57,10 +59,11 @@ object AuditAction {
 class Audit(private val db: SqlDb, private val now: () -> Long, private val maxRows: Int = MAX_ROWS) {
     private var sinceCheck = 0
 
-    fun log(actor: String, action: String, dataClass: String, detail: String = "", n: Int = 0, allowed: Boolean = true) {
+    /** [maxDetail]: the detail is cut to this many characters (200; an AI request keeps the ids it sent, so it allows more). */
+    fun log(actor: String, action: String, dataClass: String, detail: String = "", n: Int = 0, allowed: Boolean = true, maxDetail: Int = 200) {
         db.execute(
             "INSERT INTO audit(ts, actor, action, data_class, detail, n, allowed) VALUES(?,?,?,?,?,?,?)",
-            listOf(now(), actor, action, dataClass, detail.take(200), n, if (allowed) 1 else 0),
+            listOf(now(), actor, action, dataClass, detail.take(maxDetail), n, if (allowed) 1 else 0),
         )
         if (++sinceCheck >= CHECK_EVERY) { sinceCheck = 0; capRows() }
     }
