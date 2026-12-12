@@ -184,9 +184,13 @@ class ModelInventory(val dir: File, val catalog: ModelCatalog, private val now: 
     @Synchronized fun deleteAll() { dir.listFiles()?.forEach { it.deleteRecursively() } }
 
     /** Removes staging leftovers and files no record points at (a crash in the middle of an import). Call once at start. */
+    /**
+     * Deletes files in the folder that the record does not name (left by a crash). Only plain files: the speech models of decisions D54
+     * live in `<model id>/` directories of the same folder until they join this import, and those are never touched here.
+     */
     @Synchronized fun cleanUp() {
         val keep = read().installed.map { it.storedName }.toSet() + recordFile.name
-        dir.listFiles()?.forEach { f -> if (f.name !in keep) f.delete() }
+        dir.listFiles()?.forEach { f -> if (f.isFile && f.name !in keep) f.delete() }
     }
 
     /** The record's file, only when its name has the form this class gives (so a bad record can never point outside [dir]). */
