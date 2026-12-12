@@ -64,6 +64,7 @@ What could be verified (links are the sources; nothing else is claimed):
 | Crypto formats, encrypted store schema, event log, search, graph, cards, forget (JVM-tested) | being merged in small pull requests |
 | Simpler app (0.2.0, unreleased): one-screen first run, backup words in Settings, Home with For you and Everything, titles and summaries, reminders, screenshot switch; JVM-tested and drawn as JVM screenshots, not yet tried on a phone | in the repository |
 | Encrypted export and restore with the backup words ([format](docs/export-format.md)): format, streaming export, read-back check and restore JVM-tested; the screens (Settings > Backup, first run) are built and not yet tried on a phone | in the repository |
+| AI from Atom (off by default; Ask, Draft reply, Summarize, Open in Atom; [protocol](spec/cosmos-link-v1-ai.md)): client JVM-tested; Atom does not offer the AI role yet, so only Open in Atom works end to end | in the repository |
 | Android vault, SQLCipher, capture sources, screens, Cosmos Link provider, release workflow | planned, in order |
 
 See [docs/decisions.md](docs/decisions.md), [docs/threat-model.md](docs/threat-model.md) (the design the code is held to) and

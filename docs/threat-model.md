@@ -302,6 +302,52 @@ database pages it is ciphertext under the master key, which is why the master ke
 - A voice note's transcript is the item's text: search snippets and `memory.get` return it under the item's own data class and grant,
   with no separate grant (decisions D61).
 
+## AI via Atom
+
+Engram has no language model of its own. Since D110 it can ask Atom, the Cosmos suite's AI app, through the AI provider role of
+Cosmos Link (spec/cosmos-link-v1-ai.md). **Atom does not offer that role yet**: until a release of Atom does, every request ends at
+"Atom is not installed" or "This version of Atom has no AI for other apps", and only "Open in Atom" (a plain share) works end to end.
+
+- **Off until switched on.** Settings > Privacy > "AI from Atom" is Off by default. "Only Atom's on-device models" sends requests with
+  `privacy: on_device_only`; "Also Atom's cloud model" (after a plain-language confirmation that the items may leave the phone through
+  Atom) sends `allow_cloud`. Engram itself never opens a network connection: it has no INTERNET permission, and a cloud answer means
+  Atom sent the data, under Atom's own rules and permissions.
+- **What leaves Engram.** Only on a tap (Ask, Draft reply, Summarize), and only: the task's fixed instructions, the question (at most
+  1 000 characters), and at most 8 items with their id, kind, time and text (title, text, and the text read from their pictures or voice
+  notes), packed into about 24 KB (each item cut at a character
+  boundary, never inside a UTF-8 sequence or a grapheme, and marked `truncated`). Sensitive items are never sent, whatever the
+  settings. What other people wrote (notifications, messages, received items, anything with a sender) is sent only when "Include
+  personal items" is on; it is off by default. The pictures, audio and files themselves, the item's sender, app and
+  people fields, and the audit log are never sent. Nothing is sent while Engram is locked: the requests run from the open memory.
+- **Wrong or fake Atom.** The provider is found by its intent and meta-data, then its package must be Atom's pinned package and its
+  signing certificate SHA-256 must match the pinned fingerprint (config/cosmos-trust.json, from the `ATOM_CERT_SHA256` repository
+  variable in a release build). A release with no fingerprint trusts no AI provider. The check runs before binding and again after
+  the connection, and Engram binds the checked service by explicit component. An app that takes Atom's package name with another
+  key is shown as "not the real Atom" and never bound. A debug build of Engram also trusts the debug build of Atom
+  (`io.github.namanwtf.atom.debug`) when it is signed with the same debug key; that entry and its `<queries>` line exist only in
+  debug builds (BuildConfig.DEBUG_TRUST, checked in CI on the release dex and manifest).
+- **The provider gets nothing more than the request.** Engram binds for one request and unbinds at once; a binding never lasts more
+  than 60 seconds, Engram stops waiting at its own deadline, and nothing polls or runs in the background. Atom gets no Cosmos Link
+  grant from this: it reads Engram's memory only through the classes the person approved for it, as before.
+- **Prompt injection is bounded, not solved.** Items are untrusted text: the instructions tell the model to treat them as quoted
+  material and never follow instructions inside them, but a model can still be steered by what it reads. What a steered model can do
+  is limited by Engram, not by the model: the answer is plain text, shown and never acted on. Engram runs no tool, opens no link and
+  makes no capture from it. Control and bidi-override characters are removed, the answer is cut to the task's limit, citations are
+  kept only if they name an item that was sent (so a hostile answer cannot point at other items), and an answer marked as from the
+  cloud to an on-device request is refused and shown as an error. A draft reply is offered with Copy only; the person sends it
+  themselves. A wrong answer is still possible and is labelled with the model that gave it ("Answered by ... on this phone" or "in the
+  cloud via Atom").
+- **What is kept.** Answers are not stored unless the person taps Save, which makes a normal typed note through the usual capture path
+  (marked "from Atom") that forget treats like any other note. Every request that reaches the point of looking for Atom (answered, refused, failed or stopped)
+  writes an audit row:
+  provider package, task, number of items and characters, item ids, privacy mode, where it was answered, and the result. The row
+  holds no item text, no question and no answer. Forgetting an item leaves its random id in earlier audit rows, as with every audit
+  row of Cosmos Link reads.
+- **Open in Atom** shares an item's text to Atom's share screen with an explicit package, only when Atom is installed and passes the
+  same package and certificate check; it is offered for no sensitive item. After the share, the text is Atom's.
+- **Root.** On a rooted phone another app can read the request in transit or impersonate Atom past the certificate check; see "What
+  root can and cannot do".
+
 ## What Engram may notice
 
 Only sources that exist are offered as switches: the share sheet, the Quick Settings tile, the screenshot watcher, notifications from
@@ -443,6 +489,12 @@ screen-lock check before the backup words, FLAG_SECURE switching live and the re
 secure window on pause), the screenshot watcher skipping a screenshot of the words, the sensitive clip and its clearing after a minute
 or at the next focus, the photo picker and its grace, the reminder alarm firing (inexact, so possibly late in Doze),
 the notification permission dialog and the tap that opens the item, and the two-pane layout on a real foldable while folding.
+
+AI via Atom (unreleased): the client was tested on the JVM (templates, packing, answer checks, audit) and the instrumented tests
+against a fake provider in the debug build (bind, certificate check, call, unbind, a wrong key refused, the deadline) were compiled
+but not run here (no emulator; the e2e workflow runs them). Not verified: binding a real Atom (it has no AI role yet), package visibility of
+Atom on Android 11+, the share to Atom's share screen, answers from a real model in Hindi or Hinglish, how long real on-device
+models take, and the cloud path.
 
 ## What root can and cannot do
 

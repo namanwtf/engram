@@ -150,7 +150,15 @@ going, the button of the other kind waits for it (on the IO pool; leaving the sc
 newly imported files takes a hold that is never shared, not even with its own kind, so it never loads a model next to one a run has
 loaded.
 
-### What is not verified for speech
+### Language models: none in Engram (AI from Atom)
+
+Engram ships and imports no language model. "AI from Atom" (decisions D110 to D117, spec/cosmos-link-v1-ai.md) asks Atom, a separate
+app, which runs its own models: their choice, files, licences and pin table are Atom's, and nothing in this file covers them. Engram
+only shows the model name Atom reports with each answer, and whether Atom says it ran on the phone or in the cloud; it cannot check
+either claim beyond refusing a cloud answer to an on-device request. Atom does not offer the AI role yet, so no answer from a real
+model has been seen, in English, Hindi or Hinglish.
+
+## What is not verified for speech
 
 No network to Hugging Face and no phone here, so: the exact files, sizes and SHA-256 of the onnx-community exports; whether their
 pages show a SHA-256 for every file (Hugging Face shows one for files stored with Git LFS; whether `tokenizer.json` and

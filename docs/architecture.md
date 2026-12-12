@@ -12,6 +12,7 @@
                                                                                  └─► cards (reply_owed, follow_up, travel)
  UI (Home: For you / Everything, Item, Settings)  ◄────────── MemoryStore ────────┘
  Cosmos Link provider  ◄────────── same MemoryStore, behind trust + consent + audit
+ AI client (on a tap) ──► Atom's AI provider role (bound for one request, checked by package + certificate, audited)
 ```
 
 ## Modules
@@ -27,9 +28,16 @@
   - `search/` tokenizer, hashing embedder, vector index, hybrid ranking (full text + vectors + recency + graph).
   - `cards/` card generation with reasons.
   - `link/` Cosmos Link JSON-RPC handler, trust policy, tools.
+  - `ai/` the client side of the AI provider role (spec/cosmos-link-v1-ai.md): what may be sent (`AiEligibility`), the fixed
+    instructions per task (`AiTemplates`), packing items into the byte budget without splitting a character (`AiPacker`), the
+    JSON-RPC messages and answer checks (`AiProtocol`), the request plan (`AiFlow`) and the audit row (`AiAudit`). D110 to D117.
 - `:app` is Android: Keystore wrap, SQLCipher `SqlDb`, encrypted file store, capture sources, job scheduling, Compose UI, the
   bound provider service. The parts of a capture source that decide something are plain Kotlin in `:app` too, tested on the JVM:
   `NotificationRules` (what a notification becomes, or why it is skipped) and `PermissionFlow` (the guided request for an access).
+- AI from Atom: `:app` `link/AiClient` finds Atom's provider service, checks it, binds it for one request off the main thread and
+  unbinds; `ui/state/AiModel` holds the setting, the status and the running request (Ask on search, Draft reply and Summarize on
+  cards); answers live only in memory unless saved as a note. "Open in Atom" is an explicit share intent. Atom does not offer the
+  role yet, so only the share works end to end. A fake provider for instrumented tests is in the debug source set only.
 - Voice notes: `:core` `voice/` holds the WAV format, Whisper's log-mel spectrogram, the tokenizer and greedy decoding behind a
   `WhisperModel` interface; `:app` `voice/` holds the recorder (`AudioRecord`), the player (`MediaDataSource` over memory), ONNX Runtime
   behind that interface and the charging job.

@@ -19,6 +19,9 @@ Only OSI-approved licences. Checked 2026-12-12 against each project's own licenc
 | Robolectric 4.17 (`org.robolectric:robolectric`, with its native graphics runtime) | JVM screenshot tests only (`-Pscreenshots`, D105); not in the app | MIT (checked in the package's POM) |
 | Roborazzi 1.81.0 (`io.github.takahirom.roborazzi:roborazzi`, `roborazzi-compose`) | JVM screenshot tests only (D105); not in the app | Apache-2.0 (checked in the package's POM) |
 
+AI from Atom (D110) adds no library and no model: the client uses the Android SDK and the kotlinx.serialization already listed, and
+the models are Atom's.
+
 Models are not part of the repository; `docs/models.md` lists each file with its source, licence and SHA-256.
 
 ONNX Runtime 1.29.0 and later are not used: their Android package adds the `INTERNET` permission and an HTTP telemetry client

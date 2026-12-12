@@ -682,3 +682,70 @@ Settings > Backup shows Restore only while the memory is empty. A restore still 
 (D98), and the two-minute grace of D95 is used only for system screens (the file pickers, the screen-lock confirmation and the photo
 picker). The fields where words are typed are secure whatever the screenshot switch says (D101).
 
+
+**D110. AI comes from Atom, off by default, in three plain modes.** Engram ships no language model. Settings > Privacy > "AI from
+Atom" is Off, "Only Atom's on-device models" or "Also Atom's cloud model"; the cloud mode needs a confirmation that says the items
+may leave the phone through Atom. A second switch, "Include personal items (notifications, messages)", is off by default. The
+section shows Atom's state in words: not installed, no AI for other apps (an older Atom), not the real Atom (another signing key),
+or ready with the models Atom names. Every change of these settings is an audit row (`ai_setting`). Atom does not offer the AI role
+yet, so with today's Atom the section says "no AI for other apps" and nothing is sent.
+
+**D111. The AI provider role is an addendum to Cosmos Link v1.** spec/cosmos-link-v1-ai.md adds a role any Cosmos app could offer:
+the meta-data `io.github.namanwtf.cosmos.AI` = 1 on the Link service, `ai.info` (models, on device or cloud) and `ai.generate`
+(task, instructions, data items, question, privacy, `max_output_chars`, `deadline_ms`) over the same AIDL and JSON-RPC, with errors
+`not_available`, `cloud_refused`, `busy`, `timeout`, `too_large`, `user_disabled` (and Link's own `not_allowed`, `approval_required`).
+It states what a provider must do (treat data as untrusted, return text only, keep nothing, honour `on_device_only`, ask its user
+before a new caller, log, check the caller, no background work) and has a checklist. Section 5 says what Engram does; it is
+informative, not part of the contract. Section 7 of spec/cosmos-link-v1.md points to it.
+
+**D112. The provider is checked by package and certificate, and bound only for one request.** The client finds services for the
+Link action whose meta-data offer the AI role, takes only Atom's package from the pinned allowlist (config/cosmos-trust.json, the
+same `ATOM_CERT_SHA256` fingerprint), compares the signing certificate SHA-256 before binding and again once connected, binds the
+explicit component, sends `initialize` and one request off the main thread, stops waiting at its deadline (45 s by default, never
+more than 60 s of binding), and unbinds in all cases. No polling, no wake lock, no foreground service, no binding kept between taps.
+A debug build also trusts `io.github.namanwtf.atom.debug` signed with Engram's own debug key, behind BuildConfig.DEBUG_TRUST, and
+lists that package in `<queries>` only in the debug manifest. tools/ci/check_trust_asset.py allows that extra query only for a debug
+APK and fails a release dex that carries the debug entry's name ("atom (debug build)").
+
+**D113. Every AI request is an audit row without content.** Action `ai.generate`, actor the provider's package, data class the
+privacy mode (`on_device_only` or `allow_cloud`), the number of items, and a detail line: task, characters sent, where it was
+answered (on_device or cloud), the result (ok, an error name, or cancelled) and the ids of the items sent. No question, item text or
+answer is written. A tap that has nothing it may send (only sensitive items, or only personal ones with the switch off) stops in
+Engram before Atom is looked for and writes no row; from the moment Atom is looked for a row is written, with item ids only if the
+data was handed to the provider (so "not installed" or "not the real Atom" rows carry none). The
+Audit screen shows these rows in plain words. Forgetting an item does not rewrite earlier audit rows, as for every Cosmos Link read:
+the row keeps the item's random id and nothing else of it (a test checks this). No schema change: the existing audit table is used.
+
+**D114. What is sent, and how it fits.** Never a sensitive item. "Personal" for the AI switch means what other people wrote: a
+notification, a message, an incoming item or anything with a sender; that is what the switch holds back by default. (Engram's own
+sensitivity rules call almost every capture "personal", so that class would leave nothing to send.) Each item goes as id, kind,
+time and text (title, text, text read from pictures or voice notes). At most 8 items and about 24 KB of JSON: the budget is shared
+out evenly, each item is cut at a word or at least a whole grapheme (never inside UTF-8, a surrogate pair, a combining mark, a
+virama, a ZWJ sequence or a flag), cut items are marked `truncated`, and the encoded request is measured again before sending.
+
+**D115. Ask, Draft reply and Summarize: text out, nothing done.** Search has an "Ask" button when AI is on: Engram runs its own
+search for the question, sends the top 8 allowed hits with the `answer` task, and shows the answer with "Answered by <model> on this
+phone" (or "in the cloud via Atom") and the items it cites as chips. Citations that name no item that was sent are dropped. The
+answer is not saved; Save makes a typed note through the normal capture path, with the question as title and "from Atom" in the
+text, which is forgotten like any note. A reply-owed card offers "Draft with Atom" (the draft is shown with Copy only); follow-up and
+trip cards offer "Summarize with Atom". Answers are cleaned of control and bidi-override characters and cut to the task's limit;
+links in them are not made clickable and nothing in them is run. The instructions ask for the language and script of the question
+(English, Hindi in Devanagari, or Hinglish); whether a model follows that is up to the model.
+
+**D116. "Open in Atom" is a plain share.** An item's menu has "Open in Atom" when Atom is installed, passes the package and certificate
+check, and has a screen for shared text: `ACTION_SEND`, `text/plain`, with Atom's package set. It is not offered for sensitive items.
+The first time, a note says the text goes to Atom and Atom's rules apply from there. It needs no AI role, so it is the one AI feature
+that works with today's Atom. It is an audit row (`open_in_atom`).
+
+**D117. A fake AI provider lives in the debug build only.** For instrumented tests, app/src/debug has a non-exported
+`FakeAiProviderService` that answers `ai.info` and `ai.generate` (a local or cloud answer, `busy`, or a slow answer), and refuses to
+bind until a test switches it on. It is not in the release source set, so it is not in a release APK, and the manifest check stays
+green because it is not exported. The tests bind it through the real client: found, checked, called, unbound; a provider with
+another key is never bound; a release-like build with no fingerprint trusts nothing; a cloud answer to an on-device request is
+refused; the deadline unbinds. They are compiled with the other checks and run by the e2e workflow's emulator; they have not run
+here (no emulator).
+
+**D118. The release workflow passes every app's fingerprint.** The "Build and sign the release APK" step and the workflow's
+environment passed only ENGRAM_CERT_SHA256 and VALENCE_CERT_SHA256, so a release build pinned no key for Atom, Orbit or Kaon (they
+were trusted by nobody). They now pass ATOM_CERT_SHA256, ORBIT_CERT_SHA256 and KAON_CERT_SHA256 too (repository variables), and
+tools/ci/test_check_trust_asset.py fails if any certVar of config/cosmos-trust.json is missing from that step.

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- AI from Atom, off by default (Settings > Privacy): Engram can ask Atom, the Cosmos AI app, to answer a question over your search
+  results ("Ask"), draft a reply for a reply-owed card, or summarize a follow-up or trip. Choose "Only Atom's on-device models" or
+  "Also Atom's cloud model". Sensitive items are never sent; notifications and messages only if you switch that on. Answers are not
+  kept unless you tap Save, and every request is in the audit log. Engram still has no internet permission.
+- Atom does not offer this yet. Until it does, Settings says so and nothing is sent. "Open in Atom" on an item (a plain share to
+  Atom) works today.
+- The protocol is a new addendum to Cosmos Link: spec/cosmos-link-v1-ai.md.
+- Release builds now get the signing fingerprints of Atom, Orbit and Kaon, not only Valence's, so those apps can be trusted by a
+  release build.
+
 ## 0.2.0
 
 A simpler Engram, and much more it can keep. Everything still stays on this phone: the app has no internet permission.
