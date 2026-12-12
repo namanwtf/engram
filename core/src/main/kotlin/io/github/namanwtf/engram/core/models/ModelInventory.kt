@@ -46,7 +46,7 @@ sealed interface ModelStatus {
     data class Ready(val record: InstalledModel, val file: File) : ModelStatus
     /** The app now pins a different file than the one the person accepted earlier: it is not used until imported again. */
     data class PinChanged(val record: InstalledModel) : ModelStatus
-    /** The stored file is gone or has another size than when it was checked. */
+    /** The stored file is gone, has another size than when it was checked, or its bytes no longer have the recorded SHA-256. */
     data class Damaged(val record: InstalledModel) : ModelStatus
 }
 
@@ -87,6 +87,10 @@ sealed interface ActivateResult {
 class ModelInventory(val dir: File, val catalog: ModelCatalog, private val now: () -> Long = System::currentTimeMillis) {
     private val recordFile = File(dir, "installed.json")
     private val json = Json { ignoreUnknownKeys = true }
+    /** Stored file name -> its modification time when [verifiedFileFor] last hashed it in this process and found the recorded hash. */
+    private val rechecked = HashMap<String, Long>()
+    /** Stored files whose bytes no longer hash to their record (found by [verifiedFileFor]); damaged until imported again. */
+    private val corrupt = HashSet<String>()
 
     @Synchronized fun installed(): List<InstalledModel> = read().installed
 
@@ -96,12 +100,31 @@ class ModelInventory(val dir: File, val catalog: ModelCatalog, private val now: 
         if (!sane(r, spec)) return ModelStatus.Damaged(r) // installed.json was edited, or written by something else
         if (spec.sha256 != null && spec.sha256 != r.sha256) return ModelStatus.PinChanged(r)
         val f = File(dir, r.storedName)
-        if (!f.isFile || f.length() != r.size) return ModelStatus.Damaged(r)
+        if (!f.isFile || f.length() != r.size || r.storedName in corrupt) return ModelStatus.Damaged(r)
         return ModelStatus.Ready(r, f)
     }
 
-    /** The checked file for [id], or null when it is not installed, damaged, or no longer matches the pin. */
+    /** The checked file for [id], or null when it is not installed, damaged, or no longer matches the pin. Cheap: size only. */
     fun fileFor(id: String): File? = (status(id) as? ModelStatus.Ready)?.file
+
+    /**
+     * [fileFor], with the file's SHA-256 computed again from its bytes, for a caller about to open it (decisions D82): what the runtime
+     * parses is what was checked at import. Once per stored file per process (and again if its modification time changes), streamed
+     * so memory stays bounded; a large model takes a second or two, so call it off the main thread. A file whose bytes no longer match
+     * its record is not returned and shows as [ModelStatus.Damaged] until it is imported again.
+     */
+    fun verifiedFileFor(id: String): File? {
+        val ready = status(id) as? ModelStatus.Ready ?: return null
+        val f = ready.file
+        val stamp = f.lastModified()
+        synchronized(this) { if (rechecked[f.name] == stamp) return f }
+        val ok = try { sha256(f) == ready.record.sha256 } catch (_: IOException) { false } // hashed outside the lock: other calls go on
+        synchronized(this) {
+            // the record may have changed while hashing (a re-import or a removal): only the file that was hashed is marked
+            if (ok) rechecked[f.name] = stamp else corrupt += f.name
+        }
+        return if (ok && f.isFile && f.length() == ready.record.size) f else null
+    }
 
     fun stage(id: String, input: InputStream): StageResult {
         val spec = catalog[id] ?: return StageResult.Rejected(StageResult.Reason.UNKNOWN_MODEL)
@@ -165,6 +188,7 @@ class ModelInventory(val dir: File, val catalog: ModelCatalog, private val now: 
         )
         val old = read().installed.firstOrNull { it.id == spec.id }
         write(InventoryFile(installed = read().installed.filter { it.id != spec.id } + record))
+        corrupt -= stored; rechecked -= stored // the same bytes imported again over a damaged copy are checked afresh
         if (old != null && old.storedName != stored) fileOf(old)?.delete()
         return ActivateResult.Installed(record)
     }
@@ -177,16 +201,20 @@ class ModelInventory(val dir: File, val catalog: ModelCatalog, private val now: 
         val r = inv.installed.firstOrNull { it.id == id } ?: return false
         write(inv.copy(installed = inv.installed.filter { it.id != id }))
         fileOf(r)?.delete()
+        corrupt -= r.storedName; rechecked -= r.storedName
         return true
     }
 
-    /** Deletes every model file and the record (part of "delete the vault"). */
-    @Synchronized fun deleteAll() { dir.listFiles()?.forEach { it.deleteRecursively() } }
+    /** Deletes every model file and the record (part of "delete the vault"): OCR and speech alike, and anything else in the folder. */
+    @Synchronized fun deleteAll() {
+        dir.listFiles()?.forEach { it.deleteRecursively() }
+        corrupt.clear(); rechecked.clear()
+    }
 
-    /** Removes staging leftovers and files no record points at (a crash in the middle of an import). Call once at start. */
     /**
-     * Deletes files in the folder that the record does not name (left by a crash). Only plain files: the speech models of decisions D54
-     * live in `<model id>/` directories of the same folder until they join this import, and those are never touched here.
+     * Removes staging leftovers and files no record points at (a crash in the middle of an import). Call once at start. Only plain
+     * files: a directory in the folder (the `<model id>/` speech folders that builds before D79 looked in) is never touched here;
+     * [deleteAll] removes everything.
      */
     @Synchronized fun cleanUp() {
         val keep = read().installed.map { it.storedName }.toSet() + recordFile.name

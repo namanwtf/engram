@@ -465,6 +465,11 @@ class MemoryStore(
         ) { it.getString(0) to it.getString(1) }
     }
 
+    /** True when any [kind] job is waiting (cheaper than [pendingJobs] for "should the charging job be armed"). */
+    fun hasPendingJobs(kind: String): Boolean = synchronized(lock) {
+        db.count("SELECT COUNT(*) FROM (SELECT 1 FROM jobs WHERE kind = ? AND state = 'pending' LIMIT 1)", listOf(kind)) > 0
+    }
+
     /** True while [itemId] has a [kind] job waiting. */
     fun isJobPending(itemId: String, kind: String): Boolean = synchronized(lock) {
         db.count("SELECT COUNT(*) FROM jobs WHERE item_id = ? AND kind = ? AND state = 'pending'", listOf(itemId, kind)) > 0

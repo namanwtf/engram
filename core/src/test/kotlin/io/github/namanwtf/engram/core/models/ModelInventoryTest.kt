@@ -180,7 +180,7 @@ class ModelInventoryTest {
         // leftovers of an import cut off by a crash: a staging file and a file no record names
         File(dir, ".staging-x.part").writeBytes(bytes)
         File(dir, "test-det-0000000000000000.onnx").writeBytes(bytes)
-        // a speech model's directory (D54) shares the folder and is left alone, even when empty
+        // a directory in the folder (the speech folders that builds before D79 looked in) is left alone, even when empty
         val speech = File(dir, "speech-whisper-tiny").apply { mkdirs() }
         File(speech, "tokenizer.json").writeText("{}")
         val empty = File(dir, "speech-whisper-base").apply { mkdirs() }

@@ -7,6 +7,7 @@ import io.github.namanwtf.engram.core.store.MemoryStore
 import io.github.namanwtf.engram.core.store.StoreFixture
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -33,6 +34,16 @@ class OcrItemTest {
 
     private fun run(recognise: (ByteArray, () -> Boolean) -> OcrResult?) =
         OcrBatch.run(jobs, { false }) { id -> OcrItem.read(access, id, "fake", { false }, recognise) }
+
+    @Test fun onlyAKindWithWorkWaitingHasPendingJobs() {
+        assertFalse(f.store.hasPendingJobs(MemoryStore.JOB_OCR))
+        val a = screenshot()
+        assertTrue(f.store.hasPendingJobs(MemoryStore.JOB_OCR))
+        assertFalse(f.store.hasPendingJobs("transcribe"), "a queued picture arms nothing for voice notes")
+        run { _, _ -> text("done") }
+        assertFalse(f.store.hasPendingJobs(MemoryStore.JOB_OCR))
+        assertFalse(f.store.isJobPending(a, MemoryStore.JOB_OCR))
+    }
 
     @Test fun aDamagedOrMissingPictureFileDoesNotStopTheItemsBehindIt() {
         val damaged = screenshot(); val missing = screenshot(); val good = screenshot()
