@@ -80,6 +80,9 @@ class EngramApp : Application() {
      */
     fun allowSystemScreen() { systemScreenUntil = System.currentTimeMillis() + SYSTEM_SCREEN_GRACE_MS }
 
+    /** The system screen answered: from now on leaving Engram counts as leaving again. */
+    fun systemScreenClosed() { systemScreenUntil = 0 }
+
     private fun currentDelay(): Long {
         val now = System.currentTimeMillis()
         val delay = prefs.lockDelayMs

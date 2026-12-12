@@ -64,13 +64,14 @@ fun ExportSection(export: ExportModel, state: PrivacyState, privacy: PrivacyMode
     val promptTitle = stringResource(R.string.export_auth_title)
     val promptSubtitle = stringResource(R.string.export_auth_subtitle)
     val auth = rememberDeviceAuth(activity) { outcome ->
+        context.engram.systemScreenClosed()
         when (outcome) {
             AuthOutcome.Success -> export.onAuthenticated()
             AuthOutcome.Cancelled -> export.onAuthFailed(null)
             is AuthOutcome.Failed -> export.onAuthFailed(outcome.problem)
         }
     }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(ExportFormat.MIME)) { uri -> export.onTarget(uri) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(ExportFormat.MIME)) { uri -> context.engram.systemScreenClosed(); export.onTarget(uri) }
 
     LaunchedEffect(stage) {
         when (stage) {

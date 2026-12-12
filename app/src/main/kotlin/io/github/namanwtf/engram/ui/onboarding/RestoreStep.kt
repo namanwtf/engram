@@ -52,7 +52,7 @@ fun RestoreStep(model: OnboardingModel) {
     val r by model.restore.collectAsStateWithLifecycle()
     val app = LocalContext.current.engram
     var phrase by remember { mutableStateOf("") }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> model.fileChosen(uri?.toString()) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> app.systemScreenClosed(); model.fileChosen(uri?.toString()) }
 
     BackHandler(enabled = !r.running) { model.closeRestore() }
 
