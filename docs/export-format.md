@@ -26,7 +26,7 @@ Exactly these lines, in this order, each ending in `\n`. A reader refuses a miss
 | --- | --- |
 | `engram-export` | `1` |
 | `format` | `1` (the same as the format byte) |
-| `schema` | the database schema that format 1 holds: always `4` (`ExportFormat.FORMAT1_SCHEMA`); a reader refuses any other value, as older or newer |
+| `schema` | the database schema that format 1 holds: always `5` (`ExportFormat.FORMAT1_SCHEMA`); a reader refuses any other value, as older or newer |
 | `created` | milliseconds since 1970 (UTC) when the export started |
 | `export_id` | 16 random bytes, hex: names this export, and salts its key |
 | `kdf` | `hkdf-sha256` |
@@ -121,7 +121,7 @@ a file, a row after the first file, a file for an item that is not in the export
 | Code | Table | Columns (in order) | What the writer puts in |
 | --- | --- | --- | --- |
 | 1 | events | seq, id, ts, source, kind, sensitivity, consent, app?, item_id? | all |
-| 2 | items | id, kind, source, created_at, updated_at, title, text, due_at?, sensitivity, direction, sender?, app?, thread?, event_id, state, source_key?, source_hash? | all |
+| 2 | items | id, kind, source, created_at, updated_at, title, text, due_at?, sensitivity, direction, sender?, app?, thread?, event_id, state, source_key?, source_hash?, summary? | all |
 | 3 | entities | id, type, name, norm, created_at, user_state | all (names, renames, merges, rejections) |
 | 4 | entity_aliases | entity_id, alias_norm | all |
 | 5 | extractions | id, item_id, kind, value, span_start, span_end, confidence (double), extractor, epoch_ms?, attrs, user_state, created_at | all except what the rules found and nobody judged (`user_state = 'auto' AND extractor LIKE 'extractor:%'`): so the person's confirmed, corrected and rejected facts, and the facts a source stated (a calendar event's time, place, attendees: extractor `source:calendar`) |
@@ -133,13 +133,13 @@ a file, a row after the first file, a file for an item that is not in the export
 | 11 | recognized_text | id, item_id, attachment_id?, kind, text, confidence (double), model_id, created_at | all, with a blank `text` for a picture read that held no text (so it is not read again) |
 | 12 | card states | kind, item_id, anchor, state, created_at, shown_at?, acted_at?, snooze_until? | every card with an anchor (below) |
 
-Format 1 is fixed at database schema 4 (`FORMAT1_SCHEMA`): the header's `schema` line is always 4, and a reader refuses any other
+Format 1 is fixed at database schema 5 (`FORMAT1_SCHEMA`): the header's `schema` line is always 5, and a reader refuses any other
 value as an unsupported version, saying whether the file is older (an earlier schema) or newer. Source keys and consent identities
-came with schema 2, transcripts with 3, read text with 4; tables 9 to 11 and the last two columns of `items` and of `capture_consents`
+came with schema 2, transcripts with 3, read text with 4, the person's own summary (`items.summary`) with 5; tables 9 to 11, the last three columns of `items` and the last two of `capture_consents`
 were added to format 1 before it shipped, so format 1 has them all. The codes are in ascending order of the body, card states last.
 A test walks every table and column of a migrated database and fails unless each is exported or on a list of what is left out on
 purpose (the schema version, vectors, the full-text tables, jobs, the audit log, approvals and requests of other apps, counters, the
-forget lock, `items.rid`, where and under which key a file is stored, and the parts of a card that are made again), so a migration
+forget lock, `items.rid`, the title and summary the rules make (`auto_title`, `auto_summary`, `gist_v`: made again by analysis), where and under which key a file is stored, and the parts of a card that are made again), so a migration
 cannot drop data from exports without anyone deciding it. A new schema that stores more needs a new format.
 
 `?` marks a column that may be null. Integers are milliseconds since 1970 where they are times. Ids are the 26-character ids Engram
@@ -213,7 +213,7 @@ than 1 MiB.
 ## Versioning
 
 A change to the layout, the header keys, the key derivation, the record types or a table's columns is a new format number (byte 5
-and the `format` line both change). Format 1 is fixed at schema 4: a reader refuses any other `schema` (`UNSUPPORTED_VERSION`, with
+and the `format` line both change). Format 1 is fixed at schema 5: a reader refuses any other `schema` (`UNSUPPORTED_VERSION`, with
 older and newer told apart so the screen can say which). A later build that changes the schema must keep reading format 1 records
-(schema 4) into its own tables, and write a new format number if it stores anything format 1 cannot carry; the schema guard test
+(schema 5) into its own tables, and write a new format number if it stores anything format 1 cannot carry; the schema guard test
 fails until that is decided.

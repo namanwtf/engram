@@ -50,6 +50,8 @@ class ExportRoundTripTest {
         f.store.analyze(ids["en"]!!)
         val ravi = f.store.graph.extractionsOf(ids["hinglish"]!!).first { it.kind == "person" }
         f.store.graph.setExtractionState(ravi.id, UserState.CONFIRMED)
+        // the person's own summary is a correction and comes back; the rules' title and summary are made again, the same
+        f.store.updateItem(ids["hi"]!!, summary = "डॉक्टर, कल दस बजे")
         val cards = f.store.cards.list()
         f.store.cards.act(cards.first { it.kind == CardKind.REPLY_OWED }.id, "dismiss")
         f.store.cards.act(cards.first { it.kind == CardKind.FOLLOW_UP }.id, "done")
@@ -66,9 +68,10 @@ class ExportRoundTripTest {
         assertEquals(2, summary.files)
 
         // the event log and every item, field by field
-        val cols = "id, kind, source, created_at, updated_at, title, text, due_at, sensitivity, direction, sender, app, thread, event_id, state"
-        fun items(f: StoreFixture) = f.db.query("SELECT $cols FROM items ORDER BY id") { r -> (0 until 15).map { if (r.isNull(it)) null else r.getString(it) } }
+        val cols = "id, kind, source, created_at, updated_at, title, text, due_at, sensitivity, direction, sender, app, thread, event_id, state, summary, auto_title, auto_summary"
+        fun items(f: StoreFixture) = f.db.query("SELECT $cols FROM items ORDER BY id") { r -> (0 until 18).map { if (r.isNull(it)) null else r.getString(it) } }
         assertEquals(items(a.f), items(b))
+        assertEquals("डॉक्टर, कल दस बजे", b.store.getItem(a.ids["hi"]!!)!!.summary)
         fun events(f: StoreFixture) = f.db.query("SELECT seq, id, ts, source, kind, sensitivity, consent, app, item_id FROM events ORDER BY seq") { r -> (0 until 9).map { if (r.isNull(it)) null else r.getString(it) } }
         assertEquals(events(a.f), events(b))
 
@@ -162,7 +165,7 @@ class ExportRoundTripTest {
         val p = Phrase()
         val item = "01JF0000000000000000000000"
         val file = craft(p) { w ->
-            w.row(Table.ITEMS, listOf(item, "note", "manual", 1L, 1L, "", "plain words", null, "personal", "self", null, null, null, "01JF0000000000000000000001", "active", null, null))
+            w.row(Table.ITEMS, listOf(item, "note", "manual", 1L, 1L, "", "plain words", null, "personal", "self", null, null, null, "01JF0000000000000000000001", "active", null, null, null))
             // an automatic fact and an extractor link that the real text does not support: a restore must make its own
             w.row(Table.EXTRACTIONS, listOf("01JF0000000000000000000002", item, "booking", "PLANTED", 0L, 5L, 0.99, "extractor:x@1", null, "{}", "auto", 1L))
             w.row(Table.LINKS, listOf("01JF0000000000000000000003", "item", item, "mentions", "entity", "01JF0000000000000000000004", 0.99, item, null, "extractor:x@1", 1L, "auto"))

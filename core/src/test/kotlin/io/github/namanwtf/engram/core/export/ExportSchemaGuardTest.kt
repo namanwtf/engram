@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
- * Format 1 is fixed at schema 4. This walks every table and column of a migrated store and checks that each one is either in the
+ * Format 1 is fixed at schema 5. This walks every table and column of a migrated store and checks that each one is either in the
  * export or left out on purpose, so a migration that adds a table or a column cannot quietly drop data from exports: it fails here
  * until the column is exported (a new format) or put on the list below with the reason.
  */
@@ -30,7 +30,8 @@ class ExportSchemaGuardTest {
 
     /** Columns of exported tables that are not in an export, and why. */
     private val columnsLeftOut = mapOf(
-        "items" to setOf("rid"), // the row id of this database; the full-text rows follow it
+        // the row id of this database (the full-text rows follow it), and the title and summary the rules make: made again by analysis
+        "items" to setOf("rid", "auto_title", "auto_summary", "gist_v"),
         "attachments" to setOf("blob_name", "wrapped_key"), // where and under which key the file is stored on this phone; the bytes are exported
         // a card itself is made again from the facts; only what the person did with it is exported, with an anchor that finds it again
         "cards" to setOf("id", "dedupe_key", "title", "subtitle", "reason", "priority", "sensitivity", "expires_at", "actions"),

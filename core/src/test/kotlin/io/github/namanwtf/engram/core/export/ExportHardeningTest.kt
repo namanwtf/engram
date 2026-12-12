@@ -24,7 +24,7 @@ import kotlin.test.assertTrue
 /** The key of an export is its own, a written file is read back before it counts, and every failure says what it is. */
 class ExportHardeningTest {
     private val p = Phrase()
-    private val item = listOf("A1", "note", "manual", 1L, 1L, "", "x", null, "personal", "self", null, null, null, "E1", "active", null, null)
+    private val item = listOf("A1", "note", "manual", 1L, 1L, "", "x", null, "personal", "self", null, null, null, "E1", "active", null, null, null)
 
     private fun withFile(): Pair<io.github.namanwtf.engram.core.store.StoreFixture, ByteArray> {
         val f = fixture()
@@ -83,6 +83,7 @@ class ExportHardeningTest {
             "sensitivity in another case" to craft(p) { w -> w.row(Table.ITEMS, with(8, "SENSITIVE")); w.end() },
             "direction" to craft(p) { w -> w.row(Table.ITEMS, with(9, "sideways")); w.end() },
             "item state" to craft(p) { w -> w.row(Table.ITEMS, with(14, "deleted")); w.end() },
+            "blank summary" to craft(p) { w -> w.row(Table.ITEMS, with(17, "  ")); w.end() },
             "event sensitivity" to craft(p) { w -> w.row(Table.EVENTS, listOf(1L, "E1", 1L, "manual", "capture", "none", "c", null, "A1")); w.row(Table.ITEMS, item); w.end() },
             "file kind" to craft(p) { w -> w.row(Table.ITEMS, item); w.fileBegin(listOf("F1", "A1", "video", "video/mp4", 1L, 1L)); w.fileData(ByteArray(1), 0, 1); w.fileEnd(); w.end() },
             "file type" to craft(p) { w -> w.row(Table.ITEMS, item); w.fileBegin(listOf("F1", "A1", "file", "not a type", 1L, 1L)); w.fileData(ByteArray(1), 0, 1); w.fileEnd(); w.end() },

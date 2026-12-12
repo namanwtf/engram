@@ -93,7 +93,7 @@ class ExportRejectTest {
     @Test fun anotherVersionIsRefusedWithItsOwnReason() {
         assertRejected(file.copyOf().also { it[4] = 2 }, p.words, ExportException.Reason.UNSUPPORTED_VERSION)
         val text = String(file, 7, bodyStart(file) - 7, Charsets.UTF_8)
-        // format 1 holds schema 4 and nothing else: an earlier schema is refused as older, a later one as newer
+        // format 1 holds schema 5 and nothing else: an earlier schema is refused as older, a later one as newer
         val schema = "schema=${ExportFormat.FORMAT1_SCHEMA}\n"
         val cases = listOf(
             schema to ("schema=${ExportFormat.FORMAT1_SCHEMA - 1}\n" to true), schema to ("schema=1\n" to true),
@@ -120,13 +120,13 @@ class ExportRejectTest {
         assertRejected(craftWithLength(ExportFormat.MAX_RECORD + 1), p.words, ExportException.Reason.TOO_LARGE)
         assertRejected(craftWithLength(-1), p.words, ExportException.Reason.TOO_LARGE)
         val piece = craft(p) { w ->
-            w.row(Table.ITEMS, listOf("A1", "note", "manual", 1L, 1L, "", "x", null, "personal", "self", null, null, null, "E1", "active", null, null))
+            w.row(Table.ITEMS, listOf("A1", "note", "manual", 1L, 1L, "", "x", null, "personal", "self", null, null, null, "E1", "active", null, null, null))
             w.fileBegin(listOf("F1", "A1", "image", "image/png", 200_000L, 1L))
             w.raw(Rec.FILE_DATA, ByteArray(ExportFormat.FILE_PIECE + 1))
         }
         assertRejected(piece, p.words, ExportException.Reason.TOO_LARGE)
         val longText = craft(p) { w ->
-            w.row(Table.ITEMS, listOf("A1", "note", "manual", 1L, 1L, "", "x".repeat(300_000), null, "personal", "self", null, null, null, "E1", "active", null, null))
+            w.row(Table.ITEMS, listOf("A1", "note", "manual", 1L, 1L, "", "x".repeat(300_000), null, "personal", "self", null, null, null, "E1", "active", null, null, null))
             w.end()
         }
         assertRejected(longText, p.words, ExportException.Reason.TOO_LARGE)
@@ -145,7 +145,7 @@ class ExportRejectTest {
     }
 
     @Test fun malformedBodiesAreRefused() {
-        val item = listOf("A1", "note", "manual", 1L, 1L, "", "x", null, "personal", "self", null, null, null, "E1", "active", null, null)
+        val item = listOf("A1", "note", "manual", 1L, 1L, "", "x", null, "personal", "self", null, null, null, "E1", "active", null, null, null)
         val cases = listOf(
             "no end record" to craft(p) { w -> w.row(Table.ITEMS, item) },
             "rows out of order" to craft(p) { w -> w.row(Table.ITEMS, item); w.row(Table.EVENTS, listOf(1L, "E1", 1L, "manual", "capture", "personal", "c", null, "A1")); w.end() },

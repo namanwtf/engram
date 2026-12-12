@@ -145,7 +145,7 @@ class ExportNewDataTest {
     }
 
     @Test fun textReadFromAFileThatIsNotInTheExportIsDamage() {
-        val item = listOf("A1", "photo", "manual", 1L, 1L, "", "", null, "personal", "self", null, null, null, "E1", "active", null, null)
+        val item = listOf("A1", "photo", "manual", 1L, 1L, "", "", null, "personal", "self", null, null, null, "E1", "active", null, null, null)
         val bytes = craft(p) { w ->
             w.row(Table.ITEMS, item)
             w.row(Table.RECOGNIZED, listOf("R1", "A1", "F9", "ocr", "words", 0.9, "m", 1L))

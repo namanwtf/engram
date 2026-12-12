@@ -176,7 +176,10 @@ class Restorer(private val store: MemoryStore) {
                     if ((v[16] as String?)?.let { !HASH.matches(it) } == true) throw damaged("source fingerprint")
                     // two items with the same source key break the unique index: that is damage, not a row to drop quietly
                     if (v[15] != null && db.count("SELECT COUNT(*) FROM items WHERE source = ? AND source_key = ?", listOf(v[2], v[15])) > 0) throw damaged("two items with one source key")
-                    if ((v[5] as String).length > MemoryStore.MAX_TITLE_CHARS || (v[6] as String).length > MemoryStore.MAX_TEXT_CHARS) {
+                    // the person's own summary: Engram stores a blank one as none, so a blank one is not something it wrote
+                    if ((v[17] as String?)?.isBlank() == true) throw damaged("blank summary")
+                    if ((v[5] as String).length > MemoryStore.MAX_TITLE_CHARS || (v[6] as String).length > MemoryStore.MAX_TEXT_CHARS ||
+                        ((v[17] as String?)?.length ?: 0) > MemoryStore.MAX_TITLE_CHARS) {
                         throw ExportException(ExportException.Reason.TOO_LARGE, "an item is longer than Engram keeps")
                     }
                     insert(t, v)

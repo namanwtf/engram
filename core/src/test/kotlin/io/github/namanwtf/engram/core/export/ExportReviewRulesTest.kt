@@ -30,7 +30,7 @@ class ExportReviewRulesTest {
         return e.reason
     }
 
-    private val item = listOf("A1", "note", "manual", 1L, 1L, "", "x", null, "personal", "self", null, null, null, "E1", "active", null, null)
+    private val item = listOf("A1", "note", "manual", 1L, 1L, "", "x", null, "personal", "self", null, null, null, "E1", "active", null, null, null)
 
     @Test fun aPictureReadWithNothingOnItIsNotReadAgainAfterARestore() {
         val a = fixture()
@@ -57,7 +57,7 @@ class ExportReviewRulesTest {
         assertEquals("call the plumber", b.store.getItem(id)!!.text)
 
         // the same row on a voice note that does have audio is not something Engram writes
-        val voice = listOf("A1", "voice", "voice", 1L, 1L, "", "x", null, "personal", "self", null, null, null, "E1", "active", null, null)
+        val voice = listOf("A1", "voice", "voice", 1L, 1L, "", "x", null, "personal", "self", null, null, null, "E1", "active", null, null, null)
         val bytes = craft(p) { w ->
             w.row(Table.ITEMS, voice)
             w.row(Table.TRANSCRIPTS, listOf("A1", "", "", "", 0.0, 1L, 1L, "corrected"))

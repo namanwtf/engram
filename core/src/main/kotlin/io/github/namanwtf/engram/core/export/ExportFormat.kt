@@ -89,10 +89,12 @@ class ExportHeader internal constructor(
 object ExportFormat {
     const val FORMAT = 1
     /**
-     * Format 1 holds the tables and columns of database schema 4, and only those: the header says so, and a file of any other schema
+     * Format 1 holds the tables and columns of database schema 5, and only those: the header says so, and a file of any other schema
      * is refused. A migration that changes what is stored needs a new format (a guard test walks the schema to make sure of it).
+     * Schema 5 (titles and summaries, D103) came before format 1 shipped, so it is part of format 1: the person's own summary is
+     * exported; the titles and summaries the rules make are made again by analysis after a restore.
      */
-    const val FORMAT1_SCHEMA = 4
+    const val FORMAT1_SCHEMA = 5
     const val MAX_HEADER = 4096
     /** No record is larger than this (an item's text is at most 256,000 characters, under 1 MiB of UTF-8). */
     const val MAX_RECORD = 4 * 1024 * 1024
@@ -217,7 +219,7 @@ internal enum class Table(val code: Int, val sqlName: String, val cols: List<Col
     ITEMS(2, "items", listOf(Col("id", ColType.TEXT), Col("kind", ColType.TEXT), Col("source", ColType.TEXT), Col("created_at", ColType.INT), Col("updated_at", ColType.INT),
         Col("title", ColType.TEXT), Col("text", ColType.TEXT), Col("due_at", ColType.INT, true), Col("sensitivity", ColType.TEXT), Col("direction", ColType.TEXT),
         Col("sender", ColType.TEXT, true), Col("app", ColType.TEXT, true), Col("thread", ColType.TEXT, true), Col("event_id", ColType.TEXT), Col("state", ColType.TEXT),
-        Col("source_key", ColType.TEXT, true), Col("source_hash", ColType.TEXT, true))),
+        Col("source_key", ColType.TEXT, true), Col("source_hash", ColType.TEXT, true), Col("summary", ColType.TEXT, true))),
     ENTITIES(3, "entities", listOf(Col("id", ColType.TEXT), Col("type", ColType.TEXT), Col("name", ColType.TEXT), Col("norm", ColType.TEXT), Col("created_at", ColType.INT),
         Col("user_state", ColType.TEXT))),
     ALIASES(4, "entity_aliases", listOf(Col("entity_id", ColType.TEXT), Col("alias_norm", ColType.TEXT))),
