@@ -46,12 +46,16 @@ class Confirmations(private val store: MemoryStore) {
         }
     }
 
+    /** What the screen shows for a waiting request. Built here from the item or card, never from words the asking app sent; text of the memory is shown without control or direction-changing characters, cut short. */
     private fun summaryOf(kind: String, payload: String): String = when (kind) {
-        "forget" -> "Forget “" + (store.getItem(payload)?.title?.ifBlank { null } ?: store.getItem(payload)?.text?.take(60) ?: "an item that is already gone") + "”"
+        "forget" -> {
+            val item = store.getItem(payload)
+            "Forget “" + (item?.let { LinkDisplay.safeLabel(it.title.ifBlank { it.text }, "an item without text", 80) } ?: "an item that is already gone") + "”"
+        }
         "card_action" -> {
             val (cardId, actionId) = payload.split('|').let { it.getOrElse(0) { "" } to it.getOrElse(1) { "" } }
             val card = store.cards.get(cardId)
-            (card?.actions?.firstOrNull { it.id == actionId }?.label ?: "Run an action") + (card?.let { ": " + it.title } ?: "")
+            (card?.actions?.firstOrNull { it.id == actionId }?.label ?: "Run an action") + (card?.let { ": " + LinkDisplay.safeLabel(it.title, "a card", 80) } ?: "")
         }
         else -> kind
     }
