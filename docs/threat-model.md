@@ -91,12 +91,14 @@ document is written before the code it constrains. If the code and this text dis
 
 ## Export and restore
 
-The format is in `docs/export-format.md`; the choices are decisions D40 to D47.
+The format is in `docs/export-format.md`; the choices are decisions D90 to D98.
 
 - **What the file is.** One file the person saves where they choose, through Android's file picker (no storage permission). A short
   plain header (format, schema, the time of the export, a random export id, how the key is derived, a 16-byte key check value), then
   one STREAM-AEAD body under the export key, whose every chunk also authenticates the header. Visible without the phrase: that it is an
-  Engram export, when it was made, its size. Nothing else.
+  Engram export, when it was made, its size. Nothing else. Inside: the items, their files, transcripts and text read from pictures,
+  the hashes of source keys forgotten one by one, and every consent (all restored as off). Not inside: the OCR and speech models
+  (plain public files outside the memory; imported again after a restore, D98).
 - **Who can read it.** Anyone who has the file **and** the recovery phrase; nobody without the phrase (256 bits behind it, so the key
   check value does not help a guess). It does not need the phone, its Keystore or the app lock. That is the point of it (a lost
   phone), and the reason to keep the file and the phrase apart.
@@ -114,18 +116,18 @@ The format is in `docs/export-format.md`; the choices are decisions D40 to D47.
   the process heap until the garbage collector reuses that memory. The same holds for the keyboard app's own buffers. Byte arrays made
   from the words (the entropy, the keys) are zeroed by Engram. This is a residual risk for an attacker who can read the memory of the
   running app, who could read the open memory anyway.
-- **Restoring one.** Only into a new, empty memory (D42). The phrase is checked against the header before anything is made; then a new
+- **Restoring one.** Only into a new, empty memory (D92). The phrase is checked against the header before anything is made; then a new
   vault is created whose recovery wrap uses the same phrase, and the file is read in one database transaction. Damage anywhere
   (a changed byte in the header or body, chunks reordered, dropped or added, a file cut short at any point, an oversize part, a record out
   of order) rolls everything back, deletes the files written so far and deletes the new vault. The restored text is data: it is only ever
   bound as a parameter of an INSERT; derived data (search indexes, vectors, automatic facts, cards) is rebuilt by Engram's own analysis,
   not taken from the file. A value Engram does not know (an item kind, a sensitivity, a direction, a state, a file kind or type) is
   refused as damage, never read as a default, so a crafted file cannot lower an item's sensitivity. A restore never switches a
-  capture source on: it sets every one off but typed notes, the share sheet and tile included, and never approves another app (D43).
+  capture source on: it sets every one off but typed notes, the share sheet and tile included, and never approves another app (D93).
   While it runs the new vault does not drain its inbox, so a share that arrives meanwhile waits sealed and is filed afterwards
-  (D47). Replacing an empty memory by a restore from Privacy asks for the screen lock first.
+  (D97). Replacing an empty memory by a restore from Privacy asks for the screen lock first.
 - **While a picker is open** (or the screen-lock confirmation, where the biometric prompt cannot be used) the auto-lock waits up to two
-  minutes even with "lock at once" (D45); screen-off still locks. When the picker answers while Engram is still in the background, the
+  minutes even with "lock at once" (D95); screen-off still locks. When the picker answers while Engram is still in the background, the
   normal delay applies again from when Engram was left.
 - **Not verified without a phone**: the Storage Access Framework providers (some cloud providers keep their own copies or versions of a
   file, and an unfinished file Engram deletes may survive there; a provider that hands back a cached copy on read-back would make the
@@ -228,7 +230,7 @@ source deletes these hashes and its consent rows before the file is compacted, a
 Forgetting the notification or the calendar source also switches it off and removes its list of apps or calendars, so
 nothing returns on its own. The audit log records *that* a forget happened (not its content). **A forget does not reach an export file** made before it: Engram
 handed that file over and cannot find it again. The Privacy screen says so next to the export button; old exports are the person's to
-delete (D46). Tests
+delete (D96). Tests
 (`ForgetTest`) prove that after a forget the text appears nowhere in the database file, in the FTS tables, in the vector
 index or in the files directory. Honest limit: flash storage may keep an old *encrypted* copy of a page or file until the controller reuses the block. For
 files that copy is useless because its random key lived only in the deleted (and securely deleted, vacuumed) database row. For

@@ -39,7 +39,7 @@ enum class PhraseProblem { NOT_A_PHRASE, NOT_THIS_MEMORY }
 
 /**
  * Export, step by step: the person proves who they are, types the recovery phrase (the vault keeps neither the phrase nor anything
- * made from it, so it is checked against the stored recovery copy of the key; decisions D41), chooses a place with the system file
+ * made from it, so it is checked against the stored recovery copy of the key; decisions D91), chooses a place with the system file
  * picker (no storage permission), and the file is written by a coroutine in the open session with progress and cancel. Locking cancels
  * it. Once the document is closed it is read back from its place and authenticated from end to end; only then is the export logged
  * and shown as done. A cancelled, failed or unreadable export deletes the document. The export root lives only in this object, from

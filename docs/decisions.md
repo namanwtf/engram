@@ -467,9 +467,9 @@ most, so they neither block the queue nor loop. Failed OCR jobs go back to the q
 
 ## 2026-12-12 (export, import and recovery)
 
-Numbered from D40: main goes up to D31 and other branches in flight use numbers below D40, so starting at D40 keeps them from colliding when they are merged.
+Numbered from D90: main uses D25 to D31, D50 to D62 and D70 to D78, and D79 and up are taken by a branch in flight, so starting at D90 keeps the numbers from colliding when they are merged.
 
-**D40. One versioned export file, encrypted under a key from the recovery phrase.** `ENGX`, a format byte and a short plain-text
+**D90. One versioned export file, encrypted under a key from the recovery phrase.** `ENGX`, a format byte and a short plain-text
 header (format, schema, time, random export id, key derivation, key check) followed by one STREAM-AEAD body (the 64 KiB chunk format of
 attachments) whose every chunk also authenticates the whole header. The export root is HKDF-SHA-256 of the phrase's entropy under its
 own label (`engram/export-root/v1`); the body key is HKDF-SHA-256 of that root with the export id as salt and the label
@@ -479,7 +479,7 @@ export key from the recovery key; it was changed before the format shipped, so f
 corrections, consents, card states, files in 64 KiB pieces) so it can be streamed both ways and reused later by a sync (none is built).
 The check value in the header tells a wrong phrase from a damaged file. See docs/export-format.md.
 
-**D41. The phrase is typed at export time.** The vault keeps neither the phrase nor anything made from it after setup (D23), so there
+**D91. The phrase is typed at export time.** The vault keeps neither the phrase nor anything made from it after setup (D23), so there
 is no "already unwrapped" recovery key to use. Keeping one would make every unlocked session able to write a file that opens with the
 phrase alone. Instead the person proves who they are (biometric or screen lock), types the 17 words, and Engram checks them by
 unwrapping its stored recovery copy of the master key and comparing it with the open master key (constant-time) before it asks where to
@@ -487,28 +487,34 @@ save. The export root lives in memory from that check to the end of the export, 
 phrase itself is a Kotlin `String` in the text field and cannot be zeroed (see the threat model); it is never saved. Once written and
 closed, the file is read back from its place and authenticated from end to end before the export counts as done and is logged.
 
-**D42. Restore goes into a new, empty memory only.** No merge (two event logs and two sets of corrections have no obvious right answer)
+**D92. Restore goes into a new, empty memory only.** No merge (two event logs and two sets of corrections have no obvious right answer)
 and no replace of a memory that holds anything (one mistyped tap would destroy it). From the first screen, "Restore from an export"
 makes a new vault whose recovery wrap uses the export's phrase, so the same 17 words open the restored memory, and counts the phrase as
 checked. From the Privacy screen the option exists only while the memory is empty (nothing kept, nothing waiting): it deletes that empty
 vault and opens the restore step. The phrase is checked against the file before any vault is made; a restore that fails for any reason
 rolls back and deletes the new vault.
 
-**D43. A restore never switches a capture source on; it switches every one off.** Every capture source except a note typed in
+**D93. A restore never switches a capture source on; it switches every one off.** Every capture source except a note typed in
 Engram (which needs no switch) is set off at the end of a restore, whatever the export says: screenshots, notifications, calendar and
-other apps, and also the share sheet and the tile, which a new memory would have on. So the restore screen's sentence "every way of
-capturing starts off" is true as written; a test checks every source, and an app test checks that every switch the app shows is in
-that list. A per-app switch (one app's notifications) is carried only when it is off. Approvals of other apps are not exported. The person switches sources
+other apps, voice notes, and also the share sheet and the tile, which a new memory would have on. So the restore screen's sentence
+"every way of capturing starts off" is true as written; a test checks every source, and an app test checks that every switch the app
+shows is in that list. Every consent row of the export comes back, off: one app's notifications, one calendar with the identity it
+was given for (D31), so the lists still show them and the person can switch them on again; a calendar whose id now means another
+calendar on the new phone shows as "needs choosing again". Approvals of other apps are not exported. The person switches sources
 on again on the next setup screen, each through its own permission flow. The audit log and the counters are not carried over (they
 describe the old phone); the restore itself is written to the new audit log, and an export to the old one.
 
-**D44. Derived data is made again, not imported.** Full-text rows, vectors, automatic facts and links and the cards are rebuilt by
+**D94. Derived data is made again, not imported.** Full-text rows, vectors, automatic facts and links and the cards are rebuilt by
 running the same analysis as at capture; only what the person made or judged (confirmed, corrected, rejected facts and links, renames
-and merges, promises marked done) is taken from the file, and derived rows found in a file are skipped. Card decisions are matched to
+and merges, promises marked done), and what a source or a model produced that analysis cannot make again, is taken from the file:
+the facts a calendar stated about its events, items' source keys and fingerprints (so a calendar read updates in place; two items
+with one key are damage), the hashes of keys forgotten one by one (so they stay forgotten), transcripts and text read from pictures
+(the analysis and the full-text rows read them; only a file never transcribed or read waits for a model again). Derived rows of the
+rules found in a file are skipped. Card decisions are matched to
 the rebuilt cards by an anchor (the item, the promise's words, the booking's value and position). Cost: a restore takes as long as
 analysing every item once, and a card whose anchor changed with a newer extractor comes back as new.
 
-**D45. A system screen opened by Engram is not "leaving" for up to two minutes.** The file picker for an export or a restore and, where
+**D95. A system screen opened by Engram is not "leaving" for up to two minutes.** The file picker for an export or a restore and, where
 the in-app biometric prompt cannot be used, the screen-lock confirmation screen put another activity on top of Engram. With "lock at
 once" chosen, that would lock the memory before the picker returned. While such a screen is open the auto-lock waits at least two
 minutes; locking on screen-off still applies, and leaving Engram any other way is unchanged. The biometric prompt (Android 11 and up)
@@ -518,12 +524,17 @@ used up or the delay is "at once"); a picker that cannot be opened ends the grac
 (`LockTiming`) with its own tests. During the export itself the normal auto-lock applies, and a lock stops the export and
 deletes the unfinished file.
 
-**D46. Forgetting does not reach an export, and Engram says so.** An export is a copy handed to the person; Engram cannot find or
+**D96. Forgetting does not reach an export, and Engram says so.** An export is a copy handed to the person; Engram cannot find or
 delete it later. The Privacy screen says, next to the export button, that a later forget does not reach a file already made, and the
 threat model lists it. A test proves both sides: an export taken before a forget restores the forgotten item, one taken after does not.
 
-**D47. A restore holds the inbox, and replacing an empty memory asks for the screen lock.** Between making the new vault and the
+**D97. A restore holds the inbox, and replacing an empty memory asks for the screen lock.** Between making the new vault and the
 restore's own "is it empty" check, a share from another app could land in the memory and make the restore fail (and the capture be
 deleted with the failed vault). So while a restore runs, the new vault's sealed inbox is not drained; what arrived meanwhile is filed
 when the restore is in. Deleting an empty memory from Privacy to restore in its place asks for the screen lock (or fingerprint, face)
 first, like the export does.
+
+**D98. Models are not in an export.** The OCR and speech models live as plain files in `noBackupFilesDir/models`, outside the encrypted
+memory, and are public files anyone can get again; putting hundreds of megabytes of them in every export would make exports slow and
+large for nothing. After a restore the person imports them again on the new phone; the export and restore screens say so. What the
+models already produced (transcripts, read text) is in the export, so nothing has to be read again unless it never was.

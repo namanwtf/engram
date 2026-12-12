@@ -7,7 +7,7 @@ package io.github.namanwtf.engram
  * A system screen that Engram opens itself (the file picker of an export or a restore, the screen-lock confirmation where the in-app
  * biometric prompt cannot be used) is not "leaving" for at most [grace] ms: the lock waits that long at least, even with "lock at
  * once" chosen. When that screen answers while Engram is still in the background, the normal delay applies again, counted from when
- * Engram was left. See docs/decisions.md D45.
+ * Engram was left. See docs/decisions.md D95.
  */
 class LockTiming(private val grace: Long = SYSTEM_SCREEN_GRACE_MS) {
     sealed interface Action {

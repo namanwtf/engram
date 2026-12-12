@@ -98,7 +98,8 @@ and a log, is not built.
           ──► read back from the document and authenticated end to end (Exporter.verify) ──► audit row ──► "done, checked"
  First screen: Restore ──► system picker (OPEN_DOCUMENT) ──► type phrase ──► header check ──► new vault (same phrase, inbox held)
           ──► Restorer, one transaction: rows ──► re-analysis (facts, links, FTS, vectors) ──► cards + card states ──► files under new keys
-          ──► every capture source off but typed notes ──► audit row ──► inbox released
+          ──► every consent back off, every capture source off but typed notes ──► audit row ──► inbox released
+          (source keys, forgotten keys, transcripts and read text come back as they were; models are imported again)
           any failure: roll back, delete files, delete the new vault (reasons kept apart: unreadable, no room, damaged, ...)
 ```
 

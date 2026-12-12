@@ -271,7 +271,7 @@ class PrivacyModel(private val c: AppController, private val scope: CoroutineSco
     private var restoreAuthClaimed = false
 
     /**
-     * Restore only ever goes into a new, empty memory (decisions D42). When this memory is empty (nothing kept, nothing waiting in the
+     * Restore only ever goes into a new, empty memory (decisions D92). When this memory is empty (nothing kept, nothing waiting in the
      * inbox) it can be deleted and setup opens at the restore step; the restored memory then uses the export's phrase. Deleting the
      * vault is asked for again with the screen lock (or fingerprint, face) first: [askReplaceEmptyByRestore] starts that, the screen
      * asks Android once ([claimRestoreAuth]) and reports with [onRestoreAuth].

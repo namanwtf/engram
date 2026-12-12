@@ -55,7 +55,7 @@ The export root and the recovery key are siblings: both come straight from the e
 derived from the other and an export key says nothing about the key that wraps the master key in `mk.rec`. The export key is never
 the database key or the file key, and it is different for every export (the export id is random). The vault
 keeps neither the phrase nor the recovery key (decisions D23), so the person types the phrase when exporting; Engram checks it by
-unwrapping its stored recovery copy of the master key and comparing with the open master key before writing anything (D41).
+unwrapping its stored recovery copy of the master key and comparing with the open master key before writing anything (D91).
 
 The `check` value lets a reader tell "wrong phrase" from "damaged file" before it reads any of the body: a phrase that is not a
 phrase at all (wrong number of words, a word that cannot be one, a wrong check word) is `BAD_PHRASE`; a phrase that is valid but
@@ -100,7 +100,11 @@ exactly; anything else is damage.
 screenshot, photo, voice, web, event, other`; a `sensitivity` (items and events) other than `general, personal, sensitive`; a
 `direction` other than `incoming, outgoing, self`; an item `state` other than `active, done, archived`; a file `kind` other than
 `image, audio, file`; a `mime` that is not `type/subtype` of letters, digits and `!#$&^_.+-` (at most 127 characters); an `image`
-file whose mime is not `image/...` or an `audio` file whose mime is not `audio/...`. A sensitivity is never lowered by a restore.
+file whose mime is not `image/...` or an `audio` file whose mime is not `audio/...`; an item `source` or a consent key whose source
+(the part before `:`) is not a capture source of this build; a `source_hash` or `key_hash` that is not 64 lower-case hex digits; a
+`recognized_text.kind` other than `ocr`; a confidence outside 0 to 1; a transcript or a reading for an item that is not in the
+export, or (checked at END) for a file that did not come with its item. Two items with the same `source` and `source_key` are
+damage too (the unique index). A sensitivity is never lowered by a restore.
 
 **Order**: ROW records in ascending table code, rows of one table in the writer's insertion order; then the files, each as
 FILE_BEGIN, its FILE_DATA pieces in order, FILE_END; then END; then the end of the stream. Anything out of order, a FILE_DATA outside
@@ -111,14 +115,21 @@ a file, a row after the first file, a file for an item that is not in the export
 | Code | Table | Columns (in order) | What the writer puts in |
 | --- | --- | --- | --- |
 | 1 | events | seq, id, ts, source, kind, sensitivity, consent, app?, item_id? | all |
-| 2 | items | id, kind, source, created_at, updated_at, title, text, due_at?, sensitivity, direction, sender?, app?, thread?, event_id, state | all |
+| 2 | items | id, kind, source, created_at, updated_at, title, text, due_at?, sensitivity, direction, sender?, app?, thread?, event_id, state, source_key?, source_hash? | all |
 | 3 | entities | id, type, name, norm, created_at, user_state | all (names, renames, merges, rejections) |
 | 4 | entity_aliases | entity_id, alias_norm | all |
-| 5 | extractions | id, item_id, kind, value, span_start, span_end, confidence (double), extractor, epoch_ms?, attrs, user_state, created_at | only `user_state != 'auto'` (confirmed, corrected, rejected) |
+| 5 | extractions | id, item_id, kind, value, span_start, span_end, confidence (double), extractor, epoch_ms?, attrs, user_state, created_at | all except what the rules found and nobody judged (`user_state = 'auto' AND extractor LIKE 'extractor:%'`): so the person's confirmed, corrected and rejected facts, and the facts a source stated (a calendar event's time, place, attendees: extractor `source:calendar`) |
 | 6 | links | id, src_type, src_id, rel, dst_type, dst_id, confidence (double), item_id?, extraction_id?, how, created_at, user_state | all except automatic extractor links |
 | 7 | commitments | id, item_id, extraction_id?, direction, entity_id?, what, due_at?, state, confidence (double), created_at, user_state | judged by the user, or no longer open |
-| 8 | capture_consents | source, enabled, updated_at, detail | all |
-| 9 | card states | kind, item_id, anchor, state, created_at, shown_at?, acted_at?, snooze_until? | every card with an anchor (below) |
+| 8 | capture_consents | source, enabled, updated_at, detail, identity? | all (per source, per app `notification:<package>`, per calendar `calendar:<id>` with the identity it was given for) |
+| 9 | source_tombstones | source, key_hash, created_at | all: the SHA-256 (hex) of the source key of each item forgotten on its own |
+| 10 | transcripts | item_id, attachment_id, model_id, language, confidence (double), created_at, updated_at, user_state | all |
+| 11 | recognized_text | id, item_id, attachment_id?, kind, text, confidence (double), model_id, created_at | all |
+| 12 | card states | kind, item_id, anchor, state, created_at, shown_at?, acted_at?, snooze_until? | every card with an anchor (below) |
+
+The header's `schema` line is the writer's database schema (4 for this build: source keys and consent identities came with 2,
+transcripts with 3, read text with 4). Tables 9 to 11 and the last two columns of `items` and of `capture_consents` were added to
+format 1 before it shipped, so format 1 has them all; the codes are in ascending order of the body, card states last.
 
 `?` marks a column that may be null. Integers are milliseconds since 1970 where they are times. Ids are the 26-character ids Engram
 makes; a reader refuses an id that is not 1 to 64 letters and digits.
@@ -129,21 +140,26 @@ booking, anchor = `value + "\n" + span_start`.
 
 ## What a restore does with it (format 1)
 
-Restore goes into a **new, empty memory only** (D42); it never merges and never replaces. It runs in one database transaction:
+Restore goes into a **new, empty memory only** (D92); it never merges and never replaces. It runs in one database transaction:
 
 1. Read and check the header; derive the key from the typed phrase and compare the check value (before any vault is made).
-2. Insert events, items, entities, aliases; insert only the extractions, links and commitments the person made or judged (derived
-   rows found in a file are skipped, whoever wrote them).
+2. Insert events, items (with their source keys), entities, aliases; insert only the extractions, links and commitments the person
+   made or judged, or a source stated (derived rows found in a file are skipped, whoever wrote them); insert the forgotten keys, the
+   transcripts and the text read from pictures as they are.
 3. Before the first card state (or file, or END): run the same analysis as at capture on every item (facts, links, promises,
-   full-text rows, vectors), drop people nothing refers to, and recompute the cards. Imported derived data is never trusted.
+   full-text rows, vectors), drop people nothing refers to, and recompute the cards. Imported derived data is never trusted. The
+   analysis and the full-text rows read the item's text (for a voice note, its transcript) and the text read from its pictures.
 4. Apply each card state to the recomputed card with the same anchor (a card that is not made again, for example because its
    promise is done, is not brought back).
-5. Store each file under a new random key and a new name, encrypting it while it is read. A picture or voice note without text is
-   queued for OCR or transcription again.
-6. Consents: nothing is switched **on**. Every capture source except a note typed in Engram itself is set **off** at the end,
-   whatever the export says (the share sheet and the tile too, so the restore screen's "every way of capturing starts off" is
-   true); a per-app switch (the notifications of one app) is carried only when it is off. Approvals of other apps (Cosmos Link)
-   are not in the file. (D43)
+5. Store each file under a new random key and a new name (its id stays, so transcripts and readings still point at it), encrypting
+   it while it is read. Only what was never done waits for a model again: a voice note with no text and no transcript is queued for
+   transcription; a picture with no reading (of that picture, or of the whole item) is queued for OCR, even when the person typed
+   text next to it. One job per item and kind.
+6. Consents: nothing is switched **on**. Every consent row comes back **off**: each source, each app's notifications, each calendar
+   (with the identity it was given for, so it is still listed and can be switched on again). Every capture source except a note
+   typed in Engram itself is also set **off** at the end, whatever the export says (the share sheet, the tile, notifications, the
+   calendar and voice notes too, so the restore screen's "every way of capturing starts off" is true). Approvals of other apps
+   (Cosmos Link) are not in the file. (D93)
 7. On END: check the record count, then read to the end of the stream (this authenticates the last chunk). Write an audit row.
 
 While a restore runs the new vault holds its sealed inbox: a capture that arrives meanwhile (a share from another app) waits there
@@ -168,7 +184,9 @@ could not be read (`UNREADABLE`), the phone could not store the result, most oft
 A file kept in the memory that cannot be read back while exporting is reported apart (`STORED_DAMAGED`), not as a failure to write
 the target.
 
-Not in the file: the audit log and the counters (they describe this phone), Cosmos Link approvals, pending confirmations, jobs, the
+Not in the file: the models (OCR and speech files, kept outside the database in `noBackupFilesDir/models`): they are imported again
+on the new phone, and the Privacy and restore screens say so; what they already read or transcribed is in the file. Also not in
+the file: the audit log and the counters (they describe this phone), Cosmos Link approvals, pending confirmations, jobs, the
 search indexes, vectors, automatic facts and cards (all made again), keys, and captures still waiting in the sealed inbox (they are
 filed at unlock, normally within seconds; one that arrives during an export is in the next one).
 
