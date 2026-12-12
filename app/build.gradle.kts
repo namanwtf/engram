@@ -113,6 +113,9 @@ android {
 
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        // ONNX Runtime's native libraries are compressed in the APK (about a third of their size) and unpacked once at install: a much
+        // smaller download for the ABIs each build type keeps (docs/decisions.md D50, D72)
+        jniLibs.useLegacyPackaging = true
     }
 
     lint {
