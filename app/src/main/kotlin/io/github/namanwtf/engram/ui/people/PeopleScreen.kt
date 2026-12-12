@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.model.Entity
 import io.github.namanwtf.engram.ui.common.EmptyState
+import io.github.namanwtf.engram.ui.common.LoadError
 import io.github.namanwtf.engram.ui.common.ReadableBox
 import io.github.namanwtf.engram.ui.common.ScreenFrame
 import io.github.namanwtf.engram.ui.state.PeopleModel
@@ -43,7 +44,9 @@ fun PeopleScreen(model: PeopleModel, selectedId: String?, onOpenPerson: (String)
     val state by model.state.collectAsStateWithLifecycle()
     ScreenFrame(title = stringResource(R.string.dest_people)) {
         ReadableBox {
-            if (state.loaded && state.people.isEmpty()) {
+            if (state.failed) {
+                LoadError(model::retry)
+            } else if (state.loaded && state.people.isEmpty()) {
                 EmptyState(Icons.Outlined.Groups, stringResource(R.string.people_empty_title), stringResource(R.string.people_empty_body))
             } else {
                 LazyColumn(Modifier.fillMaxSize()) {

@@ -39,6 +39,7 @@ import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.model.Commitment
 import io.github.namanwtf.engram.ui.common.ConfirmDialog
 import io.github.namanwtf.engram.ui.common.EmptyState
+import io.github.namanwtf.engram.ui.common.LoadError
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.ItemRow
 import io.github.namanwtf.engram.ui.common.ReadableBox
@@ -85,6 +86,7 @@ fun PersonDetailScreen(
         ReadableBox {
             when (load) {
                 PersonLoad.Loading -> Unit
+                PersonLoad.Failed -> LoadError(model::retry)
                 PersonLoad.Gone -> EmptyState(Icons.Outlined.ErrorOutline, stringResource(R.string.person_gone_title), stringResource(R.string.person_gone_body))
                 is PersonLoad.Ready -> {
                     val d = (load as PersonLoad.Ready).detail

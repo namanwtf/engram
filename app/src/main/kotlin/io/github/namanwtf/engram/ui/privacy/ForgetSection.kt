@@ -34,6 +34,7 @@ import io.github.namanwtf.engram.ui.common.TypedConfirmDialog
 import io.github.namanwtf.engram.ui.common.icon
 import io.github.namanwtf.engram.ui.common.labelRes
 import io.github.namanwtf.engram.ui.state.PrivacyModel
+import io.github.namanwtf.engram.ui.state.PrivacyState
 import io.github.namanwtf.engram.ui.theme.Spacing
 
 private enum class ForgetDialog { NONE, PICK_SOURCE, EVERYTHING, DELETE_VAULT }
@@ -45,7 +46,7 @@ private val ForgettableSources = listOf(
 
 /** The way out. Single items and people are forgotten on their own screens; here: a whole source, everything, or the vault itself. */
 @Composable
-fun ForgetSection(model: PrivacyModel) {
+fun ForgetSection(state: PrivacyState, model: PrivacyModel) {
     var dialog by rememberSaveable { mutableStateOf(ForgetDialog.NONE.name) }
     var source by remember { mutableStateOf<CaptureSource?>(null) }
     val current = ForgetDialog.valueOf(dialog)
@@ -53,6 +54,11 @@ fun ForgetSection(model: PrivacyModel) {
     SectionHeader(stringResource(R.string.forget_section))
     Column(Modifier.padding(horizontal = Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         Text(stringResource(R.string.forget_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (state.compactionPending) {
+            // honest about the limit: the rows are gone, but until the file is rewritten the old pages may still hold the text (encrypted)
+            Text(stringResource(R.string.forget_compaction_pending), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+            OutlinedButton(onClick = model::compactNow, Modifier.fillMaxWidth().heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.forget_compact_now)) }
+        }
         OutlinedButton(onClick = { dialog = ForgetDialog.PICK_SOURCE.name }, Modifier.fillMaxWidth().heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.forget_source)) }
         OutlinedButton(onClick = { dialog = ForgetDialog.EVERYTHING.name }, Modifier.fillMaxWidth().heightIn(min = Spacing.minTouch)) {
             Text(stringResource(R.string.forget_everything), color = MaterialTheme.colorScheme.error)

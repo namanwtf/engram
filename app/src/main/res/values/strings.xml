@@ -359,4 +359,24 @@
 
     <string name="pane_empty_title">Nothing open</string>
     <string name="pane_empty_body">Pick a memory or a person from the list to see it here.</string>
+
+    <!-- permissions for sources -->
+    <string name="action_not_now">Not now</string>
+    <string name="action_open_settings">Open settings</string>
+    <string name="photo_explain_title">Let Engram see your screenshots?</string>
+    <string name="photo_explain_body">To notice new screenshots, Android has to let Engram read the photos on this phone. Engram looks only at images in the Screenshots folder that are taken after you switch this on, and keeps them encrypted on this phone. Nothing is sent anywhere. Android asks next.</string>
+    <string name="photo_settings_title">Photo access is blocked</string>
+    <string name="photo_settings_body">Android will not ask again. To keep screenshots, open the settings of Engram, choose Permissions, then Photos, and allow access to all photos. Then switch this on again.</string>
+    <string name="photo_lost">This is switched on, but Android no longer lets Engram read your photos, so no screenshots are being kept. Allow photo access in the settings of Engram.</string>
+    <string name="msg_photo_denied">Screenshots stay off: Engram needs access to your photos to see them.</string>
+    <string name="msg_source_not_started">Android would not start watching for screenshots, so this stays off.</string>
+    <string name="msg_consent_failed">Could not change that setting. Try again.</string>
+    <string name="msg_forget_failed">Could not forget this completely. Some of it may still be kept. Try again.</string>
+    <string name="msg_compacted">The space left by forgotten things was cleaned up.</string>
+    <string name="msg_compact_no_space">Not enough free storage to finish cleaning up. Free some space and try again.</string>
+    <string name="forget_compaction_pending">Some forgotten text may still sit, encrypted, in unused space of Engram\'s storage file until a clean-up finishes. The clean-up needs free storage about the size of the memory. Engram tries again each time you unlock.</string>
+    <string name="forget_compact_now">Clean up now</string>
+    <string name="error_load_title">Could not read your memory</string>
+    <string name="error_load_body">Something went wrong while reading. Nothing was lost. Try again.</string>
+    <string name="action_try_again">Try again</string>
 </resources>

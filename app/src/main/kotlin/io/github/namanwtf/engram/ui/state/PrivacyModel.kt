@@ -27,10 +27,17 @@ data class MetricsSummary(
     val waited: Long = 0,
 )
 
+/** An app whose notifications may be kept: its name as the phone shows it (the package name when Android does not say), and whether it is on. */
+data class NotificationApp(val pkg: String, val label: String, val enabled: Boolean)
+
 data class PrivacyState(
     val loaded: Boolean = false,
+    /** Reading the memory failed (not because it is locked). */
+    val failed: Boolean = false,
     val consents: Map<CaptureSource, Boolean> = emptyMap(),
-    val notificationApps: List<String> = emptyList(),
+    val notificationApps: List<NotificationApp> = emptyList(),
+    /** A forget could not finish compacting the database file: deleted text may still sit in its free space until it does. */
+    val compactionPending: Boolean = false,
     val audit: List<AuditEntry> = emptyList(),
     val callers: List<AppCaller> = emptyList(),
     val metrics: MetricsSummary = MetricsSummary(),
@@ -53,11 +60,13 @@ class PrivacyModel(private val c: AppController, private val scope: CoroutineSco
     private suspend fun load(): PrivacyState {
         val protection = withContext(Dispatchers.IO) { runCatching { c.vault.keyProtection() }.getOrDefault("") }
         val since = LocalDate.now(ZoneOffset.UTC).minusDays(6).toString()
-        return c.store {
+        val apps = ArrayList<Pair<String, Boolean>>()
+        val r = c.attempt {
+            apps += consents.notificationAppStates()
             PrivacyState(
                 loaded = true,
                 consents = ToggleableSources.associateWith { consents.isEnabled(it.wire) },
-                notificationApps = consents.notificationApps(),
+                compactionPending = forgetter.compactionPending(),
                 audit = audit.list(200),
                 callers = audit.readsByActor().map { AppCaller(it.first, it.second, it.third) },
                 metrics = MetricsSummary(
@@ -67,27 +76,67 @@ class PrivacyModel(private val c: AppController, private val scope: CoroutineSco
                 itemCount = itemCount(),
                 keyProtection = protection,
             )
-        } ?: PrivacyState()
+        }
+        return when (r) {
+            is Outcome.Ok -> r.value.copy(notificationApps = withContext(Dispatchers.IO) { apps.map { (pkg, on) -> NotificationApp(pkg, appLabel(pkg), on) } })
+            is Outcome.Failed -> PrivacyState(failed = true)
+            Outcome.Locked -> PrivacyState()
+        }
     }
+
+    /** The name the phone shows for [pkg]; the package name itself when Android does not tell (not installed, or hidden from this app). */
+    private fun appLabel(pkg: String): String = runCatching {
+        val pm = c.app.packageManager
+        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString().ifBlank { pkg }
+    }.getOrDefault(pkg)
 
     // ---- consents ---------------------------------------------------------------------------------------------------------
 
     fun setConsent(source: CaptureSource, enabled: Boolean) {
-        scope.launch { c.mutate { consents.set(source.wire, enabled, "set on the Privacy screen") } }
+        scope.launch { c.sources.set(source, enabled, "set on the Privacy screen") }
     }
 
     fun setNotificationApp(pkg: String, enabled: Boolean) {
-        scope.launch { c.mutate { consents.set("notification:$pkg", enabled, "set on the Privacy screen") } }
+        scope.launch {
+            c.changeAndSay(null, R.string.msg_consent_failed) {
+                consents.set("notification:$pkg", enabled, "set on the Privacy screen")
+                c.vault.mirrorConsents(this)
+            }
+        }
     }
 
     // ---- forgetting -------------------------------------------------------------------------------------------------------
 
+    /** Envelopes that were captured while locked and not filed yet are part of "everything from a source": they go first and again after. */
+    private suspend fun purgeInbox(source: CaptureSource?): Boolean =
+        withContext(Dispatchers.IO) { runCatching { c.vault.purgeInbox(source) }.isSuccess }
+
     fun forgetSource(source: CaptureSource) {
-        scope.launch { if (c.mutate { forgetter.forgetSource(source) } != null) c.message(R.string.msg_forgotten) }
+        scope.launch {
+            if (!purgeInbox(source)) { c.message(R.string.msg_forget_failed); return@launch }
+            if (c.changeAndSay(null, R.string.msg_forget_failed) { forgetter.forgetSource(source) } !is Outcome.Ok) return@launch
+            // something may have arrived while the memory was being cleared: it came after the forget, but it is from the source too
+            c.message(if (purgeInbox(source)) R.string.msg_forgotten else R.string.msg_forget_failed)
+        }
     }
 
     fun forgetEverything() {
-        scope.launch { if (c.mutate { forgetter.forgetAll() } != null) c.message(R.string.msg_forgotten_all) }
+        scope.launch {
+            if (!purgeInbox(null)) { c.message(R.string.msg_forget_failed); return@launch }
+            if (c.changeAndSay(null, R.string.msg_forget_failed) { forgetter.forgetAll() } !is Outcome.Ok) return@launch
+            c.message(if (purgeInbox(null)) R.string.msg_forgotten_all else R.string.msg_forget_failed)
+        }
+    }
+
+    /** Tries the compaction that an earlier forget could not finish (it needs free space about the size of the database). */
+    fun compactNow() {
+        scope.launch {
+            when (val r = c.change { forgetter.compactIfNeeded() }) {
+                is Outcome.Ok -> c.message(if (r.value) R.string.msg_compacted else R.string.msg_compact_no_space)
+                is Outcome.Failed -> c.message(R.string.msg_compact_no_space)
+                Outcome.Locked -> Unit
+            }
+        }
     }
 
     /** Deletes the vault, its database, files and device key. Engram goes back to its first screen. */
@@ -96,6 +145,9 @@ class PrivacyModel(private val c: AppController, private val scope: CoroutineSco
             withContext(Dispatchers.IO) { c.prefs.clear(); c.vault.destroy() }
         }
     }
+
+    /** Reads the screen's data again (after a failed read). */
+    fun retry() { c.changed() }
 
     // ---- lock options -----------------------------------------------------------------------------------------------------
 

@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-data class PeopleState(val loaded: Boolean = false, val people: List<Entity> = emptyList())
+data class PeopleState(val loaded: Boolean = false, val failed: Boolean = false, val people: List<Entity> = emptyList())
 
 data class PersonDetail(
     val person: Entity,
@@ -28,6 +28,7 @@ data class PersonDetail(
 sealed interface PersonLoad {
     data object Loading : PersonLoad
     data object Gone : PersonLoad
+    data object Failed : PersonLoad
     data class Ready(val detail: PersonDetail) : PersonLoad
 }
 
@@ -35,13 +36,17 @@ class PeopleModel(private val c: AppController, private val scope: CoroutineScop
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val state: StateFlow<PeopleState> = c.version.mapLatest {
-        c.store { PeopleState(true, graph.entities(EntityType.PERSON, 1000)) } ?: PeopleState()
+        when (val r = c.attempt { PeopleState(loaded = true, people = graph.entities(EntityType.PERSON, 1000)) }) {
+            is Outcome.Ok -> r.value
+            is Outcome.Failed -> PeopleState(failed = true)
+            Outcome.Locked -> PeopleState()
+        }
     }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), PeopleState())
 
     @OptIn(ExperimentalCoroutinesApi::class)
     fun detail(id: String): Flow<PersonLoad> = c.version.mapLatest {
-        c.store {
-            val person = graph.entity(id) ?: return@store PersonLoad.Gone
+        val r = c.attempt {
+            val person = graph.entity(id) ?: return@attempt PersonLoad.Gone
             val all = graph.commitments(openOnly = true).filter { it.entityId == id }
             PersonLoad.Ready(
                 PersonDetail(
@@ -51,31 +56,42 @@ class PeopleModel(private val c: AppController, private val scope: CoroutineScop
                     theyOwe = all.filter { it.direction != "mine" },
                 ),
             )
-        } ?: PersonLoad.Loading
+        }
+        when (r) {
+            is Outcome.Ok -> r.value
+            is Outcome.Failed -> PersonLoad.Failed
+            Outcome.Locked -> PersonLoad.Loading
+        }
+    }
+
+    fun retry() { c.changed() }
+
+    private fun change(block: io.github.namanwtf.engram.core.store.MemoryStore.() -> Unit) {
+        scope.launch { c.changeAndSay(null, R.string.msg_action_failed, block) }
     }
 
     fun rename(id: String, name: String) {
         if (name.isBlank()) return
-        scope.launch { c.mutate { db.transaction { graph.renameEntity(id, name.trim()) } } }
+        change { db.transaction { graph.renameEntity(id, name.trim()) } }
     }
 
     /** "Asha" and "Asha S." are the same person: everything of [drop] moves onto [keep]. */
     fun merge(keep: String, drop: String, then: () -> Unit) {
         scope.launch {
-            if (c.mutate { db.transaction { graph.mergeEntities(keep, drop) } } != null) { c.message(R.string.msg_merged); then() }
+            if (c.changeAndSay(R.string.msg_merged, R.string.msg_action_failed) { db.transaction { graph.mergeEntities(keep, drop) } } is Outcome.Ok) then()
         }
     }
 
-    fun confirm(id: String) { scope.launch { c.mutate { graph.confirmEntity(id) } } }
+    fun confirm(id: String) = change { graph.confirmEntity(id) }
 
     /** "This is not a person": hidden, and never made again. */
     fun reject(id: String, then: () -> Unit) {
-        scope.launch { if (c.mutate { graph.rejectEntity(id) } != null) { c.message(R.string.msg_person_removed); then() } }
+        scope.launch { if (c.changeAndSay(R.string.msg_person_removed, R.string.msg_action_failed) { graph.rejectEntity(id) } is Outcome.Ok) then() }
     }
 
     fun forget(id: String, withItems: Boolean, then: () -> Unit) {
-        scope.launch { if (c.mutate { forgetter.forgetEntity(id, withItems) } != null) { c.message(R.string.msg_forgotten); then() } }
+        scope.launch { if (c.changeAndSay(R.string.msg_forgotten, R.string.msg_forget_failed) { forgetter.forgetEntity(id, withItems) } is Outcome.Ok) then() }
     }
 
-    fun setCommitmentState(id: String, state: String) { scope.launch { c.mutate { graph.setCommitmentState(id, state) } } }
+    fun setCommitmentState(id: String, state: String) = change { graph.setCommitmentState(id, state) }
 }

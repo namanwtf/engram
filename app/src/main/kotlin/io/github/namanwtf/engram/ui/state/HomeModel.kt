@@ -23,6 +23,8 @@ import java.time.ZoneId
 
 data class HomeState(
     val loaded: Boolean = false,
+    /** Reading failed (not because Engram is locked). */
+    val failed: Boolean = false,
     /** Cards worth a look now. */
     val cards: List<Card> = emptyList(),
     /** Cards below the priority line: still there, out of the way. */
@@ -43,7 +45,7 @@ class HomeModel(private val c: AppController, private val scope: CoroutineScope)
     private suspend fun load(): HomeState {
         val now = System.currentTimeMillis()
         val startOfToday = java.time.LocalDate.now(ZoneId.systemDefault()).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        return c.store {
+        val r = c.attempt {
             val all = cards.list(limit = 100, markShown = true)
             // items that are due in the next week, soonest first (a query on the due date, then the ordinary item loader)
             val ids = db.query(
@@ -56,8 +58,15 @@ class HomeModel(private val c: AppController, private val scope: CoroutineScope)
                 later = all.filter { it.priority < LATER_BELOW },
                 upcoming = itemsByIds(ids),
             )
-        } ?: HomeState()
+        }
+        return when (r) {
+            is Outcome.Ok -> r.value
+            is Outcome.Failed -> HomeState(failed = true)
+            Outcome.Locked -> HomeState()
+        }
     }
+
+    fun retry() { c.changed() }
 
     // ---- card actions -----------------------------------------------------------------------------------------------------
 

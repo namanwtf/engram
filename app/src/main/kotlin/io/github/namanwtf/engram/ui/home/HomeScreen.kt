@@ -34,6 +34,7 @@ import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.ui.common.EmptyState
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.ItemRow
+import io.github.namanwtf.engram.ui.common.LoadError
 import io.github.namanwtf.engram.ui.common.ReadableBox
 import io.github.namanwtf.engram.ui.common.ScreenFrame
 import io.github.namanwtf.engram.ui.common.SectionHeader
@@ -64,6 +65,8 @@ fun HomeScreen(
         ReadableBox {
             LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 item(key = "quick") { QuickCapture(capture, Modifier.padding(horizontal = Spacing.m)) }
+
+                if (state.failed) item(key = "failed") { LoadError(model::retry) }
 
                 if (state.loaded && state.cards.isEmpty() && state.upcoming.isEmpty() && state.later.isEmpty()) {
                     item(key = "empty") {

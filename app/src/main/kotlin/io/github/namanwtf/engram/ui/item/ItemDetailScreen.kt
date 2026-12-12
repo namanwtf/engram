@@ -33,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.ui.common.ConfirmDialog
 import io.github.namanwtf.engram.ui.common.EmptyState
+import io.github.namanwtf.engram.ui.common.LoadError
 import io.github.namanwtf.engram.ui.common.ReadableBox
 import io.github.namanwtf.engram.ui.common.ScreenFrame
 import io.github.namanwtf.engram.ui.common.headline
@@ -68,6 +69,7 @@ fun ItemDetailScreen(
         ReadableBox {
             when (load) {
                 ItemLoad.Loading -> Unit
+                ItemLoad.Failed -> LoadError(model::retry)
                 ItemLoad.Gone -> EmptyState(Icons.Outlined.ErrorOutline, stringResource(R.string.item_gone_title), stringResource(R.string.item_gone_body))
                 is ItemLoad.Ready -> {
                     val d = (load as ItemLoad.Ready).detail

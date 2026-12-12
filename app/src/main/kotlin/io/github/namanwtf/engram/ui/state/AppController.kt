@@ -3,6 +3,7 @@ package io.github.namanwtf.engram.ui.state
 import androidx.annotation.StringRes
 import io.github.namanwtf.engram.AppPrefs
 import io.github.namanwtf.engram.EngramApp
+import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.store.MemoryStore
 import io.github.namanwtf.engram.vault.Vault
 import io.github.namanwtf.engram.vault.VaultState
@@ -31,9 +32,10 @@ sealed interface UiEvent {
  * null when Engram is locked (or the call failed because it locked meanwhile) instead of throwing. Screens never hold the store.
  * [version] goes up whenever the memory changes or the lock state changes, and the models reload from it.
  */
-class AppController(app: EngramApp, val scope: CoroutineScope) {
+class AppController(val app: EngramApp, val scope: CoroutineScope) {
     val vault: Vault = app.vault
     val prefs: AppPrefs = app.prefs
+    val sources = SourceSwitches(this)
 
     val vaultState: StateFlow<VaultState> = vault.state
     val pendingInbox: StateFlow<Int> = vault.pendingInbox
@@ -58,18 +60,72 @@ class AppController(app: EngramApp, val scope: CoroutineScope) {
 
     fun message(@StringRes res: Int, arg: String? = null) = emit(UiEvent.Message(res, arg))
 
-    /** Runs [block] on the open memory, off the main thread. Null when locked or when the memory closed under the call. */
-    suspend fun <T> store(block: MemoryStore.() -> T): T? = withContext(Dispatchers.IO) {
-        val s = vault.session?.store ?: return@withContext null
+    /**
+     * Runs [block] on the open memory, off the main thread, under the store's lock, and says what happened: it worked, Engram was locked
+     * (or locked while the call waited: the memory is closed and must not be used), or the call failed.
+     */
+    suspend fun <T> attempt(block: MemoryStore.() -> T): Outcome<T> = withContext(Dispatchers.IO) {
+        val s = vault.session ?: return@withContext Outcome.Locked
         try {
-            synchronized(s.lock) { s.block() }
+            synchronized(s.store.lock) {
+                // locking waits for this lock before it closes the database; if it came first, the session is already gone
+                if (vault.session !== s) Outcome.Locked else Outcome.Ok(s.store.block())
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            null
+            if (vault.session !== s) Outcome.Locked else Outcome.Failed(e)
         }
     }
 
-    /** Runs [block] and tells the models the memory changed. */
-    suspend fun <T> mutate(block: MemoryStore.() -> T): T? = store(block).also { if (it != null) changed() }
+    /** Like [attempt], when the screen only needs the value: null when locked or failed. */
+    suspend fun <T> store(block: MemoryStore.() -> T): T? = (attempt(block) as? Outcome.Ok)?.value
+
+    /** Runs [block] and tells the models the memory changed (also after a failure: the call may have got part of the way). */
+    suspend fun <T> change(block: MemoryStore.() -> T): Outcome<T> = attempt(block).also { if (it !is Outcome.Locked) changed() }
+
+    /** [change] for callers that only need the value: null when locked or failed. */
+    suspend fun <T> mutate(block: MemoryStore.() -> T): T? = (change(block) as? Outcome.Ok)?.value
+
+    /**
+     * [change] that also tells the person how it went: [ok] when it worked (none if null), [failed] when it did not. When Engram was
+     * locked meanwhile nothing is said: the lock screen is what they see.
+     */
+    suspend fun <T> changeAndSay(@StringRes ok: Int?, @StringRes failed: Int, block: MemoryStore.() -> T): Outcome<T> =
+        change(block).also {
+            when (it) {
+                is Outcome.Ok -> if (ok != null) message(ok)
+                is Outcome.Failed -> message(failed)
+                Outcome.Locked -> Unit
+            }
+        }
+}
+
+/** What a call on the memory came to. */
+sealed interface Outcome<out T> {
+    data class Ok<T>(val value: T) : Outcome<T>
+    /** Engram is locked (or locked while the call was waiting). */
+    data object Locked : Outcome<Nothing>
+    data class Failed(val cause: Throwable) : Outcome<Nothing>
+}
+
+/** Setup's view of the app: the real vault, the plain preferences and the source switches. */
+class AppOnboarding(private val c: AppController) : OnboardingBackend {
+    override val vaultState get() = c.vaultState
+    override var phraseConfirmed: Boolean
+        get() = c.prefs.phraseConfirmed
+        set(v) { c.prefs.phraseConfirmed = v }
+    override var onboardingDone: Boolean
+        get() = c.prefs.onboardingDone
+        set(v) { c.prefs.onboardingDone = v }
+
+    override fun createVault(): String = c.vault.create()
+
+    override fun destroyVault() { c.prefs.clear(); c.vault.destroy() }
+
+    override suspend fun readConsents(sources: List<CaptureSource>): Map<CaptureSource, Boolean>? = c.store { sources.associateWith { consents.isEnabled(it.wire) } }
+
+    override suspend fun setConsent(source: CaptureSource, on: Boolean, detail: String) = c.sources.set(source, on, detail)
+
+    override fun changed() = c.changed()
 }

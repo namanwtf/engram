@@ -73,6 +73,10 @@ class CaptureConsents(private val db: SqlDb, private val now: () -> Long) {
     /** Packages whose notifications are captured. */
     fun notificationApps(): List<String> = db.query("SELECT source FROM capture_consents WHERE source LIKE 'notification:%' AND enabled = 1") { it.getString(0).removePrefix("notification:") }
 
+    /** Every app that has been switched on or off, with its current state, so an app that was switched off stays in the list to be switched on again. */
+    fun notificationAppStates(): List<Pair<String, Boolean>> =
+        db.query("SELECT source, enabled FROM capture_consents WHERE source LIKE 'notification:%' ORDER BY source") { it.getString(0).removePrefix("notification:") to (it.getInt(1) == 1) }
+
     /** The string kept in the event log to show under which consent an item arrived. */
     fun consentRef(key: String): String = "consent:$key@" + (enabledAt(key) ?: 0L)
 

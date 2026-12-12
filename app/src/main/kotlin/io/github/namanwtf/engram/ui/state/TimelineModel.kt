@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 
-data class TimelineState(val loaded: Boolean = false, val items: List<Item> = emptyList(), val endReached: Boolean = false)
+data class TimelineState(val loaded: Boolean = false, val failed: Boolean = false, val items: List<Item> = emptyList(), val endReached: Boolean = false)
 
 /** Newest first. Paging grows the window; each reload reads the whole window again so edits and forgets show at once. */
 class TimelineModel(private val c: AppController, scope: CoroutineScope) {
@@ -21,11 +21,17 @@ class TimelineModel(private val c: AppController, scope: CoroutineScope) {
     @OptIn(ExperimentalCoroutinesApi::class)
     val state: StateFlow<TimelineState> = combine(c.version, sourceFilter, limit) { _, source, n -> source to n }
         .mapLatest { (source, n) ->
-            c.store { items(limit = n, source = source) }?.let { TimelineState(true, it, it.size < n) } ?: TimelineState()
+            when (val r = c.attempt { items(limit = n, source = source) }) {
+                is Outcome.Ok -> TimelineState(loaded = true, items = r.value, endReached = r.value.size < n)
+                is Outcome.Failed -> TimelineState(failed = true)
+                Outcome.Locked -> TimelineState()
+            }
         }
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), TimelineState())
 
     fun setSource(source: CaptureSource?) { limit.value = PAGE; sourceFilter.value = source }
+
+    fun retry() { c.changed() }
 
     fun loadMore() { if (!state.value.endReached) limit.value = limit.value + PAGE }
 

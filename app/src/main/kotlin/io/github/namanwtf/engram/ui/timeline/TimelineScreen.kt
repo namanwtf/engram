@@ -30,6 +30,7 @@ import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.ui.common.EmptyState
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.ItemRow
+import io.github.namanwtf.engram.ui.common.LoadError
 import io.github.namanwtf.engram.ui.common.ReadableBox
 import io.github.namanwtf.engram.ui.common.ScreenFrame
 import io.github.namanwtf.engram.ui.common.SectionHeader
@@ -60,7 +61,9 @@ fun TimelineScreen(model: TimelineModel, selectedItemId: String?, onOpenItem: (S
         ReadableBox {
             Column(Modifier.fillMaxSize()) {
                 SourceFilterRow(filter, model::setSource)
-                if (state.loaded && state.items.isEmpty()) {
+                if (state.failed) {
+                    LoadError(model::retry)
+                } else if (state.loaded && state.items.isEmpty()) {
                     EmptyState(
                         Icons.Outlined.History,
                         stringResource(if (filter == null) R.string.timeline_empty_title else R.string.timeline_empty_filtered_title),
