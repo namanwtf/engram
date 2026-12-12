@@ -33,10 +33,10 @@
 
     <!-- transcript -->
     <string name="transcript_title">Transcript</string>
-    <string name="transcript_no_model">Transcript: import the speech model in Privacy, Models to enable</string>
-    <string name="msg_speech_mismatch">The speech model\'s files do not belong together. Nothing was transcribed; see Privacy, Models.</string>
-    <string name="msg_speech_damaged">A speech model file is damaged or could not be opened. Nothing was transcribed; see Privacy, Models.</string>
-    <string name="transcript_model_problem">Transcript: the speech model needs attention (a file is damaged or does not belong to it). See Privacy, Models. The recording is kept.</string>
+    <string name="transcript_no_model">Transcript: import the speech model in Settings, Models to enable</string>
+    <string name="msg_speech_mismatch">The speech model\'s files do not belong together. Nothing was transcribed; see Settings, Models.</string>
+    <string name="msg_speech_damaged">A speech model file is damaged or could not be opened. Nothing was transcribed; see Settings, Models.</string>
+    <string name="transcript_model_problem">Transcript: the speech model needs attention (a file is damaged or does not belong to it). See Settings, Models. The recording is kept.</string>
     <string name="transcript_low_memory">Transcript: this phone has %1$d MB of memory and the speech model needs about %2$d MB, so it is not used. The recording is kept.</string>
     <string name="transcript_waiting">Waiting to be turned into text. This happens on this phone only while Engram is open and the phone is charging, or now with Transcribe now. Engram locks when the screen turns off, and nothing is transcribed while it is locked.</string>
     <string name="transcript_running">Turning speech into text…</string>
