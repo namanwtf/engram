@@ -365,11 +365,14 @@ class MemoryStore(
 
     /**
      * Counts a try of an item's job of [kind] and commits it **before** the work starts, so a try that kills the process (a native crash,
-     * the low-memory killer) still counts. Returns the number of this try, or null when [maxAttempts] tries have already been made: the
-     * job is then marked failed and is not tried again until it is requeued. Queues the job if the item has none.
+     * the low-memory killer) still counts. Returns the number of this try, or null when [maxAttempts] tries have already been made (the
+     * job is then marked failed and is not tried again until it is requeued) or when the item is gone. Queues the job if the item has
+     * none.
      */
     fun beginJob(itemId: String, kind: String, maxAttempts: Int): Int? = synchronized(lock) {
         db.transaction {
+            // forgotten while the model loaded: queue nothing (a job row for a missing item would be re-armed for ever)
+            if (db.count("SELECT COUNT(*) FROM items WHERE id = ?", listOf(itemId)) == 0L) return@transaction null
             val attempts = db.queryOne("SELECT attempts FROM jobs WHERE item_id = ? AND kind = ? ORDER BY created_at DESC", listOf(itemId, kind)) { it.getInt(0) }
             if (attempts == null) {
                 db.execute("INSERT INTO jobs(id, item_id, kind, created_at, attempts) VALUES(?,?,?,?,1)", listOf(Ids.new(now()), itemId, kind, now()))
@@ -392,6 +395,22 @@ class MemoryStore(
     /** How many tries an item's job of [kind] has had (0 when there is none). */
     fun jobAttempts(itemId: String, kind: String): Int = synchronized(lock) {
         db.queryOne("SELECT attempts FROM jobs WHERE item_id = ? AND kind = ? ORDER BY created_at DESC", listOf(itemId, kind)) { it.getInt(0) } ?: 0
+    }
+
+    /** Closes an item's job of [kind] without a result (nothing left to do for it), so it is not picked up again. */
+    fun closeJob(itemId: String, kind: String) = synchronized(lock) {
+        db.execute("UPDATE jobs SET state = 'done' WHERE item_id = ? AND kind = ? AND state != 'done'", listOf(itemId, kind))
+    }
+
+    /**
+     * Records the error of a try already counted by [beginJob]. The job stays pending, to be tried again, until it has had
+     * [maxAttempts] tries; then it is marked failed. Returns true when it was marked failed.
+     */
+    fun jobError(itemId: String, kind: String, error: String, maxAttempts: Int): Boolean = synchronized(lock) {
+        db.transaction {
+            db.execute("UPDATE jobs SET last_error = ? WHERE item_id = ? AND kind = ?", listOf(error.take(200), itemId, kind))
+            db.execute("UPDATE jobs SET state = 'failed' WHERE item_id = ? AND kind = ? AND attempts >= ?", listOf(itemId, kind, maxAttempts)) > 0
+        }
     }
 
     /** Marks a job failed. [countAttempt] false when the try was already counted by [beginJob]. */

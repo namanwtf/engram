@@ -100,15 +100,18 @@ class TranscriptionRunner(
         val attachmentId: String = synchronized(store.lock) {
             if (currentStore() !== store) return TranscribeOutcome.LOCKED
             val item = store.getItem(itemId) ?: return TranscribeOutcome.FORGOTTEN
-            val att = item.attachments.firstOrNull { it.kind == VoiceFormat.ATTACHMENT_KIND } ?: return TranscribeOutcome.NOTHING_TO_DO
-            if (store.transcriptOf(itemId)?.userState == UserState.CORRECTED) return TranscribeOutcome.KEPT_CORRECTION
+            // both close the job: a job left pending here would be picked up again on every run
+            val att = item.attachments.firstOrNull { it.kind == VoiceFormat.ATTACHMENT_KIND }
+                ?: run { store.closeJob(itemId, JOB); return TranscribeOutcome.NOTHING_TO_DO }
+            if (store.transcriptOf(itemId)?.userState == UserState.CORRECTED) { store.closeJob(itemId, JOB); return TranscribeOutcome.KEPT_CORRECTION }
             att.id
         }
         // the model is opened before the try is counted: a model that cannot be opened is not this note's fault
         val e = try { engine.get() } catch (t: Throwable) { null } ?: return TranscribeOutcome.NO_MODEL
         synchronized(store.lock) {
             if (currentStore() !== store) return TranscribeOutcome.LOCKED
-            store.beginJob(itemId, JOB, MAX_ATTEMPTS) ?: return TranscribeOutcome.GAVE_UP
+            store.beginJob(itemId, JOB, MAX_ATTEMPTS)
+                ?: return if (store.getItem(itemId) == null) TranscribeOutcome.FORGOTTEN else TranscribeOutcome.GAVE_UP
         }
         var bytes: ByteArray? = null
         var samples: FloatArray? = null
@@ -138,11 +141,11 @@ class TranscriptionRunner(
                 TranscriptWrite.KEPT_CORRECTION -> TranscribeOutcome.KEPT_CORRECTION
                 TranscriptWrite.GONE -> TranscribeOutcome.FORGOTTEN
             }
-        } catch (t: Throwable) { // an OutOfMemoryError included: the note is marked failed, the app goes on
+        } catch (t: Throwable) { // an OutOfMemoryError included: the try counts, the note is tried again until the cap, the app goes on
             if (currentStore() !== store) { refund(store, itemId); return TranscribeOutcome.LOCKED }
             val forgotten = runCatching { synchronized(store.lock) { store.getItem(itemId) == null } }.getOrDefault(false)
             if (forgotten) return TranscribeOutcome.FORGOTTEN
-            runCatching { synchronized(store.lock) { if (currentStore() === store) store.failJob(itemId, JOB, t.javaClass.simpleName, countAttempt = false) } }
+            runCatching { synchronized(store.lock) { if (currentStore() === store) store.jobError(itemId, JOB, t.javaClass.simpleName, MAX_ATTEMPTS) } }
             return TranscribeOutcome.FAILED
         } finally {
             bytes?.fill(0)

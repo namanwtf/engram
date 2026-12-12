@@ -93,14 +93,43 @@ class TranscriptionRunnerTest {
         assertEquals(TranscribeOutcome.FORGOTTEN, runner.transcribe(id))
     }
 
-    @Test fun aFailureMarksTheNoteFailedOnceAndOutOfMemoryDoesNotEscape() {
+    @Test fun aFailureIsTriedAgainUntilTheCapAndOutOfMemoryDoesNotEscape() {
         val a = voice(); val b = voice()
         model = FakeWhisper { _, step, _ -> if (step == 1) throw IllegalStateException("bad export") else FakeWhisper.prefer(12) }
         assertEquals(TranscribeOutcome.FAILED, runner.transcribe(a))
-        assertEquals("failed", f.store.jobState(a, "transcribe")); assertEquals(1, f.store.jobAttempts(a, "transcribe"), "counted once, not twice")
+        assertEquals("pending", f.store.jobState(a, "transcribe"), "one failed try: tried again later")
+        assertEquals(1, f.store.jobAttempts(a, "transcribe"), "counted once, not twice")
+        repeat(TranscriptionRunner.MAX_ATTEMPTS - 1) { assertEquals(TranscribeOutcome.FAILED, runner.transcribe(a)) }
+        assertEquals("failed", f.store.jobState(a, "transcribe")); assertEquals(TranscriptionRunner.MAX_ATTEMPTS, f.store.jobAttempts(a, "transcribe"))
+        assertEquals(TranscribeOutcome.GAVE_UP, runner.transcribe(a))
         model = FakeWhisper { _, _, _ -> throw OutOfMemoryError("test") }
         assertEquals(TranscribeOutcome.FAILED, runner.transcribe(b))
-        assertEquals("failed", f.store.jobState(b, "transcribe"))
+        assertEquals("pending", f.store.jobState(b, "transcribe"))
+    }
+
+    @Test fun aNoteForgottenWhileTheModelLoadsLeavesNoJob() {
+        val id = voice()
+        val r = TranscriptionRunner(currentStore = { current }, openEngine = {
+            f.store.forgetter.forgetItem(id)
+            SpeechEngine(SpeechModels.tiny, model, TestVocab.tokenizer)
+        })
+        assertEquals(TranscribeOutcome.FORGOTTEN, r.transcribe(id))
+        assertNull(f.store.jobState(id, "transcribe")); assertEquals(0, f.store.pendingJobs("transcribe").size)
+        assertNull(f.store.beginJob(id, "transcribe", TranscriptionRunner.MAX_ATTEMPTS)); assertNull(f.store.jobState(id, "transcribe"))
+    }
+
+    @Test fun keptCorrectionAndNothingToDoCloseTheJob() {
+        val id = voice()
+        f.store.correctTranscript(id, "Call Maa at 5")
+        f.store.requeueJob(id, "transcribe")
+        assertEquals(TranscribeOutcome.KEPT_CORRECTION, runner.transcribe(id))
+        assertEquals("done", f.store.jobState(id, "transcribe"))
+        val plain = f.note("no audio here")
+        f.store.requeueJob(plain, "transcribe")
+        assertEquals(TranscribeOutcome.NOTHING_TO_DO, runner.transcribe(plain))
+        assertEquals("done", f.store.jobState(plain, "transcribe"))
+        assertEquals(0, runner.transcribePending())
+        assertEquals(0, opened)
     }
 
     /** Three tries that each killed the process (counted before the model ran, never finished): the note is not tried a fourth time. */
