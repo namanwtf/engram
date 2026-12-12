@@ -84,10 +84,8 @@
     <string name="action_back">Back</string>
     <string name="action_save">Save</string>
     <string name="action_done">Done</string>
-    <string name="action_next">Next</string>
     <string name="action_copy">Copy</string>
     <string name="action_share">Share</string>
-    <string name="action_edit">Edit</string>
     <string name="action_close">Close</string>
     <string name="action_forget">Forget</string>
     <string name="action_rename">Rename</string>
@@ -234,7 +232,10 @@
     <string name="facts_correct_name">Correct the name</string>
     <string name="facts_name_label">Name</string>
     <string name="facts_wrong">This is wrong</string>
-    <string name="facts_show_removed">Show %1$d removed</string>
+    <plurals name="facts_show_removed">
+        <item quantity="one">Show %1$d removed fact</item>
+        <item quantity="other">Show %1$d removed facts</item>
+    </plurals>
     <string name="facts_hide_removed">Hide removed</string>
     <string name="commitments_title">Promises</string>
     <string name="commitment_mine">You said you would</string>

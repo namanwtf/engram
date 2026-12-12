@@ -1,6 +1,6 @@
 package io.github.namanwtf.engram.ui.common
 
-import android.content.Context
+import android.content.res.Resources
 import android.text.format.DateUtils
 import io.github.namanwtf.engram.R
 import java.time.Instant
@@ -16,15 +16,14 @@ object Format {
     fun day(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(zone()).toLocalDate()
 
     /** "Today", "Yesterday", or a long date such as "Mon, 12 Dec 2026". */
-    fun dayHeading(context: Context, day: LocalDate): String {
+    fun dayHeading(resources: Resources, day: LocalDate): String {
         val today = LocalDate.now(zone())
         return when (day) {
-            today -> context.getString(R.string.day_today)
-            today.minusDays(1) -> context.getString(R.string.day_yesterday)
-            today.plusDays(1) -> context.getString(R.string.day_tomorrow)
-            else -> DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).format(day).let { full ->
-                if (day.year == today.year) DateTimeFormatter.ofPattern("EEE, d MMM", java.util.Locale.getDefault()).format(day) else full
-            }
+            today -> resources.getString(R.string.day_today)
+            today.minusDays(1) -> resources.getString(R.string.day_yesterday)
+            today.plusDays(1) -> resources.getString(R.string.day_tomorrow)
+            else -> if (day.year == today.year) DateTimeFormatter.ofPattern("EEE, d MMM", java.util.Locale.getDefault()).format(day)
+            else DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(day)
         }
     }
 
@@ -34,7 +33,7 @@ object Format {
     fun dateTime(ms: Long): String = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).format(Instant.ofEpochMilli(ms).atZone(zone()))
 
     /** "Tomorrow, 09:00" or "Fri, 18 Dec, 09:00" for something coming up. */
-    fun when_(context: Context, ms: Long): String = dayHeading(context, day(ms)) + ", " + time(ms)
+    fun when_(resources: Resources, ms: Long): String = dayHeading(resources, day(ms)) + ", " + time(ms)
 
     /** "2 hours ago", "3 days ago". */
     fun ago(ms: Long, now: Long = System.currentTimeMillis()): String =
