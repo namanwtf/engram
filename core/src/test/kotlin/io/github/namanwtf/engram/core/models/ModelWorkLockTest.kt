@@ -44,13 +44,13 @@ class ModelWorkLockTest {
         val lock = ModelWorkLock()
         val inside = AtomicInteger()
         val overlap = AtomicBoolean(false)
-        val ocr = assertNotNull(lock.acquire(ModelWork.OCR, false, never))
+        val ocr = assertNotNull(lock.acquire(ModelWork.OCR, false, shouldStop = never))
         inside.incrementAndGet()
         val started = CountDownLatch(1)
         val got = CountDownLatch(1)
         val t = thread {
             started.countDown()
-            lock.acquire(ModelWork.SPEECH, false, never)!!.use {
+            lock.acquire(ModelWork.SPEECH, false, shouldStop = never)!!.use {
                 if (inside.incrementAndGet() != 1) overlap.set(true)
                 got.countDown()
                 inside.decrementAndGet()
@@ -89,7 +89,7 @@ class ModelWorkLockTest {
 
     @Test fun theTappedButtonAsksTheOtherJobToGiveWayAndGoesFirst() {
         val lock = ModelWorkLock()
-        val job = assertNotNull(lock.acquire(ModelWork.SPEECH, false, never))
+        val job = assertNotNull(lock.acquire(ModelWork.SPEECH, false, shouldStop = never))
         assertFalse(job.giveWay)
         val got = CountDownLatch(1)
         val t = thread { lock.acquire(ModelWork.OCR, onDemand = true, shouldStop = never)!!.use { got.countDown() } }
@@ -104,31 +104,67 @@ class ModelWorkLockTest {
         t.join()
         assertNull(lock.holder)
         // an on-demand holder is never asked to give way
-        val now = assertNotNull(lock.acquire(ModelWork.SPEECH, true, never))
+        val now = assertNotNull(lock.acquire(ModelWork.SPEECH, true, shouldStop = never))
         assertFalse(now.giveWay)
         now.close()
+    }
+
+    @Test fun aCheckOfNewFilesIsNeverSharedEvenWithItsOwnKind() {
+        val lock = ModelWorkLock()
+        val job = assertNotNull(lock.acquire(ModelWork.SPEECH, onDemand = false, shouldStop = never)) // tiny is loaded and running
+        val probed = CountDownLatch(1)
+        val probe = thread { lock.acquire(ModelWork.SPEECH, onDemand = true, exclusive = true, shouldStop = never)!!.use { probed.countDown(); Thread.sleep(50) } }
+        assertFalse(probed.await(100, TimeUnit.MILLISECONDS), "the check waits: it would load base next to the running tiny")
+        assertNull(lock.tryAcquire(ModelWork.SPEECH), "and no new background hold is given while it waits")
+        job.close()
+        assertTrue(probed.await(5, TimeUnit.SECONDS))
+        // while the check holds, nobody else gets in, not even its own kind
+        assertNull(lock.tryAcquire(ModelWork.SPEECH))
+        assertNull(lock.tryAcquire(ModelWork.OCR))
+        probe.join(5_000)
+        assertNull(lock.holder)
+        assertNotNull(lock.tryAcquire(ModelWork.SPEECH)).close()
+    }
+
+    @Test fun aWaitingCheckAndATapOfTheOtherKindDoNotBlockEachOther() {
+        val lock = ModelWorkLock()
+        val job = assertNotNull(lock.tryAcquire(ModelWork.SPEECH))
+        val order = java.util.Collections.synchronizedList(ArrayList<String>())
+        val probe = thread { lock.acquire(ModelWork.SPEECH, onDemand = false, exclusive = true, shouldStop = never)!!.use { order += "check" } }
+        Thread.sleep(50)
+        val tap = thread { lock.acquire(ModelWork.OCR, onDemand = true, shouldStop = never)!!.use { order += "tap"; Thread.sleep(20) } }
+        Thread.sleep(50)
+        job.close()
+        probe.join(5_000); tap.join(5_000)
+        assertFalse(probe.isAlive || tap.isAlive, "neither waits for ever")
+        assertEquals(listOf("tap", "check"), order, "the tap goes first, the background check after")
+        assertNull(lock.holder)
     }
 
     @Test fun manyThreadsOfBothKindsNeverOverlap() {
         val lock = ModelWorkLock()
         val inside = HashMap<ModelWork, AtomicInteger>().apply { ModelWork.entries.forEach { put(it, AtomicInteger()) } }
         val overlap = AtomicBoolean(false)
+        val exclusiveInside = AtomicBoolean(false)
         val threads = (0 until 16).map { i ->
             val kind = if (i % 2 == 0) ModelWork.SPEECH else ModelWork.OCR
             thread {
                 repeat(50) { r ->
-                    lock.acquire(kind, onDemand = (i + r) % 3 == 0, shouldStop = never)!!.use {
+                    lock.acquire(kind, onDemand = (i + r) % 3 == 0, exclusive = (i + r) % 7 == 0, shouldStop = never)!!.use { l ->
+                        if (exclusiveInside.get() || (l.exclusive && inside.getValue(kind).get() > 0)) overlap.set(true)
+                        if (l.exclusive) exclusiveInside.set(true)
                         inside.getValue(kind).incrementAndGet()
                         if (inside.getValue(ModelWork.entries.first { it != kind }).get() > 0) overlap.set(true)
                         Thread.yield()
                         inside.getValue(kind).decrementAndGet()
+                        if (l.exclusive) exclusiveInside.set(false)
                     }
                 }
             }
         }
         threads.forEach { it.join(30_000) }
         assertTrue(threads.none { it.isAlive })
-        assertFalse(overlap.get(), "speech and OCR held the models at the same time")
+        assertFalse(overlap.get(), "speech and OCR, or a check and anyone, held the models at the same time")
         assertNull(lock.holder)
     }
 }

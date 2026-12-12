@@ -124,7 +124,8 @@ class VoiceTranscription(private val app: EngramApp, private val vault: Vault) {
         fun probeNew(app: EngramApp, onDemand: Boolean, shouldStop: () -> Boolean = { false }) {
             val todo = SpeechModels.all.filter { app.models.speechState(it) is SpeechModelState.Ready && app.models.speechFit(it) == null }
             if (todo.isEmpty()) return
-            val lease: ModelWorkLock.Lease = app.models.work.acquire(ModelWork.SPEECH, onDemand, shouldStop) ?: return
+            // never shared, not even with a transcription: a check must not load a model next to the one a run has loaded
+            val lease: ModelWorkLock.Lease = app.models.work.acquire(ModelWork.SPEECH, onDemand, exclusive = true, shouldStop = shouldStop) ?: return
             lease.use {
                 for (cfg in todo) {
                     val st = app.models.speechState(cfg) as? SpeechModelState.Ready ?: continue

@@ -87,12 +87,19 @@ object OcrRunner {
         }
     }
 
+    /** True while the open memory has pictures waiting to be read (false when locked). */
+    fun workLeft(app: EngramApp): Boolean {
+        val s = app.vault.session ?: return false
+        return runCatching { onStore(app, s) { hasPendingJobs(MemoryStore.JOB_OCR) } ?: false }.getOrDefault(false)
+    }
+
     /**
      * Opens every installed OCR model that was not opened yet (see [ModelPacks.probeNew]) under the model lock: as work the person asked
      * for right after an import ([onDemand]), else behind whatever runs.
      */
     fun probeNew(app: EngramApp, onDemand: Boolean) {
-        val lease = app.models.work.acquire(ModelWork.OCR, onDemand) { false } ?: return
+        // never shared, not even with an OCR run: a check must not open a model next to the engine a run has open
+        val lease = app.models.work.acquire(ModelWork.OCR, onDemand, exclusive = true) { false } ?: return
         lease.use { app.models.probeNew() }
     }
 
@@ -141,7 +148,7 @@ object OcrRunner {
 
     /** The engine for [scripts], loaded at most once per set of files; null when it cannot be loaded now (the run then ends). */
     private fun ensureEngine(app: EngramApp, scripts: List<OcrScript>): OcrEngine? {
-        val key = scripts.joinToString(",") + "|" + app.models.inventory.installed().joinToString(",") { it.storedName }
+        val key = scripts.joinToString(",") + "|" + app.models.inventory.installed().filter { app.models.spec(it.id)?.feature == "ocr" }.joinToString(",") { it.storedName }
         if (engine != null && engineKey == key) return engine
         engine?.close(); engine = null
         return when (val l = OcrEngine.load(app.models, scripts)) {
@@ -168,7 +175,7 @@ class OcrJobService : JobService() {
             val run = try { OcrRunner.runPending(app) { stopped } } catch (_: Throwable) { null } // failures are noted per job; the next unlock re-arms
             // not rescheduled after a lock: the next unlock arms the job again (Vault.armDeferredWork). Rescheduled when it stopped to
             // let a transcription the person asked for go first, so the pictures left are read later.
-            jobFinished(params, run?.gaveWay == true && !stopped)
+            jobFinished(params, run?.gaveWay == true && !stopped && OcrRunner.workLeft(app))
         }, "engram-ocr").apply { priority = Thread.MIN_PRIORITY }.start()
         return true
     }
