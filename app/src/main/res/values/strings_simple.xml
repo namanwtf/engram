@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- first run (D100, D106) -->
+    <string name="first_run_restore">Restore from a backup</string>
+
+    <!-- Home (D102) -->
+    <string name="home_tab_for_you">For you</string>
+    <string name="home_tab_everything">Everything</string>
+    <string name="home_empty">Share anything to Engram, or tap Add to keep a note.</string>
+    <string name="home_for_you_empty">Nothing needs you right now.</string>
+    <string name="home_needs_you">Needs you</string>
+    <string name="home_coming_up">Coming up</string>
+    <string name="home_promises">You said you would</string>
+    <string name="home_date_reason">Found in something you saved %1$s</string>
+    <string name="home_promise">%1$s</string>
+    <string name="home_promise_to">%1$s, for %2$s</string>
+    <string name="home_promise_reason">You said it %1$s</string>
+    <string name="home_show_more">Show more</string>
+    <string name="search_nothing">Nothing found.</string>
+    <string name="msg_no_link_app">No app on this phone opens that link</string>
+    <string name="pane_empty_home">Pick something on the left to see it here.</string>
+    <string name="pane_empty_settings">Pick a setting on the left.</string>
+    <string name="feed_voice_length">%1$d:%2$02d</string>
+
+    <string name="filter_screenshots">Screenshots</string>
+    <string name="filter_pictures">Pictures</string>
+    <string name="filter_voice">Voice</string>
+    <string name="filter_notes">Notes</string>
+    <string name="filter_notifications">Notifications</string>
+    <string name="filter_people">People</string>
+
+    <!-- backup card on Home -->
+    <string name="backup_card_title">Save your backup words</string>
+    <string name="backup_card_body">17 words open a copy of your memory on a new phone. Write them down somewhere safe.</string>
+    <string name="backup_card_open">Show words</string>
+    <string name="backup_card_dismiss">Not now</string>
+
+    <!-- capture sheet -->
+    <string name="capture_note_choice">Note</string>
+    <string name="capture_voice_choice">Voice</string>
+    <string name="capture_picture_choice">Picture</string>
+    <string name="capture_choose_hint">What would you like to keep?</string>
+    <string name="capture_optional_note">Add a note (optional)</string>
+    <string name="capture_picture_preview">The picture you chose</string>
+    <string name="capture_picture_failed">That picture could not be read. Try another one.</string>
+    <string name="capture_pick">Choose a picture</string>
+    <string name="capture_pick_other">Choose another</string>
+    <string name="capture_no_picker">This phone has no app to choose pictures.</string>
+    <string name="capture_picture_off">Pictures are off. Switch them on in Settings, Sources.</string>
+
+    <!-- item screen -->
+    <string name="item_why">Why Engram noticed this</string>
+    <string name="item_picture">Picture</string>
+    <string name="edit_summary_label">Summary</string>
+    <string name="state_open">Open</string>
+    <string name="state_closed">Closed</string>
+    <string name="action_more">More</string>
+    <string name="action_less">Less</string>
+    <string name="action_add_to_calendar">Add to calendar</string>
+    <string name="action_remind">Remind me</string>
+    <string name="action_open_link">Open link</string>
+
+    <!-- reminders (D104) -->
+    <string name="remind_on">Reminder %1$s</string>
+    <string name="remind_later_today">Later today, %1$s</string>
+    <string name="remind_tomorrow">Tomorrow, %1$s</string>
+    <string name="remind_next_week">Next week, %1$s</string>
+    <string name="remind_set">Reminder set for %1$s</string>
+    <string name="remind_cancelled">Reminder removed</string>
+    <string name="remind_permission_title">Allow one notification?</string>
+    <string name="remind_permission_body">Engram posts a notification only for a reminder you set, when it is due. It says only \"You asked to be reminded\"; the memory stays in Engram.</string>
+    <string name="remind_settings_title">Notifications are off for Engram</string>
+    <string name="remind_settings_body">Android will not ask again. To get reminders, allow notifications for Engram in Android\'s settings.</string>
+    <string name="remind_channel">Reminders you set</string>
+    <string name="remind_channel_about">Only the reminders you ask for. Engram posts nothing else.</string>
+    <string name="remind_notification_title">Engram</string>
+    <string name="remind_notification_body">You asked to be reminded. Tap to see it.</string>
+
+    <!-- sources, short lines -->
+    <string name="source_share_short">Things you share to Engram</string>
+    <string name="source_tile_short">One tap from Quick Settings</string>
+    <string name="source_voice_short">Voice notes you record</string>
+    <string name="source_camera_short">Pictures you add</string>
+    <string name="source_screenshot_short">New screenshots on this phone</string>
+    <string name="source_notification_short">Notifications from apps you pick</string>
+    <string name="source_calendar_short">Calendars you choose, read only</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_sources">Sources</string>
+    <string name="settings_sources_body">What Engram may keep</string>
+    <string name="settings_backup">Backup</string>
+    <string name="settings_backup_body">Backup words, export and restore</string>
+    <string name="settings_models">Models</string>
+    <string name="settings_models_body">Reading pictures and voice, on this phone</string>
+    <string name="settings_privacy">Privacy</string>
+    <string name="settings_privacy_body">Screenshots, lock, activity log, other apps</string>
+    <string name="settings_forget">Forget</string>
+    <string name="settings_forget_body">Remove a source or everything</string>
+    <string name="privacy_hide_screens">Hide Engram in screenshots and recent apps</string>
+    <string name="privacy_hide_screens_body">When on, screenshots and screen recordings of Engram come out blank, and the recent apps view shows no picture of it.</string>
+
+    <!-- Settings > Backup (D100) -->
+    <string name="backup_words_section">Backup words</string>
+    <string name="backup_what">Your backup words are 17 words that open a copy of your memory, for example on a new phone. Write them down and keep them somewhere safe.</string>
+    <string name="backup_warning">Anyone with these words can open a copy of your memory.</string>
+    <string name="backup_show">Show backup words</string>
+    <string name="backup_hide">Hide words</string>
+    <string name="backup_saved">I saved them</string>
+    <string name="backup_copied">Copied. The clipboard is cleared in a minute.</string>
+    <string name="backup_screenshot_ok">You can take a screenshot of this screen. Keep it somewhere private.</string>
+    <string name="backup_none">This memory has no backup words yet. Make new ones and write them down.</string>
+    <string name="backup_make">Make backup words</string>
+    <string name="backup_failed">The backup words could not be read.</string>
+    <string name="backup_no_lock">This phone has no screen lock, so anyone holding it can see these words.</string>
+    <string name="backup_prompt_title">Show your backup words</string>
+    <string name="backup_auth_failed">Android could not check who you are, so the words stay hidden.</string>
+</resources>

@@ -1,19 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Export (Privacy screen) -->
-    <string name="export_section">Export and restore</string>
-    <string name="export_body">Export writes everything Engram keeps, files included, to one file in a place you choose. The file is encrypted with your 17-word recovery phrase: anyone who has both the file and the phrase can read it, and nobody can without the phrase.</string>
+    <!-- Export (Settings > Backup) -->
+    <string name="export_section">Export memory</string>
+    <string name="restore_section">Restore</string>
+    <string name="export_body">Export writes everything Engram keeps, files included, to one file in a place you choose. The file is locked with your backup words: anyone who has both the file and the words can read it, and nobody can without the words.</string>
     <string name="export_forget_note">An export is a copy of that moment. Forgetting something later does not reach a file you already made: delete old exports yourself.</string>
     <string name="restore_calendar_note">On a new phone, calendar events are read again as new items.</string>
     <string name="export_models_note">The models that read pictures and voice notes are not in the export. After a restore, import them again on that phone; what they already read comes back with the export.</string>
     <string name="export_start">Export memory</string>
     <string name="export_auth_title">Export your memory</string>
     <string name="export_auth_subtitle">Confirm it is you before Engram writes a copy</string>
-    <string name="export_phrase_title">Type your recovery phrase</string>
-    <string name="export_phrase_body">Engram does not keep your phrase, so it needs it to lock the file. It is checked against this memory before anything is written, and forgotten when the export ends.</string>
+    <string name="export_phrase_title">Type your backup words</string>
+    <string name="export_phrase_body">This memory does not keep its backup words, so type them to lock the file. They are checked against this memory before anything is written, and forgotten when the export ends.</string>
     <string name="export_phrase_continue">Choose where to save</string>
-    <string name="export_phrase_malformed">That is not a recovery phrase. Check the number of words and their spelling.</string>
-    <string name="export_phrase_wrong">That phrase does not belong to this memory.</string>
+    <string name="export_phrase_malformed">Those are not backup words. Check the number of words and their spelling.</string>
+    <string name="export_phrase_wrong">Those words do not belong to this memory.</string>
     <string name="export_writing">Writing the export: %1$d%%</string>
     <string name="export_checking">Reading the export back to check it: %1$d%%</string>
     <string name="export_keep_open">Keep Engram open until it is done. If it locks, the export stops and the unfinished file is deleted.</string>
@@ -34,11 +35,11 @@
     <string name="export_failed_auth">Android could not check who you are, so nothing was exported.</string>
     <string name="export_cancelled">Export stopped. The unfinished file was deleted.</string>
 
-    <!-- Restore from Privacy -->
+    <!-- Restore from Settings > Backup -->
     <string name="restore_privacy_body">A restore never merges into or replaces a memory that has things in it: it goes into a new, empty memory. To restore here, this memory has to be empty.</string>
-    <string name="restore_privacy_start">Restore an export instead of this empty memory</string>
+    <string name="restore_privacy_start">Restore from a backup</string>
     <string name="restore_privacy_title">Replace this empty memory?</string>
-    <string name="restore_privacy_confirm">This empty memory, its key and its recovery phrase are deleted, and Engram opens the restore screen. The restored memory uses the phrase of the export.</string>
+    <string name="restore_privacy_confirm">This empty memory, its key and its backup words are deleted, and Engram opens the restore screen. The restored memory uses the backup words of the export.</string>
     <string name="restore_privacy_go">Delete and restore</string>
     <string name="restore_privacy_auth_title">Delete this empty memory</string>
     <string name="restore_privacy_auth_subtitle">Confirm it is you before Engram deletes it to restore an export</string>
@@ -46,10 +47,9 @@
     <string name="restore_privacy_not_empty">This memory is not empty, so it cannot be replaced by a restore.</string>
 
     <!-- Restore (first screen) -->
-    <string name="welcome_restore">Restore from an export</string>
     <string name="restore_title">Restore from an export</string>
-    <string name="restore_body">Choose an export file made by Engram and type the 17-word recovery phrase it was made with. It goes into a new, empty memory on this phone, and that phrase stays the phrase of the restored memory.</string>
-    <string name="restore_sources_off">Every way of capturing starts off after a restore, the share sheet and the tile too: only notes you type in Engram work right away. Switch on the ones you want on the next screen.</string>
+    <string name="restore_body">Choose an export file made by Engram and type the 17 backup words it was made with. It goes into a new, empty memory on this phone, and those words stay the backup words of the restored memory.</string>
+    <string name="restore_sources_off">Every way of capturing starts off after a restore, the share sheet and the tile too: only notes you type in Engram work right away. Switch on the ones you want in Settings, Sources.</string>
     <string name="restore_choose">Choose export file</string>
     <string name="restore_choose_other">Choose another file</string>
     <string name="restore_no_file">No file chosen yet.</string>
@@ -59,8 +59,8 @@
     <string name="restore_phase_read">Reading and checking the export</string>
     <string name="restore_phase_rebuild">Rebuilding search, people and cards</string>
     <string name="restore_keep_open">Keep Engram open until it is done. If it locks or you cancel, nothing is kept.</string>
-    <string name="restore_err_bad_phrase">That is not a recovery phrase. Check the number of words and their spelling.</string>
-    <string name="restore_err_wrong_phrase">This export was made with a different recovery phrase.</string>
+    <string name="restore_err_bad_phrase">Those are not backup words. Check the number of words and their spelling.</string>
+    <string name="restore_err_wrong_phrase">This export was made with different backup words.</string>
     <string name="restore_err_not_export">This file is not an Engram export.</string>
     <string name="restore_err_unsupported">This export was made by a newer version of Engram. Update Engram, then try again.</string>
     <string name="restore_err_older">This export was made by an older version of Engram, which this version cannot read. Nothing was restored.</string>
