@@ -5,6 +5,7 @@ import io.github.namanwtf.engram.core.model.AnalysedText
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.ItemKind
+import io.github.namanwtf.engram.core.model.NewCapture
 import io.github.namanwtf.engram.core.model.Sensitivity
 
 /**
@@ -63,8 +64,27 @@ data class AiDataItem(val id: String, val kind: String, val text: String, val ti
  * cannot say what is the person's own note and what is someone else's message; the switch is about the second (D114).
  */
 object AiEligibility {
+    /**
+     * The conversation key of a saved answer that was made from personal items: it keeps the answer personal, so it is not sent again
+     * once "Include personal items" is off. (A sender would make a person of it, and a direction would make cards of it.)
+     */
+    const val PERSONAL_ANSWER = "engram.ai.answer.personal"
+    const val MAX_TITLE_CHARS = 120
+
     fun isPersonal(item: Item): Boolean =
-        item.source == CaptureSource.NOTIFICATION || item.kind == ItemKind.MESSAGE || item.direction == Direction.INCOMING || !item.sender.isNullOrBlank()
+        item.source == CaptureSource.NOTIFICATION || item.kind == ItemKind.MESSAGE || item.direction == Direction.INCOMING ||
+            !item.sender.isNullOrBlank() || item.thread == PERSONAL_ANSWER
+
+    /**
+     * Save on an Ask answer: a typed note through the normal capture path, titled with the question (cut on a whole character) and
+     * ending with [from] ("from Atom"). [personal]: some item that was sent was personal ([isPersonal]); the note then is too.
+     */
+    fun savedAnswer(question: String, answer: String, from: String, provider: String, personal: Boolean, now: Long): NewCapture =
+        NewCapture(
+            source = CaptureSource.MANUAL, kind = ItemKind.NOTE, text = answer + "\n\n" + from,
+            title = AiProtocol.cut(question.trim(), MAX_TITLE_CHARS), createdAt = now, app = provider,
+            thread = if (personal) PERSONAL_ANSWER else null,
+        )
 
     fun mayUse(item: Item, settings: AiSettings): Boolean =
         settings.on && item.sensitivity != Sensitivity.SENSITIVE && (settings.includePersonal || !isPersonal(item))

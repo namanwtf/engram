@@ -47,8 +47,10 @@ object AuditAction {
     const val REFUSED = "refused"
     /** Engram handed items to an AI provider for one request the person made (D113); the actor is the provider's package. */
     const val AI_GENERATE = "ai.generate"
+    /** The person shared an item's text to Atom with "Open in Atom" (D116); the actor is Atom's package. */
+    const val OPEN_IN_ATOM = "open_in_atom"
     /** Every action that hands memory content to another app: counted per app on the Privacy screen. */
-    val reads = listOf(READ, SEARCH, GET, OPEN, CARDS_LIST, AI_GENERATE)
+    val reads = listOf(READ, SEARCH, GET, OPEN, CARDS_LIST, AI_GENERATE, OPEN_IN_ATOM)
 }
 
 /**
@@ -60,13 +62,31 @@ class Audit(private val db: SqlDb, private val now: () -> Long, private val maxR
     private var sinceCheck = 0
 
     /** [maxDetail]: the detail is cut to this many characters (200; an AI request keeps the ids it sent, so it allows more). */
-    fun log(actor: String, action: String, dataClass: String, detail: String = "", n: Int = 0, allowed: Boolean = true, maxDetail: Int = 200) {
+    /** Returns the new row's id (for [update]). */
+    fun log(actor: String, action: String, dataClass: String, detail: String = "", n: Int = 0, allowed: Boolean = true, maxDetail: Int = 200): Long {
         db.execute(
             "INSERT INTO audit(ts, actor, action, data_class, detail, n, allowed) VALUES(?,?,?,?,?,?,?)",
             listOf(now(), actor, action, dataClass, detail.take(maxDetail), n, if (allowed) 1 else 0),
         )
+        val id = db.lastInsertRowId()
         if (++sinceCheck >= CHECK_EVERY) { sinceCheck = 0; capRows() }
+        return id
     }
+
+    /** The row [id], or null when it is gone (pruned). */
+    fun get(id: Long): AuditEntry? = db.query(
+        "SELECT id, ts, actor, action, data_class, detail, n, allowed FROM audit WHERE id = ?", listOf(id),
+    ) { AuditEntry(it.getLong(0), it.getLong(1), it.getString(2), it.getString(3), it.getString(4), it.getString(5), it.getInt(6), it.getInt(7) == 1) }.firstOrNull()
+
+    /** Rewrites what a row says happened (a request logged before it was sent, then its result). Actor, action, class and time stay. */
+    fun update(id: Long, detail: String, n: Int, allowed: Boolean, maxDetail: Int = 200) {
+        db.execute("UPDATE audit SET detail = ?, n = ?, allowed = ? WHERE id = ?", listOf(detail.take(maxDetail), n, if (allowed) 1 else 0, id))
+    }
+
+    /** Every row of [action], oldest first, for a rewrite inside a forget ([update]). */
+    fun rowsOf(action: String): List<AuditEntry> = db.query(
+        "SELECT id, ts, actor, action, data_class, detail, n, allowed FROM audit WHERE action = ? ORDER BY id", listOf(action),
+    ) { AuditEntry(it.getLong(0), it.getLong(1), it.getString(2), it.getString(3), it.getString(4), it.getString(5), it.getInt(6), it.getInt(7) == 1) }
 
     /** A refusal of [actor] for [dataClass]: one row per caller, class and minute, however often it asks. */
     fun logRefusal(actor: String, dataClass: String) {

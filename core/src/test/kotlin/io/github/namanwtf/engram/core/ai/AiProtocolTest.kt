@@ -94,6 +94,7 @@ class AiProtocolTest {
     @Test fun aCloudAnswerToAnOnDeviceRequestIsNotShown() {
         val r = answer(ok("""{"v":1,"text":"x","model":"m","where":"cloud","citations":[]}"""))
         assertEquals(AiErrorKind.PRIVACY_BROKEN, assertIs<AiOutcome.Err>(r).error.kind)
+        assertEquals(AiWhere.CLOUD, assertIs<AiOutcome.Err>(r).error.where)
         val allowed = answer(ok("""{"v":1,"text":"x","model":"m","where":"cloud","citations":[]}"""), privacy = AiPrivacy.ALLOW_CLOUD)
         assertEquals(AiWhere.CLOUD, assertIs<AiOutcome.Ok<AiAnswer>>(allowed).value.where)
     }

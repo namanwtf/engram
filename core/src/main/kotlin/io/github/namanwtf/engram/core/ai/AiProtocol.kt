@@ -44,9 +44,12 @@ enum class AiErrorKind(val wire: String) {
     DEADLINE("deadline"),
     /** The provider's process went away during the call. */
     GONE("gone"),
+    /** The memory locked before the request's audit row could be written, so nothing was sent. */
+    NOT_LOGGED("not_logged"),
 }
 
-data class AiError(val kind: AiErrorKind, val approveAction: String? = null)
+/** [where]: for [AiErrorKind.PRIVACY_BROKEN], where the provider says it ran (kept in the audit row). */
+data class AiError(val kind: AiErrorKind, val approveAction: String? = null, val where: AiWhere? = null)
 
 sealed interface AiOutcome<out T> {
     data class Ok<T>(val value: T) : AiOutcome<T>
@@ -189,7 +192,7 @@ object AiProtocol {
         val text = o.str("text")?.let(::clean)?.trim().orEmpty()
         if (text.isEmpty()) return AiOutcome.Err(AiErrorKind.BAD_RESPONSE)
         val where = AiWhere.parse(o.str("where")) ?: return AiOutcome.Err(AiErrorKind.BAD_RESPONSE)
-        if (privacy == AiPrivacy.ON_DEVICE_ONLY && where != AiWhere.ON_DEVICE) return AiOutcome.Err(AiErrorKind.PRIVACY_BROKEN)
+        if (privacy == AiPrivacy.ON_DEVICE_ONLY && where != AiWhere.ON_DEVICE) return AiOutcome.Err(AiError(AiErrorKind.PRIVACY_BROKEN, where = where))
         val named = (o["citations"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }.distinct()
         val known = sent.toSet()
         val citations = sent.filter { it in named }

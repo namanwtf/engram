@@ -39,25 +39,57 @@ object AiFlow {
 
 /**
  * The audit row of an AI request (D113): who it went to, the task, how many items and characters were sent and their ids, the privacy
- * mode, where the provider says it ran, and how it ended. Never the text. Kept like every other row (90 days, 20 000 rows); forgetting
- * an item leaves its id here, as a forget leaves the counts of the rows before it: the id is a random name that says nothing of the
- * text once the item is gone.
+ * mode, where the provider says it ran, and how it ended. Never the text. Kept like every other row (90 days, 20 000 rows).
+ *
+ * A request is logged before anything is sent ([begin], result "pending", with the ids about to go) and the row is then rewritten with
+ * the result ([finish]); a request that ends before Atom is reached is one row ([record]). Item ids are ULIDs and carry the time the
+ * item was made, so forgetting an item removes its id from every AI row in the same transaction ([scrub]); the row keeps the count.
  */
 object AiAudit {
     const val MAX_DETAIL = 400
+    const val PENDING = "pending"
 
     data class Entry(val task: String, val chars: Int, val where: String?, val result: String, val ids: List<String>)
 
-    fun detail(task: AiTask, chars: Int, where: AiWhere?, result: String, ids: List<String>): String =
-        "task=${task.wire} chars=$chars where=${where?.wire ?: "-"} result=$result ids=${ids.joinToString(",")}"
+    fun detail(task: AiTask, chars: Int, where: AiWhere?, result: String, ids: List<String>): String = detail(task.wire, chars, where?.wire, result, ids)
 
-    /** [sent]: what was handed to the provider (empty when nothing left Engram); [result] is "ok" or an [AiErrorKind] wire name. */
-    fun record(audit: Audit, provider: String, task: AiTask, privacy: AiPrivacy, sent: AiPacker.Packed?, where: AiWhere?, result: String) {
+    private fun detail(task: String, chars: Int, where: String?, result: String, ids: List<String>): String =
+        "task=$task chars=$chars where=${where ?: "-"} result=$result ids=${ids.joinToString(",")}"
+
+    /** One row for a request that is over already: [sent] is what was handed to the provider (null when nothing left Engram). */
+    fun record(audit: Audit, provider: String, task: AiTask, privacy: AiPrivacy, sent: AiPacker.Packed?, where: AiWhere?, result: String): Long {
         val ids = sent?.ids.orEmpty()
-        audit.log(
+        return audit.log(
             actor = provider, action = AuditAction.AI_GENERATE, dataClass = privacy.wire,
             detail = detail(task, sent?.chars ?: 0, where, result, ids), n = ids.size, allowed = ids.isNotEmpty(), maxDetail = MAX_DETAIL,
         )
+    }
+
+    /** The row written before [packed] is handed to [provider]: it names what is about to go. Returns the row id for [finish]. */
+    fun begin(audit: Audit, provider: String, task: AiTask, privacy: AiPrivacy, packed: AiPacker.Packed): Long =
+        record(audit, provider, task, privacy, packed, null, PENDING)
+
+    /**
+     * The result of the request logged as [rowId]. When the data was not handed over after all, the row is cleared of ids and characters.
+     * The ids are read back from the row, so an item forgotten in the meantime does not come back.
+     */
+    fun finish(audit: Audit, rowId: Long, handedOver: Boolean, where: AiWhere?, result: String) {
+        val row = audit.get(rowId) ?: return
+        val e = parse(row.detail) ?: return
+        val ids = if (handedOver) e.ids else emptyList()
+        val n = if (handedOver) row.n else 0
+        audit.update(rowId, detail(e.task, if (handedOver) e.chars else 0, where?.wire, result, ids), n, n > 0, MAX_DETAIL)
+    }
+
+    /** Removes [forgotten] ids from every AI row (called by the forget, inside its transaction). The count of items sent stays. */
+    fun scrub(audit: Audit, forgotten: Collection<String>) {
+        if (forgotten.isEmpty()) return
+        val gone = forgotten.toHashSet()
+        for (row in audit.rowsOf(AuditAction.AI_GENERATE)) {
+            val e = parse(row.detail) ?: continue
+            if (e.ids.none { it in gone }) continue
+            audit.update(row.id, detail(e.task, e.chars, e.where, e.result, e.ids.filter { it !in gone }), row.n, row.allowed, MAX_DETAIL)
+        }
     }
 
     fun parse(detail: String): Entry? {

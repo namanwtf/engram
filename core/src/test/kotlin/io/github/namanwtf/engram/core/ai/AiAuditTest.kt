@@ -49,17 +49,65 @@ class AiAuditTest {
         assertEquals(ids, AiAudit.parse(d)!!.ids)
     }
 
-    @Test fun forgettingAnItemLeavesOnlyItsIdInTheLog() {
-        // the answer itself is never stored (unless the person saves it as a note), so a forget has nothing else to reach
+    @Test fun forgettingAnItemTakesItsIdOutOfEveryAiRow() {
+        // the answer itself is never stored (unless the person saves it as a note); the ids are ULIDs (they carry the creation
+        // time), so the forget removes them from the AI rows in the same transaction and leaves the count
         val f = StoreFixture()
         val secret = "marmoset-4410"
         val id = f.note("The spare key is with Ravi, tag $secret")
-        val plan = (AiFlow.plan(AiTask.SUMMARIZE, f.store.itemsByIds(listOf(id)), AiSettings(AiMode.ON_DEVICE)) as AiOutcome.Ok).value
+        val other = f.note("The bike lock is in the hall drawer")
+        val plan = (AiFlow.plan(AiTask.SUMMARIZE, f.store.itemsByIds(listOf(id, other)), AiSettings(AiMode.ON_DEVICE)) as AiOutcome.Ok).value
         AiAudit.record(f.store.audit, "io.github.namanwtf.atom", AiTask.SUMMARIZE, plan.privacy, plan.packed, AiWhere.ON_DEVICE, "ok")
+        val pending = AiAudit.begin(f.store.audit, "io.github.namanwtf.atom", AiTask.ANSWER, plan.privacy, plan.packed)
         f.store.forgetter.forgetItem(id)
         assertEquals(0L, f.db.count("SELECT COUNT(*) FROM items WHERE id = ?", listOf(id)))
-        val row = f.store.audit.list(20).first { it.action == AuditAction.AI_GENERATE }
-        assertEquals(listOf(id), AiAudit.parse(row.detail)!!.ids)
-        for (e in f.store.audit.list(50)) assertFalse(secret in e.detail || secret in e.dataClass)
+        val rows = f.store.audit.list(20).filter { it.action == AuditAction.AI_GENERATE }
+        assertEquals(2, rows.size)
+        for (row in rows) {
+            assertEquals(listOf(other), AiAudit.parse(row.detail)!!.ids)
+            assertEquals(2, row.n) // how many were sent stays
+            assertFalse(id in row.detail)
+        }
+        // a request still running when the item was forgotten does not bring the id back with its result
+        AiAudit.finish(f.store.audit, pending, handedOver = true, where = AiWhere.ON_DEVICE, result = "ok")
+        val done = f.store.audit.get(pending)!!
+        assertEquals(listOf(other), AiAudit.parse(done.detail)!!.ids)
+        assertEquals("ok", AiAudit.parse(done.detail)!!.result)
+        for (e in f.store.audit.list(50)) assertFalse(secret in e.detail || secret in e.dataClass || id in e.detail)
+    }
+
+    @Test fun aRequestIsLoggedBeforeItIsSentAndThenGetsItsResult() {
+        val f = StoreFixture()
+        val a = f.note("Train to Jaipur on the 14th")
+        val plan = (AiFlow.plan(AiTask.ANSWER, f.store.itemsByIds(listOf(a)), AiSettings(AiMode.ON_DEVICE), "when?") as AiOutcome.Ok).value
+        val row = AiAudit.begin(f.store.audit, "io.github.namanwtf.atom", plan.task, plan.privacy, plan.packed)
+        val before = f.store.audit.get(row)!!
+        assertEquals(AiAudit.PENDING, AiAudit.parse(before.detail)!!.result)
+        assertEquals(listOf(a), AiAudit.parse(before.detail)!!.ids)
+        assertTrue(before.allowed)
+        AiAudit.finish(f.store.audit, row, handedOver = true, where = AiWhere.CLOUD, result = AiErrorKind.PRIVACY_BROKEN.wire)
+        val after = AiAudit.parse(f.store.audit.get(row)!!.detail)!!
+        assertEquals("privacy_broken", after.result)
+        assertEquals("cloud", after.where) // where the provider said it ran is kept
+        assertEquals(1, f.store.audit.list(10).count { it.action == AuditAction.AI_GENERATE }) // one row, updated
+    }
+
+    @Test fun aRequestThatWasNotHandedOverEndsWithNoIds() {
+        val f = StoreFixture()
+        val a = f.note("Dentist on Tuesday")
+        val plan = (AiFlow.plan(AiTask.SUMMARIZE, f.store.itemsByIds(listOf(a)), AiSettings(AiMode.ON_DEVICE)) as AiOutcome.Ok).value
+        val row = AiAudit.begin(f.store.audit, "io.github.namanwtf.atom", plan.task, plan.privacy, plan.packed)
+        AiAudit.finish(f.store.audit, row, handedOver = false, where = null, result = "cancelled")
+        val r = f.store.audit.get(row)!!
+        val e = AiAudit.parse(r.detail)!!
+        assertEquals(emptyList(), e.ids)
+        assertEquals(0, e.chars)
+        assertEquals(0, r.n)
+        assertFalse(r.allowed)
+        assertEquals("cancelled", e.result)
+    }
+
+    @Test fun openInAtomIsCountedAsARead() {
+        assertTrue(AuditAction.OPEN_IN_ATOM in AuditAction.reads)
     }
 }
