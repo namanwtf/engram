@@ -8,6 +8,7 @@ import io.github.namanwtf.engram.core.link.LinkConsents
 import io.github.namanwtf.engram.capture.CalendarSource
 import io.github.namanwtf.engram.core.model.AuditEntry
 import io.github.namanwtf.engram.core.model.CaptureSource
+import io.github.namanwtf.engram.core.db.count
 import io.github.namanwtf.engram.core.store.Metrics
 import io.github.namanwtf.engram.ui.common.ToggleableSources
 import kotlinx.coroutines.CoroutineScope
@@ -260,6 +261,19 @@ class PrivacyModel(private val c: AppController, private val scope: CoroutineSco
     /** Deletes the vault, its database, files and device key. Engram goes back to its first screen. */
     fun deleteVault() {
         scope.launch {
+            withContext(Dispatchers.IO) { c.prefs.clear(); c.vault.destroy() }
+        }
+    }
+
+    /**
+     * Restore only ever goes into a new, empty memory (decisions D42). When this memory is empty (nothing kept, nothing waiting in the
+     * inbox) it can be deleted and setup opens at the restore step; the restored memory then uses the export's phrase.
+     */
+    fun replaceEmptyByRestore() {
+        scope.launch {
+            val empty = c.store { itemCount() == 0L && db.count("SELECT COUNT(*) FROM events") == 0L } == true && c.vault.pendingInbox.value == 0
+            if (!empty) { c.message(R.string.restore_privacy_not_empty); return@launch }
+            c.restoreRequested = true
             withContext(Dispatchers.IO) { c.prefs.clear(); c.vault.destroy() }
         }
     }

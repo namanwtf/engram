@@ -1,0 +1,183 @@
+package io.github.namanwtf.engram.ui.privacy
+
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.core.export.ExportFormat
+import io.github.namanwtf.engram.engram
+import io.github.namanwtf.engram.ui.common.ConfirmDialog
+import io.github.namanwtf.engram.ui.common.SectionHeader
+import io.github.namanwtf.engram.ui.lock.AuthAvailability
+import io.github.namanwtf.engram.ui.lock.AuthOutcome
+import io.github.namanwtf.engram.ui.lock.rememberDeviceAuth
+import io.github.namanwtf.engram.ui.state.ExportModel
+import io.github.namanwtf.engram.ui.state.ExportStage
+import io.github.namanwtf.engram.ui.state.PhraseProblem
+import io.github.namanwtf.engram.ui.state.PrivacyModel
+import io.github.namanwtf.engram.ui.state.PrivacyState
+import io.github.namanwtf.engram.ui.theme.Spacing
+
+/**
+ * Export the whole memory to a file the person chooses, encrypted under their recovery phrase; and, when this memory is empty,
+ * replace it by a restore. The honest limits are on screen: who can open the file, and that a later forget does not reach it.
+ */
+@Composable
+fun ExportSection(export: ExportModel, state: PrivacyState, privacy: PrivacyModel) {
+    val stage by export.stage.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val activity = remember(context) { checkNotNull(context.findFragmentActivity()) { "the Privacy screen runs in MainActivity" } }
+    val promptTitle = stringResource(R.string.export_auth_title)
+    val promptSubtitle = stringResource(R.string.export_auth_subtitle)
+    val auth = rememberDeviceAuth(activity) { outcome ->
+        when (outcome) {
+            AuthOutcome.Success -> export.onAuthenticated()
+            AuthOutcome.Cancelled -> export.onAuthFailed(null)
+            is AuthOutcome.Failed -> export.onAuthFailed(outcome.problem)
+        }
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(ExportFormat.MIME)) { uri -> export.onTarget(uri) }
+
+    LaunchedEffect(stage) {
+        when (stage) {
+            ExportStage.Authenticating -> if (export.claimAuth()) {
+                // a phone with no screen lock has nobody to ask (decisions D20): the phrase is then the only check
+                if (auth.availability() == AuthAvailability.NO_SCREEN_LOCK) export.onAuthenticated()
+                else { context.engram.allowSystemScreen(); auth.authenticate(promptTitle, promptSubtitle) }
+            }
+            ExportStage.ChooseFile -> if (export.claimPicker()) { context.engram.allowSystemScreen(); picker.launch(export.suggestedName()) }
+            else -> Unit
+        }
+    }
+
+    SectionHeader(stringResource(R.string.export_section))
+    Column(Modifier.padding(horizontal = Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        Text(stringResource(R.string.export_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.export_forget_note), style = MaterialTheme.typography.bodyMedium)
+        when (val s = stage) {
+            is ExportStage.Writing -> Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                Column(Modifier.padding(Spacing.m).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    Text(stringResource(R.string.export_writing, (s.fraction * 100).toInt()), style = MaterialTheme.typography.titleSmall)
+                    LinearProgressIndicator(progress = { s.fraction }, modifier = Modifier.fillMaxWidth())
+                    Text(stringResource(R.string.export_keep_open), style = MaterialTheme.typography.bodySmall)
+                }
+                TextButton(onClick = export::cancel, modifier = Modifier.padding(horizontal = Spacing.s).heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_cancel)) }
+            }
+            is ExportStage.Done -> ResultCard(
+                pluralStringResource(R.plurals.export_done, s.items.toInt(), s.items.toInt()) + " " + pluralStringResource(R.plurals.export_done_files, s.files.toInt(), s.files.toInt()),
+                error = false, onDismiss = export::dismiss,
+            )
+            is ExportStage.Failed -> ResultCard(stringResource(s.message), error = true, onDismiss = export::dismiss)
+            else -> OutlinedButton(
+                onClick = export::start,
+                enabled = stage == ExportStage.Idle && state.loaded,
+                modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.minTouch),
+            ) { Text(stringResource(R.string.export_start)) }
+        }
+
+        // restore: only into an empty memory (decisions D42)
+        Text(stringResource(R.string.restore_privacy_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        var confirm by rememberSaveable { mutableStateOf(false) }
+        if (state.loaded && state.itemCount == 0L) {
+            OutlinedButton(onClick = { confirm = true }, modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.restore_privacy_start)) }
+        }
+        if (confirm) ConfirmDialog(
+            title = stringResource(R.string.restore_privacy_title),
+            text = stringResource(R.string.restore_privacy_confirm),
+            confirmLabel = stringResource(R.string.restore_privacy_go),
+            destructive = true,
+            onConfirm = { confirm = false; privacy.replaceEmptyByRestore() },
+            onDismiss = { confirm = false },
+        )
+    }
+
+    if (stage is ExportStage.Phrase) PhraseDialog(stage as ExportStage.Phrase, export)
+}
+
+@Composable
+private fun ResultCard(text: String, error: Boolean, onDismiss: () -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = if (error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant)) {
+        Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(Spacing.m).semantics { liveRegion = LiveRegionMode.Polite })
+        TextButton(onClick = onDismiss, modifier = Modifier.padding(horizontal = Spacing.s).heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_close)) }
+    }
+}
+
+/** The 17 words, typed again: they key the file, and they are checked against this memory before anything is written. */
+@Composable
+private fun PhraseDialog(stage: ExportStage.Phrase, export: ExportModel) {
+    // kept only in this composition: never in saved state
+    var phrase by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = { if (!stage.checking) export.cancel() },
+        title = { Text(stringResource(R.string.export_phrase_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                Text(stringResource(R.string.export_phrase_body))
+                OutlinedTextField(
+                    value = phrase,
+                    onValueChange = { phrase = it },
+                    label = { Text(stringResource(R.string.recovery_field)) },
+                    isError = stage.problem != null,
+                    supportingText = {
+                        when (stage.problem) {
+                            PhraseProblem.NOT_A_PHRASE -> Text(stringResource(R.string.export_phrase_malformed))
+                            PhraseProblem.NOT_THIS_MEMORY -> Text(stringResource(R.string.export_phrase_wrong))
+                            null -> Unit
+                        }
+                    },
+                    minLines = 3,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { export.submitPhrase(phrase) }, enabled = phrase.isNotBlank() && !stage.checking, modifier = Modifier.heightIn(min = Spacing.minTouch)) {
+                Text(stringResource(R.string.export_phrase_continue))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = export::cancel, enabled = !stage.checking, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_cancel)) }
+        },
+    )
+}
+
+private tailrec fun Context.findFragmentActivity(): FragmentActivity? = when (this) {
+    is FragmentActivity -> this
+    is ContextWrapper -> baseContext.findFragmentActivity()
+    else -> null
+}

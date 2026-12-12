@@ -11,4 +11,5 @@ class SessionModels(val controller: AppController, val scope: CoroutineScope) {
     val people = PeopleModel(controller, scope)
     val item = ItemModel(controller, scope)
     val privacy = PrivacyModel(controller, scope)
+    val export = ExportModel(controller, scope)
 }

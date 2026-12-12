@@ -104,6 +104,8 @@ private fun auditActionRes(action: String): Int? = when (action) {
     "confirmation_requested" -> R.string.audit_action_confirm_requested
     "confirmation_accepted" -> R.string.audit_action_confirm_accepted
     "confirmation_rejected" -> R.string.audit_action_confirm_rejected
+    "export" -> R.string.audit_action_export
+    "restore" -> R.string.audit_action_restore
     else -> null
 }
 

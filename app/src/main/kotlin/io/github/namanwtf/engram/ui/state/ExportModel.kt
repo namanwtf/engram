@@ -1,0 +1,151 @@
+package io.github.namanwtf.engram.ui.state
+
+import android.net.Uri
+import android.provider.DocumentsContract
+import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.core.crypto.Recovery
+import io.github.namanwtf.engram.core.export.ExportException
+import io.github.namanwtf.engram.core.export.Exporter
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.BufferedOutputStream
+import java.time.LocalDate
+
+/** Where an export is. Each step waits for the person or for Android; nothing is written before [Writing]. */
+sealed interface ExportStage {
+    data object Idle : ExportStage
+    /** Asking Android who is holding the phone (biometric or screen lock). */
+    data object Authenticating : ExportStage
+    /** Typing the 17 words. [problem] says why the last try was not accepted. */
+    data class Phrase(val problem: PhraseProblem? = null, val checking: Boolean = false) : ExportStage
+    /** The system file picker is (about to be) open: the person chooses where the file goes. */
+    data object ChooseFile : ExportStage
+    data class Writing(val fraction: Float) : ExportStage
+    data class Done(val items: Long, val files: Long) : ExportStage
+    data class Failed(val message: Int) : ExportStage
+}
+
+enum class PhraseProblem { NOT_A_PHRASE, NOT_THIS_MEMORY }
+
+/**
+ * Export, step by step: the person proves who they are, types the recovery phrase (the vault keeps neither the phrase nor anything
+ * made from it, so it is checked against the stored recovery copy of the key; decisions D41), chooses a place with the system file
+ * picker (no storage permission), and the file is written by a coroutine in the open session with progress and cancel. Locking cancels
+ * it. A cancelled or failed export deletes the half-written document. The recovery key lives only in this object, from the phrase check
+ * to the end of the export, and is zeroed then.
+ */
+class ExportModel(private val c: AppController, private val scope: CoroutineScope) {
+    private val _stage = MutableStateFlow<ExportStage>(ExportStage.Idle)
+    val stage: StateFlow<ExportStage> = _stage
+
+    private var recoveryKey: ByteArray? = null
+    private var job: Job? = null
+    private var authClaimed = false
+    private var pickerClaimed = false
+
+    init {
+        // the session's scope ends when the memory locks: the key goes with it
+        scope.coroutineContext[Job]?.invokeOnCompletion { wipe() }
+    }
+
+    fun start() {
+        if (_stage.value !is ExportStage.Idle && _stage.value !is ExportStage.Done && _stage.value !is ExportStage.Failed) return
+        authClaimed = false; pickerClaimed = false
+        _stage.value = ExportStage.Authenticating
+    }
+
+    /** True once per authentication step: the screen asks Android exactly once, even after a rotation or a fold. */
+    fun claimAuth(): Boolean = (_stage.value == ExportStage.Authenticating && !authClaimed).also { if (it) authClaimed = true }
+
+    fun onAuthenticated() { if (_stage.value == ExportStage.Authenticating) _stage.value = ExportStage.Phrase() }
+
+    fun onAuthFailed(problem: AuthProblem?) {
+        if (_stage.value != ExportStage.Authenticating) return
+        _stage.value = if (problem == null) ExportStage.Idle else ExportStage.Failed(R.string.export_failed_auth)
+    }
+
+    fun submitPhrase(phrase: String) {
+        val st = _stage.value
+        if (st !is ExportStage.Phrase || st.checking) return
+        _stage.value = ExportStage.Phrase(checking = true)
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                if (Recovery.fromPhrase(phrase) == null) PhraseProblem.NOT_A_PHRASE to null
+                else c.vault.recoveryKeyFor(phrase)?.let { null to it } ?: (PhraseProblem.NOT_THIS_MEMORY to null)
+            }
+            if (_stage.value !is ExportStage.Phrase) { result.second?.fill(0); return@launch }
+            val key = result.second
+            if (key == null) { _stage.value = ExportStage.Phrase(problem = result.first); return@launch }
+            wipe(); recoveryKey = key
+            pickerClaimed = false
+            _stage.value = ExportStage.ChooseFile
+        }
+    }
+
+    /** True once per file choice: the screen opens the picker exactly once. */
+    fun claimPicker(): Boolean = (_stage.value == ExportStage.ChooseFile && !pickerClaimed).also { if (it) pickerClaimed = true }
+
+    /** A name for the file, offered in the picker. */
+    fun suggestedName(): String = "engram-" + LocalDate.now() + ".engram"
+
+    /** The picker answered: a document to write into, or null when the person backed out. */
+    fun onTarget(uri: Uri?) {
+        if (_stage.value != ExportStage.ChooseFile) return
+        val key = recoveryKey
+        if (uri == null || key == null) { cancel(); return }
+        _stage.value = ExportStage.Writing(0f)
+        job = scope.launch(Dispatchers.IO) {
+            val s = c.vault.session
+            var outcome: ExportStage = ExportStage.Failed(R.string.export_failed)
+            try {
+                if (s == null) throw ExportException(ExportException.Reason.CANCELLED, "locked")
+                val resolver = c.app.contentResolver
+                val raw = runCatching { resolver.openOutputStream(uri, "wt") }.getOrNull() ?: resolver.openOutputStream(uri, "w") ?: error("no stream")
+                var shown = -1
+                val summary = BufferedOutputStream(raw, 1 shl 16).use { out ->
+                    Exporter(s.store).export(
+                        key, out,
+                        progress = { done, total ->
+                            val pct = if (total <= 0) 100 else (done * 100 / total).toInt()
+                            if (pct != shown) { shown = pct; _stage.value = ExportStage.Writing(pct / 100f) }
+                        },
+                        cancelled = { !isActive || c.vault.session !== s },
+                    )
+                }
+                outcome = ExportStage.Done(summary.items, summary.files)
+            } catch (e: CancellationException) {
+                outcome = ExportStage.Idle
+            } catch (e: ExportException) {
+                outcome = if (e.reason == ExportException.Reason.CANCELLED) ExportStage.Idle else ExportStage.Failed(R.string.export_failed)
+            } catch (e: Exception) {
+                outcome = ExportStage.Failed(if (e is java.io.IOException || e is SecurityException) R.string.export_failed_write else R.string.export_failed)
+            } finally {
+                wipe()
+                // a file that is not complete is of no use to anyone: take it away again
+                if (outcome !is ExportStage.Done) runCatching { DocumentsContract.deleteDocument(c.app.contentResolver, uri) }
+            }
+            _stage.value = outcome
+            if (outcome is ExportStage.Done) c.changed() // the audit log has a new row
+            if (outcome == ExportStage.Idle) c.message(R.string.export_cancelled)
+        }
+    }
+
+    /** Stops whatever step this is; a running export stops at its next record and its file is deleted. */
+    fun cancel() {
+        val j = job
+        if (_stage.value is ExportStage.Writing && j != null) { j.cancel(); return }
+        wipe()
+        _stage.value = ExportStage.Idle
+    }
+
+    fun dismiss() { if (_stage.value is ExportStage.Done || _stage.value is ExportStage.Failed) _stage.value = ExportStage.Idle }
+
+    private fun wipe() { recoveryKey?.fill(0); recoveryKey = null }
+}

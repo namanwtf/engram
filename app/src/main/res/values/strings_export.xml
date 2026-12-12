@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Export (Privacy screen) -->
+    <string name="export_section">Export and restore</string>
+    <string name="export_body">Export writes everything Engram keeps, files included, to one file in a place you choose. The file is encrypted with your 17-word recovery phrase: anyone who has both the file and the phrase can read it, and nobody can without the phrase.</string>
+    <string name="export_forget_note">An export is a copy of that moment. Forgetting something later does not reach a file you already made: delete old exports yourself.</string>
+    <string name="export_start">Export memory</string>
+    <string name="export_auth_title">Export your memory</string>
+    <string name="export_auth_subtitle">Confirm it is you before Engram writes a copy</string>
+    <string name="export_phrase_title">Type your recovery phrase</string>
+    <string name="export_phrase_body">Engram does not keep your phrase, so it needs it to lock the file. It is checked against this memory before anything is written, and forgotten when the export ends.</string>
+    <string name="export_phrase_continue">Choose where to save</string>
+    <string name="export_phrase_malformed">That is not a recovery phrase. Check the number of words and their spelling.</string>
+    <string name="export_phrase_wrong">That phrase does not belong to this memory.</string>
+    <string name="export_writing">Writing the export: %1$d%%</string>
+    <string name="export_keep_open">Keep Engram open until it is done. If it locks, the export stops and the unfinished file is deleted.</string>
+    <plurals name="export_done">
+        <item quantity="one">Export written: %1$d memory.</item>
+        <item quantity="other">Export written: %1$d memories.</item>
+    </plurals>
+    <plurals name="export_done_files">
+        <item quantity="one">%1$d file included.</item>
+        <item quantity="other">%1$d files included.</item>
+    </plurals>
+    <string name="export_failed">The export did not finish. The unfinished file was deleted.</string>
+    <string name="export_failed_write">The file could not be written there. Try another place. The unfinished file was deleted.</string>
+    <string name="export_failed_auth">Android could not check who you are, so nothing was exported.</string>
+    <string name="export_cancelled">Export stopped. The unfinished file was deleted.</string>
+
+    <!-- Restore from Privacy -->
+    <string name="restore_privacy_body">A restore never merges into or replaces a memory that has things in it: it goes into a new, empty memory. To restore here, this memory has to be empty.</string>
+    <string name="restore_privacy_start">Restore an export instead of this empty memory</string>
+    <string name="restore_privacy_title">Replace this empty memory?</string>
+    <string name="restore_privacy_confirm">This empty memory, its key and its recovery phrase are deleted, and Engram opens the restore screen. The restored memory uses the phrase of the export.</string>
+    <string name="restore_privacy_go">Delete and restore</string>
+    <string name="restore_privacy_not_empty">This memory is not empty, so it cannot be replaced by a restore.</string>
+
+    <!-- Restore (first screen) -->
+    <string name="welcome_restore">Restore from an export</string>
+    <string name="restore_title">Restore from an export</string>
+    <string name="restore_body">Choose an export file made by Engram and type the 17-word recovery phrase it was made with. It goes into a new, empty memory on this phone, and that phrase stays the phrase of the restored memory.</string>
+    <string name="restore_sources_off">Every way of capturing starts off after a restore. Switch on the ones you want on the next screen.</string>
+    <string name="restore_choose">Choose export file</string>
+    <string name="restore_choose_other">Choose another file</string>
+    <string name="restore_no_file">No file chosen yet.</string>
+    <string name="restore_file">File: %1$s</string>
+    <string name="restore_file_unnamed">A file is chosen.</string>
+    <string name="restore_start">Restore</string>
+    <string name="restore_phase_read">Reading and checking the export</string>
+    <string name="restore_phase_rebuild">Rebuilding search, people and cards</string>
+    <string name="restore_keep_open">Keep Engram open until it is done. If it locks or you cancel, nothing is kept.</string>
+    <string name="restore_err_bad_phrase">That is not a recovery phrase. Check the number of words and their spelling.</string>
+    <string name="restore_err_wrong_phrase">This export was made with a different recovery phrase.</string>
+    <string name="restore_err_not_export">This file is not an Engram export.</string>
+    <string name="restore_err_unsupported">This export was made by a newer version of Engram. Update Engram, then try again.</string>
+    <string name="restore_err_damaged">This export is damaged or incomplete, so none of it was restored.</string>
+    <string name="restore_err_too_large">This export has a part larger than Engram writes, so none of it was restored.</string>
+    <string name="restore_err_unreadable">The file could not be read. Choose it again.</string>
+    <string name="restore_err_cancelled">The restore stopped and nothing was kept.</string>
+    <string name="restore_err_failed">The restore did not finish and nothing was kept. Try again.</string>
+
+    <!-- Activity log -->
+    <string name="audit_action_export">Exported the memory</string>
+    <string name="audit_action_restore">Restored from an export</string>
+</resources>
