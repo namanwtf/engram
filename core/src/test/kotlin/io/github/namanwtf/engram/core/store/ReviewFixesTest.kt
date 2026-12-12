@@ -93,7 +93,7 @@ class ReviewFixesTest {
         val f = StoreFixture(extractor = stub())
         val id = f.note("", kind = ItemKind.SCREENSHOT, attachments = listOf(NewAttachment("image", "image/png", ByteArray(10))))
         assertEquals(Sensitivity.PERSONAL, f.store.getItem(id)!!.sensitivity)
-        f.store.setRecognizedText(id, "Your OTP is 482913. Do not share.", "ocr")
+        f.store.setImageText(id, null, "Your OTP is 482913. Do not share.", 0.9f, "test")
         assertEquals(Sensitivity.SENSITIVE, f.store.getItem(id)!!.sensitivity)
         f.store.updateItem(id, sensitivity = Sensitivity.GENERAL) // the user's own choice is respected
         assertEquals(Sensitivity.GENERAL, f.store.getItem(id)!!.sensitivity)

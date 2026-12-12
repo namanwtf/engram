@@ -75,7 +75,7 @@ class StoreTest {
         val f = StoreFixture()
         val id = f.note("", kind = ItemKind.SCREENSHOT, attachments = listOf(NewAttachment("image", "image/png", ByteArray(10))))
         assertEquals(listOf(id to "ocr"), f.store.pendingJobs())
-        f.store.setRecognizedText(id, "Boarding pass gate 12", "ocr")
+        f.store.setImageText(id, null, "Boarding pass gate 12", 0.9f, "test")
         assertTrue(f.store.pendingJobs().isEmpty())
         assertTrue(f.store.search.search("boarding").any { it.item.id == id })
     }

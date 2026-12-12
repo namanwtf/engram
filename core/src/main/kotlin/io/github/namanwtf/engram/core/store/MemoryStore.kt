@@ -340,19 +340,6 @@ class MemoryStore(
         listOf(itemId),
     ) { RecognizedText(it.getString(0), it.getString(1), it.getStringOrNull(2), it.getString(3), it.getString(4), it.getDouble(5).toFloat(), it.getString(6), it.getLong(7)) }
 
-    /** Sets the text that OCR or speech recognition produced for an item and re-analyses it. */
-    fun setRecognizedText(itemId: String, text: String, jobKind: String) = synchronized(lock) {
-        db.transaction {
-            val old = getItemInternal(itemId) ?: return@transaction
-            val merged = (if (old.text.isBlank()) text else old.text + "\n" + text).take(MAX_TEXT_CHARS)
-            db.execute("UPDATE items SET text = ?, updated_at = ? WHERE id = ?", listOf(merged, now(), itemId))
-            db.execute("UPDATE jobs SET state = 'done' WHERE item_id = ? AND kind = ?", listOf(itemId, jobKind))
-            reclassify(itemId) // an OTP in a screenshot is only known once the text is
-            analyze(itemId)
-        }
-        cards.refreshForItem(itemId)
-    }
-
     /**
      * Stores the transcript of a voice note: it becomes the item's text (replacing an earlier automatic transcript), and everything
      * derived from text is rebuilt (full text, vector, extraction, sensitivity, cards). Changes nothing but the job when the person has
@@ -471,6 +458,11 @@ class MemoryStore(
             "SELECT item_id, kind FROM jobs WHERE state = 'pending'" + (if (kind != null) " AND kind = ?" else "") + " ORDER BY created_at",
             if (kind != null) listOf(kind) else emptyList(),
         ) { it.getString(0) to it.getString(1) }
+    }
+
+    /** True while [itemId] has a [kind] job waiting. */
+    fun isJobPending(itemId: String, kind: String): Boolean = synchronized(lock) {
+        db.count("SELECT COUNT(*) FROM jobs WHERE item_id = ? AND kind = ? AND state = 'pending'", listOf(itemId, kind)) > 0
     }
 
     /**
