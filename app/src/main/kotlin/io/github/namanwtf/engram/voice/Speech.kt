@@ -13,8 +13,8 @@ sealed interface SpeechStatus {
     data object NoModel : SpeechStatus
     /** A model is imported, but this phone has less memory than it needs. Voice notes are kept without text. */
     data class TooLittleMemory(val totalMb: Long, val neededMb: Long) : SpeechStatus
-    /** An imported model's files are damaged or do not belong together: Privacy, Models says which to import again. */
-    data object NeedsAttention : SpeechStatus
+    /** An imported model's files are damaged, or ([mismatch]) do not belong together: Privacy, Models says which to import again. */
+    data class NeedsAttention(val mismatch: Boolean) : SpeechStatus
 }
 
 /**
@@ -29,7 +29,8 @@ object Speech {
         SpeechModels.choose(states, ram)?.let { (cfg, files) -> return SpeechStatus.Ready(cfg, files) }
         val ready = SpeechModels.all.filter { states[it.modelId] is SpeechModelState.Ready }
         if (ready.isNotEmpty()) return SpeechStatus.TooLittleMemory(ram, ready.minOf { it.minRamMb })
-        val troubled = states.values.any { it is SpeechModelState.Damaged || it is SpeechModelState.Mismatch }
-        return if (troubled) SpeechStatus.NeedsAttention else SpeechStatus.NoModel
+        if (states.values.any { it is SpeechModelState.Mismatch }) return SpeechStatus.NeedsAttention(mismatch = true)
+        if (states.values.any { it is SpeechModelState.Damaged }) return SpeechStatus.NeedsAttention(mismatch = false)
+        return SpeechStatus.NoModel
     }
 }

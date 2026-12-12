@@ -29,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -112,7 +113,14 @@ fun ModelsSection(model: ModelsModel) {
             Text(stringResource(R.string.models_checking, roleName(it.spec)), style = MaterialTheme.typography.bodyMedium)
             LinearProgressIndicator(Modifier.fillMaxWidth())
         }
-        for (row in state.rows) ModelCard(row, busy = step !is ImportStep.Idle, onImport = { host.pickModelFile(row.spec.id) }, onRemove = { model.remove(row.spec.id) })
+        // files the runtime refused, or a recogniser and dictionary that do not fit, are "installed" yet must be importable again
+        val ocrReimport: Set<String> = when (val o = state.ocr) {
+            is ModelPacks.OcrAvailability.Broken -> o.ids.toSet()
+            is ModelPacks.OcrAvailability.Mismatch -> o.scripts.flatMap { listOf(ModelPacks.recognizerId(it), ModelPacks.dictionaryId(it)) }.toSet()
+            is ModelPacks.OcrAvailability.Ready -> o.unusable.flatMap { listOf(ModelPacks.recognizerId(it), ModelPacks.dictionaryId(it)) }.toSet()
+            else -> emptySet()
+        }
+        for (row in state.rows) ModelCard(row, busy = step !is ImportStep.Idle, reimport = row.spec.id in ocrReimport, onImport = { host.pickModelFile(row.spec.id) }, onRemove = { model.remove(row.spec.id) })
 
         if (state.speech.isNotEmpty()) {
             Text(stringResource(R.string.models_speech_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = Spacing.m))
@@ -141,10 +149,10 @@ fun ModelsSection(model: ModelsModel) {
 }
 
 @Composable
-private fun ModelCard(row: ModelRow, busy: Boolean, onImport: () -> Unit, onRemove: () -> Unit) {
+private fun ModelCard(row: ModelRow, busy: Boolean, reimport: Boolean, onImport: () -> Unit, onRemove: () -> Unit) {
     OutlinedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            ModelFile(row, roleName(row.spec), showNeeds = true, busy = busy, onImport = onImport, onRemove = onRemove)
+            ModelFile(row, roleName(row.spec), showNeeds = true, busy = busy, reimport = reimport, onImport = onImport, onRemove = onRemove)
         }
     }
 }
@@ -163,10 +171,30 @@ private fun SpeechCard(card: SpeechCardState, usedOther: Boolean, busy: Boolean,
             usedOther -> stringResource(R.string.models_speech_ready_other)
             else -> stringResource(R.string.models_speech_ready)
         }
-        is SpeechModelState.Damaged -> if (st.unopenable) stringResource(R.string.models_speech_unopenable) else stringResource(R.string.models_speech_damaged, fileNames(st.ids))
+        is SpeechModelState.Damaged ->
+            if (st.unopenable) stringResource(R.string.models_speech_unopenable)
+            else pluralStringResource(R.plurals.models_speech_damaged, st.ids.size, fileNames(st.ids))
         is SpeechModelState.Mismatch ->
-            if (st.pinChanged.isNotEmpty()) stringResource(R.string.models_speech_pin_changed, fileNames(st.pinChanged)) else stringResource(R.string.models_speech_mismatch)
+            if (st.pinChanged.isNotEmpty()) pluralStringResource(R.plurals.models_speech_pin_changed, st.pinChanged.size, fileNames(st.pinChanged))
+            else stringResource(R.string.models_speech_mismatch)
     }
+    // every file is installed and sound by itself, yet together they are refused: each must be importable again (activate replaces)
+    var confirmRemove by rememberSaveable(card.modelId) { mutableStateOf(false) }
+    if (confirmRemove) {
+        AlertDialog(
+            onDismissRequest = { confirmRemove = false },
+            title = { Text(stringResource(R.string.models_speech_remove_title, name)) },
+            text = { Text(stringResource(R.string.models_speech_remove_body)) },
+            confirmButton = {
+                TextButton(onClick = { confirmRemove = false; onRemoveAll() }, modifier = Modifier.heightIn(min = Spacing.minTouch)) {
+                    Text(stringResource(R.string.action_remove), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmRemove = false }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_cancel)) } },
+        )
+    }
+    val reimport = (card.state is SpeechModelState.Mismatch && card.state.pinChanged.isEmpty()) ||
+        (card.state is SpeechModelState.Damaged && card.state.unopenable)
     OutlinedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Text(name, style = MaterialTheme.typography.titleSmall)
@@ -176,13 +204,16 @@ private fun SpeechCard(card: SpeechCardState, usedOther: Boolean, busy: Boolean,
             Text(status, style = MaterialTheme.typography.bodyMedium, color = if (problem) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
             if (card.rows.any { it.status != ModelStatus.NotInstalled }) {
                 val removeAll = stringResource(R.string.models_speech_remove_all_cd, name)
-                TextButton(onClick = onRemoveAll, enabled = !busy, modifier = Modifier.heightIn(min = Spacing.minTouch).semantics { contentDescription = removeAll }) {
+                TextButton(onClick = { confirmRemove = true }, enabled = !busy, modifier = Modifier.heightIn(min = Spacing.minTouch).semantics { contentDescription = removeAll }) {
                     Text(stringResource(R.string.models_speech_remove_all), color = MaterialTheme.colorScheme.error)
                 }
             }
             for (row in card.rows) {
                 HorizontalDivider(Modifier.padding(vertical = Spacing.xs))
-                ModelFile(row, speechRoleName(row.spec), showNeeds = false, busy = busy, onImport = { onImport(row.spec.id) }, onRemove = { onRemove(row.spec.id) }, label = roleName(row.spec))
+                ModelFile(
+                    row, speechRoleName(row.spec), showNeeds = false, busy = busy, reimport = reimport,
+                    onImport = { onImport(row.spec.id) }, onRemove = { onRemove(row.spec.id) }, label = roleName(row.spec),
+                )
             }
         }
     }
@@ -193,7 +224,7 @@ private fun SpeechCard(card: SpeechCardState, usedOther: Boolean, busy: Boolean,
  * "Whisper tiny: Encoder", where the visible title is short).
  */
 @Composable
-private fun ModelFile(row: ModelRow, name: String, showNeeds: Boolean, busy: Boolean, onImport: () -> Unit, onRemove: () -> Unit, label: String = name) {
+private fun ModelFile(row: ModelRow, name: String, showNeeds: Boolean, busy: Boolean, reimport: Boolean, onImport: () -> Unit, onRemove: () -> Unit, label: String = name) {
     val spec = row.spec
     Text(name, style = MaterialTheme.typography.titleSmall)
     if (showNeeds) Text(stringResource(R.string.models_needs, spec.licence, memoryText(spec.minRamMb.toLong())), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -227,7 +258,7 @@ private fun ModelFile(row: ModelRow, name: String, showNeeds: Boolean, busy: Boo
     if (!row.fits) Text(stringResource(R.string.models_unfit), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
         val importLabel = stringResource(R.string.models_import_cd, label)
-        if (row.status !is ModelStatus.Ready && row.fits) {
+        if ((row.status !is ModelStatus.Ready || reimport) && row.fits) {
             OutlinedButton(onClick = onImport, enabled = !busy, modifier = Modifier.heightIn(min = Spacing.minTouch).semantics { contentDescription = importLabel }) {
                 Text(stringResource(R.string.models_import))
             }

@@ -69,12 +69,20 @@
     <string name="models_speech_ready">Ready: voice notes are turned into text on this phone.</string>
     <string name="models_speech_ready_other">Ready, but not used: the other speech model is better and also installed.</string>
     <string name="models_speech_unfit">Installed, but this phone has too little memory for it (it needs %1$s).</string>
-    <string name="models_speech_damaged">Damaged: %1$s. Import it again.</string>
+    <plurals name="models_speech_damaged">
+        <item quantity="one">This file is damaged: %1$s. Import it again.</item>
+        <item quantity="other">These files are damaged: %1$s. Import them again.</item>
+    </plurals>
     <string name="models_speech_unopenable">These files could not be opened. Import them again.</string>
-    <string name="models_speech_pin_changed">This version of Engram expects other files: %1$s. Import them again.</string>
+    <plurals name="models_speech_pin_changed">
+        <item quantity="one">This version of Engram expects another file: %1$s. Import it again.</item>
+        <item quantity="other">This version of Engram expects other files: %1$s. Import them again.</item>
+    </plurals>
     <string name="models_speech_mismatch">These files do not belong together: one of them is from another model or export. Import the files of this model.</string>
     <string name="models_speech_remove_all">Remove model</string>
     <string name="models_speech_remove_all_cd">Remove all files of %1$s</string>
+    <string name="models_speech_remove_title">Remove %1$s?</string>
+    <string name="models_speech_remove_body">All its files are deleted from this phone. Your voice notes stay; new ones are kept without text until a speech model is imported again.</string>
     <string name="models_speech_file">%1$s: %2$s</string>
     <string name="models_role_speech_encoder">Encoder</string>
     <string name="models_role_speech_decoder">Decoder</string>

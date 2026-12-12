@@ -28,6 +28,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 
 /** A link of an item, with the name of what it points at ("mentions Asha Sharma"). */
 data class LinkView(val link: Link, val targetName: String?, val targetEntityId: String?, val targetType: EntityType?)
@@ -103,10 +106,9 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
         _reading.update { it + id }
         scope.launch {
             try {
-                val o = withContext(Dispatchers.Default) {
-                    val job = coroutineContext
+                val o = modelCall { stop ->
                     // nothing that goes wrong in a reading may take the app down: it is said in words
-                    try { OcrRunner.readItem(c.app, id) { !job.isActive } } catch (t: OutOfMemoryError) { OcrOutcome.TooLarge("OutOfMemoryError") }
+                    try { OcrRunner.readItem(c.app, id, stop) } catch (t: OutOfMemoryError) { OcrOutcome.TooLarge("OutOfMemoryError") }
                     catch (t: kotlinx.coroutines.CancellationException) { throw t } catch (t: Exception) { OcrOutcome.Failed(t.javaClass.simpleName) }
                 }
                 when (o) {
@@ -127,6 +129,21 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
     }
 
     fun retry() { c.changed() }
+
+    /**
+     * Runs a blocking model call on the IO pool (it may wait minutes for the model lock while the other kind of model runs, which
+     * must not hold a thread of the shared Default pool). [block] gets a stop check that turns true when this coroutine is cancelled;
+     * a waiter on the model lock is woken at once then (a completion handler would only run once the blocking call returned).
+     */
+    private suspend fun <T> modelCall(block: (stop: () -> Boolean) -> T): T = coroutineScope {
+        val waker = launch { try { awaitCancellation() } finally { c.app.models.work.wake() } }
+        try {
+            withContext(Dispatchers.IO) {
+                val job = coroutineContext[Job]
+                block { job?.isActive == false }
+            }
+        } finally { waker.cancel() }
+    }
 
     /** A change the person made on this screen: if it did not go through, they are told (nothing is said when Engram locked meanwhile). */
     private fun change(block: io.github.namanwtf.engram.core.store.MemoryStore.() -> Unit) {
@@ -190,11 +207,17 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
         c.scope.launch {
             c.store { requeueJob(id, "transcribe") } ?: return@launch
             c.changed()
-            val outcome = withContext(Dispatchers.Default) { c.app.voice.transcribe(id) }
+            val outcome = modelCall { stop -> c.app.voice.transcribe(id, stop) }
             when (outcome) {
                 TranscribeOutcome.DONE -> c.message(R.string.msg_transcribed)
                 TranscribeOutcome.KEPT_CORRECTION -> c.message(R.string.msg_transcript_kept)
-                TranscribeOutcome.NO_MODEL -> c.message(R.string.transcript_no_model)
+                // the model may have been found not to fit only now, when it was opened: say what is wrong, not "import it"
+                TranscribeOutcome.NO_MODEL -> c.message(
+                    when (val st = withContext(Dispatchers.IO) { c.app.voice.status() }) {
+                        is SpeechStatus.NeedsAttention -> if (st.mismatch) R.string.msg_speech_mismatch else R.string.msg_speech_damaged
+                        else -> R.string.transcript_no_model
+                    },
+                )
                 TranscribeOutcome.FAILED, TranscribeOutcome.GAVE_UP -> c.message(R.string.msg_transcribe_failed)
                 TranscribeOutcome.LOCKED, TranscribeOutcome.STOPPED, TranscribeOutcome.NOTHING_TO_DO, TranscribeOutcome.FORGOTTEN -> Unit
             }
