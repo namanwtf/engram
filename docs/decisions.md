@@ -702,19 +702,30 @@ informative, not part of the contract. Section 7 of spec/cosmos-link-v1.md point
 Link action whose meta-data offer the AI role, takes only Atom's package from the pinned allowlist (config/cosmos-trust.json, the
 same `ATOM_CERT_SHA256` fingerprint), compares the signing certificate SHA-256 before binding and again once connected, binds the
 explicit component, sends `initialize` and one request off the main thread, stops waiting at its deadline (45 s by default, never
-more than 60 s of binding), and unbinds in all cases. No polling, no wake lock, no foreground service, no binding kept between taps.
+more than 60 s of binding), and unbinds in all cases. The binder calls run on their own thread; when Engram stops waiting (deadline,
+Stop, a setting changed, a lock) the exchange is marked abandoned under a lock before the unbind, and the request is sent only if it
+was not, so a late `initialize` never lets the items go after Engram gave up. The provider's identity is checked by package and
+certificate through the package manager, before binding and after connecting, not by the UID behind the binder: Android has no
+client API for a bound service's UID. The remaining gap (the package replaced between the second check and the call) needs a
+reinstall that drops the binding, or root, which the threat model already leaves out. A package has exactly one Cosmos Link
+service with PROVIDER = 1 (now said in the spec); a package with two is not used as an AI provider. No polling, no wake lock, no foreground service, no binding kept between taps.
 A debug build also trusts `io.github.namanwtf.atom.debug` signed with Engram's own debug key, behind BuildConfig.DEBUG_TRUST, and
 lists that package in `<queries>` only in the debug manifest. tools/ci/check_trust_asset.py allows that extra query only for a debug
-APK and fails a release dex that carries the debug entry's name ("atom (debug build)").
+APK and fails a release dex that carries the debug entry's name ("atom (debug build)") or the debug package name.
 
 **D113. Every AI request is an audit row without content.** Action `ai.generate`, actor the provider's package, data class the
 privacy mode (`on_device_only` or `allow_cloud`), the number of items, and a detail line: task, characters sent, where it was
-answered (on_device or cloud), the result (ok, an error name, or cancelled) and the ids of the items sent. No question, item text or
+answered (on_device or cloud), the result (ok, an error name, cancelled, or pending) and the ids of the items sent; for `privacy_broken`, where the provider said
+it ran. No question, item text or
 answer is written. A tap that has nothing it may send (only sensitive items, or only personal ones with the switch off) stops in
 Engram before Atom is looked for and writes no row; from the moment Atom is looked for a row is written, with item ids only if the
-data was handed to the provider (so "not installed" or "not the real Atom" rows carry none). The
-Audit screen shows these rows in plain words. Forgetting an item does not rewrite earlier audit rows, as for every Cosmos Link read:
-the row keeps the item's random id and nothing else of it (a test checks this). No schema change: the existing audit table is used.
+data was handed to the provider (so "not installed" or "not the real Atom" rows carry none). The row of a request that reaches
+Atom is written before anything is sent (result `pending`, with the ids about to go) and updated with the result; when it cannot be
+written (Engram locked) nothing is sent, and a row left `pending` by a lock is read as "may have been sent". The Audit screen shows
+these rows in plain words, and the new value of every `ai_setting` change. Item ids are ULIDs and carry the item's creation time, so
+the forget (`Forgetter.forgetItems`, every forget path goes through it) removes the forgotten ids from every `ai.generate` row in its
+own transaction; the count of items sent stays (tests check both, also for a request still running during the forget). Other audit
+rows hold counts, not ids. `open_in_atom` is counted with the reads per app. No schema change: the existing audit table is used.
 
 **D114. What is sent, and how it fits.** Never a sensitive item. "Personal" for the AI switch means what other people wrote: a
 notification, a message, an incoming item or anything with a sender; that is what the switch holds back by default. (Engram's own
@@ -726,23 +737,32 @@ virama, a ZWJ sequence or a flag), cut items are marked `truncated`, and the enc
 **D115. Ask, Draft reply and Summarize: text out, nothing done.** Search has an "Ask" button when AI is on: Engram runs its own
 search for the question, sends the top 8 allowed hits with the `answer` task, and shows the answer with "Answered by <model> on this
 phone" (or "in the cloud via Atom") and the items it cites as chips. Citations that name no item that was sent are dropped. The
-answer is not saved; Save makes a typed note through the normal capture path, with the question as title and "from Atom" in the
-text, which is forgotten like any note. A reply-owed card offers "Draft with Atom" (the draft is shown with Copy only); follow-up and
+answer is not saved; Save makes a typed note through the normal capture path, with the question as title (cut on a whole
+character) and "from Atom" in the text, which is forgotten like any note. When any item that was sent was personal, the note is
+marked personal too (a reserved conversation key, so no person and no card is made of it) and is not sent again while that switch
+is off. A changed search clears an answer to the old question. Ask and the card dialog each have their own request, so stopping
+one leaves the other, and changing the mode or the personal switch stops both. Settings binds Atom for `ai.info` only on "Check
+again" or when AI is first switched on; opening Privacy reads the package manager and shows the last answer. A reply-owed card offers "Draft with Atom" (the draft is shown with Copy only); follow-up and
 trip cards offer "Summarize with Atom". Answers are cleaned of control and bidi-override characters and cut to the task's limit;
 links in them are not made clickable and nothing in them is run. The instructions ask for the language and script of the question
 (English, Hindi in Devanagari, or Hinglish); whether a model follows that is up to the model.
 
 **D116. "Open in Atom" is a plain share.** An item's menu has "Open in Atom" when Atom is installed, passes the package and certificate
 check, and has a screen for shared text: `ACTION_SEND`, `text/plain`, with Atom's package set. It is not offered for sensitive items.
-The first time, a note says the text goes to Atom and Atom's rules apply from there. It needs no AI role, so it is the one AI feature
+The first time, a note says the text goes to Atom and Atom's rules apply from there. The package and certificate check runs again
+at the tap, and the share is made only if it still names the same package and its audit row was written. It needs no AI role, so it is the one AI feature
 that works with today's Atom. It is an audit row (`open_in_atom`).
 
 **D117. A fake AI provider lives in the debug build only.** For instrumented tests, app/src/debug has a non-exported
-`FakeAiProviderService` that answers `ai.info` and `ai.generate` (a local or cloud answer, `busy`, or a slow answer), and refuses to
-bind until a test switches it on. It is not in the release source set, so it is not in a release APK, and the manifest check stays
+`FakeAiProviderService` that answers `ai.info` and `ai.generate` (a local or cloud answer, `busy`, a slow answer, or a slow
+`initialize`), and refuses to bind until a test switches it on. It answers its own debug action, not the Cosmos Link action, so
+Engram's package keeps exactly one Link service in debug builds too (the first version listed it under the Link action, and the
+Link instrumented tests, which expect one service, failed on the emulators); the tests give the client that action. It cannot
+live in the test APK: that APK's services run in their own process, where the test cannot see what the fake received. It is not in the release source set, so it is not in a release APK, and the manifest check stays
 green because it is not exported. The tests bind it through the real client: found, checked, called, unbound; a provider with
 another key is never bound; a release-like build with no fingerprint trusts nothing; a cloud answer to an on-device request is
-refused; the deadline unbinds. They are compiled with the other checks and run by the e2e workflow's emulator; they have not run
+refused; the deadline unbinds; nothing is sent after the deadline or a cancel, even when `initialize` answers late; nothing is
+bound when the audit row cannot be written. They are compiled with the other checks and run by the e2e workflow's emulator; they have not run
 here (no emulator).
 
 **D118. The release workflow passes every app's fingerprint.** The "Build and sign the release APK" step and the workflow's

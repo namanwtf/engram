@@ -14,6 +14,8 @@ Words: the **caller** is the app that asks (it holds the data and decides what t
 
 - The provider exports the bound service of Cosmos Link v1 (action `io.github.namanwtf.cosmos.action.LINK`, AIDL
   `ICosmosProvider`, meta-data `io.github.namanwtf.cosmos.PROVIDER` = `1`).
+- A package has exactly one service for the Link action with `io.github.namanwtf.cosmos.PROVIDER` = `1` (base section 1). A caller
+  that finds more than one does not use the package as an AI provider.
 - It adds the meta-data `io.github.namanwtf.cosmos.AI` = `1` to that service. A service without it does not offer this role, and a
   caller does not call `ai.*` tools on it.
 - The caller resolves the service with `queryIntentServices` for the action **in the package it expects** (`setPackage`), reads the

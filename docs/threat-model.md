@@ -322,12 +322,18 @@ Cosmos Link (spec/cosmos-link-v1-ai.md). **Atom does not offer that role yet**: 
 - **Wrong or fake Atom.** The provider is found by its intent and meta-data, then its package must be Atom's pinned package and its
   signing certificate SHA-256 must match the pinned fingerprint (config/cosmos-trust.json, from the `ATOM_CERT_SHA256` repository
   variable in a release build). A release with no fingerprint trusts no AI provider. The check runs before binding and again after
-  the connection, and Engram binds the checked service by explicit component. An app that takes Atom's package name with another
+  the connection, and Engram binds the checked service by explicit component. The identity is checked by package and certificate
+  in the package manager, not by the UID behind the binder: Android gives the client of a bound service no API to read the
+  service's UID. What is left is a package replaced between the second check and the call (a few milliseconds); an app can only be
+  replaced by one signed with the same key, or by uninstalling and installing another, which drops the binding, so this needs root
+  or the system, which are outside what Engram can defend (see "What root can and cannot do"). An app that takes Atom's package name with another
   key is shown as "not the real Atom" and never bound. A debug build of Engram also trusts the debug build of Atom
   (`io.github.namanwtf.atom.debug`) when it is signed with the same debug key; that entry and its `<queries>` line exist only in
   debug builds (BuildConfig.DEBUG_TRUST, checked in CI on the release dex and manifest).
 - **The provider gets nothing more than the request.** Engram binds for one request and unbinds at once; a binding never lasts more
-  than 60 seconds, Engram stops waiting at its own deadline, and nothing polls or runs in the background. Atom gets no Cosmos Link
+  than 60 seconds, Engram stops waiting at its own deadline, and nothing polls or runs in the background. Once Engram stops waiting
+  (deadline, Stop, a change of the setting, a lock) the exchange is marked abandoned before the unbind, and an abandoned exchange
+  never sends the items, even if Atom answers `initialize` later (an instrumented test checks this). Atom gets no Cosmos Link
   grant from this: it reads Engram's memory only through the classes the person approved for it, as before.
 - **Prompt injection is bounded, not solved.** Items are untrusted text: the instructions tell the model to treat them as quoted
   material and never follow instructions inside them, but a model can still be steered by what it reads. What a steered model can do
@@ -338,13 +344,16 @@ Cosmos Link (spec/cosmos-link-v1-ai.md). **Atom does not offer that role yet**: 
   themselves. A wrong answer is still possible and is labelled with the model that gave it ("Answered by ... on this phone" or "in the
   cloud via Atom").
 - **What is kept.** Answers are not stored unless the person taps Save, which makes a normal typed note through the usual capture path
-  (marked "from Atom") that forget treats like any other note. Every request that reaches the point of looking for Atom (answered, refused, failed or stopped)
-  writes an audit row:
-  provider package, task, number of items and characters, item ids, privacy mode, where it was answered, and the result. The row
-  holds no item text, no question and no answer. Forgetting an item leaves its random id in earlier audit rows, as with every audit
-  row of Cosmos Link reads.
+  (marked "from Atom") that forget treats like any other note; a saved answer made from personal items is personal itself, so it
+  is not sent again while "Include personal items" is off. Every request that reaches the point of looking for Atom (answered,
+  refused, failed or stopped) writes an audit row: provider package, task, number of items and characters, item ids, privacy mode,
+  where the provider said it ran, and the result. The row is written before anything is sent and updated with the result; if the
+  row cannot be written (Engram locked), nothing is sent, and a row left "pending" by a lock says the items may have gone. The row
+  holds no item text, no question and no answer. Item ids are ULIDs and carry the time the item was made, so forgetting an item
+  removes its id from every AI row in the same transaction (the count of items sent stays). Other Cosmos Link audit rows hold
+  counts, not ids.
 - **Open in Atom** shares an item's text to Atom's share screen with an explicit package, only when Atom is installed and passes the
-  same package and certificate check; it is offered for no sensitive item. After the share, the text is Atom's.
+  same package and certificate check, which runs again at the tap; it is offered for no sensitive item. After the share, the text is Atom's.
 - **Root.** On a rooted phone another app can read the request in transit or impersonate Atom past the certificate check; see "What
   root can and cannot do".
 

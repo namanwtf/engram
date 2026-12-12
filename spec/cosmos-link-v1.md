@@ -10,6 +10,9 @@ a client can rely on it, and which a later revision of the contract may make nor
 - An exported, bound `Service`.
 - Intent action: `io.github.namanwtf.cosmos.action.LINK`.
 - Manifest meta-data on the service: `io.github.namanwtf.cosmos.PROVIDER` = `1`.
+- One such service per package **(Engram)**: Engram's package, debug builds included, has exactly one service for this action, so
+  a client can resolve it with `queryIntentServices` and expect a single result. A client that finds more than one in a package
+  should not guess which to bind.
 - Binder interface (AIDL):
 
 ```aidl
