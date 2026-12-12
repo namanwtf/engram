@@ -75,10 +75,10 @@ class CosmosLinkInstrumentedTest {
         val c = client()
         app.vault.lock()
         try { c.searchAll("x"); fail("a locked memory must not answer") } catch (e: LinkException) { assertEquals(-32001, e.code) }
-        assertEquals("queued", c.capture("Left while locked")["status"]!!.jsonPrimitive.content)
+        assertEquals("queued", c.capture("Left while locked, zebrafinch")["status"]!!.jsonPrimitive.content)
         app.vault.unlock()
-        app.vault.drain()
-        assertEquals(1, c.searchAll("locked").size)
+        app.vault.drain() // waits for the drain that unlock queued: the envelope is stored once
+        assertEquals(1, c.searchAll("zebrafinch").size)
     }
 
     @Test fun cardsAreProducedWithoutAnyOtherApp() {

@@ -42,7 +42,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     private val blobDir = File(context.filesDir, "blobs")
     private val keystore = KeystoreWrapper()
     /** One thread for the inbox and for closing a locked session, so the two never overlap and a close always runs after the work it interrupted. */
-    private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "engram-vault").apply { isDaemon = true } }
+    private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, WORKER_NAME).apply { isDaemon = true } }
 
     private val _state = MutableStateFlow(if (File(root, "vault.ok").exists()) VaultState.LOCKED else VaultState.UNINITIALIZED)
     val state: StateFlow<VaultState> = _state
@@ -227,16 +227,20 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         if (session != null) drainAsync()
     }
 
-    fun drainAsync() { worker.execute { runCatching { drain() } } }
+    fun drainAsync() { worker.execute { runCatching { drainNow() } } }
 
     private val failures = HashMap<String, Int>()
 
     /**
      * Opens every envelope and stores it. An envelope that cannot be opened (damaged, or not made for this vault) is deleted and noted
      * in the audit log; one that opens but cannot be stored is retried at the next unlock and set aside after three tries, so it can
-     * never block the ones behind it. Returns the number stored.
+     * never block the ones behind it. Returns the number stored. Runs on the worker thread, after any drain already queued, and waits
+     * for it: two drains at once would store the same envelope twice.
      */
-    fun drain(): Int {
+    fun drain(): Int =
+        if (Thread.currentThread().name == WORKER_NAME) drainNow() else worker.submit(Callable { drainNow() }).get()
+
+    private fun drainNow(): Int {
         var s = session ?: return 0
         val pub = File(root, "inbox.pub").readBytes()
         val priv = Aead.open(s.keys.inbox, File(root, "inbox.key").readBytes(), INBOX_AAD)
@@ -323,6 +327,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     }
 
     private companion object {
+        const val WORKER_NAME = "engram-vault"
         val INBOX_AAD = "engram/inbox-key/v1".toByteArray()
         const val MAX_INBOX_FILES = 500
         const val MAX_INBOX_BYTES = 256L * 1024 * 1024

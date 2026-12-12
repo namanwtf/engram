@@ -1,13 +1,12 @@
 package io.github.namanwtf.engram
 
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.namanwtf.engram.link.LinkApprovalActivity
-import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -18,8 +17,9 @@ class LinkApprovalInstrumentedTest {
 
     @Test fun withoutAnIdentifiedCallerNothingCanBeApproved() {
         val intent = Intent(ctx, LinkApprovalActivity::class.java).putExtra(LinkApprovalActivity.EXTRA_DATA_CLASS, "memory.read.sensitive")
+        // started with startActivity, not for a result: Android names no calling package, so there is nobody to approve
         ActivityScenario.launch<LinkApprovalActivity>(intent).use { s ->
-            assertEquals(Activity.RESULT_CANCELED, s.result.resultCode)
+            s.onActivity { a -> assertNull(a.callingPackage); assertNull(a.identifiedCaller) }
         }
     }
 }

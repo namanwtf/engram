@@ -63,6 +63,9 @@ import kotlinx.coroutines.withContext
  */
 class LinkApprovalActivity : FragmentActivity() {
     private var caller: String? = null
+
+    /** The package this screen would approve, or null when the system named no caller. For tests. */
+    @androidx.annotation.VisibleForTesting internal val identifiedCaller: String? get() = caller
     private var certs: Set<String> = emptySet()
     private var dataClass: String? = null
     private var impersonates: String? = null

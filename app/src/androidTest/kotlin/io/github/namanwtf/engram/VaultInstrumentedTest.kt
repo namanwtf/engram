@@ -146,6 +146,7 @@ class VaultInstrumentedTest {
         v.create()
         val pub = File(ctx.filesDir, "vault/inbox.pub").readBytes()
         val inbox = File(ctx.filesDir, "inbox")
+        v.drain() // the drain that create() queued has run: nothing will pick up the files below
         fun put(name: String, source: CaptureSource) {
             // written straight to the directory so nothing drains it: the same file a locked capture would have left
             File(inbox, name).writeBytes(Envelope.seal(pub, NewCapture(source, ItemKind.NOTE, "waiting", createdAt = System.currentTimeMillis())))
