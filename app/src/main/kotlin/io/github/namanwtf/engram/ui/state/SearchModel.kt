@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.stateIn
 
 enum class SearchRange(val days: Int?) { ANY(null), WEEK(7), MONTH(30), YEAR(365) }
 
-data class SearchState(val searching: Boolean = false, val hits: List<SearchHit> = emptyList(), val query: String = "")
+data class SearchState(val hits: List<SearchHit> = emptyList(), val query: String = "")
 
 class SearchModel(private val c: AppController, scope: CoroutineScope) {
     /** The text in the box. Compose state, so the field never lags behind the keyboard. */
@@ -34,7 +34,7 @@ class SearchModel(private val c: AppController, scope: CoroutineScope) {
             if (q.isEmpty()) return@mapLatest SearchState()
             val since = r.days?.let { System.currentTimeMillis() - it * 86_400_000L }
             val hits = c.store { search.search(q, limit = 40, filter = SearchFilter(kinds = k.ifEmpty { null }, since = since)) }
-            SearchState(searching = false, hits = hits.orEmpty(), query = q)
+            SearchState(hits = hits.orEmpty(), query = q)
         }
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), SearchState())
 

@@ -26,7 +26,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -34,6 +36,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.ui.state.AppController
@@ -48,7 +52,9 @@ fun LockScreen(activity: FragmentActivity, controller: AppController, model: Loc
     val problem by model.problem.collectAsStateWithLifecycle()
     val busy by model.busy.collectAsStateWithLifecycle()
     val waiting by controller.pendingInbox.collectAsStateWithLifecycle()
-    val availability = remember(auth) { auth.availability() }
+    // looked at again each time the screen comes back, so setting a screen lock in Settings and returning works
+    var availability by remember(auth) { mutableStateOf(auth.availability()) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { availability = auth.availability() }
     val promptTitle = stringResource(R.string.prompt_title)
     val promptSubtitle = stringResource(R.string.prompt_subtitle)
 
