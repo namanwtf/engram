@@ -26,7 +26,7 @@ Exactly these lines, in this order, each ending in `\n`. A reader refuses a miss
 | --- | --- |
 | `engram-export` | `1` |
 | `format` | `1` (the same as the format byte) |
-| `schema` | the database schema version of the writer (`core/.../db/Schema.kt`); a reader refuses a schema newer than its own |
+| `schema` | the database schema that format 1 holds: always `4` (`ExportFormat.FORMAT1_SCHEMA`); a reader refuses any other value, as older or newer |
 | `created` | milliseconds since 1970 (UTC) when the export started |
 | `export_id` | 16 random bytes, hex: names this export, and salts its key |
 | `kdf` | `hkdf-sha256` |
@@ -102,9 +102,15 @@ screenshot, photo, voice, web, event, other`; a `sensitivity` (items and events)
 `image, audio, file`; a `mime` that is not `type/subtype` of letters, digits and `!#$&^_.+-` (at most 127 characters); an `image`
 file whose mime is not `image/...` or an `audio` file whose mime is not `audio/...`; an item `source` or a consent key whose source
 (the part before `:`) is not a capture source of this build; a `source_hash` or `key_hash` that is not 64 lower-case hex digits; a
-`recognized_text.kind` other than `ocr`; a confidence outside 0 to 1; a transcript or a reading for an item that is not in the
-export, or (checked at END) for a file that did not come with its item. Two items with the same `source` and `source_key` are
-damage too (the unique index). A sensitivity is never lowered by a restore.
+`recognized_text.kind` other than `ocr`; a confidence outside 0 to 1; a `model_id` longer than 100 characters or a transcript
+`language` longer than 40; a `sender`, `app`, `thread`, source key or consent identity longer than 1000 characters (capture keeps
+them within that: a longer source key is cut and ends with the SHA-256 of the whole key); a transcript or a reading for an item that
+is not in the export, or (checked at END) for a file that did not come with its item. A transcript whose `attachment_id` is empty is
+the person's own words on a voice note with no audio: it is kept when that item has no audio file, and is damage when it has one.
+Ids are checked in events, items, entities, aliases, facts, links (`id`, `src_id`, `dst_id`, `item_id`, `extraction_id`), promises
+(`id`, `item_id`, `extraction_id`, `entity_id`), transcripts and readings. A consent row for `manual` (a note typed in Engram, which
+has no switch) is skipped. Two items with the same `source` and `source_key` are damage too (the unique index). A sensitivity is
+never lowered by a restore.
 
 **Order**: ROW records in ascending table code, rows of one table in the writer's insertion order; then the files, each as
 FILE_BEGIN, its FILE_DATA pieces in order, FILE_END; then END; then the end of the stream. Anything out of order, a FILE_DATA outside
@@ -124,12 +130,17 @@ a file, a row after the first file, a file for an item that is not in the export
 | 8 | capture_consents | source, enabled, updated_at, detail, identity? | all (per source, per app `notification:<package>`, per calendar `calendar:<id>` with the identity it was given for) |
 | 9 | source_tombstones | source, key_hash, created_at | all: the SHA-256 (hex) of the source key of each item forgotten on its own |
 | 10 | transcripts | item_id, attachment_id, model_id, language, confidence (double), created_at, updated_at, user_state | all |
-| 11 | recognized_text | id, item_id, attachment_id?, kind, text, confidence (double), model_id, created_at | all |
+| 11 | recognized_text | id, item_id, attachment_id?, kind, text, confidence (double), model_id, created_at | all, with a blank `text` for a picture read that held no text (so it is not read again) |
 | 12 | card states | kind, item_id, anchor, state, created_at, shown_at?, acted_at?, snooze_until? | every card with an anchor (below) |
 
-The header's `schema` line is the writer's database schema (4 for this build: source keys and consent identities came with 2,
-transcripts with 3, read text with 4). Tables 9 to 11 and the last two columns of `items` and of `capture_consents` were added to
-format 1 before it shipped, so format 1 has them all; the codes are in ascending order of the body, card states last.
+Format 1 is fixed at database schema 4 (`FORMAT1_SCHEMA`): the header's `schema` line is always 4, and a reader refuses any other
+value as an unsupported version, saying whether the file is older (an earlier schema) or newer. Source keys and consent identities
+came with schema 2, transcripts with 3, read text with 4; tables 9 to 11 and the last two columns of `items` and of `capture_consents`
+were added to format 1 before it shipped, so format 1 has them all. The codes are in ascending order of the body, card states last.
+A test walks every table and column of a migrated database and fails unless each is exported or on a list of what is left out on
+purpose (the schema version, vectors, the full-text tables, jobs, the audit log, approvals and requests of other apps, counters, the
+forget lock, `items.rid`, where and under which key a file is stored, and the parts of a card that are made again), so a migration
+cannot drop data from exports without anyone deciding it. A new schema that stores more needs a new format.
 
 `?` marks a column that may be null. Integers are milliseconds since 1970 where they are times. Ids are the 26-character ids Engram
 makes; a reader refuses an id that is not 1 to 64 letters and digits.
@@ -162,8 +173,10 @@ Restore goes into a **new, empty memory only** (D92); it never merges and never 
    (Cosmos Link) are not in the file. (D93)
 7. On END: check the record count, then read to the end of the stream (this authenticates the last chunk). Write an audit row.
 
-While a restore runs the new vault holds its sealed inbox: a capture that arrives meanwhile (a share from another app) waits there
-and is filed once the restore is in, so it can neither make the memory "not empty" half-way nor be mixed into the restore.
+While a restore runs the new vault holds its sealed inbox, so nothing is filed into the memory half-way. A capture that arrives
+meanwhile (a share from another app) is refused, not filed later: when the inbox is opened after the restore, the restore has just
+switched the share sheet off, so the store turns the capture away and its envelope is deleted. The person shares it again once they
+have switched sharing back on.
 
 If any step fails (wrong phrase, damage, truncation, oversize, out of order, cancel, the memory locking) the transaction is rolled
 back, the files written so far are deleted, and on the phone the new vault is deleted too. The reasons are kept apart: the file
@@ -200,6 +213,7 @@ than 1 MiB.
 ## Versioning
 
 A change to the layout, the header keys, the key derivation, the record types or a table's columns is a new format number (byte 5
-and the `format` line both change). A new database schema that still fits these records only changes the `schema` line; a reader
-refuses an export whose schema is newer than its own (`UNSUPPORTED_VERSION`). A later build that changes the schema must keep
-reading format 1 records into its own tables, or move to a new format number.
+and the `format` line both change). Format 1 is fixed at schema 4: a reader refuses any other `schema` (`UNSUPPORTED_VERSION`, with
+older and newer told apart so the screen can say which). A later build that changes the schema must keep reading format 1 records
+(schema 4) into its own tables, and write a new format number if it stores anything format 1 cannot carry; the schema guard test
+fails until that is decided.

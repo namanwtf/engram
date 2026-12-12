@@ -224,7 +224,8 @@ compacted then (that would rewrite the whole database at every opening): compact
 person asks for, or at an unlock while the phone is charging; until then the deleted rows are zeroed in place (`secure_delete`) but the
 full-text index may keep fragments, encrypted. A calendar event forgotten on its own leaves a SHA-256 of its source key (calendar,
 event id and start) in the encrypted database, so the next read does not bring it back; those hashes go when the calendar source is
-forgotten. A kept notification carries a source key too (its app, Android's key for it and a hash of its title and text), so one
+forgotten. The hashes go into an export and come back with a restore, but the ids are the phone's own: restored on another phone, the
+same event has other ids, so a forgotten event can be read in again there (not verified on two real phones). A kept notification carries a source key too (its app, Android's key for it and a hash of its title and text), so one
 forgotten on its own is not kept again when its app posts the same notification after Engram's process restarted. Forgetting a
 source deletes these hashes and its consent rows before the file is compacted, and is audited even when there was nothing to forget.
 Forgetting the notification or the calendar source also switches it off and removes its list of apps or calendars, so

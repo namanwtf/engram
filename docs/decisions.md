@@ -477,7 +477,10 @@ own label (`engram/export-root/v1`); the body key is HKDF-SHA-256 of that root w
 recovery wrap `mk.rec`: one key, one use. It is never the database or file key either. (An earlier draft of this branch derived the
 export key from the recovery key; it was changed before the format shipped, so format 1 has only the separated derivation.) The body is length-prefixed records (event log, items, people,
 corrections, consents, card states, files in 64 KiB pieces) so it can be streamed both ways and reused later by a sync (none is built).
-The check value in the header tells a wrong phrase from a damaged file. See docs/export-format.md.
+The check value in the header tells a wrong phrase from a damaged file. Format 1 is fixed at database schema 4: the header always
+says 4 and a reader refuses any other schema, telling an older file from a newer one. A test walks every table and column of a
+migrated database and fails unless each is exported or left out on a list with its reason, so a migration cannot drop data from
+exports unnoticed. See docs/export-format.md.
 
 **D91. The phrase is typed at export time.** The vault keeps neither the phrase nor anything made from it after setup (D23), so there
 is no "already unwrapped" recovery key to use. Keeping one would make every unlocked session able to write a file that opens with the
@@ -507,10 +510,14 @@ describe the old phone); the restore itself is written to the new audit log, and
 **D94. Derived data is made again, not imported.** Full-text rows, vectors, automatic facts and links and the cards are rebuilt by
 running the same analysis as at capture; only what the person made or judged (confirmed, corrected, rejected facts and links, renames
 and merges, promises marked done), and what a source or a model produced that analysis cannot make again, is taken from the file:
-the facts a calendar stated about its events, items' source keys and fingerprints (so a calendar read updates in place; two items
-with one key are damage), the hashes of keys forgotten one by one (so they stay forgotten), transcripts and text read from pictures
-(the analysis and the full-text rows read them; only a file never transcribed or read waits for a model again). Derived rows of the
-rules found in a file are skipped. Card decisions are matched to
+the facts a calendar stated about its events, items' source keys and fingerprints (two items with one key are damage), the hashes of
+keys forgotten one by one, transcripts and text read from pictures, blank readings included (the analysis and the full-text rows
+read them; only a file never transcribed or read waits for a model again). A calendar key is made of the phone's own calendar id and
+event id (`calendar:<calendar id>:<event id>:<start>`), so it only holds on the same phone: restored there, a calendar read updates the
+restored items in place and a forgotten event stays forgotten; on a new phone the ids differ, so the events are read again as new
+items next to the restored ones, and a forgotten event can come back. The restore screen says so. Keying on the calendar's identity
+and the event's UID instead is a later change; it needs a new key format. Derived rows of the rules found in a file are skipped.
+Card decisions are matched to
 the rebuilt cards by an anchor (the item, the promise's words, the booking's value and position). Cost: a restore takes as long as
 analysing every item once, and a card whose anchor changed with a newer extractor comes back as new.
 
@@ -530,8 +537,9 @@ threat model lists it. A test proves both sides: an export taken before a forget
 
 **D97. A restore holds the inbox, and replacing an empty memory asks for the screen lock.** Between making the new vault and the
 restore's own "is it empty" check, a share from another app could land in the memory and make the restore fail (and the capture be
-deleted with the failed vault). So while a restore runs, the new vault's sealed inbox is not drained; what arrived meanwhile is filed
-when the restore is in. Deleting an empty memory from Privacy to restore in its place asks for the screen lock (or fingerprint, face)
+deleted with the failed vault). So while a restore runs, the new vault's sealed inbox is not drained. What arrived meanwhile is not
+filed later: when the inbox is opened after the restore, every source is off (the restore has just switched share off too), so the
+store refuses it and the envelope is deleted; the person shares it again. Deleting an empty memory from Privacy to restore in its place asks for the screen lock (or fingerprint, face)
 first, like the export does.
 
 **D98. Models are not in an export.** The OCR and speech models live as plain files in `noBackupFilesDir/models`, outside the encrypted
