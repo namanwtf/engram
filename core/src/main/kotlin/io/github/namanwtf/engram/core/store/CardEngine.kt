@@ -106,6 +106,9 @@ class CardEngine(private val store: MemoryStore) {
     /** Performs an action. Anything that leaves Engram (calendar insert, sending a draft) is `needsConfirm` and is only ever prepared here. */
     fun act(cardId: String, actionId: String): ActResult = actInternal(cardId, actionId, confirmed = false)
 
+    /** For a screen where the user has just tapped "confirm" themselves. Never call this on behalf of another app. */
+    fun actAsUser(cardId: String, actionId: String): ActResult = actInternal(cardId, actionId, confirmed = true)
+
     /** Only [io.github.namanwtf.engram.core.link.Confirmations] (the user's tap in Engram) may run an action that needs one. */
     internal fun actInternal(cardId: String, actionId: String, confirmed: Boolean): ActResult = synchronized(store.lock) {
         val row = db.query("SELECT kind, item_id, state, actions FROM cards WHERE id = ?", listOf(cardId)) { arrayOf(it.getString(0), it.getString(1), it.getString(2), it.getString(3)) }.firstOrNull()

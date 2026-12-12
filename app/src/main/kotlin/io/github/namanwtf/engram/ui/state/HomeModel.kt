@@ -75,7 +75,7 @@ class HomeModel(private val c: AppController, private val scope: CoroutineScope)
 
     private fun perform(card: Card, action: CardAction, confirmed: Boolean) {
         scope.launch {
-            val result = c.mutate { cards.act(card.id, action.id, confirmed) } ?: return@launch
+            val result = c.mutate { if (confirmed) cards.actAsUser(card.id, action.id) else cards.act(card.id, action.id) } ?: return@launch
             when (result) {
                 is ActResult.Done -> afterDone(card, result)
                 is ActResult.NeedsConfirmation -> pendingConfirm.value = PendingCardAction(card, action)
