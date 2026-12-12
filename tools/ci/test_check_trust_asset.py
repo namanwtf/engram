@@ -87,6 +87,41 @@ class Tests(unittest.TestCase):
         cta.check_queries(CONFIG, self.TREE.split("    E: queries")[0] + "    E: application (line=20)\n", errors, "apk")
         self.assertTrue(errors, "no <queries> at all is also wrong")
 
+    def test_only_a_debug_apk_may_query_the_debug_build_of_a_pinned_app(self):
+        tree = self.TREE.replace("    E: application", """      E: package (line=16)
+        A: http://schemas.android.com/apk/res/android:name(0x01010003)="org.x.orbit.debug" (Raw: "org.x.orbit.debug")
+    E: application""")
+        errors = []
+        cta.check_queries(CONFIG, tree, errors, "apk", debug=True)
+        self.assertEqual(errors, [])
+        errors = []
+        cta.check_queries(CONFIG, tree, errors, "apk")
+        self.assertTrue(errors, "a release APK must not see a debug build")
+        errors = []
+        cta.check_queries(CONFIG, tree.replace("org.x.orbit.debug", "com.evil.debug"), errors, "apk", debug=True)
+        self.assertTrue(errors, "only the debug build of a pinned app")
+
+    def test_both_debug_markers_are_known(self):
+        self.assertIn(b"self (debug build)", cta.DEBUG_MARKERS)
+        self.assertIn(b"atom (debug build)", cta.DEBUG_MARKERS)
+
+
+class ReleaseWorkflowTest(unittest.TestCase):
+    """The release build reads every app's fingerprint from the environment: a variable missing from the workflow is a release that
+    silently trusts nobody in that slot. Every certVar of config/cosmos-trust.json (and Engram's own) must reach the build step."""
+
+    def test_the_release_build_gets_every_fingerprint(self):
+        root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+        import json
+        names = ["ENGRAM_CERT_SHA256"] + [a["certVar"] for a in json.load(open(os.path.join(root, "config", "cosmos-trust.json")))["apps"]]
+        text = open(os.path.join(root, ".github", "workflows", "release.yml"), encoding="utf-8").read()
+        step = text.split("- name: Build and sign the release APK", 1)[1].split("run:", 1)[0]
+        top = text.split("\njobs:", 1)[0]
+        for n in names:
+            want = n + ": ${{ vars." + n + " }}"
+            self.assertIn(want, step, f"the build step does not pass {n}")
+            self.assertIn(want, top, f"the workflow env does not carry {n}")
+
 
 if __name__ == "__main__":
     unittest.main()

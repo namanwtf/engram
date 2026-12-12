@@ -26,6 +26,9 @@ env:
   EXPECTED_CERT_SHA256: ${{ vars.ENGRAM_CERT_SHA256 }}
   ENGRAM_CERT_SHA256: ${{ vars.ENGRAM_CERT_SHA256 }}
   VALENCE_CERT_SHA256: ${{ vars.VALENCE_CERT_SHA256 }}
+  ATOM_CERT_SHA256: ${{ vars.ATOM_CERT_SHA256 }}
+  ORBIT_CERT_SHA256: ${{ vars.ORBIT_CERT_SHA256 }}
+  KAON_CERT_SHA256: ${{ vars.KAON_CERT_SHA256 }}
   APPLICATION_ID: io.github.namanwtf.engram
 
 jobs:
@@ -122,6 +125,9 @@ jobs:
           ENGRAM_RELEASE_KEY_PASSWORD: ${{ secrets.ENGRAM_RELEASE_KEY_PASSWORD || secrets.ENGRAM_RELEASE_KEYSTORE_PASSWORD }}
           ENGRAM_CERT_SHA256: ${{ vars.ENGRAM_CERT_SHA256 }}
           VALENCE_CERT_SHA256: ${{ vars.VALENCE_CERT_SHA256 }}
+          ATOM_CERT_SHA256: ${{ vars.ATOM_CERT_SHA256 }}
+          ORBIT_CERT_SHA256: ${{ vars.ORBIT_CERT_SHA256 }}
+          KAON_CERT_SHA256: ${{ vars.KAON_CERT_SHA256 }}
         run: |
           set -euo pipefail
           export ENGRAM_RELEASE_KEYSTORE_FILE="$RUNNER_TEMP/engram-release.p12"
