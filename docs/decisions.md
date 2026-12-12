@@ -79,3 +79,10 @@ other Cosmos apps) is off until the user switches it on. Typing a note, the shar
 A locked Engram accepts `memory.capture` only from callers on the pinned allowlist (the capture is sealed into the inbox with the
 caller's package in its header and audited at the next unlock). Every other call is answered `locked`; those refusals are not
 logged (there is nowhere safe to log them).
+
+**D19. Extraction is rules first, and says how sure it is.** The rule extractor needs no model and runs in milliseconds on the
+first 20,000 characters of an item. Every result has a span, a confidence and the rule that made it; the user can correct or
+reject any of them and a correction survives re-extraction. Known gaps, to be closed by tests first: "last week" and "this weekend",
+dd/mm dates with no year, "12 baje raat" meaning midnight, Hindi person names without a title or "जी", and the choice of the
+start time of a booking when a message holds several unrelated dates. An optional small language model may later help with exactly
+these; it is never required.
