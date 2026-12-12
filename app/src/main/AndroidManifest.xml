@@ -13,6 +13,16 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
 
+    <!-- Package visibility (Android 11+): the pinned Cosmos apps of config/cosmos-trust.json, so the PackageManager shows them to the
+         provider when it checks who is calling (their signing certificates). Not QUERY_ALL_PACKAGES. tools/ci/check_trust_asset.py
+         fails the build when this list and the config differ. -->
+    <queries>
+        <package android:name="io.github.namanwtf.valence" />
+        <package android:name="io.github.namanwtf.atom" />
+        <package android:name="org.orbitmaps.app" />
+        <package android:name="io.github.namanwtf.kaon" />
+    </queries>
+
     <application
         android:name=".EngramApp"
         android:allowBackup="false"

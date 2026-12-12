@@ -11,18 +11,33 @@ val engramVersionCode = 100
 
 // config/cosmos-trust.json with the certificate fingerprints filled in from the environment (the repository variables ENGRAM_CERT_SHA256,
 // VALENCE_CERT_SHA256 and so on). The result is an asset of the app: the one place the provider reads its allowlist from.
+// A variable is empty (the app never matches), or holds one SHA-256 fingerprint, or two for a key rotation (separated by a comma or
+// spaces; colons inside a fingerprint are fine). Anything else fails the build: a typo must not silently pin nothing, or the wrong thing.
 abstract class ResolveTrust : DefaultTask() {
     @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val config: RegularFileProperty
     @get:Input abstract val fingerprints: MapProperty<String, String>
     @get:OutputDirectory abstract val outDir: DirectoryProperty
 
+    private fun parse(variable: String, raw: String): List<String> {
+        val parts = raw.split(Regex("[,\\s]+")).filter { it.isNotEmpty() }
+        val normalised = parts.map { p ->
+            val x = p.filter { it != ':' }.lowercase()
+            if (x.length != 64 || !x.all { it in '0'..'9' || it in 'a'..'f' }) {
+                throw GradleException("$variable: \"${p.take(24)}${if (p.length > 24) "..." else ""}\" is not a SHA-256 fingerprint (64 hex digits, colons allowed). " +
+                    "Give one fingerprint, or two separated by a comma or a space for a key rotation, or leave the variable empty.")
+            }
+            x
+        }.distinct()
+        if (normalised.size > 2) throw GradleException("$variable: ${normalised.size} fingerprints; at most two (a key rotation overlap) are allowed.")
+        return normalised
+    }
+
     @TaskAction fun run() {
         val root = groovy.json.JsonSlurper().parse(config.get().asFile) as Map<*, *>
         val apps = (root["apps"] as List<*>).map { a ->
             a as Map<*, *>
-            val raw = fingerprints.get()[a["certVar"] as String].orEmpty().filter { it != ':' && !it.isWhitespace() }.lowercase()
-            val ok = raw.length == 64 && raw.all { it in '0'..'9' || it in 'a'..'f' }
-            linkedMapOf("name" to a["name"], "package" to a["package"], "certs" to (if (ok) listOf(raw) else emptyList<String>()), "classes" to a["classes"])
+            val variable = a["certVar"] as String
+            linkedMapOf("name" to a["name"], "package" to a["package"], "certs" to parse(variable, fingerprints.get()[variable].orEmpty()), "classes" to a["classes"])
         }
         val out = outDir.get().asFile.resolve("cosmos-trust.json")
         out.parentFile.mkdirs()
