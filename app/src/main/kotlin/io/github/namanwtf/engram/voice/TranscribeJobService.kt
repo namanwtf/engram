@@ -13,8 +13,12 @@ import io.github.namanwtf.engram.engram
  * of Engram's own, no foreground service. It is armed only while the memory is unlocked and something is waiting, and cancelled when
  * the memory locks, because the audio cannot be read without the keys. Android stops the job when charging ends; it is then re-armed.
  *
- * Not "charging and idle": Android counts a phone as idle only after its screen has been off for a long while, and Engram locks when the
- * screen goes off, so a job that waited for idle would always find the memory locked (see docs/decisions.md D26).
+ * Honest limit: Engram locks when the screen goes off (and after the auto-lock delay), so in practice this runs only while Engram is
+ * open, or was just left, on the charger. Notes otherwise wait for "Transcribe now" or the next time that happens; the item says so
+ * (docs/decisions.md D51 and D55).
+ *
+ * Not "charging and idle": Android counts a phone as idle only after its screen has been off for a long while, so a job that waited for
+ * idle would always find the memory locked.
  */
 class TranscribeJobService : JobService() {
     @Volatile private var stop = false

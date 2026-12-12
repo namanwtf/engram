@@ -21,6 +21,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,6 +36,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -70,13 +73,14 @@ private fun PlayerRow(attachmentId: String, model: ItemModel) {
     var position by remember { mutableIntStateOf(0) }
     var duration by remember { mutableIntStateOf(0) }
     var failed by remember { mutableStateOf(false) }
+    var seeking by remember { mutableStateOf(false) }
     DisposableEffect(attachmentId) {
         player.onCompletion = { playing = false; position = 0 }
         onDispose { player.release() } // the decrypted bytes are zeroed with it
     }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { player.pause(); playing = false }
     LaunchedEffect(playing) {
-        while (playing) { position = player.positionMs; duration = player.durationMs; delay(250) }
+        while (playing) { if (!seeking) position = player.positionMs; duration = player.durationMs; delay(250) }
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.m), horizontalArrangement = Arrangement.spacedBy(Spacing.m), verticalAlignment = Alignment.CenterVertically) {
         FilledTonalIconButton(
@@ -99,7 +103,16 @@ private fun PlayerRow(attachmentId: String, model: ItemModel) {
             )
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            LinearProgressIndicator(progress = { if (duration > 0) position.toFloat() / duration else 0f }, modifier = Modifier.fillMaxWidth())
+            // a simple seek: drag to a place, the player jumps there when the finger lifts
+            val seekLabel = stringResource(R.string.voice_seek)
+            Slider(
+                value = if (duration > 0) position.toFloat().coerceIn(0f, duration.toFloat()) else 0f,
+                onValueChange = { seeking = true; position = it.toInt() },
+                onValueChangeFinished = { player.seekTo(position); seeking = false },
+                valueRange = 0f..maxOf(duration, 1).toFloat(),
+                enabled = player.isLoaded && duration > 0,
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = seekLabel },
+            )
             Text(
                 if (duration > 0) stringResource(R.string.voice_position, clock(position.toLong()), clock(duration.toLong())) else stringResource(R.string.kind_voice),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -125,7 +138,8 @@ private fun TranscriptBlock(d: ItemDetail, model: ItemModel) {
                 if (item.text.isNotBlank()) SelectionContainer { Text(item.text, style = MaterialTheme.typography.bodyLarge) }
                 else Text(stringResource(R.string.transcript_empty), style = MaterialTheme.typography.bodyLarge)
                 Text(
-                    if (t.userState == UserState.CORRECTED) stringResource(R.string.transcript_corrected, modelName(t.modelId))
+                    if (t.userState == UserState.CORRECTED && t.modelId.isEmpty()) stringResource(R.string.transcript_written)
+                    else if (t.userState == UserState.CORRECTED) stringResource(R.string.transcript_corrected, modelName(t.modelId))
                     else stringResource(R.string.transcript_source, modelName(t.modelId), languageNames(t.language), (t.confidence * 100).toInt()),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

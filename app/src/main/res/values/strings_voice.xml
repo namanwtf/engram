@@ -34,7 +34,7 @@
     <string name="transcript_title">Transcript</string>
     <string name="transcript_no_model">Transcript: import the speech model to enable</string>
     <string name="transcript_low_memory">Transcript: this phone has %1$d MB of memory and the speech model needs about %2$d MB, so it is not used. The recording is kept.</string>
-    <string name="transcript_waiting">Waiting to be turned into text. This happens on this phone while it charges, or now if you ask.</string>
+    <string name="transcript_waiting">Waiting to be turned into text. This happens on this phone only while Engram is open and the phone is charging, or now with Transcribe now. Engram locks when the screen turns off, and nothing is transcribed while it is locked.</string>
     <string name="transcript_running">Turning speech into text…</string>
     <string name="transcript_running_part">Turning speech into text… part %1$d of %2$d</string>
     <string name="transcript_failed">This recording could not be turned into text.</string>
@@ -42,6 +42,7 @@
     <string name="transcript_empty">No speech was heard in this recording.</string>
     <!-- "Transcribed on this phone by Whisper base · Hindi, English · 82% sure" -->
     <string name="transcript_source">Transcribed on this phone by %1$s · %2$s · %3$d%% sure</string>
+    <string name="transcript_written">Written by you</string>
     <string name="transcript_corrected">Transcribed on this phone by %1$s, corrected by you</string>
     <string name="transcript_edit">Edit transcript</string>
     <string name="transcript_edit_title">Edit the transcript</string>
