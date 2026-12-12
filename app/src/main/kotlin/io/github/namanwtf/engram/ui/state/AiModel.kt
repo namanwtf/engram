@@ -10,6 +10,7 @@ import io.github.namanwtf.engram.core.ai.AiFlow
 import io.github.namanwtf.engram.core.ai.AiInfo
 import io.github.namanwtf.engram.core.ai.AiMode
 import io.github.namanwtf.engram.core.ai.AiOutcome
+import io.github.namanwtf.engram.core.ai.AiPending
 import io.github.namanwtf.engram.core.ai.AiPlan
 import io.github.namanwtf.engram.core.ai.AiSettings
 import io.github.namanwtf.engram.core.ai.AiTask
@@ -34,6 +35,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /** What Settings says about Atom as an AI provider. */
 sealed interface AiStatus {
@@ -196,37 +198,54 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
                 }
             }
             val handedOver = AtomicBoolean(false)
-            // the row is written before anything is sent; no row (Engram locked), nothing sent
-            var rowId: Long? = null
+            // the row is written before anything is sent: no row (locked, a database error, an item forgotten meanwhile), nothing sent
+            val pendingRef = AtomicReference<AiPending?>(null) // read on the binder thread too
+            val beforeSend: suspend (String) -> AiErrorKind? = { provider ->
+                // not cancellable half way: either the row is written and remembered here, or neither, so a request has one row
+                withContext(NonCancellable) {
+                    when (val r = c.attempt { AiAudit.begin(this, provider, plan.task, plan.privacy, plan.packed) }) {
+                        is Outcome.Ok -> when (val b = r.value) {
+                            is AiOutcome.Ok -> { pendingRef.set(b.value); null }
+                            is AiOutcome.Err -> b.error.kind
+                        }
+                        Outcome.Locked -> AiErrorKind.LOCKED
+                        is Outcome.Failed -> AiErrorKind.NOT_LOGGED
+                    }
+                }
+            }
             val sent = try {
                 client.generate(
                     plan,
-                    beforeSend = { provider -> rowId = c.store { AiAudit.begin(audit, provider, plan.task, plan.privacy, plan.packed) }; rowId != null },
+                    beforeSend = beforeSend,
+                    mayHandOver = { pendingRef.get()?.watch?.forgotten != true },
                     onHandedOver = { handedOver.set(true) },
                 )
             } catch (e: CancellationException) {
                 // the person pressed Stop, changed a setting, or Engram locked: the binding is already released
-                withContext(NonCancellable) { audit(plan, rowId, null, CANCELLED, null, handedOver.get()) }
+                withContext(NonCancellable) { audit(plan, pendingRef.get(), null, CANCELLED, null, handedOver.get()) }
                 throw e
             }
-            val result = (sent.outcome as? AiOutcome.Err)?.error?.kind?.wire ?: "ok"
-            val where = when (val o = sent.outcome) { is AiOutcome.Ok -> o.value.where; is AiOutcome.Err -> o.error.where }
-            if (sent.outcome !is AiOutcome.Err || sent.outcome.error.kind != AiErrorKind.NOT_LOGGED) audit(plan, rowId, where, result, sent.provider, sent.handedOver)
-            into.value = when (val o = sent.outcome) {
+            val outcome = sent.outcome
+            val pending = pendingRef.get()
+            val result = (outcome as? AiOutcome.Err)?.error?.kind?.wire ?: "ok"
+            val where = when (outcome) { is AiOutcome.Ok -> outcome.value.where; is AiOutcome.Err -> outcome.error.where }
+            val unsent = outcome is AiOutcome.Err && outcome.error.kind in NO_ROW && pending == null
+            if (!unsent) withContext(NonCancellable) { audit(plan, pending, where, result, sent.provider, sent.handedOver) }
+            into.value = when (outcome) {
                 is AiOutcome.Ok -> {
                     val byId = found.associateBy { it.id }
                     val personal = plan.packed.ids.mapNotNull { byId[it] }.any(AiEligibility::isPersonal)
-                    AiRun.Done(origin, task, o.value, o.value.citations.mapNotNull { byId[it] }, sent.provider, personal = personal)
+                    AiRun.Done(origin, task, outcome.value, outcome.value.citations.mapNotNull { byId[it] }, sent.provider, personal = personal)
                 }
-                is AiOutcome.Err -> AiRun.Failed(origin, task, o.error, sent.provider)
+                is AiOutcome.Err -> AiRun.Failed(origin, task, outcome.error, sent.provider)
             }
         }
     }
 
-    /** The result into the row written before sending ([rowId]), or one row when the request ended before Atom was reached. */
-    private suspend fun audit(plan: AiPlan, rowId: Long?, where: AiWhere?, result: String, provider: String?, handedOver: Boolean) {
+    /** The result into the row written before sending ([pending]), or one row when the request ended before Atom was reached. */
+    private suspend fun audit(plan: AiPlan, pending: AiPending?, where: AiWhere?, result: String, provider: String?, handedOver: Boolean) {
         c.store {
-            if (rowId != null) AiAudit.finish(audit, rowId, handedOver, where, result)
+            if (pending != null) AiAudit.finish(this, pending, handedOver, where, result)
             else AiAudit.record(audit, provider ?: AiTrust.ATOM_PACKAGE, plan.task, plan.privacy, null, where, result)
         }
         c.changed()
@@ -249,10 +268,10 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
 
     fun clearCard() { cancel(_card); _card.value = null }
 
-    /** The search text changed: an answer to the old question no longer belongs under it. */
+    /** The search text changed: an answer to another question no longer belongs under it (the same words, case aside, keep it). */
     fun queryChanged(query: String) {
         val shown = (_ask.value?.origin as? AiOrigin.Ask)?.question ?: return
-        if (query.trim() != shown) clearAsk()
+        if (!sameQuestion(query, shown)) clearAsk()
     }
 
     /**
@@ -285,6 +304,11 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
         const val SEARCH_POOL = 24
         /** The audit result of a request the person stopped (or that a lock cut off). */
         const val CANCELLED = "cancelled"
+        /** Errors of the step that writes the row: no row was written, so there is nothing to finish. */
+        private val NO_ROW = setOf(AiErrorKind.LOCKED, AiErrorKind.NOT_LOGGED, AiErrorKind.FORGOTTEN)
+
+        fun sameQuestion(a: String, b: String): Boolean = a.trim().lowercase() == b.trim().lowercase()
+
         /** The audit action of a change of the AI settings; the detail is the new value. */
         const val SETTING = "ai_setting"
 

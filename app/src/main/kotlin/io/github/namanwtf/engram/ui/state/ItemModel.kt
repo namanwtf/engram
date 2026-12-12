@@ -325,7 +325,7 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
      */
     override fun openInAtom(item: Item, packageName: String, text: String) {
         if (!AiEligibility.mayOpenInAtom(item)) return
-        c.prefs.openInAtomNoteSeen = true
+        // the one-time note counts as seen once the share has started (ShellEvents), not before
         scope.launch {
             // checked again at the tap: the package could have been replaced since the screen was shown
             if (atomTarget() != packageName) { c.message(R.string.ai_open_in_atom_gone); return@launch }

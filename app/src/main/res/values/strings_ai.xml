@@ -56,7 +56,9 @@
     <string name="ai_err_cloud_refused">Atom has no on-device model ready, and you chose on-device only.</string>
     <string name="ai_err_timeout">Atom took too long. Try again.</string>
     <string name="ai_err_user_disabled">AI for other apps is switched off in Atom.</string>
-    <string name="ai_err_not_logged">Engram locked before the request could be written to the audit log, so nothing was sent.</string>
+    <string name="ai_err_not_logged">Engram could not write the request to its audit log, so nothing was sent. Try again.</string>
+    <string name="ai_err_locked">Engram locked before the request could be written to the audit log, so nothing was sent.</string>
+    <string name="ai_err_forgotten">Something this request would have sent was forgotten, so nothing was sent.</string>
     <string name="ai_err_failed">Atom did not answer properly. Try again.</string>
     <string name="ai_err_privacy">Atom answered from the cloud although you chose on-device only. The answer was not shown.</string>
     <string name="ai_err_nothing">Nothing Engram may send to Atom matched.</string>
@@ -87,7 +89,7 @@
     <string name="audit_ai_not_answered">not answered (%1$s)</string>
     <string name="audit_class_on_device_only">on this phone only</string>
     <string name="audit_class_allow_cloud">cloud allowed</string>
-    <string name="audit_ai_pending">Sent; Engram locked before the result was written</string>
+    <string name="audit_ai_pending">Sent or about to be sent; no result was recorded</string>
     <string name="audit_ai_setting_off">Changed to: Off</string>
     <string name="audit_ai_setting_on_device">Changed to: only Atom’s on-device models</string>
     <string name="audit_ai_setting_cloud">Changed to: also Atom’s cloud model</string>

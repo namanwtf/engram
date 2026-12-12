@@ -28,9 +28,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import java.util.concurrent.Executors
 
 /** Where the AI provider may live: Atom's package, pinned in config/cosmos-trust.json, and in a debug build Atom's debug build (D112). */
 object AiTrust {
@@ -68,8 +70,8 @@ class AiClient(
     /** What a request came to, and whether its data was handed to the provider (for the audit log). */
     data class Sent<T>(val provider: String, val outcome: AiOutcome<T>, val handedOver: Boolean)
 
-    /** Threads for binder calls that outlive Engram's deadline: Engram stops waiting, the call returns or fails on its own. */
-    private val calls = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    /** Binder calls run on [CALL_THREADS]: a call that outlives Engram's deadline returns or fails on its own there. */
+    private val calls = CoroutineScope(CALL_THREADS + SupervisorJob())
 
     /**
      * Finds the provider without binding: installed, offering the AI role, signed with the pinned key. The first candidate that passes
@@ -105,26 +107,28 @@ class AiClient(
     /** `ai.info`: bind, ask, unbind. */
     suspend fun info(): Sent<AiInfo> {
         val found = when (val f = locate()) { is AiOutcome.Ok -> f.value; is AiOutcome.Err -> return Sent(AiTrust.ATOM_PACKAGE, f, false) }
-        val r = exchange(found, INFO_HOLD_MS, AiProtocol.infoRequest(AiFlow.CALL_ID))
+        val r = exchange(found, INFO_HOLD_MS, AiProtocol.infoRequest(AiFlow.CALL_ID), { true })
         val outcome = r.first.then { raw -> withContext(Dispatchers.Default) { AiProtocol.parseInfo(raw, AiFlow.CALL_ID) } }
         return Sent(found.packageName, outcome, false)
     }
 
     /**
      * `ai.generate` for [plan]: bind, ask, check the answer against the plan, unbind. [beforeSend] runs once the provider is found and
-     * before anything is bound: it writes the audit row, and when it returns false (the memory locked, so no row can be written)
-     * nothing is sent. [onHandedOver] runs once, just before the data goes over the binder, and never after Engram stopped waiting.
+     * before anything is bound: it writes the audit row, and when it answers an error (the memory locked, the row could not be written,
+     * an item was forgotten) nothing is bound or sent. [mayHandOver] is asked right before the data goes over the binder (an item could
+     * have been forgotten meanwhile); [onHandedOver] runs once, just before the data goes, and never after Engram stopped waiting.
      */
     suspend fun generate(
         plan: AiPlan,
         deadlineMs: Long = AiProtocol.DEADLINE_MS,
-        beforeSend: suspend (provider: String) -> Boolean = { true },
+        beforeSend: suspend (provider: String) -> AiErrorKind? = { null },
+        mayHandOver: () -> Boolean = { true },
         onHandedOver: () -> Unit = {},
     ): Sent<AiAnswer> {
         val found = when (val f = locate()) { is AiOutcome.Ok -> f.value; is AiOutcome.Err -> return Sent(AiTrust.ATOM_PACKAGE, f, false) }
-        if (!beforeSend(found.packageName)) return Sent(found.packageName, AiOutcome.Err(AiErrorKind.NOT_LOGGED), false)
+        beforeSend(found.packageName)?.let { return Sent(found.packageName, AiOutcome.Err(it), false) }
         val hold = (deadlineMs + BIND_MARGIN_MS).coerceAtMost(AiProtocol.MAX_HOLD_MS)
-        val (r, handedOver) = exchange(found, hold, plan.request, onHandedOver)
+        val (r, handedOver) = exchange(found, hold, plan.request, mayHandOver, onHandedOver)
         val outcome = r.then { raw -> withContext(Dispatchers.Default) { AiFlow.finish(plan, raw) } }
         return Sent(found.packageName, outcome, handedOver)
     }
@@ -135,9 +139,11 @@ class AiClient(
      * Binds [found], says `initialize`, sends [request] and returns the raw answer, all within [holdMs]; then unbinds whatever happened.
      * The second value is true once [request] was handed to the provider. The binder calls run on their own thread (they cannot be
      * interrupted); once Engram stops waiting (deadline, Stop, lock) the exchange is abandoned under [lock] before the unbind, and an
-     * abandoned exchange never sends [request], even if `initialize` returns later.
+     * abandoned exchange never sends [request], even if `initialize` returns later. [request] is also not sent when [mayHandOver] says no.
      */
-    private suspend fun exchange(found: Found, holdMs: Long, request: String, onHandedOver: () -> Unit = {}): Pair<AiOutcome<String>, Boolean> {
+    private suspend fun exchange(
+        found: Found, holdMs: Long, request: String, mayHandOver: () -> Boolean, onHandedOver: () -> Unit = {},
+    ): Pair<AiOutcome<String>, Boolean> {
         val connected = CompletableDeferred<IBinder?>()
         val conn = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName, service: IBinder) { connected.complete(if (name == found.component) service else null) }
@@ -166,11 +172,14 @@ class AiClient(
                     try {
                         val init = provider.call(AiProtocol.initializeRequest(AiFlow.INIT_ID, BuildConfig.VERSION_NAME)) ?: return@async AiOutcome.Err(AiErrorKind.BAD_RESPONSE)
                         initError(init)?.let { return@async AiOutcome.Err(it) }
-                        val go = synchronized(lock) {
-                            if (!abandoned) { handedOver = true; onHandedOver() }
-                            !abandoned
+                        val stop = synchronized(lock) {
+                            when {
+                                abandoned -> AiErrorKind.DEADLINE
+                                !mayHandOver() -> AiErrorKind.FORGOTTEN
+                                else -> { handedOver = true; onHandedOver(); null }
+                            }
                         }
-                        if (!go) return@async AiOutcome.Err(AiErrorKind.DEADLINE)
+                        if (stop != null) return@async AiOutcome.Err(stop)
                         val answer = provider.call(request) ?: return@async AiOutcome.Err(AiErrorKind.BAD_RESPONSE)
                         AiOutcome.Ok(answer)
                     } catch (_: DeadObjectException) {
@@ -203,6 +212,13 @@ class AiClient(
         private val RANK = listOf(AiErrorKind.NOT_INSTALLED, AiErrorKind.NO_AI, AiErrorKind.UNVERIFIED, AiErrorKind.CERT_MISMATCH)
         const val INFO_HOLD_MS = 10_000L
         private const val BIND_MARGIN_MS = 5_000L
+
+        /**
+         * Two daemon threads for every binder call to a provider, in the whole process. A binder call cannot be interrupted, so a
+         * provider that never answers holds a thread until its process dies; with two, a hanging provider can hold at most two, and
+         * later requests then wait in line and end at their own deadline without sending anything (the exchange is abandoned first).
+         */
+        private val CALL_THREADS = Executors.newFixedThreadPool(2) { r -> Thread(r, "ai-provider-call").apply { isDaemon = true } }.asCoroutineDispatcher()
 
         /** An explicit share of plain text to [pkg]: only that app can receive it. */
         fun shareIntent(pkg: String, text: String): Intent = Intent(Intent.ACTION_SEND).setType("text/plain").setPackage(pkg).putExtra(Intent.EXTRA_TEXT, text)

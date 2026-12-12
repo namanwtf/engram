@@ -54,7 +54,7 @@ fun EventEffects(models: SessionModels, nav: NavState, snackbar: SnackbarHostSta
                 is UiEvent.CalendarInsert -> insertIntoCalendar(context, e, models)
                 is UiEvent.OpenUrl -> openUrl(context, e.url, models)
                 is UiEvent.Share -> share(context, e.text) { models.controller.message(it) }
-                is UiEvent.SendToApp -> sendToApp(context, e) { models.controller.message(it) }
+                is UiEvent.SendToApp -> sendToApp(context, e, onSent = { models.controller.prefs.openInAtomNoteSeen = true }) { models.controller.message(it) }
                 is UiEvent.OpenInApp -> openInApp(context, e) { models.controller.message(it) }
                 UiEvent.AskNotifications -> host.askNotifications()
                 UiEvent.OpenAppSettings -> host.openAppSettings()
@@ -122,8 +122,8 @@ internal fun copy(context: Context, text: String) {
 }
 
 /** "Open in Atom": an explicit share to that one package (no chooser, so no other app can receive it). */
-private fun sendToApp(context: Context, e: UiEvent.SendToApp, onShown: (Int) -> Unit) {
-    try { context.startActivity(AiClient.shareIntent(e.packageName, e.text)) } catch (_: ActivityNotFoundException) { onShown(R.string.ai_open_in_atom_failed) }
+private fun sendToApp(context: Context, e: UiEvent.SendToApp, onSent: () -> Unit, onShown: (Int) -> Unit) {
+    try { context.startActivity(AiClient.shareIntent(e.packageName, e.text)); onSent() } catch (_: ActivityNotFoundException) { onShown(R.string.ai_open_in_atom_failed) }
 }
 
 /** Another app's own screen, by action, in that app's package only (Atom asks the person there whether Engram may use it). */
