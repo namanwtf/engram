@@ -30,6 +30,26 @@ class ForgetTest {
 
     private fun dbFileBytes(f: File): ByteArray = f.readBytes() + (File(f.path + "-journal").takeIf { it.exists() }?.readBytes() ?: ByteArray(0)) + (File(f.path + "-wal").takeIf { it.exists() }?.readBytes() ?: ByteArray(0))
 
+    @Test fun everyForgetTellsTheAppWhichItemsWent() {
+        // the app drops what it keeps outside the memory about them (a reminder, D104), whoever asked for the forget
+        val f = StoreFixture(extractor = stub)
+        val told = ArrayList<List<String>>()
+        f.store.forgetter.onForgotten = { told.add(it) }
+        val a = f.note("first note")
+        val b = f.note("second note")
+        f.store.forgetter.forgetItem(a)
+        assertEquals(listOf(listOf(a)), told)
+        f.store.forgetter.forgetItems(listOf(b), "link", actor = "link:app")
+        assertEquals(listOf(b), told.last(), "a forget asked for by a linked app")
+        val c = f.note("third note")
+        f.store.forgetter.forgetAll()
+        assertEquals(listOf(c), told.last(), "forget everything")
+        f.store.forgetter.onForgotten = { error("a broken listener does not undo the forget") }
+        val d = f.note("fourth note")
+        f.store.forgetter.forgetItem(d)
+        assertNull(f.store.getItem(d))
+    }
+
     @Test fun forgetItemLeavesNoTraceInTablesIndexesFilesOrDbFile() {
         val file = Files.createTempFile("engram-test", ".db").toFile()
         try {

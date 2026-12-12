@@ -23,6 +23,12 @@ data class ForgetReport(val items: Int, val files: Int)
 class Forgetter(private val store: MemoryStore, @Suppress("unused") private val keys: VaultKeys, private val blobs: BlobStore) {
     private val db get() = store.db
 
+    /**
+     * Told the ids of items that were just forgotten, by any path (the person, a linked app, a source that dropped them), so what the
+     * app keeps outside the memory about them (a reminder) goes too. Called after the forget is committed, under the store's lock.
+     */
+    @Volatile var onForgotten: ((List<String>) -> Unit)? = null
+
     fun forgetItem(id: String): ForgetReport = forgetItems(listOf(id))
 
     /**
@@ -154,6 +160,7 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
         }
         ids.forEach { store.vectors.remove(it) }
         files.forEach { runCatching { blobs.delete(it) } }
+        runCatching { onForgotten?.invoke(ids) }
         if (compactNow) compact() else db.execute("INSERT INTO meta(key, value) VALUES('compact_due', '1') ON CONFLICT(key) DO UPDATE SET value = '1'")
         ForgetReport(ids.size, files.size)
     }
