@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,6 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.core.ai.AiError
 import io.github.namanwtf.engram.core.model.Card
 import io.github.namanwtf.engram.core.model.CardAction
 import io.github.namanwtf.engram.core.model.Entity
@@ -72,6 +75,7 @@ import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.LoadError
 import io.github.namanwtf.engram.ui.common.displayTitle
 import io.github.namanwtf.engram.ui.common.initialOf
+import io.github.namanwtf.engram.ui.state.AiRun
 import io.github.namanwtf.engram.ui.state.DateEntry
 import io.github.namanwtf.engram.ui.state.FeedFilter
 import io.github.namanwtf.engram.ui.state.HomeState
@@ -98,6 +102,16 @@ interface HomeActions {
     fun dismissBackupCard()
     fun settings()
     fun lock()
+
+    // AI from Atom (D115): every one of these is a tap; the screenshot tests leave them as no-ops
+    fun ask(question: String) {}
+    fun stopAi() {}
+    fun closeAsk() {}
+    fun saveAsk() {}
+    fun aiCard(card: Card) {}
+    fun closeCardAi() {}
+    fun aiApproval(error: AiError, provider: String?) {}
+    fun copied() {}
 }
 
 /** Home (D102): search on top, then "For you" (what needs a look) and "Everything" (every capture, newest first). */
@@ -111,6 +125,10 @@ fun HomeScreen(models: SessionModels, selectedItemId: String?, onOpenItem: (Stri
     val found by search.state.collectAsStateWithLifecycle()
     val backupCard by home.backupCard.collectAsStateWithLifecycle()
     val pending by home.pendingConfirm.collectAsStateWithLifecycle()
+    val ai = models.ai
+    val aiSettings by ai.settings.collectAsStateWithLifecycle()
+    val asked by ai.ask.collectAsStateWithLifecycle()
+    val cardAi by ai.card.collectAsStateWithLifecycle()
     val actions = object : HomeActions {
         override fun query(q: String) { search.query = q }
         override fun tab(t: HomeTab) { home.tab.value = t }
@@ -126,9 +144,18 @@ fun HomeScreen(models: SessionModels, selectedItemId: String?, onOpenItem: (Stri
         override fun dismissBackupCard() = home.dismissBackupCard()
         override fun settings() = onSettings()
         override fun lock() = models.privacy.lockNow()
+        override fun ask(question: String) = ai.ask(question)
+        override fun stopAi() = ai.cancel()
+        override fun closeAsk() = ai.clearAsk()
+        override fun saveAsk() = ai.saveAsk()
+        override fun aiCard(card: Card) = ai.forCard(card)
+        override fun closeCardAi() = ai.clearCard()
+        override fun aiApproval(error: AiError, provider: String?) = ai.openApproval(error, provider)
+        override fun copied() = models.controller.message(R.string.msg_copied)
     }
-    HomeContent(state, tab, filter, search.query, found, backupCard, selectedItemId, actions)
+    HomeContent(state, tab, filter, search.query, found, backupCard, selectedItemId, actions, HomeAi(aiSettings.on, asked))
     pending?.let { p -> ConfirmCardActionDialog(p, onConfirm = home::confirmPending, onDismiss = home::cancelPending) }
+    cardAi?.let { AiCardDialog(it, actions) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -142,6 +169,7 @@ fun HomeContent(
     backupCard: Boolean,
     selectedItemId: String?,
     actions: HomeActions,
+    ai: HomeAi = HomeAi(),
 ) {
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
@@ -160,9 +188,9 @@ fun HomeContent(
             }
         }
         when {
-            searching -> SearchResults(query, found, selectedItemId, actions)
+            searching -> SearchResults(query, found, selectedItemId, actions, ai)
             state.failed -> LoadError(actions::retry)
-            tab == HomeTab.FOR_YOU -> ForYou(state, backupCard, selectedItemId, actions)
+            tab == HomeTab.FOR_YOU -> ForYou(state, backupCard, selectedItemId, actions, ai.on)
             else -> Everything(state, filter, selectedItemId, actions)
         }
     }
@@ -212,7 +240,8 @@ private fun Heading(text: String) {
 // ---- For you ---------------------------------------------------------------------------------------------------------------
 
 @Composable
-private fun ForYou(state: HomeState, backupCard: Boolean, selectedItemId: String?, actions: HomeActions) {
+private fun ForYou(state: HomeState, backupCard: Boolean, selectedItemId: String?, actions: HomeActions, aiOn: Boolean) {
+    val aiAction: ((Card) -> Unit)? = if (aiOn) actions::aiCard else null
     var laterOpen by rememberSaveable { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding, verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         if (backupCard) item(key = "backup") { BackupCard(actions::openBackup, actions::dismissBackupCard) }
@@ -221,7 +250,7 @@ private fun ForYou(state: HomeState, backupCard: Boolean, selectedItemId: String
         }
         if (state.cards.isNotEmpty()) {
             item(key = "cards-h") { Heading(stringResource(R.string.home_needs_you)) }
-            items(state.cards, key = { "card-" + it.id }) { card -> CardView(card, actions::cardAction) }
+            items(state.cards, key = { "card-" + it.id }) { card -> CardView(card, actions::cardAction, aiAction = aiAction) }
         }
         if (state.dates.isNotEmpty()) {
             item(key = "dates-h") { Heading(stringResource(R.string.home_coming_up)) }
@@ -238,7 +267,7 @@ private fun ForYou(state: HomeState, backupCard: Boolean, selectedItemId: String
                     Text(pluralStringResource(R.plurals.home_later, state.later.size, state.later.size), Modifier.padding(start = Spacing.s))
                 }
             }
-            if (laterOpen) items(state.later, key = { "later-" + it.id }) { card -> CardView(card, actions::cardAction) }
+            if (laterOpen) items(state.later, key = { "later-" + it.id }) { card -> CardView(card, actions::cardAction, aiAction = aiAction) }
         }
     }
 }
@@ -381,14 +410,24 @@ private fun PersonRow(p: Entity, onClick: () -> Unit) {
 // ---- search ------------------------------------------------------------------------------------------------------------------
 
 @Composable
-private fun SearchResults(query: String, found: SearchState, selectedItemId: String?, actions: HomeActions) {
+private fun SearchResults(query: String, found: SearchState, selectedItemId: String?, actions: HomeActions, ai: HomeAi) {
     val settled = found.key?.query == query.trim()
     Column(Modifier.fillMaxSize()) {
         if (!settled || found.phase == SearchPhase.LOADING) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = Spacing.m))
+        // Ask (D115): only when the person turned AI from Atom on, and only on this tap
+        if (ai.on && ai.ask !is AiRun.Working) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.m, vertical = Spacing.xs), horizontalArrangement = Arrangement.End) {
+                FilledTonalButton(onClick = { actions.ask(query) }, modifier = Modifier.heightIn(min = Spacing.minTouch)) {
+                    Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(stringResource(R.string.ai_ask), Modifier.padding(start = Spacing.s))
+                }
+            }
+        }
         when {
             found.phase == SearchPhase.FAILED && settled -> LoadError(actions::retry)
-            found.phase == SearchPhase.DONE && settled && found.hits.isEmpty() -> OneLine(stringResource(R.string.search_nothing, query.trim()))
+            found.phase == SearchPhase.DONE && settled && found.hits.isEmpty() && ai.ask == null -> OneLine(stringResource(R.string.search_nothing, query.trim()))
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding, verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                ai.ask?.let { run -> item(key = "ask") { AskPanel(run, actions) } }
                 items(found.hits, key = { it.item.id }) { hit: SearchHit ->
                     FeedRow(hit.item, onClick = { actions.openItem(hit.item.id) }, selected = hit.item.id == selectedItemId, supporting = hit.snippet.replace("[", "").replace("]", "").ifBlank { null })
                 }

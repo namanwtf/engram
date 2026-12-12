@@ -43,6 +43,10 @@ sealed interface UiEvent {
     data class OpenUrl(val url: String) : UiEvent
     /** The item's words, handed to the share sheet; the person picks where they go. */
     data class Share(val text: String) : UiEvent
+    /** Text handed to one app's share screen (an explicit intent to [packageName]): "Open in Atom". */
+    data class SendToApp(val packageName: String, val text: String) : UiEvent
+    /** An activity of another app, by action, started in that app's package only (Atom's approval screen). */
+    data class OpenInApp(val packageName: String, val action: String) : UiEvent
     /** Android's notification request, for "Remind me". */
     data object AskNotifications : UiEvent
     data object OpenAppSettings : UiEvent

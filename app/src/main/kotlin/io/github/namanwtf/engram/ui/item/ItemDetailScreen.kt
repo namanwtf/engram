@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
@@ -104,6 +105,8 @@ fun ItemDetailContent(
 ) {
     var editing by remember(itemId) { mutableStateOf(false) }
     var forgetting by remember(itemId) { mutableStateOf(false) }
+    var moreMenu by remember(itemId) { mutableStateOf(false) }
+    var atomNote by remember(itemId) { mutableStateOf(false) }
     val ready = (load as? ItemLoad.Ready)?.detail
     val prompt by actions.notifyPrompt.collectAsStateWithLifecycle()
 
@@ -127,6 +130,23 @@ fun ItemDetailContent(
                 BarAction(Icons.Outlined.Share, R.string.action_share, Modifier.weight(1f)) { actions.share(shareText(ready.item)) }
                 BarAction(Icons.Outlined.Edit, R.string.item_edit, Modifier.weight(1f)) { editing = true }
                 BarAction(Icons.Outlined.DeleteOutline, R.string.item_forget, Modifier.weight(1f)) { forgetting = true }
+                // "Open in Atom" (D116): only when Atom is installed and checks out, and never for a sensitive item
+                val atom = ready.atomPackage
+                if (atom != null) {
+                    Box(Modifier.weight(1f)) {
+                        BarAction(Icons.Outlined.MoreVert, R.string.item_more, Modifier.fillMaxWidth()) { moreMenu = true }
+                        DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.ai_open_in_atom)) },
+                                onClick = {
+                                    moreMenu = false
+                                    if (ready.atomNoteSeen) actions.openInAtom(ready.item, atom, shareText(ready.item)) else atomNote = true
+                                },
+                                modifier = Modifier.heightIn(min = Spacing.minTouch),
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -142,6 +162,16 @@ fun ItemDetailContent(
                 onDismiss = { forgetting = false },
             )
         }
+    }
+    if (ready != null && atomNote) {
+        val atom = ready.atomPackage
+        ConfirmDialog(
+            title = stringResource(R.string.ai_open_in_atom),
+            text = stringResource(R.string.ai_open_in_atom_note),
+            confirmLabel = stringResource(R.string.action_continue),
+            onConfirm = { atomNote = false; if (atom != null) actions.openInAtom(ready.item, atom, shareText(ready.item)) },
+            onDismiss = { atomNote = false },
+        )
     }
     when (prompt) {
         NotifyPrompt.EXPLAIN -> ConfirmDialog(

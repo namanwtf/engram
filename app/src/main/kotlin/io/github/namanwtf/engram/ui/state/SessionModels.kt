@@ -13,6 +13,8 @@ class SessionModels(val controller: AppController, val scope: CoroutineScope) {
     val privacy = PrivacyModel(controller, scope)
     val export = ExportModel(controller, scope)
     val backup = BackupModel(controller, scope)
+    /** AI from Atom (D110): off until the person turns it on; every request is a tap. */
+    val ai = AiModel(controller, scope)
     /** Pictures for the lists and the item screen, decoded from the encrypted files when shown; nothing is cached on disk. */
     val pictures = PictureLoader { id, max -> item.picture(id, max) }
 }

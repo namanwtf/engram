@@ -107,6 +107,24 @@ class AppPrefs(context: Context) {
         get() = p.getString("pending_flow", null)
         set(v) { p.edit().apply { if (v == null) remove("pending_flow") else putString("pending_flow", v) }.apply() }
 
+    /**
+     * "AI from Atom" in Settings > Privacy (D110): "off", "on_device" or "cloud". Off for a new install and after the vault is deleted
+     * (the file is cleared). A word, nothing from the memory.
+     */
+    var aiMode: String
+        get() = p.getString("ai_mode", "off").orEmpty()
+        set(v) { p.edit().putString("ai_mode", v).apply() }
+
+    /** "Include personal items (notifications, messages)" for AI from Atom; off by default. */
+    var aiIncludePersonal: Boolean
+        get() = p.getBoolean("ai_include_personal", false)
+        set(v) { p.edit().putBoolean("ai_include_personal", v).apply() }
+
+    /** The one-time note before the first "Open in Atom" (Atom may use a cloud model, by its own settings) has been seen. */
+    var openInAtomNoteSeen: Boolean
+        get() = p.getBoolean("open_in_atom_note_seen", false)
+        set(v) { p.edit().putBoolean("open_in_atom_note_seen", v).apply() }
+
     /** How many waiting notifications the inbox dropped to make room (a count, shown in Settings). */
     val droppedNotifications: Long get() = p.getLong("dropped_notifications", 0L)
     fun addDroppedNotifications(n: Int) { if (n > 0) p.edit().putLong("dropped_notifications", droppedNotifications + n).apply() }

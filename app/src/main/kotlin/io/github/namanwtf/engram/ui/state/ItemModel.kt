@@ -1,6 +1,8 @@
 package io.github.namanwtf.engram.ui.state
 
 import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.core.ai.AiEligibility
+import io.github.namanwtf.engram.link.AiClient
 import io.github.namanwtf.engram.core.model.Commitment
 import io.github.namanwtf.engram.core.model.EntityType
 import io.github.namanwtf.engram.core.model.Item
@@ -55,6 +57,10 @@ data class ItemDetail(
     val ocrQueued: Boolean = false,
     /** When "Remind me" is set for (D104), read with the rest, off the main thread. */
     val reminderAt: Long? = null,
+    /** "Open in Atom" (D116): Atom's package when it is installed and checks out and this item may be offered (never a sensitive one). */
+    val atomPackage: String? = null,
+    /** The one-time note before the first "Open in Atom" was seen. */
+    val atomNoteSeen: Boolean = true,
 )
 
 sealed interface ItemLoad {
@@ -94,8 +100,10 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
         when (r) {
             is Outcome.Ok -> (r.value as? ItemLoad.Ready)?.let { ready ->
                 val hasPicture = ready.detail.item.attachments.any { it.kind == "image" }
-                if (!hasPicture) ready
-                else ItemLoad.Ready(ready.detail.copy(ocr = withContext(Dispatchers.IO) { runCatching { OcrRunner.availability(c.app) }.getOrNull() }))
+                val atom = if (AiEligibility.mayOpenInAtom(ready.detail.item)) runCatching { atomClient.shareTarget() }.getOrNull() else null
+                val d = ready.detail.copy(atomPackage = atom, atomNoteSeen = c.prefs.openInAtomNoteSeen)
+                if (!hasPicture) ItemLoad.Ready(d)
+                else ItemLoad.Ready(d.copy(ocr = withContext(Dispatchers.IO) { runCatching { OcrRunner.availability(c.app) }.getOrNull() }))
             } ?: r.value
             is Outcome.Failed -> ItemLoad.Failed
             Outcome.Locked -> ItemLoad.Loading
@@ -308,4 +316,24 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
     override fun openLink(url: String) = c.emit(UiEvent.OpenUrl(url))
 
     override fun share(text: String) = c.emit(UiEvent.Share(text))
+
+    /**
+     * "Open in Atom": the item's words go to Atom's own share screen (an explicit intent to Atom's package, which was checked against
+     * its pinned key); what Atom does with them is up to Atom's settings. Logged, like a request to Atom.
+     */
+    override fun openInAtom(item: Item, packageName: String, text: String) {
+        if (!AiEligibility.mayOpenInAtom(item)) return
+        c.prefs.openInAtomNoteSeen = true
+        scope.launch {
+            c.store { audit.log("user", OPEN_IN_ATOM, item.sensitivity.wire, packageName, 1) }
+            c.emit(UiEvent.SendToApp(packageName, text))
+            c.changed()
+        }
+    }
+
+    private val atomClient by lazy { AiClient(c.app) }
+
+    companion object {
+        const val OPEN_IN_ATOM = "open_in_atom"
+    }
 }

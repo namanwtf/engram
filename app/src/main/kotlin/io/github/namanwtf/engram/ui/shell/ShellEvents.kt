@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.link.AiClient
 import io.github.namanwtf.engram.ui.state.SessionModels
 import io.github.namanwtf.engram.ui.state.UiEvent
 import io.github.namanwtf.engram.ui.theme.Spacing
@@ -53,6 +54,8 @@ fun EventEffects(models: SessionModels, nav: NavState, snackbar: SnackbarHostSta
                 is UiEvent.CalendarInsert -> insertIntoCalendar(context, e, models)
                 is UiEvent.OpenUrl -> openUrl(context, e.url, models)
                 is UiEvent.Share -> share(context, e.text) { models.controller.message(it) }
+                is UiEvent.SendToApp -> sendToApp(context, e) { models.controller.message(it) }
+                is UiEvent.OpenInApp -> openInApp(context, e) { models.controller.message(it) }
                 UiEvent.AskNotifications -> host.askNotifications()
                 UiEvent.OpenAppSettings -> host.openAppSettings()
             }
@@ -108,7 +111,7 @@ fun DraftDialog(initial: String, onShown: (Int) -> Unit, onDismiss: () -> Unit) 
     )
 }
 
-private fun copy(context: Context, text: String) {
+internal fun copy(context: Context, text: String) {
     val cm = context.getSystemService(ClipboardManager::class.java)
     val clip = ClipData.newPlainText("", text)
     // keep the keyboard and the clipboard preview from showing what was copied
@@ -116,6 +119,16 @@ private fun copy(context: Context, text: String) {
         clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
     }
     cm.setPrimaryClip(clip)
+}
+
+/** "Open in Atom": an explicit share to that one package (no chooser, so no other app can receive it). */
+private fun sendToApp(context: Context, e: UiEvent.SendToApp, onShown: (Int) -> Unit) {
+    try { context.startActivity(AiClient.shareIntent(e.packageName, e.text)) } catch (_: ActivityNotFoundException) { onShown(R.string.ai_open_in_atom_failed) }
+}
+
+/** Another app's own screen, by action, in that app's package only (Atom asks the person there whether Engram may use it). */
+private fun openInApp(context: Context, e: UiEvent.OpenInApp, onShown: (Int) -> Unit) {
+    try { context.startActivity(Intent(e.action).setPackage(e.packageName)) } catch (_: ActivityNotFoundException) { onShown(R.string.ai_open_atom_failed) } catch (_: SecurityException) { onShown(R.string.ai_open_atom_failed) }
 }
 
 private fun share(context: Context, text: String, onShown: (Int) -> Unit) {

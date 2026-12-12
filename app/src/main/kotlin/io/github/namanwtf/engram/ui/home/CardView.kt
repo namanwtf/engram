@@ -56,7 +56,7 @@ private fun actionLabel(a: CardAction): String = when (a.id) {
 
 /** A card says what, shows its reason in plain words, and offers its actions. No badge, no count, no red. */
 @Composable
-fun CardView(card: Card, onAction: (Card, CardAction) -> Unit, modifier: Modifier = Modifier) {
+fun CardView(card: Card, onAction: (Card, CardAction) -> Unit, modifier: Modifier = Modifier, aiAction: ((Card) -> Unit)? = null) {
     ElevatedCard(modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
         Column(Modifier.padding(Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalAlignment = Alignment.CenterVertically) {
@@ -81,6 +81,15 @@ fun CardView(card: Card, onAction: (Card, CardAction) -> Unit, modifier: Modifie
                         a.id == "dismiss" || a.id == "snooze" -> TextButton(onClick = { onAction(card, a) }, modifier = mod) { Text(label) }
                         else -> OutlinedButton(onClick = { onAction(card, a) }, modifier = mod) { Text(label) }
                     }
+                }
+                // AI from Atom, when it is on (D115): a draft for a reply owed, a summary for a follow-up or a trip
+                val aiLabel = when (card.kind) {
+                    CardKind.REPLY_OWED -> R.string.ai_card_draft
+                    CardKind.FOLLOW_UP, CardKind.TRAVEL -> R.string.ai_card_summarize
+                    CardKind.OTHER -> null
+                }
+                if (aiAction != null && aiLabel != null) {
+                    OutlinedButton(onClick = { aiAction(card) }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(aiLabel)) }
                 }
             }
         }

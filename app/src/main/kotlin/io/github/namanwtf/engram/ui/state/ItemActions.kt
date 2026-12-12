@@ -43,6 +43,8 @@ interface ItemActions {
     fun addToCalendar(title: String, startMs: Long?)
     fun openLink(url: String)
     fun share(text: String)
+    /** "Open in Atom" (D116): [text] to Atom's share screen in [packageName]. */
+    fun openInAtom(item: Item, packageName: String, text: String) {}
 
     /** "Remind me" needs Android's notification permission first: why (EXPLAIN), or where to allow it (SETTINGS). */
     val notifyPrompt: StateFlow<NotifyPrompt?>

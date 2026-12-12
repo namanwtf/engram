@@ -18,6 +18,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.core.ai.AiAudit
 import io.github.namanwtf.engram.core.link.DataClass
 import io.github.namanwtf.engram.core.model.AuditEntry
 import io.github.namanwtf.engram.core.store.AuditAction
@@ -79,13 +80,38 @@ private fun AuditRow(e: AuditEntry) {
             add(stringResource(if (e.allowed) R.string.audit_allowed else R.string.audit_refused))
         }.joinToString(" · ")
         Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (e.action == AuditAction.AI_GENERATE) AiAuditLine(e)
         // the stored detail is English text of the engine: shown only for actions this screen does not know by name
         if (known == null && e.detail.isNotBlank()) Text(e.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
+/** An AI request (D113): the task, how much was sent, where it ran and how it ended. The item ids stay in the log, not on screen. */
+@Composable
+private fun AiAuditLine(e: AuditEntry) {
+    val a = AiAudit.parse(e.detail) ?: return
+    val parts = buildList {
+        when (a.task) {
+            "answer" -> add(stringResource(R.string.audit_ai_task_answer))
+            "draft_reply" -> add(stringResource(R.string.audit_ai_task_draft_reply))
+            "summarize" -> add(stringResource(R.string.audit_ai_task_summarize))
+            "extract" -> add(stringResource(R.string.audit_ai_task_extract))
+        }
+        if (a.chars > 0) add(pluralStringResource(R.plurals.audit_ai_chars, a.chars, a.chars))
+        when (a.where) {
+            "on_device" -> add(stringResource(R.string.audit_ai_on_device))
+            "cloud" -> add(stringResource(R.string.audit_ai_cloud))
+        }
+        add(if (a.result == "ok") stringResource(R.string.audit_ai_answered) else stringResource(R.string.audit_ai_not_answered, a.result.replace('_', ' ')))
+    }
+    Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
 @androidx.annotation.StringRes
 private fun auditActionRes(action: String): Int? = when (action) {
+    AuditAction.AI_GENERATE -> R.string.audit_action_ai
+    "open_in_atom" -> R.string.audit_action_open_in_atom
+    "ai_setting" -> R.string.audit_action_ai_setting
     "forget" -> R.string.audit_action_forget
     "write" -> R.string.audit_action_write
     "read" -> R.string.audit_action_read
@@ -127,6 +153,8 @@ private fun auditDataClass(dataClass: String): String? {
         "item" -> stringResource(R.string.audit_class_item)
         "entity" -> stringResource(R.string.audit_class_entity)
         "all" -> stringResource(R.string.audit_class_all)
+        "on_device_only" -> stringResource(R.string.audit_class_on_device_only)
+        "allow_cloud" -> stringResource(R.string.audit_class_allow_cloud)
         else -> dataClass
     }
 }

@@ -43,6 +43,7 @@ import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.ui.common.EmptyState
 import io.github.namanwtf.engram.ui.common.ReadableBox
 import io.github.namanwtf.engram.ui.common.ScreenFrame
+import io.github.namanwtf.engram.ui.privacy.AiSection
 import io.github.namanwtf.engram.ui.privacy.AuditSection
 import io.github.namanwtf.engram.ui.privacy.ConsentSection
 import io.github.namanwtf.engram.ui.privacy.ForgetSection
@@ -127,6 +128,7 @@ fun SettingsPageScreen(page: SettingsPage, models: SessionModels, onBack: (() ->
                         ScreenshotSwitch(lock, privacy::setHideInScreenshots)
                         LockSection(lock, privacy)
                         LinkSection(state, privacy)
+                        AiSection(models.ai)
                         AuditSection(state)
                         MetricsSection(state.metrics)
                     }
