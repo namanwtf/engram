@@ -1,0 +1,106 @@
+package io.github.namanwtf.engram.ui.lock
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.ui.state.AppController
+import io.github.namanwtf.engram.ui.state.LockModel
+import io.github.namanwtf.engram.ui.state.UnlockProblem
+import io.github.namanwtf.engram.ui.theme.Spacing
+
+/** Nothing of the memory is on this screen: only that it is locked, and how many captures are waiting to be filed. */
+@Composable
+fun LockScreen(activity: FragmentActivity, controller: AppController, model: LockModel) {
+    val auth = rememberDeviceAuth(activity)
+    val problem by model.problem.collectAsStateWithLifecycle()
+    val busy by model.busy.collectAsStateWithLifecycle()
+    val waiting by controller.pendingInbox.collectAsStateWithLifecycle()
+    val availability = remember(auth) { auth.availability() }
+    val promptTitle = stringResource(R.string.prompt_title)
+    val promptSubtitle = stringResource(R.string.prompt_subtitle)
+
+    fun ask() { auth.authenticate(promptTitle, promptSubtitle) { ok -> if (ok) model.unlock() } }
+
+    LaunchedEffect(Unit) {
+        if (!model.autoPrompted && availability == AuthAvailability.READY) { model.autoPrompted = true; ask() }
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.l),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Column(Modifier.widthIn(max = 420.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            Icon(Icons.Outlined.Lock, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(stringResource(R.string.lock_title), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+            Text(stringResource(R.string.lock_body), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+            if (waiting > 0) {
+                Text(pluralStringResource(R.plurals.lock_waiting, waiting, waiting), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+            }
+            Spacer(Modifier.height(Spacing.s))
+
+            when (availability) {
+                AuthAvailability.READY -> Button(onClick = ::ask, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.minTouch)) {
+                    Text(stringResource(R.string.lock_unlock))
+                }
+                AuthAvailability.NO_SCREEN_LOCK, AuthAvailability.UNAVAILABLE -> NoLockCard(availability, busy, model::unlock)
+            }
+            if (busy) CircularProgressIndicator(Modifier.size(28.dp))
+            if (problem == UnlockProblem.FAILED) {
+                Text(stringResource(R.string.lock_failed), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+            }
+            TextButton(onClick = model::openRecovery, modifier = Modifier.heightIn(min = Spacing.minTouch)) {
+                Text(stringResource(R.string.lock_use_phrase))
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoLockCard(availability: AuthAvailability, busy: Boolean, onContinue: () -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer)) {
+        Column(Modifier.padding(Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            Text(
+                stringResource(if (availability == AuthAvailability.NO_SCREEN_LOCK) R.string.lock_no_lock_title else R.string.lock_unavailable_title),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(stringResource(if (availability == AuthAvailability.NO_SCREEN_LOCK) R.string.lock_no_lock_body else R.string.lock_unavailable_body))
+            OutlinedButton(onClick = onContinue, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.minTouch)) {
+                Text(stringResource(R.string.lock_continue_anyway))
+            }
+        }
+    }
+}
