@@ -22,6 +22,11 @@ data class SearchHit(val item: Item, val score: Double, val snippet: String, val
 class SearchEngine(private val store: MemoryStore) {
     private val k = 60.0
 
+    companion object {
+        /** At most this many candidates per list are ranked; a query returns at most that many results over all pages. */
+        const val POOL = 500
+    }
+
     fun search(query: String, limit: Int = 20, offset: Int = 0, filter: SearchFilter = SearchFilter()): List<SearchHit> = synchronized(store.lock) {
         val q = query.trim()
         if (q.isEmpty()) {
@@ -29,7 +34,7 @@ class SearchEngine(private val store: MemoryStore) {
                 .filter { passes(it, filter) }.drop(offset).take(limit)
                 .map { SearchHit(it, 0.0, snippetOf(it.text), listOf("recent")) }
         }
-        val pool = 60
+        val pool = POOL // the same candidates for every page, so paging with an offset neither skips nor repeats
         val fts = ftsRanked(q, pool)
         val vec = if (store.vectors.size > 0) store.vectors.topK(store.embedder.embed(q), pool).map { it.first } else emptyList()
         val entityIds = store.graph.matchQuery(q)
