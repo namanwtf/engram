@@ -6,6 +6,7 @@ import android.content.Intent
 import io.github.namanwtf.engram.core.brief.BriefFire
 import io.github.namanwtf.engram.core.brief.BriefKind
 import java.time.ZoneId
+import java.util.concurrent.Executors
 
 /**
  * Not exported. Engram's own alarm says a brief is due; Android says the time, the time zone or Engram itself changed (the alarms are
@@ -14,19 +15,32 @@ import java.time.ZoneId
  */
 class BriefReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        when (intent.action) {
-            BriefAlarms.ACTION_DUE -> {
-                val kind = BriefKind.parse(intent.getStringExtra(BriefAlarms.EXTRA_KIND)) ?: return
-                runCatching { fire(context, kind) }
-                runCatching { BriefAlarms.arm(context) } // the next one
+        val action = intent.action
+        val kind = BriefKind.parse(intent.getStringExtra(BriefAlarms.EXTRA_KIND))
+        if (action != BriefAlarms.ACTION_DUE && action !in REARM) return
+        // the calendar read, the Keystore and the files are kept off the main thread; Android waits for finish()
+        val pending = goAsync()
+        val app = context.applicationContext
+        worker.execute {
+            try {
+                if (action == BriefAlarms.ACTION_DUE && kind != null) runCatching { fire(app, kind) }
+                runCatching { BriefAlarms.arm(app) } // the next one
+            } finally {
+                pending.finish()
             }
-            Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_MY_PACKAGE_REPLACED -> runCatching { BriefAlarms.arm(context) }
         }
     }
 
     companion object {
-        /** Posts [kind] if it is due now. Only interfaces go in: the digest, the live facts, the ledger, the poster, the words. */
+        private val REARM = setOf(Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_MY_PACKAGE_REPLACED)
+        private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "engram-briefs").apply { isDaemon = true } }
+
+        /**
+         * Posts [kind] if it is due now. Nothing without a memory (deleted, or never made): its alarms are cancelled instead. Only
+         * interfaces go in: the digest, the live facts, the ledger, the poster, the words.
+         */
         fun fire(context: Context, kind: BriefKind, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): BriefFire.Outcome {
+            if (!BriefAlarms.memoryExists(context)) { BriefAlarms.cancel(context); return BriefFire.Outcome.NotDue }
             val prefs = BriefPrefs(context)
             val fire = BriefFire(BriefDigests.of(context), BriefLive(context), prefs, BriefNotifier(context), ResourceBriefPhrases(context.resources))
             return fire.fire(kind, prefs.settings, now, zone)

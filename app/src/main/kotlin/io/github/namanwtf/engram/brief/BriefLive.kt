@@ -33,7 +33,9 @@ class BriefLive(private val context: Context) : LiveFacts {
         val end = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
         // an all-day event is stored at midnight UTC of its dates: read a day around, then keep what is on [date]
         val uri = Instances.CONTENT_URI.buildUpon().also { ContentUris.appendId(it, start - DAY); ContentUris.appendId(it, end + DAY) }.build()
-        val projection = arrayOf(Instances.CALENDAR_ID, Instances.BEGIN, Instances.END, Instances.TITLE, Instances.ALL_DAY, Instances.STATUS, Instances.SELF_ATTENDEE_STATUS)
+        // never the location (D162): a title is all of an event a notification may name, and not even that for one the memory forgot or
+        // holds as sensitive (the event's id makes the key the digest's list is made of)
+        val projection = arrayOf(Instances.CALENDAR_ID, Instances.BEGIN, Instances.END, Instances.TITLE, Instances.ALL_DAY, Instances.STATUS, Instances.SELF_ATTENDEE_STATUS, Instances.EVENT_ID)
         val out = ArrayList<BriefEvent>()
         runCatching {
             context.contentResolver.query(uri, projection, null, null, "${Instances.BEGIN} ASC")?.use { c ->
@@ -49,7 +51,7 @@ class BriefLive(private val context: Context) : LiveFacts {
                         val after = Instant.ofEpochMilli(maxOf(finish, begin + 1)).atZone(ZoneOffset.UTC).toLocalDate()
                         !date.isBefore(first) && date.isBefore(maxOf(after, first.plusDays(1)))
                     } else begin in start until end
-                    if (on) out += BriefEvent(c.getString(3).orEmpty(), begin, finish, allDay, null)
+                    if (on) out += BriefEvent(c.getString(3).orEmpty(), begin, finish, allDay, null, key = "calendar:${c.getLong(0)}:${c.getLong(7)}:$begin")
                 }
             }
         }

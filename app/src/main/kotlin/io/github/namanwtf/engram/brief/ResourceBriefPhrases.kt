@@ -39,6 +39,7 @@ class ResourceBriefPhrases(private val r: Resources) : BriefPhrases {
     override fun allDayEvent(title: String) = r.getString(R.string.brief_all_day, title)
     override fun tomorrowEvent(time: String, title: String) = r.getString(R.string.brief_tomorrow_event, time, title)
     override fun tomorrowAllDay(title: String) = r.getString(R.string.brief_tomorrow_all_day, title)
+    override fun privateEvent() = r.getString(R.string.brief_event_private)
     override fun reminder(time: String, title: String) = r.getString(R.string.brief_reminder, time, title)
     override fun promiseDue(what: String, who: String?) =
         if (who == null) r.getString(R.string.brief_promise_due, what) else r.getString(R.string.brief_promise_due_for, what, who)
@@ -50,7 +51,7 @@ class ResourceBriefPhrases(private val r: Resources) : BriefPhrases {
         return when (kind) {
             BriefLoopKind.REPLY_OWED -> r.getString(R.string.brief_loop_reply, w, what)
             BriefLoopKind.MY_PROMISE -> r.getString(R.string.brief_loop_mine, what)
-            BriefLoopKind.MISSED_CALL -> if (count > 1) r.getString(R.string.brief_loop_calls, w, count) else r.getString(R.string.brief_loop_call, w)
+            BriefLoopKind.MISSED_CALL -> if (count > 1) r.getQuantityString(R.plurals.brief_loop_calls, count, w, count) else r.getString(R.string.brief_loop_call, w)
             BriefLoopKind.THEIR_PROMISE -> r.getString(R.string.brief_loop_theirs, who ?: r.getString(R.string.brief_someone_they), what)
             BriefLoopKind.I_ASKED -> r.getString(R.string.brief_loop_asked, w, what)
         }
@@ -67,7 +68,7 @@ class ResourceBriefPhrases(private val r: Resources) : BriefPhrases {
     override fun count(key: String, n: Int): String = when (key) {
         DigestCounts.LOOPS -> r.getQuantityString(R.plurals.brief_count_loops, n, n)
         DigestCounts.PROMISES_DUE -> r.getQuantityString(R.plurals.brief_count_promises_due, n, n)
-        DigestCounts.OVERDUE -> r.getString(R.string.brief_count_overdue, n)
+        DigestCounts.OVERDUE -> r.getQuantityString(R.plurals.brief_count_overdue, n, n)
         DigestCounts.REMINDERS -> r.getQuantityString(R.plurals.brief_count_reminders, n, n)
         DigestCounts.THEIR_PROMISES -> r.getQuantityString(R.plurals.brief_count_their_promises, n, n)
         DigestCounts.QUIET -> r.getQuantityString(R.plurals.brief_count_quiet, n, n)

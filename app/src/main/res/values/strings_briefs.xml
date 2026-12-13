@@ -4,7 +4,7 @@
 <resources>
     <!-- the notification -->
     <string name="brief_channel">Morning brief and night review</string>
-    <string name="brief_channel_about">Two a day at most, at times you choose. On the lock screen they name nothing.</string>
+    <string name="brief_channel_about">Two a day at most, at times you choose. On the lock screen they name nothing, unless your phone is set to show all notification content.</string>
     <string name="brief_title_morning">Morning brief</string>
     <string name="brief_title_night">Night review</string>
     <string name="brief_public_morning">Your morning brief is ready</string>
@@ -18,6 +18,7 @@
     <string name="brief_all_day">All day: %1$s</string>
     <string name="brief_tomorrow_event">Tomorrow %1$s %2$s</string>
     <string name="brief_tomorrow_all_day">Tomorrow, all day: %1$s</string>
+    <string name="brief_event_private">Private event</string>
     <string name="brief_reminder">Reminder at %1$s: %2$s</string>
     <string name="brief_promise_due">Due today: %1$s</string>
     <string name="brief_promise_due_for">Due today: %1$s, for %2$s</string>
@@ -26,7 +27,10 @@
     <string name="brief_loop_reply">Reply to %1$s: %2$s</string>
     <string name="brief_loop_mine">You said you would %1$s</string>
     <string name="brief_loop_call">Call back %1$s</string>
-    <string name="brief_loop_calls">Call back %1$s (%2$d missed)</string>
+    <plurals name="brief_loop_calls">
+        <item quantity="one">Call back %1$s (%2$d missed)</item>
+        <item quantity="other">Call back %1$s (%2$d missed)</item>
+    </plurals>
     <string name="brief_loop_theirs">%1$s said they would %2$s</string>
     <string name="brief_loop_asked">You asked %1$s: %2$s</string>
     <string name="brief_someone">someone</string>
@@ -57,7 +61,10 @@
         <item quantity="one">%d promise due</item>
         <item quantity="other">%d promises due</item>
     </plurals>
-    <string name="brief_count_overdue">%d overdue</string>
+    <plurals name="brief_count_overdue">
+        <item quantity="one">%d overdue</item>
+        <item quantity="other">%d overdue</item>
+    </plurals>
     <plurals name="brief_count_reminders">
         <item quantity="one">%d reminder</item>
         <item quantity="other">%d reminders</item>
@@ -143,6 +150,8 @@
     <string name="brief_fix_not_important">Not important</string>
     <string name="brief_fix_snooze">Tomorrow</string>
     <string name="brief_fixes_for">Changes for: %1$s</string>
+    <!-- read aloud on a fix button: the button, then which line it is for -->
+    <string name="brief_fix_said">%1$s. %2$s</string>
     <string name="brief_open_line">Open: %1$s</string>
     <string name="brief_settings_link">Brief settings</string>
     <string name="msg_brief_done">Marked done</string>
@@ -167,7 +176,7 @@
     <string name="brief_settings_lines_body">Up to five short lines. Calls and places are never in them.</string>
     <string name="brief_settings_counts">Counts only</string>
     <string name="brief_settings_counts_body">Only numbers and the time of your first event</string>
-    <string name="brief_settings_lock_screen">On the lock screen it only says that a brief is ready.</string>
+    <string name="brief_settings_lock_screen">On the lock screen it only says that a brief is ready, unless your phone is set to show all notification content. Choose Counts only if that matters to you.</string>
     <string name="brief_settings_blocked">Android does not let Engram post notifications, so no brief can arrive.</string>
     <string name="brief_settings_blocked_fix">Allow notifications</string>
     <string name="brief_settings_maker">This phone may stop the alarm behind a brief. See \"Your phone\'s own settings\" in Set up Engram.</string>

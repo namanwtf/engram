@@ -485,12 +485,17 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     /** Closes and wipes now, on the calling thread (which must not be the main thread). Used where the files are about to change. */
     private fun closeNow(s: Session?) {
         awaitClose()
-        if (s != null) closeSession(s)
+        if (s != null) closeSession(s, brief = false)
     }
 
-    private fun closeSession(s: Session) {
-        // the briefs' digest (D161), from the memory as it is now, for the alarms that fire while it is closed
-        runCatching { Briefs.compute(context, s.store, countInbox()) { true } }
+    /**
+     * [brief]: the briefs' digest is made first (an ordinary lock). Not where the files are about to change (deleting, recovering,
+     * restoring, a new key): the keys are wiped without that delay, and the digest is made at the next unlock.
+     */
+    private fun closeSession(s: Session, brief: Boolean = true) {
+        // the briefs' digest (D161), from the memory as it is now, for the alarms that fire while it is closed; within a time budget,
+        // so the keys are never kept in memory long for it (past the budget the digest is deleted and the brief says to open Engram)
+        if (brief) runCatching { Briefs.compute(context, s.store, countInbox(), budgetMs = Briefs.LOCK_BUDGET_MS) { true } }
         // an envelope that is being stored finishes first (it holds the store lock); then nothing can touch the database again
         synchronized(s.store.lock) {
             // a forget whose compaction could not finish (or one put off for the charger, while charging) is finished before the

@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import io.github.namanwtf.engram.core.brief.BriefKind
 import io.github.namanwtf.engram.core.brief.BriefSchedule
+import java.io.File
 import java.time.ZoneId
 
 /**
@@ -22,25 +23,50 @@ object BriefAlarms {
     const val ACTION_DUE = "io.github.namanwtf.engram.action.BRIEF_DUE"
     const val EXTRA_KIND = "io.github.namanwtf.engram.extra.BRIEF_KIND"
 
+    /**
+     * Arms the next alarm of each brief that is on. Nothing is armed (and an alarm already set is cancelled) when there is no memory
+     * (never made, or deleted) or when Android does not let Engram post: an alarm then could only wake the phone for nothing. The app
+     * arms again each time it comes to the front, so a permission granted meanwhile starts the briefs.
+     */
     fun arm(context: Context, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()) {
         val am = context.getSystemService(AlarmManager::class.java) ?: return
+        if (!memoryExists(context) || !BriefNotifier.allowed(context)) { cancel(context); return }
         val prefs = BriefPrefs(context)
         val settings = prefs.settings
         for (kind in BriefKind.entries) {
-            val slot = BriefSchedule.next(kind, settings, now, zone, prefs.lastPosted(kind))
-            if (slot == null) { am.cancel(pending(context, kind)); continue }
+            val slot = BriefSchedule.next(kind, settings, now, zone, prefs.lastHandled(kind))
+            if (slot == null) { cancel(context, kind); continue }
             runCatching { am.setWindow(AlarmManager.RTC_WAKEUP, BriefSchedule.triggerAt(slot, now), BriefSchedule.WINDOW_MS, pending(context, kind)) }
         }
     }
 
+    /**
+     * Whether a memory exists on this phone: the file the memory writes last when it is made and deletes first when it is deleted. Only
+     * the file's presence is read; nothing of the memory is opened.
+     */
+    fun memoryExists(context: Context): Boolean = File(context.filesDir, MEMORY_MARK).exists()
+
+    private const val MEMORY_MARK = "vault/vault.ok"
+
     fun cancel(context: Context) {
-        val am = context.getSystemService(AlarmManager::class.java) ?: return
-        for (kind in BriefKind.entries) am.cancel(pending(context, kind))
+        for (kind in BriefKind.entries) cancel(context, kind)
     }
 
-    private fun pending(context: Context, kind: BriefKind): PendingIntent {
+    /** The alarm goes, and its pending intent with it, so [isArmed] tells the truth. */
+    private fun cancel(context: Context, kind: BriefKind) {
+        val pi = pending(context, kind, PendingIntent.FLAG_NO_CREATE) ?: return
+        context.getSystemService(AlarmManager::class.java)?.cancel(pi)
+        pi.cancel()
+    }
+
+    /** Whether [kind] has an alarm armed (its pending intent exists): for the tests. */
+    fun isArmed(context: Context, kind: BriefKind): Boolean = pending(context, kind, PendingIntent.FLAG_NO_CREATE) != null
+
+    private fun pending(context: Context, kind: BriefKind): PendingIntent = pending(context, kind, PendingIntent.FLAG_UPDATE_CURRENT)!!
+
+    private fun pending(context: Context, kind: BriefKind, flag: Int): PendingIntent? {
         val i = Intent(context, BriefReceiver::class.java).setAction(ACTION_DUE).putExtra(EXTRA_KIND, kind.wire)
         val code = if (kind == BriefKind.MORNING) REQUEST_MORNING else REQUEST_NIGHT
-        return PendingIntent.getBroadcast(context, code, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return PendingIntent.getBroadcast(context, code, i, PendingIntent.FLAG_IMMUTABLE or flag)
     }
 }

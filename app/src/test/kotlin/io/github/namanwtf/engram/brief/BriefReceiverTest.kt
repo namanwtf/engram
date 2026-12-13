@@ -3,8 +3,10 @@ package io.github.namanwtf.engram.brief
 import io.github.namanwtf.engram.core.brief.BriefKind
 import java.io.File
 import java.time.LocalDate
+import java.time.LocalTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -44,5 +46,22 @@ class BriefReceiverTest {
         assertEquals(4225, BriefAlarms.REQUEST_MORNING)
         assertEquals(4226, BriefAlarms.REQUEST_NIGHT)
         assertTrue(BriefNotifier.notificationId(BriefKind.MORNING) != BriefNotifier.notificationId(BriefKind.NIGHT))
+    }
+
+    @Test fun aBriefPostedInTheSmallHoursIsSilent() {
+        assertTrue(BriefNotifier.quiet(LocalTime.of(0, 5)))
+        assertTrue(BriefNotifier.quiet(LocalTime.of(5, 59)))
+        assertFalse(BriefNotifier.quiet(LocalTime.of(6, 0)))
+        assertFalse(BriefNotifier.quiet(LocalTime.of(21, 30)))
+    }
+
+    @Test fun nothingIsArmedOrFiredWithoutAMemoryOrWhenPostingIsRefused() {
+        // the receiver looks for the memory before it touches the digest; arm() before it arms anything
+        val receiver = File(dir, "BriefReceiver.kt").readText()
+        assertTrue(receiver.indexOf("if (!BriefAlarms.memoryExists(context)) { BriefAlarms.cancel(context); return BriefFire.Outcome.NotDue }") in 0 until receiver.indexOf("BriefDigests.of(context)"))
+        val alarms = File(dir, "BriefAlarms.kt").readText()
+        assertTrue(alarms.indexOf("if (!memoryExists(context) || !BriefNotifier.allowed(context)) { cancel(context); return }") in 0 until alarms.indexOf("setWindow("))
+        // the receiver lets Android wait for its work and always says it is done
+        assertTrue(receiver.contains("goAsync()") && receiver.contains("finally {") && receiver.contains("pending.finish()"))
     }
 }

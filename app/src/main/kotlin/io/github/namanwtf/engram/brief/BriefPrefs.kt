@@ -10,7 +10,7 @@ import io.github.namanwtf.engram.core.brief.BriefSettings
 import java.time.LocalDate
 
 /**
- * The briefs' plain preferences (D160, D166): two switches, two times, the mode, the date each brief was last posted, and the notes of
+ * The briefs' plain preferences (D160, D166): two switches, two times, the mode, the date each brief was last dealt with, and the notes of
  * what was posted while locked, which the next unlock writes to the activity log. Nothing from the memory: dates, times and counts.
  */
 class BriefPrefs(context: Context) : BriefLedger {
@@ -30,15 +30,18 @@ class BriefPrefs(context: Context) : BriefLedger {
             putString("mode", s.mode.wire)
         }
 
-    override fun lastPosted(kind: BriefKind): LocalDate? = p.getString("posted_${kind.wire}", null)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    override fun lastHandled(kind: BriefKind): LocalDate? = p.getString("handled_${kind.wire}", null)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
 
     override fun posted(kind: BriefKind, date: LocalDate, at: Long, counts: Map<String, Int>) {
         val note = AuditNote(kind, date, at, counts.values.sum()).encode()
         p.edit {
-            putString("posted_${kind.wire}", date.toString())
+            putString("handled_${kind.wire}", date.toString())
             putString("audit", (pendingNotes() + note).takeLast(MAX_NOTES).joinToString("\n"))
         }
     }
+
+    /** Refused or failed: the date is dealt with, so the next alarm is for the next date; nothing goes to the activity log. */
+    override fun handled(kind: BriefKind, date: LocalDate) = p.edit { putString("handled_${kind.wire}", date.toString()) }
 
     /** What was posted and not yet written to the activity log. */
     fun pendingAudit(): List<AuditNote> = pendingNotes().mapNotNull(AuditNote::decode)

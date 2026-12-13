@@ -31,10 +31,17 @@ import java.time.ZoneId
  * worker thread with the memory open; the alarm's side is [BriefReceiver], which never comes here.
  */
 object Briefs {
-    /** At unlock: any forget deletes the digest at once (forget everything deletes its key too), then [recompute] makes it again. */
-    fun attach(context: Context, store: MemoryStore, recompute: () -> Unit) = DigestKeeper.attach(store, BriefDigests.of(context), recompute)
+    /** How long the lock may spend making the digest before the keys are wiped (D161): past it, there is no digest until the next unlock. */
+    const val LOCK_BUDGET_MS = 2_000L
 
-    /** The loops the briefs list (the cards of main until part 7's open loops land, D165) and the night's day sentence. */
+    /**
+     * At unlock: any forget takes a brief on screen away (as a reminder's notification goes with its item), deletes the digest at once
+     * (forget everything deletes its key too), then [recompute] makes it again.
+     */
+    fun attach(context: Context, store: MemoryStore, recompute: () -> Unit) =
+        DigestKeeper.attach(store, BriefDigests.of(context), onForget = { cancelShown(context) }, recompute = recompute)
+
+    /** What the briefs read from the other parts (D165): open loops, the day's sentence, the screenshot backlog, old screenshots. */
     fun feeds(context: Context, store: MemoryStore) = BriefFeeds(
         loops = OpenLoopsFeed(store),
         day = DayHeadlines(store, ResourcePhrases(context.resources)),
@@ -47,7 +54,8 @@ object Briefs {
      * Works out and seals the digest, then arms the alarms. [current] says the memory is still the one this was started for (it is
      * checked under the store's lock). Android's answers (the health signals, app names, reminders) are read outside the lock.
      */
-    fun compute(context: Context, store: MemoryStore, inboxWaiting: Int, current: () -> Boolean) {
+    fun compute(context: Context, store: MemoryStore, inboxWaiting: Int, budgetMs: Long = Long.MAX_VALUE / 4, current: () -> Boolean) {
+        val started = System.currentTimeMillis()
         val prefs = BriefPrefs(context)
         val settings = prefs.settings
         val digests = BriefDigests.of(context)
@@ -61,7 +69,9 @@ object Briefs {
         // digest made before a forget is never written after it
         synchronized(store.lock) {
             if (!current()) return
-            val digest = DigestMaker(store, feeds(context, store)).make(settings, phrases, now, zone, prefs::lastPosted, reminders, quiet, calendarsOf(store))
+            // past the budget already (a slow phone, a long health check): no digest rather than an old one, and the alarms still armed
+            if (System.currentTimeMillis() - started > budgetMs) { digests.delete(); return@synchronized }
+            val digest = DigestMaker(store, feeds(context, store)).make(settings, phrases, now, zone, prefs::lastHandled, reminders, quiet, calendarsOf(store))
             if (digest == null) digests.delete() else digests.write(digest)
         }
         BriefAlarms.arm(context, now, zone)
@@ -109,15 +119,19 @@ object Briefs {
         }
     }
 
-    /** Delete the vault: the digest and its key, the alarms, the settings and any brief on screen go. */
+    /**
+     * Delete the vault: the digest and its key, the alarms, the settings and any brief on screen go. The briefs stay disarmed: nothing
+     * arms an alarm while there is no memory ([BriefAlarms.memoryExists]), whatever the settings say.
+     */
     fun destroy(context: Context) {
         runCatching { BriefDigests.of(context).destroy() }
+        runCatching { BriefPrefs(context).clear() }
         runCatching { BriefAlarms.cancel(context) }
         runCatching { cancelShown(context) }
-        runCatching { BriefPrefs(context).clear() }
     }
 
-    private fun cancelShown(context: Context) {
+    /** Takes the briefs' notifications off the screen. */
+    fun cancelShown(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.cancel(BriefAlarms.REQUEST_MORNING); nm.cancel(BriefAlarms.REQUEST_NIGHT)
     }
