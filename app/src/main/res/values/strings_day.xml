@@ -11,7 +11,6 @@
 
     <string name="daypage_previous">Previous day</string>
     <string name="daypage_next">Next day</string>
-    <string name="daypage_pick">Pick a date</string>
     <string name="daypage_pick_current">%1$s. Pick another date</string>
     <string name="daypage_more">More for this day</string>
     <string name="daypage_row_more">More for %1$s</string>
