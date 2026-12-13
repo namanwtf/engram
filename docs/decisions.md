@@ -1260,8 +1260,8 @@ every build; no separate task was needed. Not measured on a phone (see threat-mo
 
 **D151. Time indexes made at every open, without a schema change.** `items_due` (on `items(due_at)`) and `commitments_due` (on
 `commitments(due_at)`), both partial (`WHERE due_at IS NOT NULL`), are created with `CREATE INDEX IF NOT EXISTS` after the migrations
-at every open, so a memory from an earlier build gets them at its next unlock and the schema stays at version 6 (versions 7 and 8 are
-taken by other work). They only make the Day page faster, so making them never stops the memory from opening: a failure (a nearly
+at every open, after every migration (now up to version 7, from "what matters"), so a memory from an earlier build gets them at its
+next unlock and they need no schema version of their own. They only make the Day page faster, so making them never stops the memory from opening: a failure (a nearly
 full phone, SQLITE_FULL) is rolled back, noted in the activity log (`index_failed`, with the error's class only) and tried again at
 the next open; the page then reads without them, more slowly. An index holds only what its table holds; forget removes rows, and the index with them. A test checks every
 query of the Day page with `EXPLAIN QUERY PLAN`: each reads through an index, none scans a table; joins whose order SQLite would get
