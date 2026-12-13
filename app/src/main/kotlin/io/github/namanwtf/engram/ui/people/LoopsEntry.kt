@@ -34,7 +34,7 @@ class LoopsEntry(val model: LoopsModel, val open: () -> Unit)
 
 val LocalLoopsEntry = staticCompositionLocalOf<LoopsEntry?> { null }
 
-/** One quiet row: "Open loops, 2 you owe, 1 owed to you". Nothing when nothing is open, and never a notification (D180). */
+/** One quiet row: "Open loops, I owe: 2 · Owed to me: 1". Nothing when nothing is open, and never a notification (D180). */
 @Composable
 fun LoopsEntryRow(entry: LoopsEntry, modifier: Modifier = Modifier, showWhenEmpty: Boolean = false) {
     val state by entry.model.state.collectAsStateWithLifecycle()

@@ -76,7 +76,7 @@
     <!-- the open loops screen -->
     <string name="loops_title">Open loops</string>
     <string name="loops_entry">Open loops</string>
-    <string name="loops_entry_counts">%1$d you owe, %2$d owed to you</string>
+    <string name="loops_entry_counts">I owe: %1$d · Owed to me: %2$d</string>
     <string name="loops_none_i_owe">Nothing you owe. Replies, promises and missed calls show here.</string>
     <string name="loops_none_owed">Nothing owed to you. Promises to you and questions you asked show here.</string>
     <string name="loops_someone">No one in particular</string>
