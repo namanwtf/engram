@@ -111,6 +111,8 @@ class MemoryStore(
     fun consentKeysOf(c: NewCapture): List<String>? = when (c.source) {
         CaptureSource.NOTIFICATION -> c.app?.takeIf { it.isNotBlank() }?.let { listOf(c.source.wire, "notification:$it") }
         CaptureSource.CALENDAR -> c.event?.calendarId?.takeIf { it.isNotBlank() }?.let { listOf(c.source.wire, "calendar:$it") }
+        // a note typed on the Day page is a typed note: the typed notes' switch decides (D152)
+        CaptureSource.DAY_PAGE -> listOf(CaptureSource.MANUAL.wire)
         else -> listOf(c.source.wire)
     }
 

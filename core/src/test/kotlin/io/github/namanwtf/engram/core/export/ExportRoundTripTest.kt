@@ -117,10 +117,12 @@ class ExportRoundTripTest {
         assertFalse(b.store.consents.isEnabled("notification:com.example.chat"))
         assertTrue(b.store.consents.notificationApps().isEmpty())
         // every way of capturing is off, the ones that need a gesture (share sheet, tile) too; only a note typed in Engram is not a switch
+        // (a note typed on the Day page is one, under the same switch: D152)
+        val typed = setOf(CaptureSource.MANUAL, CaptureSource.DAY_PAGE)
         for (src in CaptureSource.entries) {
-            if (src == CaptureSource.MANUAL) assertTrue(b.store.consents.isEnabled(src.wire)) else assertFalse(b.store.consents.isEnabled(src.wire), src.wire)
+            if (src in typed) assertTrue(b.store.consents.isEnabled(src.wire)) else assertFalse(b.store.consents.isEnabled(src.wire), src.wire)
         }
-        assertEquals(CaptureSource.entries.size - 1, Restorer.SOURCES_OFF.size)
+        assertEquals(CaptureSource.entries.size - typed.size, Restorer.SOURCES_OFF.size)
         assertEquals(1, s.consentsKeptOff)
         assertEquals(0, b.db.count("SELECT COUNT(*) FROM capture_consents WHERE enabled = 1"))
         assertEquals(0, b.db.count("SELECT COUNT(*) FROM link_consents"))

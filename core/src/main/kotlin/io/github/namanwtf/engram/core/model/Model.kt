@@ -38,7 +38,12 @@ enum class CaptureSource(val wire: String, val label: String) {
     /** The phone's call log, read while Engram is open (D140). */
     CALL_LOG("call_log", "Call log"),
     /** Stays at places, from Android's location (D141). */
-    PLACES("places", "Places");
+    PLACES("places", "Places"),
+    /**
+     * A note the person typed on the Day page about a day (D152): a typed note, under the typed notes' switch (`manual`), kept at a
+     * time of that day.
+     */
+    DAY_PAGE("day_page", "Day page");
 
     companion object { fun parse(s: String?): CaptureSource = entries.firstOrNull { it.wire == s } ?: MANUAL }
 }

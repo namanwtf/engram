@@ -459,10 +459,11 @@ class Restorer(private val store: MemoryStore) {
 
     companion object {
         /**
-         * The consents a restore sets off: every capture source but a note typed in Engram itself (which needs no switch). The app's
+         * The consents a restore sets off: every capture source but a note typed in Engram itself (which needs no switch; a note typed on
+         * the Day page is one, D152). The app's
          * switchable sources (share sheet, tile, screenshots, and those to come) are all in it.
          */
-        val SOURCES_OFF: List<String> = CaptureSource.entries.filter { it != CaptureSource.MANUAL }.map { it.wire }
+        val SOURCES_OFF: List<String> = CaptureSource.entries.filter { it != CaptureSource.MANUAL && it != CaptureSource.DAY_PAGE }.map { it.wire }
 
         private const val MAX_FILE_BYTES = 4L shl 30
         private val ID = Regex("[0-9A-Za-z]{1,64}")
