@@ -2,6 +2,7 @@ package io.github.namanwtf.engram.core.brief
 
 import io.github.namanwtf.engram.core.health.HealthProblem
 import io.github.namanwtf.engram.core.health.HealthReport
+import io.github.namanwtf.engram.core.extract.Direction
 import io.github.namanwtf.engram.core.matters.Candidates
 import io.github.namanwtf.engram.core.matters.Ranker
 import io.github.namanwtf.engram.core.matters.RankContext
@@ -68,13 +69,17 @@ class BriefAssembler(private val store: MemoryStore, private val feeds: BriefFee
         for (e in ctx.events ?: eventsBetween(from, to)) out += eventLine(LineKind.EVENT, e)
         // the person's promises: overdue (most recent date first), then due today
         val open = store.graph.commitments(openOnly = true)
-        val items = itemsOf(open.map { it.itemId } + ctx.reminders.keys)
-        val names = HashMap<String, String?>()
-        fun nameOf(c: Commitment) = c.entityId?.let { id -> names.getOrPut(id) { store.graph.entity(id)?.name } }
-        val listedPromises = HashSet<String>()
         val mine = open.filter { it.direction == "mine" && it.dueAt != null && it.dueAt < to }
         val overdue = mine.filter { it.dueAt!! < from }.sortedByDescending { it.dueAt }.take(MAX_OVERDUE)
         val dueToday = mine.filter { it.dueAt!! >= from }.sortedBy { it.dueAt }
+        val theirs = open.filter { it.direction == "theirs" && it.dueAt != null && it.dueAt >= from && it.dueAt < to }.sortedBy { it.dueAt }
+        val listed = overdue + dueToday + theirs
+        val items = itemsOf(listed.map { it.itemId } + ctx.reminders.keys)
+        val names = store.namesOf(listed.map { it.entityId })
+        // the person the promise is with; with none linked, the one who sent the message it came from
+        fun nameOf(c: Commitment) = c.entityId?.let { names[it] }
+            ?: items[c.itemId]?.takeIf { it.direction == Direction.INCOMING }?.sender?.takeIf { it.isNotBlank() }
+        val listedPromises = HashSet<String>()
         for (c in overdue + dueToday) {
             val item = items[c.itemId]
             val isOverdue = c.dueAt!! < from
@@ -98,7 +103,6 @@ class BriefAssembler(private val store: MemoryStore, private val feeds: BriefFee
             )
         }
         // someone's promises to the person, due today
-        val theirs = open.filter { it.direction == "theirs" && it.dueAt != null && it.dueAt >= from && it.dueAt < to }.sortedBy { it.dueAt }
         for (c in theirs) {
             val item = items[c.itemId]
             listedPromises += c.id
@@ -148,9 +152,10 @@ class BriefAssembler(private val store: MemoryStore, private val feeds: BriefFee
         ) { it.getString(0) }.toSet()
         val promises = store.graph.commitments(openOnly = true).filter { it.id in made && it.id !in openedPromises }
         val items = itemsOf(promises.map { it.itemId })
+        val madeNames = store.namesOf(promises.map { it.entityId })
         for (c in promises) {
             val item = items[c.itemId]
-            val who = c.entityId?.let { store.graph.entity(it)?.name }
+            val who = c.entityId?.let { madeNames[it] }
             out += BriefLine(
                 LineKind.PROMISE_MADE, "made:${c.id}", c.what, Why(WhyKind.OPENED_TODAY), who = who, at = item?.createdAt,
                 ref = LineRef.Promise(c.id, c.itemId), fixes = listOf(Fix.DONE, Fix.NOT_A_LOOP, Fix.NOT_IMPORTANT),
@@ -174,7 +179,7 @@ class BriefAssembler(private val store: MemoryStore, private val feeds: BriefFee
             .sortedByDescending { it.second.value }
             .map { (l, s) ->
                 l to BriefLine(
-                    LineKind.LOOP, "loop:${l.id}", l.what, Why(WhyKind.RANKED, reasons = s.reasons), who = l.who, at = l.dueAt ?: l.since,
+                    LineKind.LOOP, "loop:${l.id}", l.what, Why(WhyKind.RANKED, at = l.since, reasons = s.reasons), who = l.who, at = l.dueAt ?: l.since,
                     count = l.count, loopKind = l.kind, ref = l.ref, fixes = l.fixes, localOnly = l.localOnly, sensitive = l.sensitive,
                     candidate = l.candidate, score = s,
                 )

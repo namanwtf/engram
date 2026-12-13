@@ -57,6 +57,8 @@ interface BriefPhrases {
     fun whyWaiting(day: String): String
     fun whyDay(): String
     fun whyOpenedToday(): String
+    /** A loop with nothing that ranks it higher: how long it has been open. */
+    fun whyOpenSince(day: String): String
     fun whyOldImages(): String
     fun reason(r: Reason, now: Long, zone: ZoneId): String
 
@@ -122,6 +124,7 @@ interface BriefPhrases {
         override fun whyWaiting(day: String) = "Waiting since $day"
         override fun whyDay() = "What Engram kept today"
         override fun whyOpenedToday() = "Started today: is it right?"
+        override fun whyOpenSince(day: String) = "Open since $day"
         override fun whyOldImages() = "Old screenshots nothing keeps: not from an important person, no reminder"
         override fun reason(r: Reason, now: Long, zone: ZoneId) = Reasons.english(r, now, zone)
 
@@ -168,7 +171,8 @@ object BriefWords {
         WhyKind.REMINDER_SET -> p.whyReminder()
         WhyKind.DUE_TODAY -> p.whyDueToday()
         WhyKind.OVERDUE -> p.whyOverdue(p.day(w.at ?: now, now, zone))
-        WhyKind.RANKED -> w.reasons.take(2).joinToString(" · ") { p.reason(it, now, zone) }
+        WhyKind.RANKED -> if (w.reasons.isNotEmpty()) w.reasons.take(2).joinToString(" · ") { p.reason(it, now, zone) }
+            else w.at?.let { p.whyOpenSince(since(it, p, now, zone)) } ?: ""
         WhyKind.QUIET -> p.whyQuiet(w.count ?: 0, w.at?.let { since(it, p, now, zone) })
         WhyKind.BACKUP -> p.whyBackup(w.count)
         WhyKind.WAITING -> p.whyWaiting(p.day(w.at ?: now, now, zone))

@@ -79,7 +79,7 @@ class DayPerformanceTest {
     }
 
     /** Writes [DAYS] days of data in batches, as a real capture would leave them (minus the files of pictures, which are not in the database). */
-    private fun generate(c: Connection): Map<String, Int> {
+    internal fun generate(c: Connection): Map<String, Int> {
         c.autoCommit = false
         val rnd = Random(42)
         val people = List(40) { "Person ${NAMES[it % NAMES.size]} ${it / NAMES.size}" }

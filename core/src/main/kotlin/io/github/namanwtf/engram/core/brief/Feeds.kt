@@ -1,5 +1,8 @@
 package io.github.namanwtf.engram.core.brief
 
+import io.github.namanwtf.engram.core.day.DayAssembler
+import io.github.namanwtf.engram.core.day.DayPhrases
+import io.github.namanwtf.engram.core.day.DaySummary
 import io.github.namanwtf.engram.core.matters.Candidate
 import io.github.namanwtf.engram.core.matters.Candidates
 import io.github.namanwtf.engram.core.model.CardKind
@@ -82,6 +85,7 @@ class CardLoops(private val store: MemoryStore) : LoopFeed {
         if (cards.isEmpty()) return emptyList()
         val items = store.itemsByIds(cards.map { it.sourceRef }.distinct()).associateBy { it.id }
         val open = store.graph.commitments(openOnly = true).associateBy { it.id }
+        val names = store.namesOf(cards.mapNotNull { open[it.id.removePrefix("follow_up:")]?.entityId })
         val out = ArrayList<BriefLoop>()
         for (card in cards) {
             val item = items[card.sourceRef] ?: continue
@@ -101,7 +105,7 @@ class CardLoops(private val store: MemoryStore) : LoopFeed {
                 }
                 CardKind.FOLLOW_UP -> {
                     val c = open[card.id.removePrefix("follow_up:")] ?: continue
-                    val who = c.entityId?.let { store.graph.entity(it)?.name }
+                    val who = c.entityId?.let { names[it] }
                     val mine = c.direction == "mine"
                     out += BriefLoop(
                         card.id, if (mine) BriefLoopKind.MY_PROMISE else BriefLoopKind.THEIR_PROMISE, who, item.id, c.what, item.createdAt, c.dueAt,
@@ -116,4 +120,34 @@ class CardLoops(private val store: MemoryStore) : LoopFeed {
     }
 
     private companion object { const val MAX = 200 }
+}
+
+/**
+ * The night review's day sentence from the Day page (part 4, D150): [DayHeadline.full] is the header as the Day page says it;
+ * [DayHeadline.shareable] keeps only what comes from neither calls nor places (the promises, or the things kept), for the notification
+ * (D162). The people met are left out of it too: the Day page counts the people on answered calls among them.
+ */
+class DayHeadlines(private val store: MemoryStore, private val phrases: DayPhrases = DayPhrases.English) : DayHeaderFeed {
+    override fun header(date: LocalDate, zone: ZoneId): DayHeadline? = synchronized(store.lock) {
+        val s = DayAssembler(store).day(date, zone).summary
+        if (s.isEmpty) return null
+        DayHeadline(s.sentence(phrases), shareable(s)?.sentence(phrases))
+    }
+
+    companion object {
+        /** The summary without calls, places and the people met; null when nothing is left. */
+        fun shareable(s: DaySummary): DaySummary? =
+            s.copy(places = emptyList(), otherPlaces = 0, met = emptyList(), metMore = 0, calls = 0, missedCalls = 0).takeIf { !it.isEmpty }
+    }
+}
+
+/** People's names by id, read in one query (not [io.github.namanwtf.engram.core.store.Graph.entity], which also counts every link). */
+internal fun MemoryStore.namesOf(ids: Collection<String?>): Map<String, String> {
+    val wanted = ids.filterNotNull().distinct()
+    if (wanted.isEmpty()) return emptyMap()
+    val out = HashMap<String, String>()
+    for (chunk in wanted.chunked(400)) db.query(
+        "SELECT id, name FROM entities WHERE id IN (${chunk.joinToString(",") { "?" }}) AND user_state != 'rejected'", chunk,
+    ) { it.getString(0) to it.getString(1) }.forEach { out[it.first] = it.second }
+    return out
 }
