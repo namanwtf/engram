@@ -59,6 +59,8 @@
 | Notifications | `EngramNotificationListener` callbacks only (component disabled while off) | `notification` and `notification:<package>` | notification access (settings page; restricted settings on sideloaded Android 13+) |
 | Calendar | memory opened, source or calendar switched on, "Read now" (no background job) | `calendar` and `calendar:<id>` | calendar (runtime, read only) |
 | Voice notes | the person's taps on record and stop in the capture sheet or the quick note (no service) | `voice` (on by default) | microphone (runtime, asked at the first tap) |
+| Calls (D140) | memory opened, Engram back in front (at most once a minute), source switched on, "Read now", a ContentObserver while the process lives (no background job) | `call_log` | call log (runtime, read only; restricted setting on sideloaded Android 13+) |
+| Places (D141) | Android's passive fixes and one low-power request, delivered by `PendingIntent` to `PlaceFixReceiver` (not exported; no service); stays are made whenever the memory is open | `places` | location while in use (precise or approximate), then all the time (two steps) |
 
 Every capture goes through `MemoryStore.capture`, directly (calendar, while unlocked) or through the sealed inbox (`Capturer` →
 `Vault.enqueue`, every other source, in any lock state). `MemoryStore.consentKeysOf` names the consents a capture needs; all of them must
@@ -74,11 +76,18 @@ end, place and attendees) are an extraction with the extractor `source:calendar`
 `CalendarSync` imports a window and forgets the instances of that window that the calendar no longer has (without compacting at
 once). An item forgotten on its own leaves the hash of its source key in `source_tombstones`, so its source does not bring it back.
 
+Calls and places (D140 to D146) are captured directly (`MemoryStore.capture`, while unlocked) as items of kind `call` and `stay`,
+each with a row in `calls` or `stays` written in the same transaction (`LocalSources.write`); `places` holds the places the person
+named. `CallLogReader` (no Android types) reads from a cursor in `meta`; `StayDetector` (pure, :core) turns the fixes of `FixBuffer`
+(sealed files in `files/places`, opened only while unlocked) into stays. `MemoryStore.local` (`LocalSources`) has the naming
+candidates, `between(from, to)` (calls and stays of a time range, for the Day page), call-back candidates, and delete by range or
+place. `LocalOnly` keeps both out of Cosmos Link and the AI role (D142). Pauses (`PauseBook`, D146) are in the plain preferences.
+
 ## Data model (v1)
 
 `events` (append-only; a re-import adds an `update` entry), `items` (with `source_key`, `source_hash` since schema 2; `auto_title`,
 `auto_summary`, `gist_v` made by the rules and the person's own `summary` since schema 5),
-`source_tombstones` (schema 2), `transcripts` (schema 3: the origin of a voice note's text), `attachments`, `extractions`, `entities`, `entity_aliases`, `links`, `commitments`,
+`source_tombstones` (schema 2), `transcripts` (schema 3: the origin of a voice note's text), `calls`, `places`, `stays` (schema 6), `attachments`, `extractions`, `entities`, `entity_aliases`, `links`, `commitments`,
 `embeddings`, `items_fts`, `cards`, `audit`, `capture_consents`, `link_consents`, `metrics`, `jobs`, `meta`. Every derived row
 points back to the event or item it came from (`provenance`) with a `confidence` and a `user_state`
 (`auto | confirmed | corrected | rejected`), so a correction survives re-extraction and a rejected fact stays rejected.

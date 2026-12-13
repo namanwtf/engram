@@ -364,7 +364,7 @@ Cosmos Link (spec/cosmos-link-v1-ai.md). **Atom does not offer that role yet**: 
 ## What Engram may notice
 
 Only sources that exist are offered as switches: the share sheet, the Quick Settings tile, the screenshot watcher, notifications from
-apps the person picks, the calendar and voice notes. Camera and paste are not built; there is no switch for them (a switch that does
+apps the person picks, the calendar, voice notes, calls and places. Camera and paste are not built; there is no switch for them (a switch that does
 nothing would be a false promise), and they will appear in the same change that makes them work.
 
 Every source that needs a system access goes through the same guided flow (`PermissionFlow`): Engram first says why in its own words;
@@ -478,6 +478,35 @@ Settings, Sources turns them off.
   garbage-collected heap may have moved or copied them first, and strings cannot be zeroed. Typed text in the sheet is saved as its
   own note, not with the recording (D60). Android's own
   microphone privacy indicator and the "microphone in use" log of the system see that Engram used the microphone, and when.
+
+**Calls (D140).** Off until switched on (READ_CALL_LOG, asked after Engram says why; on a sideloaded install on Android 13+ the call
+log is a restricted setting and the flow explains it). Read only, and only while Engram is open: at unlock, when it comes back to the
+front, on "Read the call log now", and when Android says the log changed while the process lives. Kept: the number, the name the
+dialer cached, which way, when and how long. Never the sound of a call, never contacts (READ_CONTACTS is on the manifest check's
+never list), never the call log written to. The read cursor is in the encrypted memory. A call is data from the dialer app: no rule
+runs on its text, and a name in it is shown as text, never acted on.
+
+**Places (D141).** Off until switched on, in two steps (location while in use, then all the time). Only location Android already
+has for other apps (passive) and one low-power request (at most every 15 minutes, after a 150 m move), delivered by Android to a
+non-exported receiver; no service, no wake lock, no Play services, no Wi-Fi scans, no network lookup of where a point is. Raw fixes
+exist only as long as the stay they belong to is open: each is sealed to the inbox public key in its own file with a random name, so
+the files say neither when nor where (their count and modification times do show that Engram got a fix), and they are deleted once
+the detector has kept the stay (or when Places is forgotten or switched off, that hour or day is deleted, or the vault is deleted); a fix
+that arrives during a pause is never written. What is kept is a stay: a centre rounded to about 11 m, its accuracy, arrival and departure, and the place the person
+named. Place names come only from the person.
+
+**Calls and stays stay on this phone (D142).** They are never given to another app (Cosmos Link search, get, open, forget and
+cards leave them out, and an app cannot make one), never sent to an AI provider and never offered to "Open in Atom", whatever is
+granted. They are in the encrypted export, like everything else (D145). Pauses (D146) are kept as times only in the plain
+preferences, so someone who can read app data learns when Calls or Places were paused, not what was there.
+
+**Not verified without a real phone (calls and places).** Unit tests cover the reader against a fake call log and a fake store, the
+pauses, the permission flow states, the detector, naming, deletes, the Link and AI exclusion, the migration and the export round
+trip; instrumented tests (the provider's columns through a MatrixCursor, a read through the real store, the sealed fix buffer and
+its clearing) were compiled but not run here (no emulator). Not verified: what dialer apps write in the call log, the
+restricted-settings refusal of READ_CALL_LOG on each Android version, the two-step location requests on Android 10, 11 and 12+, how
+often passive and low-power fixes arrive in Doze and on each phone maker's power saving, how accurate stays are in practice, and the
+battery cost (expected to be near zero; not measured).
 
 ## Screens
 

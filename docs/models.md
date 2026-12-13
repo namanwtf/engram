@@ -23,6 +23,9 @@ estimates, none measured on a phone). Below that, or with no model imported, Eng
 and the cards all keep working. A model whose licence is not OSI-approved is never added. A language model through llama.cpp is
 not shipped in this version.
 
+Calls and places (D140, D141) use no model: stays come from a fixed rule over location fixes (`StayDetector`), call names from the
+dialer's cached name, place names from the person. No location or place-name database is shipped or downloaded.
+
 ## OCR
 
 ### Pin table

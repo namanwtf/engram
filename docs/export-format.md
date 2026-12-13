@@ -26,7 +26,7 @@ Exactly these lines, in this order, each ending in `\n`. A reader refuses a miss
 | --- | --- |
 | `engram-export` | `1` |
 | `format` | `1` (the same as the format byte) |
-| `schema` | the database schema that format 1 holds: always `5` (`ExportFormat.FORMAT1_SCHEMA`); a reader refuses any other value, as older or newer |
+| `schema` | the database schema that format 1 holds: `6` when written (`ExportFormat.FORMAT1_SCHEMA`); a reader accepts `5` or `6` and refuses any other value, as older or newer |
 | `created` | milliseconds since 1970 (UTC) when the export started |
 | `export_id` | 16 random bytes, hex: names this export, and salts its key |
 | `kdf` | `hkdf-sha256` |
@@ -132,11 +132,16 @@ a file, a row after the first file, a file for an item that is not in the export
 | 10 | transcripts | item_id, attachment_id, model_id, language, confidence (double), created_at, updated_at, user_state | all |
 | 11 | recognized_text | id, item_id, attachment_id?, kind, text, confidence (double), model_id, created_at | all, with a blank `text` for a picture read that held no text (so it is not read again) |
 | 12 | card states | kind, item_id, anchor, state, created_at, shown_at?, acted_at?, snooze_until? | every card with an anchor (below) |
+| 13 | calls | item_id, number, name?, type, started_at, duration_s | all (schema 6, D140) |
+| 14 | places | id, name, label, lat (double), lon (double), radius_m (double), state, created_at, updated_at | all: named places and the ones the person asked not to be asked about (schema 6, D143) |
+| 15 | stays | item_id, lat (double), lon (double), accuracy_m (double), arrived_at, left_at, place_id? | all (schema 6, D141) |
 
-Format 1 is fixed at database schema 5 (`FORMAT1_SCHEMA`): the header's `schema` line is always 5, and a reader refuses any other
-value as an unsupported version, saying whether the file is older (an earlier schema) or newer. Source keys and consent identities
+Format 1 is written at database schema 6 (`FORMAT1_SCHEMA`) and read at schema 5 or 6 (`FORMAT1_MIN_SCHEMA` to `FORMAT1_SCHEMA`):
+a reader refuses any other value as an unsupported version, saying whether the file is older (an earlier schema) or newer. Schema 6
+only added tables 13 to 15 (calls, places, stays, D145), which come after all the others; each table knows the schema it came with,
+so a schema 5 file is read as it is (it has none of them) and a schema 5 file that holds one is refused as damaged. Source keys and consent identities
 came with schema 2, transcripts with 3, read text with 4, the person's own summary (`items.summary`) with 5; tables 9 to 11, the last three columns of `items` and the last two of `capture_consents`
-were added to format 1 before it shipped, so format 1 has them all. The codes are in ascending order of the body, card states last.
+were added to format 1 before it shipped, so format 1 has them all. The codes are in ascending order of the body.
 A test walks every table and column of a migrated database and fails unless each is exported or on a list of what is left out on
 purpose (the schema version, vectors, the full-text tables, jobs, the audit log, approvals and requests of other apps, counters, the
 forget lock, `items.rid`, the title and summary the rules make (`auto_title`, `auto_summary`, `gist_v`: made again by analysis), where and under which key a file is stored, and the parts of a card that are made again), so a migration
@@ -162,6 +167,10 @@ Restore goes into a **new, empty memory only** (D92); it never merges and never 
    analysis and the full-text rows read the item's text (for a voice note, its transcript) and the text read from its pictures.
 4. Apply each card state to the recomputed card with the same anchor (a card that is not made again, for example because its
    promise is done, is not brought back).
+   Then the calls, places and stays (schema 6) as they are, each checked (the item exists with the right kind and source, a known
+   call type, lengths, coordinates, radius, accuracy, a stay of at most 7 days whose place is in the file); nothing is derived from
+   these rows, so the analysis before does not need them. The call log's read cursor is set to the newest call restored, so the
+   first read on the new phone does not bring back calls that were forgotten before the export (their tombstones came back too).
 5. Store each file under a new random key and a new name (its id stays, so transcripts and readings still point at it), encrypting
    it while it is read. Only what was never done waits for a model again: a voice note with no text and no transcript is queued for
    transcription; a picture with no reading (of that picture, or of the whole item) is queued for OCR, even when the person typed
@@ -213,7 +222,8 @@ than 1 MiB.
 ## Versioning
 
 A change to the layout, the header keys, the key derivation, the record types or a table's columns is a new format number (byte 5
-and the `format` line both change). Format 1 is fixed at schema 5: a reader refuses any other `schema` (`UNSUPPORTED_VERSION`, with
-older and newer told apart so the screen can say which). A later build that changes the schema must keep reading format 1 records
-(schema 5) into its own tables, and write a new format number if it stores anything format 1 cannot carry; the schema guard test
-fails until that is decided.
+and the `format` line both change). Format 1 is written at schema 6 and read at schema 5 or 6: a reader refuses any other `schema`
+(`UNSUPPORTED_VERSION`, with older and newer told apart so the screen can say which). A schema change that only adds tables may stay
+in format 1, with the new tables after the others and their `since` set (as schema 6 did, D145); any other change, or one that
+stores what format 1 cannot carry, is a new format number. A later build must keep reading format 1 records into its own tables;
+the schema guard test fails until that is decided.
