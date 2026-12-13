@@ -45,7 +45,11 @@ object ScreenshotWatcher {
     fun disable(context: Context) {
         val prefs = context.engram.prefs
         prefs.setSourceOn(CaptureSource.SCREENSHOT.wire, false)
-        prefs.screenshotJobLostAt = 0L // a loss seen while it was on says nothing once it is off
+        // a loss or a restart seen while it was on says nothing once it is off, and switching it on again (a restore, applySources)
+        // must not count as a job the phone dropped
+        prefs.screenshotJobLostAt = 0L
+        prefs.screenshotJobBoot = -1
+        prefs.bootSeen = -1
         context.getSystemService(JobScheduler::class.java).cancel(JOB_ID)
     }
 
@@ -63,6 +67,7 @@ object ScreenshotWatcher {
             if (!force && js.getPendingJob(JOB_ID) != null) true
             else {
                 val boot = bootCount(context)
+                if (boot != null && (afterBoot || prefs.bootSeen == -1)) prefs.bootSeen = boot
                 if (!force && !afterBoot && boot != null && boot == prefs.screenshotJobBoot) prefs.screenshotJobLostAt = System.currentTimeMillis()
                 val info = JobInfo.Builder(JOB_ID, ComponentName(context, ScreenshotJobService::class.java))
                     .addTriggerContentUri(JobInfo.TriggerContentUri(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, JobInfo.TriggerContentUri.FLAG_NOTIFY_FOR_DESCENDANTS))
@@ -73,6 +78,28 @@ object ScreenshotWatcher {
             }
         }
     } catch (_: Exception) { false }
+
+    /**
+     * When the phone restarted without starting Engram for it (the boot broadcast never came: the phone probably blocks auto-launch),
+     * or null. Asked for only a while after the restart, as the broadcast can come late.
+     */
+    fun bootMissedSince(context: Context): Long? {
+        val prefs = context.engram.prefs
+        if (!prefs.sourceOn(CaptureSource.SCREENSHOT.wire, false)) return null
+        val boot = bootCount(context) ?: return null
+        val up = android.os.SystemClock.elapsedRealtime()
+        if (prefs.bootSeen == -1 || boot == prefs.bootSeen || up < BOOT_GRACE_MS) return null
+        return System.currentTimeMillis() - up
+    }
+
+    /** "I changed these" in the guide, or battery saving turned off: the signs seen so far are settled. */
+    fun settled(context: Context) {
+        val prefs = context.engram.prefs
+        prefs.screenshotJobLostAt = 0L
+        bootCount(context)?.let { if (prefs.bootSeen != -1) prefs.bootSeen = it }
+    }
+
+    private const val BOOT_GRACE_MS = 10 * 60_000L
 
     /** Whether Android holds the job now (for the health report). */
     fun pending(context: Context): Boolean =

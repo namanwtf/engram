@@ -165,6 +165,19 @@ class AppPrefs(context: Context) {
         get() = p.getInt("screenshot_job_boot", -1)
         set(v) { p.edit().putInt("screenshot_job_boot", v).apply() }
 
+    /**
+     * Android's boot count that Engram knows it was started for: set by the boot receiver, or when the screenshot source is switched on;
+     * -1 while that source is off. A higher count than this a while after a restart means the phone did not deliver the boot broadcast.
+     */
+    var bootSeen: Int
+        get() = p.getInt("boot_seen", -1)
+        set(v) { p.edit().putInt("boot_seen", v).apply() }
+
+    /** Battery optimisation was off for Engram the last time the guide looked (to notice the moment the person turns it off). */
+    var batteryIgnoredSeen: Boolean
+        get() = p.getBoolean("battery_ignored_seen", false)
+        set(v) { p.edit().putBoolean("battery_ignored_seen", v).apply() }
+
     fun clear() { p.edit().clear().apply() }
 
     companion object {
