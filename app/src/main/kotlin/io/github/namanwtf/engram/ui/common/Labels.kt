@@ -3,6 +3,8 @@ package io.github.namanwtf.engram.ui.common
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.Downloading
@@ -41,6 +43,8 @@ import io.github.namanwtf.engram.core.model.UserState
     CaptureSource.CLIPBOARD -> R.string.source_clipboard
     CaptureSource.LINK -> R.string.source_link
     CaptureSource.IMPORT -> R.string.source_import
+    CaptureSource.CALL_LOG -> R.string.source_call_log
+    CaptureSource.PLACES -> R.string.source_places
 }
 
 /** One plain line on why a source is useful and what it reads. Shown beside its switch. */
@@ -56,6 +60,8 @@ import io.github.namanwtf.engram.core.model.UserState
     CaptureSource.CLIPBOARD -> R.string.source_clipboard_why
     CaptureSource.LINK -> R.string.source_link_why
     CaptureSource.IMPORT -> R.string.source_import_why
+    CaptureSource.CALL_LOG -> R.string.source_call_log_why
+    CaptureSource.PLACES -> R.string.source_places_why
 }
 
 /** The one line under a source's switch in Settings; [whyRes] is the longer explanation behind "More". */
@@ -67,6 +73,8 @@ import io.github.namanwtf.engram.core.model.UserState
     CaptureSource.VOICE -> R.string.source_voice_short
     CaptureSource.NOTIFICATION -> R.string.source_notification_short
     CaptureSource.CALENDAR -> R.string.source_calendar_short
+    CaptureSource.CALL_LOG -> R.string.source_call_log_short
+    CaptureSource.PLACES -> R.string.source_places_short
     else -> whyRes()
 }
 
@@ -82,6 +90,8 @@ fun CaptureSource.icon(): ImageVector = when (this) {
     CaptureSource.CLIPBOARD -> Icons.Outlined.ContentPaste
     CaptureSource.LINK -> Icons.Outlined.Hub
     CaptureSource.IMPORT -> Icons.Outlined.Downloading
+    CaptureSource.CALL_LOG -> Icons.Outlined.Call
+    CaptureSource.PLACES -> Icons.Outlined.Place
 }
 
 /**
@@ -91,7 +101,8 @@ fun CaptureSource.icon(): ImageVector = when (this) {
  * filter and "Forget a source" talk about every source.) Add a source here in the same change that makes it work.
  */
 val ToggleableSources: List<CaptureSource> =
-    listOf(CaptureSource.SHARE, CaptureSource.TILE, CaptureSource.VOICE, CaptureSource.CAMERA, CaptureSource.SCREENSHOT, CaptureSource.NOTIFICATION, CaptureSource.CALENDAR)
+    listOf(CaptureSource.SHARE, CaptureSource.TILE, CaptureSource.VOICE, CaptureSource.CAMERA, CaptureSource.SCREENSHOT, CaptureSource.NOTIFICATION, CaptureSource.CALENDAR,
+        CaptureSource.CALL_LOG, CaptureSource.PLACES)
 
 @StringRes fun ItemKind.labelRes(): Int = when (this) {
     ItemKind.NOTE -> R.string.kind_note
@@ -102,6 +113,8 @@ val ToggleableSources: List<CaptureSource> =
     ItemKind.WEB -> R.string.kind_web
     ItemKind.EVENT -> R.string.kind_event
     ItemKind.OTHER -> R.string.kind_other
+    ItemKind.CALL -> R.string.kind_call
+    ItemKind.STAY -> R.string.kind_stay
 }
 
 fun ItemKind.icon(): ImageVector = when (this) {
@@ -113,6 +126,8 @@ fun ItemKind.icon(): ImageVector = when (this) {
     ItemKind.WEB -> Icons.Outlined.Language
     ItemKind.EVENT -> Icons.Outlined.Event
     ItemKind.OTHER -> Icons.Outlined.MoreHoriz
+    ItemKind.CALL -> Icons.Outlined.Call
+    ItemKind.STAY -> Icons.Outlined.Place
 }
 
 @StringRes fun Sensitivity.labelRes(): Int = when (this) {
@@ -168,7 +183,7 @@ fun ItemKind.icon(): ImageVector = when (this) {
     val booking = extractions.firstOrNull { it.kind == "booking" && it.userState != UserState.REJECTED }
     if (booking != null) return bookingTypeRes(booking.attrs[BookingAttrs.TYPE])
     return when (kind) {
-        ItemKind.PHOTO, ItemKind.SCREENSHOT, ItemKind.VOICE -> kind.labelRes()
+        ItemKind.PHOTO, ItemKind.SCREENSHOT, ItemKind.VOICE, ItemKind.CALL, ItemKind.STAY -> kind.labelRes()
         else -> R.string.item_title
     }
 }

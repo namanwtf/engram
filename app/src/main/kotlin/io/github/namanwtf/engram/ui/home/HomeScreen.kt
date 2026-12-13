@@ -80,6 +80,7 @@ import io.github.namanwtf.engram.core.model.CardAction
 import io.github.namanwtf.engram.core.model.Entity
 import io.github.namanwtf.engram.core.store.SearchHit
 import io.github.namanwtf.engram.ui.common.Format
+import io.github.namanwtf.engram.ui.common.LocalCallsPlaces
 import io.github.namanwtf.engram.ui.common.LoadError
 import io.github.namanwtf.engram.ui.common.displayTitle
 import io.github.namanwtf.engram.ui.common.initialOf
@@ -284,11 +285,19 @@ private fun Heading(text: String) {
 private fun ForYou(state: HomeState, backupCard: Boolean, selectedItemId: String?, actions: HomeActions, aiOn: Boolean, setup: HomeSetup = HomeSetup()) {
     val aiAction: ((Card) -> Unit)? = if (aiOn) actions::aiCard else null
     var laterOpen by rememberSaveable { mutableStateOf(false) }
+    // the calls-and-places model is there in the app, not in previews and screenshot tests
+    val local = LocalCallsPlaces.current
+    val naming = local?.let { m -> m.state.collectAsStateWithLifecycle().value.naming }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding, verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         // one quiet line when a source looks stopped (D122): shown here, never pushed, with the one tap that may fix it
         setup.problem?.let { p -> item(key = "health") { ProblemRow(p, setup.labels, onFix = { actions.fixHealth(p) }, onNormal = (p as? HealthProblem.Quiet)?.let { q -> { actions.healthNormal(q) } }) } }
         setup.progress?.let { (done, total) -> item(key = "setup") { SetupCard(done, total, actions::openSetup, actions::dismissSetup) } }
         if (backupCard) item(key = "backup") { BackupCard(actions::openBackup, actions::dismissBackupCard) }
+        if (naming != null && local != null) {
+            item(key = "name-place") {
+                NamePlaceCard(naming, onName = { name, label -> local.namePlace(naming.anchorItemId, name, label) }, onIgnore = { local.ignorePlace(naming.anchorItemId) })
+            }
+        }
         if (state.loaded && state.forYouEmpty) {
             item(key = "empty") { OneLine(stringResource(if (state.empty) R.string.home_empty else R.string.home_for_you_empty)) }
         }

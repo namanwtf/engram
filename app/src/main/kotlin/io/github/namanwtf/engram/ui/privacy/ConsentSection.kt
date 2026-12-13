@@ -37,6 +37,7 @@ import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.SectionHeader
 import io.github.namanwtf.engram.ui.common.ToggleableSources
+import io.github.namanwtf.engram.ui.state.CallsPlacesModel
 import io.github.namanwtf.engram.ui.state.LaunchableApp
 import io.github.namanwtf.engram.ui.state.PrivacyModel
 import io.github.namanwtf.engram.ui.state.PrivacyState
@@ -47,7 +48,7 @@ import io.github.namanwtf.engram.ui.theme.Spacing
  * the calendar the apps and calendars it may read. Turning off stops new things; it does not delete what is there (Forget does).
  */
 @Composable
-fun ConsentSection(state: PrivacyState, model: PrivacyModel) {
+fun ConsentSection(state: PrivacyState, model: PrivacyModel, local: CallsPlacesModel? = null) {
     val context = LocalContext.current
     // access can be taken away in Android's settings at any time: look again each time the screen comes back
     var access by remember { mutableStateOf(ToggleableSources.associateWith { SourceAccess.state(context, it) }) }
@@ -64,6 +65,7 @@ fun ConsentSection(state: PrivacyState, model: PrivacyModel) {
                 access[source]?.takeIf { it != AccessState.NOT_NEEDED }?.let { AccessLine(it, on, onFix = { model.fixAccess(source) }) }
                 if (source == CaptureSource.NOTIFICATION && on) NotificationApps(state, model)
                 if (source == CaptureSource.CALENDAR && on) Calendars(state, model, access[source] == AccessState.GRANTED)
+                if ((source == CaptureSource.CALL_LOG || source == CaptureSource.PLACES) && on && local != null) CallsPlacesControls(source, local)
             }
         }
     }

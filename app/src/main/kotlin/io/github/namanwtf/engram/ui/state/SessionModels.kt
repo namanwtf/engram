@@ -17,6 +17,8 @@ class SessionModels(val controller: AppController, val scope: CoroutineScope) {
     val ai = AiModel(controller, scope)
     /** "Set up Engram" and the health of the sources (D120, D122): computed when the memory opens or changes, and on return to a screen. */
     val setup = SetupModel(controller, scope)
+    /** Calls and places (D140 to D146): pauses, deletes, naming. */
+    val local = CallsPlacesModel(controller, scope)
     /** Pictures for the lists and the item screen, decoded from the encrypted files when shown; nothing is cached on disk. */
     val pictures = PictureLoader { id, max -> item.picture(id, max) }
 }

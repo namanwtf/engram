@@ -119,7 +119,7 @@ fun SettingsPageScreen(page: SettingsPage, models: SessionModels, onBack: (() ->
                     TextButton(onClick = privacy::retry, Modifier.padding(horizontal = Spacing.m).heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_try_again)) }
                 }
                 when (page) {
-                    SettingsPage.SOURCES -> ConsentSection(state, privacy)
+                    SettingsPage.SOURCES -> ConsentSection(state, privacy, models.local)
                     SettingsPage.MODELS -> ModelsSection(models.controller.models)
                     SettingsPage.PRIVACY -> {
                         // where the key that opens the memory is kept (StrongBox or the phone's secure area), as Android reports it

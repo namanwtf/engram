@@ -31,6 +31,7 @@ import io.github.namanwtf.engram.ui.common.AttachmentPicture
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.displaySummary
 import io.github.namanwtf.engram.ui.common.displayTitle
+import io.github.namanwtf.engram.ui.common.localTitle
 import io.github.namanwtf.engram.ui.common.icon
 import io.github.namanwtf.engram.ui.common.labelRes
 import io.github.namanwtf.engram.ui.common.pictureId
@@ -44,8 +45,10 @@ import io.github.namanwtf.engram.ui.theme.Spacing
 @Composable
 fun FeedRow(item: Item, onClick: () -> Unit, modifier: Modifier = Modifier, selected: Boolean = false, supporting: String? = null) {
     val kind = stringResource(item.kind.labelRes())
-    val title = item.displayTitle().ifEmpty { kind }
-    val summary = supporting ?: item.displaySummary()
+    // a call or a stay is said from what was kept, in the phone's language (D140, D141)
+    val local = localTitle(item)
+    val title = local ?: item.displayTitle().ifEmpty { kind }
+    val summary = supporting ?: if (local != null) "" else item.displaySummary()
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,

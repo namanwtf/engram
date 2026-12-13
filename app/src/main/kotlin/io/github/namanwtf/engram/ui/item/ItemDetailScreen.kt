@@ -63,12 +63,14 @@ import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.extract.BookingAttrs
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.ItemKind
+import io.github.namanwtf.engram.core.model.LocalOnly
 import io.github.namanwtf.engram.core.model.UserState
 import io.github.namanwtf.engram.remind.ReminderBook
 import io.github.namanwtf.engram.ui.common.AttachmentPicture
 import io.github.namanwtf.engram.ui.common.ConfirmDialog
 import io.github.namanwtf.engram.ui.common.EmptyState
 import io.github.namanwtf.engram.ui.common.Format
+import io.github.namanwtf.engram.ui.common.localTitle
 import io.github.namanwtf.engram.ui.common.LoadError
 import io.github.namanwtf.engram.ui.common.ReadableBox
 import io.github.namanwtf.engram.ui.common.ScreenFrame
@@ -214,9 +216,9 @@ private fun ItemBody(d: ItemDetail, actions: ItemActions, onOpenPerson: (String)
             )
         }
         Column(Modifier.padding(horizontal = Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            val title = item.displayTitle()
+            val title = localTitle(item) ?: item.displayTitle()
             if (title.isNotBlank()) Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
-            val summary = item.displaySummary()
+            val summary = if (LocalOnly.isLocalOnly(item)) "" else item.displaySummary()
             if (summary.isNotBlank() && item.kind != ItemKind.VOICE) Text(summary, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
                 stringResource(item.source.labelRes()) + " · " + Format.dateTime(item.createdAt),
@@ -224,6 +226,7 @@ private fun ItemBody(d: ItemDetail, actions: ItemActions, onOpenPerson: (String)
             )
         }
         if (item.kind == ItemKind.VOICE) VoiceSection(d, actions)
+        else if (LocalOnly.isLocalOnly(item)) CallStaySection(item)
         else if (item.text.isNotBlank() && item.text.trim() != item.displayTitle()) {
             SelectionContainer { Text(item.text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = Spacing.m)) }
         }

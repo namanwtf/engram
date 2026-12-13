@@ -6,12 +6,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.ui.common.LocalCallsPlaces
 import io.github.namanwtf.engram.ui.home.HomeScreen
 import io.github.namanwtf.engram.ui.item.ItemDetailScreen
 import io.github.namanwtf.engram.ui.people.PersonDetailScreen
@@ -23,7 +25,7 @@ import io.github.namanwtf.engram.ui.theme.Spacing
 
 /** The list side: Home, or the list of Settings pages. The highlighted row is the one that was picked. */
 @Composable
-fun ListContent(models: SessionModels, nav: NavState) {
+fun ListContent(models: SessionModels, nav: NavState) = CompositionLocalProvider(LocalCallsPlaces provides models.local) {
     val first = nav.stack.firstOrNull()
     when (nav.dest) {
         Dest.HOME -> HomeScreen(
@@ -47,7 +49,7 @@ fun ListContent(models: SessionModels, nav: NavState) {
 @Composable
 fun DetailContent(models: SessionModels, nav: NavState, showBack: Boolean) {
     val top = nav.top ?: return
-    key(top) {
+    CompositionLocalProvider(LocalCallsPlaces provides models.local) { key(top) {
         val back: (() -> Unit) = { nav.back() }
         when (top) {
             is Detail.Item -> ItemDetailScreen(
@@ -63,7 +65,7 @@ fun DetailContent(models: SessionModels, nav: NavState, showBack: Boolean) {
             // a Settings page always has a way back to the list (on a wide screen the list is beside it, and back still closes it)
             is Detail.Settings -> SettingsPageScreen(top.page, models, onBack = if (showBack) back else null, onOpenPage = { nav.push(Detail.Settings(it)) })
         }
-    }
+    } }
 }
 
 /** The empty right-hand pane on a wide screen: one plain line. */
