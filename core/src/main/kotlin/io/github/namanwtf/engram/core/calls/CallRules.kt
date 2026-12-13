@@ -65,11 +65,23 @@ object CallRules {
 
     /**
      * The earliest call time a read asks for, from the cursor kept in the memory (no time yet: the first read, 30 days back); never
-     * before the cursor's floor. Rows with an id above [CallCursor.lastId] are read too, whatever their time (but not below the floor).
+     * before the cursor's floor. Rows with an id above [CallCursor.lastId] are read too, back to [readFloor].
      */
     fun readFrom(cursor: CallCursor, now: Long): Long {
         val from = cursor.date?.let { it - READ_OVERLAP_MS } ?: (now - FIRST_READ_DAYS * 86_400_000L)
         return maxOf(from, cursor.floor ?: Long.MIN_VALUE)
+    }
+
+    /** How far before the newest call seen a row logged late (a higher id) may begin: a call is not longer than a day. */
+    const val LATE_LOG_MS = 24L * 3_600_000
+
+    /**
+     * No row older than this is read, whatever its id: the cursor's floor, and a day before the newest call seen (30 days back with
+     * no time yet). A dialer that restores years of call log gives every old call a new id; none of them is taken in.
+     */
+    fun readFloor(cursor: CallCursor, now: Long): Long {
+        val late = cursor.date?.let { it - LATE_LOG_MS } ?: (now - FIRST_READ_DAYS * 86_400_000L)
+        return maxOf(late, cursor.floor ?: Long.MIN_VALUE)
     }
 
     // CallLog.Calls.NUMBER_PRESENTATION values (Android); older dialers wrote "-1", "-2" or "-3" as the number instead

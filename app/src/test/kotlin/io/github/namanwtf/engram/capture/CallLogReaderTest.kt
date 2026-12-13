@@ -153,6 +153,20 @@ class CallLogReaderTest {
         assertEquals(CallCursor(now - 10 * min, 6L), second.cursor) // the time does not go back, the id moves on
     }
 
+    @Test fun aRestoredCallLogDoesNotBringBackYearsOfCalls() {
+        // a dialer restores the log: every old call gets a new, higher id; only calls from a day before the newest one seen are read
+        val store = FakeStore()
+        val cursor = CallCursor(now - 10 * min, 50L)
+        val old = (0L until 100).map { row(100 + it, now - (2 + it) * 86_400_000L) } // two days to three months back
+        val lateLong = row(300, now - 5 * 3_600_000L, dur = 4 * 3_600L) // logged late, began five hours back
+        val log = FakeLog(old + lateLong)
+        val r = CallLogReader.read(log, cursor, now, { false }, store::capture)
+        assertEquals(now - 10 * min - CallRules.LATE_LOG_MS, log.askedFloor)
+        assertEquals(1, r.stored)
+        assertEquals(setOf(CallRules.sourceKey(lateLong)), store.kept.keys)
+        assertEquals(null, r.cursor.floor) // the bound is not kept as a floor
+    }
+
     @Test fun nothingBeforeTheFloorIsReadAgain() {
         // "delete everything" set the floor: rows from before it are never asked for, and never kept if a provider returned them
         val floor = now - 30 * min

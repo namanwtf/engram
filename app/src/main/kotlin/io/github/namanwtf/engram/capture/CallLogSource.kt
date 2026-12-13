@@ -69,8 +69,8 @@ class AndroidCallLog(private val context: Context) : CallLogRows {
 
 /**
  * One read of the call log (D140), with no Android types: the rows since the cursor's time (the first read goes 30 days back) or above its
- * row id (a long call is logged when it ends, after a later short one), never before its floor; each one that is not in a pause becomes a
- * capture through the normal path, and the cursor moves to the newest call and the highest id seen. A call the person forgot stays
+ * row id (a long call is logged when it ends, after a later short one) back to a day before the newest call seen, never before its
+ * floor; each one that is not in a pause becomes a capture through the normal path, and the cursor moves to the newest call and the highest id seen. A call the person forgot stays
  * forgotten (its key is remembered by the store); a call already kept and unchanged is skipped by the store.
  */
 object CallLogReader {
@@ -81,13 +81,14 @@ object CallLogReader {
 
     fun read(rows: CallLogRows, cursor: CallCursor, now: Long, paused: (Long) -> Boolean, capture: (NewCapture) -> CaptureResult): Result {
         val from = CallRules.readFrom(cursor, now)
-        val floor = cursor.floor
+        // the floor asked for and checked: the forgotten time, and no row logged late from before the day of the newest call
+        val floor = CallRules.readFloor(cursor, now)
         val list = rows.since(from, cursor.lastId, floor, MAX_ROWS).sortedBy { it.date }
         var stored = 0
         var newest = cursor.date
         var lastId = cursor.lastId
         for (row in list) {
-            if (floor != null && row.date < floor) continue // forgotten time: never read again
+            if (row.date < floor) continue // forgotten time, or an old row restored with a new id: never read
             if (row.date > now + FUTURE_SLACK_MS) continue // a clock gone wrong must not push the cursor into the future
             newest = maxOf(newest ?: row.date, row.date)
             lastId = maxOf(lastId ?: row.id, row.id)
@@ -98,7 +99,7 @@ object CallLogReader {
                 is CaptureResult.Refused -> if (r.reason != io.github.namanwtf.engram.core.store.MemoryStore.FORGOTTEN) return Result(stored, cursor) // switched off meanwhile
             }
         }
-        return Result(stored, CallCursor(newest, lastId, floor))
+        return Result(stored, CallCursor(newest, lastId, cursor.floor))
     }
 
     private const val FUTURE_SLACK_MS = 60_000L
