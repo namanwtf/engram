@@ -4,9 +4,9 @@
 
 - Morning brief and night review: at most two notifications a day, at times you choose (07:30 and 21:30 to start with), each with
   its own switch in Settings > "Morning brief and night review". The morning one has today's events, what you promised for today or
-  are late on, your reminders, the top three open loops, what someone promised you for today, an app that went quiet, and a backup
-  that is late. The night one has your day in one line, what you started or promised today so you can check it, and tomorrow's first
-  event. With nothing due it says "Nothing due today", so silence never means you missed something.
+  are late on, your reminders, the top three open loops, what someone promised you for today, an app that went quiet, a backup
+  that is late, and screenshots that waited five days for their text. The night one has your day in one line, what you started or
+  promised today so you can check it, how many old screenshots can go (with a Review button), and tomorrow's first event. With nothing due it says "Nothing due today", so silence never means you missed something.
 - On the lock screen a brief only says "Your morning brief is ready". Calls and places are never in a notification. You can choose
   "Counts only", and then it shows only numbers and the time of your first event.
 - Engram works the briefs out while it is open and keeps only what the notification needs, sealed on the phone with its own key; it

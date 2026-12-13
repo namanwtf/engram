@@ -1617,8 +1617,13 @@ part 7 shows as "probably done?" (D183) is left out of the brief: the brief is f
 screen asks about it. A promise loop carries the commitment behind it, so a promise already listed as due or overdue is not listed
 again as a loop. Part 4 is on main:
 `DayHeadlines` is the Day page's own sentence (`DayAssembler`, `DayPhrases` from its strings), and the notification's version of it is
-the same summary without places, people met and calls (people on answered calls are among those met). Until part 8 is, there is no
-backlog line or old-screenshot line. When the others land they are wired in place of these, nothing else changes.
+the same summary without places, people met and calls (people on answered calls are among those met). Part 8 is on main too:
+`ShotsBacklog` is `ScreenshotBacklog.backlog`, a morning line only when a screenshot waited five days (opening Settings > Screenshots);
+`OldShots` is `ExpiryCandidates(store, importance).count(now, cap = 100)` with the app's `Shots.importance(context)`, the same as the
+review screen, so the number said is the number of tiles shown; a count at the cap is said "100+ old screenshots can go". The night
+line opens the old-screenshot review, and the night notification gets a "Review" button that opens it too (request code 4227 from
+part 5's block; it only opens the page, where removing asks). Part 8's failed readings ("could not be read; Read again") are not in
+the briefs: the setup guide's health line has them.
 
 **D166. "Brief posted" goes to the activity log, with counts only.** A notification is data leaving Engram's screen, so the activity
 log should show it; but the receiver cannot open the vault. It notes in plain preferences which brief was posted when, with its counts
@@ -1645,6 +1650,6 @@ part 7's `OpenLoops.list` in place of the card stand-in, the test first measured
 in that list; but the test measured days of the past on a database that already held the memories made after them: the list's time grew with
 the number of memories newer than the day, and it counted promises from memories not yet made. On the phone there is nothing after now, so the
 test now takes the days newest first and, before each, removes the memories made after it (with what was found in them): each day sees
-its own past only, the newest day all two years. Measured so on the build machine: morning p95 about 16 ms, night 27 ms, digest
-(both) 29 ms. A day far back has less history than a phone that has run two years; the newest day, which has all of it, is among the
+its own past only, the newest day all two years. Measured so on the build machine, with part 8's screenshot counts in: morning p95
+about 30 ms, night 43 ms, digest (both) 65 ms. A day far back has less history than a phone that has run two years; the newest day, which has all of it, is among the
 measured days. Not measured on a phone.
