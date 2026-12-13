@@ -67,6 +67,21 @@ class AiWorkRuleTest {
         assertFalse(AiEligibility.mayGoToCloud(w.items(w.friendOnSlack).single(), w.settings(true)))
     }
 
+    @Test fun aCallOrAStayWithAWorkPersonNeverReachesAnAiWhateverTheLabels() {
+        // calls and stays are local only (D142): a work label on the person or the app does not change that
+        val w = World()
+        w.f.store.matters.setPersonLabel("Priya", null, Label.WORK)
+        val work = w.items(w.work).single()
+        val call = work.copy(kind = ItemKind.CALL, source = CaptureSource.CALL_LOG)
+        val stay = work.copy(kind = ItemKind.STAY, source = CaptureSource.PLACES)
+        for (item in listOf(call, stay)) {
+            assertTrue(w.settings(true).labels.isWork(item), "labelled work")
+            assertFalse(AiEligibility.mayGoToCloud(item, w.settings(true)))
+            assertFalse(AiEligibility.mayUse(item, w.settings(true)))
+        }
+        assertIs<AiOutcome.Err>(AiFlow.plan(AiTask.ANSWER, listOf(call, stay), w.settings(true), "when?"))
+    }
+
     @Test fun theCloudIsCheckedAgainstTheLabelsAsTheyAreWhenTheRowIsWritten() {
         val w = World()
         val plan = w.plan(true, w.work)

@@ -89,7 +89,7 @@ class ExportHeader internal constructor(
 object ExportFormat {
     const val FORMAT = 1
     /**
-     * Format 1 holds the tables and columns of database schema 6, and only those: the header says so. A migration that changes what is
+     * Format 1 holds the tables and columns of database schema 7, and only those: the header says so. A migration that changes what is
      * stored needs a new format or new tables of this one (a guard test walks the schema to make sure of it).
      * Schema 5 (titles and summaries, D103) came before format 1 shipped, so it is part of format 1: the person's own summary is
      * exported; the titles and summaries the rules make are made again by analysis after a restore. Schema 6 (calls and places, D145)

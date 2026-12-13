@@ -39,7 +39,7 @@ class MigrationSixTest {
 
             val db = JdbcSqlDb(file)
             Schema.migrate(db)
-            assertEquals(6, db.queryOne("PRAGMA user_version") { it.getInt(0) })
+            assertEquals(Schema.VERSION, db.queryOne("PRAGMA user_version") { it.getInt(0) })
             for (table in listOf("calls", "places", "stays")) assertEquals(0, db.count("SELECT COUNT(*) FROM $table"))
             // the time queries of the Day page read through an index
             val indexes = db.query("SELECT name FROM sqlite_master WHERE type = 'index'") { it.getString(0) }
