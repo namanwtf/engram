@@ -5,7 +5,7 @@ package io.github.namanwtf.engram.core.db
  * `PRAGMA user_version` holds the applied version.
  */
 object Schema {
-    const val VERSION = 5
+    const val VERSION = 6
 
     val MIGRATIONS: List<String> = listOf(
         """
@@ -277,6 +277,48 @@ object Schema {
         ALTER TABLE items ADD COLUMN auto_summary TEXT NOT NULL DEFAULT '';
         ALTER TABLE items ADD COLUMN gist_v INTEGER NOT NULL DEFAULT 0;
         ALTER TABLE items ADD COLUMN summary TEXT;
+        """.trimIndent(),
+        // 6: calls and places (D140, D141). A call and a stay are items (kinds 'call' and 'stay', sources 'call_log' and 'places'), so
+        // consent, audit, search and forget treat them like every capture; these tables hold what the item's text cannot: the number,
+        // the call's type and length, a stay's rounded centre and times, and the places the person named. Queried by time (the Day page),
+        // so both are indexed by their start. Neither table is ever read for another app or an AI provider (D142).
+        """
+        CREATE TABLE calls(
+            item_id TEXT PRIMARY KEY,
+            number TEXT NOT NULL,
+            name TEXT,
+            type TEXT NOT NULL,
+            started_at INTEGER NOT NULL,
+            duration_s INTEGER NOT NULL
+        );
+        CREATE INDEX calls_started ON calls(started_at);
+        CREATE INDEX calls_number ON calls(number);
+
+        -- A place the person named (state 'named'), or one they asked not to be asked about again (state 'ignored', no name).
+        CREATE TABLE places(
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            label TEXT NOT NULL DEFAULT '',
+            lat REAL NOT NULL,
+            lon REAL NOT NULL,
+            radius_m REAL NOT NULL,
+            state TEXT NOT NULL DEFAULT 'named',
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        );
+
+        -- One stay: the rounded centre of the fixes that made it (never the fixes), how accurate they were, arrival and departure.
+        CREATE TABLE stays(
+            item_id TEXT PRIMARY KEY,
+            lat REAL NOT NULL,
+            lon REAL NOT NULL,
+            accuracy_m REAL NOT NULL,
+            arrived_at INTEGER NOT NULL,
+            left_at INTEGER NOT NULL,
+            place_id TEXT
+        );
+        CREATE INDEX stays_arrived ON stays(arrived_at);
+        CREATE INDEX stays_place ON stays(place_id);
         """.trimIndent(),
     )
 

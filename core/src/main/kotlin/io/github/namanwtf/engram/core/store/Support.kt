@@ -175,7 +175,9 @@ class CaptureConsents(private val db: SqlDb, private val now: () -> Long) {
     fun consentRef(key: String): String = "consent:$key@" + (enabledAt(key) ?: 0L)
 
     companion object {
-        private val PASSIVE = setOf(CaptureSource.SCREENSHOT.wire, CaptureSource.NOTIFICATION.wire, CaptureSource.CALENDAR.wire, CaptureSource.LINK.wire)
+        // sources that read on their own are off until the person switches them on (calls and places too, D140 and D141)
+        private val PASSIVE = setOf(CaptureSource.SCREENSHOT.wire, CaptureSource.NOTIFICATION.wire, CaptureSource.CALENDAR.wire, CaptureSource.LINK.wire,
+            CaptureSource.CALL_LOG.wire, CaptureSource.PLACES.wire)
         fun defaultFor(key: String): Boolean = key.substringBefore(':') !in PASSIVE
     }
 }

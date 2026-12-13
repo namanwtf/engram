@@ -13,7 +13,11 @@ enum class Sensitivity(val wire: String) {
 }
 
 enum class ItemKind(val wire: String) {
-    NOTE("note"), MESSAGE("message"), SCREENSHOT("screenshot"), PHOTO("photo"), VOICE("voice"), WEB("web"), EVENT("event"), OTHER("other");
+    NOTE("note"), MESSAGE("message"), SCREENSHOT("screenshot"), PHOTO("photo"), VOICE("voice"), WEB("web"), EVENT("event"), OTHER("other"),
+    /** A call from the phone's call log: who and when only (D140). Local only ([LocalOnly]). */
+    CALL("call"),
+    /** A stay at a place, from location (D141): where, when it began and ended. Local only ([LocalOnly]). */
+    STAY("stay");
 
     companion object { fun parse(s: String?): ItemKind = entries.firstOrNull { it.wire == s } ?: OTHER }
 }
@@ -30,7 +34,11 @@ enum class CaptureSource(val wire: String, val label: String) {
     CALENDAR("calendar", "Calendar"),
     CLIPBOARD("clipboard", "Clipboard (when you tap paste)"),
     LINK("link", "Other Cosmos apps"),
-    IMPORT("import", "Import");
+    IMPORT("import", "Import"),
+    /** The phone's call log, read while Engram is open (D140). */
+    CALL_LOG("call_log", "Call log"),
+    /** Stays at places, from Android's location (D141). */
+    PLACES("places", "Places");
 
     companion object { fun parse(s: String?): CaptureSource = entries.firstOrNull { it.wire == s } ?: MANUAL }
 }
@@ -60,7 +68,57 @@ data class NewCapture(
     val sourceKey: String? = null,
     /** What a calendar knows about an event; kept as facts of the item so Today and the travel cards can use it. */
     val event: EventDetails? = null,
+    /** A call from the call log: kept in the `calls` table next to the item (D140). */
+    val call: CallDetails? = null,
+    /** A stay at a place: kept in the `stays` table next to the item (D141). */
+    val stay: StayDetails? = null,
 )
+
+/** Calls: how a call went, as the call log says it. The wire names are stored. */
+enum class CallType(val wire: String) {
+    INCOMING("incoming"), OUTGOING("outgoing"), MISSED("missed"), REJECTED("rejected"), VOICEMAIL("voicemail");
+
+    val missed: Boolean get() = this == MISSED || this == VOICEMAIL
+
+    companion object { fun parse(s: String?): CallType? = entries.firstOrNull { it.wire == s } }
+}
+
+/**
+ * One call as Engram keeps it: who (the number, and a name when the phone knows one) and when, how long, which way. Never audio.
+ * [number] is as the call log has it (empty when the caller hid it).
+ */
+data class CallDetails(val number: String, val name: String?, val type: CallType, val startedAt: Long, val durationS: Long) {
+    val missed: Boolean get() = type.missed
+}
+
+/**
+ * One stay: the rounded centre of the fixes that made it, how sure Android was ([accuracyM], metres), and when it began and ended. Never
+ * the fixes themselves. [placeId] is the named place it falls in, when there is one; [placeName] its name (read with the item).
+ * [nearName] and [nearM]: for a stay with no place, the closest named place and how far it is, so an unnamed place can be told apart.
+ */
+data class StayDetails(
+    val lat: Double, val lon: Double, val accuracyM: Double, val arrivedAt: Long, val leftAt: Long,
+    val placeId: String? = null, val placeName: String? = null, val placeLabel: String? = null,
+    val nearName: String? = null, val nearM: Double? = null,
+) {
+    val durationMs: Long get() = (leftAt - arrivedAt).coerceAtLeast(0)
+}
+
+/**
+ * Sources and kinds that stay on this phone (owner decision for calls and places, D142): never given to another app (Cosmos Link: search,
+ * get, open, forget, cards), never to an AI provider, never offered to "Open in Atom". They are only in the encrypted export.
+ */
+object LocalOnly {
+    val kinds: Set<ItemKind> = setOf(ItemKind.CALL, ItemKind.STAY)
+    val sources: Set<CaptureSource> = setOf(CaptureSource.CALL_LOG, CaptureSource.PLACES)
+
+    fun isLocalOnly(item: Item): Boolean = item.kind in kinds || item.source in sources
+    fun isLocalOnlyKind(kindWire: String): Boolean = kinds.any { it.wire == kindWire }
+
+    /** The SQL condition (over `items` columns, no alias) that holds for an item that may leave the phone. */
+    val SQL_SHAREABLE: String =
+        "(kind NOT IN (${kinds.joinToString(",") { "'${it.wire}'" }}) AND source NOT IN (${sources.joinToString(",") { "'${it.wire}'" }}))"
+}
 
 /** One calendar instance as the calendar describes it. Times are epoch ms; [attendees] are names (or addresses when there is no name). */
 data class EventDetails(
@@ -147,6 +205,10 @@ data class Item(
     val autoSummary: String = "",
     /** The person's own summary, or null. Rules never change it. */
     val summary: String? = null,
+    /** For a call: who and when (D140). */
+    val call: CallDetails? = null,
+    /** For a stay: where and when (D141). */
+    val stay: StayDetails? = null,
 )
 
 enum class EntityType(val wire: String) {
