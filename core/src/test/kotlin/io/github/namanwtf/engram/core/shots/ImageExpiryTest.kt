@@ -206,10 +206,11 @@ class ImageExpiryTest {
         val s = ShotsFixture()
         val older = s.shot(10.0, thumb = false)
         val newer = s.shot(2.0, thumb = false)
-        s.shot(1.0) // has one
-        s.shot(1.0, source = CaptureSource.SHARE, kind = ItemKind.PHOTO, thumb = false) // not a screenshot: never needs one
+        val has = s.shot(1.0) // has one
+        val shared = s.shot(1.0, source = CaptureSource.SHARE, kind = ItemKind.PHOTO, thumb = false) // not a screenshot: never needs one
         val p = ShotPreviews(s.store)
         assertEquals(listOf(newer, older), p.missing(10).map { it.first })
+        assertEquals(setOf(older), p.missingOf(listOf(older, has, shared, "nope", older)).map { it.first }.toSet())
         assertEquals(s.imageOf(newer)!!.id, p.missing(1).single().second)
         assertTrue(p.add(newer, "image/jpeg", s.preview()))
         assertFalse(p.add(newer, "image/jpeg", s.preview()), "one preview per screenshot")

@@ -34,6 +34,8 @@ import io.github.namanwtf.engram.core.vault.NotEnoughSpaceException
 import io.github.namanwtf.engram.core.vault.RotationHost
 import io.github.namanwtf.engram.models.ModelPacks
 import io.github.namanwtf.engram.ocr.OcrJobService
+import io.github.namanwtf.engram.core.shots.ShotPreviews
+import io.github.namanwtf.engram.shots.ShotsJobService
 import io.github.namanwtf.engram.ocr.OcrRunner
 import io.github.namanwtf.engram.backup.BackupPrefs
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -705,6 +707,9 @@ class Vault(private val context: Context, private val clock: () -> Long = System
             }
         }.getOrDefault(false)
         if (pending) runCatching { OcrJobService.schedule(context) }
+        // screenshots kept before previews existed get theirs while charging (D192)
+        val previews = runCatching { synchronized(s.store.lock) { session === s && ShotPreviews(s.store).anyMissing() } }.getOrDefault(false)
+        if (previews) runCatching { ShotsJobService.schedule(context) }
     }
 
     /**
@@ -749,6 +754,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         listOf("engram.db", "engram.db-journal", "engram.db-wal", "engram.db-shm").forEach { File(context.filesDir, it).delete() }
         runCatching { keystore.delete() } // a failing Keystore must not leave the vault half-destroyed on screen
         runCatching { OcrJobService.cancel(context) }
+        runCatching { ShotsJobService.cancel(context) }
         runCatching { io.github.namanwtf.engram.voice.TranscribeJobService.cancel(context) }
         runCatching { ModelPacks.deleteAll(context) } // imported models go too, OCR and speech: "delete the vault" leaves nothing of Engram behind
         AppPrefs(context).clear()

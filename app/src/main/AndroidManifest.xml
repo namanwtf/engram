@@ -203,5 +203,11 @@
             android:name=".backup.BackupJobService"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Makes the small previews of older screenshots while the phone charges and Engram is open (JobScheduler, no wake lock). -->
+        <service
+            android:name=".shots.ShotsJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
 </manifest>

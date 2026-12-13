@@ -16,6 +16,8 @@ import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewAttachment
 import io.github.namanwtf.engram.core.model.NewCapture
+import io.github.namanwtf.engram.core.shots.ShotFiles
+import io.github.namanwtf.engram.shots.ThumbnailMaker
 import io.github.namanwtf.engram.engram
 
 /**
@@ -164,11 +166,13 @@ object ScreenshotWatcher {
                     continue
                 }
                 run {
+                    // its small preview is made now, from the bytes already read (D192): when the full image goes later, this stays
+                    val preview = ThumbnailMaker.make(bytes)?.let { NewAttachment(ShotFiles.THUMB, it.mime, it.bytes) }
                     val o = Capturer.submit(
                         context,
                         NewCapture(
                             CaptureSource.SCREENSHOT, ItemKind.SCREENSHOT, text = "", createdAt = added * 1000,
-                            attachments = listOf(NewAttachment("image", c.getString(2) ?: "image/png", bytes)), actor = "screenshot",
+                            attachments = listOfNotNull(NewAttachment(ShotFiles.IMAGE, c.getString(2) ?: "image/png", bytes), preview), actor = "screenshot",
                         ),
                     )
                     if (o is Capturer.Outcome.Failed) break // try again at the next change: the watermark stays before this one

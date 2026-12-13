@@ -15,7 +15,7 @@ import kotlin.test.fail
 class ExportSchemaGuardTest {
     /** Tables that are not in an export at all, and why. */
     private val tablesLeftOut = mapOf(
-        "meta" to "the schema version of this database, compaction flags, the health report's times per source (D122), the snooze and still-open marks of open loops (D186) and the image expiry setting (D192), which belong to this phone",
+        "meta" to "the schema version of this database, compaction flags, the health report's times per source (D122), the snooze and still-open marks of open loops (D186) and the image expiry setting (D190), which belong to this phone",
         "embeddings" to "vectors, made again by analysis",
         "jobs" to "work queued on this phone; a restore queues what is still needed",
         "audit" to "the activity log of the old phone",

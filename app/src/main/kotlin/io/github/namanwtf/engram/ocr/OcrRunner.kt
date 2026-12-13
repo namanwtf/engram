@@ -14,6 +14,7 @@ import io.github.namanwtf.engram.core.ocr.OcrItem
 import io.github.namanwtf.engram.core.ocr.OcrLanguages
 import io.github.namanwtf.engram.core.ocr.OcrOutcome
 import io.github.namanwtf.engram.core.ocr.OcrScript
+import io.github.namanwtf.engram.core.shots.ScreenshotBacklog
 import io.github.namanwtf.engram.core.store.MemoryStore
 import io.github.namanwtf.engram.engram
 import io.github.namanwtf.engram.models.ModelPacks
@@ -65,15 +66,17 @@ object OcrRunner {
      * Works through the queued OCR jobs until none is left, the memory locks, or [shouldStop] says so ([OcrBatch] decides what each
      * outcome does to its job). The models are loaded once for the run; when they cannot be, the run ends and every job stays queued.
      */
-    fun runPending(app: EngramApp, shouldStop: () -> Boolean): Run {
+    fun runPending(app: EngramApp, onDemand: Boolean = false, shouldStop: () -> Boolean): Run {
         val s = app.vault.session ?: return Run(null, false)
-        // speech has its models loaded: wait for it (no polling: woken when it is done, or when this job is stopped or the memory locks)
-        val lease = app.models.work.acquire(ModelWork.OCR, onDemand = false) { shouldStop() || app.vault.session !== s }
+        // speech has its models loaded: wait for it (no polling: woken when it is done, or when this job is stopped or the memory locks).
+        // "Read now" for the screenshots that wait ([onDemand]) asks a background transcription to give way, like "Read text now".
+        val lease = app.models.work.acquire(ModelWork.OCR, onDemand = onDemand) { shouldStop() || app.vault.session !== s }
             ?: return Run(OcrBatch.Summary(0, 0, 0, OcrOutcome.NotReady), false) // nothing read, nothing counted against any job
         batchRunning = true
         try {
             val jobs = object : OcrBatch.Jobs {
-                override fun pending() = onStore(app, s) { pendingJobs(MemoryStore.JOB_OCR).map { it.first } }
+                // what came in the last two days first, newest first; then the backlog, longest waiting first (D191)
+                override fun pending() = onStore(app, s) { ScreenshotBacklog(this).queue(now()) }
                 override fun stillPending(itemId: String) = onStore(app, s) { isJobPending(itemId, MemoryStore.JOB_OCR) } ?: false
                 override fun retry(itemId: String, why: String, maxAttempts: Int) = onStore(app, s) { retryJob(itemId, MemoryStore.JOB_OCR, why, maxAttempts) } ?: true
             }

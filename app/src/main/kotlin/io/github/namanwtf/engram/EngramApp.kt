@@ -69,6 +69,7 @@ class EngramApp : Application() {
                     // both model jobs are armed only while the memory is open (arming at unlock goes through the inbox drain)
                     runCatching { TranscribeJobService.cancel(this@EngramApp) }
                     io.github.namanwtf.engram.ocr.OcrJobService.cancel(this@EngramApp)
+                    io.github.namanwtf.engram.shots.ShotsJobService.cancel(this@EngramApp)
                     models.work.wake() // a run waiting for the model lock sees the lock at once and ends
                 }
             }

@@ -18,7 +18,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** D193: previews, removed images and "keep this image" go out in an export and come back; a file that lies about them is refused. */
+/** D192, D193: previews, removed images and "keep this image" go out in an export and come back; a file that lies about them is refused. */
 class ExportShotsTest {
     private val p = Phrase()
 

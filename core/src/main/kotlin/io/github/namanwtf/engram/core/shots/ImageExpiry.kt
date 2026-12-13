@@ -243,6 +243,18 @@ class ShotPreviews(private val store: MemoryStore) {
         ) { it.getString(0) to it.getString(1) }
     }
 
+    /** Which of [itemIds] are screenshots with their full image and no preview: (item, image attachment). */
+    fun missingOf(itemIds: Collection<String>): List<Pair<String, String>> = synchronized(store.lock) {
+        itemIds.distinct().chunked(400).flatMap { chunk ->
+            store.db.query(
+                "SELECT i.id, a.id FROM items i JOIN attachments a ON a.item_id = i.id AND a.kind = 'image' " +
+                    "WHERE i.source = ? AND i.id IN (${chunk.joinToString(",") { "?" }}) " +
+                    "AND NOT EXISTS (SELECT 1 FROM attachments t WHERE t.item_id = i.id AND t.kind = 'thumb')",
+                listOf<Any?>(CaptureSource.SCREENSHOT.wire) + chunk,
+            ) { it.getString(0) to it.getString(1) }
+        }
+    }
+
     /** True when some screenshot still needs a preview. */
     fun anyMissing(): Boolean = missing(1).isNotEmpty()
 

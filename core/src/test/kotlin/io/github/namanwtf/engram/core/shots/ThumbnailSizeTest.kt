@@ -5,7 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
-/** D193: the size arithmetic of a preview (the app decodes and compresses; this decides how large). */
+/** D192: the size arithmetic of a preview (the app decodes and compresses; this decides how large). */
 class ThumbnailSizeTest {
     @Test fun theLongEdgeBecomes256AndTheRatioIsKept() {
         assertEquals(PixelSize(118, 256), ThumbnailSize.target(1080, 2340)) // a tall phone screenshot
