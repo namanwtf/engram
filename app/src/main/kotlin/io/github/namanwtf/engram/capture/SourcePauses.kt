@@ -36,9 +36,17 @@ data class PauseBook(val spans: List<Pair<Long, Long>> = emptyList()) {
             },
         )
 
-        /** "Until tomorrow": 6 in the morning of the next day, in the phone's time zone. */
-        fun tomorrowMorning(now: Long, zone: ZoneId = ZoneId.systemDefault()): Long =
-            Instant.ofEpochMilli(now).atZone(zone).toLocalDate().plusDays(1).atTime(6, 0).atZone(zone).toInstant().toEpochMilli()
+        /**
+         * "Until tomorrow morning": the next 06:00 in the phone's time zone. Before 06:00 that is 06:00 the same day (late at night,
+         * "tomorrow morning" means the coming morning, not one more day and night); from 06:00 on, it is 06:00 the next day (D146).
+         */
+        fun tomorrowMorning(now: Long, zone: ZoneId = ZoneId.systemDefault()): Long {
+            val at = Instant.ofEpochMilli(now).atZone(zone)
+            val day = if (at.hour < MORNING_HOUR) at.toLocalDate() else at.toLocalDate().plusDays(1)
+            return day.atTime(MORNING_HOUR, 0).atZone(zone).toInstant().toEpochMilli()
+        }
+
+        const val MORNING_HOUR = 6
     }
 }
 

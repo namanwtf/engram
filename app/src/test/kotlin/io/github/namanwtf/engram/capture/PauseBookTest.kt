@@ -44,11 +44,17 @@ class PauseBookTest {
         assertEquals(PauseBook(listOf(5L to 9L)), PauseBook.decode("x-1;5-9;9-5;;-"))
     }
 
-    @Test fun tomorrowMorningIsSixTheNextDay() {
+    @Test fun tomorrowMorningIsTheNextSixOClock() {
         val zone = ZoneId.of("Asia/Kolkata")
-        val at = LocalDateTime.of(2026, 12, 13, 22, 15).atZone(zone).toInstant().toEpochMilli()
-        assertEquals(LocalDateTime.of(2026, 12, 14, 6, 0).atZone(zone).toInstant().toEpochMilli(), PauseBook.tomorrowMorning(at, zone))
-        val early = LocalDateTime.of(2026, 12, 13, 1, 0).atZone(zone).toInstant().toEpochMilli()
-        assertEquals(LocalDateTime.of(2026, 12, 14, 6, 0).atZone(zone).toInstant().toEpochMilli(), PauseBook.tomorrowMorning(early, zone))
+        fun at(d: Int, h: Int, m: Int = 0) = LocalDateTime.of(2026, 12, d, h, m).atZone(zone).toInstant().toEpochMilli()
+        // in the evening: six the next day
+        assertEquals(at(14, 6), PauseBook.tomorrowMorning(at(13, 22, 15), zone))
+        // from six on: the next day too
+        assertEquals(at(14, 6), PauseBook.tomorrowMorning(at(13, 6), zone))
+        // before six (after midnight): six the same day, the morning that comes next
+        assertEquals(at(13, 6), PauseBook.tomorrowMorning(at(13, 1), zone))
+        assertEquals(at(13, 6), PauseBook.tomorrowMorning(at(13, 5, 59), zone))
+        // the pause always ends in the future
+        assertTrue(PauseBook.tomorrowMorning(at(13, 5, 59), zone) > at(13, 5, 59))
     }
 }

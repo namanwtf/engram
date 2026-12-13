@@ -80,7 +80,10 @@ fun CallStaySection(item: Item) {
                 model.renameCall(item.id, name); naming = false
             }
         } else if (stay != null) {
-            NameDialog(stringResource(R.string.name_place_title), stay.placeName.orEmpty(), withLabels = true, onDismiss = { naming = false }) { name, label ->
+            NameDialog(
+                stringResource(R.string.name_place_title), stay.placeName.orEmpty(), withLabels = true, onDismiss = { naming = false },
+                initialLabel = PlaceLabel.parse(stay.placeLabel),
+            ) { name, label ->
                 val placeId = stay.placeId
                 if (placeId != null && stay.placeName != null) model.renamePlace(placeId, name, label) else model.namePlace(item.id, name, label)
                 naming = false
@@ -102,12 +105,20 @@ fun CallStaySection(item: Item) {
     }
 }
 
-/** A name, typed or (for a place) picked from the quick labels Home, Work and Gym. */
+/**
+ * The label a typed place name stands for: a quick label when the name is that label's text in the phone's language ("Home", "घर"),
+ * otherwise the label the place had (a rename keeps it; a new place has none).
+ */
+fun labelFor(typed: String, quick: Map<PlaceLabel, String>, initial: PlaceLabel): PlaceLabel =
+    quick.entries.firstOrNull { it.value.trim().equals(typed.trim(), ignoreCase = true) }?.key ?: initial
+
+/** A name, typed or (for a place) picked from the quick labels Home, Work and Gym. [initialLabel]: the place's label before. */
 @Composable
-fun NameDialog(title: String, initial: String, withLabels: Boolean, onDismiss: () -> Unit, onDone: (String, PlaceLabel) -> Unit) {
+fun NameDialog(title: String, initial: String, withLabels: Boolean, onDismiss: () -> Unit, initialLabel: PlaceLabel = PlaceLabel.OTHER, onDone: (String, PlaceLabel) -> Unit) {
     var name by rememberSaveable { mutableStateOf(initial) }
-    var label by rememberSaveable { mutableStateOf(PlaceLabel.OTHER) }
     val quick = listOf(PlaceLabel.HOME to R.string.place_label_home, PlaceLabel.WORK to R.string.place_label_work, PlaceLabel.GYM to R.string.place_label_gym)
+    val texts = quick.associate { (l, res) -> l to stringResource(res) }
+    val label = if (withLabels) labelFor(name, texts, initialLabel) else PlaceLabel.OTHER
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -118,14 +129,14 @@ fun NameDialog(title: String, initial: String, withLabels: Boolean, onDismiss: (
                         for ((l, res) in quick) {
                             val text = stringResource(res)
                             FilterChip(
-                                selected = label == l, onClick = { label = l; name = text }, label = { Text(text) },
+                                selected = label == l, onClick = { name = text }, label = { Text(text) },
                                 modifier = Modifier.heightIn(min = Spacing.minTouch),
                             )
                         }
                     }
                 }
                 OutlinedTextField(
-                    value = name, onValueChange = { name = it.take(80); if (quick.none { q -> it == q.first.wire }) label = if (withLabels) label else PlaceLabel.OTHER },
+                    value = name, onValueChange = { name = it.take(80) },
                     label = { Text(stringResource(if (withLabels) R.string.name_place_hint else R.string.call_name_hint)) }, singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
