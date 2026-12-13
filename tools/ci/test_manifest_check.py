@@ -94,6 +94,20 @@ class ComponentTests(unittest.TestCase):
         mc.check_permissions({"android.permission.RECORD_AUDIO"}, "x", errors)
         self.assertEqual([], errors)
 
+    def test_calls_and_places_permissions_are_allowed(self):
+        errors = []
+        mc.check_permissions({
+            "android.permission.READ_CALL_LOG", "android.permission.ACCESS_COARSE_LOCATION",
+            "android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_BACKGROUND_LOCATION",
+        }, "x", errors)
+        self.assertEqual([], errors)
+
+    def test_contacts_wifi_and_writing_the_call_log_are_not(self):
+        # names come from the call log's cached name only; stays never use Wi-Fi scans; the call log is never written
+        errors = []
+        mc.check_permissions({"android.permission.READ_CONTACTS", "android.permission.ACCESS_WIFI_STATE", "android.permission.WRITE_CALL_LOG"}, "x", errors)
+        self.assertEqual(3, len(errors))
+
 
 class DexTests(unittest.TestCase):
     def test_onnxruntime_telemetry_is_a_tracker(self):

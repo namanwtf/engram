@@ -4,7 +4,10 @@ import android.content.Context
 import android.os.BatteryManager
 import io.github.namanwtf.engram.AppPrefs
 import io.github.namanwtf.engram.EngramApp
+import io.github.namanwtf.engram.capture.CallLogSource
+import io.github.namanwtf.engram.capture.FixBuffer
 import io.github.namanwtf.engram.capture.NotificationAccess
+import io.github.namanwtf.engram.capture.PlacesSource
 import io.github.namanwtf.engram.capture.ScreenshotWatcher
 import io.github.namanwtf.engram.core.Ids
 import io.github.namanwtf.engram.core.crypto.Aead
@@ -353,6 +356,23 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         val listen = prefs.sourceOn(CaptureSource.NOTIFICATION.wire, false)
         if (listen || prefs.pendingFlow != CaptureSource.NOTIFICATION.wire) runCatching { NotificationAccess.setListening(context, listen, rebindNotifications) }
         runCatching { ScreenshotWatcher.schedule(context) } // arms the job when the source is on and the job is not waiting (no-op otherwise)
+        // calls and places (D140, D141): the call log observer and the location requests follow the copied switches too
+        runCatching { CallLogSource.observe(context, prefs.sourceOn(CaptureSource.CALL_LOG.wire, false)) }
+        runCatching { PlacesSource.arm(context) }
+    }
+
+    /**
+     * Seals [plain] to the inbox public key, as a capture is sealed while locked: used for the location fixes of an open stay (D141),
+     * which only the unlocked memory can read. Null before the vault exists.
+     */
+    fun sealForMemory(plain: ByteArray): ByteArray? = File(root, "inbox.pub").takeIf { it.exists() }?.readBytes()?.let { SealedBox.seal(it, plain) }
+
+    /** Runs [block] with an opener of what [sealForMemory] sealed (null for anything it cannot open); null while locked. */
+    fun <T> withSealedOpener(block: ((ByteArray) -> ByteArray?) -> T): T? {
+        val s = session ?: return null
+        val pub = File(root, "inbox.pub").readBytes()
+        val priv = Aead.open(s.keys.inbox, File(root, "inbox.key").readBytes(), INBOX_AAD)
+        try { return block { env -> runCatching { SealedBox.open(priv, pub, env) }.getOrNull() } } finally { priv.fill(0) }
     }
 
     // ---- the sealed inbox -----------------------------------------------------------------------------------------------
@@ -467,6 +487,8 @@ class Vault(private val context: Context, private val clock: () -> Long = System
             val priv = Aead.open(s.keys.inbox, File(root, "inbox.key").readBytes(), INBOX_AAD)
             try { SealedInbox.purgeSource(inboxDir, priv, pub, MAX_ENVELOPE_BYTES, source) } finally { priv.fill(0) }
         }
+        // the location fixes of a stay that is still open are part of "everything from places" (D144)
+        if (source == null || source == CaptureSource.PLACES) runCatching { FixBuffer.clear(context) }
         _inboxCount.value = countInbox()
         return deleted
     }
@@ -487,6 +509,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         runCatching { Reminders.clearAll(context) }
         (context.applicationContext as? EngramApp)?.setHideInScreenshots(true) // the settings went back to their defaults
         runCatching { NotificationAccess.setListening(context, false) } // every source is off again, the listener with it
+        runCatching { PlacesSource.disarm(context); FixBuffer.clear(context); CallLogSource.observe(context, false) }
         holdInbox = false
         _inboxCount.value = 0
         _state.value = VaultState.UNINITIALIZED

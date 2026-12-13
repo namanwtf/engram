@@ -37,6 +37,12 @@ ALLOWED_PERMISSIONS = {
     "android.permission.RECEIVE_BOOT_COMPLETED",
     # the approval screen asks the system to hide other apps' overlay windows over it (tapjacking); a normal permission, no prompt
     "android.permission.HIDE_OVERLAY_WINDOWS",
+    # calls (D140): number, name the dialer cached, type, time and duration, read while Engram is open; asked for when switched on
+    "android.permission.READ_CALL_LOG",
+    # places (D141): stays from passive and low-power location, asked for when switched on (precise or approximate, then all the time)
+    "android.permission.ACCESS_COARSE_LOCATION",
+    "android.permission.ACCESS_FINE_LOCATION",
+    "android.permission.ACCESS_BACKGROUND_LOCATION",
     # "Remind me" (D104): the one notification Engram posts, only for a reminder the person set; asked for at their first "Remind me"
     "android.permission.POST_NOTIFICATIONS",
     # "Let Engram run in the background" (D121): shows Android's own dialog, only from that setup step; a normal permission that

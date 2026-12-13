@@ -228,5 +228,6 @@ class BootReceiver : android.content.BroadcastReceiver() {
         if (intent.action != android.content.Intent.ACTION_BOOT_COMPLETED) return
         ScreenshotWatcher.schedule(context, afterBoot = true)
         runCatching { io.github.namanwtf.engram.remind.Reminders.rearm(context) } // alarms do not survive a restart
+        runCatching { PlacesSource.arm(context) } // nor do location requests (D141)
     }
 }
