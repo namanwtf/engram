@@ -106,4 +106,16 @@ class LocalOnlyGraphTest {
         assertTrue(people.none { "Raghunathan" in it }, people.toString())
         noSurname("cards.list", c.cardsAll().toString())
     }
+
+    @Test fun callsDoNotCrowdANoteOutOfAnotherAppsSearch() {
+        // more short calls with the name than the search pool holds: ranked first by the full-text index, they would fill it
+        val pool = io.github.namanwtf.engram.core.store.SearchEngine.POOL
+        for (i in 2..pool + 50L) f.store.capture(CallRules.capture(CallLogRow(i, "+91 98765 4${i}", "Ravi", CallRules.TYPE_INCOMING, f.clock - 3 * h - i * 60_000, 60))!!)
+        val note = f.note("Ravi said the plumber comes on Tuesday morning, before the school run, and to keep the gate open")
+        val shared = f.store.search.search("Ravi", limit = 50, filter = io.github.namanwtf.engram.core.store.SearchFilter(shareableOnly = true))
+        assertEquals(listOf(note), shared.map { it.item.id })
+        // found by its words (with its snippet), not only by a vector that happened to be near
+        assertTrue("words match" in shared.single().reasons, shared.single().reasons.toString())
+        assertTrue("[Ravi]" in shared.single().snippet)
+    }
 }

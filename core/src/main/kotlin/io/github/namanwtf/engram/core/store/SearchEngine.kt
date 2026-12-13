@@ -47,7 +47,7 @@ class SearchEngine(private val store: MemoryStore) {
                 .map { SearchHit(it, 0.0, snippetOf(body(it)), listOf("recent")) }
         }
         val pool = POOL // the same candidates for every page, so paging with an offset neither skips nor repeats
-        val fts = ftsRanked(q, pool)
+        val fts = ftsRanked(q, pool, filter.shareableOnly)
         val vec = if (store.vectors.size > 0) store.vectors.topK(store.embedder.embed(q), pool).map { it.first } else emptyList()
         val entityIds = store.graph.matchQuery(q)
         val graph = entityIds.flatMap { store.graph.itemsOf(it, 30) }.distinct()
@@ -82,12 +82,15 @@ class SearchEngine(private val store: MemoryStore) {
             (!f.shareableOnly || !LocalOnly.isLocalOnly(i))
 
     /** (item id, snippet) best first. */
-    private fun ftsRanked(query: String, limit: Int): List<Pair<String, String>> {
+    private fun ftsRanked(query: String, limit: Int, shareableOnly: Boolean = false): List<Pair<String, String>> {
         val match = FtsQuery.build(query) ?: return emptyList()
+        // for another app the local-only rows (calls, stays) are left out here, so they cannot fill the pool ahead of what it may see
+        // (the FTS table has no kind or source column: those of LocalOnly.SQL_SHAREABLE are the item's)
+        val shareable = if (shareableOnly) " AND ${LocalOnly.SQL_SHAREABLE}" else ""
         return try {
             store.db.query(
                 "SELECT i.id, snippet(items_fts, 1, '[', ']', '…', 14) FROM items_fts JOIN items i ON i.rid = items_fts.rowid " +
-                    "WHERE items_fts MATCH ? ORDER BY bm25(items_fts, 3.0, 1.0, 0.6) LIMIT ?",
+                    "WHERE items_fts MATCH ?$shareable ORDER BY bm25(items_fts, 3.0, 1.0, 0.6) LIMIT ?",
                 listOf(match, limit),
             ) { it.getString(0) to it.getString(1) }
         } catch (e: Exception) { emptyList() } // a malformed MATCH expression must not break search
