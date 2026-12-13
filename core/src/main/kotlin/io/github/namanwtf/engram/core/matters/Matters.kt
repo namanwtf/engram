@@ -323,7 +323,6 @@ class Matters internal constructor(private val store: MemoryStore) {
             db.execute("DELETE FROM feedback WHERE item_id IN (${chunk.joinToString(",") { "?" }})", chunk)
             db.execute("DELETE FROM matters WHERE kind = ? AND target IN (${chunk.joinToString(",") { "?" }})", listOf(KIND_LABEL) + chunk.map { LabelTarget.ITEM.prefix + it })
         }
-        forgetGoneApps()
     }
 
     /**
@@ -354,6 +353,7 @@ class Matters internal constructor(private val store: MemoryStore) {
     }
 
     /** After a whole source is forgotten: the labels of apps nothing is kept from any more go too, with their names. */
+    /** Once per forget, after its items are deleted (a scan of the items: never once per item). */
     internal fun forgetGoneApps() {
         // (an app label is about the app; with nothing kept from it, it says which apps the person used: it goes)
         db.execute(

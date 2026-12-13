@@ -4,6 +4,7 @@ import io.github.namanwtf.engram.core.db.count
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.EntityType
 import io.github.namanwtf.engram.core.model.ItemKind
+import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.store.StoreFixture
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -121,6 +122,46 @@ class MattersStoreTest {
         f.store.matters.setAppLabel("com.android.chrome", Label.PERSONAL)
         f.store.forgetter.forgetSource(CaptureSource.NOTIFICATION)
         assertEquals(mapOf("com.android.chrome" to Label.PERSONAL), f.store.matters.workLabels().apps)
+    }
+
+    @Test fun forgettingAnAppsLastItemOneAtATimeDropsItsLabel() {
+        val f = StoreFixture()
+        f.store.consents.set("notification", true)
+        f.store.consents.set("notification:com.slack", true); f.store.consents.set("notification:com.whatsapp", true)
+        val a = f.note("Standup at 11", source = CaptureSource.NOTIFICATION, kind = ItemKind.MESSAGE, app = "com.slack")
+        val b = f.note("Retro moved", source = CaptureSource.NOTIFICATION, kind = ItemKind.MESSAGE, app = "com.slack")
+        f.note("Dinner?", source = CaptureSource.NOTIFICATION, kind = ItemKind.MESSAGE, app = "com.whatsapp")
+        f.store.matters.setAppLabel("com.slack", Label.WORK)
+        f.store.matters.setAppLabel("com.whatsapp", Label.PERSONAL)
+        f.store.forgetter.forgetItem(a)
+        assertEquals(Label.WORK, f.store.matters.workLabels().apps["com.slack"]) // one is still kept
+        f.store.forgetter.forgetItem(b)
+        assertEquals(mapOf("com.whatsapp" to Label.PERSONAL), f.store.matters.workLabels().apps)
+    }
+
+    /** The labels of gone apps are looked for once per forget, not once per item: a labelled app costs about nothing more. */
+    @Test fun forgettingManyLabelledNotificationsCostsAboutTheSameAsUnlabelled() {
+        fun timeForget(labelled: Boolean, n: Int): Long {
+            val f = StoreFixture()
+            val ids = (0 until n).map { "01BULK" + it.toString().padStart(20, '0') }
+            f.db.transaction {
+                for (id in ids) f.db.execute(
+                    "INSERT INTO items(id, kind, source, created_at, updated_at, text, sensitivity, app, event_id) VALUES(?,?,?,?,?,?,?,?,?)",
+                    listOf(id, ItemKind.MESSAGE.wire, CaptureSource.NOTIFICATION.wire, f.clock, f.clock, "Standup at 11", Sensitivity.GENERAL.wire, "com.slack", id),
+                )
+            }
+            if (labelled) { f.store.matters.setAppLabel("com.slack", Label.WORK); f.store.matters.setAppLabel("com.whatsapp", Label.PERSONAL) }
+            val start = System.nanoTime()
+            f.store.forgetter.forgetItems(ids, compactNow = false)
+            val ms = (System.nanoTime() - start) / 1_000_000
+            assertEquals(0L, f.db.count("SELECT COUNT(*) FROM items"))
+            if (labelled) assertTrue(f.store.matters.workLabels().apps.isEmpty())
+            return ms
+        }
+        timeForget(true, 500); timeForget(false, 500) // warm up both paths
+        val plain = timeForget(false, 12_000)
+        val labelled = timeForget(true, 12_000)
+        assertTrue(labelled < 2 * plain + 500, "labelled $labelled ms, unlabelled $plain ms")
     }
 
     @Test fun forgettingEverythingLeavesNothingThatMatters() {

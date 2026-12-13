@@ -178,11 +178,12 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
                 db.execute("DELETE FROM cards WHERE item_id = ?", listOf(id))
                 db.execute("DELETE FROM calls WHERE item_id = ?", listOf(id))
                 db.execute("DELETE FROM stays WHERE item_id = ?", listOf(id))
-                store.matters.forgetItems(listOf(id)) // "Not important" and "More like this" taps on it
                 // a request names the item either alone ("forget") or as the last part of "card|action|item"
                 db.execute("DELETE FROM pending_confirmations WHERE payload = ? OR payload LIKE ? ESCAPE '!'", listOf(id, "%|" + id.replace("!", "!!").replace("%", "!%").replace("_", "!_")))
                 db.execute("DELETE FROM items WHERE id = ?", listOf(id))
             }
+            store.matters.forgetItems(ids) // "Not important" and "More like this" taps on them, and their own work or personal marks
+            store.matters.forgetGoneApps() // once, after the items went: the labels of apps nothing is kept from any more (D173)
             store.graph.collectOrphans()
             // the health report's "latest capture seen" must not keep the time of what was just forgotten, nor read the forget as a silence
             HealthMarks.forgotten(db, captured, store.now())
