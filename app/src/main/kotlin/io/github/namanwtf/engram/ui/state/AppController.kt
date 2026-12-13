@@ -38,6 +38,8 @@ import java.io.InputStream
 /** One-off things the screens react to: a short message, a jump to an item, a draft to show, a calendar entry to hand to the calendar app. */
 sealed interface UiEvent {
     data class Message(@StringRes val res: Int, val arg: String? = null) : UiEvent
+    /** A short message with Undo (a tap of feedback on For you, D173); [undo] runs only when Undo is tapped. */
+    class Undoable(@StringRes val res: Int, val undo: () -> Unit) : UiEvent
     data class OpenItem(val itemId: String) : UiEvent
     data class CalendarInsert(val title: String, val startMs: Long?) : UiEvent
     /** A web address written in an item, opened in the app the person uses for links (Engram itself has no network). */

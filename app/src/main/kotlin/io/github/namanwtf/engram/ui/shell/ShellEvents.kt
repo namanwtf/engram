@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -49,6 +51,11 @@ fun EventEffects(models: SessionModels, nav: NavState, snackbar: SnackbarHostSta
                 is UiEvent.Message -> scope.launch {
                     snackbar.currentSnackbarData?.dismiss()
                     snackbar.showSnackbar(resources.getString(e.res, e.arg ?: ""))
+                }
+                is UiEvent.Undoable -> scope.launch {
+                    snackbar.currentSnackbarData?.dismiss()
+                    val r = snackbar.showSnackbar(resources.getString(e.res), actionLabel = resources.getString(R.string.action_undo), duration = SnackbarDuration.Long)
+                    if (r == SnackbarResult.ActionPerformed) e.undo()
                 }
                 is UiEvent.OpenItem -> nav.select(Detail.Item(e.itemId))
                 is UiEvent.CalendarInsert -> insertIntoCalendar(context, e, models)

@@ -36,6 +36,7 @@ fun ListContent(models: SessionModels, nav: NavState) = CompositionLocalProvider
             onSettings = { nav.go(Dest.SETTINGS) },
             onOpenBackup = { nav.openSettings(SettingsPage.BACKUP) },
             onOpenSetup = { nav.openSettings(SettingsPage.SETUP) },
+            onOpenMatters = { nav.openSettings(SettingsPage.MATTERS) },
         )
         Dest.SETTINGS -> SettingsList(
             selected = (first as? Detail.Settings)?.page,

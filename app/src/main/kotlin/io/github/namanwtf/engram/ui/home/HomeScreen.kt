@@ -1,6 +1,17 @@
 package io.github.namanwtf.engram.ui.home
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.ThumbDown
+import androidx.compose.material.icons.outlined.ThumbUp
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.remember
+import io.github.namanwtf.engram.core.matters.Signal
+import io.github.namanwtf.engram.ui.state.RankKey
+import io.github.namanwtf.engram.ui.state.Ranked
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -128,6 +139,11 @@ interface HomeActions {
     fun dismissSetup() {}
     fun fixHealth(p: HealthProblem) {}
     fun healthNormal(p: HealthProblem.Quiet) {}
+
+    // what matters (D170 to D173)
+    fun feedback(r: Ranked, signal: Signal) {}
+    fun openMatters() {}
+    fun dismissMatters() {}
 }
 
 /** What Home shows of the setup guide and the health report: the quiet card ([progress] done of all) and the one line when something is wrong. */
@@ -138,6 +154,7 @@ data class HomeSetup(val progress: Pair<Int, Int>? = null, val problem: HealthPr
 fun HomeScreen(
     models: SessionModels, selectedItemId: String?, onOpenItem: (String) -> Unit, onOpenPerson: (String) -> Unit, onSettings: () -> Unit, onOpenBackup: () -> Unit,
     onOpenSetup: () -> Unit = {},
+    onOpenMatters: () -> Unit = {},
 ) {
     val home = models.home
     val search = models.search
@@ -189,6 +206,9 @@ fun HomeScreen(
             }
         }
         override fun healthNormal(p: HealthProblem.Quiet) = models.setup.markNormal(p)
+        override fun feedback(r: Ranked, signal: Signal) = home.feedback(r, signal)
+        override fun openMatters() = onOpenMatters()
+        override fun dismissMatters() = home.dismissMattersCard()
     }
     val homeSetup = HomeSetup(
         progress = if (setup.cardShown) SetupGuide.progress(setup.steps) else null,
@@ -298,20 +318,24 @@ private fun ForYou(state: HomeState, backupCard: Boolean, selectedItemId: String
                 NamePlaceCard(naming, onName = { name, label -> local.namePlace(naming.anchorItemId, name, label) }, onIgnore = { local.ignorePlace(naming.anchorItemId) })
             }
         }
+        if (state.mattersCard) item(key = "matters") { MattersCard(actions::openMatters, actions::dismissMatters) }
         if (state.loaded && state.forYouEmpty) {
             item(key = "empty") { OneLine(stringResource(if (state.empty) R.string.home_empty else R.string.home_for_you_empty)) }
         }
         if (state.cards.isNotEmpty()) {
             item(key = "cards-h") { Heading(stringResource(R.string.home_needs_you)) }
-            items(state.cards, key = { "card-" + it.id }) { card -> CardView(card, actions::cardAction, aiAction = aiAction) }
+            items(state.cards, key = { "card-" + it.id }) { card -> RankedCard(card, state.ranked[RankKey.card(card)], actions, aiAction) }
         }
         if (state.dates.isNotEmpty()) {
             item(key = "dates-h") { Heading(stringResource(R.string.home_coming_up)) }
-            items(state.dates, key = { "date-" + it.item.id }) { d -> DateRow(d, d.item.id == selectedItemId) { actions.openItem(d.item.id) } }
+            items(state.dates, key = { "date-" + it.item.id }) { d ->
+                val ranked = state.ranked[RankKey.date(d)]
+                DateRow(d, d.item.id == selectedItemId, ranked, onFeedback = { s -> ranked?.let { actions.feedback(it, s) } }) { actions.openItem(d.item.id) }
+            }
         }
         if (state.promises.isNotEmpty()) {
             item(key = "promises-h") { Heading(stringResource(R.string.home_promises)) }
-            items(state.promises, key = { "promise-" + it.commitment.id }) { p -> PromiseRow(p, actions) }
+            items(state.promises, key = { "promise-" + it.commitment.id }) { p -> PromiseRow(p, state.ranked[RankKey.promise(p)], actions) }
         }
         if (state.later.isNotEmpty()) {
             item(key = "later-h") {
@@ -320,7 +344,7 @@ private fun ForYou(state: HomeState, backupCard: Boolean, selectedItemId: String
                     Text(pluralStringResource(R.plurals.home_later, state.later.size, state.later.size), Modifier.padding(start = Spacing.s))
                 }
             }
-            if (laterOpen) items(state.later, key = { "later-" + it.id }) { card -> CardView(card, actions::cardAction, aiAction = aiAction) }
+            if (laterOpen) items(state.later, key = { "later-" + it.id }) { card -> RankedCard(card, state.ranked[RankKey.card(card)], actions, aiAction) }
         }
     }
 }
@@ -361,38 +385,90 @@ private fun BackupCard(onOpen: () -> Unit, onDismiss: () -> Unit) {
     }
 }
 
+/** "What matters to you?" (D170): quiet, after a few days of use, until something is set; "Not now" puts it away for a month. */
 @Composable
-private fun DateRow(d: DateEntry, selected: Boolean, onClick: () -> Unit) {
-    val resources = LocalResources.current
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            Modifier.clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) {}.heightIn(min = 72.dp).padding(horizontal = Spacing.m, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.m), verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.widthIn(min = 64.dp)) {
-                Column(Modifier.padding(horizontal = Spacing.s, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(Format.dayHeading(resources, Format.day(d.at)), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer, maxLines = 1)
-                    Text(Format.time(d.at), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onPrimaryContainer, maxLines = 1)
-                }
+private fun MattersCard(onOpen: () -> Unit, onDismiss: () -> Unit) {
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(start = Spacing.m, top = Spacing.m, end = Spacing.xs), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            Icon(Icons.Outlined.FavoriteBorder, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                Text(stringResource(R.string.home_matters_title), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.home_matters_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(d.item.displayTitle().ifEmpty { stringResource(R.string.item_title) }, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(
-                    stringResource(R.string.home_date_reason, Format.dayHeading(resources, Format.day(d.savedAt))),
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.home_matters_dismiss)) }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.s, vertical = Spacing.xs), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = onOpen, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.home_matters_open)) }
+        }
+    }
+}
+
+/** A card with its why line from the ranking (D170) and "Not important" / "More like this" in reach (D173). */
+@Composable
+private fun RankedCard(card: Card, ranked: Ranked?, actions: HomeActions, aiAction: ((Card) -> Unit)?) {
+    val why = Why.line(LocalResources.current, ranked?.score)
+    CardView(
+        card, actions::cardAction, aiAction = aiAction, why = why,
+        menu = ranked?.let { r -> { FeedbackMenu(card.title, onFeedback = { s -> actions.feedback(r, s) }) } },
+    )
+}
+
+/** The two taps of feedback, behind one 48dp button named for the thing. */
+@Composable
+fun FeedbackMenu(title: String, onFeedback: (Signal) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.feedback_menu, title)) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.feedback_not_important)) }, onClick = { open = false; onFeedback(Signal.LESS) },
+                leadingIcon = { Icon(Icons.Outlined.ThumbDown, contentDescription = null) }, modifier = Modifier.heightIn(min = Spacing.minTouch),
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.feedback_more)) }, onClick = { open = false; onFeedback(Signal.MORE) },
+                leadingIcon = { Icon(Icons.Outlined.ThumbUp, contentDescription = null) }, modifier = Modifier.heightIn(min = Spacing.minTouch),
+            )
         }
     }
 }
 
 @Composable
-private fun PromiseRow(p: PromiseEntry, actions: HomeActions) {
+private fun DateRow(d: DateEntry, selected: Boolean, ranked: Ranked? = null, onFeedback: (Signal) -> Unit = {}, onClick: () -> Unit) {
     val resources = LocalResources.current
+    val why = Why.line(resources, ranked?.score)
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f).clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) {}.heightIn(min = 72.dp).padding(start = Spacing.m, end = if (ranked != null) 0.dp else Spacing.m, top = 12.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.m), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.widthIn(min = 64.dp)) {
+                    Column(Modifier.padding(horizontal = Spacing.s, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(Format.dayHeading(resources, Format.day(d.at)), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer, maxLines = 1)
+                        Text(Format.time(d.at), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onPrimaryContainer, maxLines = 1)
+                    }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(d.item.displayTitle().ifEmpty { stringResource(R.string.item_title) }, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        why ?: stringResource(R.string.home_date_reason, Format.dayHeading(resources, Format.day(d.savedAt))),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (ranked != null) FeedbackMenu(d.item.displayTitle().ifEmpty { stringResource(R.string.item_title) }, onFeedback)
+        }
+    }
+}
+
+@Composable
+private fun PromiseRow(p: PromiseEntry, ranked: Ranked?, actions: HomeActions) {
+    val resources = LocalResources.current
+    val why = Why.line(resources, ranked?.score)
     Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(start = Spacing.m, end = Spacing.s, top = 12.dp, bottom = Spacing.xs)) {
             Row(
@@ -405,7 +481,9 @@ private fun PromiseRow(p: PromiseEntry, actions: HomeActions) {
                         style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
                     val said = p.item?.createdAt
-                    if (said != null) {
+                    if (why != null) {
+                        Text(why, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else if (said != null) {
                         Text(
                             stringResource(R.string.home_promise_reason, Format.dayHeading(resources, Format.day(said))),
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -413,8 +491,9 @@ private fun PromiseRow(p: PromiseEntry, actions: HomeActions) {
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { actions.promiseDone(p) }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_done)) }
+                if (ranked != null) FeedbackMenu(p.commitment.what, onFeedback = { s -> actions.feedback(ranked, s) })
             }
         }
     }

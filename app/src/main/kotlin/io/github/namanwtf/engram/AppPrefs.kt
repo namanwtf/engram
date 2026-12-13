@@ -120,6 +120,19 @@ class AppPrefs(context: Context) {
         get() = p.getBoolean("ai_include_personal", false)
         set(v) { p.edit().putBoolean("ai_include_personal", v).apply() }
 
+    /**
+     * "My company allows work material in cloud AI" (D174): off by default and after the vault is deleted. Until it is on, work is treated
+     * as personal and nothing goes to a cloud model. A yes or no, nothing from the memory.
+     */
+    var aiWorkInCloud: Boolean
+        get() = p.getBoolean("ai_work_in_cloud", false)
+        set(v) { p.edit().putBoolean("ai_work_in_cloud", v).apply() }
+
+    /** "Not now" on the Home card "What matters to you?" holds until this time (D170). */
+    var mattersCardSnoozedUntil: Long
+        get() = p.getLong("matters_card_snoozed_until", 0L)
+        set(v) { p.edit().putLong("matters_card_snoozed_until", v).apply() }
+
     /** The one-time note before the first "Open in Atom" (Atom may use a cloud model, by its own settings) has been seen. */
     var openInAtomNoteSeen: Boolean
         get() = p.getBoolean("open_in_atom_note_seen", false)

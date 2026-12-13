@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Shield
@@ -44,6 +45,7 @@ import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.ui.common.EmptyState
 import io.github.namanwtf.engram.ui.common.ReadableBox
 import io.github.namanwtf.engram.ui.common.ScreenFrame
+import io.github.namanwtf.engram.ui.matters.MattersScreen
 import io.github.namanwtf.engram.ui.privacy.AiSection
 import io.github.namanwtf.engram.ui.privacy.AuditSection
 import io.github.namanwtf.engram.ui.privacy.ConsentSection
@@ -60,6 +62,7 @@ import io.github.namanwtf.engram.ui.theme.Spacing
 /** The pages of Settings, in the order they are listed. */
 enum class SettingsPage(val titleRes: Int, val bodyRes: Int, val icon: ImageVector) {
     SETUP(R.string.settings_setup, R.string.settings_setup_body, Icons.Outlined.Checklist),
+    MATTERS(R.string.settings_matters, R.string.settings_matters_body, Icons.Outlined.FavoriteBorder),
     SOURCES(R.string.settings_sources, R.string.settings_sources_body, Icons.Outlined.Tune),
     BACKUP(R.string.settings_backup, R.string.settings_backup_body, Icons.Outlined.Key),
     MODELS(R.string.settings_models, R.string.settings_models_body, Icons.Outlined.Memory),
@@ -107,6 +110,7 @@ private fun SettingsRow(p: SettingsPage, selected: Boolean, onClick: () -> Unit)
 fun SettingsPageScreen(page: SettingsPage, models: SessionModels, onBack: (() -> Unit)?, onOpenPage: (SettingsPage) -> Unit = {}) {
     if (page == SettingsPage.BACKUP) { BackupScreen(models, onBack); return }
     if (page == SettingsPage.SETUP) { SetupScreen(models.setup, onBack, onOpenPage); return }
+    if (page == SettingsPage.MATTERS) { MattersScreen(models.matters, onBack); return }
     val privacy = models.privacy
     val state by privacy.state.collectAsStateWithLifecycle()
     val lock by privacy.lockSettings.collectAsStateWithLifecycle()
@@ -141,7 +145,7 @@ fun SettingsPageScreen(page: SettingsPage, models: SessionModels, onBack: (() ->
                         // after "forget everything": the backups made before it still hold what was forgotten (D134)
                         DeleteOldBackupsOffer(models.autoBackup)
                     }
-                    SettingsPage.BACKUP, SettingsPage.SETUP -> Unit
+                    SettingsPage.BACKUP, SettingsPage.SETUP, SettingsPage.MATTERS -> Unit
                 }
             }
         }

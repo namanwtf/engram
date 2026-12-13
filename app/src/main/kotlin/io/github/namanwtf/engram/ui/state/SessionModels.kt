@@ -21,6 +21,8 @@ class SessionModels(val controller: AppController, val scope: CoroutineScope) {
     val setup = SetupModel(controller, scope)
     /** Calls and places (D140 to D146): pauses, deletes, naming. */
     val local = CallsPlacesModel(controller, scope)
+    /** "What matters to me" (D170 to D174): important people, goals, work and personal, and what the taps taught. */
+    val matters = MattersModel(controller, scope)
     /** Pictures for the lists and the item screen, decoded from the encrypted files when shown; nothing is cached on disk. */
     val pictures = PictureLoader { id, max -> item.picture(id, max) }
 }

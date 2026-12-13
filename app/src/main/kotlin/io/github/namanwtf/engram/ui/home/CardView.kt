@@ -54,21 +54,38 @@ private fun actionLabel(a: CardAction): String = when (a.id) {
     else -> a.label
 }
 
-/** A card says what, shows its reason in plain words, and offers its actions. No badge, no count, no red. */
+/**
+ * A card says what, shows its reason in plain words, and offers its actions. No badge, no count, no red. [why]: why the ranking shows it
+ * (D170), over the card's own reason; [menu]: "Not important" and "More like this" (D173), at the end of the first line.
+ */
 @Composable
-fun CardView(card: Card, onAction: (Card, CardAction) -> Unit, modifier: Modifier = Modifier, aiAction: ((Card) -> Unit)? = null) {
+fun CardView(
+    card: Card,
+    onAction: (Card, CardAction) -> Unit,
+    modifier: Modifier = Modifier,
+    aiAction: ((Card) -> Unit)? = null,
+    why: String? = null,
+    menu: (@Composable () -> Unit)? = null,
+) {
     ElevatedCard(modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
-        Column(Modifier.padding(Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        Column(Modifier.padding(start = Spacing.m, end = Spacing.m, bottom = Spacing.m, top = if (menu != null) Spacing.xs else Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalAlignment = Alignment.CenterVertically) {
                 Icon(card.kind.icon(), contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-                Text(stringResource(card.kind.labelRes()), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Text(stringResource(card.kind.labelRes()), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                menu?.invoke()
             }
             Text(card.title, style = MaterialTheme.typography.titleMedium)
             if (card.subtitle.isNotBlank()) Text(card.subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (card.reason.isNotBlank()) {
+            if (card.reason.isNotBlank() || why != null) {
                 Column {
                     Text(stringResource(R.string.card_why), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(card.reason, style = MaterialTheme.typography.bodyMedium)
+                    if (why != null) Text(why, style = MaterialTheme.typography.bodyMedium)
+                    if (card.reason.isNotBlank()) {
+                        Text(
+                            card.reason, style = MaterialTheme.typography.bodyMedium,
+                            color = if (why != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
                 }
             }
             val primary = card.actions.firstOrNull { it.id != "dismiss" && it.id != "snooze" }

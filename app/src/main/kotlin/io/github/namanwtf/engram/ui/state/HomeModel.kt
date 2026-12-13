@@ -1,10 +1,19 @@
 package io.github.namanwtf.engram.ui.state
 
 import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.core.db.queryOne
 import io.github.namanwtf.engram.core.extract.BookingAttrs
+import io.github.namanwtf.engram.core.matters.Candidate
+import io.github.namanwtf.engram.core.matters.Candidates
+import io.github.namanwtf.engram.core.matters.Due
+import io.github.namanwtf.engram.core.matters.Ranker
+import io.github.namanwtf.engram.core.matters.ReasonKind
+import io.github.namanwtf.engram.core.matters.Score
+import io.github.namanwtf.engram.core.matters.Shown
+import io.github.namanwtf.engram.core.matters.Signal
+import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.Card
 import io.github.namanwtf.engram.core.model.CardAction
-import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.Commitment
 import io.github.namanwtf.engram.core.model.Entity
 import io.github.namanwtf.engram.core.model.EntityType
@@ -38,6 +47,16 @@ data class DateEntry(val item: Item, val at: Long, val savedAt: Long)
 /** A promise of the person's that is still open. [toName]: who it was made to, when known. */
 data class PromiseEntry(val commitment: Commitment, val item: Item?, val toName: String?)
 
+/** A thing on For you as the ranking saw it (D170): what a tap of feedback is about, and why it is shown. */
+data class Ranked(val candidate: Candidate, val score: Score)
+
+/** The keys of [HomeState.ranked]. */
+object RankKey {
+    fun card(c: Card) = "card:" + c.id
+    fun date(d: DateEntry) = "date:" + d.item.id
+    fun promise(p: PromiseEntry) = "promise:" + p.commitment.id
+}
+
 data class HomeState(
     val loaded: Boolean = false,
     /** Reading failed (not because Engram is locked). */
@@ -57,6 +76,10 @@ data class HomeState(
     val people: List<Entity> = emptyList(),
     /** The memory holds nothing at all yet. */
     val empty: Boolean = false,
+    /** Each card, date and promise as ranked, by [RankKey]: its why line and what "Not important" and "More like this" are about. */
+    val ranked: Map<String, Ranked> = emptyMap(),
+    /** The gentle "What matters to you?" card (D170): after a few days of use, while nothing is set and "Not now" does not hold. */
+    val mattersCard: Boolean = false,
 ) {
     val forYouEmpty: Boolean get() = cards.isEmpty() && later.isEmpty() && dates.isEmpty() && promises.isEmpty()
 }
@@ -82,10 +105,21 @@ class HomeModel(private val c: AppController, private val scope: CoroutineScope)
         val now = System.currentTimeMillis()
         val zone = ZoneId.systemDefault()
         val startOfToday = java.time.LocalDate.now(zone).atStartOfDay(zone).toInstant().toEpochMilli()
+        val mattersSnoozedUntil = c.prefs.mattersCardSnoozedUntil
         val r = c.attempt {
-            val all = cards.list(limit = 100, markShown = true)
-            val cardItems = all.map { it.sourceRef }.toSet() // the item a card is about (a trip card already says its date)
-            val cardPromises = all.map { it.id }.filter { it.startsWith("follow_up:") }.map { it.removePrefix("follow_up:") }.toSet()
+            // what matters to the person and what their taps taught, read once (D170 to D173)
+            val ctx = matters.context(now)
+            val ranked = HashMap<String, Ranked>()
+            val listed = cards.list(limit = 100, markShown = true)
+            val all = listed.zip(matters.candidatesOf(listed))
+                .map { (card, cand) -> Triple(card, cand, Ranker.score(cand, ctx)) }
+                .filter { (_, cand, _) -> !ctx.learned.isHidden(cand.itemId, cand.kind) } // "Not important" on this very card
+                .sortedByDescending { it.third.value }
+            for ((card, cand, score) in all) ranked[RankKey.card(card)] = Ranked(cand, score)
+            // in front: what the engine put there unless taps lowered it, and what the ranking raised (an important person, a goal)
+            val front = all.filter { (card, _, s) -> (card.priority >= LATER_BELOW && s.reasons.none { it.kind == ReasonKind.SHOWN_LESS }) || s.value >= RAISE_AT }.map { it.first }
+            val cardItems = listed.map { it.sourceRef }.toSet() // the item a card is about (a trip card already says its date)
+            val cardPromises = listed.map { it.id }.filter { it.startsWith("follow_up:") }.map { it.removePrefix("follow_up:") }.toSet()
             // dates written in what was kept (and due dates), from today to two weeks on, soonest first; one line per item
             val found = db.query(
                 "SELECT e.item_id, e.epoch_ms FROM extractions e JOIN items i ON i.id = e.item_id WHERE e.kind IN ('date','booking') " +
@@ -96,14 +130,28 @@ class HomeModel(private val c: AppController, private val scope: CoroutineScope)
             ) { it.getString(0) to it.getLong(1) }
             val firstPerItem = LinkedHashMap<String, Long>()
             for ((id, at) in found) if (id !in firstPerItem && id !in cardItems) firstPerItem[id] = at
-            val dateIds = firstPerItem.keys.take(MAX_DATES)
-            val dateItems = itemsByIds(dateIds).associateBy { it.id }
-            val dates = dateIds.mapNotNull { id -> dateItems[id]?.let { DateEntry(it, firstPerItem.getValue(id), it.createdAt) } }
+            val dateItems = itemsByIds(firstPerItem.keys.toList()).associateBy { it.id }
+            val dates = firstPerItem.mapNotNull { (id, at) -> dateItems[id]?.let { DateEntry(it, at, it.createdAt) } }
+                .map { d -> d to Candidates.ofItem(d.item, Shown.DATE, due = Due(d.at, event = true)) }
+                .filter { (_, cand) -> !ctx.learned.isHidden(cand.itemId, cand.kind) }
+                .map { (d, cand) -> Triple(d, cand, Ranker.score(cand, ctx)) }
+                .sortedWith(compareByDescending<Triple<DateEntry, Candidate, Score>> { it.third.value }.thenBy { it.first.at })
+                .take(MAX_DATES)
+                .map { (d, cand, score) -> d.also { ranked[RankKey.date(it)] = Ranked(cand, score) } }
             // open promises of the person's own, with who they were made to
-            val open = graph.commitments(openOnly = true).filter { it.direction == "mine" && it.id !in cardPromises }.take(MAX_PROMISES)
+            val open = graph.commitments(openOnly = true).filter { it.direction == "mine" && it.id !in cardPromises }.take(MAX_OPEN)
             val names = open.mapNotNull { it.entityId }.distinct().associateWith { graph.entity(it)?.name }
             val promiseItems = itemsByIds(open.map { it.itemId }.distinct()).associateBy { it.id }
             val promises = open.map { PromiseEntry(it, promiseItems[it.itemId], it.entityId?.let { e -> names[e] }) }
+                .map { p -> p to Candidates.ofPromise(p.commitment, p.item, p.toName) }
+                .filter { (_, cand) -> !ctx.learned.isHidden(cand.itemId, cand.kind) }
+                .map { (p, cand) -> Triple(p, cand, Ranker.score(cand, ctx)) }
+                .sortedByDescending { it.third.value }
+                .take(MAX_PROMISES)
+                .map { (p, cand, score) -> p.also { ranked[RankKey.promise(it)] = Ranked(cand, score) } }
+            // the gentle card: after a few days of use, while nothing is set
+            val firstKept = db.queryOne("SELECT MIN(created_at) FROM items") { it.getLongOrNull(0) }
+            val mattersCard = firstKept != null && firstKept <= now - MATTERS_CARD_AFTER_MS && now >= mattersSnoozedUntil && matters.isEmpty()
             // which chips have something
             val counts = db.query("SELECT kind, source, COUNT(*) FROM items WHERE state != 'archived' GROUP BY kind, source") {
                 Triple(it.getString(0), it.getString(1), it.getLong(2))
@@ -133,8 +181,8 @@ class HomeModel(private val c: AppController, private val scope: CoroutineScope)
             ) { it.getString(0) }
             HomeState(
                 loaded = true,
-                cards = all.filter { it.priority >= LATER_BELOW },
-                later = all.filter { it.priority < LATER_BELOW },
+                cards = front,
+                later = all.map { it.first }.filter { it !in front },
                 dates = dates,
                 promises = promises,
                 feed = itemsByIds(feedIds),
@@ -142,6 +190,8 @@ class HomeModel(private val c: AppController, private val scope: CoroutineScope)
                 filters = filters,
                 people = people,
                 empty = counts.isEmpty(),
+                ranked = ranked,
+                mattersCard = mattersCard,
             )
         }
         return when (r) {
@@ -162,6 +212,29 @@ class HomeModel(private val c: AppController, private val scope: CoroutineScope)
     fun dismissBackupCard() { c.prefs.backupCardSnoozedUntil = System.currentTimeMillis() + BACKUP_CARD_SNOOZE_MS; c.changed() }
 
     fun retry() { c.changed() }
+
+    // ---- what matters (D170 to D173) ----------------------------------------------------------------------------------------
+
+    /** "Not important" or "More like this" on a thing of For you: kept, with Undo on the message right after. */
+    fun feedback(r: Ranked, signal: Signal) {
+        scope.launch {
+            when (val o = c.change { matters.record(r.candidate, signal) }) {
+                is Outcome.Ok -> {
+                    val id = o.value ?: return@launch c.message(R.string.msg_action_failed)
+                    c.emit(UiEvent.Undoable(if (signal == Signal.LESS) R.string.msg_feedback_less else R.string.msg_feedback_more) { undoFeedback(id) })
+                }
+                is Outcome.Failed -> c.message(R.string.msg_action_failed)
+                Outcome.Locked -> Unit
+            }
+        }
+    }
+
+    private fun undoFeedback(id: String) {
+        scope.launch { c.changeAndSay(R.string.msg_feedback_undone, R.string.msg_action_failed) { matters.undoEvent(id) } }
+    }
+
+    /** "Not now" on "What matters to you?": put away for [MATTERS_CARD_SNOOZE_MS]. */
+    fun dismissMattersCard() { c.prefs.mattersCardSnoozedUntil = System.currentTimeMillis() + MATTERS_CARD_SNOOZE_MS; c.changed() }
 
     // ---- card actions -----------------------------------------------------------------------------------------------------
 
@@ -215,6 +288,10 @@ class HomeModel(private val c: AppController, private val scope: CoroutineScope)
         const val DATE_DAYS = 14
         const val MAX_DATES = 12
         const val MAX_PROMISES = 12
+        /** Open promises read for the ranking; the best [MAX_PROMISES] are shown. */
+        const val MAX_OPEN = 100
+        /** A card below [LATER_BELOW] comes forward when the ranking puts it at least this high (an important person, a goal). */
+        const val RAISE_AT = 0.45
         const val PAGE = 60
         /** Cards under this priority wait in "later". */
         const val LATER_BELOW = 50
@@ -236,6 +313,12 @@ suspend fun AppController.captureNote(text: String): Boolean {
     message(if (ok) R.string.msg_saved else R.string.msg_save_failed)
     return ok
 }
+
+/** The card "What matters to you?" waits until the first thing kept is this old (D170). */
+const val MATTERS_CARD_AFTER_MS = 3L * 24 * 3_600_000
+
+/** "Not now" on "What matters to you?" puts it away for 30 days. */
+const val MATTERS_CARD_SNOOZE_MS = 30L * 24 * 3_600_000
 
 /** "Not now" on the backup card puts it away for 30 days (D100). */
 const val BACKUP_CARD_SNOOZE_MS = 30L * 24 * 3_600_000
