@@ -3,6 +3,7 @@ package io.github.namanwtf.engram.shots
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
+import androidx.core.graphics.scale
 import io.github.namanwtf.engram.core.shots.ShotFiles
 import io.github.namanwtf.engram.core.shots.ThumbnailSize
 import java.io.ByteArrayOutputStream
@@ -27,7 +28,7 @@ object ThumbnailMaker {
             if (decoded == null) null
             else {
                 val t = ThumbnailSize.target(bounds.outWidth, bounds.outHeight)
-                val small = if (decoded.width == t.width && decoded.height == t.height) decoded else Bitmap.createScaledBitmap(decoded, t.width, t.height, true)
+                val small = if (decoded.width == t.width && decoded.height == t.height) decoded else decoded.scale(t.width, t.height)
                 if (small !== decoded) decoded.recycle()
                 try { compress(small) } finally { small.recycle() }
             }
