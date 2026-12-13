@@ -22,7 +22,24 @@ class AskRulesTest {
         assertAsk("I asked Ravi Kumar about the invoice", "Ravi Kumar")
         assertAsk("Requested Meera for the signed copy.", "Meera")
         assertAsk("Reminded Dev about the rent, he said he will check", "Dev")
-        assertAsk("Asha, can you send the deck by Friday?", "Asha")
+        // a name before a comma is never sure on its own ("Sorry, ...", "Thanks, ..."): the loops take it only for someone known
+        assertAsk("Asha, can you send the deck by Friday?", "Asha", confident = false)
+    }
+
+    @Test fun interjectionsAndAssistantsAreNoOneAsked() {
+        for (t in listOf("Sorry, can you call me back later?", "Thanks, can you remind me?", "Wait, did I pay rent?", "Ok, can we go?",
+            "Hey, can you check?", "Please, can you send it?", "Listen, are we going?", "Arre, kal aa rahe ho?", "Acha, can we go?",
+            "Haan, can you do it?", "Yaar, can you come?", "Asked Google about the flight.", "Asked Alexa to play music", "अरे, कल आ रहे हो?")) {
+            assertTrue(owner(t).isEmpty(), "no ask in \"$t\": ${owner(t)}")
+        }
+    }
+
+    @Test fun theNameAQuestionOpensWith() {
+        assertEquals("Riya", AskRules.vocative("Riya, are you coming tonight?"))
+        assertEquals("Arjun Mehta", AskRules.vocative("Arjun Mehta, can you bring it?"))
+        for (t in listOf("Sorry, are you coming?", "Hey, are you coming?", "are you coming, Riya?", "riya, are you coming?", "Arre, aa rahe ho?")) {
+            assertEquals(null, AskRules.vocative(t), t)
+        }
     }
 
     @Test fun hinglishAndHindiAsks() {

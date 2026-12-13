@@ -13,9 +13,10 @@ import io.github.namanwtf.engram.core.extract.Rx.RB
  *  - or puts a question to someone by name: "Asha, can you send the deck by Friday?".
  *
  * The result is a [ExtractionKind.QUESTION] with [QuestionAttrs.ASKED_OF] = "them" and [QuestionAttrs.TO] = the name. Confidence 0.75
- * for a capitalised Latin name, 0.55 for a name written in lower case or in Devanagari (no capitals to tell a name from a word): the
- * open loops take those only when the name is a person Engram already knows. Pronouns ("unse pucha", "asked him") give no name and
- * no ask.
+ * for "asked <Name>" with a capitalised Latin name; 0.55 for a name written in lower case or in Devanagari (no capitals to tell a name
+ * from a word) and for every "Name, ...?" (a capitalised word before a comma is as often "Sorry," or "Thanks,"): the open loops take
+ * those only when the name is a person Engram already knows. Pronouns ("unse pucha", "asked him"), interjections ("Sorry, can you
+ * ...?", "Arre, ...") and assistants ("asked Google") give no name and no ask.
  */
 internal object AskRules {
     private val IC = RegexOption.IGNORE_CASE
@@ -48,6 +49,16 @@ internal object AskRules {
         "today", "tomorrow", "tonight", "yesterday", "now", "then", "well", "anyway", "yes", "no", "yeah", "honestly", "actually", "monday",
         "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "kal", "aaj", "abhi", "acha", "accha", "achha", "haan", "han",
         "arre", "oye", "note", "reminder", "todo", "question", "doubt", "q",
+        // interjections and politeness that open a sentence with a comma ("Sorry, can you ...?", "Wait, did I ...?")
+        "sorry", "thanks", "thank", "thankyou", "thx", "ty", "wait", "listen", "look", "see", "hmm", "hm", "oh", "ah", "aha", "um", "uh",
+        "wow", "oops", "dear", "plz", "kindly", "sure", "fine", "right", "alright", "great", "cool", "nice", "good", "morning",
+        "evening", "night", "afternoon", "self", "hiya", "yo", "achcha", "theek", "thik", "chalo", "suno", "dekho", "ji", "haanji",
+        "hanji", "bas", "matlab", "waise", "vaise", "arey", "are", "oho", "uff", "haa", "ha", "nahi", "nahin", "na", "sun", "dekh",
+        "bolo", "bol", "shukriya", "dhanyavaad", "maaf",
+        // assistants and apps, which are asked things and are not people
+        "google", "alexa", "siri", "chatgpt", "gemini", "copilot", "assistant", "bixby", "cortana",
+        // Devanagari interjections
+        "अरे", "अच्छा", "हाँ", "हां", "यार", "सुनो", "देखो", "जी", "चलो", "धन्यवाद", "शुक्रिया", "माफ़", "ठीक",
     )
 
     const val CONFIDENT = 0.75f
@@ -60,7 +71,8 @@ internal object AskRules {
             val s = masked.substring(sp.start, sp.end)
             val name = askedName(s) ?: addressedName(masked, sp, s, ctx) ?: continue
             val clean = cleanName(name) ?: continue
-            val conf = if (clean.first().isUpperCase()) CONFIDENT else UNSURE
+            // "Name, ...?" is never sure on its own: the open loops take it only for someone Engram knows
+            val conf = if (clean.first().isUpperCase() && askedName(s) != null) CONFIDENT else UNSURE
             val attrs = linkedMapOf(QuestionAttrs.ASKED_OF to "them", QuestionAttrs.TO to clean)
             out += Extraction(ExtractionKind.QUESTION, text.substring(sp.start, sp.end).trim(), sp.start, sp.end, conf, RuleExtractor.ID, attrs = attrs)
         }
@@ -79,6 +91,17 @@ internal object AskRules {
         ASKED_HI_LATIN.find(g(s))?.let { return it.groupValues[1] }
         ASKED_HI_DEV.find(g(s))?.let { return it.groupValues[1] }
         return null
+    }
+
+    /**
+     * The name a sentence opens with, followed by a comma ("Riya, are you coming?"): a capitalised word or two that is not a pronoun, an
+     * interjection or a greeting; null otherwise. The open loops use it to tell a question put to someone else in a group (D180).
+     */
+    fun vocative(sentence: String): String? {
+        val m = ADDRESSED.find(g(sentence)) ?: return null
+        val name = m.groupValues[1].trim()
+        if (!name.first().isUpperCase()) return null
+        return cleanName(name)?.takeIf { it == name }
     }
 
     /** "Asha, can you send it?": only when the rest reads as a question put to someone (read as if the owner sent it). */

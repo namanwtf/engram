@@ -20,8 +20,11 @@ object RuleExtractor : Extractor {
     const val ID = "rules"
     const val MAX_CHARS = 20_000
 
+    /** 2: the ask rules (D182). Recorded with every link the rules make; the owner's recent notes are analysed again once for it. */
+    const val VERSION = 2
+
     override val id = ID
-    override val version = 1
+    override val version = VERSION
 
     override fun extract(text: String, ctx: ExtractionContext): List<Extraction> {
         if (text.isBlank()) return emptyList()

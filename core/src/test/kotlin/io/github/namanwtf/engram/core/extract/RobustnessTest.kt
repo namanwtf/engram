@@ -45,9 +45,9 @@ class RobustnessTest {
         assertEquals(emptyList(), extract("👨‍👩‍👧‍👦 🏳️‍🌈"))
     }
 
-    @Test fun identityIsRulesVersionOne() {
+    @Test fun identityIsRulesVersionTwo() {
         assertEquals("rules", RuleExtractor.id)
-        assertEquals(1, RuleExtractor.version)
+        assertEquals(2, RuleExtractor.version) // 2: the ask rules (D182)
         assertTrue(extract("tomorrow").all { it.extractor == "rules" })
     }
 
