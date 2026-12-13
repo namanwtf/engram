@@ -1,5 +1,6 @@
 package io.github.namanwtf.engram.core.matters
 
+import io.github.namanwtf.engram.core.Timing
 import io.github.namanwtf.engram.core.model.CaptureSource
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -104,9 +105,7 @@ class RankerTest {
         }
         val ctx = RankContext(now, java.time.ZoneId.of("Asia/Kolkata"), goals = goals)
         Ranker.rank(cs.take(10), ctx) { it } // warm up
-        val started = System.nanoTime()
-        val ranked = Ranker.rank(cs, ctx) { it }
-        val ms = (System.nanoTime() - started) / 1_000_000
+        val (ranked, ms) = Timing.best(enoughMs = 3_000.0) { Ranker.rank(cs, ctx) { it } }
         assertEquals(300, ranked.size)
         assertTrue(ranked.first().second.reasons.any { it.kind == ReasonKind.GOAL })
         assertTrue(ms < 3_000, "300 things against 50 goals took $ms ms")

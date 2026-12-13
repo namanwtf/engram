@@ -1,5 +1,6 @@
 package io.github.namanwtf.engram.core.matters
 
+import io.github.namanwtf.engram.core.Timing
 import io.github.namanwtf.engram.core.db.count
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.EntityType
@@ -151,9 +152,8 @@ class MattersStoreTest {
                 )
             }
             if (labelled) { f.store.matters.setAppLabel("com.slack", Label.WORK); f.store.matters.setAppLabel("com.whatsapp", Label.PERSONAL) }
-            val start = System.nanoTime()
-            f.store.forgetter.forgetItems(ids, compactNow = false)
-            val ms = (System.nanoTime() - start) / 1_000_000
+            // the thread's CPU time (D187): another build on the machine slowing one of the two runs does not fail it
+            val ms = Timing.ms { f.store.forgetter.forgetItems(ids, compactNow = false) }.second.toLong()
             assertEquals(0L, f.db.count("SELECT COUNT(*) FROM items"))
             if (labelled) assertTrue(f.store.matters.workLabels().apps.isEmpty())
             return ms

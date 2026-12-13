@@ -78,11 +78,11 @@ class RobustnessTest {
         for (text in corpus) for (d in extract(text).dates()) assertEquals(text.substring(d.start, d.end), d.value)
     }
 
-    @Test fun deterministic() {
+    @Test fun deterministic() = unhurried {
         for (text in corpus) assertEquals(extract(text), extract(text))
     }
 
-    @Test fun sameResultsUnderATurkishDefaultLocale() {
+    @Test fun sameResultsUnderATurkishDefaultLocale() = unhurried {
         val saved = Locale.getDefault()
         try {
             val expected = corpus.map { extract(it) }
@@ -94,14 +94,14 @@ class RobustnessTest {
         }
     }
 
-    @Test fun directionDoesNotChangeDates() {
+    @Test fun directionDoesNotChangeDates() = unhurried {
         val text = "call me tomorrow at 5pm or on 12 Dec"
         val a = extract(text, Direction.INCOMING).dates()
         assertEquals(a, extract(text, Direction.OUTGOING).dates())
         assertEquals(a, extract(text, Direction.SELF).dates())
     }
 
-    @Test fun onlyTheFirstTwentyThousandCharactersAreAnalysed() {
+    @Test fun onlyTheFirstTwentyThousandCharactersAreAnalysed() = unhurried {
         val filler = "lorem ipsum dolor sit amet ".repeat(1_000) // 27k characters
         val text = "meet tomorrow at 5pm. $filler call me on 12 Dec"
         val r = extract(text)

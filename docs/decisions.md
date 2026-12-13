@@ -1277,8 +1277,8 @@ Nothing of a day is stored or cached; a change to the memory reads the day again
 core of the build machine): a synthetic two years (per day 150 notifications, 6 stays, 8 calls, 15 screenshots, 3 calendar events
 and 1 promise; 40 people) is 285 MB, 142 MB a year with 1 KB of vectors per item; assembling any of 62 days spread over the two years
 takes 12 to 21 ms median, 27 to 38 ms at the 95th percentile and 29 to 59 ms at worst, and 11 to 18 ms filtered to one person
-(two runs, on a machine shared with other builds). The test fails when the 95th
-percentile passes 150 ms, or any day 600 ms (a loose bound, so one pause of the build machine does not fail CI). The test
+(two runs, on a machine shared with other builds). The test fails when the median
+passes 150 ms or the 95th percentile 300 ms, in the test thread's CPU time (D187: so other builds on the machine do not fail CI). The test
 builds the database with plain batched inserts in about 8 s and runs in the normal `:core:test` (about 40 s in all), so CI runs it on
 every build; no separate task was needed. Not measured on a phone (see threat-model.md).
 
@@ -1392,8 +1392,8 @@ learned by "What matters" (D185). Every query of `OpenLoops.list` reads a bounde
 days (by `items_created`, then their facts and promises by item), older promises whose date is at most 14 days past or still ahead
 (by the commitments' due index `commitments_due` of D151, however long ago they were made, so "the renewal papers by March 2028"
 written in 2026 stays until its date), and the memories that carry a mark (by id). Measured on
-the JVM with two years of data (40 000 memories, 8 000 questions, 5 000 promises): about 290 open loops, p95 under 90 ms, the bound in
-`LoopScaleTest` 150 ms, with query-plan checks (no table scan, never through every question).
+the JVM with two years of data (40 000 memories, 8 000 questions, 5 000 promises): about 290 open loops, p95 under 90 ms; `LoopScaleTest` bounds the median at
+150 ms of CPU time (D187), and its real guard is the query-plan checks (no table scan, never through every question).
 
 **D184. The person page and its timeline.** The header gives the name, other spellings, how many memories and calls, how many in
 the last 30 days, the day of the last contact (calls included) and the "important" switch (D180). "Recent" is every memory linked to
@@ -1425,6 +1425,18 @@ gone after a restore if it is older than 21 days (a promise: past its own age-ou
 forgotten with their items (a loop id holds its item id), with the person whose promises they were, and with everything. Loop ids
 hold item ids and a hash of a promise's or an ask's text, never the text. The meta row `ask_rules_v` holds the version of the rules
 the owner's recent notes were last analysed with (D182).
+
+**D187. Speed tests count CPU time and fail only when the code is slower.** The tests that bound a time (`extract.PerformanceTest`,
+`people.LoopScaleTest`, `day.DayPerformanceTest`, `people.PeopleTest`'s person page, `matters.RankerTest`, `shots.ShotsScaleTest`) run
+in the normal `:core:test`, on CI and on machines busy with other builds, where wall time can double. They measure the test thread's
+CPU time (`ThreadMXBean`, test helper `Timing`; SQLite runs on that thread, so its work counts; wall time where the JVM gives none),
+and assert a median or the best of three runs, with bounds several times what is measured. A regex case over its second is run again
+up to three times and fails only if no run was within it (a regex that backtracks is slow every time). The real guards stay as they
+were: the query plans (no table scan, the time indexes), and the extraction deadline, which a slow regex must never trip. The
+results tests of the rules run with a generous deadline, so a pause of the machine cannot cut an extraction short in them. A memory dated after now
+(the phone's clock was set ahead, then put right) is not read by the open loops' time windows until its time comes, so it is never
+left open for as long as the clock was wrong. Measured in CPU time on the build machine: a day of the Day page 6 ms median, the open
+loops of two years 17 ms median, a page of a person's timeline 36 ms.
 
 ## 2026-12-13 (screenshots: reading within a week, old images)
 

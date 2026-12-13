@@ -1,5 +1,6 @@
 package io.github.namanwtf.engram.core.people
 
+import io.github.namanwtf.engram.core.Timing
 import io.github.namanwtf.engram.core.store.StoreFixture
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -68,14 +69,15 @@ class LoopScaleTest {
     @Test fun twoYearsListFast() {
         val f = twoYears()
         repeat(3) { f.store.loops.list(f.clock) } // warm up
-        val times = (1..20).map {
-            val t0 = System.nanoTime()
-            val r = f.store.loops.list(f.clock)
+        // the thread's CPU time (other builds on the machine do not count) and the median: the plans above are the real guard, this
+        // bound only catches a list that got many times slower
+        val times = (1..15).map {
+            val (r, ms) = Timing.ms { f.store.loops.list(f.clock) }
             assertTrue(r.count < 600, "only the open loops of the last weeks: ${r.count}")
-            (System.nanoTime() - t0) / 1_000_000.0
-        }.sorted()
-        val p95 = times[(times.size * 95 / 100).coerceAtMost(times.size - 1)]
-        println("open loops on two years: p50 ${times[times.size / 2]} ms, p95 $p95 ms, ${f.store.loops.list(f.clock).count} loops")
-        assertTrue(p95 < 150.0, "p95 $p95 ms")
+            ms
+        }
+        val median = Timing.median(times)
+        println("open loops on two years: median $median ms ${Timing.kind}, slowest ${times.max()} ms, ${f.store.loops.list(f.clock).count} loops")
+        assertTrue(median < 150.0, "median $median ms ${Timing.kind}: ${times.sorted()}")
     }
 }

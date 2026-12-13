@@ -1,5 +1,6 @@
 package io.github.namanwtf.engram.core.people
 
+import io.github.namanwtf.engram.core.Timing
 import io.github.namanwtf.engram.core.calls.CallLogRow
 import io.github.namanwtf.engram.core.calls.CallRules
 import io.github.namanwtf.engram.core.db.count
@@ -198,16 +199,14 @@ class PeopleTest {
             }
         }
         repeat(3) { f.store.people.timeline(asha) } // warm up
-        val t0 = System.nanoTime()
+        // the thread's CPU time, the median page and the best of three headers (D187): a busy build machine does not fail it
         var cursor: TimelineCursor? = null
-        repeat(10) { cursor = f.store.people.timeline(asha, cursor).next }
-        val perPage = (System.nanoTime() - t0) / 10 / 1_000_000
+        val pages = (1..10).map { Timing.ms { cursor = f.store.people.timeline(asha, cursor).next }.second }
+        val perPage = Timing.median(pages)
         assertNotNull(cursor)
-        assertTrue(perPage < 250, "a page took $perPage ms")
-        val t1 = System.nanoTime()
-        f.store.people.summary(asha)
-        val header = (System.nanoTime() - t1) / 1_000_000
-        println("person page: $perPage ms a page, $header ms the header")
-        assertTrue(header < 500, "the header took $header ms")
+        assertTrue(perPage < 250, "a page took $perPage ms ${Timing.kind}: $pages")
+        val header = Timing.best { f.store.people.summary(asha) }.second
+        println("person page (${Timing.kind}): $perPage ms a page, $header ms the header")
+        assertTrue(header < 500, "the header took $header ms ${Timing.kind}")
     }
 }

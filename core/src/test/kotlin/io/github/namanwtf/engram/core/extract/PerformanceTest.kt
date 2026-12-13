@@ -1,5 +1,6 @@
 package io.github.namanwtf.engram.core.extract
 
+import io.github.namanwtf.engram.core.Timing
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -25,14 +26,22 @@ class PerformanceTest {
     )
     private val allWords = dayParts + references + transport + others
 
+    /**
+     * One case: the thread's CPU time of the extraction ([Timing]), so other builds on the machine do not count. A case over the limit
+     * (or that trips the guard) is run again, up to three times, and fails only when no run was within it: a regex that backtracks is
+     * slow every time, a pause of the machine is not.
+     */
     private fun timed(name: String, text: String, slow: MutableList<String>) {
         val t = text.take(RuleExtractor.MAX_CHARS)
-        val trips = Deadline.tripped.get()
-        val t0 = System.nanoTime()
-        extract(t, Direction.INCOMING)
-        val ms = (System.nanoTime() - t0) / 1_000_000
-        val tripped = Deadline.tripped.get() != trips
-        if (ms > LIMIT_MS || tripped) slow += "$ms ms${if (tripped) " (deadline tripped)" else ""}: $name"
+        val runs = ArrayList<String>()
+        repeat(3) {
+            val trips = Deadline.tripped.get()
+            val (_, ms) = Timing.ms { extract(t, Direction.INCOMING) }
+            val tripped = Deadline.tripped.get() != trips
+            if (ms <= LIMIT_MS && !tripped) return
+            runs += "${ms.toLong()} ms ${Timing.kind}${if (tripped) " (deadline tripped)" else ""}"
+        }
+        slow += "${runs.joinToString(", ")}: $name"
     }
 
     private fun label(s: String) = s.replace("\n", "\\n").replace("\t", "\\t").replace("\r", "\\r").replace("\u00A0", "NBSP").replace("\u202F", "NNBSP")

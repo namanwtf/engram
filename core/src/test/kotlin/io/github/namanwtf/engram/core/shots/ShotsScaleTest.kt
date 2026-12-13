@@ -1,5 +1,6 @@
 package io.github.namanwtf.engram.core.shots
 
+import io.github.namanwtf.engram.core.Timing
 import io.github.namanwtf.engram.core.db.count
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.ItemKind
@@ -107,17 +108,8 @@ class ShotsScaleTest {
         return sb.toString()
     }
 
-    private fun <T> best(block: () -> T): Pair<T, Long> {
-        var result: T? = null
-        var bestMs = Long.MAX_VALUE
-        repeat(3) {
-            val t0 = System.nanoTime()
-            result = block()
-            bestMs = minOf(bestMs, (System.nanoTime() - t0) / 1_000_000)
-        }
-        @Suppress("UNCHECKED_CAST")
-        return (result as T) to bestMs
-    }
+    /** The best of three runs, in the thread's CPU time (D187). */
+    private fun <T> best(block: () -> T): Pair<T, Long> = Timing.best(3, block = block).let { it.first to it.second.toLong() }
 
     private fun plan(f: StoreFixture, sql: String, args: List<Any?>): List<String> = f.db.query("EXPLAIN QUERY PLAN $sql", args) { it.getString(3) }
 
