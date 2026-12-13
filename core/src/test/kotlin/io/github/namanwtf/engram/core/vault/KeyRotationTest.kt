@@ -364,4 +364,54 @@ class KeyRotationTest {
         assertEquals("12.97,77.59", String(SealedBox.open(priv, File(vault, "inbox.pub").readBytes(), fix.readBytes())))
         assertFalse(bad.exists(), "one that never opened is not kept")
     }
+
+    @Test fun fiveEnvelopesThatAlwaysFailStillOpenTheMemoryByTheFourthUnlock() {
+        val (m1, _) = vault()
+        val pub = File(vault, "inbox.pub").readBytes()
+        for (c in "CDEF") envelope(pub, "waiting $c", "01KBX00000000000000000000$c.env")
+        val e2 = Recovery.newEntropy()
+        KeyRotation(files, host).prepare(m1, e2)
+        var unlocks = 0
+        var m2: ByteArray? = null
+        while (m2 == null) {
+            unlocks++
+            assertTrue(unlocks <= KeyRotation.MAX_ITEM_TRIES + 1, "the bound does not grow with the number of items")
+            val r = KeyRotation(files, host).apply { open = { _, _, _, _ -> throw OutOfMemoryError("too large for this phone") } }
+            m2 = runCatching { r.finish(deviceMaster()) }.getOrNull()
+        }
+        assertEquals(KeyRotation.MAX_ITEM_TRIES + 1, unlocks)
+        assertWhole(m2, e2, envelopes = 0)
+        assertEquals(6, KeyRotation(files, host).takeDropped(), "the five that failed and the set-aside one")
+    }
+
+    @Test fun theRetryRightAfterAFailedChangeDoesNotUseUpATry() {
+        val (m1, _) = vault()
+        val e2 = Recovery.newEntropy()
+        val oom: (ByteArray, ByteArray, InputStream, Long) -> io.github.namanwtf.engram.core.model.NewCapture = { _, _, _, _ -> throw OutOfMemoryError("a busy heap") }
+        KeyRotation(files, host).prepare(m1, e2)
+        // the foreground change fails, and the vault retries at once only to reopen the memory: one try used, not two
+        assertFailsWith<OutOfMemoryError> { KeyRotation(files, host).apply { open = oom }.finish(m1) }
+        assertFailsWith<OutOfMemoryError> { KeyRotation(files, host).apply { open = oom }.finish(m1, countTries = false) }
+        // two more unlocks that fail: still not the last chance, so the capture is not deleted
+        repeat(2) { assertFailsWith<OutOfMemoryError> { KeyRotation(files, host).apply { open = oom }.finish(deviceMaster()) } }
+        assertTrue(File(inbox, "01KBX00000000000000000000A.env").exists())
+        // and once there is memory again, it is carried to the new key
+        assertWhole(KeyRotation(files, host).finish(deviceMaster()), e2)
+    }
+
+    @Test fun aResumedChangeWithAFullDiskStopsAndKeepsEveryCapture() {
+        val (m1, _) = vault()
+        val e2 = Recovery.newEntropy()
+        val first = KeyRotation(files, host)
+        first.beforeStep = { if (it == "rekeyed") throw IllegalStateException("killed") }
+        first.prepare(m1, e2)
+        assertFailsWith<IllegalStateException> { first.finish(m1) }
+        // the next unlock is past the re-key, and the storage is full now
+        var free = 0L
+        val err = assertFailsWith<NotEnoughSpaceException> { KeyRotation(files, host) { free }.finish(deviceMaster()) }
+        assertTrue(err.needed >= KeyRotation.INBOX_MARGIN)
+        assertEquals(2, SealedInbox.envelopes(inbox, withFailed = true).size, "nothing deleted for want of space")
+        free = Long.MAX_VALUE
+        assertWhole(KeyRotation(files, host) { free }.finish(deviceMaster()), e2)
+    }
 }

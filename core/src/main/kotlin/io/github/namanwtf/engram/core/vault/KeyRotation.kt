@@ -130,9 +130,10 @@ class KeyRotation(filesDir: File, private val host: RotationHost, private val fr
     /**
      * Finishes a prepared change, from wherever it stopped; [master] is the key the caller could open (from `mk.ks` or from
      * `mk.rec`: the old one or, once those were swapped, the new one). Returns the new master key (the caller zeroes it). Without a
-     * prepared change, returns a copy of [master].
+     * prepared change, returns a copy of [master]. [countTries]: false for a retry that only reopens the memory right after a failed
+     * change in the same session (it does not use up one of the [MAX_ITEM_TRIES] changes that may stop).
      */
-    fun finish(master: ByteArray): ByteArray {
+    fun finish(master: ByteArray, countTries: Boolean = true): ByteArray {
         if (!pending()) { discardUnprepared(); return master.copyOf() }
         // which key is [master]? the old one opens rotate.back; the new one does not
         val back = f(BACK).takeIf { it.exists() }?.readBytes()
@@ -148,7 +149,7 @@ class KeyRotation(filesDir: File, private val host: RotationHost, private val fr
             val rec = (f(REC).takeIf { it.exists() } ?: f("mk.rec")).readBytes()
             BackupWords.open(k2, words, rec)?.fill(0) ?: throw CryptoException("this key does not finish the change of key")
             rekeyDatabase(k1, k2)
-            swapInbox(k1, k2)
+            swapInbox(k1, k2, countTries)
             beforeStep("words")
             if (f(WORDS).exists()) rename(WORDS, "words.sealed")
             beforeStep("rec")
@@ -203,7 +204,7 @@ class KeyRotation(filesDir: File, private val host: RotationHost, private val fr
      * state the renames can leave is picked up: both `rotate.*` there (nothing renamed yet), only `rotate.key` (the public key is in
      * place), only `rotate.pub` (an older order of the renames), neither (done).
      */
-    private fun swapInbox(k1: VaultKeys?, k2: VaultKeys) {
+    private fun swapInbox(k1: VaultKeys?, k2: VaultKeys, countTries: Boolean) {
         if (!f(KEY).exists()) {
             if (f(PUB).exists()) rename(PUB, "inbox.pub") // the private key is in place already: only the public half is left
             return
@@ -216,18 +217,25 @@ class KeyRotation(filesDir: File, private val host: RotationHost, private val fr
                 val priv1 = if (pub1 == null) null else k1?.let { k -> try { Aead.open(k.inbox, f("inbox.key").readBytes(), INBOX_AAD) } catch (_: CryptoException) { null } }
                 try {
                     host.withSealLocks {
+                        // room for every item sealed again, checked here too: a change resumed at an unlock is past the re-key's check
+                        val bytes = SealedInbox.envelopes(inbox, withFailed = true).sumOf { it.length() } + host.otherSealedFiles().sumOf { it.length() }
+                        requireSpace(bytes + INBOX_MARGIN)
                         val tries = Tries(f(TRIES))
+                        // after MAX_ITEM_TRIES changes stopped here, this pass is the last chance: an item that fails now is deleted
+                        val lastChance = tries.stopped >= MAX_ITEM_TRIES
+                        if (countTries) save(tries) { it.stopped++ } // on disk before any work: a process killed meanwhile counts too
+                        val pass = Pass(tries, lastChance, countTries)
                         for (e in SealedInbox.envelopes(inbox, withFailed = true)) {
                             beforeStep("reseal:${e.name}")
                             // set aside: never filed again, and sealed to a key that is going away; deleted, not carried along
-                            if (e.name.endsWith(SealedInbox.FAILED)) { if (drop(e)) noteDropped(); continue }
+                            if (e.name.endsWith(SealedInbox.FAILED)) { drop(e); noteDropped(); continue }
                             if (priv1 == null || pub1 == null) continue // no old key to open it with: the drain rejects it later
-                            carry(tries, "inbox/${e.name}", { alreadyNew(e, priv2, pub2) }, { reseal(e, priv1, pub1, priv2, pub2) }, { drop(e) })
+                            carry(pass, "inbox/${e.name}", { alreadyNew(e, priv2, pub2) }, { reseal(e, priv1, pub1, priv2, pub2) }, { drop(e) })
                         }
                         for (x in host.otherSealedFiles()) {
                             beforeStep("reseal:${x.name}")
-                            if (priv1 == null || pub1 == null) { if (x.delete()) noteDropped(); continue }
-                            carry(tries, "other/${x.name}", { alreadyNewSmall(x, priv2, pub2) }, { resealSmall(x, priv1, pub1, priv2, pub2) }, { x.delete() || !x.exists() })
+                            if (priv1 == null || pub1 == null) { x.delete(); noteDropped(); continue }
+                            carry(pass, "other/${x.name}", { alreadyNewSmall(x, priv2, pub2) }, { resealSmall(x, priv1, pub1, priv2, pub2) }, { x.delete() || !x.exists() })
                         }
                         beforeStep("inbox")
                         rename(PUB, "inbox.pub")
@@ -239,27 +247,43 @@ class KeyRotation(filesDir: File, private val host: RotationHost, private val fr
         } finally { priv2.fill(0) }
     }
 
+    /** One pass over the items: the counts read at its start, and whether it is the last chance ([MAX_ITEM_TRIES] passes stopped). */
+    private class Pass(val tries: Tries, val lastChance: Boolean, val counted: Boolean)
+
     /**
-     * Carries one sealed item ([key]) to the new key, so that no single item can keep the memory closed and no good one is lost to a
+     * Carries one sealed item ([key]) to the new key, so that no item keeps the memory closed for good and no good one is lost to a
      * passing failure:
      *
      * - [work] returns false when the item is certainly damaged ([CryptoException]: it does not open, or it is too large): deleted at
      *   once, as the inbox would reject it.
      * - Anything else it throws (a read or write error, no memory on a busy heap) stops the change, to be tried again at the next
-     *   unlock. Each try is counted in [TRIES] before the work, written to disk first, so a process killed while working counts too.
-     *   After [MAX_ITEM_TRIES] tries the item is deleted and the change goes on.
-     * - When the count cannot be written, the item is deleted rather than tried blind (which could stop every change for good).
+     *   unlock; the stopped passes are counted in [TRIES] (on disk before each pass's work). After [MAX_ITEM_TRIES] stopped passes the
+     *   next is the last chance: an item that fails then is deleted and the change goes on, so the memory opens by the
+     *   ([MAX_ITEM_TRIES] + 1)th unlock however many items fail. On that pass each item is noted on disk before its work, so one that
+     *   kills the process is deleted, untried, by the pass after.
+     * - A count that cannot be written stops the change ([NotEnoughSpaceException] when the storage is full, so unlock and recovery
+     *   say "free some space"); an item is never deleted because its count could not be written.
      *
-     * Every deletion is counted in [DROPPED] for the activity log.
+     * Every deletion is counted in [DROPPED] for the activity log (even one whose file could not be deleted).
      */
-    private fun carry(tries: Tries, key: String, isNew: () -> Boolean, work: () -> Boolean, drop: () -> Boolean) {
-        if (isNew()) { tries.clear(key); return } // sealed to the new key already (a change that stopped half way)
-        val n = tries.get(key)
-        if (n >= MAX_ITEM_TRIES) { if (drop()) noteDropped(); tries.clear(key); return }
-        if (!tries.set(key, n + 1)) { if (drop()) noteDropped(); return }
-        val kept = work() // throws: the change stops here; the count stays
-        if (!kept && drop()) noteDropped()
-        tries.clear(key)
+    private fun carry(pass: Pass, key: String, isNew: () -> Boolean, work: () -> Boolean, drop: () -> Boolean) {
+        if (isNew()) return // sealed to the new key already (a change that stopped half way)
+        if (key in pass.tries.last) { drop(); noteDropped(); return } // its last chance was cut off by the process dying
+        if (pass.lastChance && pass.counted) save(pass.tries) { it.last += key }
+        val kept = try { work() } catch (t: Throwable) {
+            if (!pass.lastChance) throw t // the change stops here, and the next unlock tries again
+            false
+        }
+        if (!kept) { drop(); noteDropped() }
+    }
+
+    /** Changes [tries] and writes them to disk; a write that fails stops the change, as no space when the storage is full. */
+    private fun save(tries: Tries, change: (Tries) -> Unit) {
+        change(tries)
+        try { tries.save() } catch (e: Throwable) {
+            if (freeSpace() < INBOX_MARGIN) throw NotEnoughSpaceException(INBOX_MARGIN).apply { initCause(e) }
+            throw (e as? java.io.IOException) ?: java.io.IOException("could not count the tries of a change of key", e)
+        }
     }
 
     /** Whether [e] opens with the new inbox key (its header only). Never throws. */
@@ -294,22 +318,24 @@ class KeyRotation(filesDir: File, private val host: RotationHost, private val fr
         return true
     }
 
-    /** Tries per item across changes that stopped ([TRIES], `key=count` lines), written to disk before each try. */
+    /**
+     * What [carry] keeps across changes that stopped ([TRIES]): `stopped=N`, the passes over the items that began (and did not end:
+     * the file goes when the change is done), and `last=<item>` for each item begun in a last-chance pass.
+     */
     private class Tries(private val file: File) {
-        private val counts: MutableMap<String, Int> = runCatching {
-            file.readLines().mapNotNull { l -> l.substringBeforeLast('=', "").takeIf { it.isNotEmpty() }?.let { it to (l.substringAfterLast('=').toIntOrNull() ?: 0) } }.toMap()
-        }.getOrDefault(emptyMap()).toMutableMap()
+        var stopped = 0
+        val last = mutableSetOf<String>()
 
-        fun get(key: String): Int = counts[key] ?: 0
+        init {
+            runCatching {
+                for (l in file.readLines()) when {
+                    l.startsWith("stopped=") -> stopped = l.removePrefix("stopped=").toIntOrNull() ?: 0
+                    l.startsWith("last=") -> last += l.removePrefix("last=")
+                }
+            }
+        }
 
-        /** False when the count could not be written to disk. */
-        fun set(key: String, n: Int): Boolean { counts[key] = n; return save() }
-
-        fun clear(key: String) { if (counts.remove(key) != null) save() }
-
-        private fun save(): Boolean = try {
-            writeFile(file, counts.entries.joinToString("") { "${it.key}=${it.value}\n" }.toByteArray()); true
-        } catch (_: Throwable) { false }
+        fun save() = writeFile(file, (listOf("stopped=$stopped") + last.map { "last=$it" }).joinToString("\n", postfix = "\n").toByteArray())
     }
 
     /** Opens an envelope; a test replaces it to fail as a phone short of memory would. */
@@ -325,8 +351,7 @@ class KeyRotation(filesDir: File, private val host: RotationHost, private val fr
     /** Free space the re-key needs: the database's size (its journal holds the old pages) plus [SPACE_MARGIN]. */
     fun spaceNeeded(): Long = dbFile.length() + SPACE_MARGIN
 
-    private fun requireSpace() {
-        val needed = spaceNeeded()
+    private fun requireSpace(needed: Long = spaceNeeded()) {
         if (freeSpace() < needed) throw NotEnoughSpaceException(needed)
     }
 
@@ -346,13 +371,15 @@ class KeyRotation(filesDir: File, private val host: RotationHost, private val fr
         const val WORDS = "rotate.words"
         const val PUB = "rotate.pub"
         const val KEY = "rotate.key"
-        /** Tries per item while carrying the inbox to the new key; deleted with the other files once the change is done. */
+        /** The passes that stopped while carrying the inbox to the new key; deleted with the other files once the change is done. */
         const val TRIES = "rotate.tries"
         val FILES = listOf(BACK, REC, WORDS, PUB, KEY, TRIES)
         /** How many items changes of key deleted, until the memory opens and notes them (not a `rotate.*` file: no snapshot waits on it). */
         const val DROPPED = "key-change.dropped"
-        /** Changes of key that may stop on one item before it is deleted (as the inbox sets an envelope aside after as many). */
+        /** Changes of key that may stop on the inbox's items before one that fails is deleted (the inbox sets one aside after as many). */
         const val MAX_ITEM_TRIES = SealedInbox.MAX_TRIES
+        /** Room beyond the inbox's size to seal it again, and for the counts of [TRIES]. */
+        const val INBOX_MARGIN = 4L * 1024 * 1024
         private const val META = "key_rotation_rewrapped"
         /** Room beyond the database's size: the new key files, the envelopes sealed again, and the file system's own needs. */
         const val SPACE_MARGIN = 64L * 1024 * 1024
