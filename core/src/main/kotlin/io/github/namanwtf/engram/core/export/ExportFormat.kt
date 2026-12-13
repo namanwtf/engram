@@ -89,12 +89,16 @@ class ExportHeader internal constructor(
 object ExportFormat {
     const val FORMAT = 1
     /**
-     * Format 1 holds the tables and columns of database schema 5, and only those: the header says so, and a file of any other schema
-     * is refused. A migration that changes what is stored needs a new format (a guard test walks the schema to make sure of it).
+     * Format 1 holds the tables and columns of database schema 6, and only those: the header says so. A migration that changes what is
+     * stored needs a new format or new tables of this one (a guard test walks the schema to make sure of it).
      * Schema 5 (titles and summaries, D103) came before format 1 shipped, so it is part of format 1: the person's own summary is
-     * exported; the titles and summaries the rules make are made again by analysis after a restore.
+     * exported; the titles and summaries the rules make are made again by analysis after a restore. Schema 6 (calls and places, D145)
+     * only added tables, which come after all the others ([Table.since]): a file of schema 5 is read as it is, and simply has none of
+     * them; a file of schema 5 that holds a row of one is damaged.
      */
-    const val FORMAT1_SCHEMA = 5
+    const val FORMAT1_SCHEMA = 6
+    /** The oldest schema format 1 reads (see [FORMAT1_SCHEMA]). */
+    const val FORMAT1_MIN_SCHEMA = 5
     const val MAX_HEADER = 4096
     /** No record is larger than this (an item's text is at most 256,000 characters, under 1 MiB of UTF-8). */
     const val MAX_RECORD = 4 * 1024 * 1024
@@ -122,13 +126,13 @@ object ExportFormat {
     internal fun checkValue(exportKey: ByteArray): ByteArray = Hkdf.derive(exportKey, null, CHECK_LABEL, 16)
 
     /** A new header (new random export id). Returns the header and the body key; the caller wipes the key. */
-    internal fun newHeader(exportRoot: ByteArray, createdAt: Long, exportId: ByteArray = Aead.randomBytes(ID_LEN)): Pair<ExportHeader, ByteArray> {
+    internal fun newHeader(exportRoot: ByteArray, createdAt: Long, exportId: ByteArray = Aead.randomBytes(ID_LEN), schema: Int = FORMAT1_SCHEMA): Pair<ExportHeader, ByteArray> {
         val key = exportKey(exportRoot, exportId)
         val check = checkValue(key)
         val text = buildString {
             append("engram-export=1\n")
             append("format=").append(FORMAT).append('\n')
-            append("schema=").append(FORMAT1_SCHEMA).append('\n')
+            append("schema=").append(schema).append('\n')
             append("created=").append(createdAt).append('\n')
             append("export_id=").append(hex(exportId)).append('\n')
             append("kdf=hkdf-sha256\n")
@@ -139,7 +143,7 @@ object ExportFormat {
             append("check=").append(hex(check)).append('\n')
         }.toByteArray(Charsets.UTF_8)
         val bytes = MAGIC + byteArrayOf(FORMAT.toByte(), (text.size ushr 8).toByte(), text.size.toByte()) + text
-        return ExportHeader(FORMAT, FORMAT1_SCHEMA, createdAt, exportId, check, bytes) to key
+        return ExportHeader(FORMAT, schema, createdAt, exportId, check, bytes) to key
     }
 
     /** Reads and checks the header; [input] is left at the first byte of the body. Never reads more than [MAX_HEADER] bytes of header. */
@@ -163,8 +167,8 @@ object ExportFormat {
         }
         if (map["engram-export"] != "1" || map["format"] != FORMAT.toString()) throw ExportException(ExportException.Reason.UNSUPPORTED_VERSION, "header format")
         val schema = map["schema"]?.toIntOrNull() ?: throw damaged("schema")
-        if (schema != FORMAT1_SCHEMA) {
-            throw ExportException(ExportException.Reason.UNSUPPORTED_VERSION, "schema $schema, format $FORMAT holds schema $FORMAT1_SCHEMA", older = schema < FORMAT1_SCHEMA)
+        if (schema !in FORMAT1_MIN_SCHEMA..FORMAT1_SCHEMA) {
+            throw ExportException(ExportException.Reason.UNSUPPORTED_VERSION, "schema $schema, format $FORMAT holds schemas $FORMAT1_MIN_SCHEMA to $FORMAT1_SCHEMA", older = schema < FORMAT1_MIN_SCHEMA)
         }
         if (map["kdf"] != "hkdf-sha256" || map["key"] != "recovery-phrase" || map["root_info"] != ROOT_LABEL || map["info"] != EXPORT_LABEL || map["chunk"] != StreamAead.CHUNK.toString()) {
             throw ExportException(ExportException.Reason.UNSUPPORTED_VERSION, "key derivation")
@@ -213,7 +217,7 @@ internal class Col(val name: String, val type: ColType, val nullable: Boolean = 
  * The tables of format 1, in the order they appear in the body, with their columns in order. The code is the byte on the wire.
  * [where] keeps derived rows that a restore re-creates by analysis out of the file (they would be ignored anyway).
  */
-internal enum class Table(val code: Int, val sqlName: String, val cols: List<Col>, val where: String = "") {
+internal enum class Table(val code: Int, val sqlName: String, val cols: List<Col>, val where: String = "", val since: Int = ExportFormat.FORMAT1_MIN_SCHEMA) {
     EVENTS(1, "events", listOf(Col("seq", ColType.INT), Col("id", ColType.TEXT), Col("ts", ColType.INT), Col("source", ColType.TEXT), Col("kind", ColType.TEXT),
         Col("sensitivity", ColType.TEXT), Col("consent", ColType.TEXT), Col("app", ColType.TEXT, true), Col("item_id", ColType.TEXT, true))),
     ITEMS(2, "items", listOf(Col("id", ColType.TEXT), Col("kind", ColType.TEXT), Col("source", ColType.TEXT), Col("created_at", ColType.INT), Col("updated_at", ColType.INT),
@@ -250,7 +254,16 @@ internal enum class Table(val code: Int, val sqlName: String, val cols: List<Col
         Col("text", ColType.TEXT), Col("confidence", ColType.REAL), Col("model_id", ColType.TEXT), Col("created_at", ColType.INT))),
     /** What the user did with each card, with an anchor that finds the same card again after the facts behind it are re-made. */
     CARD_STATES(12, "cards", listOf(Col("kind", ColType.TEXT), Col("item_id", ColType.TEXT), Col("anchor", ColType.TEXT), Col("state", ColType.TEXT),
-        Col("created_at", ColType.INT), Col("shown_at", ColType.INT, true), Col("acted_at", ColType.INT, true), Col("snooze_until", ColType.INT, true)));
+        Col("created_at", ColType.INT), Col("shown_at", ColType.INT, true), Col("acted_at", ColType.INT, true), Col("snooze_until", ColType.INT, true))),
+    /** Calls from the call log (schema 6, D140): who and when, next to their items. */
+    CALLS(13, "calls", listOf(Col("item_id", ColType.TEXT), Col("number", ColType.TEXT), Col("name", ColType.TEXT, true), Col("type", ColType.TEXT),
+        Col("started_at", ColType.INT), Col("duration_s", ColType.INT)), since = 6),
+    /** Places the person named, or asked not to be asked about (schema 6, D143). Before the stays, which name them. */
+    PLACES(14, "places", listOf(Col("id", ColType.TEXT), Col("name", ColType.TEXT), Col("label", ColType.TEXT), Col("lat", ColType.REAL), Col("lon", ColType.REAL),
+        Col("radius_m", ColType.REAL), Col("state", ColType.TEXT), Col("created_at", ColType.INT), Col("updated_at", ColType.INT)), since = 6),
+    /** Stays at places (schema 6, D141): the rounded centre, accuracy and times, next to their items. */
+    STAYS(15, "stays", listOf(Col("item_id", ColType.TEXT), Col("lat", ColType.REAL), Col("lon", ColType.REAL), Col("accuracy_m", ColType.REAL),
+        Col("arrived_at", ColType.INT), Col("left_at", ColType.INT), Col("place_id", ColType.TEXT, true)), since = 6);
 
     companion object {
         fun of(code: Int): Table? = entries.firstOrNull { it.code == code }

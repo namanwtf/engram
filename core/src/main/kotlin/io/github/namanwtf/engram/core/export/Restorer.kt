@@ -6,7 +6,13 @@ import io.github.namanwtf.engram.core.crypto.StreamAead
 import io.github.namanwtf.engram.core.db.count
 import io.github.namanwtf.engram.core.db.queryOne
 import io.github.namanwtf.engram.core.extract.Direction
+import io.github.namanwtf.engram.core.calls.CallRules
+import io.github.namanwtf.engram.core.model.CallType
 import io.github.namanwtf.engram.core.model.CaptureSource
+import io.github.namanwtf.engram.core.places.Geo
+import io.github.namanwtf.engram.core.places.StayConfig
+import io.github.namanwtf.engram.core.store.LocalSources
+import io.github.namanwtf.engram.core.store.PlaceLabel
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.store.MemoryStore
@@ -149,6 +155,8 @@ class Restorer(private val store: MemoryStore) {
                 }
                 progress(RestorePhase.READING, records, -1)
             }
+            // the next read of the call log starts after the newest call that came back, so a call is not read in twice on the same phone
+            db.queryOne("SELECT MAX(started_at) FROM calls") { it.getLongOrNull(0) }?.let { store.local.setCallCursor(it) }
             // every way of capturing but a typed note is off now, whatever the export said: the person switches on what they want
             for (src in SOURCES_OFF) store.consents.set(src, false, "set off by a restore")
             val items = db.count("SELECT COUNT(*) FROM items")
@@ -160,6 +168,8 @@ class Restorer(private val store: MemoryStore) {
             if (p.isEmpty()) throw damaged("empty row")
             val t = Table.of(p[0].toInt() and 0xff) ?: throw damaged("unknown table")
             if (filesStarted || t.code < lastTable) throw damaged("rows out of order")
+            // a table the file's schema did not have yet (calls and places came with schema 6)
+            if (t.since > header.schema) throw damaged("a table schema ${header.schema} does not have")
             lastTable = t.code
             val v = Fields.decode(p, 1, t.cols)
             records++
@@ -222,6 +232,34 @@ class Restorer(private val store: MemoryStore) {
                     insert(t, v)
                 }
                 Table.CARD_STATES -> { rebuild(); cardState(v) }
+                Table.CALLS -> {
+                    id(v[0]); itemOfKind(v[0], ItemKind.CALL)
+                    if ((v[1] as String).length > CallRules.MAX_NUMBER_CHARS || ((v[2] as String?)?.let { it.isBlank() || it.length > CallRules.MAX_NAME_CHARS } == true)) throw damaged("call number or name")
+                    if (CallType.parse(v[3] as String) == null) throw damaged("unknown call type")
+                    if ((v[4] as Long) <= 0 || (v[5] as Long) < 0) throw damaged("call time")
+                    insert(t, v)
+                }
+                Table.PLACES -> {
+                    id(v[0])
+                    val state = v[6] as String
+                    known(state, PLACE_STATES, "place state"); known(v[2], PLACE_LABELS, "place label")
+                    val name = v[1] as String
+                    if (name.length > LocalSources.MAX_PLACE_NAME || (state == LocalSources.STATE_NAMED && name.isBlank())) throw damaged("place name")
+                    if (!Geo.valid(v[3] as Double, v[4] as Double)) throw damaged("place position")
+                    val r = v[5] as Double
+                    if (r.isNaN() || r <= 0.0 || r > MAX_PLACE_RADIUS) throw damaged("place radius")
+                    insert(t, v)
+                }
+                Table.STAYS -> {
+                    id(v[0]); itemOfKind(v[0], ItemKind.STAY); id(v[6], nullable = true)
+                    if (!Geo.valid(v[1] as Double, v[2] as Double)) throw damaged("stay position")
+                    val acc = v[3] as Double
+                    if (acc.isNaN() || acc < 0.0 || acc > MAX_ACCURACY) throw damaged("stay accuracy")
+                    val from = v[4] as Long; val to = v[5] as Long
+                    if (from <= 0 || to < from || to - from > StayConfig.MAX_STAY_MS) throw damaged("stay times")
+                    if (v[6] != null && db.count("SELECT COUNT(*) FROM places WHERE id = ?", listOf(v[6])) == 0L) throw damaged("a stay at a place that is not in the export")
+                    insert(t, v)
+                }
             }
         }
 
@@ -314,6 +352,12 @@ class Restorer(private val store: MemoryStore) {
 
         private fun userState(v: Any?) { if (v !in USER_STATES) throw damaged("user state") }
 
+        /** A call or stay row belongs to an item of its own kind and source. */
+        private fun itemOfKind(v: Any?, kind: ItemKind) {
+            val src = if (kind == ItemKind.CALL) CaptureSource.CALL_LOG else CaptureSource.PLACES
+            if (db.count("SELECT COUNT(*) FROM items WHERE id = ? AND kind = ? AND source = ?", listOf(v, kind.wire, src.wire)) == 0L) throw damaged("a ${kind.wire} for an item that is not one")
+        }
+
         private fun itemExists(v: Any?) { if (db.count("SELECT COUNT(*) FROM items WHERE id = ?", listOf(v)) == 0L) throw damaged("text for an item that is not in the export") }
 
         private fun confidence(v: Any?) { if (v !is Double || v.isNaN() || v < 0.0 || v > 1.0) throw damaged("confidence") }
@@ -389,6 +433,10 @@ class Restorer(private val store: MemoryStore) {
         private val SOURCES = CaptureSource.entries.map { it.wire }.toSet()
         private val RECOGNIZED_KINDS = setOf(MemoryStore.KIND_OCR)
         private val HASH = Regex("[0-9a-f]{64}")
+        private val PLACE_STATES = setOf(LocalSources.STATE_NAMED, LocalSources.STATE_IGNORED)
+        private val PLACE_LABELS = PlaceLabel.entries.map { it.wire }.toSet()
+        private const val MAX_PLACE_RADIUS = 10_000.0
+        private const val MAX_ACCURACY = 100_000.0
         private const val MAX_KEY_CHARS = MemoryStore.MAX_KEY_CHARS
         private val MIME = Regex("[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*/[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*")
         private fun damaged(why: String) = ExportException(ExportException.Reason.DAMAGED, why)

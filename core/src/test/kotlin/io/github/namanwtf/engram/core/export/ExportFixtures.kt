@@ -49,9 +49,9 @@ fun exportOf(f: StoreFixture, p: Phrase): ByteArray {
 }
 
 /** An export with a body written by hand, for the cases Engram itself never writes. */
-internal fun craft(p: Phrase, build: (RecordWriter) -> Unit): ByteArray {
+internal fun craft(p: Phrase, schema: Int = ExportFormat.FORMAT1_SCHEMA, build: (RecordWriter) -> Unit): ByteArray {
     val out = ByteArrayOutputStream()
-    val (h, key) = ExportFormat.newHeader(p.root, 1_000L)
+    val (h, key) = ExportFormat.newHeader(p.root, 1_000L, schema = schema)
     out.write(h.bytes)
     val body = StreamAead.Writer(key, out, h.bytes)
     build(RecordWriter(body))
