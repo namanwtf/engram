@@ -4,6 +4,7 @@ import io.github.namanwtf.engram.capture.NotificationAccess
 import io.github.namanwtf.engram.capture.ScreenshotWatcher
 import io.github.namanwtf.engram.capture.SourceAccess
 import io.github.namanwtf.engram.core.health.HealthCheck
+import io.github.namanwtf.engram.core.health.HealthProblem
 import io.github.namanwtf.engram.core.health.HealthReport
 import io.github.namanwtf.engram.core.health.JobSignal
 import io.github.namanwtf.engram.core.health.SystemSignals
@@ -48,9 +49,10 @@ data class SetupState(
 )
 
 /**
- * The setup guide and the health report (D120, D122). Both are computed when the memory opens, when it changes (a capture filed, the
- * inbox drained), and when a screen that shows them comes back to the front (the person may have changed something in Android's
- * settings): never by a timer, and nothing is posted. Nothing it computes is stored.
+ * The setup guide and the health report (D120, D122). Both are computed while a screen shows them (Home, the guide): when it opens or
+ * comes back to the front (the person may have changed something in Android's settings) and when the memory changes meanwhile (a capture
+ * filed, the inbox drained). Never by a timer and never in the background: five seconds after the last screen showing them has gone,
+ * nothing is computed until one shows them again. Nothing is posted.
  */
 class SetupModel(private val c: AppController, private val scope: CoroutineScope) {
     private val tick = MutableStateFlow(0)
@@ -59,7 +61,7 @@ class SetupModel(private val c: AppController, private val scope: CoroutineScope
     val state: StateFlow<SetupState> = combine(c.version, c.pendingInbox, tick) { _, n, _ -> n }
         .debounce(300) // the inbox drains in steps after an unlock: one report once it settles
         .mapLatest { load(it) }
-        .stateIn(scope, SharingStarted.Eagerly, SetupState())
+        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), SetupState())
 
     /** A screen showing the guide came back to the front: look at Android's answers again. */
     fun refresh() { tick.value++ }
@@ -67,7 +69,16 @@ class SetupModel(private val c: AppController, private val scope: CoroutineScope
     fun snoozeCard() { c.prefs.setupCardSnoozedUntil = System.currentTimeMillis() + SETUP_CARD_SNOOZE_MS; refresh() }
 
     /** "I changed these settings" for this phone's maker (or undone). Engram cannot read the maker's settings: it is the person's word. */
-    fun markMakerDone(done: Boolean) { c.prefs.makerStepDone = if (done) SystemScreens.maker?.id.orEmpty() else ""; refresh() }
+    fun markMakerDone(done: Boolean) {
+        c.prefs.makerStepDone = if (done) SystemScreens.maker?.id.orEmpty() else ""
+        if (done) ScreenshotWatcher.settled(c.app) // a dropped job or a missed restart seen before is now the past
+        refresh()
+    }
+
+    /** "That's normal" on a quiet line: no verdict for that source until it keeps something new (kept in the vault, D122). */
+    fun markNormal(p: HealthProblem.Quiet) {
+        scope.launch { c.change { HealthCheck(this).markNormal(p) } }
+    }
 
     fun batteryAsked() { c.prefs.batteryAsked = true }
 
@@ -103,14 +114,19 @@ class SetupModel(private val c: AppController, private val scope: CoroutineScope
                     ),
                 ),
                 inboxWaiting = inboxWaiting,
+                bootMissedSince = ScreenshotWatcher.bootMissedSince(app),
             )
             val maker = SystemScreens.maker
+            val batteryIgnored = SystemScreens.ignoringBatteryOptimizations(app)
+            // the person has just turned battery saving off for Engram: what the phone did before is settled
+            if (batteryIgnored == true && !prefs.batteryIgnoredSeen) ScreenshotWatcher.settled(app)
+            if (batteryIgnored != null) prefs.batteryIgnoredSeen = batteryIgnored
             Android(
                 granted, signals,
                 facts = SetupFacts(
                     restrictedPossible = NotificationAccess.restrictedSettingsPossible(app),
                     canNotify = Reminders.canNotify(app),
-                    batteryIgnored = SystemScreens.ignoringBatteryOptimizations(app),
+                    batteryIgnored = batteryIgnored,
                     makerId = maker?.id,
                     makerDone = maker != null && prefs.makerStepDone == maker.id,
                     models = models(app.models),

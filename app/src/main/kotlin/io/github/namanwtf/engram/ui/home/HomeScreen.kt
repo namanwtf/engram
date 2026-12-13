@@ -126,6 +126,7 @@ interface HomeActions {
     fun openSetup() {}
     fun dismissSetup() {}
     fun fixHealth(p: HealthProblem) {}
+    fun healthNormal(p: HealthProblem.Quiet) {}
 }
 
 /** What Home shows of the setup guide and the health report: the quiet card ([progress] done of all) and the one line when something is wrong. */
@@ -182,9 +183,11 @@ fun HomeScreen(
             when (p.fix) {
                 HealthFix.SOURCE_ACCESS -> models.setup.fixAccess(CaptureSource.parse((p as? HealthProblem.AccessLost)?.source ?: p.key))
                 HealthFix.RECONNECT_LISTENER -> models.setup.reconnectListener()
-                HealthFix.BACKGROUND -> onOpenSetup() // the background step: battery saving and the maker's own settings
+                // the background steps: battery saving and the maker's own settings, auto-launch among them
+                HealthFix.BACKGROUND, HealthFix.AUTO_LAUNCH -> onOpenSetup()
             }
         }
+        override fun healthNormal(p: HealthProblem.Quiet) = models.setup.markNormal(p)
     }
     val homeSetup = HomeSetup(
         progress = if (setup.cardShown) SetupGuide.progress(setup.steps) else null,
@@ -283,7 +286,7 @@ private fun ForYou(state: HomeState, backupCard: Boolean, selectedItemId: String
     var laterOpen by rememberSaveable { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding, verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         // one quiet line when a source looks stopped (D122): shown here, never pushed, with the one tap that may fix it
-        setup.problem?.let { p -> item(key = "health") { ProblemRow(p, setup.labels, onFix = { actions.fixHealth(p) }) } }
+        setup.problem?.let { p -> item(key = "health") { ProblemRow(p, setup.labels, onFix = { actions.fixHealth(p) }, onNormal = (p as? HealthProblem.Quiet)?.let { q -> { actions.healthNormal(q) } }) } }
         setup.progress?.let { (done, total) -> item(key = "setup") { SetupCard(done, total, actions::openSetup, actions::dismissSetup) } }
         if (backupCard) item(key = "backup") { BackupCard(actions::openBackup, actions::dismissBackupCard) }
         if (state.loaded && state.forYouEmpty) {

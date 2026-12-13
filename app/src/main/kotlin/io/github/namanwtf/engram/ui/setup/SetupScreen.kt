@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -82,8 +83,11 @@ private enum class SetupDialog { NOTIFY_EXPLAIN, NOTIFY_SETTINGS, BATTERY_EXPLAI
 @Composable
 fun SetupScreen(model: SetupModel, onBack: (() -> Unit)?, onOpenPage: (SettingsPage) -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { model.refresh() }
     val context = LocalContext.current
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        SystemScreens.returned(context) // back from a settings page the guide opened: the lock's grace for it ends (D95)
+        model.refresh()
+    }
     val host = LocalEngramHost.current
     var dialog by rememberSaveable { mutableStateOf<SetupDialog?>(null) }
 
@@ -119,8 +123,10 @@ fun SetupScreen(model: SetupModel, onBack: (() -> Unit)?, onOpenPage: (SettingsP
                 // the phone stops Engram: battery saving first, then the maker's own app-launch page
                 HealthFix.BACKGROUND -> if (state.steps.any { it.id == StepId.BATTERY && it.status == StepStatus.NEEDED }) battery()
                 else SystemScreens.openMakerPage(context, MakerPageKind.LAUNCH)
+                HealthFix.AUTO_LAUNCH -> SystemScreens.openMakerPage(context, MakerPageKind.LAUNCH)
             }
         }
+        override fun normal(p: HealthProblem.Quiet) = model.markNormal(p)
     }
 
     ScreenFrame(title = stringResource(R.string.settings_setup), onBack = onBack) {
@@ -157,6 +163,7 @@ interface StepActions {
     fun makerPage(kind: MakerPageKind)
     fun makerDone(done: Boolean)
     fun fix(p: HealthProblem)
+    fun normal(p: HealthProblem.Quiet) {}
 }
 
 /** The guide without Android: the steps, then the health of the sources. */
@@ -204,7 +211,7 @@ private fun MakerPart(s: SetupStep, state: SetupState, actions: StepActions) {
     val words = state.makerId?.let { MakerText.of(it) }
     if (words != null) Text(stringResource(words.second), Modifier.padding(start = 40.dp, top = Spacing.xs), style = MaterialTheme.typography.bodyMedium)
     if (state.makerPages.isEmpty()) Text(stringResource(R.string.setup_maker_fallback), Modifier.padding(start = 40.dp, top = Spacing.xs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    FlowRow(Modifier.fillMaxWidth().padding(start = 32.dp), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+    FlowRow(Modifier.fillMaxWidth().padding(start = 40.dp, top = Spacing.xs), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
         val launch = MakerPageKind.LAUNCH in state.makerPages
         val battery = MakerPageKind.BATTERY in state.makerPages
         if (launch || !battery) OutlinedButton(onClick = { actions.makerPage(MakerPageKind.LAUNCH) }, modifier = Modifier.heightIn(min = Spacing.minTouch)) {
@@ -292,18 +299,33 @@ private fun HealthSection(report: HealthReport, labels: Map<String, String>, act
         report.checking -> Text(stringResource(R.string.health_checking), style = MaterialTheme.typography.bodyMedium)
         report.ok -> Text(stringResource(R.string.health_ok), style = MaterialTheme.typography.bodyMedium)
     }
-    for (p in report.problems) ProblemRow(p, labels, onFix = { actions.fix(p) })
+    for (p in report.problems) ProblemRow(p, labels, onFix = { actions.fix(p) }, onNormal = (p as? HealthProblem.Quiet)?.let { q -> { actions.normal(q) } })
     for (s in report.sources) SourceRow(s, labels)
 }
 
-/** One problem in a plain line, with the one tap that may fix it. */
+/**
+ * One problem in a plain line, with the one tap that may fix it, and for a quiet source [onNormal] ("That's normal": no verdict for it
+ * until it keeps something new), so a wrong verdict is put right where it is shown.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun ProblemRow(p: HealthProblem, labels: Map<String, String>, onFix: () -> Unit, modifier: Modifier = Modifier) {
+fun ProblemRow(p: HealthProblem, labels: Map<String, String>, onFix: () -> Unit, modifier: Modifier = Modifier, onNormal: (() -> Unit)? = null) {
+    val subject = problemSubject(p, labels)
+    val fix = stringResource(fixLabel(p.fix))
+    val fixDescription = stringResource(R.string.action_fix_for, fix, subject)
+    val normalDescription = stringResource(R.string.action_thats_normal_for, subject)
     Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = modifier.fillMaxWidth()) {
-        Row(Modifier.padding(start = Spacing.m, end = Spacing.xs, top = Spacing.xs, bottom = Spacing.xs), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-            Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(20.dp))
-            Text(problemText(p, labels), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            FilledTonalButton(onClick = onFix, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(fixLabel(p.fix))) }
+        Column(Modifier.padding(start = Spacing.m, end = Spacing.xs, top = Spacing.s, bottom = Spacing.xs)) {
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.padding(top = 2.dp).size(20.dp))
+                Text(problemText(p, labels), Modifier.weight(1f).padding(end = Spacing.s), style = MaterialTheme.typography.bodyMedium)
+            }
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.End)) {
+                if (onNormal != null) TextButton(onClick = onNormal, modifier = Modifier.heightIn(min = Spacing.minTouch).semantics { contentDescription = normalDescription }) {
+                    Text(stringResource(R.string.action_thats_normal))
+                }
+                FilledTonalButton(onClick = onFix, modifier = Modifier.heightIn(min = Spacing.minTouch).semantics { contentDescription = fixDescription }) { Text(fix) }
+            }
         }
     }
 }
@@ -316,6 +338,7 @@ private fun SourceRow(s: SourceHealth, labels: Map<String, String>) {
         Rhythm.NOTHING_YET -> stringResource(R.string.health_nothing)
         Rhythm.NORMAL -> stringResource(R.string.health_normal)
         Rhythm.QUIET -> if (s.source.judgeQuiet) stringResource(R.string.health_quiet) else stringResource(R.string.health_normal)
+        Rhythm.SILENT_LONG -> stringResource(R.string.health_silent_long)
     }
     val rate = when {
         r.captures == 0 -> null

@@ -7,6 +7,7 @@ import androidx.compose.ui.res.stringResource
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.health.HealthFix
 import io.github.namanwtf.engram.core.health.HealthProblem
+import io.github.namanwtf.engram.core.health.Rhythm
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.labelRes
@@ -26,8 +27,24 @@ fun problemText(p: HealthProblem, labels: Map<String, String>): String {
         is HealthProblem.JobStopped ->
             if (p.overdue) stringResource(R.string.health_job_overdue, Format.when_(resources, p.since))
             else stringResource(R.string.health_job_stopped, Format.when_(resources, p.since))
-        is HealthProblem.Quiet -> stringResource(R.string.health_quiet_line, sourceName(p.source, p.app, labels), Format.when_(resources, p.rhythm.lastAt ?: (p.rhythm.silentMs.let { System.currentTimeMillis() - it })))
+        is HealthProblem.BootMissed -> stringResource(R.string.health_boot_missed)
+        is HealthProblem.Quiet -> {
+            val name = sourceName(p.source, p.app, labels)
+            val last = p.rhythm.lastAt
+            if (p.rhythm.rhythm == Rhythm.SILENT_LONG || last == null) stringResource(R.string.health_silent_long_line, name)
+            else stringResource(R.string.health_quiet_line, name, Format.when_(resources, last))
+        }
     }
+}
+
+/** What a problem is about, for the content description of its buttons ("Check, for WhatsApp"). */
+@Composable
+fun problemSubject(p: HealthProblem, labels: Map<String, String>): String = when (p) {
+    is HealthProblem.AccessLost -> sourceName(p.source, null, labels)
+    is HealthProblem.ListenerStopped -> sourceName(CaptureSource.NOTIFICATION.wire, null, labels)
+    is HealthProblem.JobStopped -> sourceName(p.key, null, labels)
+    is HealthProblem.BootMissed -> stringResource(R.string.health_boot_name)
+    is HealthProblem.Quiet -> sourceName(p.source, p.app, labels)
 }
 
 /** The words on the one button that may fix it. */
@@ -36,6 +53,7 @@ fun fixLabel(fix: HealthFix): Int = when (fix) {
     HealthFix.SOURCE_ACCESS -> R.string.action_allow_again
     HealthFix.RECONNECT_LISTENER -> R.string.action_reconnect
     HealthFix.BACKGROUND -> R.string.action_check
+    HealthFix.AUTO_LAUNCH -> R.string.action_open_auto_launch
 }
 
 /** The words of each maker of the table (D123): its name and the steps on its own settings. Null for an id the app has no words for. */

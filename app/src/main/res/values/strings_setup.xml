@@ -38,7 +38,7 @@
     <string name="setup_battery_title">Let Engram run in the background</string>
     <string name="setup_battery_why">So battery saving does not stop Engram while it waits for a screenshot or a notification. Engram runs no timers: it wakes only when the phone hands it something.</string>
     <string name="setup_battery_explain_title">Let Engram run in the background?</string>
-    <string name="setup_battery_explain_body">Android will ask whether Engram may always run in the background. Engram does no work on a timer and never keeps the phone awake: it only wakes when the phone hands it a screenshot or a notification, so this costs almost no battery. You can change it back in Android\'s battery settings.</string>
+    <string name="setup_battery_explain_body">Android will ask whether Engram may always run in the background. Engram runs no repeating timers and never keeps the phone awake: it only wakes when the phone hands it a screenshot or a notification, so this costs almost no battery. You can change it back in Android\'s battery settings.</string>
     <string name="setup_battery_list_body">Android will not show its question again. In the list that opens, find Engram and choose \"Don\'t optimise\" (some phones say \"Unrestricted\" or \"Allow\").</string>
     <string name="setup_battery_unknown">This phone does not say whether Engram is held back.</string>
     <string name="action_allow_background">Allow</string>
@@ -100,6 +100,7 @@
     <string name="health_nothing">Nothing kept yet</string>
     <string name="health_normal">Working</string>
     <string name="health_quiet">Unusually quiet</string>
+    <string name="health_silent_long">Nothing for more than eight weeks</string>
     <string name="health_rate_less">Less than one a day</string>
     <plurals name="health_rate">
         <item quantity="one">About %d a day</item>
@@ -112,6 +113,13 @@
     <string name="health_job_stopped">Screenshots: the phone stopped Engram\'s watcher (%1$s).</string>
     <string name="health_job_overdue">Screenshots: one has waited since %1$s. The phone may be stopping Engram.</string>
     <string name="health_quiet_line">%1$s: nothing since %2$s, much longer than usual.</string>
+    <string name="health_silent_long_line">%1$s: nothing for more than eight weeks. It may have stopped long ago.</string>
+    <string name="health_boot_missed">The phone restarted and did not start Engram: screenshots wait until you open it. The phone may block auto-launch.</string>
+    <string name="action_open_auto_launch">Auto-launch</string>
+    <string name="action_thats_normal">That\'s normal</string>
+    <string name="action_fix_for">%1$s, for %2$s</string>
+    <string name="action_thats_normal_for">That\'s normal, for %1$s</string>
+    <string name="health_boot_name">Starting after a restart</string>
     <string name="action_allow_again">Allow again</string>
     <string name="action_reconnect">Reconnect</string>
     <string name="action_check">Check</string>
