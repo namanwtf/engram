@@ -56,7 +56,9 @@ class BriefInstrumentedTest {
     }
 
     @After fun tearDown() {
-        nm.cancel(BriefAlarms.REQUEST_MORNING); nm.cancel(BriefAlarms.REQUEST_NIGHT)
+        // cancel until gone: a cancel that overtakes a post still in flight is dropped (see waitFor), and a brief left shown
+        // would fail the next test's "nothing posted"
+        for (id in listOf(BriefAlarms.REQUEST_MORNING, BriefAlarms.REQUEST_NIGHT)) waitFor { nm.cancel(id); if (posted(id) == null) true else null }
         app.vault.destroy()
     }
 
@@ -115,6 +117,7 @@ class BriefInstrumentedTest {
         val outcome = BriefReceiver.fire(ctx, BriefKind.MORNING, now = slot.at + 60_000L, zone = zone)
         assertTrue(outcome.toString(), outcome is BriefFire.Outcome.Posted)
         assertEquals(listOf("Due today: return the book"), (outcome as BriefFire.Outcome.Posted).notice.lines)
+        assertTrue("the brief is shown", shown(BriefAlarms.REQUEST_MORNING) != null)
         assertEquals(today, BriefPrefs(ctx).lastHandled(BriefKind.MORNING))
         assertEquals(1, BriefPrefs(ctx).pendingAudit().size)
         // once a day
