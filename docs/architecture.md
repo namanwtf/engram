@@ -23,7 +23,10 @@
     (streams it into an empty memory and rebuilds everything derived).
   - `backup/` automatic backup (D130 to D139): `VaultSnapshot` and `SnapshotFormat` (snapshot format 1: the locked vault's own
     ciphertext, written with no key, restored with the words); `AutoBackup` writes a snapshot or an export into a `BackupFolder`,
-    reads it back, names it and rotates the old ones; `BackupNames`; `BackupHealth` (`lastBackupAgeDays`, due, status: the health hook).
+    reads it back, names it and rotates the old ones; `BackupNames`; `BackupHealth` (`lastBackupAgeDays`, due, status: the health hook);
+    `BackupSchedule` (when the daily job is armed: midnight after a good backup, a growing back-off after a failure).
+  - `vault/KeyRotation` new backup words make a new master key (D139): file keys wrapped again, database re-keyed, new inbox key
+    pair, new `mk.rec`/`mk.ks`/kept words; crash-safe, finished at the next unlock or recovery.
   - `db/` `SqlDb` interface, schema and migrations.
   - `store/` `MemoryStore`: capture, event log, items, graph, corrections, forget, audit, metrics.
   - `extract/` rules (dates in English/Hindi/Hinglish, promises, questions, bookings, people, amounts) and `GistRules`, the title and
@@ -160,16 +163,22 @@ Both run in a coroutine of the open session, in the foreground, with progress an
 
 ```
  Settings > Backup: Choose a folder ──► system folder picker (OPEN_DOCUMENT_TREE) ──► persistable grant kept (engram_backup prefs)
- app start, lock, folder chosen, after a run ──► job 4215 (charging, battery not low, persisted; waits for midnight once done today)
- job 4215, Engram locked ──► Backups.runSnapshot ──► Vault.lockedGeneration (close done, no journal) ──► AutoBackup.snapshot:
+ app start, lock, folder chosen ──► job 4215 (charging, battery not low, persisted; delay from BackupSchedule.armDelay: midnight once
+          done today, a back-off of 3 h to 24 h after failures, not armed while the folder cannot be reached)
+ after a run ──► armed again only if BackupSchedule.rearmAfter (not after "Engram was open": the lock arms it; not after no access)
+ job 4215, Engram locked ──► Backups.runSnapshot ──► grant? forget's tidying done? ──► Vault.lockedGeneration (close done, no journal) ──► AutoBackup.snapshot:
           clean what a killed run left ──► <name>.partial (named in the ledger first) ──► VaultSnapshot.write (allowlisted files,
           no key; Vault.stillLocked checked after every read; an unlock drops it) ──► closed ──► read back, VaultSnapshot.verify
           (SHA-256 per entry and whole) ──► rename to <name>.engram (or a checked copy) ──► rotate
  job 4215, Engram open ──► nothing (armed again at the next lock)
  "Back up now" (open) ──► job 4216 ──► Backups.run ──► AutoBackup.export (Exporter, Exporter.verify, same names and rotation)
  Restore from a backup ──► "ENGS"? Vault.restoreSnapshot (words open mk.rec ──► staged and checked ──► new mk.ks ──► db opens
-          and passes quick_check ──► envelopes filed ──► sources off, apps unapproved) : otherwise the export restore
- Forget everything ──► "Delete old backups now" on the Forget and Backup pages
+          and passes quick_check ──► inbox.pub matches inbox.key ──► unnamed blobs deleted ──► sources off, apps unapproved)
+          : otherwise the export restore
+ Forget everything ──► new words (a new master key) ──► names of this set's backups kept ──► "Delete old backups now" deletes those
+ Make new words ──► Vault.newBackupWords: close ──► KeyRotation.prepare (rotate.* beside the old keys, then rotate.ok) ──► finish:
+          file keys wrapped again ──► SQLCipher rekey ──► inbox key pair, envelopes sealed again ──► words, mk.rec, mk.ks ──► open
+          (cut off: finished by Vault.unlock / recover before the memory opens; no snapshot while rotate.ok exists)
 ```
 
 The folder is a `SafBackupFolder` (Storage Access Framework, by display name); the JVM tests use `DirBackupFolder`. A snapshot is

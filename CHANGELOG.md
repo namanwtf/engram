@@ -41,6 +41,12 @@
 - Forgotten things are left out of the next backup and disappear from the folder as older backups are replaced. After "forget
   everything", Engram offers to delete the old backups at once.
 - The Backup page shows the folder, when the last backup was made, its size, and why the last try failed, if it did.
+- New backup words now really cut off the old ones: "Make new words" (and "forget everything") give the memory a new key, so the
+  old words open no backup made afterwards. Backups and exports made before still open with the old words until you delete them.
+  If the phone switches off during the change, it is finished the next time you unlock, and nothing is lost.
+- A backup does not include captures still waiting to be filed while Engram is locked; they are in the next backup after an unlock.
+- A backup that keeps failing is tried again after a few hours, then less often, instead of over and over while the phone charges.
+  The Backup page says how long a backup ran before Android stopped it.
 
 ## 0.3.0
 

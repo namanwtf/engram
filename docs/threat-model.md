@@ -99,8 +99,9 @@ document is written before the code it constrains. If the code and this text dis
   zeroed and stay in the heap until it is collected (the 32 bytes behind them are zeroed after each use; so is the key derived from
   them). A screen without a prompt to show fails the screen-lock check unless the phone has no screen lock at all. A vault made by
   0.1.0 kept no words: the person can type them to keep them, and they are kept only if they open `mk.rec` to the open master key.
-  "Make new words" warns first that the old words stop opening this memory (exports made before still need them). Forget everything
-  replaces the words; deleting the vault deletes them.
+  "Make new words" warns first that the old words stop opening this memory (exports and backups made before still need them). Forget
+  everything replaces the words; deleting the vault deletes them. Since D139 both make a new master key, so the old words and an old
+  backup's `mk.rec` open nothing made afterwards ("Automatic backup" below).
   Without the words *and* without the Keystore key the memory cannot be read by anyone, including us.
 - **Keystore invalidation**: if Android deletes the Keystore key (factory reset; and, only in the planned Strong lock mode whose key
   requires device authentication, removing or changing the screen lock), the wrapped MK is useless. The backup words are the way back. The first run no longer makes writing them down a step (D100): a quiet
@@ -165,7 +166,7 @@ already on disk.
 - **While locked, the vault on disk is already ciphertext, and already opens with the backup words alone.**
   - `engram.db`: SQLCipher, every page encrypted and authenticated under the db key (from MK).
   - `blobs/*`: AES-256-GCM STREAM files, each under its own random key, wrapped by the file key (from MK) in its database row.
-  - `inbox/*.env`: sealed envelopes, to the inbox public key; the private half is `vault/inbox.key`, sealed under the inbox key (from MK).
+  - `vault/inbox.key`: the inbox's private key, sealed under the inbox key (from MK); `vault/inbox.pub` is its public half, plain.
   - `vault/mk.rec`: MK wrapped under the recovery key RK = HKDF(entropy of the backup words, `engram/recovery/v1`). It is on disk in
     **every** vault since 0.1.0, including vaults that keep no words.
   So the words open `mk.rec`, MK opens everything else. A locked-time job copies these files, byte for byte, into a **vault
@@ -176,78 +177,113 @@ already on disk.
   the person's folder, where their sync app or cloud may copy it.
 - **Never in a snapshot**, by an explicit allowlist (`SnapshotFormat.allowed`, with a test): `vault/mk.ks` (the Keystore wrap, of no
   use on another phone), Keystore aliases (they are not files), the plain preferences, `vault/words.sealed` (a restore seals the typed
-  words again), `vault/vault.ok`, the database's journal or WAL, temporary files (`.tmp`), the inbox's try counters and set-aside
-  envelopes, the models, and everything else. Only `vault/mk.rec`, `vault/inbox.pub`, `vault/inbox.key`, `engram.db`, `blobs/<id>` and
-  `inbox/<id>.env` / `inbox/<id>.n.env` are copied.
+  words again), `vault/vault.ok`, the files of a change of key (`vault/rotate.*`), the database's journal or WAL, temporary files
+  (`.tmp`), **the inbox's envelopes** (waiting or set aside) and their try counters, the models, and everything else. Only
+  `vault/mk.rec`, `vault/inbox.pub`, `vault/inbox.key`, `engram.db` and `blobs/<id>` are copied. Envelopes are left out because they
+  are the one part anyone can make: they are sealed to `inbox.pub`, which is plain, so an envelope in a backup proves nothing about
+  who wrote it (D131). Captures made while locked are filed at the next unlock and are in the backups after that.
 - **Restore with the words only.** On the new phone the restore screen takes the file and the 17 words. The words must open the
   snapshot's `mk.rec` (the first entry; a wrong phrase is told apart before anything is written). Then MK is wrapped by the new phone's
   Keystore (`mk.ks`), the typed words are sealed in as the kept backup words, every other file is put in place unchanged, and the
-  database is opened (migrations run as at any unlock). Envelopes in the snapshot are filed then, with the switches as they were;
-  after that, as for an export (D93), every capture source is switched off and no other app stays approved. Nothing of the old phone
-  is needed: not its Keystore, not any file kept on it.
-- **Integrity.** The parts authenticate themselves: SQLCipher's HMAC on every page, GCM on every file chunk, GCM on `mk.rec`, the
-  inbox key and every envelope. The container cannot carry a MAC: writing one needs a key, and a locked job has none. So someone who
-  can change the file in the folder can, at worst, **drop or replay whole parts** (an older database, an envelope already filed, a file
-  of an older snapshot); they cannot change a byte of any part without it failing to open, and cannot read anything without the
-  words. A restore checks every part and fails closed: the words must open `mk.rec`, the database must open and pass `quick_check`,
-  every file an attachment row names must be there, and the per-entry and whole-file SHA-256 trailer must match. The trailer catches
-  **corruption** (a bad copy, a cut-off sync), not tampering (whoever changes a part can recompute it); it is checked when the file is
-  read back after writing and again at restore. A replayed envelope can add a capture twice; that is the residual.
+  database is opened (migrations run as at any unlock). `inbox.pub` must be the public half of the key `inbox.key` holds (a random
+  probe is sealed to it and must open with the private key), or the restore fails: otherwise a swapped `inbox.pub` would have every
+  later capture sealed to someone else's key. A file under `blobs/` that no attachment row names is deleted. Then, as for an export
+  (D93), every capture source is switched off and no other app stays approved. Nothing of the old phone is needed: not its Keystore,
+  not any file kept on it.
+- **Integrity.** The parts authenticate themselves: SQLCipher's HMAC on every page, GCM on every file chunk, GCM on `mk.rec` and the
+  inbox key; `inbox.pub` is checked against the inbox key. The container cannot carry a MAC: writing one needs a key, and a locked job
+  has none. So someone who can change the file in the folder can **leave out or substitute whole parts with the same parts of another
+  snapshot of the same memory under the same words** (an older database: an older state of the memory; an older attachment file, which
+  must still match its database row's key and size); they cannot change a byte of any part without it failing to open, cannot add a
+  capture (no envelopes are restored), and cannot read anything without the words. A restore checks every part and fails closed: the
+  words must open `mk.rec`, the database must open and pass `quick_check`, every file an attachment row names must be there, the
+  inbox key pair must match, and the per-entry and whole-file SHA-256 trailer must match. The trailer catches **corruption** (a bad
+  copy, a cut-off sync), not tampering (whoever changes a part can recompute it); it is checked when the file is read back after
+  writing and again at restore. The residual: a restore can be rolled back to an older state of the same memory.
 - **Consistency.** A snapshot is copied only while Engram is locked and its database closed: the job waits for the close that the lock
   queued, and requires that no journal or WAL file is left next to the database (a lock checkpoints a WAL first; Engram uses the
-  rollback journal, which a clean close removes). A generation counter is bumped by every unlock, recovery, creation, restore and
-  deletion of the vault *before* it touches a file; the copy reads it at the start and checks it after every read. If Engram opens
-  during the copy, the copy stops, its `.partial` is deleted, and it is tried again at the next lock. **An unlock never waits for a
-  backup.** Captures made while locked keep going into the inbox during a copy: the envelopes present when the copy starts are in the
-  snapshot (an envelope the inbox drops meanwhile to make room is left out); later ones are filed at the next unlock and are in the
-  next backup.
+  rollback journal, which a clean close removes). A generation counter is bumped by every unlock, recovery, creation, restore, change
+  of key and deletion of the vault *before* it touches a file; the copy reads it at the start and checks it after every read. If
+  Engram opens during the copy, the copy stops, its `.partial` is deleted, and it is tried again at the next lock. **An unlock never
+  waits for a backup.** While a change of key is unfinished (`vault/rotate.ok` is there) no snapshot is taken.
+- **New words cut off the old ones (D139).** Every snapshot carries `mk.rec`. If "Make new words" only wrapped the same MK under new
+  words, the old words (or the old `mk.rec` from any old snapshot) would give the MK of every later snapshot. So "Make new words", and
+  "forget everything" (which makes new words for the empty memory), make a **new master key** and change everything the old one
+  reached: every attachment's wrapped file key is wrapped again under the new file key and the database is re-keyed in place
+  (SQLCipher `rekey`, one transaction); the inbox gets a new key pair and envelopes still waiting are sealed again to it; `mk.rec`,
+  `mk.ks` and the kept words are written for the new key. The attachment files themselves are not encrypted again: each has its own
+  random key, which after the change is only in the re-keyed database (wrapped under the new file key); a file that was in an old
+  snapshot is already readable from that snapshot with the old words, and a file added later is reachable only through the new key.
+  Tested on the JVM and on the phone: after the change, the old words and an old snapshot do not open a new snapshot, and the old db
+  key does not open the new snapshot's database.
+  **A crash at any point loses nothing.** The new keys are written beside the old ones (`vault/rotate.*`), then a marker; from then on
+  the change only goes forward and is finished at the next unlock or recovery, from wherever it stopped (a JVM test stops it at every
+  step). The new MK is kept in `rotate.back`, sealed under a key derived from the old MK, so either key finds it without the Keystore:
+  if the Keystore key is lost part way, a recovery with the old words (before `mk.rec` was replaced) or the new ones (after) finishes
+  it. The old MK opens everything until the re-key, which is one transaction (the file keys are wrapped again, with a marker row, in a
+  transaction before it). The "save your backup words" card on Home is brought back before the change starts, so a change finished
+  later (whose words were never shown) still asks the person to write the new ones down. **Still true after new words:** backups
+  and exports made before keep the old contents and open with the old words, until they are deleted (rotation, or "Delete old backups
+  now" after "forget everything").
 - **"Back up now"** (and nothing else) runs while Engram is open: it writes an ENGX export (D90) under the export root of the kept
   words (D106), read back and authenticated end to end with that root. The export root exists only for that run, is zeroed when it
   ends (a lock ends it at the next record), and is never written anywhere. A memory that keeps no words (0.1.0) cannot use "Back up
   now", but its automatic snapshots work, and open with the words the person wrote down.
-- **When.** JobScheduler, "charging" and "battery not low", at most once a calendar day, persisted across reboots; it runs only when
-  Engram is locked (when it finds Engram open it does nothing, and the next lock arms it again). No polling, no wake lock, no
-  foreground service, no network, no notification. Settings > Backup shows "Last backup: N days ago" (`BackupHealth.lastBackupAgeDays`
-  in `:core`, also part 1's health hook).
+- **When.** JobScheduler, "charging" and "battery not low", persisted across reboots; at most once a calendar day. The arming is a
+  pure function in `:core` (`BackupSchedule`, tested): after a good backup the job waits until after local midnight; when it finds
+  Engram open (or Engram opens during the copy) the run does not arm it again, the next lock does; when the folder cannot be reached
+  it is not armed at all until a folder is chosen again; after any other failure it waits 3 hours, then 6, 12 and at most 24, so a
+  copy that keeps failing is not started again and again while the phone charges. No polling, no wake lock, no foreground service, no
+  network, no notification. Settings > Backup shows "Last backup: N days ago" (`BackupHealth.lastBackupAgeDays` in `:core`, also part
+  1's health hook).
 - **Forget and snapshots.** The database runs with `secure_delete` on, and a forget deletes rows, merges the full-text index and runs
   `VACUUM`, so a forgotten item's text is not in the database's pages, free pages included. Before the database is closed at a lock,
-  a compaction that could not finish earlier is run again (and one put off for the charger, when the phone is charging), and any WAL
-  is checkpointed and truncated. A forgotten file is simply absent. So a snapshot taken after a forget has the same limits as the
-  database file itself: when a compaction still cannot finish (no room for `VACUUM`) or stays put off (a calendar sync while not
-  charging, see "Forget"), deleted rows are zeroed but the full-text index may keep fragments, encrypted, until it runs. An instrumented test forgets an item, locks, takes a
-  snapshot and decrypts every page of the copied database with the test's key: the text is not there (and it is there in a snapshot
-  taken before the forget).
+  a compaction that could not finish earlier is run again, and any WAL is checkpointed and truncated. One put off for the charger is
+  run then when the phone is charging, **and always when a backup folder is chosen**. If one still cannot finish (no room for
+  `VACUUM`), a flag is kept in the plain preferences and **no snapshot is taken** until a close finishes it (Settings says the backup
+  waits for the forget's tidying; "Clean up now" on the Forget page runs it). A forgotten file is simply absent. An instrumented test
+  forgets an item, locks, takes a snapshot and decrypts every page of the copied database with the test's key: the text is not there
+  (and it is there in a snapshot taken before the forget).
 - **Forget and the folder.** A forgotten item is in no backup written after the forget. The backups written before keep it until they
   rotate out: the last N good backups are kept (3 by default), and an older one is deleted only after a newer one was written and
-  checked, so a backup taken before a forget is gone after N more good backups (N days at the earliest). After "forget everything"
-  Engram offers "Delete old backups now", which deletes every backup of this memory's set made before the forget. **Out of reach:**
-  copies the person's sync app or cloud keeps (versions, a trash), backups of another set in the same folder (made by another phone,
-  or by this one before a restore or after the vault was deleted: Engram never deletes files it did not write), and a folder Engram
-  can no longer open.
-- **Who can read a backup.** Anyone who has the file **and** the backup words (256 bits behind them). A snapshot also shows, without
-  the words, the number and sizes of the attachment files and of the waiting envelopes and the time ordered ids in their names (the
-  same as a copy of the data directory would); an export shows only its size. The folder is the person's choice: any app that can read
-  it gets the encrypted file. Engram itself never uses the network.
+  checked, so a backup taken before a forget is gone after N more good backups (N days at the earliest). A backup whose name is dated
+  more than a day ahead (a clock that was wrong) counts as the oldest, so it cannot hold a place for ever. After "forget everything"
+  Engram notes the exact names of this set's backups in the folder at that moment and offers "Delete old backups now", which deletes
+  exactly those (never "everything before a time": the phone's clock may have moved). **Out of reach:** copies the person's sync app or
+  cloud keeps (versions, a trash), backups of another set in the same folder (made by another phone, or by this one before a restore
+  or after the vault was deleted: Engram never deletes files it did not write), and a folder Engram can no longer open.
+- **Who can read a backup.** Anyone who has the file **and** the backup words in use when it was made (256 bits behind them). A
+  snapshot also shows, without the words, the number and sizes of the attachment files and the time ordered ids in their names, the
+  database's size and the header (schema, time, set id): what a copy of the data directory would show. An export shows only its size.
+  The folder is the person's choice: any app that can read it gets the encrypted file. Engram itself never uses the network.
 - **Without the words a backup cannot be opened.** Settings > Backup says so plainly while the person has not said they saved them.
-  After "Make new words" or "forget everything" (which makes new words), new backups open with the new words; older backups only with
-  the old words.
+  After "Make new words" or "forget everything" (which makes new words), new backups open with the new words only; older backups only
+  with the old words (the "Make new words" warning says so).
 - **What is plain, on the phone.** A preferences file of its own (`engram_backup`): the folder's address as Android gives it (a
-  content URI that can name the folder), the name, time, size and duration of the last good backup, the last failure (a word), how
-  many to keep, a random 8-hex "set" id, the name of a file being written, and the time of the last "forget everything". No content
-  and no key.
+  content URI that can name the folder), the name, time, size and duration of the last good backup, the last failure (a word), its
+  time and how long that run took, the number of failures in a row and the time before which no retry is made, whether the folder must
+  be chosen again, whether a forget's tidying is still pending, how many to keep, a random 8-hex "set" id, the name of a file being
+  written, and the names of the backups that were in the folder at the last "forget everything". No content and no key; backup file
+  names hold only the set id and a time.
 - **Never a half file under a backup's name.** A backup is written as `<name>.partial`, closed, read back from the folder and checked
   (an export: authenticated to its END record with the export root; a snapshot: its structure and SHA-256 trailer, against the
   hashes of the source files taken while copying), and only then renamed to `<name>.engram`; then the oldest beyond N are deleted.
   The name being written is noted first in the preferences; a `.partial` of this set, or the noted file, still there at the next run
   (the process was killed) is deleted first. A folder whose app cannot rename gets a copy under the final name, read back and checked
-  again before the `.partial` goes.
+  again before the `.partial` goes. A folder app that renames the file to a name Engram cannot read as its own fails the run and the
+  file is deleted.
+- **A copy is not resumed.** Android stops a job after about 10 minutes. A stopped copy is deleted and shown as "stopped after N min";
+  the next one starts from the beginning after the back-off above, so a memory too large to copy in one run fails at most a few times
+  a day and says why, instead of copying again and again. Resumable or incremental copies are the next step if this happens (D137).
 - **Not verified without a phone**: the folder picker and the persistable grant on the owner's phone (an SD card or USB drive that is
   unplugged, a grant after an update of the folder's app); which providers support rename (the copy path is tested on the JVM only);
   how a sync app treats a `.partial` while it is written (Syncthing may copy it, encrypted, before the rename or the delete); whether
   a cloud drive app's provider hands back a cached copy on read-back; whether MagicOS runs a persisted charging job of an app it stops
-  quickly, overnight, as Android promises; and how long a snapshot of a real two-year memory takes (D137 is an estimate). The
-  instrumented tests (snapshot of a real SQLCipher vault restored with the words only, forget then snapshot with every page decrypted,
-  an unlock during the copy) are compiled here and run on the emulators in CI.
+  quickly, overnight, as Android promises; how long a job may run there, and how long a snapshot of a real two-year memory takes (D137
+  is an estimate); how long the SQLCipher re-key of "Make new words" takes on a database of a few hundred MB (it runs while the
+  memory is closed, with a progress indicator on the Backup words page; a crash or a killed app part way is survived). The instrumented
+  tests (snapshot of a real SQLCipher vault restored with the words only, forget then snapshot with every page decrypted, an unlock
+  during the copy, new words then the old words against a new snapshot) are compiled here and run on the emulators in CI.
 
 ## Capture while locked: the sealed inbox
 

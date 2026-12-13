@@ -263,26 +263,28 @@ All integers are big endian. Header lines:
 
 **The allowlist.** Paths are relative to the app's files directory, and only these are allowed, each at most once, in this order:
 `vault/mk.rec` (always first), `vault/inbox.pub`, `vault/inbox.key`, `engram.db` (all four required), then `blobs/<id>` sorted by name
-(`<id>` is 1 to 64 letters and digits), then `inbox/<id>.env` and `inbox/<id>.n.env` sorted by name. Nothing else is ever written or
-accepted: not `vault/mk.ks` (the Keystore wrap), `vault/words.sealed`, `vault/vault.ok`, the database's journal or WAL, `.tmp` files,
-the inbox's `.try` counters or `.failed` envelopes, preferences or models. A path with `..`, a leading `/` or any other directory is
+(`<id>` is 1 to 64 letters and digits). Nothing else is ever written or accepted: not `vault/mk.ks` (the Keystore wrap),
+`vault/words.sealed`, `vault/vault.ok`, the files of an unfinished change of key (`vault/rotate.*`; no snapshot is taken while one is
+under way), the database's journal or WAL, `.tmp` files, the inbox's envelopes (`inbox/*`: anyone can seal one to the plain
+`inbox.pub`, so a snapshot never carries captures; D131), preferences or models. A path with `..`, a leading `/` or any other directory is
 refused.
 
 **The parts.** `vault/mk.rec` is the master key sealed with AES-256-GCM under the recovery key (RK = HKDF of the words' entropy,
 label `engram/recovery/v1`; associated data `engram/mk-recovery/v1`). `engram.db` is the SQLCipher 4 database under the raw key
 derived from the master key (`engram/db/v1`). `blobs/*` are the attachment files (STREAM AEAD, each under its own key, wrapped in its
-database row). `inbox/*` are sealed envelopes to `vault/inbox.pub`; `vault/inbox.key` is the private half sealed under the inbox key
-(`engram/inbox/v1`). These are the same bytes as on the phone.
+database row). `vault/inbox.pub` is the inbox's public key, plain; `vault/inbox.key` is its private half sealed under the inbox key
+(`engram/inbox/v1`, associated data `engram/inbox-key/v1`). These are the same bytes as on the phone.
 
 **Integrity.** The container has no MAC: a locked job holds no key. Every part authenticates itself when it is opened. The trailer's
-hashes catch corruption, not tampering: someone who can change the file can at worst drop or replay whole parts (and recompute the
-trailer), never change a part unnoticed or read one without the words. A reader must refuse (and keep nothing of) a file with: an
+hashes catch corruption, not tampering: someone who can change the file can leave out or substitute whole parts with those of another
+snapshot of the same memory under the same words (and recompute the trailer), so at worst restore an older state; never change a part
+unnoticed, add a capture, or read a part without the words. A reader must refuse (and keep nothing of) a file with: an
 unknown format, a header out of order, a schema newer than it knows, a path not allowed or out of order or twice, a missing required
 part, an entry or header larger than the limits, a hash or the whole-file hash that does not match, or anything after the end. The
 words must open `vault/mk.rec` before any other entry is read.
 
 **Restore.** The master key from `mk.rec` is wrapped by the new phone's Keystore; every other part is put in place unchanged; the
-database must open, migrate and pass `quick_check`, with every attachment file its rows name; the envelopes are filed through the
-usual capture path; then every capture source is set off and no other app stays approved (as after an export, D93), and the typed
+database must open, migrate and pass `quick_check`, with every attachment file its rows name; `inbox.pub` must be the public half of
+the key in `inbox.key` (a random probe sealed to it must open with the private key); a `blobs/` file no row names is deleted; then every capture source is set off and no other app stays approved (as after an export, D93), and the typed
 words are kept sealed in the vault.
 
