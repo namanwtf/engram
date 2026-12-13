@@ -34,3 +34,16 @@ class DigestMaker(private val store: MemoryStore, private val feeds: BriefFeeds)
         BriefDigest(mode = settings.mode.wire, calendars = calendars, morning = part(BriefKind.MORNING), night = part(BriefKind.NIGHT))
     }
 }
+
+/**
+ * Ties the digest to the forget cascade (D161): any forget deletes the file at once, under the store's lock, and forgetting everything
+ * deletes the key too; then [recompute] is asked for (the app does it on its own thread, after the forget, from what is left).
+ */
+object DigestKeeper {
+    fun attach(store: MemoryStore, digests: DigestStore, recompute: () -> Unit) {
+        store.forgetter.onAnyForget = { everything ->
+            if (everything) digests.destroy() else digests.delete()
+            recompute()
+        }
+    }
+}

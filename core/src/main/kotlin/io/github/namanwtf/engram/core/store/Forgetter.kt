@@ -35,6 +35,12 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
      */
     @Volatile var onForgotten: ((List<String>) -> Unit)? = null
 
+    /**
+     * Told after every forget, by any path (items, a person, a source, everything; [everything] for the last), under the store's lock:
+     * what is kept outside the memory and was made from it (the brief digest, D161) goes at once.
+     */
+    @Volatile var onAnyForget: ((everything: Boolean) -> Unit)? = null
+
     fun forgetItem(id: String): ForgetReport = forgetItems(listOf(id))
 
     /**
@@ -60,6 +66,7 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
             if (ids.isEmpty()) store.audit.log("user", "forget", "source:${source.wire}", "source:${source.wire}", 0) // asked, even if nothing was there
         }
         store.local.placesChanged()
+        runCatching { onAnyForget?.invoke(false) }
         compact()
         r
     }
@@ -87,6 +94,7 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
                 store.matters.forgetPerson(entityId, names) // important, labelled, and every tap about them
                 for (itemId in calls) store.refreshFts(itemId)
             }
+            runCatching { onAnyForget?.invoke(false) }
             compact() // the names taken off calls leave no page behind
             return r
         }
@@ -122,6 +130,7 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
             db.execute("DELETE FROM forget_lock")
             store.audit.log("user", "forget", "entity", "entity", 1)
         }
+        runCatching { onAnyForget?.invoke(false) }
         compact()
         ForgetReport(0, 0)
     }
@@ -150,6 +159,7 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
         store.local.placesChanged()
         blobs.names().forEach { runCatching { blobs.delete(it) } }
         store.vectors.clear()
+        runCatching { onAnyForget?.invoke(true) }
         compact()
         r
     }
@@ -209,6 +219,7 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
         ids.forEach { store.vectors.remove(it) }
         files.forEach { runCatching { blobs.delete(it) } }
         runCatching { onForgotten?.invoke(ids) }
+        runCatching { onAnyForget?.invoke(false) }
         if (compactNow) compact() else db.execute("INSERT INTO meta(key, value) VALUES('compact_due', '1') ON CONFLICT(key) DO UPDATE SET value = '1'")
         ForgetReport(ids.size, files.size)
     }
