@@ -87,6 +87,8 @@ class MemoryStore(
     val forgetter = Forgetter(this, keys, blobs)
     /** Calls and places (D140 to D144). */
     val local = LocalSources(this)
+    /** What matters to the person: important people, goals, work and personal labels, and their feedback (D170 to D174). */
+    val matters = io.github.namanwtf.engram.core.matters.Matters(this)
 
     /** Loads vectors into memory after unlock. Vectors from another model are recomputed lazily by [reindexVectors]. */
     fun open() = synchronized(lock) {

@@ -88,6 +88,9 @@ class VectorIndex {
     }
 
     @Synchronized fun contains(id: String) = position.containsKey(id)
+
+    /** The vector of [id], or null (a copy, so the caller cannot change the index). */
+    @Synchronized fun get(id: String): FloatArray? = position[id]?.let { vecs[it].copyOf() }
     val size: Int @Synchronized get() = ids.size
 
     /** The [k] nearest ids by cosine similarity (vectors are unit length, so a dot product), best first, with their scores. */

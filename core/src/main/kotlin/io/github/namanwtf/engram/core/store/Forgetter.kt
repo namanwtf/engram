@@ -19,7 +19,9 @@ data class ForgetReport(val items: Int, val files: Int)
 
 /**
  * Forget cascades through the event log, items, attachments (rows, keys and files), text read from pictures (OCR), extractions, graph
- * links, commitments, cards, embeddings, full-text rows, queued jobs, transcript records and pending confirmations, then the in-memory vector index. After the transaction the files
+ * links, commitments, cards, embeddings, full-text rows, queued jobs, transcript records, pending confirmations and the feedback taps on the
+ * item (D173), then the in-memory vector index. Forgetting a person also takes them off the important list and the labels, with every tap
+ * about them. After the transaction the files
  * are deleted, the full-text segments are merged and the database is vacuumed so no page keeps the old text (secure_delete is on for
  * the SQLCipher handle). The audit log records that a forget happened and how much, never what.
  */
@@ -46,6 +48,7 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
         db.transaction {
             db.execute("DELETE FROM source_tombstones WHERE source = ?", listOf(source.wire))
             HealthMarks.forget(db, source.wire) // the times the health report kept for it
+            store.matters.forgetGoneApps() // the work and personal labels of apps nothing is kept from any more, with their names
             if (source in SWITCHED_OFF_BY_FORGET) {
                 store.consents.set(source.wire, false, "switched off when everything from it was forgotten")
                 db.execute("DELETE FROM capture_consents WHERE source LIKE ?", listOf(source.wire + ":%"))
@@ -75,7 +78,10 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
             db.query("SELECT DISTINCT item_id FROM commitments WHERE entity_id = ?", listOf(entityId)) { it.getString(0) }).distinct()
         if (withItems) {
             val r = forgetItems(items, "entity")
-            if (db.count("SELECT COUNT(*) FROM entities WHERE id = ?", listOf(entityId)) > 0) dropEntity(entityId)
+            db.transaction {
+                if (db.count("SELECT COUNT(*) FROM entities WHERE id = ?", listOf(entityId)) > 0) dropEntity(entityId)
+                store.matters.forgetPerson(entityId, names) // important, labelled, and every tap about them
+            }
             return r
         }
         db.transaction {
@@ -102,6 +108,7 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
             val calls = store.local.dropCallNames(names)
             for (cid in db.query("SELECT id FROM commitments WHERE entity_id = ?", listOf(entityId)) { it.getString(0) }) db.execute("DELETE FROM cards WHERE dedupe_key = ?", listOf("follow_up:$cid"))
             dropEntity(entityId)
+            store.matters.forgetPerson(entityId, names) // important, labelled, and every tap about them
             for (itemId in items + calls) store.refreshFts(itemId)
             db.execute("DELETE FROM forget_lock")
             store.audit.log("user", "forget", "entity", "entity", 1)
@@ -127,6 +134,7 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
             // the call log is not read again before now (the forgotten calls of the last days would come back), and no stay is open
             store.local.restartCallCursor()
             store.local.clearDetectorState()
+            store.matters.forgetAll() // important people, goals, labels and every tap
             db.execute("DELETE FROM forget_lock")
         }
         store.local.placesChanged()
@@ -169,6 +177,7 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
                 db.execute("DELETE FROM cards WHERE item_id = ?", listOf(id))
                 db.execute("DELETE FROM calls WHERE item_id = ?", listOf(id))
                 db.execute("DELETE FROM stays WHERE item_id = ?", listOf(id))
+                store.matters.forgetItems(listOf(id)) // "Not important" and "More like this" taps on it
                 // a request names the item either alone ("forget") or as the last part of "card|action|item"
                 db.execute("DELETE FROM pending_confirmations WHERE payload = ? OR payload LIKE ? ESCAPE '!'", listOf(id, "%|" + id.replace("!", "!!").replace("%", "!%").replace("_", "!_")))
                 db.execute("DELETE FROM items WHERE id = ?", listOf(id))

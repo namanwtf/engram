@@ -143,6 +143,8 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
         db.execute("DELETE FROM entity_aliases WHERE entity_id = ?", listOf(drop))
         db.execute("DELETE FROM entities WHERE id = ?", listOf(drop))
         db.execute("UPDATE entities SET user_state = 'corrected' WHERE id = ?", listOf(keep))
+        // what the person said about either of them (important, work or personal) now says it about the one kept
+        db.execute("UPDATE matters SET entity_id = ? WHERE entity_id = ?", listOf(keep, drop))
     }
 
     /** "This is not a person": the entity is hidden and never recreated by extraction. */

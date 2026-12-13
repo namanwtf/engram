@@ -5,7 +5,7 @@ package io.github.namanwtf.engram.core.db
  * `PRAGMA user_version` holds the applied version.
  */
 object Schema {
-    const val VERSION = 6
+    const val VERSION = 7
 
     val MIGRATIONS: List<String> = listOf(
         """
@@ -321,6 +321,36 @@ object Schema {
         );
         CREATE INDEX stays_arrived ON stays(arrived_at);
         CREATE INDEX stays_place ON stays(place_id);
+        """.trimIndent(),
+        // 7: what matters to the person (D170 to D174): the people they marked important, their goals, their work and personal labels of
+        // apps and people (one table, `kind` says which), and what they told the ranking ("Not important", "More like this"), kept as
+        // events so the learned weights can be worked out again, undone feature by feature (`off`), and forgotten with their item.
+        """
+        CREATE TABLE matters(
+            id TEXT PRIMARY KEY,
+            kind TEXT NOT NULL,
+            target TEXT NOT NULL,
+            name TEXT NOT NULL,
+            value TEXT NOT NULL DEFAULT '',
+            entity_id TEXT,
+            ends_at INTEGER,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            UNIQUE(kind, target)
+        );
+
+        CREATE TABLE feedback(
+            id TEXT PRIMARY KEY,
+            ts INTEGER NOT NULL,
+            signal TEXT NOT NULL,
+            item_id TEXT NOT NULL,
+            shown TEXT NOT NULL,
+            person TEXT,
+            app TEXT,
+            goal_id TEXT,
+            off TEXT NOT NULL DEFAULT ''
+        );
+        CREATE INDEX feedback_item ON feedback(item_id);
         """.trimIndent(),
     )
 

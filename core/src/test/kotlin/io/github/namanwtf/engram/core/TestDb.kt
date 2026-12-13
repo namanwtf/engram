@@ -99,8 +99,14 @@ class JdbcSqlDb(file: File? = null) : SqlDb {
         fun migrated(file: File? = null) = JdbcSqlDb(file).also { Schema.migrate(it) }
 
         /** Takes schema 5's columns off again (titles and summaries), so a test can make what an earlier build left. */
-        /** Takes a database of the current schema back to schema 5: without the tables of calls and places. */
+        /** Takes a database of the current schema back to schema 6: without the tables of what matters to the person. */
+        fun JdbcSqlDb.dropSchemaSeven() {
+            for (t in listOf("matters", "feedback")) execute("DROP TABLE $t")
+        }
+
+        /** Takes a database of the current schema back to schema 5: without the tables of calls and places, nor those of schema 7. */
         fun JdbcSqlDb.dropSchemaSix() {
+            dropSchemaSeven()
             for (t in listOf("calls", "stays", "places")) execute("DROP TABLE $t")
         }
 
