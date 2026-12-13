@@ -1569,7 +1569,8 @@ and the next night review, each for its own date and ranked as of its own time. 
 characters each, already worded, plus the calendars to read live (D163); with "Counts only" no lines. It is AES-256-GCM under a
 separate Android Keystore key, `engram.brief.v1`, with no user-authentication requirement (else the locked alarm could not open it),
 in `files/brief/digest.sealed`, never in a snapshot (not on the allowlist), an export or Android's backup. Every forget deletes it at
-once (a hook on the Forgetter for every path) and a new one is computed straight after; forget everything and deleting the vault
+once (a hook on the Forgetter for every path) and a new one is computed straight after (a digest is made and written under the
+store's lock, so one made just before a forget is never written after it); forget everything and deleting the vault
 delete the key too; pausing a source, switching a source off and turning both briefs off delete it. Why not the sealed inbox's
 public key: the inbox is write-only on purpose, nothing locked can read it. Why not plain preferences: the lines are personal, and the
 file costs one Keystore call. The threat model says what a thief and root can see ("Morning brief and night review").

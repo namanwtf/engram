@@ -51,11 +51,13 @@ object Briefs {
         val reminders = runCatching { Reminders.book(context).all() }.getOrDefault(emptyMap())
         val quiet = if (settings.morningOn) quietSources(context, store, inboxWaiting, now, current) else emptyList()
         val phrases = ResourceBriefPhrases(context.resources)
-        val digest = synchronized(store.lock) {
+        // written under the store's lock too: a forget (which takes that lock) can never come between making it and writing it, so a
+        // digest made before a forget is never written after it
+        synchronized(store.lock) {
             if (!current()) return
-            DigestMaker(store, feeds(context, store)).make(settings, phrases, now, zone, prefs::lastPosted, reminders, quiet, calendarsOf(store))
+            val digest = DigestMaker(store, feeds(context, store)).make(settings, phrases, now, zone, prefs::lastPosted, reminders, quiet, calendarsOf(store))
+            if (digest == null) digests.delete() else digests.write(digest)
         }
-        if (digest == null) digests.delete() else digests.write(digest)
         BriefAlarms.arm(context, now, zone)
     }
 

@@ -117,7 +117,8 @@ private fun BriefList(kind: BriefKind, date: LocalDate, rows: List<BriefRow>, mo
             val section = rows.filter { it.line.kind in kinds }
             if (section.isEmpty()) continue
             item(key = "h$title") { SectionHeader(stringResource(title)) }
-            items(section, key = { it.line.key }) { row -> Line(row, model, nav) }
+            // keys are unique even for two identical events
+            items(section.withIndex().toList(), key = { (i, r) -> "${r.line.kind}:${r.line.key}:$i" }) { (_, row) -> Line(row, model, nav) }
             if (title == R.string.brief_section_day) item(key = "open-day") {
                 TextButton(onClick = { nav.openDay(date) }, modifier = Modifier.padding(horizontal = Spacing.s).heightIn(min = Spacing.minTouch)) {
                     Text(stringResource(R.string.brief_open_day))
