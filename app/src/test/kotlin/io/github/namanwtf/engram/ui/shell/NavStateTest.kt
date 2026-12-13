@@ -148,4 +148,33 @@ class NavStateTest {
         assertEquals(listOf<Detail>(Detail.Day(d1)), n.stack.toList())
         assertNull(n.besideDay)
     }
+
+    @Test fun theDaysFilterIsKeptAndOnlyItsIdIsSaved() {
+        val n = NavState(Dest.HOME, listOf(Detail.Day(d1)))
+        n.openFromDay(Detail.Item("a"))
+        n.filterDay("ravi kumar", "e1")
+        assertEquals(Detail.Day(d1, "ravi kumar", "e1"), n.day)
+        assertEquals(Detail.Item("a"), n.top, "filtering keeps what is open beside the day")
+        // a name is memory text: only the graph id goes into saved state, and the day finds the person again by it
+        assertEquals(listOf("HOME", "d:2026-12-11:e1", "i:a"), save(n))
+        assertEquals(Detail.Day(d1, personId = "e1"), restore(save(n))!!.day)
+        n.filterDay("asha", null) // a name only on a call: kept while the app runs, not saved
+        assertEquals(listOf("HOME", "d:2026-12-11", "i:a"), save(n))
+        n.filterDay(null, "ignored")
+        assertEquals(Detail.Day(d1), n.day)
+        n.filterDay("ravi kumar", "e1")
+        n.moveDay(d2) // another day starts with everyone
+        assertEquals(Detail.Day(d2), n.day)
+    }
+
+    @Test fun theSameDayIsNotOpenedTwice() {
+        val n = NavState(Dest.HOME, emptyList())
+        n.openDay(d1)
+        n.openFromDay(Detail.Item("a"))
+        n.openDay(d1) // the memory's date is the day it was opened from: back to that day
+        assertEquals(listOf<Detail>(Detail.Day(d1)), n.stack.toList())
+        n.openFromDay(Detail.Item("a"))
+        n.openDay(d2) // another date: a day over the memory, back returns to it
+        assertEquals(listOf<Detail>(Detail.Day(d1), Detail.Item("a"), Detail.Day(d2)), n.stack.toList())
+    }
 }

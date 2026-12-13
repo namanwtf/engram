@@ -87,15 +87,23 @@ class CallsPlacesModel(private val c: AppController, private val scope: Coroutin
     }
 
     /** "Delete an hour or a day": what [source] kept from [from] to [to], and for places the fixes still waiting in that time. */
-    fun deleteBetween(source: CaptureSource, from: Long, to: Long) {
+    fun deleteBetween(source: CaptureSource, from: Long, to: Long) = deleteBetween(listOf(source), from, to)
+
+    /** The same for several sources at once (calls and places of an hour, from the Day page), said in one message. */
+    fun deleteBetween(sources: List<CaptureSource>, from: Long, to: Long) {
+        if (sources.isEmpty()) return
+        val places = CaptureSource.PLACES in sources
         scope.launch {
             // the fixes still waiting are taken in first, so the store's cut of the open stay sees all of it; then none before [to] stays
             val config = withContext(Dispatchers.IO) {
-                if (source == CaptureSource.PLACES) runCatching { PlacesSource.processNow(c.app) }
+                if (places) runCatching { PlacesSource.processNow(c.app) }
                 PlacesSource.config(c.app)
             }
-            val r = c.changeAndSay(R.string.msg_deleted_time, R.string.msg_forget_failed) { local.forgetBetween(source, from, to, config) }
-            if (r is Outcome.Ok && source == CaptureSource.PLACES) withContext(Dispatchers.IO) { runCatching { PlacesSource.dropFixes(c.app, from, to) } }
+            val r = c.changeAndSay(R.string.msg_deleted_time, R.string.msg_forget_failed) {
+                // one after the other, not in one transaction: a forget may compact the file, which cannot run inside one
+                sources.forEach { local.forgetBetween(it, from, to, config) }
+            }
+            if (r is Outcome.Ok && places) withContext(Dispatchers.IO) { runCatching { PlacesSource.dropFixes(c.app, from, to) } }
         }
     }
 

@@ -63,6 +63,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.extract.BookingAttrs
 import io.github.namanwtf.engram.core.model.Item
+import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.LocalOnly
 import io.github.namanwtf.engram.core.model.UserState
@@ -226,10 +227,12 @@ private fun ItemBody(d: ItemDetail, actions: ItemActions, onOpenPerson: (String)
             val summary = if (LocalOnly.isLocalOnly(item)) "" else item.displaySummary()
             if (summary.isNotBlank() && item.kind != ItemKind.VOICE) Text(summary, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             // the date opens its day (D153): a calendar event's own day, anything else the day it was kept
-            val shownAt = if (item.kind == ItemKind.EVENT && item.dueAt != null) item.dueAt!! else item.createdAt
+            val event = item.kind == ItemKind.EVENT && item.source == CaptureSource.CALENDAR && item.dueAt != null
+            val shownAt = if (event) item.dueAt!! else item.createdAt
             val openLabel = stringResource(R.string.daypage_open_this_day)
             Text(
-                stringResource(item.source.labelRes()) + " · " + Format.dateTime(item.createdAt),
+                // a calendar event is said by when it starts, the day it opens (not when it was read from the calendar)
+                stringResource(item.source.labelRes()) + " · " + Format.dateTime(shownAt),
                 style = MaterialTheme.typography.labelLarge,
                 color = if (onOpenDay != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = if (onOpenDay == null) Modifier else Modifier

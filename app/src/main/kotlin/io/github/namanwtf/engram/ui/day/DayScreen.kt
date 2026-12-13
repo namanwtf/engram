@@ -47,6 +47,8 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -65,7 +67,9 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.day.Day
 import io.github.namanwtf.engram.core.day.DayEntry
@@ -102,19 +106,22 @@ import kotlin.math.abs
 @Composable
 fun DayScreen(
     date: LocalDate,
+    person: String?,
+    personId: String?,
     model: DayModel,
     selectedItemId: String?,
     onBack: (() -> Unit)?,
     onMove: (LocalDate) -> Unit,
+    onPerson: (key: String?, entityId: String?) -> Unit,
     onOpenItem: (String) -> Unit,
     onOpenPerson: (String) -> Unit,
 ) {
-    var person by rememberSaveable(date) { mutableStateOf<String?>(null) }
-    val load by remember(date, person) { model.day(date, person) }.collectAsStateWithLifecycle(initialValue = DayLoad.Loading)
-    // while another person's filter is read, the day as it was stays on screen
-    var shown by remember(date) { mutableStateOf<DayLoad>(DayLoad.Loading) }
-    if (load !is DayLoad.Loading) shown = load
-    DayContent(date, shown, model, selectedItemId, person, { person = it }, onBack, onMove, onOpenItem, onOpenPerson)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // the state is kept across a change of filter (produceState keeps its value), so the day as it was stays on screen meanwhile
+    val load by produceState<DayLoad>(DayLoad.Loading, date, person, personId, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { model.day(date, person, personId).collect { value = it } }
+    }
+    DayContent(date, load, model, selectedItemId, onPerson, onBack, onMove, onOpenItem, onOpenPerson)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -124,8 +131,7 @@ fun DayContent(
     load: DayLoad,
     actions: DayActions,
     selectedItemId: String?,
-    person: String?,
-    onPerson: (String?) -> Unit,
+    onPerson: (key: String?, entityId: String?) -> Unit,
     onBack: (() -> Unit)?,
     onMove: (LocalDate) -> Unit,
     onOpenItem: (String) -> Unit,
@@ -134,18 +140,23 @@ fun DayContent(
     val resources = LocalResources.current
     val heading = Format.dayHeading(resources, date)
     val today = LocalDate.now(Format.clock)
-    val day = (load as? DayLoad.Ready)?.day
+    val ready = load as? DayLoad.Ready
     var noting by rememberSaveable(date) { mutableStateOf(false) }
     var picking by rememberSaveable { mutableStateOf(false) }
     var deletingHour by rememberSaveable(date) { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Item?>(null) }
     var forgetting by remember { mutableStateOf<String?>(null) }
+    var forgettingStay by remember { mutableStateOf<DayEntry.Stay?>(null) }
     var namingStay by remember { mutableStateOf<DayEntry.Stay?>(null) }
     var namingCall by remember { mutableStateOf<DayEntry.Call?>(null) }
-    val rowActions = RowActions(
-        open = onOpenItem, edit = { editing = it }, notMine = { forgetting = it }, nameStay = { namingStay = it }, nameCall = { namingCall = it },
-    )
+    val open by rememberUpdatedState(onOpenItem)
+    val rowActions = remember {
+        RowActions(
+            open = { open(it) }, edit = { editing = it }, notMine = { forgetting = it }, notMineStay = { forgettingStay = it },
+            nameStay = { namingStay = it }, nameCall = { namingCall = it },
+        )
+    }
 
     ScreenFrame(
         title = heading,
@@ -187,7 +198,7 @@ fun DayContent(
             when (load) {
                 DayLoad.Loading -> Box(Modifier.fillMaxSize().then(swipe), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 DayLoad.Failed -> LoadError(onRetry = actions::retry, modifier = swipe)
-                is DayLoad.Ready -> DayBody(load, selectedItemId, person, onPerson, onOpenPerson, rowActions, Modifier.fillMaxSize().then(swipe))
+                is DayLoad.Ready -> DayBody(load, selectedItemId, onPerson, onOpenPerson, rowActions, Modifier.fillMaxSize().then(swipe))
             }
         }
     }
@@ -207,7 +218,7 @@ fun DayContent(
         ) { DatePicker(state) }
     }
     if (noting) NoteDialog(heading, past = date.isBefore(today), onSave = { actions.addNote(date, it); noting = false }, onDismiss = { noting = false })
-    if (deletingHour) DeleteHourDialog(day, onDismiss = { deletingHour = false }) { from, to, calls, places ->
+    if (deletingHour) DeleteHourDialog(ready?.whole, onDismiss = { deletingHour = false }) { from, to, calls, places ->
         actions.deleteHour(from, to, calls, places); deletingHour = false
     }
     editing?.let { item ->
@@ -224,6 +235,19 @@ fun DayContent(
                 }
             },
             dismissButton = { TextButton(onClick = { forgetting = null }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_cancel)) } },
+        )
+    }
+    forgettingStay?.let { stay ->
+        AlertDialog(
+            onDismissRequest = { forgettingStay = null },
+            title = { Text(stringResource(R.string.daypage_not_mine_title)) },
+            text = { Text(stringResource(R.string.daypage_not_mine_stay_body)) },
+            confirmButton = {
+                TextButton(onClick = { actions.notMine(stay); forgettingStay = null }, modifier = Modifier.heightIn(min = Spacing.minTouch)) {
+                    Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { forgettingStay = null }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
     namingStay?.let { s ->
@@ -243,6 +267,8 @@ private class RowActions(
     val open: (String) -> Unit,
     val edit: (Item) -> Unit,
     val notMine: (String) -> Unit,
+    /** A stay: only its time in this day goes. */
+    val notMineStay: (DayEntry.Stay) -> Unit,
     val nameStay: (DayEntry.Stay) -> Unit,
     val nameCall: (DayEntry.Call) -> Unit,
 )
@@ -273,7 +299,7 @@ private fun DateBar(date: LocalDate, heading: String, onMove: (LocalDate) -> Uni
 
 @Composable
 private fun DayBody(
-    load: DayLoad.Ready, selectedItemId: String?, person: String?, onPerson: (String?) -> Unit, onOpenPerson: (String) -> Unit,
+    load: DayLoad.Ready, selectedItemId: String?, onPerson: (key: String?, entityId: String?) -> Unit, onOpenPerson: (String) -> Unit,
     actions: RowActions, modifier: Modifier,
 ) {
     val day = load.day
@@ -286,7 +312,7 @@ private fun DayBody(
                 modifier = Modifier.padding(horizontal = Spacing.m, vertical = Spacing.s).semantics { heading() },
             )
         }
-        if (day.people.isNotEmpty()) item(key = "people") { People(day, person, onPerson, onOpenPerson) }
+        if (day.people.isNotEmpty()) item(key = "people") { People(day, load.person, onPerson, onOpenPerson) }
         if (day.notes.isNotEmpty()) {
             item(key = "notes") { SectionHeader(stringResource(R.string.daypage_notes)) }
             items(day.notes, key = { "note:" + it.id }) { n ->
@@ -318,14 +344,14 @@ private fun DayBody(
 
 /** The people of the day as chips: a tap shows only what involves them; when they are in the people graph, their page is a tap away. */
 @Composable
-private fun People(day: Day, person: String?, onPerson: (String?) -> Unit, onOpenPerson: (String) -> Unit) {
+private fun People(day: Day, person: String?, onPerson: (key: String?, entityId: String?) -> Unit, onOpenPerson: (String) -> Unit) {
     Column(Modifier.padding(horizontal = Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         SectionHeader(stringResource(R.string.daypage_people), Modifier)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
             for (p in day.people) {
                 FilterChip(
                     selected = p.key == person,
-                    onClick = { onPerson(if (p.key == person) null else p.key) },
+                    onClick = { if (p.key == person) onPerson(null, null) else onPerson(p.key, p.entityId) },
                     label = { Text(p.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     modifier = Modifier.heightIn(min = Spacing.minTouch),
                 )
@@ -335,7 +361,7 @@ private fun People(day: Day, person: String?, onPerson: (String?) -> Unit, onOpe
         if (chosen != null) {
             Text(stringResource(R.string.daypage_filtered, chosen.name), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                TextButton(onClick = { onPerson(null) }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.daypage_show_everyone)) }
+                TextButton(onClick = { onPerson(null, null) }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.daypage_show_everyone)) }
                 chosen.entityId?.let { id ->
                     TextButton(onClick = { onOpenPerson(id) }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.daypage_open_person, chosen.name)) }
                 }
@@ -411,7 +437,7 @@ private fun StayRow(e: DayEntry.Stay, selected: Boolean, actions: RowActions) {
     val notMine = stringResource(R.string.daypage_not_mine)
     LineRow(Format.time(e.start), title, notes, selected, menu = { close ->
         MenuItem(name) { close(); actions.nameStay(e) }
-        MenuItem(notMine) { close(); actions.notMine(e.itemId) }
+        MenuItem(notMine) { close(); actions.notMineStay(e) }
     }) { actions.open(e.itemId) }
 }
 
@@ -435,7 +461,9 @@ private fun MeetingRow(e: DayEntry.Meeting, selected: Boolean, actions: RowActio
     val notMine = stringResource(R.string.daypage_not_mine)
     LineRow(
         if (e.allDay) stringResource(R.string.daypage_all_day) else Format.time(e.start),
-        e.item.displayTitle(), listOfNotNull(time, e.location.ifBlank { null }, with).joinToString(" · "), selected,
+        e.item.displayTitle(),
+        listOfNotNull(if (e.startsBefore) stringResource(R.string.daypage_began_before) else null, time, e.location.ifBlank { null }, with).joinToString(" · "),
+        selected,
         menu = { close ->
             MenuItem(edit) { close(); actions.edit(e.item) }
             MenuItem(notMine) { close(); actions.notMine(e.item.id) }
@@ -466,7 +494,7 @@ private fun NotificationsRow(e: DayEntry.Notifications, app: String, selectedIte
     val title = if (e.senders.size >= 2) {
         stringResource(R.string.daypage_notifications, app, messages, pluralStringResource(R.plurals.daypage_people_count, e.senders.size, e.senders.size))
     } else stringResource(R.string.daypage_notifications_one_person, app, messages)
-    val state = stringResource(if (open) R.string.action_less else R.string.action_more)
+    val state = stringResource(if (open) R.string.daypage_expanded else R.string.daypage_collapsed)
     Column {
         TimeRow(Format.time(e.start)) {
             androidx.compose.material3.Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
@@ -530,7 +558,8 @@ private fun PromiseRow(e: DayEntry.Promise, actions: RowActions) {
 
 @Composable
 private fun NoteDialog(heading: String, past: Boolean, onSave: (String) -> Unit, onDismiss: () -> Unit) {
-    var text by rememberSaveable { mutableStateOf("") }
+    // not saved with the Activity: what is typed is memory text, kept only while the dialog is open
+    var text by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.daypage_note_title, heading)) },

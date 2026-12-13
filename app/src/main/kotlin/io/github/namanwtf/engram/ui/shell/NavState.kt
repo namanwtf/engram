@@ -23,15 +23,20 @@ sealed interface Detail {
     data class Item(val id: String) : Detail
     data class Person(val id: String) : Detail
     data class Settings(val page: SettingsPage) : Detail
-    /** The Day page of [date]. On a wide screen it takes the list's place, and what is opened from it shows beside it. */
-    data class Day(val date: LocalDate) : Detail
+    /**
+     * The Day page of [date]. On a wide screen it takes the list's place, and what is opened from it shows beside it. [person]: the
+     * person the day is filtered to (a [io.github.namanwtf.engram.core.day.DayPerson.key]), kept here so folding, unfolding and back
+     * keep it; [personId]: their id in the people graph, when they have one. Only the id is saved with the Activity: a name is memory
+     * text, so a filter by a name that is in no graph is not kept when Android ends the process.
+     */
+    data class Day(val date: LocalDate, val person: String? = null, val personId: String? = null) : Detail
 }
 
 internal fun Detail.encode(): String = when (this) {
     is Detail.Item -> "i:$id"
     is Detail.Person -> "p:$id"
     is Detail.Settings -> "s:${page.name}"
-    is Detail.Day -> "d:$date"
+    is Detail.Day -> "d:$date" + (personId?.let { ":$it" } ?: "")
 }
 
 /** The other half of [encode]. Anything that is not well formed (empty, wrong prefix, unknown page) is dropped: saved state can come from another version. */
@@ -39,7 +44,12 @@ internal fun decodeDetail(s: String): Detail? = when {
     s.startsWith("i:") && s.length > 2 -> Detail.Item(s.substring(2))
     s.startsWith("p:") && s.length > 2 -> Detail.Person(s.substring(2))
     s.startsWith("s:") -> SettingsPage.entries.firstOrNull { it.name == s.substring(2) }?.let { Detail.Settings(it) }
-    s.startsWith("d:") -> runCatching { LocalDate.parse(s.substring(2)) }.getOrNull()?.let { Detail.Day(it) }
+    s.startsWith("d:") -> {
+        val rest = s.substring(2)
+        val date = rest.substringBefore(':')
+        val id = rest.substringAfter(':', "").ifEmpty { null }
+        runCatching { LocalDate.parse(date) }.getOrNull()?.let { Detail.Day(it, personId = id) }
+    }
     else -> null
 }
 
@@ -93,6 +103,9 @@ class NavState(initialDest: Dest, initialStack: List<Detail>) {
     fun openDay(date: LocalDate) {
         val top = top
         if (top is Detail.Day) { if (top.date != date) stack[stack.lastIndex] = Detail.Day(date); return }
+        // the same day just below (its memory's date tapped): back to it, not a second copy
+        val below = stack.getOrNull(stack.lastIndex - 1)
+        if (below is Detail.Day && below.date == date) { stack.removeAt(stack.lastIndex); return }
         if (dest == Dest.SETTINGS) { dest = Dest.HOME; stack.clear() }
         stack.add(Detail.Day(date))
     }
@@ -103,6 +116,13 @@ class NavState(initialDest: Dest, initialStack: List<Detail>) {
         if (i < 0) { openDay(date); return }
         while (stack.size > i + 1) stack.removeAt(stack.lastIndex)
         stack[i] = Detail.Day(date)
+    }
+
+    /** Filters the open day to [person] (a day person's key, and their graph id when they have one), or shows everyone (null). */
+    fun filterDay(person: String?, personId: String?) {
+        val i = dayIndex
+        if (i < 0) return
+        stack[i] = (stack[i] as Detail.Day).copy(person = person, personId = if (person == null) null else personId)
     }
 
     /** Opens something picked in the open day: it replaces what was opened from the day before, and back returns to the day. */

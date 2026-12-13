@@ -63,6 +63,8 @@
     <string name="daypage_with">With %1$s</string>
     <string name="daypage_notifications">%1$s: %2$s, %3$s</string>
     <string name="daypage_notifications_one_person">%1$s: %2$s</string>
+    <string name="daypage_expanded">Expanded</string>
+    <string name="daypage_collapsed">Collapsed</string>
     <plurals name="daypage_messages">
         <item quantity="one">%d message</item>
         <item quantity="other">%d messages</item>
@@ -86,6 +88,7 @@
     <string name="daypage_not_mine">Not part of my day</string>
     <string name="daypage_not_mine_title">Not part of your day?</string>
     <string name="daypage_not_mine_body">It is forgotten, as with Forget on its own screen, and cannot be brought back.</string>
+    <string name="daypage_not_mine_stay_body">This stay is deleted from this day. If it began the day before or goes on to the next day, that part is kept.</string>
 
     <string name="daypage_add_note">Add a note to this day</string>
     <string name="daypage_note_title">A note about %1$s</string>

@@ -10,6 +10,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import io.github.namanwtf.engram.R
@@ -31,7 +33,7 @@ fun ListContent(models: SessionModels, nav: NavState) = CompositionLocalProvider
     val day = nav.day
     if (day != null) {
         // on a wide screen the open day is the list (D153); back closes it
-        key(day.date) { DayPane(models, nav, day, showBack = true) }
+        DayPane(models, nav, day, showBack = true)
         return@CompositionLocalProvider
     }
     when (nav.dest) {
@@ -60,7 +62,8 @@ fun ListContent(models: SessionModels, nav: NavState) = CompositionLocalProvider
  */
 @Composable
 fun DetailContent(models: SessionModels, nav: NavState, top: Detail, showBack: Boolean) {
-    CompositionLocalProvider(LocalCallsPlaces provides models.local) { key(top) {
+    // a day keeps its place while its filter changes
+    CompositionLocalProvider(LocalCallsPlaces provides models.local) { key(if (top is Detail.Day) top.date else top) {
         val back: (() -> Unit) = { nav.back() }
         when (top) {
             is Detail.Item -> ItemDetailScreen(
@@ -81,17 +84,28 @@ fun DetailContent(models: SessionModels, nav: NavState, top: Detail, showBack: B
     } }
 }
 
+/**
+ * The saved state of the open days (scroll, an open group, a dialog), kept by date: the Day page moves between the list's place and the
+ * detail's when the phone is folded or unfolded, and leaves the screen when something opened from it covers it; both keep its state.
+ */
+val LocalDayStates = staticCompositionLocalOf<SaveableStateHolder?> { null }
+
 /** The Day page (D153): what is picked in it opens beside it on a wide screen, over it on a phone held upright. */
 @Composable
 private fun DayPane(models: SessionModels, nav: NavState, day: Detail.Day, showBack: Boolean) {
     val selected = (nav.besideDay as? Detail.Item)?.id
-    DayScreen(
-        date = day.date, model = models.day, selectedItemId = selected,
-        onBack = if (showBack) ({ nav.back() }) else null,
-        onMove = { nav.moveDay(it) },
-        onOpenItem = { nav.openFromDay(Detail.Item(it)) },
-        onOpenPerson = { nav.openFromDay(Detail.Person(it)) },
-    )
+    val content = @Composable {
+        DayScreen(
+            date = day.date, person = day.person, personId = day.personId, model = models.day, selectedItemId = selected,
+            onBack = if (showBack) ({ nav.back() }) else null,
+            onMove = { nav.moveDay(it) },
+            onPerson = { key, id -> nav.filterDay(key, id) },
+            onOpenItem = { nav.openFromDay(Detail.Item(it)) },
+            onOpenPerson = { nav.openFromDay(Detail.Person(it)) },
+        )
+    }
+    val states = LocalDayStates.current
+    key(day.date) { if (states != null) states.SaveableStateProvider("day:${day.date}") { content() } else content() }
 }
 
 /** The empty right-hand pane on a wide screen: one plain line. */
