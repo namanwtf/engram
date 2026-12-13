@@ -42,7 +42,7 @@ class BackupInstrumentedTest {
 
     @After fun tearDown() { Vault(ctx).destroy(); BackupPrefs(ctx).clear(); dir.deleteRecursively() }
 
-    private fun backups(v: Vault) = Backups(ctx, v, folderOf = { DirBackupFolder(dir) }).also { it.prefs.folder = Uri.fromFile(dir).toString() }
+    private fun backups(v: Vault) = Backups(ctx, v, folderOf = { DirBackupFolder(dir) }, granted = { true }).also { it.prefs.folder = Uri.fromFile(dir).toString() }
 
     @Test fun anAutomaticBackupRestoresIntoANewVaultWithTheWordsAlone() {
         val photo = Random(9).nextBytes(120_000)

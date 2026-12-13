@@ -51,7 +51,7 @@ class SnapshotInstrumentedTest {
 
     @After fun tearDown() { Vault(ctx).destroy(); BackupPrefs(ctx).clear(); dir.deleteRecursively(); staging.deleteRecursively() }
 
-    private fun backups(v: Vault) = Backups(ctx, v, folderOf = { DirBackupFolder(dir) }).also { it.prefs.folder = Uri.fromFile(dir).toString() }
+    private fun backups(v: Vault) = Backups(ctx, v, folderOf = { DirBackupFolder(dir) }, granted = { true }).also { it.prefs.folder = Uri.fromFile(dir).toString() }
 
     private fun note(v: Vault, text: String, attachments: List<NewAttachment> = emptyList(), kind: ItemKind = ItemKind.NOTE): String =
         (v.session!!.store.capture(NewCapture(CaptureSource.MANUAL, kind, text, createdAt = 1_000L, attachments = attachments)) as CaptureResult.Stored).itemId
@@ -64,7 +64,7 @@ class SnapshotInstrumentedTest {
         val id = note(a, "receipt from the chemist", listOf(NewAttachment("image", "image/jpeg", photo)), ItemKind.PHOTO)
         a.session!!.store.consents.set(CaptureSource.SHARE.wire, true, "test")
         a.lock()
-        // captured while locked: waits sealed in the inbox, and goes into the snapshot as it is
+        // captured while locked: waits sealed in the inbox; it is not in the snapshot (D131), it goes into the next one after an unlock
         a.enqueue(NewCapture(CaptureSource.MANUAL, ItemKind.NOTE, "written while locked", createdAt = 2_000L))
         val mkKs = File(ctx.filesDir, "vault/mk.ks").readBytes()
         assertEquals(VaultState.LOCKED, a.state.value)
@@ -90,7 +90,7 @@ class SnapshotInstrumentedTest {
         val item = store.getItem(id)!!
         assertEquals("receipt from the chemist", item.text)
         assertArrayEquals(photo, store.readAttachment(item.attachments.single().id))
-        assertTrue("the envelope that waited was filed", store.db.query("SELECT text FROM items") { it.getString(0) }.contains("written while locked"))
+        assertFalse("an envelope is never restored from a snapshot", store.db.query("SELECT text FROM items") { it.getString(0) }.contains("written while locked"))
         for (src in Restorer.SOURCES_OFF) assertFalse(src, store.consents.isEnabled(src))
         assertTrue(store.audit.list().any { it.action == "restore" })
         assertEquals("the same words stay the backup words", words, n.backupWords())
@@ -132,14 +132,14 @@ class SnapshotInstrumentedTest {
             }
             false
         }
-        assertEquals(Backups.Outcome.Failed(BackupFailure.UNLOCKED), outcome)
+        assertEquals(Backups.Outcome.Unlocked, outcome)
         assertEquals(VaultState.UNLOCKED, a.state.value)
         assertTrue("the unlock did not wait for the copy ($unlockedIn ms)", unlockedIn in 0..15_000)
         assertTrue("nothing of the copy is left", dir.list().isNullOrEmpty())
         assertNull(b.prefs.writing)
         assertNull("not shown as a failure: it is made again at the next lock", b.prefs.lastFailure)
         // and while open, the daily job makes nothing
-        assertEquals(Backups.Outcome.Failed(BackupFailure.UNLOCKED), b.runSnapshot())
+        assertEquals(Backups.Outcome.Unlocked, b.runSnapshot())
         a.lock()
         assertTrue(b.runSnapshot() is Backups.Outcome.Done)
     }
@@ -201,4 +201,45 @@ class SnapshotInstrumentedTest {
         }
         return false
     }
+
+    @Test fun newWordsCutOffTheOldWordsForEveryLaterSnapshot() {
+        val photo = Random(21).nextBytes(80_000)
+        val a = Vault(ctx)
+        a.create()
+        val oldWords = a.backupWords()!!
+        val id = note(a, "the locker code is 4471", listOf(NewAttachment("image", "image/jpeg", photo)), ItemKind.PHOTO)
+        val oldDbKey = a.session!!.keys.db.copyOf()
+        a.lock()
+        val b = backups(a)
+        val old = File(dir, (b.runSnapshot() as Backups.Outcome.Done).name)
+
+        a.unlock()
+        val newWords = a.newBackupWords()
+        assertEquals(newWords, a.backupWords())
+        assertTrue("the memory is open again, with everything in it", a.session!!.store.readAttachment(a.session!!.store.getItem(id)!!.attachments.single().id)!!.contentEquals(photo))
+        assertFalse("a new master key: a new database key", a.session!!.keys.db.contentEquals(oldDbKey))
+        a.lock()
+        b.prefs.forgetLast()
+        val new = File(dir, (b.runSnapshot() as Backups.Outcome.Done).name)
+
+        // the old words open the old snapshot...
+        val m1 = new.parentFile!!.let { old.inputStream().buffered().use { VaultSnapshot.restore(it, Recovery.fromPhrase(oldWords)!!, staging, Schema.VERSION) }.master }
+        staging.deleteRecursively()
+        // ...but not the new one's mk.rec,
+        val e = runCatching { new.inputStream().buffered().use { VaultSnapshot.restore(it, Recovery.fromPhrase(oldWords)!!, staging, Schema.VERSION) } }.exceptionOrNull()
+        assertEquals(io.github.namanwtf.engram.core.export.ExportException.Reason.WRONG_PHRASE, (e as io.github.namanwtf.engram.core.export.ExportException).reason)
+        // ...nor its database, with the key the old master key gives (the new snapshot staged with the new words to get at the file)
+        new.inputStream().buffered().use { VaultSnapshot.restore(it, Recovery.fromPhrase(newWords)!!, staging, Schema.VERSION) }.master.fill(0)
+        val k1 = io.github.namanwtf.engram.core.crypto.VaultKeys(m1)
+        assertNull("the old master key does not open the new database", io.github.namanwtf.engram.vault.SqlCipherDb.openOrNull(File(staging, "engram.db"), k1.db))
+        staging.deleteRecursively()
+
+        // and a restore with the new words alone brings it all back
+        a.destroy()
+        val n = Vault(ctx)
+        new.inputStream().buffered().use { n.restoreSnapshot(it, Recovery.fromPhrase(newWords)!!) }
+        n.endRestore()
+        assertArrayEquals(photo, n.session!!.store.readAttachment(n.session!!.store.getItem(id)!!.attachments.single().id))
+    }
 }
+
