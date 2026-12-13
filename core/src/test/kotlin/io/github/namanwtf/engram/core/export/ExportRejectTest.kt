@@ -42,7 +42,7 @@ class ExportRejectTest {
     @Test fun aWrongPhraseIsToldApartFromAMistypedOne() {
         assertRejected(file, Phrase().words, ExportException.Reason.WRONG_PHRASE)
         val words = p.words.split(' ').toMutableList()
-        words[3] = words[3].reversed()
+        words[3] = "qqqq" // never a word of the list: a reversed word sometimes was one, which made this test fail at random
         assertRejected(file, words.joinToString(" "), ExportException.Reason.BAD_PHRASE)
         assertRejected(file, words.take(16).joinToString(" "), ExportException.Reason.BAD_PHRASE)
         assertRejected(file, "", ExportException.Reason.BAD_PHRASE)
