@@ -1065,7 +1065,8 @@ from day 3 with the reason.
 **D134. Keep the last N good backups; forget reaches them by rotation, and at once on request after "forget everything".** N is 3 by
 default, 1 to 10, set on the Backup page; exports and snapshots of the set count alike (tested). The rotation keeps the new backup
 and the newest N-1 others of the set and runs only after the new one is named; the new one stays even when the clock went back, and a
-backup named more than a day in the future counts as the oldest, so a wrong clock cannot keep one for ever. A forgotten item is in no
+backup named more than a day in the future counts as older than every other (the earliest of those first), so a wrong clock cannot
+keep one for ever; the order never depends on the order the folder lists its files in. A forgotten item is in no
 backup written after the forget: the database runs with `secure_delete`, a forget merges the full-text index and runs `VACUUM`, and
 the close at lock finishes a compaction left pending and checkpoints any WAL. A compaction put off for the charger is run at that
 close while charging, and always when a backup folder is chosen; if one still cannot finish (no room for `VACUUM`), the close keeps a
@@ -1130,17 +1131,25 @@ recovery while the marker is there, with whichever master key opened the vault (
 checked against `rotate.words` and `rotate.rec`), and picks up at the step it stopped at (each step can be repeated). Steps that
 rename two files are ordered so that every state between them is picked up: the inbox's public key is put in place before its
 private key (a capture sealed while locked between the two renames is sealed to the new key, whose private half is still in
-`rotate.key`), and `finish` also finishes the reverse state. An envelope that does not open (damaged, too large) is left as the inbox
-would reject it; any other error while sealing again (a read or write error, no memory) stops the change, which is tried again at
-the next unlock. The re-key needs free storage about the size of the database (its journal keeps the old pages): it is checked before
+`rotate.key`), and `finish` also finishes the reverse state. No single bad item stops the change (which would keep the memory
+closed for good): a wrapped file key that does not open stays as it was; set-aside envelopes (`.failed`, never filed again) are
+deleted, not sealed again; a waiting envelope that cannot be sealed again for any reason but a read or write error (damaged, too
+large, no memory for it) is deleted; the count is noted in the activity log at the next opening ("Dropped a damaged capture"). Only a
+read or write error stops the change, to be tried again at the next unlock. The re-key needs free storage about the size of the database (its journal keeps the old pages): it is checked before
 `rotate.ok` is written (new words are refused, the old ones still work) and again before the re-key; a change cut off that cannot
 finish for want of space says so at unlock and recovery ("free some space", `NotEnoughSpaceException`), and SQLite's "disk full" during
 the re-key is reported the same way. A lock asked for while the keys change (the screen went off) still applies: the memory opens with
-the new key and locks at once, and the new words are not put on screen (Settings > Backup words shows them). The old key
+the new key and locks at once, and the new words are not put on screen (Settings > Backup words shows them). The open session is
+taken for the change only if no lock came first (a lock during the inbox's drain queues a close that wipes the keys): otherwise
+nothing is changed. From that moment until the change is over no snapshot starts or goes on (a flag the snapshot job reads, and a
+generation bump right before the files change), and a snapshot is refused while any `vault/rotate.*` file is there, being prepared or
+prepared. After "forget everything" the kept words are replaced only when the change succeeds; when it cannot (no free space), the
+old words still open the empty memory and Engram says so. The old key
 opens the database until the re-key, which is atomic; if the re-key happened and the next step did not, the new key opens it. Tested
 on the JVM with a crash before every step, a recovery with either words after a crash, a failed re-key, and a wrong key; and on the
 phone: after new words, the old words open old snapshots but not a new one, and the old database key does not open the new snapshot's
 database. Also on the JVM: a crash between the two inbox renames with a capture made meanwhile, the reverse state, a damaged envelope,
-and too little free space before and during the change. Rejected: re-wrapping MK only (cuts nothing off); a new vault filled by an export and import (twice the space, and slow).
+an envelope whose opening runs out of memory, a read error, and too little free space before and during the change; on the phone, a
+lock during the drain refuses the change and the next snapshot is the old, whole memory. Rejected: re-wrapping MK only (cuts nothing off); a new vault filled by an export and import (twice the space, and slow).
 The "Make new words" warning says that backups and exports made before still open with the old words, until they are deleted; the
 Home card asking to write the words down is brought back before the change starts, so a change cut off and finished later still asks.

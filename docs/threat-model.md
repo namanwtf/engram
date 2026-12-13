@@ -222,11 +222,14 @@ already on disk.
   if the Keystore key is lost part way, a recovery with the old words (before `mk.rec` was replaced) or the new ones (after) finishes
   it. The old MK opens everything until the re-key, which is one transaction (the file keys are wrapped again, with a marker row, in a
   transaction before it). The inbox's public key is put in place before its private key, so a capture sealed while locked between
-  the two is sealed to the new key and opens once the change finishes (tested). An envelope that cannot be opened is left; a read or
-  write error stops the change, to be tried again, rather than losing an envelope. The re-key needs free storage about the size of
+  the two is sealed to the new key and opens once the change finishes (tested). No single bad item stops the change (which would keep the
+  memory closed): set-aside envelopes are deleted, and a waiting one that cannot be sealed again (damaged, too large, no memory for
+  it) is deleted and noted in the activity log; only a read or write error stops the change, to be tried again at the next unlock. The re-key needs free storage about the size of
   the database: it is checked before the change starts (new words are refused and the old ones keep working) and before the re-key;
   an unlock or recovery that cannot finish for want of space says "free some space" instead of failing as if the memory were damaged.
-  A screen-off lock during the change still locks the memory once it opens with the new key. The "save your backup words" card on Home is brought back before the change starts, so a change finished
+  A screen-off lock during the change still locks the memory once it opens with the new key; one that comes while the inbox is
+  drained, before the change starts, cancels it (nothing is changed). No snapshot starts or goes on while a change is under way or any
+  of its files is there. After "forget everything" the kept words are replaced only when the change succeeds. The "save your backup words" card on Home is brought back before the change starts, so a change finished
   later (whose words were never shown) still asks the person to write the new ones down. **Still true after new words:** backups
   and exports made before keep the old contents and open with the old words, until they are deleted (rotation, or "Delete old backups
   now" after "forget everything").

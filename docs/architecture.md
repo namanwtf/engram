@@ -178,7 +178,7 @@ Both run in a coroutine of the open session, in the foreground, with progress an
  Forget everything ──► new words (a new master key) ──► names of this set's backups kept ──► "Delete old backups now" deletes those
  Make new words ──► Vault.newBackupWords: close ──► KeyRotation.prepare (rotate.* beside the old keys, then rotate.ok) ──► finish:
           file keys wrapped again ──► SQLCipher rekey ──► inbox key pair, envelopes sealed again ──► words, mk.rec, mk.ks ──► open
-          (cut off: finished by Vault.unlock / recover before the memory opens; no snapshot while rotate.ok exists)
+          (cut off: finished by Vault.unlock / recover before the memory opens; no snapshot while any rotate.* file exists)
 ```
 
 The folder is a `SafBackupFolder` (Storage Access Framework, by display name); the JVM tests use `DirBackupFolder`. A snapshot is
