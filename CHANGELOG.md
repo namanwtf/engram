@@ -42,6 +42,15 @@
   resume" stops every location request. Delete an hour or a day of either, up to now (also while it is off): stays that cross it
   are cut, not lost. Or delete a place with all its stays.
 - Exports now hold calls, places and stays. Exports made by 0.3.0 still restore.
+- Day page: "Days" on Home opens today as one timeline; the arrows, a swipe or a date picker go to any other day. Tap a day
+  heading in Everything, or the date of a memory, to open that day. On an unfolded phone the day shows next to what you open.
+- A day shows where you stayed ("At Home, 0:00-9:10"), with the time between said as moving or not known (never a route), your
+  meetings and who was in them, your calls (missed ones stand out), notifications by app and hour ("WhatsApp: 12 messages, 3
+  people", tap to see them), screenshots, notes, voice notes and saved things, promises made or due, and reminders. A line at the
+  top sums it up: "At Home and Work. Met Asha and Ravi. 3 calls. 2 promises."
+- The people of a day are chips: tap one to see only what involves them, and open their page when Engram knows them.
+- Fix things where you see them: name a place, change who a call was with, edit a title or summary, "Not part of my day" (forgets
+  it), add a note to the day, or delete an hour of places and calls.
 
 - Automatic backup (Settings > Backup): choose a folder once (on the phone, an SD card, a USB drive, or a folder your own sync app
   copies). Engram then writes an encrypted backup there once a day while the phone is charging and Engram is locked (overnight, for

@@ -26,6 +26,8 @@ not shipped in this version.
 Calls and places (D140, D141) use no model: stays come from a fixed rule over location fixes (`StayDetector`), call names from the
 dialer's cached name, place names from the person. No location or place-name database is shipped or downloaded.
 
+The Day page (D150) uses no model either: its timeline, groups and header sentence are fixed rules and string templates.
+
 ## OCR
 
 ### Pin table

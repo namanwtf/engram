@@ -694,6 +694,16 @@ it (the person, a linked app, a source), removes the reminder of what it forgot 
 the next unlock also drops reminders of items that are gone. Deleting the vault clears the book and every notification of Engram's.
 Alarms are armed again at boot and whenever a reminder is set, not at every start of the process.
 
+## The Day page
+
+The Day page (D150 to D154) reads one day from the open memory when it is shown and keeps nothing: no cache, no file, no index of
+days beyond the two time indexes on columns the memory already had (D151). It shows calls and stays because it is Engram's own
+screen; it hands nothing to Cosmos Link, an AI request, a card or the people graph, and a name only on a call stays a filter chip.
+It posts no notification and schedules nothing. Its corrections are the store's existing ones, with their audit rows; a note
+typed on it is a typed note under the typed notes' switch (D152). The saved navigation state gains a date (the day open), nothing
+of what the day holds. Anyone who can see the unlocked screen sees a whole day at once, calls and places included: the same as
+the item screens, gathered in one place.
+
 ## Setup and source health
 
 "Set up Engram" (D120) and the health report (D122) read Android's answers (accesses, notification permission, battery
@@ -749,6 +759,13 @@ count, the boot broadcast arriving (or not) after a restart on MagicOS, the job 
 from the guide, the lock's five-minute grace while a settings page the guide opened is on screen (longer than the two minutes of
 D95: while it lasts, someone who picks up the unlocked phone in a maker's settings can switch back to an open Engram), and the guide's layout on both fold states. The false-alarm rate of
 the quiet rule is measured on simulated sources only, not on real notification histories.
+
+Day page (unreleased): the assembly was tested on the JVM (order, groups, the header, time zones and the 23- and 25-hour days,
+empty days, a day of only stays, the filter by person, that the corrections and the day note go through the store, every query
+through an index) and timed on a synthetic two years with sqlite-jdbc. Not verified on a phone: the timings with SQLCipher on the
+owner's Honor Magic V6 (the 150 ms bound was measured only on the build machine), the swipe between days next to the vertical
+scroll, the date picker, the page beside a memory on the unfolded screen and alone when folded, TalkBack on the timeline, and app
+names of notifications on Android 11+ (package visibility; the package name shows when the label cannot be read).
 
 ## What root can and cannot do
 

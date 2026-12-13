@@ -1225,3 +1225,55 @@ on-device. Calls and stays are never sent, whatever their labels (D142). An answ
 is refused (D114). "Open in Atom" is a share of one item's text to Atom's screen under Atom's own settings, and is unchanged. The
 switch and the time "Not now" holds the Home card of D170 are kept in the plain preferences (a yes or no and a time, nothing from
 the memory), cleared with the vault.
+
+## 2026-12-13 (Day page)
+
+Numbered from D150 (the block of this work).
+
+**D150. A day is assembled when it is shown, from one indexed read per source.** `core/day/DayAssembler.day(date, zone)` reads
+the day's window (its first instant to the next day's first instant in the phone's zone, so a day is 23 or 25 hours across a change
+of clock time) with one query per source, each through an index on time: items kept that day (`items_created`), their pictures and
+people, things due that day and calendar events starting that day (`items_due`, events looked up to 14 days back so one that began
+earlier still shows), the facts of those events, calls and stays (`calls_started`, `stays_arrived` through `LocalSources.between`),
+promises made that day and promises due that day (`commitments_due`). `DayAssembler.assemble` is pure: it orders one timeline (all-day
+events first, then by time), cuts stays at midnight and says so, fills the time between stays with "moving" (3 hours or less between
+two stays) or "not known" (before the first stay, after the last one up to now, or longer), never a track; groups notifications by
+app and clock hour (an hour repeated when the clock goes back is its own group); gathers the people of the day (found in items,
+meeting attendees, the name on a call) by their normalised name; and makes the header from facts (`DaySummary`) that `DayPhrases`
+turns into words: English in `:core` for tests, the app's own from string resources, so Hindi is a translation of those strings.
+Nothing of a day is stored or cached; a change to the memory reads the day again. Measured on the JVM (sqlite-jdbc, no SQLCipher, one
+core of the build machine): a synthetic two years (per day 150 notifications, 6 stays, 8 calls, 15 screenshots, 3 calendar events
+and 1 promise; 40 people) is 285 MB, 142 MB a year with 1 KB of vectors per item; assembling any of 62 days spread over the two years
+takes 21 ms median, 38 ms at the 95th percentile and 59 ms at worst (limit 150 ms), and 11 ms filtered to one person. The test
+builds the database with plain batched inserts in about 8 s and runs in the normal `:core:test` (about 40 s in all), so CI runs it on
+every build; no separate task was needed. Not measured on a phone (see threat-model.md).
+
+**D151. Time indexes made at every open, without a schema change.** `items_due` (on `items(due_at)`) and `commitments_due` (on
+`commitments(due_at)`), both partial (`WHERE due_at IS NOT NULL`), are created with `CREATE INDEX IF NOT EXISTS` after the migrations
+at every open, so a memory from an earlier build gets them at its next unlock and the schema stays at version 6 (versions 7 and 8 are
+taken by other work). An index holds only what its table holds; forget removes rows, and the index with them. A test checks every
+query of the Day page with `EXPLAIN QUERY PLAN`: each reads through an index, none scans a table; joins whose order SQLite would get
+wrong are pinned with `CROSS JOIN`.
+
+**D152. A note about a day is a typed note from the source "Day page".** "Add a note to this day" keeps a typed note (kind `note`)
+with the new source `day_page` and the actor `day_page` in the audit, so the page shows it under "Your notes about this day" and not
+in the timeline. Its time is now for today and noon of that day for an earlier day (a note with the time it was typed would land on
+the wrong day); a day still to come takes no note. It goes through the sealed inbox and `Capturer` like every capture, under the
+consent key of typed notes (`manual`): switching typed notes off stops these too, and there is no separate switch. A restore leaves it
+on like typed notes (`Restorer.SOURCES_OFF` leaves out both). It can be forgotten by source in Forget, like any source.
+
+**D153. Where a day opens.** A day opens from "Days" on Home (today), from a day heading in Everything, and from the date line of a
+memory (a calendar event's own day, otherwise the day it was kept). Arrows, a horizontal swipe (mirrored for right-to-left
+languages) and a date picker move between days. `NavState` keeps the day as a detail (`d:<ISO date>`, a date only); moving to another
+day closes what was opened from the old one. On a phone held upright the day is a screen like a memory and back returns. When the
+window is wide (an unfolded foldable), the day takes the list's place and what is picked in it shows beside it; a day opened from a
+memory keeps that memory beside it, so the two are seen together. Back closes what is beside the day first, then the day.
+
+**D154. What the Day page changes, and what it does not.** Every correction goes through the store call that already makes it
+elsewhere, so the audit, forget and the other screens follow: naming or renaming a stay's place (`LocalSources.nameFromStay`,
+`rename`), who a call was with (`correctCallName`), an item's title, summary and text (`updateItem`, kept as the person's own, D103),
+"Not part of my day" (`forgetItem`, the same forget as on the item, with its reminder), and "Delete an hour of places and calls"
+(`forgetBetween` for calls, places or both, up to now; a stay crossing the hour is cut, D144). Calls and stays are shown here because
+this is Engram's own screen (D142); the page adds nothing to Cosmos Link, AI requests, cards or the people graph: a name heard only on
+a call is a chip that filters the day, never a person. The page posts no notification and schedules nothing. The people chips filter
+the timeline; a person who is in the people graph also gets a link to their page.

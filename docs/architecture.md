@@ -40,6 +40,8 @@
   - `health/` source health (D122): `QuietRules` (the normal rate and the "unusually quiet" rule, compared like with like),
     `HealthCheck.report(signals)` (the `HealthReport` that the guide, Home and the morning brief use), `HealthMarks` (two times per
     source in the vault's meta table, forgotten with the source).
+  - `day/` the Day page (D150 to D154): `DayAssembler` reads one day with one indexed query per source and assembles it (pure,
+    tested on the JVM, with a two-year timing test); `Day`, `DayEntry`, `DaySummary`, `DayPhrases` (the header's words).
   - `setup/` `MakerSettings`, the maker table of background settings pages (`resources/engram/maker-settings.json`, D123).
   - `matters/` what matters to the person (D170 to D174): `Matters` (important people, goals, work and personal labels, the feedback
     taps, all in the encrypted memory, forgotten with what they are about), `Ranker.score(candidate, context)` (the score and its plain
@@ -131,15 +133,18 @@ prepared-while-quiet are kept per day and shown in Settings > Privacy.
  first run: "Start" ──► Vault.create() (backup words kept sealed, D100) ──► Home        "Restore from a backup" ──► restore screen
  Home ─┬─ search field (both tabs)
        ├─ For you: health line (when a source looks stopped), setup card (until done or "Not now"), backup card (until saved or dismissed), cards, dates found in captures, open promises
-       ├─ Everything: chips, every capture by day (FeedRow: picture or kind icon, title, summary, source, time)
+       ├─ Everything: chips, every capture by day (FeedRow: picture or kind icon, title, summary, source, time); a day heading opens that day
+       ├─ Days ──► Day page (today): ◄ date ► (and swipe, date picker) | header sentence | people chips (filter) | notes | timeline
        └─ Add ──► capture sheet: Note | Voice | Picture (+ optional note in the same item)
  Item: picture or voice, title, summary, text ──► Add to calendar | Remind me | Open link ──► "Why Engram noticed this" (folded)
-       bottom bar: Share | Edit (title, summary, text) | Forget
+       bottom bar: Share | Edit (title, summary, text) | Forget; its date line opens its day
+ Day: stays, "moving"/"not known" gaps, meetings, calls, notifications by app and hour, captures, promises, reminders, things due
+       row menus: name the place | change who a call was with | Edit | Not part of my day; top bar: Add a note | Delete an hour of places and calls
  Settings (gear): Set up Engram (steps, source health) | Sources | Backup (words, export, restore while empty) | Models | Privacy (screenshot switch, lock, log, other apps) | Forget
 ```
 
-`NavState` keeps a destination (Home or Settings) and a stack of opened things (item, person, Settings page), ids only, saved with the
-Activity. `MainShell` shows the list and the opened thing side by side when the window is not compact (`WindowSizeClass`), else one at
+`NavState` keeps a destination (Home or Settings) and a stack of opened things (item, person, Settings page, day), ids and dates only,
+saved with the Activity. An open day takes the list's place on a wide screen, with what is opened from it beside it (D153). `MainShell` shows the list and the opened thing side by side when the window is not compact (`WindowSizeClass`), else one at
 a time. The screens are split into a stateful wrapper and a stateless part (`HomeContent`, `ItemDetailContent`, `CaptureSheetContent`,
 `BackupContent`, `FirstRunContent`, `LockContent`), which the JVM screenshot tests draw (docs/screens).
 
