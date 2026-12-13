@@ -109,9 +109,9 @@ fun SetupScreen(model: SetupModel, onBack: (() -> Unit)?, onOpenPage: (SettingsP
                 StepId.NOTIFICATIONS -> notifications()
                 StepId.BATTERY -> battery()
                 StepId.MODELS -> onOpenPage(SettingsPage.MODELS)
-                StepId.BACKUP_WORDS -> onOpenPage(SettingsPage.BACKUP)
+                StepId.BACKUP_WORDS, StepId.BACKUP_FOLDER -> onOpenPage(SettingsPage.BACKUP)
                 StepId.SCREEN_LOCK -> SystemScreens.openScreenLockSettings(context)
-                StepId.MAKER, StepId.BACKUP_FOLDER -> Unit
+                StepId.MAKER -> Unit
             }
         }
         override fun makerPage(kind: MakerPageKind) { SystemScreens.openMakerPage(context, kind) }
@@ -259,6 +259,8 @@ private fun extraLine(s: SetupStep, state: SetupState): String? = when {
     s.id == StepId.BATTERY && s.status == StepStatus.NOT_POSSIBLE -> stringResource(R.string.setup_battery_unknown)
     s.id == StepId.MODELS && s.status == StepStatus.NEEDED && state.modelsSome -> stringResource(R.string.setup_models_some)
     s.id == StepId.BACKUP_FOLDER && s.status == StepStatus.COMING -> stringResource(R.string.setup_backup_coming)
+    s.id == StepId.BACKUP_FOLDER && s.status == StepStatus.NEEDED && state.backupLateDays != null ->
+        pluralStringResource(R.plurals.autobackup_last_days, state.backupLateDays, state.backupLateDays)
     else -> null
 }
 
@@ -271,7 +273,8 @@ private fun actionRes(s: SetupStep): Int? = if (s.status != StepStatus.NEEDED) n
     StepId.MODELS -> R.string.action_open_models
     StepId.SCREEN_LOCK -> R.string.action_open_security
     StepId.BACKUP_WORDS -> R.string.action_show_words
-    StepId.MAKER, StepId.BACKUP_FOLDER -> null
+    StepId.BACKUP_FOLDER -> R.string.action_open_backup
+    StepId.MAKER -> null
 }
 
 private fun statusRes(s: StepStatus): Int = when (s) {

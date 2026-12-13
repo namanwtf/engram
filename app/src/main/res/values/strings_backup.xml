@@ -4,6 +4,7 @@
     <string name="autobackup_section">Automatic backup</string>
     <string name="autobackup_body">Engram can keep an encrypted copy of your memory in a folder you choose: on this phone, an SD card, a USB drive, or a folder your own sync app copies elsewhere. Engram itself never uses the internet. It backs up once a day while the phone is charging and Engram is locked (overnight, for example), and whenever you tap Back up now. The nightly copy needs no key: what it copies is already encrypted.</string>
     <string name="autobackup_choose">Choose a folder</string>
+    <string name="action_open_backup">Open Backup</string>
     <string name="autobackup_folder">Folder: %1$s</string>
     <string name="autobackup_change">Change folder</string>
     <string name="autobackup_change_note">Backups already in a folder you leave stay there. Delete them yourself if you no longer want them.</string>

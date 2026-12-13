@@ -15,6 +15,15 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/**
+ * The setup guide's "Automatic backup" step (part 1's hook, D120) from the backup's health (D135): done once a folder is chosen and the
+ * backups are not late; needed with no folder, and again once they are late (from day [BackupHealth.LATE_AFTER_DAYS]).
+ */
+fun backupSetupStatus(status: BackupHealth.Status): StepStatus = when (status) {
+    BackupHealth.Status.NEVER, BackupHealth.Status.CURRENT -> StepStatus.DONE
+    BackupHealth.Status.OFF, BackupHealth.Status.NEEDS_WORDS, BackupHealth.Status.LATE -> StepStatus.NEEDED
+}
+
 /** What Settings > Backup shows about automatic backup (D130 to D139). */
 data class AutoBackupView(
     val loaded: Boolean = true,

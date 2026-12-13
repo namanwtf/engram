@@ -3,6 +3,7 @@ package io.github.namanwtf.engram.ui.state
 import io.github.namanwtf.engram.capture.NotificationAccess
 import io.github.namanwtf.engram.capture.ScreenshotWatcher
 import io.github.namanwtf.engram.capture.SourceAccess
+import io.github.namanwtf.engram.core.backup.BackupHealth
 import io.github.namanwtf.engram.core.health.HealthCheck
 import io.github.namanwtf.engram.core.health.HealthProblem
 import io.github.namanwtf.engram.core.health.HealthReport
@@ -46,6 +47,8 @@ data class SetupState(
     val modelsSome: Boolean = false,
     val cardShown: Boolean = false,
     val labels: Map<String, String> = emptyMap(),
+    /** Whole days since the last automatic backup, when the backups are late (the backup step says so). */
+    val backupLateDays: Int? = null,
 )
 
 /**
@@ -123,8 +126,10 @@ class SetupModel(private val c: AppController, private val scope: CoroutineScope
             // the person has just turned battery saving off for Engram: what the phone did before is settled
             if (batteryIgnored == true && !prefs.batteryIgnoredSeen) ScreenshotWatcher.settled(app)
             if (batteryIgnored != null) prefs.batteryIgnoredSeen = batteryIgnored
+            // automatic backup (part 2, D135): plain preferences only, read without the memory
+            val backup = runCatching { app.backups.health() }.getOrNull()
             Android(
-                granted, signals,
+                granted, signals, backup?.takeIf { it.first == BackupHealth.Status.LATE }?.second,
                 facts = SetupFacts(
                     restrictedPossible = NotificationAccess.restrictedSettingsPossible(app),
                     canNotify = Reminders.canNotify(app),
@@ -134,6 +139,7 @@ class SetupModel(private val c: AppController, private val scope: CoroutineScope
                     models = models(app.models),
                     screenLock = SystemScreens.hasScreenLock(app),
                     wordsSaved = prefs.backupCardGone,
+                    backupFolder = backup?.let { backupSetupStatus(it.first) },
                 ),
                 makerPages = MakerPageKind.entries.filter { SystemScreens.hasMakerPage(app, it, maker) }.toSet(),
             )
@@ -149,10 +155,11 @@ class SetupModel(private val c: AppController, private val scope: CoroutineScope
         return SetupState(
             loaded = true, steps = steps, health = report, makerId = android.facts.makerId, makerPages = android.makerPages,
             batteryAsked = prefs.batteryAsked, modelsSome = android.facts.models == ModelsReady.SOME, cardShown = setupCardShown(steps, prefs.setupCardSnoozedUntil, System.currentTimeMillis()), labels = labels,
+            backupLateDays = android.backupLateDays,
         )
     }
 
-    private class Android(val granted: Set<CaptureSource>, val signals: SystemSignals, val facts: SetupFacts, val makerPages: Set<MakerPageKind>)
+    private class Android(val granted: Set<CaptureSource>, val signals: SystemSignals, val backupLateDays: Int?, val facts: SetupFacts, val makerPages: Set<MakerPageKind>)
 
     private fun models(packs: ModelPacks): ModelsReady = runCatching {
         val ocr = OcrRunner.availability(c.app)
