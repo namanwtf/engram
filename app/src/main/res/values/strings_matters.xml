@@ -11,7 +11,7 @@
     <string name="matters_people_add">Add a person</string>
     <string name="matters_person_remove">Remove %1$s</string>
     <string name="matters_person_pick_title">Who is important to you?</string>
-    <string name="matters_person_label_title">Who is work?</string>
+    <string name="matters_person_label_title">Who is always personal?</string>
     <string name="matters_person_name">Name</string>
     <string name="matters_person_known">People Engram knows</string>
     <string name="matters_person_none_known">Engram knows no one by that name yet. Add the name as you typed it.</string>
@@ -34,16 +34,20 @@
     <string name="matters_goal_clear_end">Remove the end date</string>
 
     <string name="matters_labels">Work and personal</string>
-    <string name="matters_labels_body">Mark the apps and people that are work. Everything else is personal. Personal things never go to a cloud model.</string>
+    <string name="matters_labels_body">Only messages from an app you mark as work are work. Your own notes, voice notes, screenshots, shares and saved answers are personal, and so is a question you type, unless you mark that one as work. Personal things never go to a cloud model.</string>
     <string name="matters_labels_apps">Apps</string>
     <string name="matters_labels_apps_empty">No app has sent anything to Engram yet.</string>
     <string name="matters_labels_people">People</string>
-    <string name="matters_labels_people_add">Mark a person as work</string>
+    <string name="matters_labels_people_body">Anything from or naming a person here stays personal, even in a work app. Engram matches the exact name, and the names it knows for that person, nothing looser.</string>
+    <string name="matters_labels_people_add">Mark a person as personal</string>
+    <string name="matters_labels_people_remove">Stop marking %1$s as personal</string>
     <string name="matters_label_work">Work</string>
     <string name="matters_label_personal">Personal</string>
+    <string name="matters_label_work_for">Work: %1$s</string>
+    <string name="matters_label_personal_for">Personal: %1$s</string>
 
     <string name="matters_learned">What your taps taught</string>
-    <string name="matters_learned_body">From “Not important” and “More like this” on For you. Each tap moves things a little, never much, and Undo takes it back.</string>
+    <string name="matters_learned_body">From “Not important” and “More like this” on For you. Each tap moves things a little, never much; one tap alone never shows a whole kind of thing less. Undo takes it back.</string>
     <string name="matters_learned_empty">Nothing yet.</string>
     <string name="matters_learned_undo">Undo: %1$s</string>
     <plurals name="matters_effect_less">
@@ -56,6 +60,13 @@
     </plurals>
     <string name="matters_subject_from">from %1$s</string>
     <string name="matters_subject_goal">about your goal “%1$s”</string>
+    <string name="matters_hidden">Taken off For you</string>
+    <string name="matters_hidden_body">What you marked as not important. Undo puts it back.</string>
+    <string name="matters_hidden_empty">Nothing.</string>
+    <string name="matters_hidden_undo">Put back on For you: %1$s</string>
+    <string name="msg_matters_person_removed">Person removed</string>
+    <string name="msg_matters_goal_removed">Goal removed</string>
+    <string name="msg_matters_effect_undone">Taps forgotten</string>
     <string name="matters_subject_kind">shown as “%1$s”</string>
 
     <!-- What a thing on For you was shown as (the learned effects name them) -->
@@ -87,10 +98,10 @@
     <string name="why_join">%1$s · %2$s</string>
 
     <!-- Feedback on For you -->
-    <string name="feedback_menu">More for %1$s</string>
+    <string name="feedback_menu">More options for %1$s</string>
     <string name="feedback_not_important">Not important</string>
     <string name="feedback_more">More like this</string>
-    <string name="msg_feedback_less">Shown less from now on</string>
+    <string name="msg_feedback_less">Taken off For you</string>
     <string name="msg_feedback_more">More like this from now on</string>
     <string name="msg_feedback_undone">Taken back</string>
 
@@ -102,7 +113,8 @@
 
     <!-- Settings, Privacy: AI and work (D174) -->
     <string name="ai_work">My company allows work material in cloud AI</string>
-    <string name="ai_work_body">Only what you marked as work in “What matters to me” can then go to the cloud model, and only when everything in a request is work. Personal things never do.</string>
+    <string name="ai_work_body">Only messages from apps you marked as work in “What matters to me” can then go to the cloud model, and only when everything in a request is work, including a question you mark as a work question. Personal things never do.</string>
+    <string name="ai_ask_work">Work question</string>
     <string name="ai_work_confirm_title">Does your company allow it?</string>
     <string name="ai_work_confirm_body">Turn this on only if your company allows its material to be sent to a cloud AI service. Work items you send then leave the phone through Atom to the AI company you chose in Atom.</string>
     <string name="ai_work_confirm">My company allows it</string>

@@ -1,12 +1,15 @@
 package io.github.namanwtf.engram.ui.state
 
+import androidx.annotation.StringRes
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.matters.Effect
 import io.github.namanwtf.engram.core.matters.FeatureType
 import io.github.namanwtf.engram.core.matters.Goal
+import io.github.namanwtf.engram.core.matters.HiddenThing
 import io.github.namanwtf.engram.core.matters.ImportantPerson
 import io.github.namanwtf.engram.core.matters.Label
 import io.github.namanwtf.engram.core.matters.LabelTarget
+import io.github.namanwtf.engram.core.matters.Removed
 import io.github.namanwtf.engram.core.matters.Shown
 import io.github.namanwtf.engram.core.model.Entity
 import io.github.namanwtf.engram.core.model.EntityType
@@ -22,7 +25,7 @@ import kotlinx.coroutines.launch
 /** An app Engram kept something from, with the name the phone shows and its label (none: personal). */
 data class AppLabelRow(val pkg: String, val name: String, val label: Label?)
 
-/** A person on the work-or-personal list: an important person, or one already labelled. */
+/** A person marked personal: everything from or naming them stays personal (D174). */
 data class PersonLabelRow(val name: String, val entityId: String?, val label: Label?)
 
 /** One learned effect with the words the screen shows for what it is about (an app's name, a person, a goal, a kind). */
@@ -36,6 +39,8 @@ data class MattersState(
     val apps: List<AppLabelRow> = emptyList(),
     val labelledPeople: List<PersonLabelRow> = emptyList(),
     val effects: List<EffectRow> = emptyList(),
+    /** What "Not important" took off For you, newest first, each with Undo (D173). */
+    val hidden: List<HiddenThing> = emptyList(),
     /** The people Engram knows, most mentioned first: what the picker offers. */
     val known: List<Entity> = emptyList(),
 )
@@ -56,17 +61,11 @@ class MattersModel(private val c: AppController, private val scope: CoroutineSco
             val appLabels = labels.filter { it.target == LabelTarget.APP }.associate { it.key to it.label }
             // the apps something came from, and any labelled app that has nothing kept any more
             val pkgs = (matters.knownApps().map { it.first } + appLabels.keys).distinct()
-            val personLabels = labels.filter { it.target == LabelTarget.PERSON }
-            val labelled = buildList {
-                for (p in people) {
-                    val l = personLabels.firstOrNull { (p.entityId != null && it.entityId == p.entityId) || it.key in p.names }
-                    add(PersonLabelRow(p.name, p.entityId, l?.label))
-                }
-                for (l in personLabels) if (none { (l.entityId != null && it.entityId == l.entityId) || it.name == l.name }) add(PersonLabelRow(l.name, l.entityId, l.label))
-            }
+            // only a Personal mark on a person changes anything (D174): a person's Work mark never makes their things work
+            val labelled = labels.filter { it.target == LabelTarget.PERSON && it.label == Label.PERSONAL }.map { PersonLabelRow(it.name, it.entityId, it.label) }
             Triple(
                 MattersState(
-                    loaded = true, people = people, goals = matters.goals(), labelledPeople = labelled,
+                    loaded = true, people = people, goals = matters.goals(), labelledPeople = labelled, hidden = matters.hiddenThings(),
                     known = graph.entities(EntityType.PERSON, KNOWN_PEOPLE),
                 ),
                 pkgs.map { it to appLabels[it] },
@@ -110,20 +109,43 @@ class MattersModel(private val c: AppController, private val scope: CoroutineSco
 
     fun addPerson(name: String, entityId: String?) = change { matters.addPerson(name, entityId) }
 
-    fun removePerson(id: String) = change { matters.removePerson(id) }
+    /**
+     * Runs [block]; when it changed something, says [done] with Undo, and Undo runs [back] with what [block] returned. Removing a person
+     * or a goal and undoing what taps taught can all be taken back (D173).
+     */
+    private fun <T : Any> changeWithUndo(@StringRes done: Int, block: MemoryStore.() -> T?, back: MemoryStore.(T) -> Unit) {
+        scope.launch {
+            when (val o = c.change(block)) {
+                is Outcome.Ok -> o.value?.let { v -> c.emit(UiEvent.Undoable(done) { change { back(v) } }) }
+                is Outcome.Failed -> c.message(R.string.msg_action_failed)
+                Outcome.Locked -> Unit
+            }
+        }
+    }
+
+    fun removePerson(id: String) = changeWithUndo<Removed>(R.string.msg_matters_person_removed, { matters.removePerson(id) }) { matters.putBack(it) }
 
     fun addGoal(text: String, endsAt: Long?) = change { matters.addGoal(text, endsAt) }
 
     fun updateGoal(id: String, text: String, endsAt: Long?) = change { matters.updateGoal(id, text, endsAt) }
 
-    fun removeGoal(id: String) = change { matters.removeGoal(id) }
+    fun removeGoal(id: String) = changeWithUndo<Removed>(R.string.msg_matters_goal_removed, { matters.removeGoal(id) }) { matters.putBack(it) }
 
     fun setAppLabel(pkg: String, label: Label) = change { matters.setAppLabel(pkg, label) }
 
-    fun setPersonLabel(name: String, entityId: String?, label: Label) = change { matters.setPersonLabel(name, entityId, label) }
+    /** [label] null: the person is not marked any more. */
+    fun setPersonLabel(name: String, entityId: String?, label: Label?) = change { matters.setPersonLabel(name, entityId, label) }
 
-    /** Undo of one learned effect: no tap teaches it any more. */
-    fun undo(e: EffectRow) = change { matters.undo(e.effect.feature) }
+    /** Undo of one learned effect: no tap teaches it any more, and what it took off For you comes back; Undo on the message redoes it. */
+    fun undo(e: EffectRow) {
+        val f = e.effect.feature
+        changeWithUndo<List<String>>(R.string.msg_matters_effect_undone, { matters.undo(f).ifEmpty { null } }) { matters.redo(f, it) }
+    }
+
+    /** Puts one thing "Not important" took off back on For you: that tap is forgotten. */
+    fun unhide(h: HiddenThing) {
+        scope.launch { c.changeAndSay(R.string.msg_feedback_undone, R.string.msg_action_failed) { matters.undoEvent(h.eventId) } }
+    }
 
     companion object {
         const val KNOWN_PEOPLE = 300

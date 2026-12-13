@@ -58,6 +58,7 @@ import io.github.namanwtf.engram.ui.common.ScreenFrame
 import io.github.namanwtf.engram.ui.common.SectionHeader
 import io.github.namanwtf.engram.ui.state.EffectRow
 import io.github.namanwtf.engram.ui.state.MattersModel
+import io.github.namanwtf.engram.ui.state.kindRes
 import io.github.namanwtf.engram.ui.state.MattersState
 import io.github.namanwtf.engram.ui.theme.Spacing
 import java.time.Instant
@@ -72,10 +73,10 @@ fun MattersScreen(model: MattersModel, onBack: (() -> Unit)?) {
     }
 }
 
-/** Which dialog is open: a person to add (important, or work), a goal to add or change. */
+/** Which dialog is open: a person to add (important, or personal), a goal to add or change. */
 private sealed interface Open {
     data object ImportantPerson : Open
-    data object WorkPerson : Open
+    data object PersonalPerson : Open
     data class GoalEdit(val id: String?) : Open
 }
 
@@ -116,22 +117,42 @@ private fun MattersContent(state: MattersState, model: MattersModel) {
             if (state.loaded && state.apps.isEmpty()) Quiet(stringResource(R.string.matters_labels_apps_empty))
             for (a in state.apps) LabelRow(a.name, a.label) { model.setAppLabel(a.pkg, it) }
             SubHeader(stringResource(R.string.matters_labels_people))
-            for (p in state.labelledPeople) LabelRow(p.name, p.label) { model.setPersonLabel(p.name, p.entityId, it) }
-            AddButton(stringResource(R.string.matters_labels_people_add)) { open = Open.WorkPerson }
+            Body(stringResource(R.string.matters_labels_people_body))
+            for (p in state.labelledPeople) {
+                ListRow(p.name) {
+                    IconButton(onClick = { model.setPersonLabel(p.name, p.entityId, null) }) {
+                        Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.matters_labels_people_remove, p.name))
+                    }
+                }
+            }
+            AddButton(stringResource(R.string.matters_labels_people_add)) { open = Open.PersonalPerson }
 
             // what the taps taught, each with Undo
             SectionHeader(stringResource(R.string.matters_learned))
             Body(stringResource(R.string.matters_learned_body))
             if (state.loaded && state.effects.isEmpty()) Quiet(stringResource(R.string.matters_learned_empty))
             for (e in state.effects) EffectLine(e) { model.undo(e) }
+
+            // what "Not important" took off For you, each with Undo (D173)
+            SectionHeader(stringResource(R.string.matters_hidden))
+            Body(stringResource(R.string.matters_hidden_body))
+            if (state.loaded && state.hidden.isEmpty()) Quiet(stringResource(R.string.matters_hidden_empty))
+            for (h in state.hidden) {
+                ListRow(h.title, stringResource(kindRes(h.shown))) {
+                    TextButton(onClick = { model.unhide(h) }, modifier = Modifier.heightIn(min = Spacing.minTouch)) {
+                        val label = stringResource(R.string.matters_hidden_undo, h.title)
+                        Text(stringResource(R.string.action_undo), Modifier.semantics { contentDescription = label })
+                    }
+                }
+            }
         }
     }
     when (val o = open) {
         Open.ImportantPerson -> PersonPicker(stringResource(R.string.matters_person_pick_title), state.known, onDismiss = { open = null }) { name, id ->
             open = null; model.addPerson(name, id)
         }
-        Open.WorkPerson -> PersonPicker(stringResource(R.string.matters_person_label_title), state.known, onDismiss = { open = null }) { name, id ->
-            open = null; model.setPersonLabel(name, id, Label.WORK)
+        Open.PersonalPerson -> PersonPicker(stringResource(R.string.matters_person_label_title), state.known, onDismiss = { open = null }) { name, id ->
+            open = null; model.setPersonLabel(name, id, Label.PERSONAL)
         }
         is Open.GoalEdit -> {
             val goal = o.id?.let { id -> state.goals.firstOrNull { it.id == id } }
@@ -148,7 +169,7 @@ private val openSaver = Saver<Open?, String>(
     save = { o ->
         when (o) {
             Open.ImportantPerson -> "p"
-            Open.WorkPerson -> "w"
+            Open.PersonalPerson -> "w"
             is Open.GoalEdit -> "g:" + o.id.orEmpty()
             null -> ""
         }
@@ -156,7 +177,7 @@ private val openSaver = Saver<Open?, String>(
     restore = { v ->
         when {
             v == "p" -> Open.ImportantPerson
-            v == "w" -> Open.WorkPerson
+            v == "w" -> Open.PersonalPerson
             v.startsWith("g:") -> Open.GoalEdit(v.removePrefix("g:").ifEmpty { null })
             else -> null
         }
@@ -221,11 +242,13 @@ private fun LabelRow(name: String, label: Label?, onLabel: (Label) -> Unit) {
         val options = listOf(Label.PERSONAL to R.string.matters_label_personal, Label.WORK to R.string.matters_label_work)
         SingleChoiceSegmentedButtonRow {
             options.forEachIndexed { i, (l, res) ->
+                // the button says whose label it is, so a screen reader does not hear a row of bare "Work" and "Personal"
+                val said = stringResource(if (l == Label.WORK) R.string.matters_label_work_for else R.string.matters_label_personal_for, name)
                 SegmentedButton(
                     selected = (label ?: Label.PERSONAL) == l,
                     onClick = { if (label != l) onLabel(l) },
                     shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                    modifier = Modifier.heightIn(min = Spacing.minTouch),
+                    modifier = Modifier.heightIn(min = Spacing.minTouch).semantics { contentDescription = said },
                 ) { Text(stringResource(res)) }
             }
         }
