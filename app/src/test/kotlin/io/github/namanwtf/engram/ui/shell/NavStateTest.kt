@@ -37,6 +37,14 @@ class NavStateTest {
         assertEquals(listOf<Detail>(Detail.Item("p:odd"), Detail.Person("i:odd:2")), restore(save(n))!!.stack.toList())
     }
 
+    @Test fun theOpenLoopsScreenRoundTrips() {
+        val n = NavState(Dest.HOME, listOf(Detail.Loops, Detail.Person("p1")))
+        assertEquals(listOf("HOME", "l:", "p:p1"), save(n))
+        assertEquals(listOf(Detail.Loops, Detail.Person("p1")), restore(save(n))!!.stack.toList())
+        // "l:" with anything after it is not ours
+        assertEquals(listOf<Detail>(), restore(listOf("HOME", "l:x", "l"))!!.stack.toList())
+    }
+
     @Test fun malformedDetailsAreDroppedNotFatal() {
         val back = restore(listOf("SETTINGS", "i:", "p:", "x:1", "", "s:", "s:NOPE", "i:ok", "nonsense", "p:also-ok", "s:BACKUP"))!!
         assertEquals(Dest.SETTINGS, back.dest)

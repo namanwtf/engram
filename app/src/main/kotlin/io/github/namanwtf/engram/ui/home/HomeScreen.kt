@@ -107,6 +107,8 @@ import io.github.namanwtf.engram.ui.state.PromiseEntry
 import io.github.namanwtf.engram.ui.state.SearchPhase
 import io.github.namanwtf.engram.ui.state.SearchState
 import io.github.namanwtf.engram.ui.state.SessionModels
+import io.github.namanwtf.engram.ui.people.LocalLoopsEntry
+import io.github.namanwtf.engram.ui.people.LoopsEntryRow
 import io.github.namanwtf.engram.ui.theme.Spacing
 
 /** What Home does when tapped; the screenshot tests pass no-ops. */
@@ -337,6 +339,7 @@ private fun ForYou(state: HomeState, backupCard: Boolean, selectedItemId: String
     // the calls-and-places model is there in the app, not in previews and screenshot tests
     val local = LocalCallsPlaces.current
     val naming = local?.let { m -> m.state.collectAsStateWithLifecycle().value.naming }
+    val loops = LocalLoopsEntry.current
     LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding, verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         // one quiet line when a source looks stopped (D122): shown here, never pushed, with the one tap that may fix it
         setup.problem?.let { p -> item(key = "health") { ProblemRow(p, setup.labels, onFix = { actions.fixHealth(p) }, onNormal = (p as? HealthProblem.Quiet)?.let { q -> { actions.healthNormal(q) } }) } }
@@ -348,6 +351,8 @@ private fun ForYou(state: HomeState, backupCard: Boolean, selectedItemId: String
             }
         }
         if (state.mattersCard) item(key = "matters") { MattersCard(actions::openMatters, actions::dismissMatters) }
+        // what is open with people (D180): one row into the open loops screen
+        loops?.let { e -> item(key = "loops") { LoopsEntryRow(e) } }
         if (state.loaded && state.forYouEmpty) {
             item(key = "empty") { OneLine(stringResource(if (state.empty) R.string.home_empty else R.string.home_for_you_empty)) }
         }
@@ -534,6 +539,7 @@ private fun PromiseRow(p: PromiseEntry, ranked: Ranked?, actions: HomeActions) {
 private fun Everything(state: HomeState, filter: FeedFilter, selectedItemId: String?, actions: HomeActions) {
     val resources = LocalResources.current
     val active = if (filter in state.filters) filter else FeedFilter.ALL
+    val loops = LocalLoopsEntry.current
     LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding, verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         if (state.filters.size > 1) {
             item(key = "chips") {
@@ -545,6 +551,7 @@ private fun Everything(state: HomeState, filter: FeedFilter, selectedItemId: Str
             }
         }
         if (active == FeedFilter.PEOPLE) {
+            loops?.let { e -> item(key = "loops") { LoopsEntryRow(e, showWhenEmpty = true) } }
             items(state.people, key = { "person-" + it.id }) { p -> PersonRow(p) { actions.openPerson(p.id) } }
             return@LazyColumn
         }

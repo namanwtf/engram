@@ -50,6 +50,8 @@ sealed interface UiEvent {
     data class SendToApp(val packageName: String, val text: String) : UiEvent
     /** An activity of another app, by action, started in that app's package only (Atom's approval screen). */
     data class OpenInApp(val packageName: String, val action: String) : UiEvent
+    /** Another app's own launch screen (an owed reply's app), by an explicit intent resolved first; nothing is sent to it. */
+    data class OpenApp(val packageName: String) : UiEvent
     /** Android's notification request, for "Remind me". */
     data object AskNotifications : UiEvent
     data object OpenAppSettings : UiEvent

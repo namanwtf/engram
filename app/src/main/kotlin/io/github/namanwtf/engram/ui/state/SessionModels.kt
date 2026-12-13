@@ -8,7 +8,9 @@ class SessionModels(val controller: AppController, val scope: CoroutineScope) {
     val capture = CaptureModel(controller, scope)
     val home = HomeModel(controller, scope)
     val search = SearchModel(controller, scope)
-    val people = PeopleModel(controller, scope)
+    /** Open loops (D180): what the owner owes and is owed, for the open loops screen and the person pages. */
+    val loops = LoopsModel(controller, scope)
+    val people = PeopleModel(controller, scope, loops)
     val item = ItemModel(controller, scope)
     val privacy = PrivacyModel(controller, scope)
     val export = ExportModel(controller, scope)

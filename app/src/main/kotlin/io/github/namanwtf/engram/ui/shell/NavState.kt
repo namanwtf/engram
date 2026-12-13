@@ -16,8 +16,8 @@ import java.time.LocalDate
 enum class Dest { HOME, SETTINGS }
 
 /**
- * What is open beside or over the list: a memory, a person, a Settings page or a day (D153). Only ids and a date, so it can be saved
- * and restored.
+ * What is open beside or over the list: a memory, a person, the open loops, a Settings page or a day (D153). Only ids and a date, so
+ * it can be saved and restored.
  */
 sealed interface Detail {
     data class Item(val id: String) : Detail
@@ -30,6 +30,8 @@ sealed interface Detail {
      * text, so a filter by a name that is in no graph is not kept when Android ends the process.
      */
     data class Day(val date: LocalDate, val person: String? = null, val personId: String? = null) : Detail
+    /** The open loops screen (D180): what you owe people and what they owe you. */
+    data object Loops : Detail
 }
 
 internal fun Detail.encode(): String = when (this) {
@@ -37,12 +39,14 @@ internal fun Detail.encode(): String = when (this) {
     is Detail.Person -> "p:$id"
     is Detail.Settings -> "s:${page.name}"
     is Detail.Day -> "d:$date" + (personId?.let { ":$it" } ?: "")
+    Detail.Loops -> "l:"
 }
 
 /** The other half of [encode]. Anything that is not well formed (empty, wrong prefix, unknown page) is dropped: saved state can come from another version. */
 internal fun decodeDetail(s: String): Detail? = when {
     s.startsWith("i:") && s.length > 2 -> Detail.Item(s.substring(2))
     s.startsWith("p:") && s.length > 2 -> Detail.Person(s.substring(2))
+    s == "l:" -> Detail.Loops
     s.startsWith("s:") -> SettingsPage.entries.firstOrNull { it.name == s.substring(2) }?.let { Detail.Settings(it) }
     s.startsWith("d:") -> {
         val rest = s.substring(2)

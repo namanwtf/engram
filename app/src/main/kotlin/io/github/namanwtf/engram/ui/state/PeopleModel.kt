@@ -1,29 +1,45 @@
 package io.github.namanwtf.engram.ui.state
 
 import io.github.namanwtf.engram.R
-import io.github.namanwtf.engram.core.model.Commitment
 import io.github.namanwtf.engram.core.model.Entity
 import io.github.namanwtf.engram.core.model.EntityType
 import io.github.namanwtf.engram.core.model.Item
+import io.github.namanwtf.engram.core.people.LoopFilter
+import io.github.namanwtf.engram.core.people.LoopSide
+import io.github.namanwtf.engram.core.people.OpenLoop
+import io.github.namanwtf.engram.core.people.People
+import io.github.namanwtf.engram.core.people.PersonSummary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class PeopleState(val loaded: Boolean = false, val failed: Boolean = false, val people: List<Entity> = emptyList())
 
+/**
+ * One person page (D184): the header, what is open between the owner and them (both ways, with reasons), and the timeline of memories
+ * and calls with them, newest first, [hasMore] when another page waits.
+ */
 data class PersonDetail(
-    val person: Entity,
+    val summary: PersonSummary,
+    /** What the owner owes them: replies, promises, missed calls not returned. */
+    val iOwe: List<OpenLoop>,
+    /** What they owe the owner: their promises, questions the owner asked them. */
+    val theyOwe: List<OpenLoop>,
     val items: List<Item>,
-    /** Things I said I would do for them. */
-    val iOwe: List<Commitment>,
-    /** Things they said they would do for me. */
-    val theyOwe: List<Commitment>,
-)
+    val hasMore: Boolean,
+) {
+    val person: Entity get() = summary.person
+}
 
 sealed interface PersonLoad {
     data object Loading : PersonLoad
@@ -32,7 +48,7 @@ sealed interface PersonLoad {
     data class Ready(val detail: PersonDetail) : PersonLoad
 }
 
-class PeopleModel(private val c: AppController, private val scope: CoroutineScope) {
+class PeopleModel(private val c: AppController, private val scope: CoroutineScope, loops: LoopsModel) : LoopActions by loops {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val state: StateFlow<PeopleState> = c.version.mapLatest {
@@ -43,17 +59,22 @@ class PeopleModel(private val c: AppController, private val scope: CoroutineScop
         }
     }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), PeopleState())
 
+    /** How many pages of the timeline each open person page shows. */
+    private val pages = MutableStateFlow<Map<String, Int>>(emptyMap())
+
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun detail(id: String): Flow<PersonLoad> = c.version.mapLatest {
+    fun detail(id: String): Flow<PersonLoad> = combine(c.version, pages.map { it[id] ?: 1 }.distinctUntilChanged()) { _, n -> n }.mapLatest { n ->
         val r = c.attempt {
-            val person = graph.entity(id) ?: return@attempt PersonLoad.Gone
-            val all = graph.commitments(openOnly = true).filter { it.entityId == id }
+            val summary = people.summary(id) ?: return@attempt PersonLoad.Gone
+            val open = loops.list(filter = LoopFilter(personId = id)).loops
+            val page = people.timeline(id, limit = People.PAGE * n)
             PersonLoad.Ready(
                 PersonDetail(
-                    person = person,
-                    items = itemsByIds(graph.itemsOf(id, 200)),
-                    iOwe = all.filter { it.direction == "mine" },
-                    theyOwe = all.filter { it.direction != "mine" },
+                    summary = summary,
+                    iOwe = open.filter { it.side == LoopSide.I_OWE },
+                    theyOwe = open.filter { it.side == LoopSide.OWED_TO_ME },
+                    items = page.items,
+                    hasMore = page.next != null,
                 ),
             )
         }
@@ -64,34 +85,47 @@ class PeopleModel(private val c: AppController, private val scope: CoroutineScop
         }
     }
 
+    fun showMore(id: String) = pages.update { it + (id to ((it[id] ?: 1) + 1)) }
+
     fun retry() { c.changed() }
 
-    private fun change(block: io.github.namanwtf.engram.core.store.MemoryStore.() -> Unit) {
-        scope.launch { c.changeAndSay(null, R.string.msg_action_failed, block) }
-    }
-
-    fun rename(id: String, name: String) {
-        if (name.isBlank()) return
-        change { db.transaction { graph.renameEntity(id, name.trim()) } }
-    }
-
-    /** "Asha" and "Asha S." are the same person: everything of [drop] moves onto [keep]. */
-    fun merge(keep: String, drop: String, then: () -> Unit) {
+    private fun change(ok: Int?, block: io.github.namanwtf.engram.core.store.MemoryStore.() -> Boolean, then: () -> Unit = {}) {
         scope.launch {
-            if (c.changeAndSay(R.string.msg_merged, R.string.msg_action_failed) { db.transaction { graph.mergeEntities(keep, drop) } } is Outcome.Ok) then()
+            when (val r = c.change(block)) {
+                is Outcome.Ok -> if (r.value) { ok?.let { c.message(it) }; then() } else c.message(R.string.msg_action_failed)
+                is Outcome.Failed -> c.message(R.string.msg_action_failed)
+                Outcome.Locked -> Unit
+            }
         }
     }
 
-    fun confirm(id: String) = change { graph.confirmEntity(id) }
+    /** A new name; the old one stays an alias. A name another person has merges the two, and [then] closes this page. */
+    fun rename(id: String, name: String, then: () -> Unit = {}) {
+        if (name.isBlank()) return
+        change(R.string.msg_renamed, { people.rename(id, name.trim()) }) {
+            scope.launch { if (c.attempt { graph.entity(id) } .let { it is Outcome.Ok && it.value == null }) then() }
+        }
+    }
+
+    /** "Asha" and "Asha S." are the same person: everything of [drop] moves onto [keep]. */
+    fun merge(keep: String, drop: String, then: () -> Unit) = change(R.string.msg_merged, { people.merge(keep, drop) }, then)
+
+    /** This memory is about someone else: its mention moves to [name]. */
+    fun split(id: String, itemId: String, name: String) {
+        if (name.isBlank()) return
+        scope.launch {
+            when (val r = c.change { people.split(id, itemId, name.trim()) }) {
+                is Outcome.Ok -> if (r.value != null) c.message(R.string.msg_split, name.trim()) else c.message(R.string.msg_action_failed)
+                is Outcome.Failed -> c.message(R.string.msg_action_failed)
+                Outcome.Locked -> Unit
+            }
+        }
+    }
 
     /** "This is not a person": hidden, and never made again. */
-    fun reject(id: String, then: () -> Unit) {
-        scope.launch { if (c.changeAndSay(R.string.msg_person_removed, R.string.msg_action_failed) { graph.rejectEntity(id) } is Outcome.Ok) then() }
-    }
+    fun reject(id: String, then: () -> Unit) = change(R.string.msg_person_removed, { people.notAPerson(id) }, then)
 
     fun forget(id: String, withItems: Boolean, then: () -> Unit) {
         scope.launch { if (c.changeAndSay(R.string.msg_forgotten, R.string.msg_forget_failed) { forgetter.forgetEntity(id, withItems) } is Outcome.Ok) then() }
     }
-
-    fun setCommitmentState(id: String, state: String) = change { graph.setCommitmentState(id, state) }
 }

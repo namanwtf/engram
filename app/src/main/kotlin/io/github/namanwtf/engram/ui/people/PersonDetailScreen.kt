@@ -21,22 +21,27 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
-import io.github.namanwtf.engram.core.model.Commitment
+import io.github.namanwtf.engram.core.model.Item
+import io.github.namanwtf.engram.core.model.LocalOnly
+import io.github.namanwtf.engram.core.people.OpenLoop
 import io.github.namanwtf.engram.ui.common.ConfirmDialog
 import io.github.namanwtf.engram.ui.common.EmptyState
 import io.github.namanwtf.engram.ui.common.LoadError
@@ -46,6 +51,7 @@ import io.github.namanwtf.engram.ui.common.ReadableBox
 import io.github.namanwtf.engram.ui.common.ScreenFrame
 import io.github.namanwtf.engram.ui.common.SectionHeader
 import io.github.namanwtf.engram.ui.item.TextInputDialog
+import io.github.namanwtf.engram.ui.state.LoopActions
 import io.github.namanwtf.engram.ui.state.PeopleModel
 import io.github.namanwtf.engram.ui.state.PersonDetail
 import io.github.namanwtf.engram.ui.state.PersonLoad
@@ -53,7 +59,10 @@ import io.github.namanwtf.engram.ui.theme.Spacing
 
 private enum class PersonDialog { NONE, RENAME, MERGE, NOT_PERSON, FORGET }
 
-/** One person: what you owe each other, every memory that mentions them, and the tools to fix or forget them. */
+/**
+ * One person (D184): who they are and when you were last in touch, what is open between you both ways (with reasons, sources and the
+ * actions of the open loops screen), every memory and call with them newest first, and the tools to fix or forget them.
+ */
 @Composable
 fun PersonDetailScreen(
     personId: String,
@@ -64,7 +73,7 @@ fun PersonDetailScreen(
     selectedItemId: String? = null,
 ) {
     val load by remember(personId) { model.detail(personId) }.collectAsStateWithLifecycle(initialValue = PersonLoad.Loading)
-    var dialog by remember(personId) { mutableStateOf(PersonDialog.NONE) }
+    var dialog by rememberSaveable(personId) { mutableStateOf(PersonDialog.NONE) }
     var menu by remember { mutableStateOf(false) }
     val ready = load as? PersonLoad.Ready
 
@@ -90,7 +99,11 @@ fun PersonDetailScreen(
                 PersonLoad.Gone -> EmptyState(Icons.Outlined.ErrorOutline, stringResource(R.string.person_gone_title), stringResource(R.string.person_gone_body))
                 is PersonLoad.Ready -> {
                     val d = (load as PersonLoad.Ready).detail
-                    PersonBody(d, model, onOpenItem, selectedItemId)
+                    PersonBody(
+                        d, model, onOpenItem, selectedItemId,
+                        onSplit = { itemId, name -> model.split(d.person.id, itemId, name) },
+                        onMore = { model.showMore(d.person.id) },
+                    )
                     PersonDialogs(dialog, d, model, onGone) { dialog = PersonDialog.NONE }
                 }
             }
@@ -98,37 +111,88 @@ fun PersonDetailScreen(
     }
 }
 
+/** The stateless body of the person page. */
 @Composable
-private fun PersonBody(d: PersonDetail, model: PeopleModel, onOpenItem: (String) -> Unit, selectedItemId: String?) {
+fun PersonBody(
+    d: PersonDetail,
+    actions: LoopActions,
+    onOpenItem: (String) -> Unit,
+    selectedItemId: String?,
+    onSplit: (itemId: String, name: String) -> Unit,
+    onMore: () -> Unit,
+    now: Long = Format.clock.millis(),
+) {
+    val resources = LocalResources.current
+    val s = d.summary
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        // who, how often they come up, when you were last in touch
         Row(Modifier.padding(horizontal = Spacing.m, vertical = Spacing.s), horizontalArrangement = Arrangement.spacedBy(Spacing.m), verticalAlignment = Alignment.CenterVertically) {
             Initial(d.person.name, size = 56)
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(d.person.name, style = MaterialTheme.typography.headlineSmall)
-                Text(pluralStringResource(R.plurals.people_memories, d.person.itemCount, d.person.itemCount), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val memories = pluralStringResource(R.plurals.people_memories, s.mentions, s.mentions)
+                val calls = if (s.calls > 0) pluralStringResource(R.plurals.person_calls, s.calls, s.calls) else null
+                Text(listOfNotNull(memories, calls).joinToString(", "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(pluralStringResource(R.plurals.person_recent, s.recent, s.recent), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    s.lastContact?.let { stringResource(R.string.person_last_contact, Format.dayHeading(resources, Format.day(it))) } ?: stringResource(R.string.person_never_contact),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
         val aliases = d.person.aliases.filter { !it.equals(d.person.name, ignoreCase = true) }
         if (aliases.isNotEmpty()) {
             Text(stringResource(R.string.person_also, aliases.joinToString(", ")), Modifier.padding(horizontal = Spacing.m), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (d.iOwe.isNotEmpty()) { SectionHeader(stringResource(R.string.person_i_owe)); d.iOwe.forEach { Promise(it, model) } }
-        if (d.theyOwe.isNotEmpty()) { SectionHeader(stringResource(R.string.person_they_owe)); d.theyOwe.forEach { Promise(it, model) } }
-        SectionHeader(stringResource(R.string.person_memories))
+
+        // what is open between you, both ways
+        SectionHeader(stringResource(R.string.person_open_with, d.person.name))
+        if (d.iOwe.isEmpty() && d.theyOwe.isEmpty()) {
+            Text(stringResource(R.string.person_nothing_open), Modifier.padding(horizontal = Spacing.m), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Loops(stringResource(R.string.person_you_owe), d.iOwe, actions, onOpenItem, now)
+        Loops(stringResource(R.string.person_they_owe_you), d.theyOwe, actions, onOpenItem, now)
+
+        // every memory and call with them, newest first
+        SectionHeader(stringResource(R.string.person_recent_heading))
         if (d.items.isEmpty()) Text(stringResource(R.string.person_no_memories), Modifier.padding(horizontal = Spacing.m), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        d.items.forEach { ItemRow(it, onClick = { onOpenItem(it.id) }, selected = it.id == selectedItemId, trailing = Format.ago(it.createdAt)) }
+        d.items.forEach { TimelineRow(it, d.person.name, it.id == selectedItemId, onOpenItem, onSplit) }
+        if (d.hasMore) {
+            OutlinedButton(onClick = onMore, modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.m).heightIn(min = Spacing.minTouch)) {
+                Text(stringResource(R.string.person_show_more))
+            }
+        }
     }
 }
 
 @Composable
-private fun Promise(c: Commitment, model: PeopleModel) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.m).heightIn(min = Spacing.minTouch), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(c.what, style = MaterialTheme.typography.bodyLarge)
-            c.dueAt?.let { Text(stringResource(R.string.commitment_due, Format.dateTime(it)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        }
-        TextButton(onClick = { model.setCommitmentState(c.id, "done") }, Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_done)) }
+private fun Loops(title: String, loops: List<OpenLoop>, actions: LoopActions, onOpenItem: (String) -> Unit, now: Long) {
+    if (loops.isEmpty()) return
+    Text(title, Modifier.padding(horizontal = Spacing.m, vertical = Spacing.xs), style = MaterialTheme.typography.titleSmall)
+    Column(Modifier.padding(horizontal = Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        loops.forEach { LoopRow(it, actions, onOpenItem, now = now, withPerson = false) }
     }
+}
+
+/** One memory with them. Its menu moves it to someone else when it was never about them; a call keeps the name the phone gave it. */
+@Composable
+private fun TimelineRow(item: Item, personName: String, selected: Boolean, onOpenItem: (String) -> Unit, onSplit: (String, String) -> Unit) {
+    var menu by remember(item.id) { mutableStateOf(false) }
+    var asking by rememberSaveable(item.id) { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        ItemRow(item, onClick = { onOpenItem(item.id) }, modifier = Modifier.weight(1f), selected = selected, trailing = Format.ago(item.createdAt))
+        if (!LocalOnly.isLocalOnly(item)) Box {
+            IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.person_item_more)) }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.person_split)) }, onClick = { menu = false; asking = true })
+            }
+        }
+    }
+    if (asking) TextInputDialog(
+        title = stringResource(R.string.person_split_title), label = stringResource(R.string.person_split_label), initial = "",
+        onSave = { asking = false; if (it.isNotBlank() && !it.trim().equals(personName, ignoreCase = true)) onSplit(item.id, it) },
+        onDismiss = { asking = false },
+    )
 }
 
 @Composable
@@ -138,7 +202,7 @@ private fun PersonDialogs(which: PersonDialog, d: PersonDetail, model: PeopleMod
         PersonDialog.NONE -> Unit
         PersonDialog.RENAME -> TextInputDialog(
             title = stringResource(R.string.action_rename), label = stringResource(R.string.facts_name_label), initial = p.name,
-            onSave = { model.rename(p.id, it); close() }, onDismiss = close,
+            onSave = { model.rename(p.id, it, then = onGone); close() }, onDismiss = close,
         )
         PersonDialog.MERGE -> MergeDialog(d, model, onGone, close)
         PersonDialog.NOT_PERSON -> ConfirmDialog(
@@ -196,7 +260,7 @@ private fun ForgetPersonDialog(d: PersonDetail, model: PeopleModel, onGone: () -
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Checkbox(checked = withItems, onCheckedChange = null)
-                    Text(pluralStringResource(R.plurals.person_forget_items, d.items.size, d.items.size), Modifier.padding(start = Spacing.s))
+                    Text(pluralStringResource(R.plurals.person_forget_items, d.summary.mentions, d.summary.mentions), Modifier.padding(start = Spacing.s))
                 }
             }
         },

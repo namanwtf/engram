@@ -16,6 +16,8 @@ phone only. The clock is fixed (Friday 11 December 2026, India time), so "Today"
 | An item with a picture | `item-picture-*` |
 | An item with a voice note | `item-voice-*` |
 | A booking with its one-tap actions | `item-booking-*` |
+| Open loops: what you owe, grouped by person | `loops-*` |
+| A person: header, what is open with them, recent | `person-*` |
 | Settings | `settings-*` |
 | Settings, Backup: the backup words shown | `backup-words-*` |
 | Settings, Backup for a memory set up with 0.1.0 (phone only) | `backup-from-0.1.0-*` |

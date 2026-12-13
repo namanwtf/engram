@@ -19,6 +19,9 @@ import io.github.namanwtf.engram.ui.common.LocalCallsPlaces
 import io.github.namanwtf.engram.ui.day.DayScreen
 import io.github.namanwtf.engram.ui.home.HomeScreen
 import io.github.namanwtf.engram.ui.item.ItemDetailScreen
+import io.github.namanwtf.engram.ui.people.LocalLoopsEntry
+import io.github.namanwtf.engram.ui.people.LoopsEntry
+import io.github.namanwtf.engram.ui.people.OpenLoopsScreen
 import io.github.namanwtf.engram.ui.people.PersonDetailScreen
 import io.github.namanwtf.engram.ui.settings.SettingsList
 import io.github.namanwtf.engram.ui.settings.SettingsPage
@@ -28,7 +31,10 @@ import io.github.namanwtf.engram.ui.theme.Spacing
 
 /** The list side: Home, or the list of Settings pages. The highlighted row is the one that was picked. */
 @Composable
-fun ListContent(models: SessionModels, nav: NavState) = CompositionLocalProvider(LocalCallsPlaces provides models.local) {
+fun ListContent(models: SessionModels, nav: NavState) = CompositionLocalProvider(
+    LocalCallsPlaces provides models.local,
+    LocalLoopsEntry provides LoopsEntry(models.loops) { nav.select(Detail.Loops) },
+) {
     val first = nav.stack.firstOrNull()
     val day = nav.day
     if (day != null) {
@@ -57,8 +63,8 @@ fun ListContent(models: SessionModels, nav: NavState) = CompositionLocalProvider
 }
 
 /**
- * The opened memory, person, Settings page or day ([top]). Opening one from inside another (a person from a memory) stacks; back
- * returns.
+ * The opened memory, person, open loops, Settings page or day ([top]). Opening one from inside another (a person from a memory)
+ * stacks; back returns.
  */
 @Composable
 fun DetailContent(models: SessionModels, nav: NavState, top: Detail, showBack: Boolean) {
@@ -77,6 +83,11 @@ fun DetailContent(models: SessionModels, nav: NavState, top: Detail, showBack: B
                 personId = top.id, model = models.people, onBack = if (showBack) back else null,
                 onOpenItem = { nav.push(Detail.Item(it)) },
                 onGone = { nav.back() },
+            )
+            Detail.Loops -> OpenLoopsScreen(
+                model = models.loops, onBack = if (showBack) back else null,
+                onOpenItem = { nav.push(Detail.Item(it)) },
+                onOpenPerson = { nav.push(Detail.Person(it)) },
             )
             // a Settings page always has a way back to the list (on a wide screen the list is beside it, and back still closes it)
             is Detail.Settings -> SettingsPageScreen(top.page, models, onBack = if (showBack) back else null, onOpenPage = { nav.push(Detail.Settings(it)) })

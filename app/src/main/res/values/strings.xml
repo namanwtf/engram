@@ -215,9 +215,6 @@
     <string name="person_gone_title">This person is gone</string>
     <string name="person_gone_body">They were removed, merged or forgotten. Go back to the list.</string>
     <string name="person_also">Also written as %1$s</string>
-    <string name="person_i_owe">You said you would</string>
-    <string name="person_they_owe">They said they would</string>
-    <string name="person_memories">Memories</string>
     <string name="person_no_memories">No memories mention them any more.</string>
     <string name="person_merge">Same as another person</string>
     <string name="person_merge_title">Merge %1$s into…</string>
