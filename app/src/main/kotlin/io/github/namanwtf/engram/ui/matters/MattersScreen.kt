@@ -120,7 +120,7 @@ private fun MattersContent(state: MattersState, model: MattersModel) {
             Body(stringResource(R.string.matters_labels_people_body))
             for (p in state.labelledPeople) {
                 ListRow(p.name) {
-                    IconButton(onClick = { model.setPersonLabel(p.name, p.entityId, null) }) {
+                    IconButton(onClick = { model.unmarkPersonal(p) }) {
                         Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.matters_labels_people_remove, p.name))
                     }
                 }

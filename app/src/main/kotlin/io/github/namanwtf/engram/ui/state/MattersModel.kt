@@ -136,6 +136,12 @@ class MattersModel(private val c: AppController, private val scope: CoroutineSco
     /** [label] null: the person is not marked any more. */
     fun setPersonLabel(name: String, entityId: String?, label: Label?) = change { matters.setPersonLabel(name, entityId, label) }
 
+    /** No longer marked personal, with Undo on the message to mark them again. */
+    fun unmarkPersonal(p: PersonLabelRow) =
+        changeWithUndo<PersonLabelRow>(R.string.msg_matters_personal_removed, { matters.setPersonLabel(p.name, p.entityId, null); p }) {
+            matters.setPersonLabel(it.name, it.entityId, Label.PERSONAL)
+        }
+
     /** Undo of one learned effect: no tap teaches it any more, and what it took off For you comes back; Undo on the message redoes it. */
     fun undo(e: EffectRow) {
         val f = e.effect.feature

@@ -66,6 +66,7 @@
     <string name="matters_hidden_undo">Put back on For you: %1$s</string>
     <string name="msg_matters_person_removed">Person removed</string>
     <string name="msg_matters_goal_removed">Goal removed</string>
+    <string name="msg_matters_personal_removed">No longer marked personal</string>
     <string name="msg_matters_effect_undone">Taps forgotten</string>
     <string name="matters_subject_kind">shown as “%1$s”</string>
 
