@@ -68,6 +68,8 @@ fun MainShell(models: SessionModels) {
     EventEffects(models, nav, snackbar)
     // a tapped reminder opens its memory
     LaunchedEffect(pendingOpen) { pendingOpen?.let { nav.openItem(it); controller.pendingOpen.value = null } }
+    val pendingPage by controller.pendingPage.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingPage) { pendingPage?.let { nav.openSettings(it); controller.pendingPage.value = null } }
 
     BackHandler(enabled = nav.stack.isNotEmpty() || nav.dest != Dest.HOME) { nav.back() }
 

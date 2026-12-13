@@ -201,9 +201,10 @@ fun searchReasonRes(reason: String): Pair<Int, String?> = when {
     else -> R.string.reason_other to reason
 }
 
-/** What kind of file an attachment is, in words. The kinds Engram writes are "image", "audio" and "file"; anything else reads as a file. */
+/** What kind of file an attachment is, in words. The kinds Engram writes are "image", "thumb" (a screenshot's preview), "audio" and "file"; anything else reads as a file. */
 @StringRes fun attachmentKindRes(kind: String): Int = when (kind) {
     "image" -> R.string.attachment_image
+    "thumb" -> R.string.attachment_preview
     "audio" -> R.string.attachment_audio
     else -> R.string.attachment_file
 }

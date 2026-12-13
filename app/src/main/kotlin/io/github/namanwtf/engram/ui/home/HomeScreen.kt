@@ -85,6 +85,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.ai.AiError
 import io.github.namanwtf.engram.core.health.HealthFix
+import io.github.namanwtf.engram.ui.settings.SettingsPage
 import io.github.namanwtf.engram.core.health.HealthProblem
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.ui.setup.ProblemRow
@@ -163,6 +164,7 @@ fun HomeScreen(
     onOpenSetup: () -> Unit = {},
     onOpenMatters: () -> Unit = {},
     onOpenDay: (java.time.LocalDate) -> Unit = {},
+    onOpenPage: (SettingsPage) -> Unit = {},
 ) {
     val home = models.home
     val search = models.search
@@ -211,6 +213,8 @@ fun HomeScreen(
                 HealthFix.RECONNECT_LISTENER -> models.setup.reconnectListener()
                 // the background steps: battery saving and the maker's own settings, auto-launch among them
                 HealthFix.BACKGROUND, HealthFix.AUTO_LAUNCH -> onOpenSetup()
+                HealthFix.READ_NOW -> models.shots.readNow()
+                HealthFix.MODELS -> onOpenPage(SettingsPage.MODELS)
             }
         }
         override fun healthNormal(p: HealthProblem.Quiet) = models.setup.markNormal(p)

@@ -34,7 +34,7 @@ import io.github.namanwtf.engram.ui.common.displayTitle
 import io.github.namanwtf.engram.ui.common.localTitle
 import io.github.namanwtf.engram.ui.common.icon
 import io.github.namanwtf.engram.ui.common.labelRes
-import io.github.namanwtf.engram.ui.common.pictureId
+import io.github.namanwtf.engram.ui.common.previewId
 import io.github.namanwtf.engram.ui.common.voiceSeconds
 import io.github.namanwtf.engram.ui.theme.Spacing
 
@@ -85,7 +85,7 @@ fun FeedRow(item: Item, onClick: () -> Unit, modifier: Modifier = Modifier, sele
 
 @Composable
 private fun Leading(item: Item, kind: String) {
-    val picture = item.pictureId()
+    val picture = item.previewId()
     if (picture != null) {
         AttachmentPicture(picture, maxPx = 192, contentDescription = null, modifier = Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)))
     } else {

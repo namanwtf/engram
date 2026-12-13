@@ -103,6 +103,11 @@ class MainActivity : FragmentActivity(), EngramHost {
 
     /** A reminder's notification was tapped: the item opens once the memory is open (the id is all the intent carries). */
     private fun openFromReminder(intent: Intent?) {
+        // or a page: the night review's link to the old screenshots (D190)
+        io.github.namanwtf.engram.shots.OldScreenshots.pageOf(intent)?.let { page ->
+            model.controller.pendingPage.value = page
+            intent?.removeExtra(io.github.namanwtf.engram.shots.OldScreenshots.EXTRA_PAGE)
+        }
         val id = intent?.getStringExtra(Reminders.EXTRA_ITEM)?.takeIf { it.isNotBlank() && it.length <= 64 } ?: return
         model.controller.pendingOpen.value = id
         intent.removeExtra(Reminders.EXTRA_ITEM)

@@ -25,6 +25,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.model.ItemKind
+import io.github.namanwtf.engram.core.shots.ScreenshotBacklog
+import androidx.compose.ui.platform.LocalResources
 import io.github.namanwtf.engram.models.ModelPacks
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.SectionHeader
@@ -60,9 +62,13 @@ fun TextFromImageSection(d: ItemDetail, model: ItemActions) {
             }
         }
         if (!hasPicture) return@Column
+        // waiting five days or more: said in words, with what to do (D191: every screenshot is read within a week)
+        val since = d.ocrWaitingSince
+        val late = since != null && Format.clock.millis() - since >= ScreenshotBacklog.OVERDUE_MS
         val note = when (val a = d.ocr) {
             is ModelPacks.OcrAvailability.Ready -> when {
                 d.item.recognized.isNotEmpty() -> null
+                late && since != null -> stringResource(R.string.shots_item_waiting, Format.dayHeading(LocalResources.current, Format.day(since)))
                 d.ocrQueued -> stringResource(R.string.ocr_queued)
                 else -> stringResource(R.string.ocr_none_yet)
             }

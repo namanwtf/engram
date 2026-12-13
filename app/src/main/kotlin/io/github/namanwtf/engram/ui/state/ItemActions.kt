@@ -18,6 +18,8 @@ interface ItemActions {
 
     fun retry()
     fun readTextNow(id: String)
+    /** "Keep this image" on a screenshot ([keep] false: it may be offered for removal again once old). */
+    fun keepImage(id: String, keep: Boolean) {}
     fun transcribeNow(id: String)
     fun correctTranscript(id: String, text: String)
     /** The decrypted bytes of an attachment, in memory only. Null when locked or gone. */

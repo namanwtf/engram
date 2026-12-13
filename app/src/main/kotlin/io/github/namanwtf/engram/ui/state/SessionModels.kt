@@ -27,6 +27,10 @@ class SessionModels(val controller: AppController, val scope: CoroutineScope) {
     val matters = MattersModel(controller, scope)
     /** The Day page (D150 to D154): any date as one timeline, read when shown; its corrections go through [item] and [local]. */
     val day = DayModel(controller, scope, item, local)
+    /** Screenshots (D190 to D192): the image setting, "Read now" for the ones that wait, and the review of old images. */
+    val shots = ShotsModel(controller, scope)
+
+    init { setup.readScreenshots = shots::readNow }
     /** Pictures for the lists and the item screen, decoded from the encrypted files when shown; nothing is cached on disk. */
     val pictures = PictureLoader { id, max -> item.picture(id, max) }
 }

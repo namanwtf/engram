@@ -17,7 +17,10 @@ fun Item.displaySummary(): String {
 }
 
 /** The first picture of the item, if any. */
-fun Item.pictureId(): String? = attachments.firstOrNull { it.kind == "image" || it.mime.startsWith("image/") }?.id
+fun Item.pictureId(): String? = (attachments.firstOrNull { it.kind == "image" } ?: attachments.firstOrNull { it.mime.startsWith("image/") })?.id
+
+/** The small picture for a list: a screenshot's preview when it has one (a few kilobytes to decode, D192), else its picture. */
+fun Item.previewId(): String? = attachments.firstOrNull { it.kind == "thumb" }?.id ?: pictureId()
 
 /** The recording of a voice note, if any. */
 fun Item.audioId(): String? = attachments.firstOrNull { it.kind == VoiceFormat.ATTACHMENT_KIND }?.id

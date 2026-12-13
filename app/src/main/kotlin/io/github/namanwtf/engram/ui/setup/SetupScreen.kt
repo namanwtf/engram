@@ -124,6 +124,8 @@ fun SetupScreen(model: SetupModel, onBack: (() -> Unit)?, onOpenPage: (SettingsP
                 HealthFix.BACKGROUND -> if (state.steps.any { it.id == StepId.BATTERY && it.status == StepStatus.NEEDED }) battery()
                 else SystemScreens.openMakerPage(context, MakerPageKind.LAUNCH)
                 HealthFix.AUTO_LAUNCH -> SystemScreens.openMakerPage(context, MakerPageKind.LAUNCH)
+                HealthFix.READ_NOW -> model.readScreenshots()
+                HealthFix.MODELS -> onOpenPage(SettingsPage.MODELS)
             }
         }
         override fun normal(p: HealthProblem.Quiet) = model.markNormal(p)

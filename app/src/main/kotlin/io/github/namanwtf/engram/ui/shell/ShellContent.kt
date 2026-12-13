@@ -53,6 +53,7 @@ fun ListContent(models: SessionModels, nav: NavState) = CompositionLocalProvider
             onOpenSetup = { nav.openSettings(SettingsPage.SETUP) },
             onOpenMatters = { nav.openSettings(SettingsPage.MATTERS) },
             onOpenDay = { nav.openDay(it) },
+            onOpenPage = { nav.openSettings(it) },
         )
         Dest.SETTINGS -> SettingsList(
             selected = (first as? Detail.Settings)?.page,

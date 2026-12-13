@@ -221,6 +221,7 @@ private fun ItemBody(d: ItemDetail, actions: ItemActions, onOpenPerson: (String)
                 modifier = Modifier.padding(horizontal = Spacing.m).fillMaxWidth().heightIn(min = 160.dp).clip(RoundedCornerShape(20.dp)),
             )
         }
+        ScreenshotImageSection(d, actions)
         Column(Modifier.padding(horizontal = Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             val title = localTitle(item) ?: item.displayTitle()
             if (title.isNotBlank()) Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })

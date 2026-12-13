@@ -3,6 +3,7 @@ package io.github.namanwtf.engram.ui.setup
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.health.HealthFix
@@ -28,6 +29,10 @@ fun problemText(p: HealthProblem, labels: Map<String, String>): String {
             if (p.overdue) stringResource(R.string.health_job_overdue, Format.when_(resources, p.since))
             else stringResource(R.string.health_job_stopped, Format.when_(resources, p.since))
         is HealthProblem.BootMissed -> stringResource(R.string.health_boot_missed)
+        // "12 screenshots waiting for their text; plug in to read them, or Read now" (D191)
+        is HealthProblem.TextWaiting ->
+            if (p.canRead) pluralStringResource(R.plurals.health_text_waiting, p.total, p.total)
+            else pluralStringResource(R.plurals.health_text_waiting_models, p.total, p.total)
         is HealthProblem.Quiet -> {
             val name = sourceName(p.source, p.app, labels)
             val last = p.rhythm.lastAt
@@ -44,6 +49,7 @@ fun problemSubject(p: HealthProblem, labels: Map<String, String>): String = when
     is HealthProblem.ListenerStopped -> sourceName(CaptureSource.NOTIFICATION.wire, null, labels)
     is HealthProblem.JobStopped -> sourceName(p.key, null, labels)
     is HealthProblem.BootMissed -> stringResource(R.string.health_boot_name)
+    is HealthProblem.TextWaiting -> stringResource(R.string.health_text_waiting_name)
     is HealthProblem.Quiet -> sourceName(p.source, p.app, labels)
 }
 
@@ -54,6 +60,8 @@ fun fixLabel(fix: HealthFix): Int = when (fix) {
     HealthFix.RECONNECT_LISTENER -> R.string.action_reconnect
     HealthFix.BACKGROUND -> R.string.action_check
     HealthFix.AUTO_LAUNCH -> R.string.action_open_auto_launch
+    HealthFix.READ_NOW -> R.string.shots_read_now
+    HealthFix.MODELS -> R.string.shots_open_models
 }
 
 /** The words of each maker of the table (D123): its name and the steps on its own settings. Null for an id the app has no words for. */

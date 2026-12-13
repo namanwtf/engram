@@ -23,6 +23,7 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Screenshot
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
@@ -59,15 +60,18 @@ import io.github.namanwtf.engram.ui.state.LockSettings
 import io.github.namanwtf.engram.ui.state.SessionModels
 import io.github.namanwtf.engram.ui.theme.Spacing
 
-/** The pages of Settings, in the order they are listed. */
-enum class SettingsPage(val titleRes: Int, val bodyRes: Int, val icon: ImageVector) {
+/** The pages of Settings, in the order they are listed ([listed] false: reached from another page or a link only). */
+enum class SettingsPage(val titleRes: Int, val bodyRes: Int, val icon: ImageVector, val listed: Boolean = true) {
     SETUP(R.string.settings_setup, R.string.settings_setup_body, Icons.Outlined.Checklist),
     MATTERS(R.string.settings_matters, R.string.settings_matters_body, Icons.Outlined.FavoriteBorder),
     SOURCES(R.string.settings_sources, R.string.settings_sources_body, Icons.Outlined.Tune),
+    SCREENSHOTS(R.string.settings_screenshots, R.string.settings_screenshots_body, Icons.Outlined.Screenshot),
     BACKUP(R.string.settings_backup, R.string.settings_backup_body, Icons.Outlined.Key),
     MODELS(R.string.settings_models, R.string.settings_models_body, Icons.Outlined.Memory),
     PRIVACY(R.string.settings_privacy, R.string.settings_privacy_body, Icons.Outlined.Shield),
     FORGET(R.string.settings_forget, R.string.settings_forget_body, Icons.Outlined.DeleteSweep),
+    /** "Old screenshots you may not need" (D190): from Settings, Screenshots, and from the night review ([io.github.namanwtf.engram.shots.OldScreenshots]). */
+    OLD_SCREENSHOTS(R.string.shots_review_title, R.string.settings_screenshots_body, Icons.Outlined.Screenshot, listed = false),
 }
 
 /** Settings, reached from the gear on Home: plain rows, each opening its page ("Set up Engram" first, D120). */
@@ -76,7 +80,7 @@ fun SettingsList(selected: SettingsPage?, onOpen: (SettingsPage) -> Unit, onBack
     ScreenFrame(title = stringResource(R.string.settings_title), onBack = onBack) {
         ReadableBox {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.m, vertical = Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                for (p in SettingsPage.entries) SettingsRow(p, p == selected) { onOpen(p) }
+                for (p in SettingsPage.entries) if (p.listed) SettingsRow(p, p == selected) { onOpen(p) }
                 Spacer(Modifier.height(Spacing.m))
                 Text(stringResource(R.string.privacy_promise), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Spacing.s))
             }
@@ -111,6 +115,7 @@ fun SettingsPageScreen(page: SettingsPage, models: SessionModels, onBack: (() ->
     if (page == SettingsPage.BACKUP) { BackupScreen(models, onBack); return }
     if (page == SettingsPage.SETUP) { SetupScreen(models.setup, onBack, onOpenPage); return }
     if (page == SettingsPage.MATTERS) { MattersScreen(models.matters, onBack); return }
+    if (page == SettingsPage.OLD_SCREENSHOTS) { OldScreenshotsScreen(models.shots, onBack); return }
     val privacy = models.privacy
     val state by privacy.state.collectAsStateWithLifecycle()
     val lock by privacy.lockSettings.collectAsStateWithLifecycle()
@@ -145,7 +150,8 @@ fun SettingsPageScreen(page: SettingsPage, models: SessionModels, onBack: (() ->
                         // after "forget everything": the backups made before it still hold what was forgotten (D134)
                         DeleteOldBackupsOffer(models.autoBackup)
                     }
-                    SettingsPage.BACKUP, SettingsPage.SETUP, SettingsPage.MATTERS -> Unit
+                    SettingsPage.SCREENSHOTS -> ScreenshotsSection(models.shots) { onOpenPage(SettingsPage.OLD_SCREENSHOTS) }
+                    SettingsPage.BACKUP, SettingsPage.SETUP, SettingsPage.MATTERS, SettingsPage.OLD_SCREENSHOTS -> Unit
                 }
             }
         }

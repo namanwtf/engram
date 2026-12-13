@@ -85,6 +85,9 @@ class SetupModel(private val c: AppController, private val scope: CoroutineScope
 
     fun batteryAsked() { c.prefs.batteryAsked = true }
 
+    /** "Read now" on the health line of screenshots waiting for their text (D191); set to the screenshot model's by [SessionModels]. */
+    var readScreenshots: () -> Unit = {}
+
     /** The guided flow of a source whose access is missing (restricted settings included). */
     fun fixAccess(source: CaptureSource) = c.sources.fix(source)
 
@@ -120,6 +123,8 @@ class SetupModel(private val c: AppController, private val scope: CoroutineScope
                 ),
                 inboxWaiting = inboxWaiting,
                 bootMissedSince = ScreenshotWatcher.bootMissedSince(app),
+                // screenshots waiting five days for their text: "Read now" when pictures can be read here, else the models page (D191)
+                ocrReady = runCatching { OcrRunner.availability(app) is ModelPacks.OcrAvailability.Ready }.getOrNull(),
             )
             val maker = SystemScreens.maker
             val batteryIgnored = SystemScreens.ignoringBatteryOptimizations(app)

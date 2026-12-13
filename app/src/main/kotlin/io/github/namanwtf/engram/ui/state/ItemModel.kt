@@ -19,6 +19,9 @@ import io.github.namanwtf.engram.voice.TranscribeProgress
 import io.github.namanwtf.engram.core.store.MemoryStore
 import io.github.namanwtf.engram.models.ModelPacks
 import io.github.namanwtf.engram.core.ocr.OcrOutcome
+import io.github.namanwtf.engram.core.shots.ImageExpiry
+import io.github.namanwtf.engram.core.shots.ImageState
+import io.github.namanwtf.engram.core.shots.ScreenshotBacklog
 import io.github.namanwtf.engram.ocr.OcrRunner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -63,6 +66,10 @@ data class ItemDetail(
     val atomPackage: String? = null,
     /** The one-time note before the first "Open in Atom" was seen. */
     val atomNoteSeen: Boolean = true,
+    /** Since when a picture of this item has waited to be read (null when none waits); five days or more is said (D191). */
+    val ocrWaitingSince: Long? = null,
+    /** For a screenshot: the person kept its full image, or it was removed and when (D190, D193); null when neither. */
+    val image: ImageState? = null,
 )
 
 sealed interface ItemLoad {
@@ -95,6 +102,8 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
                     transcribeJob = if (voice) jobState(id, "transcribe") else null,
                     speech = if (voice) c.app.voice.status() else null,
                     ocrQueued = isJobPending(id, MemoryStore.JOB_OCR),
+                    ocrWaitingSince = ScreenshotBacklog(this).waitingSince(id),
+                    image = if (item.kind == ItemKind.SCREENSHOT) ImageExpiry(this).state(id) else null,
                     reminderAt = runCatching { Reminders.book(c.app).at(id) }.getOrNull(),
                 ),
             )
@@ -145,6 +154,9 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
     }
 
     override fun retry() { c.changed() }
+
+    /** "Keep this image" on a screenshot (D190): never offered for removal while it is set; off again lets it be offered when old. */
+    override fun keepImage(id: String, keep: Boolean) = change { ImageExpiry(this).keep(listOf(id), keep) }
 
     /**
      * Runs a blocking model call on the IO pool (it may wait minutes for the model lock while the other kind of model runs, which
