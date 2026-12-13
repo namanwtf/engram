@@ -156,6 +156,37 @@ class ImageExpiryTest {
         assertEquals(emptyList(), ExpiryCandidates(s.store).needingPreview(s.now, 10))
     }
 
+    @Test fun whatMattersToThePersonKeepsAScreenshot() {
+        val s = ShotsFixture()
+        val asha = s.shot(40.0, "Asha Sharma: the venue for Saturday")
+        val visa = s.shot(41.0, "Embassy appointment confirmation for the visa application")
+        val unrelated = s.shot(42.0, "a meme about cats")
+        assertEquals(listOf(asha, visa, unrelated), ids(s), "nothing marked yet")
+        // part 6: the person marks Asha important and writes a goal
+        assertNotNull(s.store.matters.addPerson("Asha Sharma"))
+        assertNotNull(s.store.matters.addGoal("Visa application"))
+        assertEquals(listOf(unrelated), ids(s), "an important person and a goal match keep theirs; the unrelated one is offered")
+        assertEquals(1, ExpiryCandidates(s.store).count(), "the count and the list ask the same importance")
+        assertEquals(emptyList(), ImageExpiry(s.store).remove(listOf(asha, visa)))
+        assertEquals(setOf(asha, visa), MattersImportance().important(s.store, listOf(asha, visa, unrelated), s.now))
+        // a goal that has ended no longer keeps it
+        val goal = s.store.matters.goals().single()
+        s.store.matters.updateGoal(goal.id, goal.text, s.now - DAY)
+        assertEquals(listOf(visa, unrelated), ids(s))
+    }
+
+    @Test fun aPersonMarkedImportantByATypedNameKeepsTheirScreenshots() {
+        val s = ShotsFixture()
+        val ravi = s.shot(40.0, "Ravi sent the invoice")
+        val other = s.shot(41.0, "a receipt")
+        assertNotNull(s.store.matters.addPerson("Ravi"))
+        assertEquals(listOf(other), ids(s))
+        // the link the person rejected does not count
+        val link = s.store.graph.linksOf(ravi).single { it.srcId == ravi && it.dstType == "entity" }
+        s.store.graph.setLinkState(link.id, io.github.namanwtf.engram.core.model.UserState.REJECTED)
+        assertEquals(listOf(ravi, other), ids(s))
+    }
+
     @Test fun aPageIsReadInBatchesAndOnlyThePageIsNamed() {
         val s = ShotsFixture()
         // 80 old screenshots, newest first; the 70 newest matter, so a page of 5 needs a second batch (64 rows at a time)

@@ -131,7 +131,14 @@ class ShotsScaleTest {
         assertEquals(perDay + otherPerDay, day.size)
         val (shots, shotsMs) = best { f.store.items(limit = 50, beforeCreatedAt = dayStart + DAY, source = CaptureSource.SCREENSHOT) }
         assertEquals(50, shots.size)
-        val times = mapOf("count" to countMs, "page" to pageMs, "backlog" to backlogMs, "queue" to queueMs, "day" to dayMs, "screenshots of a day" to shotsMs)
+        // with what matters to the person set (part 6): a goal's words are looked for in every old screenshot's text, still well bounded
+        f.store.matters.addPerson("Asha Sharma")
+        f.store.matters.addGoal("Visa application for the Berlin conference")
+        val (mattersCount, mattersCountMs) = best { ExpiryCandidates(f.store).count(now) }
+        assertTrue(mattersCount <= count)
+        val (mattersPage, mattersPageMs) = best { ExpiryCandidates(f.store).list(now, limit = 60) }
+        assertEquals(mattersPage, ExpiryCandidates(f.store).list(now).take(60))
+        val times = mapOf("count" to countMs, "page" to pageMs, "count with goals" to mattersCountMs, "page with goals" to mattersPageMs, "backlog" to backlogMs, "queue" to queueMs, "day" to dayMs, "screenshots of a day" to shotsMs)
         println("two years of screenshots, best of three: $times")
         // wide margins: a laptop JVM does these in tens of milliseconds; the bound is there to catch a walk over every row
         for ((what, ms) in times) assertTrue(ms < LIMIT_MS, "$what took $ms ms")

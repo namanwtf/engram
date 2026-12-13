@@ -130,8 +130,8 @@ and failed readings with "Read again". `ShotsJobService` (4230, charging and bat
 at lock) makes the previews of older screenshots (`PreviewSteps` tells a picture that cannot be decoded, remembered as a failed
 `preview` job, from a failure that may pass). After the person's setting (30, 60 or 90 days, or never; vault `meta`),
 `ExpiryCandidates` lists screenshots of the watcher that have a preview, whose text was read, that the person gave no title or
-summary, and that hold no open loop, booking, promise, date ahead or important person (`ImageImportance`, a simple default for part
-6's ranker to replace; the app's one importance is `Shots.importance`); Settings > Screenshots and the night review link to "Old screenshots you may not need" (`SettingsPage.OLD_SCREENSHOTS`,
+summary, and that hold no open loop, booking, promise, date ahead or important person (`ImageImportance`: what matters to the
+person, part 6's important people and goals, plus the people Engram sees; the app's one importance is `Shots.importance`); Settings > Screenshots and the night review link to "Old screenshots you may not need" (`SettingsPage.OLD_SCREENSHOTS`,
 route `s:OLD_SCREENSHOTS`, `OldScreenshots.intent`), which first makes the missing previews of would-be candidates (bounded), and
 where one tap removes the selected full images (`ImageExpiry.remove`) and keeps
 the others. Nothing is removed without that tap.

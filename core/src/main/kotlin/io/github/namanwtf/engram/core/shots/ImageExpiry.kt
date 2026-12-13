@@ -24,8 +24,9 @@ enum class ExpiryAfter(val wire: String, val days: Int?) {
  * Which screenshots matter beyond what is in them: linked to an important person or goal, or marked important elsewhere. A screenshot
  * that matters is never offered for removal. Called under the store's lock with a batch of candidates; returns those that matter.
  *
- * Program part 6 ("What matters to me", its ranker) plugs in here: pass its importance to [ExpiryCandidates] (and to [ImageExpiry.remove]),
- * or combine it with [DEFAULT] through [plus]. Until then [DEFAULT] is [PeopleImportance]; it knows no goals.
+ * [DEFAULT] is what matters to the person (program part 6, [MattersImportance]: a person they marked important, a running goal the
+ * screenshot is about) plus the people Engram sees they deal with ([PeopleImportance]). Importances add up through [plus]; the app adds
+ * the reminders the person set (`Shots.importance`).
  */
 fun interface ImageImportance {
     fun important(store: MemoryStore, itemIds: List<String>, now: Long): Set<String>
@@ -34,7 +35,7 @@ fun interface ImageImportance {
     operator fun plus(other: ImageImportance): ImageImportance = ImageImportance { s, ids, now -> important(s, ids, now) + other.important(s, ids, now) }
 
     companion object {
-        val DEFAULT: ImageImportance = PeopleImportance()
+        val DEFAULT: ImageImportance = MattersImportance() + PeopleImportance()
         val NONE: ImageImportance = ImageImportance { _, _, _ -> emptySet() }
 
         /** The items in [ids], as importance: the app's own marks (a reminder the person set on an item). */
@@ -43,7 +44,7 @@ fun interface ImageImportance {
 }
 
 /**
- * The simple default until part 6's ranker exists: a screenshot matters when it names an important person. A person is important when
+ * Part of the default, beside [MattersImportance]: a screenshot matters when it names a person Engram sees matters. A person is so when
  * the person named, renamed or confirmed them (their entity's state is not `auto`), or when at least [minItems] different captures of
  * the last [windowDays] days name them (someone the person deals with often). A link the person rejected does not count.
  */

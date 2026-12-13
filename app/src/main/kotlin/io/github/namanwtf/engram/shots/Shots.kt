@@ -12,7 +12,10 @@ import io.github.namanwtf.engram.remind.Reminders
  * (`ExpiryCandidates(store, Shots.importance(context)).count(now)`), so the number said is the number of tiles shown.
  */
 object Shots {
-    /** What keeps a screenshot's image: an important person ([ImageImportance.DEFAULT]), or a reminder the person set on it. */
+    /**
+     * What keeps a screenshot's image: what matters to the person (an important person or a running goal, part 6) and the people Engram
+     * sees they deal with ([ImageImportance.DEFAULT]), or a reminder the person set on it.
+     */
     fun importance(context: Context): ImageImportance =
         ImageImportance.DEFAULT + ImageImportance.items { runCatching { Reminders.book(context).all().keys }.getOrDefault(emptySet()) }
 }

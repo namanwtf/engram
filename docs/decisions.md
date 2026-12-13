@@ -1432,13 +1432,17 @@ has been read (a reading is stored, even an empty one), so the image is never th
 still there and the person has not kept it; its preview exists (D192), so no image is offered or removed unseen; the person gave it
 no title and no summary of their own; no open promise and no open or snoozed card (a reply owed, a follow-up, a trip) is about
 it; no booking or promise was found in it (whatever its date) and no date from now on, unless the person rejected that fact; its
-due time, if any, is past; and it does not matter for another reason (`ImageImportance`, D191 below names the default). Engram has
-no "important" mark on items, so the person's marks are "Keep this image" on the item (and on the review, below) and a reminder set
-on it. **One importance for every caller**: the app's is `Shots.importance(context)` (the default plus the reminders), and the
+due time, if any, is past; and it is not linked to an important person or goal. That last rule is `ImageImportance`; its default
+asks what matters to the person (program part 6, D170 to D174; `MattersImportance`): a screenshot that names a person they marked
+important (`Ranker.importantPerson`), or whose words (title, text, the text read from it) are about one of their running goals
+(`Ranker.goalMatch`: the goal's words, `GoalMatch`, or the sentence model when one is loaded), is kept, the same answer For you gives
+for "this matters because…". It adds the people Engram sees the person deals with (D191). Engram has no other "important" mark on
+items, so the person's marks are "Keep this image" on the item (and on the review, below) and a reminder set on it. **One
+importance for every caller**: the app's is `Shots.importance(context)` (the default plus the reminders), and the
 Settings count, the review, the removal and the night review of part 5 all use it, so the number said is the number of tiles shown.
 Candidates are never removed by themselves: Settings > Screenshots shows "n old screenshots can go" and opens "Old
 screenshots you may not need" (`SettingsPage.OLD_SCREENSHOTS`; route `s:OLD_SCREENSHOTS`; `OldScreenshots.intent` for a
-notification; the night review of program part 5 shows `ExpiryCandidates.count(now)` and links there). The review is a grid of
+notification; the night review of program part 5 shows `ExpiryCandidates(store, Shots.importance(context)).count(now)` and links there). The review is a grid of
 previews, all selected; a tap unselects one; "Remove n images" removes the selected full images and keeps the unselected ones,
 "Keep all" keeps them all. Kept means kept: a kept image is not offered again until the person switches "Keep this image" off on the
 item, so the review does not ask about the same pictures every night. `ImageExpiry.remove` checks each image again in the same
@@ -1464,10 +1468,12 @@ again" (`ScreenshotBacklog.readAgain`: their jobs queued once more from zero tri
 (`ScreenshotBacklog.leaveFailed`: their jobs are marked `given_up`, stop counting and are not queued again with new models; "Read
 text now" on the item still reads one), so the line can always go; Settings > Screenshots says it too. A reading that failed because
 the picture file is gone ("no such picture") is not counted and not queued again: nothing could read it. The item says since when it waits. No
-notification. The default `ImageImportance` until part 6's ranker plugs in: a screenshot matters when it names a person the person
-confirmed or renamed, or someone named in at least ten different captures of the last 90 days (a link the person rejected does not
-count); the app adds the items with a reminder. `ImageImportance` is one function over a list of candidate ids, and importances add
-up (`a + b`), so the ranker replaces or joins the default without touching the queries.
+notification. Besides what matters to the person (D190), the default `ImageImportance` keeps a screenshot that names a person the
+person confirmed or renamed, or someone named in at least ten different captures of the last 90 days (`PeopleImportance`; a link
+the person rejected does not count); the app adds the items with a reminder. `ImageImportance` is one function over a list of
+candidate ids, and importances add up (`a + b`), so more can join without touching the queries. What matters is read once per batch
+of candidates, and not at all while the person has no important person and no goal; over two years of screenshots with a goal set,
+the count stays near 0.2 s on the JVM (`ShotsScaleTest`).
 
 **D192. A screenshot keeps a small preview.** At capture the watcher makes a preview from the bytes it has just read (`ThumbnailMaker`:
 decoded at a power-of-two sample, scaled to 256 px on the long edge, WebP at quality 60 on Android 11+, JPEG before; usually 5 to 20
