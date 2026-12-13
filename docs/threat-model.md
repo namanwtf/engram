@@ -495,6 +495,27 @@ it (the person, a linked app, a source), removes the reminder of what it forgot 
 the next unlock also drops reminders of items that are gone. Deleting the vault clears the book and every notification of Engram's.
 Alarms are armed again at boot and whenever a reminder is set, not at every start of the process.
 
+## Setup and source health
+
+"Set up Engram" (D120) and the health report (D122) read Android's answers (accesses, notification permission, battery
+optimisation, screen lock, the screenshot job, whether the listener is connected) and the times of captures in the open memory. They
+store nothing in the vault and post nothing; the health line on Home is drawn only while Engram is unlocked, and it names an app (its
+label) only on the person's own screen. Forgetting changes the next report at once, because the report is computed from what is
+still there. The plain preferences gain times and flags only (D124): when the Home card was put away, the confirmed maker, whether the
+battery question was asked, and when the screenshot job last ran, was found missing and was armed (boot count). Someone who can read
+app data learns roughly when Engram last handled a screenshot, not what was in it.
+
+Two additions to the manifest, both checked in CI. REQUEST_IGNORE_BATTERY_OPTIMIZATIONS (D121) only lets Engram show Android's own
+question; it adds no network, no wake lock and no service. `<queries>` now also names 16 packages of phone makers' system apps (D123)
+so Engram can check that a settings page exists before it opens it: Engram can see whether those packages are installed and
+resolve their activities, and nothing else; it sends them nothing but an explicit "open this page" intent (Xiaomi's battery page
+gets Engram's own package name and label as extras, as that page expects). A maker page Engram opens is the maker's screen, under
+the maker's rules; Engram cannot read what is set there and relies on the person's "I changed these".
+
+The health rule can be wrong both ways: an app that is quiet for an honest reason (a holiday, a muted group) can be called
+"unusually quiet", and a source stopped right after a burst can look normal for hours. It is a hint with one tap, never a
+notification, and it never switches anything by itself.
+
 ## Not verified without a real phone (0.2.0)
 
 The screens were checked as JVM screenshots (docs/screens) and unit tests; none of this ran on a device here: the biometric or
@@ -508,6 +529,13 @@ against a fake provider in the debug build (bind, certificate check, call, unbin
 but not run here (no emulator; the e2e workflow runs them). Not verified: binding a real Atom (it has no AI role yet), package visibility of
 Atom on Android 11+, the share to Atom's share screen, answers from a real model in Hindi or Hinglish, how long real on-device
 models take, and the cloud path.
+
+Setup guide and source health (unreleased): the rules were tested on the JVM (the guide's steps and card, the quiet rule with
+synthetic histories of a regular app, a bursty app, a night, a weekend and a stopped listener, the problem order, the maker table and
+its matching). Not verified on a phone, including the owner's Honor Magic V6 on MagicOS: any maker settings page opening (every
+class name in the table is unverified), Android's battery question and whether MagicOS honours it, whether "Manage manually" keeps the
+listener and the screenshot job alive, the listener rebind after the phone stopped it, telling a dropped job from a reboot by the boot
+count, the job after an app update, the notification permission flow from the guide, and the guide's layout on both fold states.
 
 ## What root can and cannot do
 

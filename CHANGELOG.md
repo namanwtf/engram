@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- Set up Engram (Settings, and a card on Home until it is done): one list of steps, each with a one-line reason and whether it is
+  done, needed or not possible on this phone. It covers your sources and their permissions, notifications, letting Engram run in
+  the background, your phone maker's own settings, models, a screen lock and your backup words. Automatic backup to a folder is
+  listed as coming. "Not now" hides the card for a week.
+- Let Engram run in the background: Engram can now show Android's own question to stop battery saving for it (a new permission
+  that only allows asking). For Honor, Huawei, Xiaomi, Oppo, OnePlus, Realme, Vivo, Samsung and a few others, the guide says which
+  switches to change and opens the right page when the phone has it, or Engram's App info when it does not. These pages have not
+  been tried on real phones yet.
+- Engram now notices when a source has probably stopped: access taken away, the notification listener stopped by the phone, the
+  screenshot job dropped, or an app that is unusually quiet compared with the same hours on similar days. One quiet line on Home
+  with a one-tap fix, and every source in the guide. No notification, nothing runs on a timer, nothing is stored.
+
 ## 0.3.0
 
 Engram can now use Atom as its AI, when you allow it. Nothing changes until you switch it on, and Engram still has no internet permission.

@@ -251,6 +251,10 @@ new one added to `ModelCatalog.FORMATS` and to the content check in `ModelInvent
 A model made of several files (as speech is) gives each file its own entry with `"model"` set and the id `<model>-<role>`, and
 asks for them by those ids.
 
+Settings > "Set up Engram" (D120) has a Models step that reads the same state (`OcrRunner.availability`, `speechStates()`,
+`device()`): done when OCR and a speech model are ready, needed when some or none are, not possible when the phone has too little
+memory for any; its button opens Settings > Models. It imports nothing itself.
+
 ## Plan: a model-pack app (not built)
 
 Importing four or five files by hand is tedious. The plan, not built in this version, is a second APK, "Engram models",

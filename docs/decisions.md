@@ -782,3 +782,68 @@ here (no emulator).
 environment passed only ENGRAM_CERT_SHA256 and VALENCE_CERT_SHA256, so a release build pinned no key for Atom, Orbit or Kaon (they
 were trusted by nobody). They now pass ATOM_CERT_SHA256, ORBIT_CERT_SHA256 and KAON_CERT_SHA256 too (repository variables), and
 tools/ci/test_check_trust_asset.py fails if any certVar of config/cosmos-trust.json is missing from that step.
+
+## 2026-12-13 (setup guide and source health)
+
+**D120. "Set up Engram" is one list in Settings, and a quiet card on Home until it is done.** The first run stays one screen
+("Start", D100); setup comes after, at the person's pace. Settings > "Set up Engram" lists every step with a one-line reason and its
+status: done, needed, not possible on this phone, or coming. The steps: choose sources; for each chosen source that needs an access
+(screenshots, notifications, calendar) that access, through the same guided flow as Settings > Sources (`SourceSwitches.fix`, with
+the restricted-settings explanation for sideloaded installs); notification apps when none is picked; notifications (for reminders now
+and for the morning brief and night review that come later, explained before Android asks; if Android will not ask again, a short
+dialog opens the app's notification settings); "Let Engram run in the background" (D121); the maker's own settings (D123); models
+(opens Settings > Models with their state; "not possible" when the phone has too little memory for any); automatic backup to a
+folder (shown as "coming" until the backup part of the program reports its state through `SetupFacts.backupFolder`); a screen lock
+(`KeyguardManager.isDeviceSecure`, opens Android's security settings); the backup words (opens Backup). Nothing is forced and no
+step blocks another. Home shows "Set up Engram, n of m steps done" while a step is needed; "Not now" puts it away for seven days.
+The rules (`SetupGuide`) are plain Kotlin, tested on the JVM.
+
+**D121. Engram asks for REQUEST_IGNORE_BATTERY_OPTIMIZATIONS.** Engram's only background work is the screenshot job (a JobScheduler
+content trigger) and the notification listener. Phones that stop background apps (MagicOS on the owner's Honor, MIUI, ColorOS,
+Funtouch, One UI) stop exactly these, and then nothing is kept while the person believes it is. The permission lets the guide show
+Android's own one-question dialog ("Let app always run in background?") for Engram; without it the person has to find Engram in a
+long list of all apps. It is a normal permission: it grants nothing until the person says yes, the dialog is shown only when the
+person taps the step and after Engram says why in its own words, and the state is read again from `PowerManager` every time the
+screen comes back. If the dialog cannot open or the person said no once, the step offers Android's battery-optimisation list
+instead. It brings no wake lock, no foreground service and no polling (the manifest check still forbids those) and nothing runs more
+often because of it. tools/ci/manifest_check.py lists it with this reason. If Engram is ever published on Google Play, Play's policy
+for this permission must be checked first; the list fallback works without it.
+
+**D122. Source health: "probably stopped by the phone" first, then "unusually quiet", computed on demand.** `:core`
+`health/HealthCheck.report(signals)` gives a `HealthReport`: per watched source (each enabled passive source that keeps things by
+itself; notifications per enabled app) its rhythm, and the problems in this order:
+1. *Access lost*: the source is on but Android's access is gone (fix: the source's guided flow).
+2. *Listener stopped*: notification access is granted but the listener is not connected (the process notes the connect and
+   disconnect callbacks; a process younger than 20 seconds is given the benefit of the doubt). Fix: ask Android to rebind it.
+3. *Job stopped*: the screenshot job is missing although it was armed in this boot (the boot count of `Settings.Global` tells a
+   reboot apart from a phone that cleared Engram's jobs), or a screenshot has waited more than 15 minutes since the job last ran.
+   Fix: the background steps of the guide.
+4. *Unusually quiet*, from the item log (`items.created_at`, the real time of each capture), never from a timer. A source needs 7
+   days of history and 10 captures before it is judged. Its normal rate is the median of captures per day over the last 14 days
+   (shown as "about n a day"); its typical gap is the median time between captures. It is quiet when the silence is at least three
+   typical gaps (and two hours) *and* in at least 85% of comparable past windows there was a capture: a window is the same hours
+   shifted back by whole days within the last 28 days, and both ends must be the same kind of day (weekday or weekend) as now, so a
+   night is compared with nights and a Sunday with Sundays; at least 4 such windows are needed. An app too irregular for that is
+   quiet only after two days and twice the longest gap it ever had. The calendar is listed but not judged: it is read only while
+   Engram is open.
+Quiet is not judged while captures still wait in the sealed inbox (shown as "checking"), and not for a source that already has a
+problem higher up. The report is computed when the memory is opened, when it changes, and when Home or the guide come back to the
+front; the morning brief of a later part of the program calls the same `report`. Nothing is posted and nothing is stored: forgetting
+items or a source changes the next report at once (a test proves it). Home shows one quiet line with the first problem and its one
+tap; the guide shows every source.
+
+**D123. Maker settings come from one data file, and every page is resolved before it is opened.** `:core`
+`resources/engram/maker-settings.json` lists, per maker (Honor, Huawei, Xiaomi/Redmi/Poco, Oppo/Realme/OnePlus, Vivo/iQOO, Samsung,
+Asus, Meizu, Nokia/HMD, Tecno/Infinix/itel), the explicit activities of its app-launch and battery pages; `MakerSettings` matches
+`Build.MANUFACTURER` first, then `Build.BRAND`. The app tries each page of the asked kind only if the package manager resolves it to an
+exported activity, starts the first that works, and opens Engram's own App info page when none does. The words for each maker (the
+switches to look for: on MagicOS "Manage manually" with auto-launch, secondary launch and run in background on) are string
+resources. To resolve them on Android 11+, the manifest names the 16 packages of the table in `<queries>` (not QUERY_ALL_PACKAGES);
+tools/ci/check_trust_asset.py fails when `<queries>` is not exactly the pinned Cosmos apps plus these packages. Engram cannot read
+these settings, so the step is done when the person says "I changed these" (kept per maker). None of these pages has been tried on a
+phone, the owner's Honor Magic V6 included: they come from public notes on maker restrictions and are not verified.
+
+**D124. What setup and health keep, outside the vault.** The plain preferences (readable while locked, cleared with the vault) gain:
+when the Home card was put away, the maker the person confirmed, whether the battery question was asked, and for the screenshot job
+the time it was found missing, the time it last ran and the boot count when it was armed. Times and flags only; no content, no app
+names.

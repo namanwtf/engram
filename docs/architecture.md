@@ -31,6 +31,9 @@
   - `ai/` the client side of the AI provider role (spec/cosmos-link-v1-ai.md): what may be sent (`AiEligibility`), the fixed
     instructions per task (`AiTemplates`), packing items into the byte budget without splitting a character (`AiPacker`), the
     JSON-RPC messages and answer checks (`AiProtocol`), the request plan (`AiFlow`) and the audit row (`AiAudit`). D110 to D117.
+  - `health/` source health (D122): `QuietRules` (the normal rate and the "unusually quiet" rule, compared like with like),
+    `HealthCheck.report(signals)` (the `HealthReport` that the guide, Home and the morning brief use; it stores nothing).
+  - `setup/` `MakerSettings`, the maker table of background settings pages (`resources/engram/maker-settings.json`, D123).
 - `:app` is Android: Keystore wrap, SQLCipher `SqlDb`, encrypted file store, capture sources, job scheduling, Compose UI, the
   bound provider service. The parts of a capture source that decide something are plain Kotlin in `:app` too, tested on the JVM:
   `NotificationRules` (what a notification becomes, or why it is skipped) and `PermissionFlow` (the guided request for an access).
@@ -38,6 +41,9 @@
   unbinds; `ui/state/AiModel` holds the setting, the status and the running request (Ask on search, Draft reply and Summarize on
   cards); answers live only in memory unless saved as a note. "Open in Atom" is an explicit share intent. Atom does not offer the
   role yet, so only the share works end to end. A fake provider for instrumented tests is in the debug source set only.
+- Setup and health: `:app` `setup/SystemScreens` reads Android's answers (battery optimisation, screen lock) and opens settings pages
+  only after they resolve; `ui/state/SetupGuide` (the steps, plain rules) and `SetupModel` (gathers the signals, calls
+  `HealthCheck`, on open, change and resume only); `ui/setup/SetupScreen` is Settings > "Set up Engram". D120 to D124.
 - Voice notes: `:core` `voice/` holds the WAV format, Whisper's log-mel spectrogram, the tokenizer and greedy decoding behind a
   `WhisperModel` interface; `:app` `voice/` holds the recorder (`AudioRecord`), the player (`MediaDataSource` over memory), ONNX Runtime
   behind that interface and the charging job.
@@ -101,12 +107,12 @@ prepared-while-quiet are kept per day and shown in Settings > Privacy.
 ```
  first run: "Start" ──► Vault.create() (backup words kept sealed, D100) ──► Home        "Restore from a backup" ──► restore screen
  Home ─┬─ search field (both tabs)
-       ├─ For you: backup card (until saved or dismissed), cards, dates found in captures, open promises
+       ├─ For you: health line (when a source looks stopped), setup card (until done or "Not now"), backup card (until saved or dismissed), cards, dates found in captures, open promises
        ├─ Everything: chips, every capture by day (FeedRow: picture or kind icon, title, summary, source, time)
        └─ Add ──► capture sheet: Note | Voice | Picture (+ optional note in the same item)
  Item: picture or voice, title, summary, text ──► Add to calendar | Remind me | Open link ──► "Why Engram noticed this" (folded)
        bottom bar: Share | Edit (title, summary, text) | Forget
- Settings (gear): Sources | Backup (words, export, restore while empty) | Models | Privacy (screenshot switch, lock, log, other apps) | Forget
+ Settings (gear): Set up Engram (steps, source health) | Sources | Backup (words, export, restore while empty) | Models | Privacy (screenshot switch, lock, log, other apps) | Forget
 ```
 
 `NavState` keeps a destination (Home or Settings) and a stack of opened things (item, person, Settings page), ids only, saved with the
