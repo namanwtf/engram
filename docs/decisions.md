@@ -1051,8 +1051,10 @@ rename deletes what the run wrote; older backups are untouched.
 and "battery not low", persisted (Android keeps it across a restart of the phone, with the RECEIVE_BOOT_COMPLETED permission Engram
 already holds for its other persisted jobs and reminders; no receiver is added for it). When it is armed is a pure function in core,
 `BackupSchedule` (tested), over plain preferences: after a good backup it waits until a minute after local midnight; a run that found
-Engram open (or was dropped by an unlock) does not arm it again, the next lock does; a folder that cannot be reached (the grant is
-checked first) is not armed at all until a folder is chosen again; any other failure (stopped by Android, a failed write or check, a
+Engram open (or was dropped by an unlock), or found another backup running, does not arm it again, the next lock does; a folder that
+cannot be reached counts as a failure and is not armed while it cannot: at the next lock or app start, if Android still holds the
+folder's grant (an SD card or USB drive unplugged for a while), it is armed again behind the back-off, and if the grant is gone only
+choosing a folder again arms it; any other failure (stopped by Android, a failed write or check, a
 database not closed, a forget's tidying pending) arms it again only after a back-off of 3 hours, doubled with each failure in a row,
 at most 24. The first version armed it at once after every run that made no backup, which on the charger copied the whole vault again
 and again. It is also armed at app start, at every lock and when a folder is chosen (each time through the same function). Job 4216
@@ -1071,7 +1073,8 @@ plain flag and the job takes no snapshot (`FORGET_PENDING`, shown as such) until
 test database's bytes) and on the phone (forget, lock, snapshot, then every page of the copied SQLCipher database decrypted with the
 test's key: the text is absent, and present in a snapshot taken before). A backup written before the forget is deleted once N newer
 good ones exist. "Forget everything" notes the exact names of this set's backups then in the folder (partial ones included); the
-Forget and Backup pages offer "Delete old backups now", which deletes exactly those names, and "Keep them". The first version deleted
+Forget and Backup pages offer "Delete old backups now", which deletes exactly those names, and "Keep them". "Make new words" (D139)
+does the same on the Backup page: "Delete old backups (they open with your old words)?". The first version deleted
 everything dated up to the forget's time, which a clock change could stretch or shrink. Out of reach, and said so: copies kept by a
 sync app or cloud, backups of other sets, a folder Engram can no longer open.
 
@@ -1086,7 +1089,8 @@ has no backup line: a late backup shows in the guide and on the Backup page, not
 **D136. What the app keeps about backups is plain and separate.** A preferences file of its own, `engram_backup`: the folder's URI and
 name, the set id, how many to keep, the last good backup's name, time, size and duration, the last failure (a word), its time and how
 long that run took, the failures in a row, the time before which no retry is made, whether the folder must be chosen again, whether a
-forget's tidying is pending, the ledger's one file name, the names of the backups in the folder at the last "forget everything", and
+forget's tidying is pending, the ledger's one file name, the names of the backups in the folder at the last "forget everything" or "Make new words" and which of
+the two it was, and
 the schema version the database was last opened at (for a snapshot's header: a locked database cannot be read). No content, no key.
 A run writes these only if no "Change folder", "Stop backing up" or new folder happened meanwhile (an epoch counter), so a job that
 ends after the person stopped it writes nothing into the cleared preferences. No schema change; the audit row `backup` (an export)
@@ -1123,10 +1127,20 @@ every file again would cost a copy of all of them for nothing. Crash safety: the
 (`vault/rotate.back`: the new master key sealed under a key derived from the old one; `rotate.rec`, `rotate.words`, `rotate.pub`,
 `rotate.key`), then the marker `rotate.ok`; from the marker on the change only goes forward. `finish` is called at every unlock and
 recovery while the marker is there, with whichever master key opened the vault (the old one opens `rotate.back`; the new one is
-checked against `rotate.words` and `rotate.rec`), and picks up at the step it stopped at (each step can be repeated). The old key
+checked against `rotate.words` and `rotate.rec`), and picks up at the step it stopped at (each step can be repeated). Steps that
+rename two files are ordered so that every state between them is picked up: the inbox's public key is put in place before its
+private key (a capture sealed while locked between the two renames is sealed to the new key, whose private half is still in
+`rotate.key`), and `finish` also finishes the reverse state. An envelope that does not open (damaged, too large) is left as the inbox
+would reject it; any other error while sealing again (a read or write error, no memory) stops the change, which is tried again at
+the next unlock. The re-key needs free storage about the size of the database (its journal keeps the old pages): it is checked before
+`rotate.ok` is written (new words are refused, the old ones still work) and again before the re-key; a change cut off that cannot
+finish for want of space says so at unlock and recovery ("free some space", `NotEnoughSpaceException`), and SQLite's "disk full" during
+the re-key is reported the same way. A lock asked for while the keys change (the screen went off) still applies: the memory opens with
+the new key and locks at once, and the new words are not put on screen (Settings > Backup words shows them). The old key
 opens the database until the re-key, which is atomic; if the re-key happened and the next step did not, the new key opens it. Tested
 on the JVM with a crash before every step, a recovery with either words after a crash, a failed re-key, and a wrong key; and on the
 phone: after new words, the old words open old snapshots but not a new one, and the old database key does not open the new snapshot's
-database. Rejected: re-wrapping MK only (cuts nothing off); a new vault filled by an export and import (twice the space, and slow).
+database. Also on the JVM: a crash between the two inbox renames with a capture made meanwhile, the reverse state, a damaged envelope,
+and too little free space before and during the change. Rejected: re-wrapping MK only (cuts nothing off); a new vault filled by an export and import (twice the space, and slow).
 The "Make new words" warning says that backups and exports made before still open with the old words, until they are deleted; the
 Home card asking to write the words down is brought back before the change starts, so a change cut off and finished later still asks.

@@ -221,7 +221,12 @@ already on disk.
   step). The new MK is kept in `rotate.back`, sealed under a key derived from the old MK, so either key finds it without the Keystore:
   if the Keystore key is lost part way, a recovery with the old words (before `mk.rec` was replaced) or the new ones (after) finishes
   it. The old MK opens everything until the re-key, which is one transaction (the file keys are wrapped again, with a marker row, in a
-  transaction before it). The "save your backup words" card on Home is brought back before the change starts, so a change finished
+  transaction before it). The inbox's public key is put in place before its private key, so a capture sealed while locked between
+  the two is sealed to the new key and opens once the change finishes (tested). An envelope that cannot be opened is left; a read or
+  write error stops the change, to be tried again, rather than losing an envelope. The re-key needs free storage about the size of
+  the database: it is checked before the change starts (new words are refused and the old ones keep working) and before the re-key;
+  an unlock or recovery that cannot finish for want of space says "free some space" instead of failing as if the memory were damaged.
+  A screen-off lock during the change still locks the memory once it opens with the new key. The "save your backup words" card on Home is brought back before the change starts, so a change finished
   later (whose words were never shown) still asks the person to write the new ones down. **Still true after new words:** backups
   and exports made before keep the old contents and open with the old words, until they are deleted (rotation, or "Delete old backups
   now" after "forget everything").
@@ -232,7 +237,8 @@ already on disk.
 - **When.** JobScheduler, "charging" and "battery not low", persisted across reboots; at most once a calendar day. The arming is a
   pure function in `:core` (`BackupSchedule`, tested): after a good backup the job waits until after local midnight; when it finds
   Engram open (or Engram opens during the copy) the run does not arm it again, the next lock does; when the folder cannot be reached
-  it is not armed at all until a folder is chosen again; after any other failure it waits 3 hours, then 6, 12 and at most 24, so a
+  it is not armed while it cannot (if Android still holds the grant, as for a drive unplugged for a while, the next lock or app
+  start arms it again behind the back-off; if not, only choosing a folder again does); after any other failure it waits 3 hours, then 6, 12 and at most 24, so a
   copy that keeps failing is not started again and again while the phone charges. No polling, no wake lock, no foreground service, no
   network, no notification. Settings > Backup shows "Last backup: N days ago" (`BackupHealth.lastBackupAgeDays` in `:core`, also part
   1's health hook).
@@ -249,7 +255,7 @@ already on disk.
   checked, so a backup taken before a forget is gone after N more good backups (N days at the earliest). A backup whose name is dated
   more than a day ahead (a clock that was wrong) counts as the oldest, so it cannot hold a place for ever. After "forget everything"
   Engram notes the exact names of this set's backups in the folder at that moment and offers "Delete old backups now", which deletes
-  exactly those (never "everything before a time": the phone's clock may have moved). **Out of reach:** copies the person's sync app or
+  exactly those (after "Make new words" too: they open with the old words) (never "everything before a time": the phone's clock may have moved). **Out of reach:** copies the person's sync app or
   cloud keeps (versions, a trash), backups of another set in the same folder (made by another phone, or by this one before a restore
   or after the vault was deleted: Engram never deletes files it did not write), and a folder Engram can no longer open.
 - **Who can read a backup.** Anyone who has the file **and** the backup words in use when it was made (256 bits behind them). A
@@ -262,7 +268,7 @@ already on disk.
 - **What is plain, on the phone.** A preferences file of its own (`engram_backup`): the folder's address as Android gives it (a
   content URI that can name the folder), the name, time, size and duration of the last good backup, the last failure (a word), its
   time and how long that run took, the number of failures in a row and the time before which no retry is made, whether the folder must
-  be chosen again, whether a forget's tidying is still pending, how many to keep, a random 8-hex "set" id, the name of a file being
+  be chosen again, why old backups are offered for deletion, whether a forget's tidying is still pending, how many to keep, a random 8-hex "set" id, the name of a file being
   written, and the names of the backups that were in the folder at the last "forget everything". No content and no key; backup file
   names hold only the set id and a time.
 - **Never a half file under a backup's name.** A backup is written as `<name>.partial`, closed, read back from the folder and checked
