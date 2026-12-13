@@ -212,7 +212,7 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
 
     @Test fun person() = shoot("person") {
         ScreenFrame(title = "Riya", onBack = {}) {
-            PersonBody(Fakes.riyaPage, FakeLoopActions(), onOpenItem = {}, selectedItemId = null, onSplit = { _, _ -> }, onMore = {})
+            PersonBody(Fakes.riyaPage, FakeLoopActions(), onOpenItem = {}, selectedItemId = null, onSplit = { _, _ -> }, onMore = {}, onImportant = {})
         }
     }
 

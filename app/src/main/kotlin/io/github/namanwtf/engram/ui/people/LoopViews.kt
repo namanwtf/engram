@@ -49,6 +49,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.core.matters.ReasonKind
+import io.github.namanwtf.engram.ui.home.Why
 import io.github.namanwtf.engram.core.people.LoopKind
 import io.github.namanwtf.engram.core.people.OpenLoop
 import io.github.namanwtf.engram.ui.common.Format
@@ -90,8 +92,11 @@ fun loopReason(loop: OpenLoop, now: Long): String {
         val day = Format.dayHeading(resources, Format.day(d))
         if (d < now) stringResource(R.string.loop_was_due, day) else stringResource(R.string.loop_due, day)
     }
-    return listOfNotNull(base, due).joinToString(" ")
+    return if (due == null) base else stringResource(R.string.loop_reason_due, base, due)
 }
+
+/** The reasons of "What matters" a loop row shows; the loop's own (a reply owed, a date) are in its reason line already. */
+private val MATTERS_REASONS = setOf(ReasonKind.FROM_PERSON, ReasonKind.ABOUT_PERSON, ReasonKind.GOAL, ReasonKind.MORE_LIKE_THIS, ReasonKind.SHOWN_LESS)
 
 private fun LoopKind.icon(): ImageVector = when (this) {
     LoopKind.REPLY_OWED -> Icons.Outlined.ChatBubbleOutline
@@ -133,19 +138,23 @@ fun LoopRow(
                         Text("“${loop.what}”", style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     }
                     Text(loopReason(loop, now), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    // what "What matters" adds (an important person, a goal, the taps); the loop's own age and date are said above
+                    val why = loop.why.filter { it.kind in MATTERS_REASONS }.take(1).map { Why.text(resources, it) }
+                    if (why.isNotEmpty()) Text(why.single(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                     if (loop.probablyDone) {
                         Text(stringResource(R.string.loop_probably_done), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.tertiary)
-                        Text(
-                            loop.closesAt?.let { stringResource(R.string.loop_probably_done_why, Format.dayHeading(resources, Format.day(it))) }
-                                ?: stringResource(R.string.loop_promise_probably_done_why),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        loop.closesAt?.let {
+                            Text(
+                                stringResource(R.string.loop_probably_done_why, Format.dayHeading(resources, Format.day(it))),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                     val source = loop.source?.let { stringResource(it.labelRes()) }
                     if (source != null) {
+                        val day = Format.dayHeading(resources, Format.day(loop.since))
                         Text(
-                            stringResource(R.string.loop_source, source, Format.dayHeading(resources, Format.day(loop.since))) +
-                                (if (loop.localOnly) " · " + stringResource(R.string.loop_local) else ""),
+                            if (loop.localOnly) stringResource(R.string.loop_source_local, source, day) else stringResource(R.string.loop_source, source, day),
                             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -160,14 +169,14 @@ fun LoopRow(
                 }
                 TextButton(onClick = { actions.done(loop) }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.loop_done)) }
                 Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.loop_more)) }
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.loop_more, loopTitle(loop, withPerson = true))) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.loop_not_a_loop)) }, onClick = { menu = false; actions.notALoop(loop) })
                         val days = LoopsModel.quickDays(now, ZoneId.systemDefault())
                         val labels = listOf(R.string.snooze_tomorrow, R.string.snooze_3_days, R.string.snooze_next_week)
                         for ((day, label) in days.zip(labels)) {
                             DropdownMenuItem(
-                                text = { Text(stringResource(R.string.loop_snooze) + ": " + stringResource(label)) },
+                                text = { Text(stringResource(R.string.loop_snooze_to, stringResource(label))) },
                                 onClick = { menu = false; actions.snooze(loop, day) },
                             )
                         }

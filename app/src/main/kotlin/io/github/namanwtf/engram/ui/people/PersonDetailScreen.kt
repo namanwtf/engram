@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
@@ -22,6 +23,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -103,6 +105,7 @@ fun PersonDetailScreen(
                         d, model, onOpenItem, selectedItemId,
                         onSplit = { itemId, name -> model.split(d.person.id, itemId, name) },
                         onMore = { model.showMore(d.person.id) },
+                        onImportant = { model.setImportant(d, it) },
                     )
                     PersonDialogs(dialog, d, model, onGone) { dialog = PersonDialog.NONE }
                 }
@@ -120,6 +123,7 @@ fun PersonBody(
     selectedItemId: String?,
     onSplit: (itemId: String, name: String) -> Unit,
     onMore: () -> Unit,
+    onImportant: ((Boolean) -> Unit)? = null,
     now: Long = Format.clock.millis(),
 ) {
     val resources = LocalResources.current
@@ -138,6 +142,20 @@ fun PersonBody(
                     s.lastContact?.let { stringResource(R.string.person_last_contact, Format.dayHeading(resources, Format.day(it))) } ?: stringResource(R.string.person_never_contact),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+        // "What matters" (part 6): first on For you and in open loops
+        if (onImportant != null) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = Spacing.minTouch).toggleable(value = d.important, role = Role.Switch, onValueChange = onImportant)
+                    .padding(horizontal = Spacing.m),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.person_important), style = MaterialTheme.typography.bodyLarge)
+                    Text(stringResource(R.string.person_important_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = d.important, onCheckedChange = null)
             }
         }
         val aliases = d.person.aliases.filter { !it.equals(d.person.name, ignoreCase = true) }

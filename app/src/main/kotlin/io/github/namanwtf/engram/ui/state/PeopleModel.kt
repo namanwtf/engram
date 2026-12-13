@@ -37,7 +37,10 @@ data class PersonDetail(
     val theyOwe: List<OpenLoop>,
     val items: List<Item>,
     val hasMore: Boolean,
+    /** Their row on the "What matters" important list (part 6), or null when they are not on it. */
+    val importantId: String? = null,
 ) {
+    val important: Boolean get() = importantId != null
     val person: Entity get() = summary.person
 }
 
@@ -66,7 +69,9 @@ class PeopleModel(private val c: AppController, private val scope: CoroutineScop
     fun detail(id: String): Flow<PersonLoad> = combine(c.version, pages.map { it[id] ?: 1 }.distinctUntilChanged()) { _, n -> n }.mapLatest { n ->
         val r = c.attempt {
             val summary = people.summary(id) ?: return@attempt PersonLoad.Gone
-            val open = loops.list(filter = LoopFilter(personId = id)).loops
+            // Engram's own page: the missed calls with them too (D181)
+            val open = loops.list(filter = LoopFilter(personId = id, includeLocal = true)).loops
+            val important = matters.importantPeople().firstOrNull { it.entityId == id }?.id
             val page = people.timeline(id, limit = People.PAGE * n)
             PersonLoad.Ready(
                 PersonDetail(
@@ -75,6 +80,7 @@ class PeopleModel(private val c: AppController, private val scope: CoroutineScop
                     theyOwe = open.filter { it.side == LoopSide.OWED_TO_ME },
                     items = page.items,
                     hasMore = page.next != null,
+                    importantId = important,
                 ),
             )
         }
@@ -86,6 +92,13 @@ class PeopleModel(private val c: AppController, private val scope: CoroutineScop
     }
 
     fun showMore(id: String) = pages.update { it + (id to ((it[id] ?: 1) + 1)) }
+
+    /** The "important" switch of the person header: on the "What matters" list (part 6, D170) or off it. */
+    fun setImportant(d: PersonDetail, on: Boolean) {
+        val r = d.importantId
+        if (on) change(null, { matters.addPerson(d.person.name, d.person.id) != null })
+        else if (r != null) change(null, { matters.removePerson(r) != null })
+    }
 
     fun retry() { c.changed() }
 

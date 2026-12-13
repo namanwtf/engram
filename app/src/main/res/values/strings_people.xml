@@ -34,10 +34,10 @@
     <string name="loop_reply">Reply owed</string>
     <string name="loop_reply_why">%1$s asked you this %2$s and you have not replied.</string>
     <string name="loop_reply_why_noone">You were asked this %1$s and have not replied.</string>
-    <string name="loop_mine">You said you would %1$s</string>
+    <string name="loop_mine">Your promise: %1$s</string>
     <string name="loop_mine_why">You wrote this %1$s.</string>
-    <string name="loop_theirs">%1$s said they would %2$s</string>
-    <string name="loop_theirs_noone">Someone said they would %1$s</string>
+    <string name="loop_theirs">Promise from %1$s: %2$s</string>
+    <string name="loop_theirs_noone">Promise to you: %1$s</string>
     <string name="loop_theirs_why">They wrote this %1$s.</string>
     <string name="loop_due">Due %1$s</string>
     <string name="loop_was_due">Was due %1$s and is not marked done</string>
@@ -49,11 +49,11 @@
     <string name="loop_asked">You asked %1$s</string>
     <string name="loop_asked_why">You asked this %1$s and no answer from them has come since.</string>
     <string name="loop_probably_done">Probably done?</string>
-    <string name="loop_probably_done_why">Nothing has said either way for two weeks. It closes on %1$s unless you say it is still open.</string>
-    <string name="loop_promise_probably_done_why">Nothing has said either way for a while. It stays here until you mark it.</string>
+    <string name="loop_probably_done_why">Nothing has said either way for a while. It goes on %1$s unless you say it is still open.</string>
+    <string name="loop_reason_due">%1$s %2$s.</string>
     <string name="loop_source">From %1$s, %2$s</string>
+    <string name="loop_source_local">From %1$s, %2$s · Stays on this phone</string>
     <string name="loop_open_source">Open the memory</string>
-    <string name="loop_local">Stays on this phone</string>
 
     <!-- actions on a loop -->
     <string name="loop_done">Done</string>
@@ -61,7 +61,8 @@
     <string name="loop_snooze">Snooze</string>
     <string name="loop_still_open">Still open</string>
     <string name="loop_open_app">Open the app</string>
-    <string name="loop_more">More for this loop</string>
+    <string name="loop_more">More for: %1$s</string>
+    <string name="loop_snooze_to">Snooze: %1$s</string>
     <string name="snooze_tomorrow">Tomorrow</string>
     <string name="snooze_3_days">In 3 days</string>
     <string name="snooze_next_week">Next week</string>
@@ -71,9 +72,11 @@
     <string name="msg_loop_not">Noted: not a loop</string>
     <string name="msg_loop_snoozed">Snoozed until %1$s</string>
     <string name="msg_loop_kept">Kept open</string>
-    <string name="msg_no_app">That app cannot be opened from here.</string>
+    <string name="msg_no_app">That app is not on this phone, or cannot be opened from here.</string>
 
     <!-- the open loops screen -->
+    <string name="person_important">Important to you</string>
+    <string name="person_important_body">Things from and about them come first on For you and in open loops.</string>
     <string name="loops_title">Open loops</string>
     <string name="loops_entry">Open loops</string>
     <string name="loops_entry_counts">I owe: %1$d · Owed to me: %2$d</string>

@@ -22,6 +22,8 @@ import io.github.namanwtf.engram.core.model.Link
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.model.StoredExtraction
 import io.github.namanwtf.engram.core.model.UserState
+import io.github.namanwtf.engram.core.matters.Reason
+import io.github.namanwtf.engram.core.matters.ReasonKind
 import io.github.namanwtf.engram.core.people.LoopGroup
 import io.github.namanwtf.engram.core.people.LoopKind
 import io.github.namanwtf.engram.core.people.OpenLoop
@@ -120,7 +122,7 @@ object Fakes {
     // open loops (D180): two with Riya, a missed call from Arjun, and a question you asked Arjun in a note
     val riyaReply = OpenLoop(
         "reply:i-shot", LoopKind.REPLY_OWED, "e-riya", "Riya", screenshot.id, "Are we still on for Friday dinner?", screenshot.createdAt,
-        source = CaptureSource.SCREENSHOT,
+        source = CaptureSource.SCREENSHOT, why = listOf(Reason(ReasonKind.FROM_PERSON, "Riya")),
     )
     val riyaDeck = OpenLoop(
         "mine:i-promise:1", LoopKind.MY_PROMISE, "e-riya", "Riya", promise.id, "send the deck", promise.createdAt,
@@ -144,7 +146,7 @@ object Fakes {
     )
     val riyaPage = PersonDetail(
         PersonSummary(people[0].copy(aliases = listOf("Riya", "Riya S")), mentions = 4, calls = 3, recent = 5, lastContact = screenshot.createdAt, lastContactItemId = screenshot.id),
-        iOwe = listOf(riyaReply, riyaDeck), theyOwe = emptyList(), items = listOf(screenshot, promise), hasMore = true,
+        iOwe = listOf(riyaReply, riyaDeck), theyOwe = emptyList(), items = listOf(screenshot, promise), hasMore = true, importantId = "m-riya",
     )
 
     val flightFacts = listOf(

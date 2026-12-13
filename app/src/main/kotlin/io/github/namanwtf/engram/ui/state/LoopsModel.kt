@@ -1,6 +1,7 @@
 package io.github.namanwtf.engram.ui.state
 
 import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.core.people.LoopFilter
 import io.github.namanwtf.engram.core.people.LoopGroup
 import io.github.namanwtf.engram.core.people.LoopSide
 import io.github.namanwtf.engram.core.people.OpenLoop
@@ -8,7 +9,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.withIndex
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -38,9 +41,15 @@ interface LoopActions {
 
 class LoopsModel(private val c: AppController, private val scope: CoroutineScope) : LoopActions {
 
+    /**
+     * Read again when the memory changes, but not at every change: a burst of captures while Home is open (a busy chat) waits until it
+     * settles for [SETTLE_MS], and a newer change cancels the read in progress. The first read is at once.
+     */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val state: StateFlow<LoopsState> = c.version.mapLatest {
-        when (val r = c.attempt { loops.list() }) {
+    val state: StateFlow<LoopsState> = c.version.withIndex().mapLatest { (n, _) ->
+        if (n > 0) delay(SETTLE_MS)
+        // Engram's own screen: the missed calls too (D181)
+        when (val r = c.attempt { loops.list(filter = LoopFilter(includeLocal = true)) }) {
             is Outcome.Ok -> {
                 val groups = r.value
                 LoopsState(
@@ -90,6 +99,8 @@ class LoopsModel(private val c: AppController, private val scope: CoroutineScope
     }
 
     companion object {
+        const val SETTLE_MS = 400L
+
         /** A snooze ends on the morning of the day picked (06:00, as "tomorrow morning" of a pause, D146). */
         fun snoozeUntil(day: LocalDate, zone: ZoneId): Long = day.atTime(6, 0).atZone(zone).toInstant().toEpochMilli()
 
