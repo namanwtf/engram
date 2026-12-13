@@ -89,4 +89,18 @@ class BriefScheduleTest {
         assertEquals(BriefKind.NIGHT to LocalDate.of(2026, 12, 14), BriefSchedule.current(t(india, 2026, 12, 14, 16, 0), india))
         assertEquals(BriefKind.NIGHT to LocalDate.of(2026, 12, 14), BriefSchedule.current(t(india, 2026, 12, 15, 1, 0), india))
     }
+
+    @Test fun theFirstArmingAfterASlotsTimeDoesNotPostItLate() {
+        val zone = java.time.ZoneId.of("Asia/Kolkata")
+        val today = java.time.LocalDate.of(2026, 12, 14)
+        val at = { h: Int, m: Int -> today.atTime(h, m).atZone(zone).toInstant().toEpochMilli() }
+        val s = BriefSettings()
+        // a memory made at 08:00: the 07:30 morning brief counts as handled, the night one is still ahead
+        kotlin.test.assertEquals(today, BriefSchedule.passedAtFirstArm(BriefKind.MORNING, s, at(8, 0), zone, null))
+        kotlin.test.assertNull(BriefSchedule.passedAtFirstArm(BriefKind.NIGHT, s, at(8, 0), zone, null))
+        kotlin.test.assertEquals(today.plusDays(1), BriefSchedule.next(BriefKind.MORNING, s, at(8, 0), zone, today)!!.date)
+        // before 07:30 nothing is skipped, and once anything was handled the rule is the ordinary one (a phone off at 07:30 still gets it)
+        kotlin.test.assertNull(BriefSchedule.passedAtFirstArm(BriefKind.MORNING, s, at(7, 0), zone, null))
+        kotlin.test.assertNull(BriefSchedule.passedAtFirstArm(BriefKind.MORNING, s, at(8, 0), zone, today.minusDays(1)))
+    }
 }

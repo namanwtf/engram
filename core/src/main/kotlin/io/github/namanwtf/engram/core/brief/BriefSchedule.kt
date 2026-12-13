@@ -76,6 +76,16 @@ object BriefSchedule {
         }
     }
 
+    /**
+     * The first arming with nothing handled yet (a new memory, or one whose brief settings were cleared): a slot whose time has already
+     * passed is not posted late on the spot; its date, returned here, counts as handled and the next one is armed.
+     */
+    fun passedAtFirstArm(kind: BriefKind, s: BriefSettings, now: Long, zone: ZoneId, lastHandled: LocalDate?): LocalDate? {
+        if (lastHandled != null) return null
+        val slot = next(kind, s, now, zone, null) ?: return null
+        return slot.date.takeIf { slot.at <= now }
+    }
+
     /** When to ask for the alarm of [slot]: its time, or right away when that has passed. */
     fun triggerAt(slot: BriefSlot, now: Long): Long = maxOf(slot.at, now)
 

@@ -1,6 +1,7 @@
 package io.github.namanwtf.engram.core.brief
 
 import io.github.namanwtf.engram.core.JdbcSqlDb
+import io.github.namanwtf.engram.core.Timing
 import io.github.namanwtf.engram.core.crypto.VaultKeys
 import io.github.namanwtf.engram.core.day.DayPerformanceTest
 import io.github.namanwtf.engram.core.extract.RuleExtractor
@@ -74,18 +75,16 @@ class BriefPerformanceTest {
                 for (round in 0 until (if (n == 0) WARM_UP + REPEAT else REPEAT)) {
                     val measured = n > 0 || round >= WARM_UP
                     now = d.atTime(7, 15).atZone(zone).toInstant().toEpochMilli()
-                    var t0 = System.nanoTime()
-                    val m = briefs.assemble(BriefKind.MORNING, BriefContext(now, zone, d, includeLocal = true))
-                    if (measured) morning += (System.nanoTime() - t0) / 1e6
+                    // the test thread's CPU time (D187): what composing costs, not how busy the build machine is
+                    val (m, tm) = Timing.ms { briefs.assemble(BriefKind.MORNING, BriefContext(now, zone, d, includeLocal = true)) }
+                    if (measured) morning += tm
                     now = d.atTime(21, 15).atZone(zone).toInstant().toEpochMilli()
-                    t0 = System.nanoTime()
-                    val b = briefs.assemble(BriefKind.NIGHT, BriefContext(now, zone, d, includeLocal = true))
-                    if (measured) night += (System.nanoTime() - t0) / 1e6
+                    val (b, tn) = Timing.ms { briefs.assemble(BriefKind.NIGHT, BriefContext(now, zone, d, includeLocal = true)) }
+                    if (measured) night += tn
                     // at the lock before the morning: both parts of the digest (the night of the same day, the morning of the next)
                     now = d.atTime(6, 0).atZone(zone).toInstant().toEpochMilli()
-                    t0 = System.nanoTime()
-                    val dg = maker.make(BriefSettings(), BriefPhrases.English, now, zone, { null })
-                    if (measured) { digest += (System.nanoTime() - t0) / 1e6; lines += m.lines.size + b.lines.size }
+                    val (dg, td) = Timing.ms { maker.make(BriefSettings(), BriefPhrases.English, now, zone, { null }) }
+                    if (measured) { digest += td; lines += m.lines.size + b.lines.size }
                     assertTrue(m.lines.isNotEmpty() && b.lines.isNotEmpty() && dg?.morning != null, "$d has both briefs")
                     if (round == 0) for (l in m.lines) l.loopKind?.let { k -> kinds.merge(k.wire, 1, Int::plus) }
                 }
@@ -94,15 +93,17 @@ class BriefPerformanceTest {
             assertTrue((kinds[BriefLoopKind.REPLY_OWED.wire] ?: 0) > 0, "loops listed: $kinds")
             db.close()
             fun p95(t: List<Double>) = t.sorted()[(t.size * 95 / 100).coerceAtMost(t.size - 1)]
-            fun median(t: List<Double>) = t.sorted()[t.size / 2]
+            fun median(t: List<Double>) = Timing.median(t)
             println(
-                "Briefs, two years: ${days.size} days x $REPEAT, ${lines / morning.size} lines a day on average, loops listed $kinds; morning median ${"%.1f".format(median(morning))} ms, " +
+                "Briefs, two years (${Timing.kind} time): ${days.size} days x $REPEAT, ${lines / morning.size} lines a day on average, loops listed $kinds; morning median ${"%.1f".format(median(morning))} ms, " +
                     "p95 ${"%.1f".format(p95(morning))} ms; night median ${"%.1f".format(median(night))} ms, p95 ${"%.1f".format(p95(night))} ms; " +
                     "digest (both) median ${"%.1f".format(median(digest))} ms, p95 ${"%.1f".format(p95(digest))} ms",
             )
-            assertTrue(p95(morning) < LIMIT_MS, "morning brief p95 ${p95(morning)} ms: ${morning.sorted()}")
-            assertTrue(p95(night) < LIMIT_MS, "night review p95 ${p95(night)} ms: ${night.sorted()}")
-            assertTrue(p95(digest) < 2 * LIMIT_MS, "digest p95 ${p95(digest)} ms: ${digest.sorted()}")
+            // the median is the bound (D169); the 95th percentile only catches a few days gone far wrong
+            for ((name, t) in listOf("morning brief" to morning, "night review" to night, "digest" to digest)) {
+                assertTrue(median(t) < LIMIT_MS, "$name median ${median(t)} ms: ${t.sorted()}")
+                assertTrue(p95(t) < LOOSE_P95_MS, "$name p95 ${p95(t)} ms: ${t.sorted()}")
+            }
         } finally {
             dir.deleteRecursively()
         }
@@ -113,5 +114,6 @@ class BriefPerformanceTest {
         const val DAYS = 14
         const val REPEAT = 3
         const val LIMIT_MS = 300.0
+        const val LOOSE_P95_MS = 600.0
     }
 }

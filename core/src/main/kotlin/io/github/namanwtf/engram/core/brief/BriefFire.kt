@@ -59,8 +59,11 @@ object CalendarWithheld {
     fun hash(key: String): String =
         java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray(Charsets.UTF_8)).take(8).joinToString("") { "%02x".format(it) }
 
+    /** An instance's series: its key without the start (`calendar:calId:eventId`), the same for every instance of a repeating event. */
+    fun series(key: String): String = key.substringBeforeLast(':')
+
     fun withheld(e: BriefEvent, hashes: Set<String>): Boolean =
-        (e.key != null && hash(e.key) in hashes) || SensitivityRules.classify(e.title) == Sensitivity.SENSITIVE
+        (e.key != null && (hash(e.key) in hashes || hash(series(e.key)) in hashes)) || SensitivityRules.classify(e.title) == Sensitivity.SENSITIVE
 }
 
 /** Puts a notification together from the digest and the live facts. Pure. */

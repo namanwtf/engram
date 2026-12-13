@@ -113,6 +113,36 @@ class BriefCorrectionsTest {
         for (w in listOf("Standup", "Blood", "Ravi", "Interview")) assertFalse(w in json, w)
     }
 
+    @Test fun aMarkedEventWeeksAheadAndTheRestOfItsSeriesStayPrivate() {
+        f.store.consents.set("calendar", true); f.store.consents.set("calendar:1", true)
+        // a weekly session: the instance three weeks out is marked; the sync holds only that one so far
+        val far = CalendarInstance("1", 9, f.at(2027, 1, 4, 18), f.at(2027, 1, 4, 19), false, "Session with Dr Rao")
+        CalendarSync(f.store).sync(listOf(far), setOf("1"), f.at(2026, 12, 14, 0), f.at(2027, 2, 14, 0))
+        val id = f.db.queryOne("SELECT id FROM items WHERE source_key = ?", listOf(CalendarMapping.key(far))) { it.getString(0) }!!
+        f.store.updateItem(id, sensitivity = Sensitivity.SENSITIVE)
+        val d = DigestMaker(f.store, BriefFeeds({ _, _ -> emptyList() })).make(
+            BriefSettings(), BriefPhrases.English, f.clock, f.zone, { null }, calendars = listOf(DigestCalendar("1", "work")),
+        )!!
+        val withheld = d.withheld.toSet()
+        assertTrue(CalendarWithheld.hash(CalendarMapping.key(far)) in withheld)
+        // next week's meeting of the same series, read live at fire time, is named by its time only too
+        val nextWeek = BriefEvent("Session with Dr Rao", f.at(2026, 12, 21, 18), f.at(2026, 12, 21, 19), false, null, key = "calendar:1:9:${f.at(2026, 12, 21, 18)}")
+        assertTrue(CalendarWithheld.withheld(nextWeek, withheld))
+        assertFalse(CalendarWithheld.withheld(nextWeek.copy(key = "calendar:1:10:${f.at(2026, 12, 21, 18)}"), withheld))
+    }
+
+    @Test fun pastItsDeadlineTheMakerGivesNoDigestRatherThanPartOfOne() {
+        f.note("A thought", createdAt = f.at(2026, 12, 14, 8))
+        val maker = DigestMaker(f.store, BriefFeeds({ _, _ -> emptyList() }))
+        val calendars = listOf(DigestCalendar("1", "work"))
+        assertTrue(maker.make(BriefSettings(), BriefPhrases.English, f.clock, f.zone, { null }, calendars = calendars, pastDeadline = { false }) != null)
+        // the deadline passes after the morning part, after the night part, after the withheld list
+        for (after in 1..3) {
+            var checks = 0
+            assertNull(maker.make(BriefSettings(), BriefPhrases.English, f.clock, f.zone, { null }, calendars = calendars, pastDeadline = { ++checks >= after }), "after $after")
+        }
+    }
+
     @Test fun anyForgetTakesAShownBriefAwayBeforeTheDigestGoes() {
         val digests = SealedDigestFile(kotlin.io.path.createTempDirectory("brief").toFile().resolve("d.sealed"), JvmSealer())
         val order = ArrayList<String>()
