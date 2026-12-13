@@ -3,7 +3,6 @@ package io.github.namanwtf.engram.core.brief
 import io.github.namanwtf.engram.core.Ids
 import io.github.namanwtf.engram.core.db.count
 import io.github.namanwtf.engram.core.extract.Direction
-import io.github.namanwtf.engram.core.matters.Candidate
 import io.github.namanwtf.engram.core.matters.Signal
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.EntityType
@@ -37,13 +36,13 @@ class BriefAssemblerTest {
         return id
     }
 
-    /** A missed call loop, as part 7 gives it (local only), next to the card loops main has. */
+    /** A missed call loop as part 7 gives it (local only, no candidate), after the open loops of the memory. */
     private val missed = BriefLoop(
         "call:x", BriefLoopKind.MISSED_CALL, "Ravi Kumar", "callitem", "", f.at(2026, 12, 13, 18), localOnly = true,
-        ref = LineRef.Loop("call:x", "callitem"), fixes = listOf(Fix.DONE), candidate = Candidate(kind = "call", itemId = "callitem", title = "Ravi Kumar", createdAt = 0),
+        ref = LineRef.Loop("call:x", "callitem"), fixes = listOf(Fix.DONE), candidate = null,
     )
     private fun feeds() = BriefFeeds(
-        loops = { now, local -> CardLoops(f.store).loops(now, local) + if (local) listOf(missed) else emptyList() },
+        loops = { now, local -> OpenLoopsFeed(f.store).loops(now, local) + if (local) listOf(missed) else emptyList() },
         day = DayHeadlines(f.store),
         backlog = { ShotBacklog(14, 3, f.at(2026, 12, 6)) },
         oldShots = { 23 },

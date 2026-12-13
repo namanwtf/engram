@@ -2,8 +2,13 @@ package io.github.namanwtf.engram.core.brief
 
 import io.github.namanwtf.engram.core.Ids
 import io.github.namanwtf.engram.core.backup.SnapshotFormat
+import io.github.namanwtf.engram.core.calls.CallLogRow
+import io.github.namanwtf.engram.core.calls.CallRules
 import io.github.namanwtf.engram.core.day.DaySummary
 import io.github.namanwtf.engram.core.db.queryOne
+import io.github.namanwtf.engram.core.extract.Direction
+import io.github.namanwtf.engram.core.model.CaptureSource
+import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.store.StoreFixture
 import java.time.LocalDate
 import kotlin.test.Test
@@ -28,6 +33,48 @@ class BriefCorrectionsTest {
     private fun morning() = BriefAssembler(f.store, BriefFeeds(loops = { _, _ -> emptyList() })).assemble(
         BriefKind.MORNING, BriefContext(f.clock, f.zone, LocalDate.of(2026, 12, 14), includeLocal = false),
     )
+
+    @Test fun theLoopsComeFromOpenLoopsAndTheDigestNeverGetsAMissedCall() {
+        f.store.consents.set(CallRules.CONSENT, true, "test")
+        f.store.consents.set("notification", true); f.store.consents.set("notification:com.whatsapp", true)
+        f.store.capture(CallRules.capture(CallLogRow(1, "+91 98765 43210", "Ravi Kumar", CallRules.TYPE_MISSED, f.at(2026, 12, 13, 18), 0))!!)
+        f.note("Can you send me the deck tonight?", source = CaptureSource.NOTIFICATION, kind = ItemKind.MESSAGE, direction = Direction.INCOMING,
+            sender = "Asha", app = "com.whatsapp", thread = "asha", createdAt = f.at(2026, 12, 13, 19))
+        val feed = OpenLoopsFeed(f.store)
+        fun brief(local: Boolean) = BriefAssembler(f.store, BriefFeeds(feed)).assemble(
+            BriefKind.MORNING, BriefContext(f.clock, f.zone, LocalDate.of(2026, 12, 14), includeLocal = local),
+        )
+        // the screen may show the call; the digest's view (includeLocal false) never has it, nor its number or name
+        val screen = brief(true).of(LineKind.LOOP)
+        assertEquals(setOf(BriefLoopKind.REPLY_OWED, BriefLoopKind.MISSED_CALL), screen.mapNotNull { it.loopKind }.toSet(), screen.toString())
+        val call = screen.single { it.loopKind == BriefLoopKind.MISSED_CALL }
+        assertTrue(call.localOnly)
+        assertNull(call.candidate) // never given to "What matters"
+        assertFalse(Fix.NOT_IMPORTANT in call.fixes)
+        assertTrue(feed.loops(f.clock, includeLocal = false).none { it.localOnly || it.kind == BriefLoopKind.MISSED_CALL })
+        val digestView = brief(false)
+        assertTrue(digestView.lines.none { it.localOnly || it.loopKind == BriefLoopKind.MISSED_CALL || it.who == "Ravi Kumar" }, digestView.lines.toString())
+        // a loop's line carries part 7's id; its corrections act on OpenLoops and take the line out
+        val reply = digestView.of(LineKind.LOOP).single()
+        val ref = reply.ref as LineRef.Loop
+        assertTrue(f.store.loops.snooze(ref.loopId, f.at(2026, 12, 15, 6)))
+        assertTrue(brief(false).of(LineKind.LOOP).isEmpty())
+        f.clock = f.at(2026, 12, 15, 7)
+        assertEquals(1, brief(false).of(LineKind.LOOP).size) // back after the snooze
+        assertTrue(f.store.loops.notALoop(ref.loopId))
+        assertTrue(brief(false).of(LineKind.LOOP).isEmpty())
+    }
+
+    @Test fun aPromiseLoopIsNotListedTwiceInTheMorning() {
+        val a = f.note("Report notes", createdAt = f.at(2026, 12, 12))
+        val c = promise(a, "send the quarterly report to Priya", f.at(2026, 12, 14, 18))
+        val loops = OpenLoopsFeed(f.store).loops(f.clock, includeLocal = false)
+        assertEquals(c, loops.single { it.kind == BriefLoopKind.MY_PROMISE }.commitmentId)
+        val b = BriefAssembler(f.store, BriefFeeds(OpenLoopsFeed(f.store))).assemble(
+            BriefKind.MORNING, BriefContext(f.clock, f.zone, LocalDate.of(2026, 12, 14), includeLocal = false),
+        )
+        assertEquals(1, b.lines.count { it.text == "send the quarterly report to Priya" }, b.lines.toString())
+    }
 
     @Test fun doneAndNotAPromiseTakeALineOutOfTheBrief() {
         val a = f.note("Book notes", createdAt = f.at(2026, 12, 13))

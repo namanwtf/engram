@@ -112,25 +112,33 @@ class BriefModel(private val c: AppController, private val scope: CoroutineScope
                         c.changed(); c.message(R.string.msg_brief_done)
                     }
                     is LineRef.Promise -> c.changeAndSay(R.string.msg_brief_done, R.string.msg_action_failed) { PromiseFixes.done(this, ref.commitmentId) }
-                    is LineRef.Card -> c.changeAndSay(R.string.msg_brief_done, R.string.msg_action_failed) {
-                        ref.cardId.removePrefix(FOLLOW_UP).takeIf { ref.cardId.startsWith(FOLLOW_UP) }?.let { PromiseFixes.done(this, it) }
-                        cards.act(ref.cardId, "done")
-                    }
+                    is LineRef.Loop -> loopFix(R.string.msg_brief_done) { loops.done(ref.loopId) }
                     else -> Unit
                 }
                 Fix.NOT_A_LOOP -> when (val ref = line.ref) {
                     is LineRef.Promise -> c.changeAndSay(R.string.msg_brief_not_loop, R.string.msg_action_failed) { PromiseFixes.notAPromise(this, ref.commitmentId) }
-                    is LineRef.Card -> c.changeAndSay(R.string.msg_brief_not_loop, R.string.msg_action_failed) {
-                        ref.cardId.removePrefix(FOLLOW_UP).takeIf { ref.cardId.startsWith(FOLLOW_UP) }?.let { PromiseFixes.notAPromise(this, it) }
-                        cards.act(ref.cardId, "dismiss")
-                    }
+                    is LineRef.Loop -> loopFix(R.string.msg_brief_not_loop) { loops.notALoop(ref.loopId) }
                     else -> Unit
                 }
                 Fix.SNOOZE -> when (val ref = line.ref) {
-                    is LineRef.Card -> c.changeAndSay(R.string.msg_brief_snoozed, R.string.msg_action_failed) { cards.act(ref.cardId, "snooze") }
+                    // back tomorrow morning, as the Open loops screen's "Tomorrow" (part 7)
+                    is LineRef.Loop -> {
+                        val zone = Format.clock.zone
+                        val tomorrow = java.time.Instant.ofEpochMilli(Format.clock.millis()).atZone(zone).toLocalDate().plusDays(1)
+                        loopFix(R.string.msg_brief_snoozed) { loops.snooze(ref.loopId, LoopsModel.snoozeUntil(tomorrow, zone)) }
+                    }
                     else -> Unit
                 }
             }
+        }
+    }
+
+    /** A loop's correction through part 7's `OpenLoops`; false (the loop was closed meanwhile) says it failed. */
+    private suspend fun loopFix(ok: Int, block: io.github.namanwtf.engram.core.store.MemoryStore.() -> Boolean) {
+        when (val r = c.change(block)) {
+            is Outcome.Ok -> c.message(if (r.value) ok else R.string.msg_action_failed)
+            is Outcome.Failed -> c.message(R.string.msg_action_failed)
+            Outcome.Locked -> Unit
         }
     }
 
@@ -140,9 +148,5 @@ class BriefModel(private val c: AppController, private val scope: CoroutineScope
     fun save(s: BriefSettings) {
         _settings.value = s
         scope.launch { withContext(Dispatchers.IO) { Briefs.save(c.app, s) { c.vault.refreshBriefAsync() } } }
-    }
-
-    private companion object {
-        const val FOLLOW_UP = "follow_up:"
     }
 }

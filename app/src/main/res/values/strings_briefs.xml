@@ -129,6 +129,11 @@
     <string name="brief_section_tidy">To tidy</string>
     <string name="brief_section_tomorrow">Tomorrow</string>
     <string name="brief_open_day">Open today</string>
+    <!-- After the first ten open loops of the morning brief: the rest are on the Open loops screen -->
+    <plurals name="brief_more_loops">
+        <item quantity="one">%d more open loop</item>
+        <item quantity="other">%d more open loops</item>
+    </plurals>
     <string name="brief_fix_done">Done</string>
     <string name="brief_fix_not_loop">Not a loop</string>
     <string name="brief_fix_not_important">Not important</string>

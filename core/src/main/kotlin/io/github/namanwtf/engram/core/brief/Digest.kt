@@ -95,7 +95,7 @@ object DigestPolicy {
                 count(DigestCounts.OVERDUE, LineKind.PROMISE_OVERDUE)
                 count(DigestCounts.PROMISES_DUE, LineKind.PROMISE_DUE)
                 count(DigestCounts.REMINDERS, LineKind.REMINDER)
-                count(DigestCounts.LOOPS, LineKind.LOOP)
+                counts[DigestCounts.LOOPS] = shared.count { it.kind == LineKind.LOOP } + brief.moreLoops
                 count(DigestCounts.THEIR_PROMISES, LineKind.THEIR_PROMISE)
                 count(DigestCounts.QUIET, LineKind.QUIET)
                 counts[DigestCounts.SCREENSHOTS_WAITING] = shared.firstOrNull { it.kind == LineKind.SCREENSHOTS_WAITING }?.count ?: 0

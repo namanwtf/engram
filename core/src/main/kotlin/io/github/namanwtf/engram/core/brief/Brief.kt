@@ -60,8 +60,6 @@ sealed interface LineRef {
 
     data class Item(override val itemId: String) : LineRef
     data class Promise(val commitmentId: String, override val itemId: String) : LineRef
-    /** A loop as a card of main's card engine (until part 7's open loops are on main, D165). */
-    data class Card(val cardId: String, override val itemId: String) : LineRef
     /** A loop of part 7's `OpenLoops`. */
     data class Loop(val loopId: String, override val itemId: String) : LineRef
     /** A screen of the app: [page] is one of [Pages]. */
@@ -135,7 +133,11 @@ data class BriefLine(
 )
 
 /** A brief: its kind, the date it is for, the moment it is composed as of ([at]), and its lines in order. */
-data class Brief(val kind: BriefKind, val date: LocalDate, val at: Long, val lines: List<BriefLine>) {
+/**
+ * One brief. [moreLoops]: the open loops past the first [BriefAssembler.MAX_LOOPS] of the morning, which the brief counts and leaves to
+ * the Open loops screen (part 7).
+ */
+data class Brief(val kind: BriefKind, val date: LocalDate, val at: Long, val lines: List<BriefLine>, val moreLoops: Int = 0) {
     fun of(vararg kinds: LineKind): List<BriefLine> = lines.filter { it.kind in kinds }
 
     /** Nothing but the calendar: "Nothing due today" (D162). */

@@ -4,7 +4,6 @@ import io.github.namanwtf.engram.core.health.HealthProblem
 import io.github.namanwtf.engram.core.health.HealthReport
 import io.github.namanwtf.engram.core.extract.Direction
 import io.github.namanwtf.engram.core.matters.Candidates
-import io.github.namanwtf.engram.core.matters.Ranker
 import io.github.namanwtf.engram.core.matters.RankContext
 import io.github.namanwtf.engram.core.matters.Shown
 import io.github.namanwtf.engram.core.model.CaptureSource
@@ -54,14 +53,15 @@ data class BriefContext(
  */
 class BriefAssembler(private val store: MemoryStore, private val feeds: BriefFeeds) {
     fun assemble(kind: BriefKind, ctx: BriefContext): Brief = synchronized(store.lock) {
+        var more = 0
         val lines = when (kind) {
-            BriefKind.MORNING -> morning(ctx)
+            BriefKind.MORNING -> morning(ctx) { more = it }
             BriefKind.NIGHT -> night(ctx)
         }
-        Brief(kind, ctx.date, ctx.now, lines.filter { ctx.includeLocal || !it.localOnly })
+        Brief(kind, ctx.date, ctx.now, lines.filter { ctx.includeLocal || !it.localOnly }, more)
     }
 
-    private fun morning(ctx: BriefContext): List<BriefLine> {
+    private fun morning(ctx: BriefContext, more: (Int) -> Unit): List<BriefLine> {
         val (from, to) = window(ctx.date, ctx.zone)
         val out = ArrayList<BriefLine>()
         val rank = store.matters.context(ctx.now)
@@ -112,9 +112,10 @@ class BriefAssembler(private val store: MemoryStore, private val feeds: BriefFee
                 sensitive = item?.sensitivity == Sensitivity.SENSITIVE, candidate = Candidates.ofPromise(c, item, nameOf(c)).copy(kind = Shown.FOLLOW_UP),
             )
         }
-        // the open loops, ranked by what matters (D170), without the promises already listed
-        out += rankedLoops(ctx, rank).filter { it.first.commitmentId == null || it.first.commitmentId !in listedPromises }
-            .map { it.second }
+        // the open loops, in the order of what matters (D170), without the promises already listed
+        val loops = rankedLoops(ctx, rank).filter { it.first.commitmentId == null || it.first.commitmentId !in listedPromises }
+        out += loops.take(MAX_LOOPS).map { it.second }
+        more(loops.size - loops.size.coerceAtMost(MAX_LOOPS))
         // sources that went quiet, a backup problem, screenshots waiting five days
         for (q in ctx.quiet) {
             out += BriefLine(
@@ -140,17 +141,16 @@ class BriefAssembler(private val store: MemoryStore, private val feeds: BriefFee
         feeds.day.header(ctx.date, ctx.zone)?.let { h ->
             out += BriefLine(LineKind.DAY, "day", h.full, Why(WhyKind.DAY), ref = LineRef.Page(Pages.day(ctx.date)), shareable = h.shareable)
         }
-        // loops that began today, to confirm or correct
-        val opened = rankedLoops(ctx, rank).filter { (l, _) -> l.since in from until to }
-        val openedPromises = opened.mapNotNull { it.first.commitmentId }.toSet()
-        out += opened.map { (_, line) -> line.copy(kind = LineKind.LOOP_OPENED, why = Why(WhyKind.OPENED_TODAY)) }
-        // promises the person made today (kept today), unless already a loop above
+        // promises the person made today (kept today): each listed once, as a promise made
         val made = store.db.query(
             "SELECT c.id FROM commitments c JOIN items i ON i.id = c.item_id WHERE c.direction = 'mine' AND c.state = 'open' AND c.user_state != 'rejected' " +
                 "AND i.created_at >= ? AND i.created_at < ?",
             listOf(from, to),
         ) { it.getString(0) }.toSet()
-        val promises = store.graph.commitments(openOnly = true).filter { it.id in made && it.id !in openedPromises }
+        // loops that began today, to confirm or correct, but for those promises
+        val opened = rankedLoops(ctx, rank).filter { (l, _) -> l.since in from until to && (l.commitmentId == null || l.commitmentId !in made) }
+        out += opened.map { (_, line) -> line.copy(kind = LineKind.LOOP_OPENED, why = Why(WhyKind.OPENED_TODAY)) }
+        val promises = store.graph.commitments(openOnly = true).filter { it.id in made }
         val items = itemsOf(promises.map { it.itemId })
         val madeNames = store.namesOf(promises.map { it.entityId })
         for (c in promises) {
@@ -170,18 +170,19 @@ class BriefAssembler(private val store: MemoryStore, private val feeds: BriefFee
         return out
     }
 
-    /** The loops, best first by the Ranker, each with its score; "Not important" ones are left out (D173). */
+    /**
+     * The loops in the feed's order (part 7 ranks them by "What matters", D170 and D185), with its reasons; "Not important" ones are left
+     * out (D173).
+     */
     private fun rankedLoops(ctx: BriefContext, rank: RankContext): List<Pair<BriefLoop, BriefLine>> =
         feeds.loops.loops(ctx.now, ctx.includeLocal)
             .filter { ctx.includeLocal || !it.localOnly }
-            .filter { !rank.learned.isHidden(it.candidate.itemId, it.candidate.kind) }
-            .map { it to Ranker.score(it.candidate, rank) }
-            .sortedByDescending { it.second.value }
-            .map { (l, s) ->
+            .filter { l -> l.candidate?.let { rank.learned.isHidden(it.itemId, it.kind) } != true }
+            .map { l ->
                 l to BriefLine(
-                    LineKind.LOOP, "loop:${l.id}", l.what, Why(WhyKind.RANKED, at = l.since, reasons = s.reasons), who = l.who, at = l.dueAt ?: l.since,
+                    LineKind.LOOP, "loop:${l.id}", l.what, Why(WhyKind.RANKED, at = l.since, reasons = l.why), who = l.who, at = l.dueAt ?: l.since,
                     count = l.count, loopKind = l.kind, ref = l.ref, fixes = l.fixes, localOnly = l.localOnly, sensitive = l.sensitive,
-                    candidate = l.candidate, score = s,
+                    candidate = l.candidate,
                 )
             }
 
@@ -212,6 +213,8 @@ class BriefAssembler(private val store: MemoryStore, private val feeds: BriefFee
     companion object {
         /** Overdue promises shown at most (the most recent first): older ones are on the person's pages. */
         const val MAX_OVERDUE = 20
+        /** The open loops the morning lists, best first; the rest are counted ([Brief.moreLoops]) and left to the Open loops screen. */
+        const val MAX_LOOPS = 10
 
         fun window(date: LocalDate, zone: ZoneId): Pair<Long, Long> =
             date.atStartOfDay(zone).toInstant().toEpochMilli() to date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()

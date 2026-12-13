@@ -17,7 +17,7 @@ import kotlin.test.assertTrue
 
 /**
  * D169: two years of a plausible life (the Day page's generator: about 150 notifications, 6 stays, 8 calls, 15 screenshots, 3 events and
- * 1 promise a day, 40 people), plus the questions of the last month waiting for a reply; then the morning brief and the night review of
+ * 1 promise a day, 40 people; 9 promises in 10 kept), plus the questions of the last month waiting for a reply; then the morning brief and the night review of
  * many days composed as the brief screen does (calls included) and as the digest does. 95 % of each must take under [LIMIT_MS].
  * The bound is on the 95th percentile, so one pause of the build machine's JVM does not fail it. Times are printed with every run.
  */
@@ -35,6 +35,8 @@ class BriefPerformanceTest {
                 // the questions of the last 30 days, waiting for a reply
                 val from = last.minusDays(30).atStartOfDay(zone).toInstant().toEpochMilli()
                 c.createStatement().use {
+                    // the generator never keeps a promise (700 open over two years, ~700 open loops a day); a person keeps most: 9 in 10 done
+                    it.executeUpdate("UPDATE commitments SET state = 'done' WHERE rowid % 10 != 0")
                     it.executeUpdate(
                         "INSERT INTO extractions(id, item_id, kind, value, span_start, span_end, confidence, extractor, created_at) " +
                             "SELECT 'q' || id, id, 'question', text, 0, length(text), 0.9, 'rules', created_at FROM items " +
@@ -46,7 +48,7 @@ class BriefPerformanceTest {
             val db = JdbcSqlDb(file)
             var now = 0L
             val store = MemoryStore(db, VaultKeys(VaultKeys.newMasterKey()), MemoryBlobStore(), HashingEmbedder(), RuleExtractor, { now }, zone)
-            val feeds = BriefFeeds(CardLoops(store), DayHeadlines(store), { ShotBacklog(3, 1, null) }, { 23 })
+            val feeds = BriefFeeds(OpenLoopsFeed(store), DayHeadlines(store), { ShotBacklog(3, 1, null) }, { 23 })
             val briefs = BriefAssembler(store, feeds)
             val maker = DigestMaker(store, feeds)
             val rnd = Random(11)
@@ -57,6 +59,7 @@ class BriefPerformanceTest {
                 val measured = n >= WARM_UP
                 now = d.atTime(7, 15).atZone(zone).toInstant().toEpochMilli()
                 var t0 = System.nanoTime()
+                t0 = System.nanoTime()
                 val m = briefs.assemble(BriefKind.MORNING, BriefContext(now, zone, d, includeLocal = true))
                 if (measured) morning += (System.nanoTime() - t0) / 1e6
                 now = d.atTime(21, 15).atZone(zone).toInstant().toEpochMilli()

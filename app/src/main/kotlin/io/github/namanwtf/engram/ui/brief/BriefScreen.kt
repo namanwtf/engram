@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -53,6 +54,8 @@ interface BriefNav {
     fun openPage(page: String)
     fun openSettings()
     fun switchTo(kind: BriefKind)
+    /** Part 7's Open loops screen, for the loops past the first ten. */
+    fun openLoops()
 }
 
 /**
@@ -79,7 +82,7 @@ fun BriefScreen(kind: BriefKind, date: LocalDate, model: BriefModel, nav: BriefN
             when (val l = load) {
                 BriefLoad.Loading -> CircularProgressIndicator(Modifier.padding(Spacing.l))
                 BriefLoad.Failed -> LoadError(onRetry = model::retry)
-                is BriefLoad.Ready -> BriefList(kind, date, l.rows, model, nav)
+                is BriefLoad.Ready -> BriefList(kind, date, l.rows, l.brief.moreLoops, model, nav)
             }
         }
     }
@@ -103,7 +106,7 @@ private val DUE = setOf(LineKind.REMINDER, LineKind.PROMISE_DUE, LineKind.PROMIS
 private val CONFIRM = setOf(LineKind.LOOP_OPENED, LineKind.PROMISE_MADE)
 
 @Composable
-private fun BriefList(kind: BriefKind, date: LocalDate, rows: List<BriefRow>, model: BriefModel, nav: BriefNav) {
+private fun BriefList(kind: BriefKind, date: LocalDate, rows: List<BriefRow>, more: Int, model: BriefModel, nav: BriefNav) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = Spacing.xl)) {
         // never silent (D164): "Nothing due today", or "Nothing to confirm today", above whatever else there is
         val said = if (kind == BriefKind.MORNING) DUE else CONFIRM
@@ -119,6 +122,11 @@ private fun BriefList(kind: BriefKind, date: LocalDate, rows: List<BriefRow>, mo
             item(key = "h$title") { SectionHeader(stringResource(title)) }
             // keys are unique even for two identical events
             items(section.withIndex().toList(), key = { (i, r) -> "${r.line.kind}:${r.line.key}:$i" }) { (_, row) -> Line(row, model, nav) }
+            if (title == R.string.brief_section_loops && more > 0) item(key = "more-loops") {
+                TextButton(onClick = nav::openLoops, modifier = Modifier.padding(horizontal = Spacing.s).heightIn(min = Spacing.minTouch)) {
+                    Text(pluralStringResource(R.plurals.brief_more_loops, more, more))
+                }
+            }
             if (title == R.string.brief_section_day) item(key = "open-day") {
                 TextButton(onClick = { nav.openDay(date) }, modifier = Modifier.padding(horizontal = Spacing.s).heightIn(min = Spacing.minTouch)) {
                     Text(stringResource(R.string.brief_open_day))
@@ -134,7 +142,6 @@ private fun Line(row: BriefRow, model: BriefModel, nav: BriefNav) {
     val open: (() -> Unit)? = when (val ref = line.ref) {
         is LineRef.Item -> ({ nav.openItem(ref.itemId) })
         is LineRef.Promise -> ({ nav.openItem(ref.itemId) })
-        is LineRef.Card -> ({ nav.openItem(ref.itemId) })
         is LineRef.Loop -> ({ nav.openItem(ref.itemId) })
         is LineRef.Page -> ({ if (ref.page.startsWith(Pages.DAY_PREFIX)) runCatching { LocalDate.parse(ref.page.removePrefix(Pages.DAY_PREFIX)) }.getOrNull()?.let(nav::openDay) else nav.openPage(ref.page) })
         null -> null

@@ -818,7 +818,8 @@ notification listeners the person allowed (and their apps) read it, and the lock
   On a secure lock screen Android shows the public version, unless the person's own system setting shows all notification content;
   Engram does not override that setting. A watch or a listener gets the full text, as for any app's notification.
 - **Nothing from calls or places is ever in notification text**: no missed-call loop, no place, no caller's name, and no count built
-  from them (an open-loops count leaves the missed calls out; the night's day sentence is shortened to the parts that come from neither,
+  from them (the digest asks part 7's `OpenLoops.list` with `includeLocal = false`, so an open-loops count leaves the missed calls out,
+  tested in `BriefCorrectionsTest`; the night's day sentence is shortened to the parts that come from neither,
   which leaves "2 promises." or "14 things kept."). These are local only (D142); they appear on the in-app brief screen only.
 - Lines are templates filled with short fragments (an event's title, a promise's words, a person's name, an app's label), cut to 60
   characters; at most three open loops, at most five lines. With "Counts only" the text is counts and the first event's time without its

@@ -1594,24 +1594,28 @@ since): its counts are not shown; the notification gives the live events and "Op
 Engram's unlock, then the brief screen, computed live.
 
 **D164. What each brief says, and the brief screen.** Morning: today's events (live), the first one prominent; the person's promises
-and reminders due today and overdue; the top open loops by the Ranker of D170 (three in the notification, all on the screen); promises
+and reminders due today and overdue; the open loops in part 7's order (the Ranker of D170 through `MattersRanker`, D185), three in
+the notification and ten on the screen, with "N more open loops" opening the Open loops screen (the notification counts them all); promises
 made to the person that are due today; apps that went unusually quiet (the `HealthCheck.report` of D122, with the same signals the
 setup guide gathers); a backup problem, only when there is one (D135); the screenshot backlog, only when a screenshot waited five days.
 Night: the day's sentence (the Day page's header, D150) with "Open today"; loops opened today and promises made today, to confirm or
-correct; "23 old screenshots can go", only when there are some, opening the old-screenshots review; tomorrow's first event. The
+correct (a promise made today is listed once, as a promise); "23 old screenshots can go", only when there are some, opening the old-screenshots review; tomorrow's first event. The
 screen (from a sun button on Home, "Today's brief", and from the notification) shows the morning brief until 16:00 and the night
 review after (until 03:00), the other one a tap away; it is computed live from the open memory, includes calls and places, and links to Settings. Every line says
 why it is there (the Ranker's reasons, or "Due today", "Overdue since Tuesday", "In your calendar", "Usually keeps 30 a day; nothing
 since 08:10") and opens its source; every line has its correction in place through the existing calls: Done (a promise ticked off, a
-card acted on, a reminder cancelled), Not a loop (a promise dropped and its fact rejected, as the item screen does, or a card
-dismissed), Not important (the feedback of D173, with Undo) or Snooze (a card's own "Tomorrow", or a loop's snooze once part 7 is in),
-each only where that call exists. The lines are
+loop closed by `OpenLoops.done`, a reminder cancelled), Not a loop (a promise dropped and its fact rejected, as the item screen does, or
+`OpenLoops.notALoop`), Not important (the feedback of D173, with Undo; never on a missed call, which is never given to "What matters")
+or Snooze (`OpenLoops.snooze` until 06:00 tomorrow, as the Open loops screen's "Tomorrow"), each only where that call exists. The lines are
 templates (`BriefPhrases`, string resources in the app, English in `:core` for tests), so Hindi is a translation.
 
 **D165. Built against small interfaces while parts 4, 7 and 8 merge.** The brief reads open loops, the day's sentence, the screenshot
-backlog and the old-screenshot count through `LoopFeed`, `DayHeaderFeed`, `BacklogFeed` and `OldShotsFeed`. The digest always asks
-for loops without local ones (`includeLocal = false`); only the brief screen may include missed calls. Until part 7's `OpenLoops`
-is on main, `CardLoops` gives loops from what main already has (reply-owed cards and open promises both ways). Part 4 is on main:
+backlog and the old-screenshot count through `LoopFeed`, `DayHeaderFeed`, `BacklogFeed` and `OldShotsFeed`. Part 7 is on main:
+`OpenLoopsFeed` is `OpenLoops.list` with `LoopFilter(includeLocal = ...)` passed explicitly, in its order and with its reasons; the
+digest always asks with `includeLocal = false` (D181), so missed calls never reach it, and only the brief screen asks for them. A loop
+part 7 shows as "probably done?" (D183) is left out of the brief: the brief is for what still needs the person, and the Open loops
+screen asks about it. A promise loop carries the commitment behind it, so a promise already listed as due or overdue is not listed
+again as a loop. Part 4 is on main:
 `DayHeadlines` is the Day page's own sentence (`DayAssembler`, `DayPhrases` from its strings), and the notification's version of it is
 the same summary without places, people met and calls (people on answered calls are among those met). Until part 8 is, there is no
 backlog line or old-screenshot line. When the others land they are wired in place of these, nothing else changes.
@@ -1636,4 +1640,9 @@ percentile must be under 300 ms on the build machine (measured times are printed
 and the open commitments are used; the quiet-apps check reads the last 56 days of the watched sources, as part 1 does. The first
 measurement was 280 ms at the 95th percentile, almost all of it `Graph.entity`, which counts every link of a person to give one name;
 the briefs read names in one query instead, and the same measurement is now about 60 ms for either brief and 90 ms for the digest
-(both briefs). The digest is made at most once per unlock (after its first drain) and at the lock, not after every capture.
+(both briefs). The digest is made at most once per unlock (after its first drain) and at the lock, not after every capture. With
+part 7's `OpenLoops.list` in place of the card stand-in, most of the time is that list (about 150 ms of it on the build machine while
+other builds ran, load 10 to 12): the morning and night p95 are about 230 to 250 ms and the digest 390 ms (its bound is 600 ms, two
+briefs). The generator never keeps a promise and its older days see the memories made after them, which gave 200 to 700 open loops a
+day; the test now marks 9 promises in 10 kept. With every promise left open the morning p95 was 280 to 420 ms, over the bound, almost
+all in `OpenLoops.list`: not verified on a phone, and worth a look in part 7's scale test.

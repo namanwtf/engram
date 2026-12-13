@@ -4,9 +4,12 @@ import io.github.namanwtf.engram.core.day.DayAssembler
 import io.github.namanwtf.engram.core.day.DayPhrases
 import io.github.namanwtf.engram.core.day.DaySummary
 import io.github.namanwtf.engram.core.matters.Candidate
-import io.github.namanwtf.engram.core.matters.Candidates
-import io.github.namanwtf.engram.core.model.CardKind
+import io.github.namanwtf.engram.core.matters.Reason
 import io.github.namanwtf.engram.core.model.Sensitivity
+import io.github.namanwtf.engram.core.people.LoopFilter
+import io.github.namanwtf.engram.core.people.LoopKind
+import io.github.namanwtf.engram.core.people.MattersRanker
+import io.github.namanwtf.engram.core.people.OpenLoop
 import io.github.namanwtf.engram.core.store.MemoryStore
 import java.time.LocalDate
 import java.time.ZoneId
@@ -30,11 +33,14 @@ data class BriefLoop(
     val commitmentId: String? = null,
     val ref: LineRef,
     val fixes: List<Fix>,
-    val candidate: Candidate,
+    /** What "Not important" teaches (D173); null for a loop built from calls, which is never given to "What matters". */
+    val candidate: Candidate?,
+    /** Why "What matters" puts it where it is (part 7 passes the Ranker's reasons on); empty for a local-only loop. */
+    val why: List<Reason> = emptyList(),
 )
 
 /**
- * The open loops (part 7's `OpenLoops.list`, D180 to D186). Called under the store's lock. [includeLocal] false leaves missed calls out:
+ * The open loops (part 7's `OpenLoops.list`, D180 to D186), best first. Called under the store's lock. [includeLocal] false leaves missed calls out:
  * the digest always passes false; only the brief screen may pass true.
  */
 fun interface LoopFeed {
@@ -75,51 +81,52 @@ class BriefFeeds(
 )
 
 /**
- * Loops from what main has before part 7's open loops (D165): the card engine's reply-owed and follow-up cards (a promise either way
- * that is due within three days, overdue, or undated for two days). Corrections act on the card: Done, Not a loop (the card's
- * "Dismiss"), Snooze (the card's "Tomorrow"), and Not important (the feedback of D173). No missed calls: main has no such loop.
+ * The loops from part 7's [io.github.namanwtf.engram.core.people.OpenLoops] (D165), in its order ("What matters" first, the probably
+ * done ones last, D183 and D185), with its reasons. [includeLocal] is passed through as given: the digest passes false, so missed calls
+ * never reach it (D142, D181). A loop that is probably done is left out: the brief is for what still needs the person; the Loops
+ * screen keeps asking about it. Corrections act on the loop through `OpenLoops` (Done, Not a loop, Snooze) and on "What matters"
+ * (Not important, never for a missed call, which is never given to it).
  */
-class CardLoops(private val store: MemoryStore) : LoopFeed {
+class OpenLoopsFeed(private val store: MemoryStore) : LoopFeed {
     override fun loops(now: Long, includeLocal: Boolean): List<BriefLoop> = synchronized(store.lock) {
-        val cards = store.cards.list(kinds = setOf(CardKind.REPLY_OWED, CardKind.FOLLOW_UP), limit = MAX)
-        if (cards.isEmpty()) return emptyList()
-        val items = store.itemsByIds(cards.map { it.sourceRef }.distinct()).associateBy { it.id }
-        val open = store.graph.commitments(openOnly = true).associateBy { it.id }
-        val names = store.namesOf(cards.mapNotNull { open[it.id.removePrefix("follow_up:")]?.entityId })
-        val out = ArrayList<BriefLoop>()
-        for (card in cards) {
-            val item = items[card.sourceRef] ?: continue
-            val fixes = listOf(Fix.DONE, Fix.NOT_A_LOOP, Fix.NOT_IMPORTANT, Fix.SNOOZE)
-            val ref = LineRef.Card(card.id, item.id)
-            when (card.kind) {
-                CardKind.REPLY_OWED -> {
-                    val question = store.db.query(
-                        "SELECT value FROM extractions WHERE item_id = ? AND kind = 'question' AND user_state != 'rejected' ORDER BY span_start LIMIT 1",
-                        listOf(item.id),
-                    ) { it.getString(0) }.firstOrNull() ?: item.title.ifEmpty { item.autoTitle }
-                    out += BriefLoop(
-                        card.id, BriefLoopKind.REPLY_OWED, item.sender, item.id, question, item.createdAt,
-                        sensitive = item.sensitivity == Sensitivity.SENSITIVE, ref = ref, fixes = fixes,
-                        candidate = Candidates.ofCard(card, item, null, null),
-                    )
-                }
-                CardKind.FOLLOW_UP -> {
-                    val c = open[card.id.removePrefix("follow_up:")] ?: continue
-                    val who = c.entityId?.let { names[it] }
-                    val mine = c.direction == "mine"
-                    out += BriefLoop(
-                        card.id, if (mine) BriefLoopKind.MY_PROMISE else BriefLoopKind.THEIR_PROMISE, who, item.id, c.what, item.createdAt, c.dueAt,
-                        sensitive = item.sensitivity == Sensitivity.SENSITIVE, commitmentId = c.id, ref = ref, fixes = fixes,
-                        candidate = Candidates.ofCard(card, item, c, who),
-                    )
-                }
-                else -> Unit
-            }
+        val list = store.loops.list(now, LoopFilter(includeLocal = includeLocal)).loops.filter { !it.probablyDone }
+        if (list.isEmpty()) return emptyList()
+        // the memories of the first loops only, which a brief can list (a long tail is counted, and its "Not important" is learned from
+        // the loop's own fields, as part 7 does when a memory is missing)
+        val items = store.itemsByIdsLight(list.asSequence().filter { !it.localOnly }.map { it.itemId }.distinct().take(WITH_ITEMS).toList()).associateBy { it.id }
+        val promises = promiseIds(list)
+        list.map { l ->
+            val local = l.localOnly || l.kind == LoopKind.MISSED_CALL
+            BriefLoop(
+                l.id, kindOf(l.kind), l.personName, l.itemId, l.what, l.since, l.dueAt, l.count, localOnly = local,
+                sensitive = l.sensitivity == Sensitivity.SENSITIVE, commitmentId = promises[l.id], ref = LineRef.Loop(l.id, l.itemId),
+                fixes = if (local) listOf(Fix.DONE, Fix.SNOOZE) else listOf(Fix.DONE, Fix.NOT_A_LOOP, Fix.NOT_IMPORTANT, Fix.SNOOZE),
+                candidate = if (local) null else MattersRanker.candidate(l, items[l.itemId]), why = l.why,
+            )
         }
-        out
     }
 
-    private companion object { const val MAX = 200 }
+    /** The commitment behind each promise loop (so a promise already listed is not listed again as a loop). */
+    private fun promiseIds(list: List<OpenLoop>): Map<String, String> {
+        val wanted = list.filter { it.kind == LoopKind.MY_PROMISE || it.kind == LoopKind.THEIR_PROMISE }
+        if (wanted.isEmpty()) return emptyMap()
+        val byItem = wanted.map { it.itemId }.distinct()
+        val out = HashMap<String, String>()
+        for (chunk in byItem.chunked(400)) store.db.query(
+            "SELECT id, item_id, direction, what FROM commitments WHERE item_id IN (${chunk.joinToString(",") { "?" }}) AND state = 'open'", chunk,
+        ) { r -> OpenLoop.promiseId(r.getString(1), r.getString(2), r.getString(3)) to r.getString(0) }.forEach { (loopId, cid) -> out.putIfAbsent(loopId, cid) }
+        return out
+    }
+
+    private companion object { const val WITH_ITEMS = 4 * BriefAssembler.MAX_LOOPS }
+
+    private fun kindOf(k: LoopKind): BriefLoopKind = when (k) {
+        LoopKind.REPLY_OWED -> BriefLoopKind.REPLY_OWED
+        LoopKind.MY_PROMISE -> BriefLoopKind.MY_PROMISE
+        LoopKind.MISSED_CALL -> BriefLoopKind.MISSED_CALL
+        LoopKind.THEIR_PROMISE -> BriefLoopKind.THEIR_PROMISE
+        LoopKind.I_ASKED -> BriefLoopKind.I_ASKED
+    }
 }
 
 /**

@@ -137,6 +137,7 @@ private fun BriefPane(models: SessionModels, nav: NavState, top: Detail.Brief, s
             override fun openDay(date: java.time.LocalDate) = nav.openDay(date)
             override fun openPage(page: String) = nav.push(Detail.Settings(pageOf(page)))
             override fun openSettings() = nav.push(Detail.Settings(SettingsPage.BRIEFS))
+            override fun openLoops() = nav.push(Detail.Loops)
             override fun switchTo(kind: BriefKind) {
                 val now = models.brief.current()
                 // the other brief of the same day: the night of the morning's date, or the morning of the night's

@@ -50,7 +50,7 @@
   - `brief/` the morning brief and the night review (D160 to D169): `BriefAssembler` composes either brief from the memory (events,
     promises, reminders, loops ranked by `Ranker`, quiet sources, the day's sentence), `DigestPolicy` cuts it down to the sealed
     digest (no calls or places, at most five lines of 60 characters), `BriefSchedule` (when each fires, pure), `BriefFire` (what the
-    alarm does, from interfaces only), `BriefPhrases` (the templates), `PromiseFixes`, and the feeds (part 7's open loops, and stand-ins for part 8).
+    alarm does, from interfaces only), `BriefPhrases` (the templates), `PromiseFixes`, and the feeds (`OpenLoopsFeed` over part 7's `OpenLoops`, part 4's day sentence, and stand-ins for part 8).
   - `setup/` `MakerSettings`, the maker table of background settings pages (`resources/engram/maker-settings.json`, D123).
   - `matters/` what matters to the person (D170 to D174): `Matters` (important people, goals, work and personal labels, the feedback
     taps, all in the encrypted memory, forgotten with what they are about), `Ranker.score(candidate, context)` (the score and its plain

@@ -4,8 +4,8 @@ import android.app.NotificationManager
 import android.content.Context
 import io.github.namanwtf.engram.core.brief.BriefFeeds
 import io.github.namanwtf.engram.core.brief.BriefSettings
-import io.github.namanwtf.engram.core.brief.CardLoops
 import io.github.namanwtf.engram.core.brief.DayHeadlines
+import io.github.namanwtf.engram.core.brief.OpenLoopsFeed
 import io.github.namanwtf.engram.core.brief.DigestCalendar
 import io.github.namanwtf.engram.core.brief.DigestKeeper
 import io.github.namanwtf.engram.core.brief.DigestMaker
@@ -33,7 +33,7 @@ object Briefs {
 
     /** The loops the briefs list (the cards of main until part 7's open loops land, D165) and the night's day sentence. */
     fun feeds(context: Context, store: MemoryStore) = BriefFeeds(
-        loops = CardLoops(store),
+        loops = OpenLoopsFeed(store),
         day = DayHeadlines(store, ResourcePhrases(context.resources)),
     )
 
