@@ -91,7 +91,11 @@ interface BriefPhrases {
         override fun backup(days: Int?) = if (days == null) "No backup made yet" else "No backup for $days days"
         override fun screenshotsWaiting(n: Int) = if (n == 1) "1 screenshot waiting for its text" else "$n screenshots waiting for their text"
         override fun promiseMade(what: String) = "You promised: $what"
-        override fun oldScreenshots(n: Int) = if (n == 1) "1 old screenshot can go" else "$n old screenshots can go"
+        override fun oldScreenshots(n: Int) = when {
+            n >= OLD_SHOTS_CAP -> "$OLD_SHOTS_CAP+ old screenshots can go"
+            n == 1 -> "1 old screenshot can go"
+            else -> "$n old screenshots can go"
+        }
 
         override fun count(key: String, n: Int): String = when (key) {
             DigestCounts.LOOPS -> plural(n, "open loop", "open loops")
@@ -103,7 +107,7 @@ interface BriefPhrases {
             DigestCounts.SCREENSHOTS_WAITING -> plural(n, "screenshot waiting", "screenshots waiting")
             DigestCounts.LOOPS_OPENED -> plural(n, "new loop", "new loops")
             DigestCounts.PROMISES_MADE -> plural(n, "promise made", "promises made")
-            DigestCounts.OLD_SCREENSHOTS -> plural(n, "old screenshot can go", "old screenshots can go")
+            DigestCounts.OLD_SCREENSHOTS -> if (n >= OLD_SHOTS_CAP) "$OLD_SHOTS_CAP+ old screenshots can go" else plural(n, "old screenshot can go", "old screenshots can go")
             DigestCounts.BACKUP -> "Backup needs a look"
             else -> "$n"
         }

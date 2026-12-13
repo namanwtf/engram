@@ -125,7 +125,7 @@ class BriefAssembler(private val store: MemoryStore, private val feeds: BriefFee
         }
         ctx.backup?.let { b -> out += BriefLine(LineKind.BACKUP, "backup", "", Why(WhyKind.BACKUP, count = b.days), count = b.days ?: -1, ref = LineRef.Page(Pages.BACKUP)) }
         val backlog = feeds.backlog.backlog(ctx.now)
-        if (backlog.overdue > 0) {
+        if (backlog.late) {
             out += BriefLine(
                 LineKind.SCREENSHOTS_WAITING, "screenshots", "", Why(WhyKind.WAITING, at = backlog.oldestSince), count = backlog.waiting,
                 ref = LineRef.Page(Pages.SCREENSHOTS),

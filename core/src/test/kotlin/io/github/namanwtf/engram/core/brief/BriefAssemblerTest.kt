@@ -44,7 +44,7 @@ class BriefAssemblerTest {
     private fun feeds() = BriefFeeds(
         loops = { now, local -> OpenLoopsFeed(f.store).loops(now, local) + if (local) listOf(missed) else emptyList() },
         day = DayHeadlines(f.store),
-        backlog = { ShotBacklog(14, 3, f.at(2026, 12, 6)) },
+        backlog = { io.github.namanwtf.engram.core.shots.Backlog(14, 3, f.at(2026, 12, 6)) },
         oldShots = { 23 },
     )
 

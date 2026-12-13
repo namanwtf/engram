@@ -59,7 +59,7 @@ class BriefPerformanceTest {
             val db = JdbcSqlDb(file)
             var now = 0L
             val store = MemoryStore(db, VaultKeys(VaultKeys.newMasterKey()), MemoryBlobStore(), HashingEmbedder(), RuleExtractor, { now }, zone)
-            val feeds = BriefFeeds(OpenLoopsFeed(store), DayHeadlines(store), { ShotBacklog(3, 1, null) }, { 23 })
+            val feeds = BriefFeeds(OpenLoopsFeed(store), DayHeadlines(store), { io.github.namanwtf.engram.core.shots.Backlog(3, 1, null) }, { 23 })
             val briefs = BriefAssembler(store, feeds)
             val maker = DigestMaker(store, feeds)
             val rnd = Random(11)
