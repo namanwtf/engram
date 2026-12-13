@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Morning brief and night review: at most two notifications a day, at times you choose (07:30 and 21:30 to start with), each with
+  its own switch in Settings > "Morning brief and night review". The morning one has today's events, what you promised for today or
+  are late on, your reminders, the top three open loops, what someone promised you for today, an app that went quiet, and a backup
+  that is late. The night one has your day in one line, what you started or promised today so you can check it, and tomorrow's first
+  event. With nothing due it says "Nothing due today", so silence never means you missed something.
+- On the lock screen a brief only says "Your morning brief is ready". Calls and places are never in a notification. You can choose
+  "Counts only", and then it shows only numbers and the time of your first event.
+- Engram works the briefs out while it is open and keeps only what the notification needs, sealed on the phone with its own key; it
+  never opens your memory to post them. Forgetting anything deletes that and works it out again. A brief that cannot arrive in time
+  (phone off until after noon) is skipped, never late. Phones that stop apps in the background may stop the briefs too: the setup
+  guide says so.
+- Today's brief (the sun on Home, or tap the notification): every line says why it is there, opens where it came from, and has
+  Done, Not a loop, Not important or Tomorrow right there. It shows calls too, since it is Engram's own screen.
+
 - What matters to me (Settings, and a gentle card on Home after a few days): pick the people who are important to you, write a few
   goals or themes (like "Visa application", with an end date if you want), mark the apps whose messages are work, and the people
   who are always personal. It stays on your phone, inside the locked memory.

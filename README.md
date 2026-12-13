@@ -37,7 +37,9 @@ notifications from listeners and Engram does not try to get around that.
 - Home in two tabs: **For you** (replies owed, follow-ups, trips, dates found in what you saved, promises you made, each saying
   why it is there) and **Everything** (every capture by day, with filters), with one search field over both,
 - one-tap actions on an item: **Add to calendar** (the calendar app's own screen), **Remind me** (later today, tomorrow, next
-  week: the only notification Engram ever posts) and **Open link**,
+  week) and **Open link**,
+- a **morning brief** and a **night review**: at most two notifications a day, at times you choose, worked out while Engram is open
+  and never naming anything on the lock screen; with reminders, the only notifications Engram posts,
 - a two-pane layout on an unfolded phone.
 
 Screenshots of every main screen, light and dark, phone and unfolded: [docs/screens](docs/screens/README.md).

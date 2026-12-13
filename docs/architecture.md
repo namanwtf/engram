@@ -47,6 +47,10 @@
     given a missed call, D185), `People` (a person's header, the keyset-paged timeline of
     memories and calls, rename, merge, split, not a person), `CallMatch` (joins calls to people at read time; calls stay out of the
     graph), `OwnerWritten` (which captures the owner wrote).
+  - `brief/` the morning brief and the night review (D160 to D169): `BriefAssembler` composes either brief from the memory (events,
+    promises, reminders, loops ranked by `Ranker`, quiet sources, the day's sentence), `DigestPolicy` cuts it down to the sealed
+    digest (no calls or places, at most five lines of 60 characters), `BriefSchedule` (when each fires, pure), `BriefFire` (what the
+    alarm does, from interfaces only), `BriefPhrases` (the templates), `PromiseFixes`, and the feeds (part 7's open loops, and stand-ins for part 8).
   - `setup/` `MakerSettings`, the maker table of background settings pages (`resources/engram/maker-settings.json`, D123).
   - `matters/` what matters to the person (D170 to D174): `Matters` (important people, goals, work and personal labels, the feedback
     taps, all in the encrypted memory, forgotten with what they are about), `Ranker.score(candidate, context)` (the score and its plain
@@ -64,6 +68,11 @@
 - Setup and health: `:app` `setup/SystemScreens` reads Android's answers (battery optimisation, screen lock) and opens settings pages
   only after they resolve; `ui/state/SetupGuide` (the steps, plain rules) and `SetupModel` (gathers the signals, calls
   `HealthCheck`, only while Home or the guide is on screen); `ui/setup/SetupScreen` is Settings > "Set up Engram". D120 to D124.
+- Briefs: `:app` `brief/Briefs` makes the digest while the memory is open (after the first drain of an unlock, at every lock, after a
+  forget, a switch or a pause) and arms `BriefAlarms` (two `setWindow` alarms); `BriefReceiver` posts from `BriefDigests` (one sealed
+  file, its own Keystore key), `BriefLive` (the system calendar, the backup's preferences) and `BriefNotifier`, and never opens the
+  memory; `BriefPrefs` holds the settings and what was posted. `ui/brief/BriefScreen` (the brief of now, live, with its corrections)
+  and `BriefSettingsScreen`; `ui/state/BriefModel`.
 - Voice notes: `:core` `voice/` holds the WAV format, Whisper's log-mel spectrogram, the tokenizer and greedy decoding behind a
   `WhisperModel` interface; `:app` `voice/` holds the recorder (`AudioRecord`), the player (`MediaDataSource` over memory), ONNX Runtime
   behind that interface and the charging job.
@@ -144,8 +153,9 @@ entities named in the query. Each result carries a snippet and the reason it mat
 
 ## Attention budget
 
-No notification is posted for activity. The only notification is a reminder the person set on an item (D104: an inexact
-`AlarmManager` alarm, `ReminderReceiver`, one generic line). Cards live in Home's "For you" and in Cosmos Link `cards.list`.
+No notification is posted for activity. Engram posts two kinds: a reminder the person set on an item (D104: an inexact
+`AlarmManager` alarm, `ReminderReceiver`, one generic line), and at most two scheduled briefs a day, the morning brief and the night
+review (D160 to D169), each with its own switch and time, private on the lock screen, never with calls or places in its text. Cards live in Home's "For you" and in Cosmos Link `cards.list`.
 Low-priority items (below a threshold) are grouped in a "later" list. On Home, "For you" is ordered by what matters to the person
 (D170): the order changes and each thing says why, but nothing more is shown or pushed because of it. Counters of cards shown, acted on, dismissed and
 prepared-while-quiet are kept per day and shown in Settings > Privacy.
@@ -159,16 +169,17 @@ prepared-while-quiet are kept per day and shown in Settings > Privacy.
        ├─ Everything: chips, every capture by day (FeedRow: picture or kind icon, title, summary, source, time); a day heading opens that day; People: open loops row, people
        │    open loops ──► tabs I owe | Owed to me, grouped by person ──► Done | Not a loop | Snooze | Still open | Open the app
        │    person ──► header (counts, last contact) | Open with <name> | Recent (memories and calls, paged) ──► Rename | Merge | About someone else | Not a person | Forget
+       ├─ Today's brief (sun) ──► Brief: the morning brief until 16:00, then the night review; each line: why, its source, Done | Not a loop | Not important | Tomorrow
        ├─ Days ──► Day page (today): ◄ date ► (and swipe, date picker) | header sentence | people chips (filter) | notes | timeline
        └─ Add ──► capture sheet: Note | Voice | Picture (+ optional note in the same item)
  Item: picture or voice, title, summary, text ──► Add to calendar | Remind me | Open link ──► "Why Engram noticed this" (folded)
        bottom bar: Share | Edit (title, summary, text) | Forget; its date line opens its day
  Day: stays, "moving"/"not known" gaps, meetings, calls, notifications by app and hour, captures, promises, reminders, things due
        row menus: name the place | change who a call was with | Edit | Not part of my day; top bar: Add a note | Delete an hour of places and calls
- Settings (gear): Set up Engram (steps, source health) | Sources | Screenshots (reading, old images ──► Old screenshots you may not need) | Backup (words, export, restore while empty) | Models | Privacy (screenshot switch, lock, log, other apps) | Forget
+ Settings (gear): Set up Engram (steps, source health) | What matters to me | Morning brief and night review (switches, times, lines or counts) | Sources | Screenshots (reading, old images ──► Old screenshots you may not need) | Backup (words, export, restore while empty) | Models | Privacy (screenshot switch, lock, log, other apps) | Forget
 ```
 
-`NavState` keeps a destination (Home or Settings) and a stack of opened things (item, person, open loops, Settings page, day), ids and dates only,
+`NavState` keeps a destination (Home or Settings) and a stack of opened things (item, person, open loops, Settings page, day, brief), ids, dates and a brief's kind only,
 saved with the Activity. An open day takes the list's place on a wide screen, with what is opened from it beside it (D153). `MainShell` shows the list and the opened thing side by side when the window is not compact (`WindowSizeClass`), else one at
 a time. The screens are split into a stateful wrapper and a stateless part (`HomeContent`, `ItemDetailContent`, `CaptureSheetContent`,
 `BackupContent`, `FirstRunContent`, `LockContent`, `OpenLoopsContent`, `PersonBody`), which the JVM screenshot tests draw (docs/screens).

@@ -655,7 +655,7 @@ The person's own title and summary (`items.title`, the new `items.summary`) are 
 written by the rules. Search covers all four. Export format 1 carries `items.summary` and leaves the rule-made columns out on purpose
 (they are made again by analysis after a restore); `FORMAT1_SCHEMA` is 5. Format 1 has not shipped, so the format number stays 1.
 
-**D104. "Remind me" posts the only notification Engram ever posts.** On an item, "Remind me" offers later today, tomorrow at 9 and next
+**D104. "Remind me" posts the only notification Engram ever posts** (until the morning brief and night review of D160). On an item, "Remind me" offers later today, tomorrow at 9 and next
 week. It sets an inexact `AlarmManager` alarm (`set`, RTC_WAKEUP; never exact alarms, `SCHEDULE_EXACT_ALARM` and `USE_EXACT_ALARM`
 are refused by the manifest check) and, when it is due, posts one notification on a "Reminders you set" channel at default importance:
 "You asked to be reminded. Tap to see it." with private visibility; nothing from the memory is in it. Tapping it opens the item once
@@ -1598,18 +1598,22 @@ made to the person that are due today; apps that went unusually quiet (the `Heal
 setup guide gathers); a backup problem, only when there is one (D135); the screenshot backlog, only when a screenshot waited five days.
 Night: the day's sentence (the Day page's header, D150) with "Open today"; loops opened today and promises made today, to confirm or
 correct; "23 old screenshots can go", only when there are some, opening the old-screenshots review; tomorrow's first event. The
-screen ("Your brief", from a Home row and from the notification) shows the morning brief until 16:00 and the night review after, both
-reachable with a switch; it is computed live from the open memory, includes calls and places, and links to Settings. Every line says
+screen (from a sun button on Home, "Today's brief", and from the notification) shows the morning brief until 16:00 and the night
+review after (until 03:00), the other one a tap away; it is computed live from the open memory, includes calls and places, and links to Settings. Every line says
 why it is there (the Ranker's reasons, or "Due today", "Overdue since Tuesday", "In your calendar", "Usually keeps 30 a day; nothing
 since 08:10") and opens its source; every line has its correction in place through the existing calls: Done (a promise ticked off, a
-card acted on, a loop closed), Not a loop, Not important (the feedback of D173) or Snooze (a card's own "Tomorrow", or a loop's snooze once part 7 is in), each only where that call exists. The lines are
+card acted on, a reminder cancelled), Not a loop (a promise dropped and its fact rejected, as the item screen does, or a card
+dismissed), Not important (the feedback of D173, with Undo) or Snooze (a card's own "Tomorrow", or a loop's snooze once part 7 is in),
+each only where that call exists. The lines are
 templates (`BriefPhrases`, string resources in the app, English in `:core` for tests), so Hindi is a translation.
 
 **D165. Built against small interfaces while parts 4, 7 and 8 merge.** The brief reads open loops, the day's sentence, the screenshot
 backlog and the old-screenshot count through `LoopFeed`, `DayHeaderFeed`, `BacklogFeed` and `OldShotsFeed`. The digest always asks
 for loops without local ones (`includeLocal = false`); only the brief screen may include missed calls. Until part 7's `OpenLoops`
-is on main, `CardLoops` gives loops from what main already has (reply-owed cards and open promises both ways); until part 4 and part 8
-are, there is no day sentence, backlog line or old-screenshot line. When they land they are wired in place of these, nothing else changes.
+is on main, `CardLoops` gives loops from what main already has (reply-owed cards and open promises both ways). Part 4 is on main:
+`DayHeadlines` is the Day page's own sentence (`DayAssembler`, `DayPhrases` from its strings), and the notification's version of it is
+the same summary without places, people met and calls (people on answered calls are among those met). Until part 8 is, there is no
+backlog line or old-screenshot line. When the others land they are wired in place of these, nothing else changes.
 
 **D166. "Brief posted" goes to the activity log, with counts only.** A notification is data leaving Engram's screen, so the activity
 log should show it; but the receiver cannot open the vault. It notes in plain preferences which brief was posted when, with its counts
@@ -1620,11 +1624,15 @@ title) and deletes the note. What the brief screen shows is not logged: it is En
 time) and nothing on main asks for a correction of a low-confidence fact cheaply, so such a line would be noise. The night review asks
 to confirm the loops and promises of the day instead, which is where a wrong guess costs most. Revisit with real use.
 
-**D168. The setup guide covers the briefs.** The notifications step is needed while a brief is on and Engram cannot post (the app's
-notifications are off, or the briefs' channel is blocked), and says it is for the briefs. The maker step says, while a brief is on,
-that a phone that stops Engram (MagicOS: "Manage manually", auto-launch on) may stop the alarm too. Both reuse part 1's flows.
+**D168. The setup guide covers the briefs.** The notifications step is needed while Engram cannot post, or while a brief is on and the
+briefs' own channel is blocked, and says it is for reminders and the briefs. The maker step says that a phone that stops Engram
+(MagicOS: "Manage manually", auto-launch on) may keep the briefs from arriving. The briefs' settings page says the same, with a way to
+the guide, on a phone with such settings, and says so when Android does not let Engram post. Both reuse part 1's flows.
 
 **D169. Composing a brief stays under 300 ms.** A test fills two years of a plausible life (150 notifications, 6 stays, 8 calls, 15
 screenshots, 3 events and a promise a day, 40 people) straight into the schema and composes both briefs for many days: the 95th
 percentile must be under 300 ms on the build machine (measured times are printed; no phone was measured). Only indexed reads by time
-and the open commitments are used; the quiet-apps check reads the last 56 days of the watched sources, as part 1 does.
+and the open commitments are used; the quiet-apps check reads the last 56 days of the watched sources, as part 1 does. The first
+measurement was 280 ms at the 95th percentile, almost all of it `Graph.entity`, which counts every link of a person to give one name;
+the briefs read names in one query instead, and the same measurement is now about 60 ms for either brief and 90 ms for the digest
+(both briefs). The digest is made at most once per unlock (after its first drain) and at the lock, not after every capture.

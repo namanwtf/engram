@@ -783,7 +783,8 @@ and the database cannot be read without the owner's unlock. Nothing at fire time
 **The brief digest (D161).** What a notification will say is worked out while the memory is open, and kept in one small sealed file:
 
 - It is computed at every lock (on the vault's worker thread, before the database is closed, under the store's lock), once after each
-  unlock's drain of the sealed inbox, and when a brief setting changes. It is computed for the *next* morning brief and the *next*
+  unlock's drain of the sealed inbox, and after any forget, a change of a brief setting, a source or a calendar switched, or a pause.
+  Captures made while Engram is open do not recompute it each time; the lock does. It is computed for the *next* morning brief and the *next*
   night review (each for its own date: computed at 23:00, the morning part is for tomorrow).
 - It holds only what the notifications may show: per brief its date, a few counts, and with "Show a few lines" (the default) at most
   five short lines of at most 60 characters, already in words; with "Counts only" no line at all, so there is less to keep. For the live
@@ -798,7 +799,7 @@ and the database cannot be read without the owner's unlock. Nothing at fire time
 - Any forget (an item, a person, a source, a calendar event dropped by a sync) deletes the file at once, under the store's lock, and
   a new one is computed right after from what is left. Forgetting everything (and deleting the vault) deletes the file *and the key*;
   a new key is made at the next computation. Pausing calls or places, switching any source off, and turning both briefs off delete the
-  file; switching one brief off removes its part at the next computation.
+  file; any change of a brief setting deletes it and computes it again (a brief switched off has no part in it).
 
 **At fire time (D163)** an inexact alarm (`AlarmManager.setWindow`, a 15-minute window, no exact-alarm permission, no wake lock of
 Engram's own, no service) starts `BriefReceiver` (not exported). The receiver depends only on the digest reader, the system calendar
@@ -858,12 +859,15 @@ re-check at the audit row); that a real Atom honours `on_device_only` is not ver
 
 Morning brief and night review (unreleased): the digest's composition, caps and modes, the forget cascade on the digest, the scheduling
 rules (time zones, clock changes, skipping late briefs, one a day) and the fire-time decisions were tested on the JVM; the sealed file
-was tested with a JVM AES-GCM key standing in for the Keystore; an instrumented test that posts the notification and checks that its
-public version names nothing was compiled but not run here (no emulator; the e2e workflow runs it). Not verified on a phone, including
+was tested with a JVM AES-GCM key standing in for the Keystore; a JVM test reads the receiver's files to keep them away from the
+memory. Two instrumented tests (the notification's public version names nothing; a due brief is posted from the digest under the real
+Keystore key while the memory is locked) were compiled but not run here (no emulator; the e2e workflow runs them). Not verified on a
+phone, including
 the owner's Honor Magic V6: the alarm firing within its window while the phone dozes, MagicOS letting the alarm start Engram's receiver
 after Engram was swiped away, the Keystore key opening while the phone is locked (expected: no authentication is required), the boot,
 time-change and update broadcasts arriving, how the lock screen, a watch and a paired computer show the notification, the live calendar
-read at 07:30, and whether the briefs are worth reading after two weeks of real days.
+read at 07:30, the Brief screen and its settings with TalkBack and on both fold states, the time picker, and whether the briefs are
+worth reading after two weeks of real days.
 
 What matters to the person (unreleased): the ranking, its reasons, goal matching in English, Hinglish and Hindi, feedback with its
 bounds and Undo, the forget cascade and the export round trip are tested on the JVM with synthetic items. Not verified on a phone:
