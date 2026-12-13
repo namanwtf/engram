@@ -193,7 +193,8 @@ object BriefWords {
         val clean = fragment.replace(Regex("\\s+"), " ").trim()
         val full = template(clean)
         if (full.length <= max) return full
-        var f = clean
+        // a long fragment is first cut near the limit (at a whole character), then shortened one character at a time
+        var f = if (clean.length > max) clean.substring(0, boundaryAtMost(clean, max)) else clean
         while (f.isNotEmpty()) {
             f = dropLastChar(f).trimEnd()
             val s = template(f + ELLIPSIS)
@@ -208,6 +209,12 @@ object BriefWords {
         var t = s
         while (t.length > max - 1 && t.isNotEmpty()) t = dropLastChar(t)
         return t.trimEnd() + ELLIPSIS
+    }
+
+    private fun boundaryAtMost(s: String, at: Int): Int {
+        val it = BreakIterator.getCharacterInstance(Locale.ROOT)
+        it.setText(s)
+        return if (it.isBoundary(at)) at else it.preceding(at).coerceAtLeast(0)
     }
 
     private fun dropLastChar(s: String): String {

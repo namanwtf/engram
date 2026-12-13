@@ -74,8 +74,9 @@ object Pages {
     const val BACKUP = "backup"
     const val SCREENSHOTS = "screenshots"
     const val OLD_SCREENSHOTS = "old_screenshots"
+    const val DAY_PREFIX = "day:"
     /** "day:2026-12-13": the Day page of that date (part 4). */
-    fun day(d: LocalDate) = "day:$d"
+    fun day(d: LocalDate) = "$DAY_PREFIX$d"
 }
 
 /** Why a line is there; the screen words it ([BriefPhrases.why]). */
