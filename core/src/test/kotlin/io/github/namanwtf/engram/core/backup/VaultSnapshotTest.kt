@@ -163,7 +163,6 @@ class VaultSnapshotTest {
         File(files, "engram.db-shm").writeBytes(ByteArray(0))
         File(files, "engram.db-journal").writeBytes(ByteArray(0)) // empty: a closed database in rollback mode may leave one
         v.enqueue("a notification", "01KBX00000000000000000000D.n.env")
-        File(files, "vault/rotate.ks").writeBytes(ByteArray(4)) // a key change's files, never copied (and see the marker test)
         val (_, summary) = snapshotBytes(v)
         val paths = summary.entries.map { it.path }
         val blob = File(files, "blobs").list()!!.single { !it.endsWith(".tmp") }
@@ -285,6 +284,12 @@ class VaultSnapshotTest {
         val v = locked()
         File(files, SnapshotFormat.ROTATION_MARKER).writeText("1")
         assertEquals(SnapshotException.Reason.NOT_CLOSED, assertFailsWith<SnapshotException> { snapshotBytes(v) }.reason)
+        // being prepared (no marker yet): refused too, not copied half way
+        File(files, SnapshotFormat.ROTATION_MARKER).delete()
+        File(files, "vault/rotate.back").writeBytes(ByteArray(4))
+        assertEquals(SnapshotException.Reason.NOT_CLOSED, assertFailsWith<SnapshotException> { snapshotBytes(v) }.reason)
+        File(files, "vault/rotate.back").delete()
+        snapshotBytes(v) // and copied once none is left
     }
 
     @Test fun aSwappedInboxKeyIsFound() {

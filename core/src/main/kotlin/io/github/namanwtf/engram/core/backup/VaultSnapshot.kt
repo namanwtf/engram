@@ -57,6 +57,9 @@ object SnapshotFormat {
      */
     const val ROTATION_MARKER = "vault/rotate.ok"
 
+    /** Every file of a change of key in `vault/` starts with this; while one is there no snapshot is taken. */
+    const val ROTATION_PREFIX = "rotate."
+
     /**
      * The allowlist: the only paths (relative to the app's files directory) a snapshot holds. Never `vault/mk.ks` (the Keystore wrap),
      * `vault/words.sealed`, `vault/vault.ok`, the database's journal or WAL, `.tmp` files, the files of a key change, preferences,
@@ -142,7 +145,11 @@ class VaultSnapshot(private val root: File) {
             val f = File(root, side)
             if (f.exists() && f.length() > 0L) throw SnapshotException(SnapshotException.Reason.NOT_CLOSED, "$side is there")
         }
-        if (File(root, SnapshotFormat.ROTATION_MARKER).exists()) throw SnapshotException(SnapshotException.Reason.NOT_CLOSED, "a change of key is not finished")
+        // a change of key under way (any of its files: being prepared, or prepared and not finished) is never copied; files a crash
+        // left while preparing are cleared at the next unlock, and the copy waits until then
+        if (File(root, "vault").list().orEmpty().any { it.startsWith(SnapshotFormat.ROTATION_PREFIX) }) {
+            throw SnapshotException(SnapshotException.Reason.NOT_CLOSED, "a change of key is not finished")
+        }
         for (p in SnapshotFormat.REQUIRED) if (!File(root, p).isFile) throw SnapshotException(SnapshotException.Reason.NOT_A_VAULT, "$p is missing")
         fun listed(dir: String) = File(root, dir).list().orEmpty().sorted().map { "$dir/$it" }.filter { SnapshotFormat.allowed(it) && File(root, it).isFile }
         return SnapshotFormat.REQUIRED + listed("blobs")

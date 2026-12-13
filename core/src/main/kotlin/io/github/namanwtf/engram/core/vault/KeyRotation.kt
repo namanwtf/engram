@@ -48,13 +48,23 @@ interface RotationHost {
  * and, last, `vault/rotate.ok`; from then on the change only goes forward, and [finish] picks it up wherever it stopped, at the next
  * unlock or recovery. The new master key is kept in `rotate.back`, sealed under a key derived from the old master key, so either key
  * finds it, without the Keystore. The old master key opens everything until the database is re-keyed, which is one transaction. While
- * `rotate.ok` is there no snapshot is taken ([io.github.namanwtf.engram.core.backup.SnapshotFormat.ROTATION_MARKER]).
+ * any `rotate.*` file is there no snapshot is taken ([io.github.namanwtf.engram.core.backup.SnapshotFormat.ROTATION_PREFIX]).
  */
 class KeyRotation(filesDir: File, private val host: RotationHost, private val freeSpace: () -> Long = { filesDir.usableSpace }) {
     private val dbFile = File(filesDir, "engram.db")
     private val vault = File(filesDir, "vault")
     private val inbox = File(filesDir, "inbox")
     private fun f(name: String) = File(vault, name)
+
+    /**
+     * Envelopes the last [finish] deleted: set aside ones (`.failed`, never filed again, and sealed to a key that is going away) and
+     * waiting ones that could not be sealed again for a reason other than a read or write error. The caller notes them in the audit.
+     */
+    var envelopesDropped = 0
+        private set
+
+    /** [envelopesDropped], once: zeroed after it is read, so the next opening does not note them again. */
+    fun takeDropped(): Int = envelopesDropped.also { envelopesDropped = 0 }
 
     /** Test hook: called before each step, by name, so a test can stop the change there as a crash would. */
     internal var beforeStep: (String) -> Unit = {}
@@ -99,6 +109,7 @@ class KeyRotation(filesDir: File, private val host: RotationHost, private val fr
      * prepared change, returns a copy of [master].
      */
     fun finish(master: ByteArray): ByteArray {
+        envelopesDropped = 0
         if (!pending()) { discardUnprepared(); return master.copyOf() }
         // which key is [master]? the old one opens rotate.back; the new one does not
         val back = f(BACK).takeIf { it.exists() }?.readBytes()
@@ -143,7 +154,8 @@ class KeyRotation(filesDir: File, private val host: RotationHost, private val fr
                     old.transaction {
                         val rows = old.query("SELECT id, wrapped_key FROM attachments") { it.getString(0) to it.getBlob(1) }
                         for ((id, wrapped) in rows) {
-                            val dek = try { Aead.open(k1.files, wrapped, id.toByteArray()) } catch (_: CryptoException) { continue } // unreadable before as after
+                            // a key that does not open (or a row without one) was unreadable before and stays so; it never stops the change
+                            val dek = try { Aead.open(k1.files, wrapped, id.toByteArray()) } catch (_: Exception) { continue }
                             try { old.execute("UPDATE attachments SET wrapped_key = ? WHERE id = ?", listOf(Aead.seal(k2.files, dek, id.toByteArray()), id)) } finally { dek.fill(0) }
                         }
                         old.execute("INSERT INTO meta(key, value) VALUES(?, '1') ON CONFLICT(key) DO UPDATE SET value = '1'", listOf(META))
@@ -177,15 +189,18 @@ class KeyRotation(filesDir: File, private val host: RotationHost, private val fr
         try {
             if (f(PUB).exists()) {
                 val pub2 = f(PUB).readBytes()
-                val pub1 = f("inbox.pub").readBytes()
-                val priv1 = k1?.let { k -> try { Aead.open(k.inbox, f("inbox.key").readBytes(), INBOX_AAD) } catch (_: CryptoException) { null } }
+                val pub1 = f("inbox.pub").takeIf { it.exists() }?.readBytes()
+                val priv1 = if (pub1 == null) null else k1?.let { k -> try { Aead.open(k.inbox, f("inbox.key").readBytes(), INBOX_AAD) } catch (_: CryptoException) { null } }
                 try {
                     synchronized(host.inboxLock) {
-                        if (priv1 != null) {
-                            for (e in SealedInbox.envelopes(inbox, withFailed = true)) {
-                                beforeStep("reseal:${e.name}")
-                                reseal(e, priv1, pub1, priv2, pub2)
+                        for (e in SealedInbox.envelopes(inbox, withFailed = true)) {
+                            beforeStep("reseal:${e.name}")
+                            // set aside: never filed again, and sealed to a key that is going away; deleted, not carried along
+                            if (e.name.endsWith(SealedInbox.FAILED) || priv1 == null || pub1 == null) {
+                                if (e.name.endsWith(SealedInbox.FAILED) && drop(e)) envelopesDropped++
+                                continue
                             }
+                            if (!reseal(e, priv1, pub1, priv2, pub2) && drop(e)) envelopesDropped++
                         }
                         beforeStep("inbox")
                         rename(PUB, "inbox.pub")
@@ -198,20 +213,39 @@ class KeyRotation(filesDir: File, private val host: RotationHost, private val fr
     }
 
     /**
-     * Seals [e] again to the new inbox key; one already sealed to it (a change that stopped half way) is left. One that does not open
-     * (damaged, too large, or not for this key: [CryptoException]) is left as it is, as the inbox would reject it. Anything else (a
-     * read or write error, no memory) is thrown, so the change stops here and is tried again at the next unlock.
+     * Seals [e] again to the new inbox key; true when it is sealed to it now (or was already: a change that stopped half way). False
+     * when it cannot be: it does not open ([CryptoException]: damaged, too large or not for this key, as the inbox would reject it), or
+     * opening or sealing it failed for any reason but a read or write error (no memory for a large one, say). The caller deletes it then:
+     * one envelope never stops the change, which would keep the memory closed. A read or write error ([java.io.IOException]) is thrown,
+     * so the change stops here and is tried again at the next unlock.
      */
-    private fun reseal(e: File, priv1: ByteArray, pub1: ByteArray, priv2: ByteArray, pub2: ByteArray) {
-        val already = try { e.inputStream().buffered().use { Envelope.peekSource(priv2, pub2, it) }; true } catch (_: CryptoException) { false }
-        if (already) return
-        if (e.length() > Envelope.MAX_SEALED_BYTES) return // the inbox rejects it unopened too
-        val c = try { e.inputStream().buffered(64 * 1024).use { Envelope.open(priv1, pub1, it, e.length()) } } catch (_: CryptoException) { return }
+    private fun reseal(e: File, priv1: ByteArray, pub1: ByteArray, priv2: ByteArray, pub2: ByteArray): Boolean {
+        val already = try { e.inputStream().buffered().use { Envelope.peekSource(priv2, pub2, it) }; true }
+        catch (io: java.io.IOException) { throw io } catch (_: Throwable) { false }
+        if (already) return true
+        if (e.length() > Envelope.MAX_SEALED_BYTES) return false // the inbox rejects it unopened too
+        val c = try { e.inputStream().buffered(64 * 1024).use { open(priv1, pub1, it, e.length()) } }
+        catch (io: java.io.IOException) { throw io } catch (_: Throwable) { return false }
         val tmp = File(e.parentFile, e.name + ".tmp")
         try {
             FileOutputStream(tmp).use { fos -> val out = BufferedOutputStream(fos, 64 * 1024); Envelope.sealTo(pub2, c, out); out.flush(); fos.fd.sync() }
             if (!tmp.renameTo(e)) throw java.io.IOException("could not seal ${e.name} again")
+            return true
+        } catch (io: java.io.IOException) {
+            throw io
+        } catch (_: Throwable) {
+            return false
         } finally { tmp.delete(); c.attachments.forEach { it.bytes.fill(0) } }
+    }
+
+    /** Opens an envelope; a test replaces it to fail as a phone short of memory would. */
+    internal var open: (ByteArray, ByteArray, java.io.InputStream, Long) -> io.github.namanwtf.engram.core.model.NewCapture =
+        { priv, pub, input, len -> Envelope.open(priv, pub, input, len) }
+
+    /** Deletes an envelope that is not carried to the new key, and its try count. */
+    private fun drop(e: File): Boolean {
+        File(e.parentFile, e.name.removeSuffix(SealedInbox.FAILED) + SealedInbox.TRIES).delete()
+        return e.delete() || !e.exists()
     }
 
     /** Free space the re-key needs: the database's size (its journal holds the old pages) plus [SPACE_MARGIN]. */

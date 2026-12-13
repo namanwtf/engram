@@ -102,7 +102,7 @@ class KeyRotationTest {
     private fun snapshot(): ByteArray = ByteArrayOutputStream().also { VaultSnapshot(files).write(it, Schema.VERSION, "0a1b2c3d", 1L, { true }) }.toByteArray()
 
     /** Everything the memory holds opens with [m]: the database, the attachment, the envelopes, and [e] are its kept words. */
-    private fun assertWhole(m: ByteArray, e: ByteArray) {
+    private fun assertWhole(m: ByteArray, e: ByteArray, envelopes: Int = 1) {
         val k = VaultKeys(m.copyOf())
         val db = assertNotNull(host.openDb(k.db), "the database opens with the master key")
         try {
@@ -117,7 +117,8 @@ class KeyRotationTest {
         for (env in SealedInbox.envelopes(inbox, withFailed = true)) {
             assertNotNull(env.inputStream().use { Envelope.open(priv, pub, it, env.length()) }.text, env.name)
         }
-        assertEquals(2, SealedInbox.envelopes(inbox, withFailed = true).size, "no envelope lost")
+        // after a change the set-aside one is gone (it would never be filed, and its key goes); the waiting one is kept
+        assertEquals(envelopes, SealedInbox.envelopes(inbox, withFailed = true).size, "no waiting envelope lost")
         assertNotNull(BackupWords.open(k, File(vault, "words.sealed").readBytes(), File(vault, "mk.rec").readBytes()))
         assertContentEquals(m, VaultKeys.unwrapFromRecovery(File(vault, "mk.rec").readBytes(), e))
         assertContentEquals(m, deviceMaster())
@@ -185,7 +186,7 @@ class KeyRotationTest {
             val m = next.finish(deviceMaster())
             if (step == "prepared") {
                 assertContentEquals(m1, m, "a change that was never prepared is dropped")
-                assertWhole(m1, e1)
+                assertWhole(m1, e1, envelopes = 2)
             } else {
                 assertFalse(m.contentEquals(m1), step)
                 assertWhole(m, e2)
@@ -246,7 +247,7 @@ class KeyRotationTest {
         val pub = File(vault, "inbox.pub").readBytes()
         val texts = SealedInbox.envelopes(inbox, withFailed = true).map { f -> f.inputStream().use { Envelope.open(priv, pub, it, f.length()) }.text }
         assertTrue("shared while the change was cut off" in texts)
-        assertEquals(3, texts.size)
+        assertEquals(2, texts.size)
         assertTrue(vault.list()!!.none { it.startsWith("rotate.") })
     }
 
@@ -285,7 +286,7 @@ class KeyRotationTest {
         assertFailsWith<NotEnoughSpaceException> { short.prepare(m1, Recovery.newEntropy()) }
         assertFalse(short.pending())
         assertTrue(vault.list()!!.none { it.startsWith("rotate.") })
-        assertWhole(m1, e1)
+        assertWhole(m1, e1, envelopes = 2)
         // room at the start, then the disk filled up before the re-key: said as such, and finished once there is room
         free = Long.MAX_VALUE
         val e2 = Recovery.newEntropy()
@@ -297,5 +298,28 @@ class KeyRotationTest {
         assertContentEquals(m1, deviceMaster())
         free = Long.MAX_VALUE
         assertWhole(KeyRotation(files, host) { free }.finish(deviceMaster()), e2)
+    }
+
+    @Test fun anEnvelopeThatRunsOutOfMemoryIsDroppedAndTheChangeFinishes() {
+        val (m1, _) = vault()
+        val e2 = Recovery.newEntropy()
+        val rotation = KeyRotation(files, host)
+        rotation.open = { _, _, _, _ -> throw OutOfMemoryError("a large voice note on a small phone") }
+        rotation.prepare(m1, e2)
+        val m2 = rotation.finish(m1) // never "fails at every unlock": the memory opens
+        assertFalse(rotation.pending())
+        assertEquals(2, rotation.envelopesDropped, "the waiting one that could not be sealed again, and the set-aside one")
+        assertWhole(m2, e2, envelopes = 0)
+    }
+
+    @Test fun aReadErrorStopsTheChangeAndTheNextUnlockFinishesIt() {
+        val (m1, _) = vault()
+        val e2 = Recovery.newEntropy()
+        val rotation = KeyRotation(files, host)
+        rotation.open = { _, _, _, _ -> throw java.io.IOException("read error") }
+        rotation.prepare(m1, e2)
+        assertFailsWith<java.io.IOException> { rotation.finish(m1) }
+        assertTrue(rotation.pending())
+        assertWhole(KeyRotation(files, host).finish(deviceMaster()), e2)
     }
 }
