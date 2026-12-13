@@ -68,8 +68,9 @@
   old words open no backup made afterwards. Backups and exports made before still open with the old words; the Backup page then
   offers to delete the old backups. If the phone switches off during the change, it is finished the next time you unlock, and
   nothing is lost. Engram checks first that there is enough free storage for the change. A capture that fails to move to the new
-  key once (the phone short of memory, say) is tried again at the next unlock; only one that fails three times is dropped, and the
-  activity log says so.
+  key once (the phone short of memory, say) is tried again at the next unlock. Only after the change stopped three times is a capture
+  that still fails dropped (the activity log says so), so the memory always opens by the fourth try. If the storage is full, Engram
+  asks you to free some space and drops nothing.
 - A backup does not include captures or location points still waiting to be filed while Engram is locked; they are in the next
   backup after an unlock.
 - A backup that keeps failing is tried again after a few hours, then less often, instead of over and over while the phone charges.

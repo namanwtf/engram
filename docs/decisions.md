@@ -1138,11 +1138,18 @@ private key (a capture sealed while locked between the two renames is sealed to 
 closed for good): a wrapped file key that does not open stays as it was; set-aside envelopes (`.failed`, never filed again) are
 deleted, not sealed again; a waiting envelope or buffered location fix that is certainly damaged (it does not open, or is larger
 than any envelope) is deleted at once. Any other failure on one item (a read or write error, no memory on a busy heap) stops the
-change, to be tried again at the next unlock, and is counted for that item in `vault/rotate.tries`, written to disk before each try
-(so a process killed while working counts too): only after 3 changes stopped on the same item (the inbox's own limit) is it deleted,
-and the change goes on, so a passing failure never costs a good capture and a lasting one never keeps the memory closed. An item
-whose count cannot be written is deleted rather than tried blind. Every deletion is counted in `vault/key-change.dropped`, which
-survives a crash and is read once when the memory opens, for one line in the activity log ("Dropped a damaged capture"). The re-key needs free storage about the size of the database (its journal keeps the old pages): it is checked before
+change, to be tried again at the next unlock. The passes over the inbox's items that stopped are counted in `vault/rotate.tries`,
+written to disk before each pass's work (so a process killed while working counts too). After 3 stopped passes (the inbox's own
+limit) the next is the last chance: an item that fails on it is deleted and the change goes on, so the memory opens by the fourth
+unlock however many items fail, a passing failure never costs a good capture, and a lasting one never keeps the memory closed. On
+that pass each item is noted on disk before its work, so one that kills the process is deleted, untried, by the pass after (each
+such item costs one more unlock). The retry the vault makes right after a failed "Make new words", only to reopen the memory, is not
+counted. A count that cannot be written stops the change and is never a reason to delete an item: with the storage full it is
+said as "free some space" at unlock and recovery, and the room to seal the inbox again (its size plus 4 MB) is checked at the
+start of that step too, since a change resumed at an unlock is past the re-key's check. Every deletion is counted in
+`vault/key-change.dropped` (one whose file could not be deleted too), which survives a crash and is read once when the memory
+opens, for one line in the activity log ("Dropped a damaged capture"). The re-key needs free storage about the size of the
+database (its journal keeps the old pages): it is checked before
 `rotate.ok` is written (new words are refused, the old ones still work) and again before the re-key; a change cut off that cannot
 finish for want of space says so at unlock and recovery ("free some space", `NotEnoughSpaceException`), and SQLite's "disk full" during
 the re-key is reported the same way. A lock asked for while the keys change (the screen went off) still applies: the memory opens with
@@ -1157,7 +1164,8 @@ on the JVM with a crash before every step, a recovery with either words after a 
 phone: after new words, the old words open old snapshots but not a new one, and the old database key does not open the new snapshot's
 database. Also on the JVM: a crash between the two inbox renames with a capture made meanwhile, the reverse state, a damaged envelope,
 an out-of-memory error once only (the capture survives), a read error or an out-of-memory error every time (the change completes on
-the fourth unlock and the memory opens), and too little free space before and during the change; on the phone, a
+the fourth unlock and the memory opens, with one failing envelope or five), the immediate retry not counted, a resumed change on a
+full disk (stopped as no space, every capture kept), and too little free space before and during the change; on the phone, a
 lock during the drain refuses the change and the next snapshot is the old, whole memory. Rejected: re-wrapping MK only (cuts nothing off); a new vault filled by an export and import (twice the space, and slow).
 The "Make new words" warning says that backups and exports made before still open with the old words, until they are deleted; the
 Home card asking to write the words down is brought back before the change starts, so a change cut off and finished later still asks.
