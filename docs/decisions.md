@@ -1380,7 +1380,9 @@ promise whose words the new rules change is a new promise and can bring a new ca
 **D183. Every loop ages out; "probably done?" first, never a silent close.** Reply owed and "I asked" loops close by themselves only on
 a clear sign (D180, D182). Otherwise, after 14 days the loop shows "Probably done?" with "Still open" and Done; 7 days later (21 days in
 all) it is no longer shown. Promises have no sign that closes them, so they age out too: one with no date is "probably done?" 14 days
-after it was made and gone 7 days later; one with a date is "probably done?" 7 days after the date and gone 7 days later. "Still open"
+after it was made and gone 7 days later; one with a date is "probably done?" 7 days after the date and gone 7 days later. A date more than two years
+after the promise was made ("I will pay you back by 1 January 2099", or a year read wrong) is more often a misreading than a plan:
+the date is still shown, but the promise ages as one with no date, so it is never left open for years with no "probably done?". "Still open"
 restarts the clock from the tap: 14 days to "probably done?" (for a dated promise, the later of its date plus 7 days and the tap plus
 14 days), then 7 more. A snooze hides the loop until its day; when it ends, the clock restarts from that day as for "Still open", so a
 snooze longer than what was left never lets a loop close unseen. Done uses states that already exist and are exported: the item's

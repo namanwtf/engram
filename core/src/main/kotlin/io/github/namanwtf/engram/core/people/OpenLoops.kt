@@ -394,7 +394,9 @@ class OpenLoops internal constructor(private val store: MemoryStore) {
             val id = OpenLoop.promiseId(p.itemId, p.direction, p.what)
             if (id in out) continue
             val kept = keptAt(id, marks)
-            val probablyAt = if (p.dueAt != null) maxOf(p.dueAt + OVERDUE_PROBABLY_MS, kept?.let { it + PROBABLY_DONE_MS } ?: Long.MIN_VALUE)
+            // a date far beyond when the promise was made is more often read wrong than meant: aged as if it had none (D183)
+            val dated = p.dueAt != null && p.dueAt - p.created <= FAR_DATE_MS
+            val probablyAt = if (dated) maxOf(p.dueAt!! + OVERDUE_PROBABLY_MS, kept?.let { it + PROBABLY_DONE_MS } ?: Long.MIN_VALUE)
                 else clock(id, p.created, marks) + PROBABLY_DONE_MS
             val closes = probablyAt + (AGE_OUT_MS - PROBABLY_DONE_MS)
             if (now >= closes) continue
@@ -503,6 +505,8 @@ class OpenLoops internal constructor(private val store: MemoryStore) {
         const val OVERDUE_PROBABLY_MS = 7 * OpenLoop.DAY
         /** ...and closes two weeks after it. */
         const val DATED_CLOSE_MS = OVERDUE_PROBABLY_MS + AGE_OUT_MS - PROBABLY_DONE_MS
+        /** A promise whose date is more than this after it was made ages as if it had no date ("by 1 January 2099"; D183). */
+        const val FAR_DATE_MS = 731 * OpenLoop.DAY
         internal const val MARK_PREFIX = "loop:"
         /** Meta: the version of the rules the owner's recent notes were last analysed with ([reanalyzeOwnerNotes]). */
         internal const val ASK_RULES_KEY = "ask_rules_v"

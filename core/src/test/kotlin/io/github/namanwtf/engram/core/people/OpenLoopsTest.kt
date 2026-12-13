@@ -230,6 +230,37 @@ class OpenLoopsTest {
         assertTrue(f.loops().isEmpty())
     }
 
+    @Test fun aPromiseDatedYearsAheadAgesAsIfItHadNoDate() {
+        val f = fixture()
+        val item = f.message("I will pay you back by 1 January 2099.", from = "Ravi")
+        // set here, so the test is about ageing and not about how the date rules read a year
+        val due = java.time.ZonedDateTime.of(2099, 1, 1, 9, 0, 0, 0, java.time.ZoneId.of("Asia/Kolkata")).toInstant().toEpochMilli()
+        f.db.execute("UPDATE commitments SET due_at = ? WHERE item_id = ?", listOf(due, item))
+        val made = f.clock
+        assertEquals(due, f.loops().single().dueAt, "the date is still shown")
+        f.clock = made + 13 * day
+        assertFalse(f.loops().single().probablyDone)
+        f.clock = made + 14 * day
+        val l = f.loops().single()
+        assertTrue(l.probablyDone, "probably done two weeks after it was made")
+        // "Still open" restarts the clock from the tap, as for a promise with no date
+        assertTrue(f.store.loops.stillOpen(l.id))
+        f.clock += 13 * day
+        assertFalse(f.loops().single().probablyDone)
+        f.clock += 1 * day
+        assertTrue(f.loops().single().probablyDone)
+        f.clock += 7 * day
+        assertTrue(f.loops().isEmpty(), "gone a week later, not in 2099")
+        // and without a tap: gone 21 days after it was made
+        val g = fixture()
+        val other = g.message("I will pay you back by 1 January 2099.", from = "Ravi")
+        g.db.execute("UPDATE commitments SET due_at = ? WHERE item_id = ?", listOf(due, other))
+        g.clock += 20 * day
+        assertTrue(g.loops().single().probablyDone)
+        g.clock += 1 * day
+        assertTrue(g.loops().isEmpty())
+    }
+
     @Test fun aSnoozePastTheAgeOutBringsTheLoopBackCountingFromItsEnd() {
         val f = fixture()
         f.message("Can you send me the deck?", from = "Asha")
