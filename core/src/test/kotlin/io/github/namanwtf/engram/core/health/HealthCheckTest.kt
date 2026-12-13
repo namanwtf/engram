@@ -14,10 +14,10 @@ class HealthCheckTest {
     private val hour = 3_600_000L
     private val day = QuietRules.DAY_MS
 
-    /** Notifications from one chat app every hour from 9 to 21 for 14 days, and screenshots now and then; switched on 15 days ago. */
+    /** Notifications from one chat app every hour from 9 to 21 for 21 days; screenshots switched on but never used. */
     private fun fixture(): Pair<StoreFixture, List<String>> {
         val f = StoreFixture()
-        val start = f.at(2026, 11, 20, 0)
+        val start = f.at(2026, 11, 13, 0)
         f.clock = start
         f.store.consents.set("notification", true)
         f.store.consents.set("notification:com.example.chat", true)
@@ -25,10 +25,10 @@ class HealthCheckTest {
         f.store.consents.set("calendar", true)
         f.store.consents.set("calendar:3", true)
         val ids = ArrayList<String>()
-        for (d in 0 until 14) for (h in 9..21) {
+        for (d in 0 until 21) for (h in 9..21) {
             ids += f.note("message $d $h", source = CaptureSource.NOTIFICATION, kind = ItemKind.MESSAGE, createdAt = start + d * day + h * hour, app = "com.example.chat")
         }
-        f.clock = f.at(2026, 12, 4, 15) // the day after the last day: nothing since 21:00 yesterday
+        f.clock = f.at(2026, 12, 4, 15) // a Friday, the day after the last day: nothing since 21:00 yesterday
         return f to ids
     }
 
@@ -53,6 +53,8 @@ class HealthCheckTest {
         assertEquals("notification:com.example.chat", q.key)
         assertEquals(HealthFix.BACKGROUND, q.fix)
         assertEquals(13.0, q.rhythm.perDay)
+        assertEquals(7.0, q.rhythm.expected) // 9:00 to 15:00 on comparable weekdays
+        assertTrue(q.rhythm.comparable >= QuietRules.MIN_COMPARABLE)
         // screenshots never kept anything: nothing to compare with, so not a problem
         assertEquals(Rhythm.NOTHING_YET, r.sources.first { it.source.key == "screenshot" }.rhythm.rhythm)
         assertEquals(1, r.problems.size)
@@ -93,7 +95,7 @@ class HealthCheckTest {
 
     @Test fun forgettingTheItemsTakesThemOutOfTheHistory() {
         val (f, ids) = fixture()
-        assertEquals(14 * 13, HealthCheck(f.store).report(SystemSignals()).sources.first { it.source.app == "com.example.chat" }.rhythm.captures)
+        assertEquals(21 * 13, HealthCheck(f.store).report(SystemSignals()).sources.first { it.source.app == "com.example.chat" }.rhythm.captures)
         f.store.forgetter.forgetItems(ids)
         // the report is made from the items each time; nothing of the forgotten ones is kept anywhere for it
         val after = HealthCheck(f.store).report(SystemSignals())
@@ -106,20 +108,89 @@ class HealthCheckTest {
         assertFalse(HealthCheck(f.store).watched().any { it.source == "notification" })
     }
 
+    @Test fun forgettingTheNewestItemsIsNotASilence() {
+        val (f, _) = fixture()
+        val today = (9..14).map { h -> f.note("today $h", source = CaptureSource.NOTIFICATION, kind = ItemKind.MESSAGE, createdAt = f.at(2026, 12, 4, h), app = "com.example.chat") }
+        val before = HealthCheck(f.store).report(SystemSignals())
+        val chat = before.sources.first { it.source.app == "com.example.chat" }.rhythm
+        assertEquals(Rhythm.NORMAL, chat.rhythm)
+        assertEquals(f.at(2026, 12, 4, 14), chat.lastAt)
+        f.store.forgetter.forgetItems(today)
+        // without the time the app noted, the forget would look like a silence since 21:00 yesterday
+        assertIs<HealthProblem.Quiet>(HealthCheck(f.store).report(SystemSignals()).headline)
+        // with it (a time only, kept by the app from the last report), it is no silence
+        val after = HealthCheck(f.store).report(SystemSignals(seenAt = mapOf("notification:com.example.chat" to chat.lastAt!!)))
+        assertTrue(after.ok)
+        assertEquals(chat.lastAt, after.sources.first { it.source.app == "com.example.chat" }.rhythm.lastAt)
+    }
+
+    @Test fun thatsNormalHoldsUntilTheNextCapture() {
+        val (f, _) = fixture()
+        val q = assertIs<HealthProblem.Quiet>(HealthCheck(f.store).report(SystemSignals()).headline)
+        val ok = mapOf(q.key to q.rhythm.lastAt!!)
+        assertTrue(HealthCheck(f.store).report(SystemSignals(quietOk = ok)).ok)
+        f.clock = f.at(2026, 12, 7, 15) // still nothing, days later: the person's word still holds
+        assertTrue(HealthCheck(f.store).report(SystemSignals(quietOk = ok)).ok)
+        // something new came, then a long silence again: judged again
+        f.note("monday", source = CaptureSource.NOTIFICATION, kind = ItemKind.MESSAGE, createdAt = f.at(2026, 12, 7, 9), app = "com.example.chat")
+        f.clock = f.at(2026, 12, 7, 18)
+        assertIs<HealthProblem.Quiet>(HealthCheck(f.store).report(SystemSignals(quietOk = ok)).headline)
+    }
+
+    @Test fun aSourceSilentForWeeksIsReported() {
+        val w = listOf(WatchedSource("notification:com.example.chat", "notification", "com.example.chat", 0))
+        val now = 100 * day
+        val r = HealthCheck.build(w, emptyMap(), SystemSignals(), now, java.time.ZoneOffset.UTC)
+        val q = assertIs<HealthProblem.Quiet>(r.headline)
+        assertEquals(Rhythm.SILENT_LONG, q.rhythm.rhythm)
+        // switched on three weeks ago and nothing yet: no verdict
+        val young = HealthCheck.build(listOf(w[0].copy(enabledAt = now - 21 * day)), emptyMap(), SystemSignals(), now, java.time.ZoneOffset.UTC)
+        assertTrue(young.ok)
+        assertEquals(Rhythm.NOTHING_YET, young.sources[0].rhythm.rhythm)
+        // "That's normal" with no capture at all
+        assertTrue(HealthCheck.build(w, emptyMap(), SystemSignals(quietOk = mapOf(w[0].key to 0L)), now, java.time.ZoneOffset.UTC).ok)
+    }
+
+    @Test fun aHealthyScreenshotJobAccountsForTheSilence() {
+        // screenshots every day at 10, 13, 16 and 19 for four weeks, then none for two days
+        val w = listOf(WatchedSource("screenshot", "screenshot", null, 0))
+        val times = (0 until 28).flatMap { d -> listOf(10, 13, 16, 19).map { d * day + it * hour } }
+        val now = 30 * day + 15 * hour
+        fun build(j: JobSignal?) = HealthCheck.build(w, mapOf("screenshot" to times), SystemSignals(jobs = listOfNotNull(j)), now, java.time.ZoneOffset.UTC)
+        assertIs<HealthProblem.Quiet>(build(null).headline) // nothing known of the job: the silence is judged
+        val healthy = JobSignal("screenshots", "screenshot", required = true, pending = true, lostAt = null, lastRunAt = 27 * day + 19 * hour, workSince = null)
+        assertTrue(build(healthy).ok, "the job waits and no screenshot waits for it: none was taken")
+    }
+
+    @Test fun aRestartThatDidNotStartEngramIsReported() {
+        val now = 1_000 * day
+        val w = listOf(WatchedSource("screenshot", "screenshot", null, now - 2 * day))
+        val job = JobSignal("screenshots", "screenshot", required = true, pending = true, lostAt = null, lastRunAt = now - hour, workSince = null)
+        val r = HealthCheck.build(w, emptyMap(), SystemSignals(jobs = listOf(job), bootMissedSince = now - hour), now, java.time.ZoneOffset.UTC)
+        assertEquals(listOf<HealthProblem>(HealthProblem.BootMissed("boot", now - hour)), r.problems)
+        assertEquals(HealthFix.AUTO_LAUNCH, r.headline!!.fix)
+        // nothing that needs the boot receiver is on: not a problem
+        assertTrue(HealthCheck.build(w, emptyMap(), SystemSignals(jobs = listOf(job.copy(required = false)), bootMissedSince = now - hour), now, java.time.ZoneOffset.UTC).ok)
+    }
+
     @Test fun jobs() {
         val now = 1_000 * day
-        val w = listOf(WatchedSource("screenshot", "screenshot", null, 0))
+        val w = listOf(WatchedSource("screenshot", "screenshot", null, now - 2 * day))
         fun problems(j: JobSignal) = HealthCheck.build(w, emptyMap(), SystemSignals(jobs = listOf(j)), now, java.time.ZoneOffset.UTC).problems
         val fine = JobSignal("screenshots", "screenshot", required = true, pending = true, lostAt = null, lastRunAt = now - hour, workSince = null)
         assertTrue(problems(fine).isEmpty())
         // missing: dropped by the phone
         assertEquals(listOf<HealthProblem>(HealthProblem.JobStopped("screenshot", "screenshots", now, overdue = false)), problems(fine.copy(pending = false)))
-        // found missing this morning and armed again: still a sign, for a day
-        assertEquals(1, problems(fine.copy(lostAt = now - 2 * hour)).size)
-        assertTrue(problems(fine.copy(lostAt = now - 2 * day)).isEmpty())
+        // found missing this morning and armed again: still a sign, for a day, until the job has run again
+        assertEquals(1, problems(fine.copy(lostAt = now - 2 * hour, lastRunAt = now - 3 * hour)).size)
+        assertTrue(problems(fine.copy(lostAt = now - 2 * hour, lastRunAt = now - hour)).isEmpty())
+        assertTrue(problems(fine.copy(lostAt = now - 2 * day, lastRunAt = now - 3 * day)).isEmpty())
         // a screenshot newer than the last run, waiting for an hour: overdue
         val overdue = problems(fine.copy(workSince = now - hour, lastRunAt = now - 3 * hour))
         assertEquals(listOf<HealthProblem>(HealthProblem.JobStopped("screenshot", "screenshots", now - hour, overdue = true)), overdue)
+        // taken five minutes after the last run and waiting for two hours: overdue too (the grace is counted once)
+        val late = problems(fine.copy(workSince = now - 2 * hour, lastRunAt = now - 2 * hour - 5 * 60_000L))
+        assertEquals(listOf<HealthProblem>(HealthProblem.JobStopped("screenshot", "screenshots", now - 2 * hour, overdue = true)), late)
         // waiting for five minutes: Android batches content triggers, give it time
         assertTrue(problems(fine.copy(workSince = now - 5 * 60_000L, lastRunAt = now - 3 * hour)).isEmpty())
         // a job whose source is off is not required
