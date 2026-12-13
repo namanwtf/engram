@@ -105,8 +105,11 @@ private fun DayPane(models: SessionModels, nav: NavState, day: Detail.Day, showB
         )
     }
     val states = LocalDayStates.current
-    key(day.date) { if (states != null) states.SaveableStateProvider("day:${day.date}") { content() } else content() }
+    key(day.date) { if (states != null) states.SaveableStateProvider(dayStateKey(day.date)) { content() } else content() }
 }
+
+/** The key of a day's saved state in [LocalDayStates]. */
+fun dayStateKey(date: java.time.LocalDate): String = "day:$date"
 
 /** The empty right-hand pane on a wide screen: one plain line. */
 @Composable

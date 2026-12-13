@@ -234,24 +234,42 @@ class DayAssemblerTest {
         assertIs<DayEntry.Meeting>(day.entries.first())
     }
 
+    /** An all-day event of [days] days from [first], as CalendarSync keeps it when synced in [synced]: the calendar's begin and local midnights. */
+    private fun allDay(id: String, first: LocalDate, days: Long, synced: ZoneId, withBegin: Boolean = true): EventRow {
+        val start = first.atStartOfDay(synced).toInstant().toEpochMilli()
+        val end = first.plusDays(days).atStartOfDay(synced).toInstant().toEpochMilli()
+        val begin = first.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+        return EventRow(
+            item(id, at(7, 0, date.minusDays(30)), ItemKind.EVENT, CaptureSource.CALENDAR, id, dueAt = start), start, end, true, "", emptyList(), emptyList(),
+            calendarBegin = if (withBegin) begin else null,
+        )
+    }
+
+    /** The offsets from [first] of the days, of the five around it, on which [e] shows when seen in [zone]. */
+    private fun shownOn(e: EventRow, first: LocalDate, zone: ZoneId): List<Long> = (-2L..3L).filter { d ->
+        val win = DayWindow(first.plusDays(d), zone)
+        DayAssembler.assemble(DayInput(events = listOf(e)), win, now = win.to + 1).entries.any { it.key == "m:${e.item.id}" }
+    }
+
     @Test fun anAllDayEventKeepsItsDatesInAnotherZone() {
-        // synced in Kolkata: stored from its midnight to the next one there
-        val start = at(0, 0); val end = at(0, 0, date.plusDays(1))
-        val holiday = EventRow(item("hol", at(7, 0, date.minusDays(30)), ItemKind.EVENT, CaptureSource.CALENDAR, "Holiday", dueAt = start), start, end, true, "", emptyList(), emptyList())
-        for (zone in listOf(kolkata, ZoneId.of("Europe/London"), ZoneId.of("America/New_York"), ZoneId.of("Asia/Tokyo"))) {
-            val shown = (-1L..1L).filter { d ->
-                val win = DayWindow(date.plusDays(d), zone)
-                DayAssembler.assemble(DayInput(events = listOf(holiday)), win, now = win.to + 1).entries.any { it.key == "m:hol" }
-            }
-            assertEquals(listOf(0L), shown, "on 11 December only, seen in $zone")
+        val la = ZoneId.of("America/Los_Angeles")
+        val pairs = listOf(
+            kolkata to la, kolkata to ZoneId.of("Pacific/Honolulu"), la to kolkata, la to ZoneId.of("Pacific/Auckland"),
+            ZoneId.of("Asia/Tokyo") to ZoneId.of("America/New_York"), kolkata to ZoneId.of("Europe/London"), kolkata to kolkata,
+        )
+        for ((synced, seen) in pairs) {
+            assertEquals(listOf(0L), shownOn(allDay("hol", date, 1, synced), date, seen), "10 December only: synced in $synced, seen in $seen")
+            assertEquals(listOf(0L, 1L), shownOn(allDay("trip", date, 2, synced), date, seen), "two days: synced in $synced, seen in $seen")
         }
-        // two days, synced in New York and seen in Kolkata
+        // across a change of clock time the stored length is 23 or 25 hours, still whole days
         val ny = ZoneId.of("America/New_York")
-        val trip = EventRow(item("trip", 0, ItemKind.EVENT, CaptureSource.CALENDAR, "Trip"), at(0, 0, zone = ny), at(0, 0, date.plusDays(2), ny), true, "", emptyList(), emptyList())
-        val days = (-1L..2L).filter { d -> DayAssembler.assemble(DayInput(events = listOf(trip)), DayWindow(date.plusDays(d), kolkata), 0).entries.isNotEmpty() }
-        assertEquals(listOf(0L, 1L), days)
-        val second = DayAssembler.assemble(DayInput(events = listOf(trip)), DayWindow(date.plusDays(1), kolkata), 0).entries.single() as DayEntry.Meeting
+        assertEquals(listOf(0L, 1L), shownOn(allDay("dst", LocalDate.of(2026, 3, 8), 2, ny), LocalDate.of(2026, 3, 8), kolkata))
+        val second = DayAssembler.assemble(DayInput(events = listOf(allDay("trip", date, 2, kolkata))), DayWindow(date.plusDays(1), la), 0)
+            .entries.single() as DayEntry.Meeting
         assertTrue(second.startsBefore)
+        // an older row without the calendar's begin: rounded to the nearest midnight, right while the zones are under 12 hours apart
+        assertEquals(listOf(0L), shownOn(allDay("old", date, 1, kolkata, withBegin = false), date, ZoneId.of("Europe/London")))
+        assertEquals(listOf(0L, 1L), shownOn(allDay("old2", date, 2, ny, withBegin = false), date, kolkata))
     }
 
     @Test fun somethingKeptAndDueOnTheSameDayShowsOnce() {

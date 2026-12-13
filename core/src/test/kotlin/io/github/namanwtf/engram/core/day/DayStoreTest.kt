@@ -186,6 +186,17 @@ class DayStoreTest {
         for (who in due.people) assertTrue(days.day(date.plusDays(1), person = who).entries.any { it.key == due.key }, "filtered to $who")
     }
 
+    @Test fun anAllDayEventSyncedInIndiaIsOnItsDateInCalifornia() {
+        val f = fixture()
+        val utc = java.time.ZoneOffset.UTC
+        val begin = date.atStartOfDay(utc).toInstant().toEpochMilli()
+        val instance = io.github.namanwtf.engram.core.store.CalendarInstance("1", 7, begin, date.plusDays(1).atStartOfDay(utc).toInstant().toEpochMilli(), true, "Holiday")
+        val id = f.id(io.github.namanwtf.engram.core.store.CalendarMapping.toCapture(instance, f.clock, f.store.zone))
+        val la = java.time.ZoneId.of("America/Los_Angeles")
+        val shown = (-1L..1L).filter { d -> DayAssembler(f.store).day(date.plusDays(d), la).entries.any { it.key == "m:$id" } }
+        assertEquals(listOf(0L), shown)
+    }
+
     @Test fun aReminderOfAnItemPutAwayIsNotPartOfTheDay() {
         val f = fixture()
         val ids = f.fullDay()

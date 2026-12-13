@@ -1241,8 +1241,10 @@ reminders, and the item that holds a promise made earlier, so the filter by pers
 pure: it orders one timeline (all-day events first, then by time), cuts stays and meetings at midnight and says when they began the
 day before, fills the time between stays with "moving" (3 hours or less from the end of one stay to the start of the next, also when
 one of them is on the day before or after) or "not known" (longer, or nothing on the other side), never a track; puts an all-day event
-on its own dates (its start and end are rounded to the nearest midnight in the phone's zone, so an event synced in
-Kolkata and seen in London or New York covers the same dates, not two); shows something kept and due on the same day once, as kept;
+on its own dates (its first date is the calendar's own, midnight UTC of that date, kept in the item's source key and
+read with it; its length is the stored length in whole days; so an event synced in Kolkata and seen in Los Angeles, Honolulu or
+London, or synced in Los Angeles and seen in Kolkata or Auckland, covers the same dates; an older row without that key is rounded to
+the nearest midnight in the phone's zone, right while the two zones are less than 12 hours apart); shows something kept and due on the same day once, as kept;
 leaves out reminders of items put away; groups notifications by
 app and clock hour (an hour repeated when the clock goes back is its own group); gathers the people of the day (found in items,
 meeting attendees, the name on a call) by their normalised name; and makes the header from facts (`DaySummary`) that `DayPhrases`
@@ -1275,7 +1277,8 @@ on like typed notes (`Restorer.SOURCES_OFF` leaves out both). It can be forgotte
 **D153. Where a day opens.** A day opens from "Days" on Home (today), from a day heading in Everything, and from the date line of a
 memory (a calendar event's own day, otherwise the day it was kept). Arrows, a horizontal swipe (mirrored for right-to-left
 languages) and a date picker move between days. `NavState` keeps the day as a detail with the person it is filtered to, so folding,
-unfolding and back keep the filter, and a state holder keyed by date keeps the rest (scroll, an open group). Saved with the Activity
+unfolding and back keep the filter, and a state holder keyed by date keeps the rest (scroll, an open group); the state of a
+day no longer in the stack is let go, so the saved state does not grow with every day browsed. Saved with the Activity
 it is `d:<ISO date>`, plus `:<entity id>` when the filter is a person of the people graph: a name is memory text and is not saved, so
 after Android ends the process a filter by a name only on a call or a meeting is gone, and one by a known person is found again by
 id. Moving to another day starts with everyone and closes what was opened from the old one; tapping the date of a memory opened from

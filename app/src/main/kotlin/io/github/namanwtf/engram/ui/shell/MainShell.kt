@@ -30,6 +30,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -70,8 +71,17 @@ fun MainShell(models: SessionModels) {
 
     BackHandler(enabled = nav.stack.isNotEmpty() || nav.dest != Dest.HOME) { nav.back() }
 
-    // the open days keep their state wherever they are drawn (D153)
+    // the open days keep their state wherever they are drawn (D153); a day no longer in the stack lets its state go, so the saved
+    // state does not grow with every day browsed
     val dayStates = rememberSaveableStateHolder()
+    val openDays = nav.stack.mapNotNullTo(HashSet()) { (it as? Detail.Day)?.date }
+    val keptDays = remember { HashSet<java.time.LocalDate>() }
+    SideEffect {
+        keptDays += openDays
+        val gone = keptDays - openDays
+        gone.forEach { dayStates.removeState(dayStateKey(it)) }
+        keptDays -= gone
+    }
     CompositionLocalProvider(LocalPictureLoader provides models.pictures, LocalDayStates provides dayStates) {
         Scaffold(contentWindowInsets = WindowInsets(0), snackbarHost = { SnackbarHost(snackbar) }) { padding ->
             BoxWithConstraints(

@@ -13,6 +13,7 @@ import io.github.namanwtf.engram.core.model.UserState
 import io.github.namanwtf.engram.core.places.Geo
 import io.github.namanwtf.engram.core.places.StayConfig
 import io.github.namanwtf.engram.core.search.Text
+import io.github.namanwtf.engram.core.store.CalendarMapping
 import io.github.namanwtf.engram.core.store.MemoryStore
 import io.github.namanwtf.engram.core.store.TimelineEntry
 import kotlinx.serialization.json.Json
@@ -22,14 +23,19 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 
 /** A person named on an entry: by the people graph ([entityId]) or only by a name (an attendee, a call). */
 data class PersonRef(val entityId: String?, val name: String)
 
-/** A calendar event as the Day page reads it: when it starts and ends, where, and who was invited. */
+/**
+ * A calendar event as the Day page reads it: when it starts and ends, where, and who was invited. [calendarBegin]: for an all-day
+ * event, its begin as the calendar keeps it (midnight UTC of its first date, from its source key), which names its dates in any zone.
+ */
 data class EventRow(
     val item: Item, val start: Long, val end: Long, val allDay: Boolean, val location: String, val attendees: List<String>, val people: List<PersonRef>,
+    val calendarBegin: Long? = null,
 )
 
 /** A promise with when the item that holds it was kept ([madeAt]) and the name of whom it was made to. */
@@ -92,10 +98,14 @@ class DayAssembler(private val store: MemoryStore) {
         val items = db.query(Q_ITEMS, listOf(w.from, w.to)) { store.toItem(it) }
             .map { it.copy(attachments = attachments[it.id].orEmpty(), people = people[it.id].orEmpty().map(PersonRef::name)) }
 
-        // calendar events start at their due time (CalendarSync); one that began up to EVENT_LOOKBACK_MS before may still be going on
-        val dueRows = db.query(Q_DUE, listOf(w.from - EVENT_LOOKBACK_MS, w.to)) { store.toItem(it) }
+        // calendar events start at their due time (CalendarSync); one that began up to EVENT_LOOKBACK_MS before may still be going on,
+        // and an all-day event synced in a zone far behind this one is stored up to a day after this day's start
+        val keys = HashMap<String, String>()
+        val dueRows = db.query(Q_DUE, listOf(w.from - EVENT_LOOKBACK_MS, w.to + DAY_MS)) { r ->
+            store.toItem(r).also { item -> r.getStringOrNull(ITEM_COL_COUNT)?.let { keys[item.id] = it } }
+        }
         val (eventItems, otherDue) = dueRows.partition { isCalendarEvent(it) }
-        val due = otherDue.filter { (it.dueAt ?: 0) >= w.from }
+        val due = otherDue.filter { (it.dueAt ?: 0) >= w.from && (it.dueAt ?: 0) < w.to }
         // a reminder of an item that was put away is not part of the day
         val reminderItems = reminders.filterValues { it in w }.let { r ->
             store.itemsByIdsLight(r.keys.toList()).filter { it.state != "archived" }.map { it to r.getValue(it.id) }
@@ -124,6 +134,7 @@ class DayAssembler(private val store: MemoryStore) {
             EventRow(
                 item.copy(people = people[item.id].orEmpty().map(PersonRef::name)), start, end, a[EventAttrs.ALL_DAY] == "true",
                 a[EventAttrs.LOCATION].orEmpty(), attendees, people[item.id].orEmpty(),
+                calendarBegin = keys[item.id]?.let { CalendarMapping.beginOf(it) },
             )
         }
         val stayBefore = db.queryOne(Q_STAY_BEFORE, listOf(w.from - StayConfig.MAX_STAY_MS, w.from, w.from)) { it.getLongOrNull(0) }
@@ -178,6 +189,9 @@ class DayAssembler(private val store: MemoryStore) {
         val PAST_NOTE_TIME: LocalTime = LocalTime.NOON
 
         private const val ITEM_COLS = MemoryStore.ITEM_COLS
+        /** The index of the first column after [ITEM_COLS]. */
+        private val ITEM_COL_COUNT = ITEM_COLS.split(',').size
+        private const val DAY_MS = 86_400_000L
 
         // Each query starts from the table read by time and reaches the others by key ("CROSS JOIN" keeps SQLite from starting
         // elsewhere: with no statistics it would rather walk every link to an entity than the items of one day).
@@ -199,7 +213,8 @@ class DayAssembler(private val store: MemoryStore) {
             "WHERE l.item_id IN (%IDS%) AND $PERSON_LINK ORDER BY l.confidence DESC, e.name"
 
         /** Calendar events by their start, and anything else due: by `items_due`. */
-        internal const val Q_DUE = "SELECT $ITEM_COLS FROM items WHERE due_at >= ? AND due_at < ? AND state != 'archived' ORDER BY due_at, rid"
+        /** [ITEM_COLS], then the source key (for a calendar event, its begin as the calendar keeps it). */
+        internal const val Q_DUE = "SELECT $ITEM_COLS, source_key FROM items WHERE due_at >= ? AND due_at < ? AND state != 'archived' ORDER BY due_at, rid"
 
         internal const val Q_EVENT_FACTS = "SELECT item_id, attrs FROM extractions WHERE item_id IN (%IDS%) AND extractor = ? AND user_state != 'rejected' ORDER BY created_at DESC"
 
@@ -274,7 +289,7 @@ class DayAssembler(private val store: MemoryStore) {
                 val keys = LinkedHashSet<String>()
                 e.people.forEach { reg.add(it)?.let(keys::add) }
                 e.attendees.forEach { reg.add(PersonRef(null, it))?.let(keys::add) }
-                val before = if (e.allDay) allDayDates(e.start, e.end, w.zone).first < w.date else e.start < w.from
+                val before = if (e.allDay) allDayDates(e, w.zone).first < w.date else e.start < w.from
                 val start = if (e.allDay) w.from else e.start.coerceAtLeast(w.from)
                 val end = if (e.allDay) w.to else e.end.coerceAtMost(w.to)
                 entries += DayEntry.Meeting(e.item, start, end, e.allDay, e.location, e.attendees, keys, startsBefore = before)
@@ -347,21 +362,32 @@ class DayAssembler(private val store: MemoryStore) {
         /**
          * Whether a calendar event lies in the day of [w]. A timed event by its instants (one that ends exactly at midnight belongs to the
          * day before; one with no length to the day it starts). An all-day event by its dates ([allDayDates]): it was stored at the
-         * midnights of the zone it was synced in, and seen from another zone it must still cover its own dates, not spill onto the next.
+         * midnights of the zone it was synced in, and seen from another zone it must still cover its own dates, not spill onto another.
          */
         internal fun inDay(e: EventRow, w: DayWindow): Boolean {
             if (e.allDay) {
-                val (first, endExclusive) = allDayDates(e.start, e.end, w.zone)
+                val (first, endExclusive) = allDayDates(e, w.zone)
                 return !w.date.isBefore(first) && w.date.isBefore(endExclusive)
             }
             return !(e.start >= w.to || (e.end <= w.from && !(e.end == e.start && e.start >= w.from)))
         }
 
-        /** The dates of an all-day event: its start and end rounded to the nearest midnight in [zone]; at least one day. */
-        internal fun allDayDates(start: Long, end: Long, zone: ZoneId): Pair<LocalDate, LocalDate> {
+        /**
+         * The dates of an all-day event, first and the day after the last. Its first date is the calendar's own: midnight UTC of that
+         * date ([EventRow.calendarBegin]), right whatever the zones; its length is the stored length in whole days (a change of clock
+         * time inside it makes that 23 or 25 hours). Without the calendar's begin (an older row), the stored start and end are rounded to
+         * the nearest midnight in [zone], right while the two zones are less than 12 hours apart.
+         */
+        internal fun allDayDates(e: EventRow, zone: ZoneId): Pair<LocalDate, LocalDate> {
+            val begin = e.calendarBegin
+            if (begin != null) {
+                val first = Instant.ofEpochMilli(begin).atZone(ZoneOffset.UTC).toLocalDate()
+                val days = Math.round((e.end - e.start).toDouble() / DAY_MS).coerceAtLeast(1)
+                return first to first.plusDays(days)
+            }
             fun nearest(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(zone).let { if (it.hour >= 12) it.toLocalDate().plusDays(1) else it.toLocalDate() }
-            val first = nearest(start)
-            val last = nearest(end).let { if (it.isAfter(first)) it else first.plusDays(1) }
+            val first = nearest(e.start)
+            val last = nearest(e.end).let { if (it.isAfter(first)) it else first.plusDays(1) }
             return first to last
         }
 
