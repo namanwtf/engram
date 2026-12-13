@@ -145,7 +145,6 @@
     <string name="brief_fixes_for">Changes for: %1$s</string>
     <string name="brief_open_line">Open: %1$s</string>
     <string name="brief_settings_link">Brief settings</string>
-    <string name="brief_off_note">Both briefs are off. They are still here whenever you open this screen.</string>
     <string name="msg_brief_done">Marked done</string>
     <string name="msg_brief_not_loop">Taken out: not a loop</string>
     <string name="msg_brief_less">Shown less from now on</string>

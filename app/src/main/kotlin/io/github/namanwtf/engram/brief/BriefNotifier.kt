@@ -5,7 +5,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import io.github.namanwtf.engram.MainActivity
 import io.github.namanwtf.engram.R
@@ -36,7 +35,6 @@ class BriefNotifier(private val context: Context) : BriefPoster {
         fun notificationId(kind: BriefKind) = if (kind == BriefKind.MORNING) BriefAlarms.REQUEST_MORNING else BriefAlarms.REQUEST_NIGHT
 
         fun ensureChannel(context: Context) {
-            if (Build.VERSION.SDK_INT < 26) return
             val nm = context.getSystemService(NotificationManager::class.java) ?: return
             nm.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.brief_channel), NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = context.getString(R.string.brief_channel_about)
@@ -47,7 +45,6 @@ class BriefNotifier(private val context: Context) : BriefPoster {
         /** Android lets Engram post, and the person did not block the briefs' own channel. */
         fun allowed(context: Context): Boolean {
             if (!Reminders.canNotify(context)) return false
-            if (Build.VERSION.SDK_INT < 26) return true
             val ch = context.getSystemService(NotificationManager::class.java)?.getNotificationChannel(CHANNEL) ?: return true
             return ch.importance != NotificationManager.IMPORTANCE_NONE
         }
