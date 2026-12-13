@@ -1078,8 +1078,10 @@ sync app or cloud, backups of other sets, a folder Engram can no longer open.
 **D135. The health hook is a small core API.** `core/.../backup/BackupHealth.kt`: `lastBackupAgeDays(lastGoodAt, now, zone)` (whole
 calendar days, 0 today, null never; a time in the future counts as today), `isDue` (none yet this calendar day), and
 `status(folderChosen, wordsKept, lastGoodAt, now)`: OFF, NEEDS_WORDS, NEVER, CURRENT, or LATE from `LATE_AFTER_DAYS` = 3. The app's
-`Backups.health()` passes `wordsKept = true` (a snapshot needs no kept words) and `Backups.lastBackupAgeDays()` feeds part 1's health
-page from the plain preferences.
+`Backups.health()` passes `wordsKept = true` (a snapshot needs no kept words) and `Backups.lastBackupAgeDays()` gives the age from the plain
+preferences. Part 1's setup guide (D120) takes its backup step from it (`backupSetupStatus`, tested): needed with no folder and again
+when LATE (the step then says "Last backup: N days ago" and opens Settings > Backup), done otherwise. Part 1's health report (D122)
+has no backup line: a late backup shows in the guide and on the Backup page, not on Home.
 
 **D136. What the app keeps about backups is plain and separate.** A preferences file of its own, `engram_backup`: the folder's URI and
 name, the set id, how many to keep, the last good backup's name, time, size and duration, the last failure (a word), its time and how

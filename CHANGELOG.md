@@ -4,8 +4,8 @@
 
 - Set up Engram (Settings, and a card on Home until it is done): one list of steps, each with a one-line reason and whether it is
   done, needed or not possible on this phone. It covers your sources and their permissions, notifications, letting Engram run in
-  the background, your phone maker's own settings, models, a screen lock and your backup words. Automatic backup to a folder is
-  listed as coming. "Not now" hides the card for a week.
+  the background, your phone maker's own settings, models, a screen lock and your backup words, and automatic backup to a
+  folder (needed again when the backups are 3 days late). "Not now" hides the card for a week.
 - Let Engram run in the background: Engram can now show Android's own question to stop battery saving for it (a new permission
   that only allows asking). For Honor, Huawei, Xiaomi, Oppo, OnePlus, Realme, Vivo, Samsung and a few others, the guide says which
   switches to change and opens the right page when the phone has it, or Engram's App info when it does not. These pages have not
