@@ -50,6 +50,7 @@ import java.io.InputStream
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
 enum class VaultState { UNINITIALIZED, LOCKED, UNLOCKED }
@@ -183,6 +184,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
 
     private fun createWith(entropy: ByteArray) {
         check(_state.value == VaultState.UNINITIALIZED) { "vault exists" }
+        awaitClose() // the files below are deleted: no close may still be reading them
         generation.incrementAndGet()
         staging.deleteRecursively()
         // an earlier attempt that died half-way left files but no vault.ok: start clean
@@ -467,7 +469,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
             val s = session ?: return
             session = null
             _state.value = VaultState.LOCKED
-            closing = worker.submit { closeSession(s) }
+            closing = worker.submit { closeSession(s) }.also { f -> closes.removeIf { it.isDone }; closes += f }
         }
     }
 
@@ -517,12 +519,24 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         }
     }
 
-    /** Waits until the last locked session has been closed, so the database file is never open twice. */
+    /**
+     * Waits until the last locked session has been closed, so the database file is never open twice; and any other [Vault]'s close
+     * still running on the same files. The app makes one Vault, but a second one (the instrumented tests make several) must not delete
+     * or create the database while another's close still reads it: that close's connection would take the new database's journal for
+     * a hot journal of its own deleted file, roll it back and delete it under the new one (SQLite's "disk I/O error", code 5898).
+     */
     private fun awaitClose() {
         var interrupted = false
         val c = synchronized(stateLock) { closing } // set in the same critical section that takes the session away
         while (true) {
             try { c?.get(); break } catch (_: InterruptedException) { interrupted = true } catch (_: Exception) { break }
+        }
+        // another Vault's close never waits on this one, so this cannot deadlock; the bound only keeps a stuck close from hanging here
+        if (Thread.currentThread().name != WORKER_NAME) for (other in closes.toList()) {
+            if (other === c) continue
+            while (true) {
+                try { other.get(OTHER_CLOSE_WAIT_S, TimeUnit.SECONDS); break } catch (_: InterruptedException) { interrupted = true } catch (_: Exception) { break }
+            }
         }
         if (interrupted) Thread.currentThread().interrupt()
     }
@@ -804,5 +818,9 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         const val BACKFILL_BATCH = 50
         val INBOX_AAD = "engram/inbox-key/v1".toByteArray()
         const val MAX_ENVELOPE_BYTES = Envelope.MAX_SEALED_BYTES
+        const val OTHER_CLOSE_WAIT_S = 30L
+
+        /** The closes still running, of every Vault in this process (see [awaitClose]). */
+        val closes = java.util.concurrent.ConcurrentLinkedQueue<Future<*>>()
     }
 }

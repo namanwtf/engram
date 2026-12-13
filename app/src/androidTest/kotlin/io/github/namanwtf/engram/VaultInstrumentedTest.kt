@@ -65,6 +65,23 @@ class VaultInstrumentedTest {
         }
     }
 
+    @Test fun aSecondVaultWaitsForTheFirstOnesCloseBeforeItTouchesTheFiles() {
+        // the lock's close (the briefs' digest, the compaction check) reads the database on the first vault's thread; a second vault
+        // deleting and making the files meanwhile would have its journal rolled back and deleted under it (disk I/O error, code 5898)
+        repeat(3) {
+            val a = Vault(ctx)
+            a.create()
+            a.session!!.store.capture(NewCapture(CaptureSource.MANUAL, ItemKind.NOTE, "the gate code is 2290", createdAt = 1_000L))
+            a.lock()
+            val b = Vault(ctx)
+            b.destroy()
+            b.create()
+            b.session!!.store.capture(NewCapture(CaptureSource.MANUAL, ItemKind.NOTE, "a new memory", createdAt = 2_000L))
+            assertEquals(VaultState.UNLOCKED, b.state.value)
+            b.destroy()
+        }
+    }
+
     @Test fun vaultLifecycleWithInboxAndRecovery() {
         val v = Vault(ctx)
         assertEquals(VaultState.UNINITIALIZED, v.state.value)
