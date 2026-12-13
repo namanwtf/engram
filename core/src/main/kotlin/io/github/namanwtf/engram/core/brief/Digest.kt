@@ -63,6 +63,11 @@ data class BriefDigest(
     val calendars: List<DigestCalendar> = emptyList(),
     val morning: DigestPart? = null,
     val night: DigestPart? = null,
+    /**
+     * Calendar instances the notification names by time only ([CalendarWithheld.hash] of their keys): the ones forgotten one by one,
+     * and the ones of the next days the memory holds as sensitive (by the rules, or marked so by the person).
+     */
+    val withheld: List<String> = emptyList(),
 ) {
     fun part(kind: BriefKind): DigestPart? = if (kind == BriefKind.MORNING) morning else night
 

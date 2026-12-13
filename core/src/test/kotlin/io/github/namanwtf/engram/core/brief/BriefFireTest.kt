@@ -17,8 +17,9 @@ class BriefFireTest {
     private class Ledger : BriefLedger {
         val last = HashMap<BriefKind, LocalDate>()
         val notes = ArrayList<Pair<BriefKind, Map<String, Int>>>()
-        override fun lastPosted(kind: BriefKind) = last[kind]
+        override fun lastHandled(kind: BriefKind) = last[kind]
         override fun posted(kind: BriefKind, date: LocalDate, at: Long, counts: Map<String, Int>) { last[kind] = date; notes += kind to counts }
+        override fun handled(kind: BriefKind, date: LocalDate) { last[kind] = date }
     }
 
     private class Live(val events: Map<LocalDate, List<BriefEvent>> = emptyMap(), val backup: BackupProblem? = null) : LiveFacts {
@@ -76,14 +77,84 @@ class BriefFireTest {
         n = assertIs<BriefFire.Outcome.Posted>(
             BriefFire({ old }, Live(backup = BackupProblem(4)), Ledger(), { true }, BriefPhrases.English).fire(BriefKind.MORNING, BriefSettings(), t(14, 7, 30), zone),
         ).notice
-        assertEquals(listOf("Open Engram for today's brief", "No backup for 4 days"), n.lines)
+        assertEquals(listOf("No backup for 4 days", "Open Engram for today's brief"), n.lines)
         // no digest at all (never opened since the install): the same
         n = assertIs<BriefFire.Outcome.Posted>(BriefFire({ null }, Live(), Ledger(), { true }, BriefPhrases.English).fire(BriefKind.NIGHT, BriefSettings(), t(14, 21, 30), zone)).notice
         assertEquals(listOf("Open Engram for today's brief"), n.lines)
-        // Android does not let Engram post: nothing is noted, so the person is not told it was
+        // Android does not let Engram post: nothing is noted for the activity log, so the person is not told it was
         val l = Ledger()
         assertIs<BriefFire.Outcome.Blocked>(BriefFire({ empty }, Live(), l, { false }, BriefPhrases.English).fire(BriefKind.MORNING, BriefSettings(), t(14, 7, 30), zone))
         assertTrue(l.notes.isEmpty())
+    }
+
+    @Test fun aRefusedOrFailedPostArmsTomorrowNotNowAgain() {
+        for (poster in listOf(BriefPoster { false }, BriefPoster { error("the notification service is gone") })) {
+            val l = Ledger()
+            val fire = BriefFire({ null }, Live(), l, poster, BriefPhrases.English)
+            val o = fire.fire(BriefKind.MORNING, BriefSettings(), t(14, 7, 31), zone)
+            assertTrue(o is BriefFire.Outcome.Blocked || o is BriefFire.Outcome.Failed, o.toString())
+            assertTrue(l.notes.isEmpty())
+            assertEquals(today, l.last[BriefKind.MORNING]) // dealt with
+            // the next alarm is tomorrow's, not "now" again (before, it came back every few minutes until noon)
+            val next = BriefSchedule.next(BriefKind.MORNING, BriefSettings(), t(14, 7, 32), zone, l.lastHandled(BriefKind.MORNING))!!
+            assertEquals(today.plusDays(1), next.date)
+            assertEquals(t(15, 7, 30), BriefSchedule.triggerAt(next, t(14, 7, 32)))
+            assertIs<BriefFire.Outcome.NotDue>(fire.fire(BriefKind.MORNING, BriefSettings(), t(14, 7, 46), zone))
+        }
+    }
+
+    @Test fun aNightPartMadeTheDayBeforeIsStale() {
+        // locked Monday 23:00 after Monday's review: the part made then for Tuesday's night knows nothing of Tuesday
+        val tuesday = today.plusDays(1)
+        val early = BriefDigest(night = DigestPart(tuesday.toString(), t(14, 23), lines = listOf("You promised: nothing yet")))
+        var n = assertIs<BriefFire.Outcome.Posted>(
+            BriefFire({ early }, Live(), Ledger().apply { last[BriefKind.NIGHT] = today }, { true }, BriefPhrases.English).fire(BriefKind.NIGHT, BriefSettings(), t(15, 21, 31), zone),
+        ).notice
+        assertEquals(listOf("Open Engram for today's brief"), n.lines)
+        // made on Tuesday itself: fresh
+        val made = early.copy(night = early.night!!.copy(computedAt = t(15, 18)))
+        n = assertIs<BriefFire.Outcome.Posted>(
+            BriefFire({ made }, Live(), Ledger().apply { last[BriefKind.NIGHT] = today }, { true }, BriefPhrases.English).fire(BriefKind.NIGHT, BriefSettings(), t(15, 21, 31), zone),
+        ).notice
+        assertEquals(listOf("You promised: nothing yet"), n.lines)
+    }
+
+    @Test fun anEventTheMemoryForgotOrHoldsSensitiveIsNamedByItsTimeOnly() {
+        fun key(id: Int, at: Long) = "calendar:3:$id:$at"
+        val forgotten = BriefEvent("Interview at Acme", t(14, 9), t(14, 10), false, key = key(1, t(14, 9)))
+        val marked = BriefEvent("Meeting with Ravi", t(14, 11), t(14, 12), false, key = key(2, t(14, 11)))
+        val byRule = BriefEvent("Blood test", t(14, 13), t(14, 14), false, key = key(3, t(14, 13)))
+        val added = BriefEvent("Therapy session", t(14, 16), t(14, 17), false, key = key(4, t(14, 16))) // new since the digest
+        val plain = BriefEvent("Standup", t(14, 10), t(14, 10, 30), false, key = key(5, t(14, 10)))
+        val digest = BriefDigest(
+            calendars = listOf(DigestCalendar("3", "work")),
+            morning = DigestPart(today.toString(), t(13, 23)),
+            withheld = listOf(CalendarWithheld.hash(forgotten.key!!), CalendarWithheld.hash(marked.key!!)),
+        )
+        val live = Live(mapOf(today to listOf(forgotten, marked, byRule, added, plain)))
+        val n = assertIs<BriefFire.Outcome.Posted>(BriefFire({ digest }, live, Ledger(), { true }, BriefPhrases.English).fire(BriefKind.MORNING, BriefSettings(), t(14, 7, 31), zone)).notice
+        assertEquals(listOf("Nothing due today", "09:00 Private event", "10:00 Standup"), n.lines) // two events at most, the first ones
+        val night = BriefDigest(calendars = digest.calendars, night = DigestPart(today.toString(), t(14, 20)), withheld = digest.withheld)
+        for (e in listOf(forgotten.copy(start = t(15, 9), key = forgotten.key), byRule.copy(start = t(15, 9)), added.copy(start = t(15, 9)))) {
+            val tn = assertIs<BriefFire.Outcome.Posted>(
+                BriefFire({ night }, Live(mapOf(today.plusDays(1) to listOf(e))), Ledger(), { true }, BriefPhrases.English).fire(BriefKind.NIGHT, BriefSettings(), t(14, 21, 31), zone),
+            ).notice
+            assertEquals("Tomorrow 09:00 Private event", tn.lines.last(), e.title)
+            for (w in listOf("Interview", "Acme", "Blood", "Therapy", "Ravi")) assertFalse(tn.lines.any { w in it })
+        }
+        // all five in a morning with room for them: none of the four is named
+        val wide = assertIs<BriefFire.Outcome.Posted>(
+            BriefFire({ digest }, live, Ledger(), { true }, BriefPhrases.English).fire(BriefKind.MORNING, BriefSettings(), t(14, 7, 31), zone),
+        ).notice
+        for (w in listOf("Interview", "Acme", "Blood", "Therapy", "Ravi")) assertFalse((wide.lines + wide.text).any { w in it })
+    }
+
+    @Test fun aBackupProblemIsNeverDroppedByTheCap() {
+        val full = BriefDigest(morning = DigestPart(today.toString(), t(13, 23), lines = (1..5).map { "Reply to someone $it" }))
+        val live = Live(mapOf(today to listOf(BriefEvent("Standup", t(14, 9), t(14, 10), false), BriefEvent("Lunch", t(14, 13), t(14, 14), false))), BackupProblem(9))
+        val n = assertIs<BriefFire.Outcome.Posted>(BriefFire({ full }, live, Ledger(), { true }, BriefPhrases.English).fire(BriefKind.MORNING, BriefSettings(), t(14, 7, 31), zone)).notice
+        assertEquals(BriefNotice.MAX_LINES, n.lines.size)
+        assertTrue("No backup for 9 days" in n.lines, n.lines.toString())
     }
 
     @Test fun theNightReviewEndsWithTomorrowsFirstEvent() {

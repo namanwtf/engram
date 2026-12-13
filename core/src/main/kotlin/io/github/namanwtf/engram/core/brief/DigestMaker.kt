@@ -1,5 +1,7 @@
 package io.github.namanwtf.engram.core.brief
 
+import io.github.namanwtf.engram.core.model.CaptureSource
+import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.store.MemoryStore
 import java.time.LocalDate
 import java.time.ZoneId
@@ -15,12 +17,12 @@ class DigestMaker(private val store: MemoryStore, private val feeds: BriefFeeds)
         phrases: BriefPhrases,
         now: Long,
         zone: ZoneId,
-        lastPosted: (BriefKind) -> LocalDate?,
+        lastHandled: (BriefKind) -> LocalDate?,
         reminders: Map<String, Long> = emptyMap(),
         quiet: List<QuietSource> = emptyList(),
         calendars: List<DigestCalendar> = emptyList(),
     ): BriefDigest? = synchronized(store.lock) {
-        val slots = BriefSchedule.upcoming(settings, now, zone, lastPosted)
+        val slots = BriefSchedule.upcoming(settings, now, zone, lastHandled)
         if (slots.isEmpty()) return null
         val assembler = BriefAssembler(store, feeds)
         fun part(kind: BriefKind): DigestPart? {
@@ -31,7 +33,32 @@ class DigestMaker(private val store: MemoryStore, private val feeds: BriefFeeds)
             )
             return DigestPolicy.part(assembler.assemble(kind, ctx), settings.mode, phrases, zone, now)
         }
-        BriefDigest(mode = settings.mode.wire, calendars = calendars, morning = part(BriefKind.MORNING), night = part(BriefKind.NIGHT))
+        BriefDigest(
+            mode = settings.mode.wire, calendars = calendars, morning = part(BriefKind.MORNING), night = part(BriefKind.NIGHT),
+            withheld = if (calendars.isEmpty()) emptyList() else withheld(now),
+        )
+    }
+
+    /**
+     * The calendar instances a notification must name by time only (D162): every instance forgotten one by one (its tombstone holds the
+     * SHA-256 of its key; the newest [MAX_FORGOTTEN]) and the instances of the next [WITHHELD_DAYS] days the memory holds as sensitive,
+     * whether the rules said so or the person marked it.
+     */
+    private fun withheld(now: Long): List<String> {
+        val forgotten = store.db.query(
+            "SELECT key_hash FROM source_tombstones WHERE source = ? ORDER BY created_at DESC LIMIT ?", listOf(CaptureSource.CALENDAR.wire, MAX_FORGOTTEN),
+        ) { it.getString(0).take(16) }
+        val sensitive = store.db.query(
+            "SELECT source_key FROM items WHERE source = ? AND source_key IS NOT NULL AND sensitivity = ? AND due_at >= ? AND due_at < ?",
+            listOf(CaptureSource.CALENDAR.wire, Sensitivity.SENSITIVE.wire, now - DAY, now + WITHHELD_DAYS * DAY),
+        ) { CalendarWithheld.hash(it.getString(0)) }
+        return (forgotten + sensitive).distinct()
+    }
+
+    private companion object {
+        const val DAY = 86_400_000L
+        const val WITHHELD_DAYS = 3
+        const val MAX_FORGOTTEN = 2_000
     }
 }
 
@@ -40,8 +67,10 @@ class DigestMaker(private val store: MemoryStore, private val feeds: BriefFeeds)
  * deletes the key too; then [recompute] is asked for (the app does it on its own thread, after the forget, from what is left).
  */
 object DigestKeeper {
-    fun attach(store: MemoryStore, digests: DigestStore, recompute: () -> Unit) {
+    /** [onForget] runs first: the app takes a brief that is on screen away, as it does for a reminder's notification. */
+    fun attach(store: MemoryStore, digests: DigestStore, onForget: () -> Unit = {}, recompute: () -> Unit) {
         store.forgetter.onAnyForget = { everything ->
+            runCatching { onForget() }
             if (everything) digests.destroy() else digests.delete()
             recompute()
         }

@@ -22,7 +22,11 @@ import java.time.ZoneId
 import kotlin.math.roundToInt
 
 /** An event as the briefs show it: from the memory (the brief screen) or read live from the system calendar (the notification). */
-data class BriefEvent(val title: String, val start: Long, val end: Long, val allDay: Boolean, val itemId: String? = null)
+/**
+ * An event of the day. [key] is the calendar instance's key (`calendar:<calendar>:<event>:<begin>`, as the memory keeps it) when it was
+ * read live from the calendar, so the notification can tell one the memory forgot or holds as sensitive ([CalendarWithheld]).
+ */
+data class BriefEvent(val title: String, val start: Long, val end: Long, val allDay: Boolean, val itemId: String? = null, val key: String? = null)
 
 /** A chosen source that went quiet ([HealthProblem.Quiet]): its name on screen, its usual rate and its last capture. */
 data class QuietSource(val key: String, val name: String, val perDay: Double, val lastAt: Long?)

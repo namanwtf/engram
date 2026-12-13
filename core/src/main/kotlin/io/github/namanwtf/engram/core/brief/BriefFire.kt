@@ -1,5 +1,7 @@
 package io.github.namanwtf.engram.core.brief
 
+import io.github.namanwtf.engram.core.model.Sensitivity
+import io.github.namanwtf.engram.core.store.SensitivityRules
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -13,10 +15,18 @@ interface LiveFacts {
     fun backup(now: Long): BackupProblem?
 }
 
-/** Which brief was posted for which date (plain preferences), and the note the next unlock writes to the activity log (D166). */
+/**
+ * Which brief was dealt with for which date (plain preferences), and the note the next unlock writes to the activity log (D166). A date
+ * is dealt with when its brief was posted, and also when Android did not let Engram post it or posting failed: the alarm is then armed
+ * for the next date, never again for the same one (a refused post must not wake the phone every few minutes until noon).
+ */
 interface BriefLedger {
-    fun lastPosted(kind: BriefKind): LocalDate?
+    /** The last date of [kind] that was dealt with: posted, refused or failed. The schedule arms the next date after it. */
+    fun lastHandled(kind: BriefKind): LocalDate?
+    /** Posted: dealt with, and noted for the activity log. */
     fun posted(kind: BriefKind, date: LocalDate, at: Long, counts: Map<String, Int>)
+    /** Not posted (refused or failed), but dealt with: the date is not tried again. */
+    fun handled(kind: BriefKind, date: LocalDate)
 }
 
 /** Posts the notification. False when Android does not let Engram post (notifications off, the channel blocked). */
@@ -39,6 +49,20 @@ data class Notice(
     val counts: Map<String, Int>,
 )
 
+/**
+ * Calendar events the notification names by their time only (D162): an instance the memory forgot or holds as sensitive, which the
+ * digest lists by a short hash of its key ([BriefDigest.withheld]), and any event whose title the sensitivity rules call sensitive,
+ * which covers an event added after the digest was made.
+ */
+object CalendarWithheld {
+    /** The first 16 hex characters of the key's SHA-256, as the tombstones of forgotten items begin. */
+    fun hash(key: String): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray(Charsets.UTF_8)).take(8).joinToString("") { "%02x".format(it) }
+
+    fun withheld(e: BriefEvent, hashes: Set<String>): Boolean =
+        (e.key != null && hash(e.key) in hashes) || SensitivityRules.classify(e.title) == Sensitivity.SENSITIVE
+}
+
 /** Puts a notification together from the digest and the live facts. Pure. */
 object BriefNotice {
     const val MAX_LINES = 6
@@ -46,16 +70,19 @@ object BriefNotice {
 
     fun compose(
         kind: BriefKind, date: LocalDate, part: DigestPart?, mode: BriefMode, events: List<BriefEvent>, backup: BackupProblem?,
-        p: BriefPhrases, zone: ZoneId, now: Long,
+        p: BriefPhrases, zone: ZoneId, now: Long, withheld: Set<String> = emptySet(),
     ): Notice {
-        val fresh = part?.takeIf { it.localDate() == date }
+        // a night part made before its own day began knows nothing of that day: it is stale, like a missing one
+        val fresh = part?.takeIf { it.localDate() == date && (kind == BriefKind.MORNING || it.computedAt >= date.atStartOfDay(zone).toInstant().toEpochMilli()) }
         val lines = ArrayList<String>()
         val counts = LinkedHashMap<String, Int>()
         fun eventLine(e: BriefEvent, tomorrow: Boolean): String = when {
             mode == BriefMode.COUNTS && e.allDay -> if (tomorrow) p.tomorrowFirstAllDay() else p.firstEventAllDay()
             mode == BriefMode.COUNTS -> if (tomorrow) p.tomorrowFirstAt(p.time(e.start, zone)) else p.firstEventAt(p.time(e.start, zone))
             else -> {
-                val l = BriefLine(if (tomorrow) LineKind.TOMORROW_EVENT else LineKind.EVENT, "", e.title, Why(WhyKind.CALENDAR), at = e.start, allDay = e.allDay)
+                // forgotten, sensitive or marked sensitive in the memory (the digest's list), or sensitive by its own words: time only
+                val title = if (CalendarWithheld.withheld(e, withheld)) p.privateEvent() else e.title
+                val l = BriefLine(if (tomorrow) LineKind.TOMORROW_EVENT else LineKind.EVENT, "", title, Why(WhyKind.CALENDAR), at = e.start, allDay = e.allDay)
                 BriefWords.line(l, p, now, zone)
             }
         }
@@ -65,6 +92,8 @@ object BriefNotice {
                 val shown = if (mode == BriefMode.COUNTS) sorted.take(1) else sorted.take(MAX_EVENTS)
                 shown.forEach { lines += eventLine(it, tomorrow = false) }
                 counts["events"] = events.size
+                // a backup problem comes before the digest's lines, so the cap never drops it
+                backup?.let { lines += BriefWords.cut(p.backup(it.days), BriefWords.MAX_CHARS); counts[DigestCounts.BACKUP] = 1 }
                 when {
                     fresh == null -> lines += p.stale()
                     else -> {
@@ -72,7 +101,6 @@ object BriefNotice {
                         counts += fresh.counts
                     }
                 }
-                backup?.let { lines += BriefWords.cut(p.backup(it.days), BriefWords.MAX_CHARS); counts[DigestCounts.BACKUP] = 1 }
                 if (fresh != null && fresh.empty && backup == null) lines.add(0, p.nothingDue())
             }
             BriefKind.NIGHT -> {
@@ -114,18 +142,25 @@ class BriefFire(
         data class Posted(val notice: Notice) : Outcome
         /** Not due now: off, early, late (past its deadline) or already posted for that date. */
         data object NotDue : Outcome
-        /** Android did not let Engram post. */
+        /** Android did not let Engram post. The date is dealt with: the next alarm is for the next date. */
         data class Blocked(val notice: Notice) : Outcome
+        /** Posting threw. The date is dealt with too. */
+        data object Failed : Outcome
     }
 
     fun fire(kind: BriefKind, settings: BriefSettings, now: Long, zone: ZoneId): Outcome {
-        val slot = BriefSchedule.due(kind, settings, now, zone, ledger.lastPosted(kind)) ?: return Outcome.NotDue
-        val digest = runCatching { digests.read() }.getOrNull()
-        val eventsDate = if (kind == BriefKind.MORNING) slot.date else slot.date.plusDays(1)
-        val events = runCatching { live.events(eventsDate, zone, digest?.calendars.orEmpty()) }.getOrDefault(emptyList())
-        val backup = if (kind == BriefKind.MORNING) runCatching { live.backup(now) }.getOrNull() else null
-        val notice = BriefNotice.compose(kind, slot.date, digest?.part(kind), settings.mode, events, backup, phrases, zone, now)
-        if (!poster.post(notice)) return Outcome.Blocked(notice)
+        val slot = BriefSchedule.due(kind, settings, now, zone, ledger.lastHandled(kind)) ?: return Outcome.NotDue
+        val notice = try {
+            val digest = runCatching { digests.read() }.getOrNull()
+            val eventsDate = if (kind == BriefKind.MORNING) slot.date else slot.date.plusDays(1)
+            val events = runCatching { live.events(eventsDate, zone, digest?.calendars.orEmpty()) }.getOrDefault(emptyList())
+            val backup = if (kind == BriefKind.MORNING) runCatching { live.backup(now) }.getOrNull() else null
+            BriefNotice.compose(kind, slot.date, digest?.part(kind), settings.mode, events, backup, phrases, zone, now, digest?.withheld.orEmpty().toSet())
+        } catch (e: Exception) {
+            ledger.handled(kind, slot.date); return Outcome.Failed
+        }
+        val posted = try { poster.post(notice) } catch (e: Exception) { ledger.handled(kind, slot.date); return Outcome.Failed }
+        if (!posted) { ledger.handled(kind, slot.date); return Outcome.Blocked(notice) }
         ledger.posted(kind, slot.date, now, notice.counts)
         return Outcome.Posted(notice)
     }

@@ -9,6 +9,10 @@ import io.github.namanwtf.engram.core.db.queryOne
 import io.github.namanwtf.engram.core.extract.Direction
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.ItemKind
+import io.github.namanwtf.engram.core.model.Sensitivity
+import io.github.namanwtf.engram.core.store.CalendarInstance
+import io.github.namanwtf.engram.core.store.CalendarMapping
+import io.github.namanwtf.engram.core.store.CalendarSync
 import io.github.namanwtf.engram.core.store.StoreFixture
 import java.time.LocalDate
 import kotlin.test.Test
@@ -88,6 +92,37 @@ class BriefCorrectionsTest {
             BriefKind.MORNING, BriefContext(f.clock, f.zone, LocalDate.of(2026, 12, 14), includeLocal = false),
         )
         assertEquals(1, b.lines.count { it.text == "send the quarterly report to Priya" }, b.lines.toString())
+    }
+
+    @Test fun theDigestListsTheCalendarInstancesANotificationMayNotName() {
+        f.store.consents.set("calendar", true); f.store.consents.set("calendar:1", true)
+        fun inst(id: Long, h: Int, title: String) = CalendarInstance("1", id, f.at(2026, 12, 14, h), f.at(2026, 12, 14, h + 1), false, title)
+        val plain = inst(1, 9, "Standup"); val byRule = inst(2, 11, "Blood test"); val marked = inst(3, 13, "Meeting with Ravi"); val gone = inst(4, 15, "Interview at Acme")
+        CalendarSync(f.store).sync(listOf(plain, byRule, marked, gone), setOf("1"), f.at(2026, 12, 14, 0), f.at(2026, 12, 16, 0))
+        fun idOf(i: CalendarInstance) = f.db.queryOne("SELECT id FROM items WHERE source_key = ?", listOf(CalendarMapping.key(i))) { it.getString(0) }!!
+        f.store.updateItem(idOf(marked), sensitivity = Sensitivity.SENSITIVE) // the person marked it
+        f.store.forgetter.forgetItems(listOf(idOf(gone))) // "Not part of my day", or forgotten on its own screen
+        val d = DigestMaker(f.store, BriefFeeds({ _, _ -> emptyList() })).make(
+            BriefSettings(), BriefPhrases.English, f.clock, f.zone, { null }, calendars = listOf(DigestCalendar("1", "work")),
+        )!!
+        val withheld = d.withheld.toSet()
+        for (i in listOf(byRule, marked, gone)) assertTrue(CalendarWithheld.hash(CalendarMapping.key(i)) in withheld, i.title)
+        assertFalse(CalendarWithheld.hash(CalendarMapping.key(plain)) in withheld)
+        // nothing of their words is in the digest
+        val json = d.encode().toString(Charsets.UTF_8)
+        for (w in listOf("Standup", "Blood", "Ravi", "Interview")) assertFalse(w in json, w)
+    }
+
+    @Test fun anyForgetTakesAShownBriefAwayBeforeTheDigestGoes() {
+        val digests = SealedDigestFile(kotlin.io.path.createTempDirectory("brief").toFile().resolve("d.sealed"), JvmSealer())
+        val order = ArrayList<String>()
+        DigestKeeper.attach(f.store, digests, onForget = { order += "shown" }) { order += "recompute" }
+        val a = f.note("A note")
+        f.store.forgetter.forgetItems(listOf(a))
+        assertEquals(listOf("shown", "recompute"), order)
+        order.clear()
+        f.store.forgetter.forgetAll()
+        assertEquals(listOf("shown", "recompute"), order.takeLast(2))
     }
 
     @Test fun doneAndNotAPromiseTakeALineOutOfTheBrief() {

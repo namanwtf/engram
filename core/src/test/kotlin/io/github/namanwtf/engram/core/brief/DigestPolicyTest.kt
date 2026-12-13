@@ -105,4 +105,13 @@ class DigestPolicyTest {
             assertNull(sealer.key)
         } finally { dir.deleteRecursively() }
     }
+
+    @Test fun aPromiseThatNamesItsPersonDoesNotNameThemTwice() {
+        val p = BriefPhrases.English
+        fun l(text: String, who: String) = BriefWords.line(line(LineKind.PROMISE_DUE, text, who = who), p, 0, java.time.ZoneOffset.UTC)
+        assertEquals("Due today: send the deck to Asha", l("send the deck to Asha", "Asha Sharma"))
+        assertEquals("Due today: send the deck, for Asha", l("send the deck", "Asha"))
+        assertEquals("Due today: call Ashadeep, for Asha", l("call Ashadeep", "Asha")) // a longer name is not the same one
+        assertEquals("Due today: आशा को डेक भेजना", l("आशा को डेक भेजना", "आशा"))
+    }
 }

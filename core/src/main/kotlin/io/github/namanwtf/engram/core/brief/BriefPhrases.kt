@@ -26,6 +26,8 @@ interface BriefPhrases {
     fun allDayEvent(title: String): String
     fun tomorrowEvent(time: String, title: String): String
     fun tomorrowAllDay(title: String): String
+    /** In place of the title of an event a notification must not name (forgotten, or sensitive): "Private event". */
+    fun privateEvent(): String
     fun reminder(time: String, title: String): String
     fun promiseDue(what: String, who: String?): String
     fun promiseOverdue(what: String, who: String?): String
@@ -73,6 +75,7 @@ interface BriefPhrases {
         override fun allDayEvent(title: String) = "All day: $title"
         override fun tomorrowEvent(time: String, title: String) = "Tomorrow $time $title"
         override fun tomorrowAllDay(title: String) = "Tomorrow, all day: $title"
+        override fun privateEvent() = "Private event"
         override fun reminder(time: String, title: String) = "Reminder at $time: $title"
         override fun promiseDue(what: String, who: String?) = "Due today: $what" + (who?.let { ", for $it" } ?: "")
         override fun promiseOverdue(what: String, who: String?) = "Overdue: $what" + (who?.let { ", for $it" } ?: "")
@@ -148,8 +151,8 @@ object BriefWords {
             LineKind.EVENT -> { t -> if (l.allDay) p.allDayEvent(t) else p.event(time, t) }
             LineKind.TOMORROW_EVENT -> { t -> if (l.allDay) p.tomorrowAllDay(t) else p.tomorrowEvent(time, t) }
             LineKind.REMINDER -> { t -> p.reminder(time, t) }
-            LineKind.PROMISE_DUE -> { t -> p.promiseDue(t, l.who) }
-            LineKind.PROMISE_OVERDUE -> { t -> p.promiseOverdue(t, l.who) }
+            LineKind.PROMISE_DUE -> { t -> p.promiseDue(t, whoUnlessNamed(l.who, l.text)) }
+            LineKind.PROMISE_OVERDUE -> { t -> p.promiseOverdue(t, whoUnlessNamed(l.who, l.text)) }
             LineKind.LOOP, LineKind.LOOP_OPENED -> { t -> p.loop(l.loopKind ?: BriefLoopKind.REPLY_OWED, t, l.who, l.count) }
             LineKind.THEIR_PROMISE -> { t -> p.theirPromise(l.who, t) }
             LineKind.QUIET -> { t -> p.quiet(t, l.at?.let { since(it, p, now, zone) }) }
@@ -183,6 +186,12 @@ object BriefWords {
         WhyKind.DAY -> p.whyDay()
         WhyKind.OPENED_TODAY -> p.whyOpenedToday()
         WhyKind.OLD_IMAGES -> p.whyOldImages()
+    }
+
+    /** The person a promise is for, unless its words already name them ("send the deck to Asha", not "…, for Asha"). */
+    internal fun whoUnlessNamed(who: String?, words: String): String? {
+        val first = who?.trim()?.split(Regex("\\s+"))?.firstOrNull()?.takeIf { it.isNotEmpty() } ?: return who
+        return if (Regex("(?i)(?<![\\p{L}\\p{M}\\p{N}])" + Regex.escape(first) + "(?![\\p{L}\\p{M}\\p{N}])").containsMatchIn(words)) null else who
     }
 
     /** A time today ("08:10"), else the day ("yesterday", "Tuesday"). */

@@ -150,10 +150,26 @@ class BriefAssemblerTest {
         assertEquals(1, made)
         assertTrue(digests.read()!!.morning!!.lines.none { "quarterly" in it })
 
-        // forgetting a person, or a whole source, does the same
-        val meera = f.store.graph.entities(EntityType.PERSON).firstOrNull { it.name == "Meera" }
-        if (meera != null) { f.store.forgetter.forgetEntity(meera.id); assertEquals(2, made) }
+        // forgetting a person (their items stay, or go with them) or an organisation, or a whole source, does the same
+        fun entity(id: String, type: String, name: String) =
+            f.db.execute("INSERT INTO entities(id, type, name, norm, created_at) VALUES(?,?,?,?,0)", listOf(id, type, name, name.lowercase())).let { id }
+        val kabir = entity("e-kabir", EntityType.PERSON.wire, "Kabir")
+        val gym = f.note("Gym plan", createdAt = f.at(2026, 12, 13))
+        promise(gym, "renew the gym pass with Kabir", f.at(2026, 12, 14, 12), entity = kabir)
+        val acme = entity("e-acme", EntityType.ORG.wire, "Acme Corp")
+        val invoice = f.note("Acme invoice", createdAt = f.at(2026, 12, 13))
+        promise(invoice, "send the Acme invoice", f.at(2026, 12, 14, 12), entity = acme)
+        make()
+        assertTrue(digests.read()!!.morning!!.lines.any { "Kabir" in it } && digests.read()!!.morning!!.lines.any { "Acme" in it })
+        val before = made
+        f.store.forgetter.forgetEntity(kabir)
+        assertEquals(before + 1, made)
+        assertTrue(digests.read()!!.morning!!.lines.none { "Kabir" in it })
+        f.store.forgetter.forgetEntity(acme, withItems = true) // not a person, and with its items (their forget counts once more)
+        assertTrue(made >= before + 2)
+        assertTrue(digests.read()!!.morning!!.lines.none { "Acme" in it })
         f.store.forgetter.forgetSource(CaptureSource.NOTIFICATION)
+        assertTrue(made >= before + 3)
         assertTrue(digests.read()!!.morning!!.lines.none { "Asha" in it || "Meera" in it })
 
         // forgetting everything deletes the key too

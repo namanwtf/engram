@@ -60,14 +60,14 @@ object BriefSchedule {
     }
 
     /**
-     * The next slot to arm an alarm for: the first date whose deadline is still ahead and that has not had its brief ([lastPosted]).
+     * The next slot to arm an alarm for: the first date whose deadline is still ahead and that has not been dealt with ([lastHandled]: posted, refused or failed).
      * Its alarm goes at its time, or now when that has passed but the deadline has not (a phone that was off at 07:30 and starts at
      * 08:00). Null when the brief is off.
      */
-    fun next(kind: BriefKind, s: BriefSettings, now: Long, zone: ZoneId, lastPosted: LocalDate?): BriefSlot? {
+    fun next(kind: BriefKind, s: BriefSettings, now: Long, zone: ZoneId, lastHandled: LocalDate?): BriefSlot? {
         if (!s.on(kind)) return null
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
-        val last = sane(lastPosted, today)
+        val last = sane(lastHandled, today)
         var d = today.minusDays(1)
         while (true) {
             val slot = slot(kind, d, s.minutes(kind), zone)
@@ -83,10 +83,10 @@ object BriefSchedule {
      * The alarm went off at [now]: the slot to post, or null to post nothing (off, too early, past its deadline, or this date already had
      * its brief). At most one of each a day, never a late one.
      */
-    fun due(kind: BriefKind, s: BriefSettings, now: Long, zone: ZoneId, lastPosted: LocalDate?): BriefSlot? {
+    fun due(kind: BriefKind, s: BriefSettings, now: Long, zone: ZoneId, lastHandled: LocalDate?): BriefSlot? {
         if (!s.on(kind)) return null
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
-        val last = sane(lastPosted, today)
+        val last = sane(lastHandled, today)
         for (d in listOf(today.minusDays(1), today)) {
             val slot = slot(kind, d, s.minutes(kind), zone)
             if (now + EARLY_MS >= slot.at && now < slot.deadline && (last == null || d.isAfter(last))) return slot
@@ -95,7 +95,7 @@ object BriefSchedule {
     }
 
     /** A last date in the future (the clock was moved back by more than a day) holds nothing back. */
-    private fun sane(lastPosted: LocalDate?, today: LocalDate): LocalDate? = lastPosted?.takeIf { !it.isAfter(today.plusDays(1)) }
+    private fun sane(lastHandled: LocalDate?, today: LocalDate): LocalDate? = lastHandled?.takeIf { !it.isAfter(today.plusDays(1)) }
 
     /** The brief the person most likely wants on screen at [now]: the morning brief until 16:00, the night review after (D164). */
     fun current(now: Long, zone: ZoneId): Pair<BriefKind, LocalDate> {
@@ -111,6 +111,6 @@ object BriefSchedule {
      * The date and moment each next brief should be composed for, from [now] (for the digest, D161): the slot [next] would arm. Off
      * briefs are left out.
      */
-    fun upcoming(s: BriefSettings, now: Long, zone: ZoneId, lastPosted: (BriefKind) -> LocalDate?): Map<BriefKind, BriefSlot> =
-        BriefKind.entries.mapNotNull { k -> next(k, s, now, zone, lastPosted(k))?.let { k to it } }.toMap()
+    fun upcoming(s: BriefSettings, now: Long, zone: ZoneId, lastHandled: (BriefKind) -> LocalDate?): Map<BriefKind, BriefSlot> =
+        BriefKind.entries.mapNotNull { k -> next(k, s, now, zone, lastHandled(k))?.let { k to it } }.toMap()
 }
