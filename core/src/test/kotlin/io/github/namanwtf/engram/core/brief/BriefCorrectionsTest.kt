@@ -65,6 +65,20 @@ class BriefCorrectionsTest {
         assertTrue(brief(false).of(LineKind.LOOP).isEmpty())
     }
 
+    @Test fun theMorningListsTenLoopsAndCountsTheRest() {
+        val loops = (1..15).map { n ->
+            BriefLoop("reply:i$n", BriefLoopKind.REPLY_OWED, "Asha", "i$n", "question $n?", f.clock - n * 60_000L, ref = LineRef.Loop("reply:i$n", "i$n"),
+                fixes = listOf(Fix.DONE), candidate = null)
+        }
+        val b = BriefAssembler(f.store, BriefFeeds({ _, _ -> loops })).assemble(
+            BriefKind.MORNING, BriefContext(f.clock, f.zone, LocalDate.of(2026, 12, 14), includeLocal = false),
+        )
+        assertEquals((1..10).map { "question $it?" }, b.of(LineKind.LOOP).map { it.text }) // the feed's order kept
+        assertEquals(5, b.moreLoops)
+        val part = DigestPolicy.part(b, BriefMode.COUNTS, BriefPhrases.English, f.zone, f.clock)
+        assertEquals(15, part.counts[DigestCounts.LOOPS])
+    }
+
     @Test fun aPromiseLoopIsNotListedTwiceInTheMorning() {
         val a = f.note("Report notes", createdAt = f.at(2026, 12, 12))
         val c = promise(a, "send the quarterly report to Priya", f.at(2026, 12, 14, 18))
