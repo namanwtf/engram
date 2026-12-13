@@ -210,7 +210,8 @@ already on disk.
   words, the old words (or the old `mk.rec` from any old snapshot) would give the MK of every later snapshot. So "Make new words", and
   "forget everything" (which makes new words for the empty memory), make a **new master key** and change everything the old one
   reached: every attachment's wrapped file key is wrapped again under the new file key and the database is re-keyed in place
-  (SQLCipher `rekey`, one transaction); the inbox gets a new key pair and envelopes still waiting are sealed again to it; `mk.rec`,
+  (SQLCipher `rekey`, one transaction); the inbox gets a new key pair and envelopes still waiting, and the location fixes buffered while locked (D141), are sealed
+  again to it; `mk.rec`,
   `mk.ks` and the kept words are written for the new key. The attachment files themselves are not encrypted again: each has its own
   random key, which after the change is only in the re-keyed database (wrapped under the new file key); a file that was in an old
   snapshot is already readable from that snapshot with the old words, and a file added later is reachable only through the new key.

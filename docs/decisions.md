@@ -1121,7 +1121,8 @@ new words (as since D100), the old words, or the old `mk.rec` in any old snapsho
 new words would cut nothing off. So "Make new words", and "forget everything" (which makes new words for the empty memory), change the
 master key and everything it reaches (`core/.../vault/KeyRotation.kt`): every attachment's wrapped file key is wrapped again under the
 new file key, in one transaction with a marker row; the database is re-keyed in place (SQLCipher `rekey`); the inbox gets a new key
-pair under the inbox lock, and envelopes still waiting (set-aside ones too) are sealed again to it; then `words.sealed`, `mk.rec` and
+pair under the inbox lock, and envelopes still waiting are sealed again to it, as are the location fixes buffered while locked
+(D141, sealed to the same key; FixBuffer's lock is held too, so none is sealed to the old key meanwhile); then `words.sealed`, `mk.rec` and
 `mk.ks` are replaced. The attachment files keep their bytes and their own random keys: those keys are, after the change, only in the
 re-keyed database under the new file key, and a file that was in an old snapshot is readable from that snapshot anyway; encrypting
 every file again would cost a copy of all of them for nothing. Crash safety: the new keys are first written beside the old ones
