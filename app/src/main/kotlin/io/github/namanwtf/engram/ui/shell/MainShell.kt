@@ -72,7 +72,7 @@ fun MainShell(models: SessionModels) {
     LaunchedEffect(pendingPage) { pendingPage?.let { nav.openSettings(it); controller.pendingPage.value = null } }
     // a tapped brief opens the Brief screen, composed live from the open memory (D164)
     val pendingBrief by controller.pendingBrief.collectAsStateWithLifecycle()
-    LaunchedEffect(pendingBrief) { pendingBrief?.let { nav.openBrief(); controller.pendingBrief.value = null } }
+    LaunchedEffect(pendingBrief) { pendingBrief?.let { nav.openBrief(Detail.Brief(it.kind, it.date)); controller.pendingBrief.value = null } }
 
     BackHandler(enabled = nav.stack.isNotEmpty() || nav.dest != Dest.HOME) { nav.back() }
 

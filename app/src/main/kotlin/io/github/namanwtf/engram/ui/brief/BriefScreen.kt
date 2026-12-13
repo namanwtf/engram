@@ -161,8 +161,8 @@ private fun Line(row: BriefRow, model: BriefModel, nav: BriefNav) {
                 // "Not important" needs what it teaches; the others need their source
                 if (f == Fix.NOT_IMPORTANT && line.candidate == null) continue
                 val label = stringResource(f.labelRes())
-                val said = stringResource(R.string.brief_fixes_for, row.text)
-                TextButton(onClick = { model.fix(line, f) }, modifier = Modifier.heightIn(min = Spacing.minTouch).semantics { contentDescription = "$label. $said" }) {
+                val said = stringResource(R.string.brief_fix_said, label, stringResource(R.string.brief_fixes_for, row.text))
+                TextButton(onClick = { model.fix(line, f) }, modifier = Modifier.heightIn(min = Spacing.minTouch).semantics { contentDescription = said }) {
                     Text(label)
                 }
             }

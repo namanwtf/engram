@@ -92,8 +92,8 @@ class AppController(val app: EngramApp, val scope: CoroutineScope) {
 
     /** A Settings page to open once the memory is open (the night review's link to the old screenshots). */
     val pendingPage = MutableStateFlow<io.github.namanwtf.engram.ui.settings.SettingsPage?>(null)
-    /** A brief to open once the memory is open (its notification was tapped): its kind's wire name only. */
-    val pendingBrief = MutableStateFlow<String?>(null)
+    /** A brief to open once the memory is open (its notification was tapped): its kind's wire name and its date only. */
+    val pendingBrief = MutableStateFlow<PendingBrief?>(null)
 
     /** A picture chosen in the system's photo picker for the capture sheet (Android grants read access to that one picture). */
     val pickedPicture = MutableStateFlow<android.net.Uri?>(null)
@@ -314,3 +314,6 @@ private class CountingInput(input: InputStream) : FilterInputStream(input) {
     override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, len).also { if (it > 0) count += it }
     override fun skip(n: Long): Long = super.skip(n).also { count += it }
 }
+
+/** The brief a tapped notification asks for: its kind's wire name and the date it was for (null: the current one). */
+data class PendingBrief(val kind: String, val date: java.time.LocalDate?)

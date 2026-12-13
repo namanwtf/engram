@@ -12,6 +12,11 @@ import io.github.namanwtf.engram.brief.BriefDigests
 import io.github.namanwtf.engram.brief.BriefNotifier
 import io.github.namanwtf.engram.brief.BriefPrefs
 import io.github.namanwtf.engram.brief.BriefReceiver
+import io.github.namanwtf.engram.brief.Briefs
+import io.github.namanwtf.engram.core.store.CaptureResult
+import io.github.namanwtf.engram.core.model.CaptureSource
+import io.github.namanwtf.engram.core.model.ItemKind
+import io.github.namanwtf.engram.core.model.NewCapture
 import io.github.namanwtf.engram.core.brief.BriefDigest
 import io.github.namanwtf.engram.core.brief.BriefFire
 import io.github.namanwtf.engram.core.brief.BriefKind
@@ -92,10 +97,48 @@ class BriefInstrumentedTest {
         val outcome = BriefReceiver.fire(ctx, BriefKind.MORNING, now = slot.at + 60_000L, zone = zone)
         assertTrue(outcome.toString(), outcome is BriefFire.Outcome.Posted)
         assertEquals(listOf("Due today: return the book"), (outcome as BriefFire.Outcome.Posted).notice.lines)
-        assertEquals(today, BriefPrefs(ctx).lastPosted(BriefKind.MORNING))
+        assertEquals(today, BriefPrefs(ctx).lastHandled(BriefKind.MORNING))
         assertEquals(1, BriefPrefs(ctx).pendingAudit().size)
         // once a day
         assertTrue(BriefReceiver.fire(ctx, BriefKind.MORNING, now = slot.at + 120_000L, zone = zone) is BriefFire.Outcome.NotDue)
         assertNull(app.vault.session) // still locked: nothing opened the memory
+    }
+
+    @Test fun withoutAMemoryNothingIsArmedOrPosted() {
+        BriefAlarms.arm(ctx)
+        assertTrue(BriefAlarms.isArmed(ctx, BriefKind.MORNING) && BriefAlarms.isArmed(ctx, BriefKind.NIGHT))
+        app.vault.destroy()
+        // deleting the memory leaves the briefs disarmed, and nothing arms them again while there is no memory
+        assertFalse(BriefAlarms.isArmed(ctx, BriefKind.MORNING) || BriefAlarms.isArmed(ctx, BriefKind.NIGHT))
+        BriefAlarms.arm(ctx)
+        assertFalse(BriefAlarms.isArmed(ctx, BriefKind.MORNING) || BriefAlarms.isArmed(ctx, BriefKind.NIGHT))
+        // an alarm that was already on its way finds no memory: nothing is posted, and nothing is handled
+        val zone = ZoneId.systemDefault()
+        val slot = BriefSchedule.slot(BriefKind.MORNING, LocalDate.now(zone), BriefSchedule.MORNING_DEFAULT, zone)
+        assertTrue(BriefReceiver.fire(ctx, BriefKind.MORNING, now = slot.at + 60_000L, zone = zone) is BriefFire.Outcome.NotDue)
+        assertNull(posted(BriefAlarms.REQUEST_MORNING))
+        assertNull(BriefPrefs(ctx).lastHandled(BriefKind.MORNING))
+    }
+
+    @Test fun anyForgetTakesAShownBriefAway() {
+        val store = app.vault.session!!.store
+        val id = (store.capture(NewCapture(CaptureSource.MANUAL, ItemKind.NOTE, "return the book to Kabir", createdAt = System.currentTimeMillis())) as CaptureResult.Stored).itemId
+        val notice = Notice(BriefKind.NIGHT, LocalDate.now(), "Night review", "return the book to Kabir", listOf("return the book to Kabir"), "Night review", "Your night review is ready", emptyMap())
+        assertTrue(BriefNotifier(ctx).post(notice))
+        assertTrue(posted(BriefAlarms.REQUEST_NIGHT) != null)
+        store.forgetter.forgetItems(listOf(id))
+        assertNull(posted(BriefAlarms.REQUEST_NIGHT))
+        // and the plain call, as forget everything and turning both briefs off use it
+        assertTrue(BriefNotifier(ctx).post(notice))
+        Briefs.cancelShown(ctx)
+        assertNull(posted(BriefAlarms.REQUEST_NIGHT))
+    }
+
+    @Test fun aTapOpensTheBriefOfItsOwnDate() {
+        // a night review posted after midnight opens that night's review, not the next day's
+        val date = LocalDate.of(2026, 3, 9)
+        val notice = Notice(BriefKind.NIGHT, date, "Night review", "x", emptyList(), "Night review", "Your night review is ready", emptyMap())
+        assertEquals(BriefKind.NIGHT to date, BriefNotifier.opened(BriefNotifier.openIntent(ctx, notice)))
+        assertNull(BriefNotifier.opened(android.content.Intent().putExtra(BriefNotifier.EXTRA_BRIEF, "lunch")))
     }
 }

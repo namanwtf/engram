@@ -31,7 +31,7 @@
     <string name="setup_notify_title">Let Engram notify you</string>
     <string name="setup_notify_why">For reminders you set, and the morning brief and the night review: two a day at most, at times you choose.</string>
     <string name="setup_notify_explain_title">Let Engram post notifications?</string>
-    <string name="setup_notify_explain_body">Engram posts only what you ask for: a reminder you set, and one morning brief and one night review a day, which you can turn off. Nothing from your memory is shown on the lock screen. Android asks next.</string>
+    <string name="setup_notify_explain_body">Engram posts only what you ask for: a reminder you set, and one morning brief and one night review a day, which you can turn off. Nothing from your memory is shown on the lock screen, unless your phone is set to show all notification content; a brief can then be set to Counts only. Android asks next.</string>
     <string name="setup_notify_settings_body">Android will not ask again. In the settings that open, allow notifications for Engram.</string>
     <string name="action_allow_notifications">Allow notifications</string>
 

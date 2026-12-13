@@ -7,8 +7,9 @@
   are late on, your reminders, the top three open loops, what someone promised you for today, an app that went quiet, a backup
   that is late, and screenshots that waited five days for their text. The night one has your day in one line, what you started or
   promised today so you can check it, how many old screenshots can go (with a Review button), and tomorrow's first event. With nothing due it says "Nothing due today", so silence never means you missed something.
-- On the lock screen a brief only says "Your morning brief is ready". Calls and places are never in a notification. You can choose
-  "Counts only", and then it shows only numbers and the time of your first event.
+- On the lock screen a brief only says "Your morning brief is ready", unless your phone is set to show all notification content.
+  Calls and places are never in a notification, and an event your memory forgot or holds as sensitive shows only its time. You can
+  choose "Counts only", and then it shows only numbers and the time of your first event.
 - Engram works the briefs out while it is open and keeps only what the notification needs, sealed on the phone with its own key; it
   never opens your memory to post them. Forgetting anything deletes that and works it out again. A brief that cannot arrive in time
   (phone off until after noon) is skipped, never late. Phones that stop apps in the background may stop the briefs too: the setup
