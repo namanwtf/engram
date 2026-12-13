@@ -2,6 +2,7 @@ package io.github.namanwtf.engram.backup
 
 import android.content.Context
 import android.net.Uri
+import androidx.core.net.toUri
 import io.github.namanwtf.engram.core.backup.AutoBackup
 import io.github.namanwtf.engram.core.backup.BackupFolder
 import io.github.namanwtf.engram.core.backup.BackupHealth
@@ -61,7 +62,7 @@ class Backups(
      * the charger say); otherwise only when one is due today. [stop] is asked between records, with the person's Cancel and the lock.
      */
     fun run(manual: Boolean, stop: () -> Boolean = { false }): Outcome {
-        val uri = prefs.folder?.let(Uri::parse) ?: return Outcome.Skipped
+        val uri = prefs.folder?.toUri() ?: return Outcome.Skipped
         if (!manual && !BackupHealth.isDue(prefs.lastGoodAt, clock())) return Outcome.Skipped
         if (!busy.compareAndSet(false, true)) return Outcome.Skipped
         stopAsked = false
@@ -116,15 +117,16 @@ class Backups(
 
     /**
      * The person picked [tree] in the folder picker: the grant is kept (and that of the folder used before is given back), and the next
-     * backup goes there. Backups already in the old folder stay where they are. False when Android would not keep the grant.
+     * backup goes there (due at once). Backups already in the old folder stay where they are. False when Android would not keep the grant.
      */
     fun chooseFolder(tree: Uri): Boolean {
-        val old = prefs.folder?.let(Uri::parse)
+        val old = prefs.folder?.toUri()
         try { context.contentResolver.takePersistableUriPermission(tree, SafBackupFolder.GRANT) } catch (e: SecurityException) { return false }
         val name = runCatching { SafBackupFolder(context, tree).name() }.getOrNull()
         prefs.folder = tree.toString()
         prefs.folderName = name
         prefs.writing = null // a half file named for the old folder cannot be reached from here; the old folder's .partial stays its own
+        if (old != tree) prefs.forgetLast() // the new folder holds no backup yet: one is due at once
         if (old != null && old != tree) releaseGrant(old)
         _changed.value++
         armIfDue()
@@ -133,7 +135,7 @@ class Backups(
 
     /** "Stop backing up to this folder": the grant goes back to Android; the backups in it stay. */
     fun stop() {
-        prefs.folder?.let { releaseGrant(Uri.parse(it)) }
+        prefs.folder?.let { releaseGrant(it.toUri()) }
         prefs.folder = null; prefs.folderName = null; prefs.writing = null; prefs.forgotEverythingAt = 0L
         BackupJobService.cancelAll(context)
         _changed.value++
@@ -153,7 +155,7 @@ class Backups(
      * be read. Runs on the calling thread (not the main thread). Needs no key.
      */
     fun deleteOld(): Int? {
-        val uri = prefs.folder?.let(Uri::parse) ?: return null
+        val uri = prefs.folder?.toUri() ?: return null
         val before = prefs.forgotEverythingAt.takeIf { it > 0L } ?: clock()
         if (!busy.compareAndSet(false, true)) return null // not while a run writes (it could be the newest)
         return try {
@@ -176,7 +178,7 @@ class Backups(
 
     /** The vault is being deleted: the folder's grant goes back to Android, the jobs and this file go. The backups stay in the folder. */
     fun forgetSetup() {
-        prefs.folder?.let { releaseGrant(Uri.parse(it)) }
+        prefs.folder?.let { releaseGrant(it.toUri()) }
         BackupJobService.cancelAll(context)
         prefs.clear()
         _changed.value++

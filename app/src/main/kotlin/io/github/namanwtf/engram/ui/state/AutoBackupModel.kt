@@ -1,6 +1,7 @@
 package io.github.namanwtf.engram.ui.state
 
 import android.net.Uri
+import androidx.core.net.toUri
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.backup.BackupFailure
 import io.github.namanwtf.engram.backup.BackupRunning
@@ -57,7 +58,7 @@ class AutoBackupModel(private val c: AppController, private val scope: Coroutine
         val p = backups.prefs
         val (status, age) = backups.health()
         return AutoBackupView(
-            folder = p.folder?.let { p.folderName ?: Uri.parse(it).lastPathSegment?.substringAfterLast(':') ?: "" },
+            folder = p.folder?.let { p.folderName ?: it.toUri().lastPathSegment?.substringAfterLast(':') ?: "" },
             status = status, ageDays = age, lastAt = p.lastGoodAt, lastBytes = p.lastGoodBytes, lastTookMs = p.lastGoodTookMs,
             keep = p.keep, failure = p.lastFailure, failureAt = p.lastFailureAt, running = backups.running.value,
             wordsSaved = c.prefs.backupCardGone,

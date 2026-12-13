@@ -1,5 +1,6 @@
 package io.github.namanwtf.engram.backup
 
+import android.annotation.SuppressLint
 import android.content.Context
 import io.github.namanwtf.engram.core.backup.AutoBackup
 import io.github.namanwtf.engram.core.backup.BackupLedger
@@ -12,6 +13,7 @@ import io.github.namanwtf.engram.core.backup.BackupNames
  * content and no key: the threat model says what someone with a copy of the app's data learns from it. Cleared when the vault is
  * deleted.
  */
+@SuppressLint("ApplySharedPref") // commit on purpose: the ledger and the folder must be on disk before the file work that follows them
 class BackupPrefs(context: Context) : BackupLedger {
     private val p = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
@@ -41,6 +43,11 @@ class BackupPrefs(context: Context) : BackupLedger {
     fun recordGood(name: String, at: Long, bytes: Long, tookMs: Long) {
         p.edit().putString("last_name", name).putLong("last_at", at).putLong("last_bytes", bytes).putLong("last_took_ms", tookMs)
             .remove("failure").remove("failure_at").commit()
+    }
+
+    /** A new folder holds none of the backups made so far: the next one is due at once. */
+    fun forgetLast() {
+        p.edit().remove("last_name").remove("last_at").remove("last_bytes").remove("last_took_ms").remove("failure").remove("failure_at").commit()
     }
 
     /** Why the last try did not give a backup ([BackupFailure] by name), and when; cleared by the next good one. */

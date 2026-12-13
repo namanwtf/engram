@@ -57,6 +57,7 @@ class BackupJobService : JobService() {
 
         fun scheduleNow(context: Context): Boolean {
             val js = context.getSystemService(JobScheduler::class.java) ?: return false
+            if (js.getPendingJob(NOW) != null) return true // scheduling the same id again would stop a run that has started
             val job = JobInfo.Builder(NOW, ComponentName(context, BackupJobService::class.java))
                 .setOverrideDeadline(0)
                 .build()
