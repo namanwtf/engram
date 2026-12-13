@@ -9,8 +9,11 @@ import java.time.ZoneId
  * while the phone charges.
  *
  * - A good backup: the next one waits until after local midnight (at most one a calendar day).
- * - Engram was open (the copy was dropped, or the job found it open): not armed again by the run; the next lock arms it.
- * - The folder cannot be reached: not armed at all until a folder is chosen again.
+ * - Engram was open (the copy was dropped, or the job found it open), or another backup was running: not armed again by the run;
+ *   the next lock arms it.
+ * - The folder cannot be reached: not armed while it cannot. When Android still holds the folder's grant (an SD card or USB drive
+ *   unplugged for a while), the next lock or app start clears that ([folderBack]) and it is tried again behind the back-off below;
+ *   when the grant is gone, only choosing a folder again arms it.
  * - Anything else (stopped, a failed write or check, a database not closed): armed again only after a back-off that grows with
  *   each failure in a row: [FIRST_BACKOFF_MS], doubled each time, at most [MAX_BACKOFF_MS].
  */
@@ -34,9 +37,15 @@ object BackupSchedule {
     fun afterRun(s: State, o: Outcome, now: Long): State = when (o) {
         Outcome.DONE -> s.copy(failures = 0, retryAfter = 0L, needsFolder = false)
         Outcome.NOT_DUE, Outcome.UNLOCKED -> s
-        Outcome.NO_ACCESS -> s.copy(needsFolder = true)
+        Outcome.NO_ACCESS -> (s.failures + 1).let { n -> s.copy(failures = n, retryAfter = now + backoff(n), needsFolder = true) }
         Outcome.STOPPED, Outcome.FAILED -> (s.failures + 1).let { n -> s.copy(failures = n, retryAfter = now + backoff(n)) }
     }
+
+    /**
+     * The folder's grant is still held (checked at a lock or at app start): "choose the folder again" is cleared, and the job is armed
+     * again behind the back-off the failure set, so a drive that comes back is used again and one that stays away is not tried often.
+     */
+    fun folderBack(s: State): State = if (s.needsFolder) s.copy(needsFolder = false) else s
 
     /** Whether the job arms itself again after a run that ended with [o] (false: the next lock, or a new folder, arms it). */
     fun rearmAfter(o: Outcome): Boolean = o != Outcome.UNLOCKED && o != Outcome.NO_ACCESS

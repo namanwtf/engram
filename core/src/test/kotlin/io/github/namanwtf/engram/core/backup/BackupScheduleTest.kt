@@ -49,8 +49,24 @@ class BackupScheduleTest {
         val s = BackupSchedule.afterRun(BackupSchedule.State(lastGoodAt = null), Outcome.NO_ACCESS, night)
         assertTrue(s.needsFolder)
         assertFalse(BackupSchedule.rearmAfter(Outcome.NO_ACCESS))
-        assertNull(BackupSchedule.armDelay(s, night, zone), "not even at the next lock")
-        assertEquals(0L, BackupSchedule.armDelay(s.copy(needsFolder = false), night, zone)) // a folder chosen again: due at once
+        assertNull(BackupSchedule.armDelay(s, night, zone), "not armed while the grant is gone")
+        // a folder chosen again starts the schedule over (Backups.chooseFolder): due at once
+        assertEquals(0L, BackupSchedule.armDelay(BackupSchedule.State(lastGoodAt = null), night, zone))
+    }
+
+    @Test fun aDriveUnpluggedForAWhileIsTriedAgainBehindTheBackoff() {
+        // an SD card or USB drive out for a moment: the grant is still held, so the next lock clears "choose again"
+        var s = BackupSchedule.afterRun(BackupSchedule.State(lastGoodAt = null), Outcome.NO_ACCESS, night)
+        s = BackupSchedule.folderBack(s)
+        assertFalse(s.needsFolder)
+        assertEquals(3 * hour, BackupSchedule.armDelay(s, night, zone), "behind the back-off, not at once")
+        // still away: the next failures wait longer, never for ever
+        s = BackupSchedule.folderBack(BackupSchedule.afterRun(s, Outcome.NO_ACCESS, night))
+        assertEquals(6 * hour, BackupSchedule.armDelay(s, night, zone))
+        // back and written: the schedule starts over
+        s = BackupSchedule.afterRun(s.copy(lastGoodAt = night), Outcome.DONE, night)
+        assertEquals(0, s.failures); assertFalse(s.needsFolder)
+        assertEquals(s, BackupSchedule.folderBack(s))
     }
 
     @Test fun anUnlockLeavesTheStateAndTheLockArmsIt() {
