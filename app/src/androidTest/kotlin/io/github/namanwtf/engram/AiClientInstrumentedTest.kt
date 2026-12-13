@@ -8,12 +8,15 @@ import io.github.namanwtf.engram.core.ai.AiFlow
 import io.github.namanwtf.engram.core.ai.AiMode
 import io.github.namanwtf.engram.core.ai.AiOutcome
 import io.github.namanwtf.engram.core.ai.AiPlan
+import io.github.namanwtf.engram.core.ai.AiPrivacy
 import io.github.namanwtf.engram.core.ai.AiProtocol
 import io.github.namanwtf.engram.core.ai.AiSettings
 import io.github.namanwtf.engram.core.ai.AiTask
 import io.github.namanwtf.engram.core.ai.AiWhere
 import io.github.namanwtf.engram.core.extract.Direction
 import io.github.namanwtf.engram.core.link.PinnedApp
+import io.github.namanwtf.engram.core.matters.Label
+import io.github.namanwtf.engram.core.matters.WorkLabels
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.ItemKind
@@ -50,9 +53,20 @@ class AiClientInstrumentedTest {
     private fun item(id: String, text: String, s: Sensitivity = Sensitivity.GENERAL) =
         Item(id, ItemKind.NOTE, CaptureSource.MANUAL, 1L, 1L, "", text, null, s, Direction.SELF, null, null, null, "active")
 
-    private fun plan(mode: AiMode = AiMode.ON_DEVICE): AiPlan {
-        val items = listOf(item("A1", "Flight to Pune on Friday at 9:40"), item("S1", "OTP 482913 for your bank", Sensitivity.SENSITIVE), item("B2", "Hotel near the station"))
-        return (AiFlow.plan(AiTask.ANSWER, items, AiSettings(mode), "when is my flight?") as AiOutcome.Ok).value
+    private val items = listOf(item("A1", "Flight to Pune on Friday at 9:40"), item("S1", "OTP 482913 for your bank", Sensitivity.SENSITIVE), item("B2", "Hotel near the station"))
+
+    /** A request of the personal notes above: always `on_device_only` (D174), whatever the mode. */
+    private fun plan(mode: AiMode = AiMode.ON_DEVICE): AiPlan =
+        (AiFlow.plan(AiTask.ANSWER, items, AiSettings(mode), "when is my flight?") as AiOutcome.Ok).value
+
+    /**
+     * The one request that may ask for the cloud (D174): the cloud mode, the company confirmation, both notes marked work by the owner,
+     * and the question marked work too.
+     */
+    private fun workPlan(): AiPlan {
+        val labels = WorkLabels(items = mapOf("A1" to Label.WORK, "B2" to Label.WORK))
+        val settings = AiSettings(AiMode.CLOUD, workInCloud = true, labels = labels)
+        return (AiFlow.plan(AiTask.ANSWER, items, settings, "when is my flight?", questionIsWork = true) as AiOutcome.Ok).value
     }
 
     private fun awaitUnbound() {
@@ -120,8 +134,16 @@ class AiClientInstrumentedTest {
 
     @Test fun aCloudAnswerToAnOnDeviceRequestIsRefused() = runBlocking {
         FakeAiProviderService.mode = FakeAiProviderService.Mode.CLOUD_ANSWER
-        assertEquals(AiErrorKind.PRIVACY_BROKEN, (client(pinned()).generate(plan(AiMode.ON_DEVICE)).outcome as AiOutcome.Err).error.kind)
-        assertEquals(AiWhere.CLOUD, (client(pinned()).generate(plan(AiMode.CLOUD)).outcome as AiOutcome.Ok).value.where)
+        // an on-device request, in either mode (personal notes never ask for the cloud): a cloud answer to it is refused
+        for (mode in listOf(AiMode.ON_DEVICE, AiMode.CLOUD)) {
+            val p = plan(mode)
+            assertEquals(AiPrivacy.ON_DEVICE_ONLY, p.privacy)
+            assertEquals(AiErrorKind.PRIVACY_BROKEN, (client(pinned()).generate(p).outcome as AiOutcome.Err).error.kind)
+        }
+        // a request that was allowed the cloud takes a cloud answer
+        val work = workPlan()
+        assertEquals(AiPrivacy.ALLOW_CLOUD, work.privacy)
+        assertEquals(AiWhere.CLOUD, (client(pinned()).generate(work).outcome as AiOutcome.Ok).value.where)
         awaitUnbound()
     }
 
