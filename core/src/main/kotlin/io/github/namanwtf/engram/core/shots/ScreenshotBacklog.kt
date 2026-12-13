@@ -48,11 +48,25 @@ class ScreenshotBacklog(private val store: MemoryStore) {
         ) { it.getLong(0) }
     }
 
-    /** "Read again": the screenshots whose reading failed are queued once more, from zero tries. Returns how many. */
+    /**
+     * "Read again": the screenshots whose reading failed are queued once more, from zero tries. Not one whose picture file is missing
+     * (nothing could read it). Returns how many.
+     */
     fun readAgain(): Int = synchronized(store.lock) {
         store.db.execute(
             "UPDATE jobs SET state = 'pending', attempts = 0, last_error = NULL WHERE kind = ? AND state = 'failed' " +
-                "AND item_id IN (SELECT id FROM items WHERE source = ?)",
+                "AND $NOT_MISSING AND item_id IN (SELECT id FROM items WHERE source = ?)",
+            listOf(MemoryStore.JOB_OCR, CaptureSource.SCREENSHOT.wire),
+        )
+    }
+
+    /**
+     * "Leave it": the person gives up on the screenshots whose reading failed. Their jobs are marked [GIVEN_UP]: they no longer count
+     * as failed, are not queued again when new models come, and "Read text now" on the item still reads one. Returns how many.
+     */
+    fun leaveFailed(): Int = synchronized(store.lock) {
+        store.db.execute(
+            "UPDATE jobs SET state = '$GIVEN_UP' WHERE kind = ? AND state = 'failed' AND item_id IN (SELECT id FROM items WHERE source = ?)",
             listOf(MemoryStore.JOB_OCR, CaptureSource.SCREENSHOT.wire),
         )
     }
@@ -65,6 +79,10 @@ class ScreenshotBacklog(private val store: MemoryStore) {
 
     companion object {
         const val DAY_MS = 86_400_000L
+        /** The state of a job the person chose to leave as it is ("Leave it"): never counted, never run by itself again. */
+        const val GIVEN_UP = "given_up"
+        /** A failure because the picture file itself is gone: nothing can read it, so it is neither counted nor queued again. */
+        private const val NOT_MISSING = "COALESCE(last_error, '') NOT LIKE '%no such picture%'"
         /** A screenshot that has waited this long is said to be waiting, on the item and in the health report. */
         const val OVERDUE_MS = 5 * DAY_MS
         /** What is promised: every screenshot read within a week. */
@@ -74,11 +92,13 @@ class ScreenshotBacklog(private val store: MemoryStore) {
 
         /**
          * From the index of waiting and failed jobs (`jobs_kind_state`) to their items: never a walk over every screenshot kept. The clock
-         * of a waiting screenshot is the time it was taken. A failed one counts once, and not while it also waits.
+         * of a waiting screenshot is the time it was taken. A failed one counts once, and not while it also waits, nor when its picture file
+         * is missing.
          */
         internal const val BACKLOG_SQL =
             "SELECT COUNT(*), COALESCE(SUM(CASE WHEN since <= ? THEN 1 ELSE 0 END), 0), MIN(since), (" +
                 "SELECT COUNT(DISTINCT f.item_id) FROM jobs f JOIN items fi ON fi.id = f.item_id WHERE f.kind = ? AND f.state = 'failed' AND fi.source = ? " +
+                "AND COALESCE(f.last_error, '') NOT LIKE '%no such picture%' " +
                 "AND NOT EXISTS (SELECT 1 FROM jobs p WHERE p.item_id = f.item_id AND p.kind = f.kind AND p.state = 'pending')" +
                 ") FROM (" +
                 "SELECT j.item_id, MIN(i.created_at) AS since FROM jobs j JOIN items i ON i.id = j.item_id " +

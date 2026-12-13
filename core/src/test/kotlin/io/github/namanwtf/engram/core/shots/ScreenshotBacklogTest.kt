@@ -82,6 +82,36 @@ class ScreenshotBacklogTest {
         assertEquals(s.now - 6 * DAY, ScreenshotBacklog(s.store).waitingSince(id))
     }
 
+    @Test fun leaveItMakesTheFailedLineGoForGood() {
+        val s = ShotsFixture()
+        val a = s.shot(1.0, text = null)
+        val gone = s.shot(2.0, text = null)
+        s.store.failJob(a, MemoryStore.JOB_OCR, "broken")
+        // a picture file that is missing: nothing could read it, so it is not counted nor queued again
+        s.store.failJob(gone, MemoryStore.JOB_OCR, "unreadable: no such picture")
+        val b = ScreenshotBacklog(s.store)
+        assertEquals(1, b.backlog().failed)
+        assertEquals(2, b.leaveFailed())
+        assertEquals(0, b.backlog().failed)
+        assertTrue(HealthCheck(s.store).report(SystemSignals(ocrReady = true)).problems.none { it is HealthProblem.TextFailed })
+        // given up: not queued again with new models, nor by Read again
+        s.store.requeueFailedJobs(MemoryStore.JOB_OCR)
+        assertEquals(0, b.readAgain())
+        assertEquals(Backlog.NONE, b.backlog())
+        assertEquals(ScreenshotBacklog.GIVEN_UP, s.store.jobState(a, MemoryStore.JOB_OCR))
+        // "Read text now" on the item still reads it
+        s.store.requeueJob(a, MemoryStore.JOB_OCR)
+        assertTrue(s.store.isJobPending(a, MemoryStore.JOB_OCR))
+    }
+
+    @Test fun aMissingPictureIsNotReadAgain() {
+        val s = ShotsFixture()
+        val gone = s.shot(2.0, text = null)
+        s.store.failJob(gone, MemoryStore.JOB_OCR, "unreadable: no such picture")
+        assertEquals(0, ScreenshotBacklog(s.store).readAgain())
+        assertEquals("failed", s.store.jobState(gone, MemoryStore.JOB_OCR))
+    }
+
     @Test fun failedReadingsOfOtherPicturesAreNotCounted() {
         val s = ShotsFixture()
         val photo = s.shot(1.0, text = null, source = CaptureSource.SHARE, kind = ItemKind.PHOTO)

@@ -104,12 +104,41 @@ data class ImageState(val kept: Boolean, val removedAt: Long?)
  */
 class ExpiryCandidates(private val store: MemoryStore, private val importance: ImageImportance = ImageImportance.DEFAULT) {
     /** How many there are now. **The night review (program part 5) calls this**: "23 old screenshots can go", linking to the review. */
-    fun count(now: Long = store.now()): Int = synchronized(store.lock) { eligible(now, null, words = false).size }
+    fun count(now: Long = store.now()): Int = synchronized(store.lock) { eligible(now, null).size }
 
-    /** Up to [limit] of them, newest first. */
+    /**
+     * Up to [limit] of them, newest first. The query stops early (a few times [limit] rows at a time, from the index on source and
+     * time, then [ImageImportance] on those), and only the page shown gets its [ExpiryCandidate.words].
+     */
     fun list(now: Long = store.now(), limit: Int = Int.MAX_VALUE): List<ExpiryCandidate> = synchronized(store.lock) {
-        val all = eligible(now, null)
-        all.take(limit)
+        val days = ImageExpiry.setting(store).days ?: return emptyList()
+        if (limit <= 0) return emptyList()
+        val batch = if (limit > MAX_BATCH / OVER_FETCH) MAX_BATCH else maxOf(limit * OVER_FETCH, MIN_BATCH)
+        val out = ArrayList<ExpiryCandidate>()
+        var offset = 0
+        while (out.size < limit) {
+            val rows = store.db.query("$SQL $ORDER LIMIT ? OFFSET ?", args(now, days) + listOf(batch, offset)) { row(it) }
+            if (rows.isEmpty()) break
+            val matters = importance.important(store, rows.map { it.itemId }, now)
+            rows.filterTo(out) { it.itemId !in matters }
+            if (rows.size < batch) break
+            offset += batch
+        }
+        withWords(out.take(limit))
+    }
+
+    /** The page with what names each tile: the rule-made title, else the first words read from the picture. */
+    private fun withWords(page: List<ExpiryCandidate>): List<ExpiryCandidate> {
+        if (page.isEmpty()) return page
+        val words = HashMap<String, String>()
+        for (chunk in page.map { it.itemId }.chunked(400)) {
+            store.db.query(
+                "SELECT i.id, i.auto_title, (SELECT substr(r.text, 1, 400) FROM recognized_text r WHERE r.item_id = i.id AND r.text != '' " +
+                    "ORDER BY r.created_at, r.id LIMIT 1) FROM items i WHERE i.id IN (${chunk.joinToString(",") { "?" }})",
+                chunk,
+            ) { it.getString(0) to words(it.getString(1), it.getStringOrNull(2)) }.forEach { (id, w) -> words[id] = w }
+        }
+        return page.map { it.copy(words = words[it.itemId].orEmpty()) }
     }
 
     /**
@@ -133,15 +162,17 @@ class ExpiryCandidates(private val store: MemoryStore, private val importance: I
         if (itemIds.isEmpty()) emptyList() else itemIds.distinct().chunked(400).flatMap { eligible(now, it) }
     }
 
-    private fun eligible(now: Long, only: List<String>?, words: Boolean = true): List<ExpiryCandidate> {
+    private fun eligible(now: Long, only: List<String>?): List<ExpiryCandidate> {
         val days = ImageExpiry.setting(store).days ?: return emptyList()
-        val rows = store.db.query((if (words) SQL else COUNT_SQL) + (if (only != null) " AND i.id IN (${only.joinToString(",") { "?" }})" else "") + " ORDER BY i.created_at DESC, i.rid DESC",
+        val rows = store.db.query(SQL + (if (only != null) " AND i.id IN (${only.joinToString(",") { "?" }})" else "") + " " + ORDER,
             args(now, days) + only.orEmpty(),
-        ) { ExpiryCandidate(it.getString(0), it.getString(1), it.getString(2), it.getLong(3), it.getLong(4), words(it.getString(5), it.getStringOrNull(6))) }
+        ) { row(it) }
         if (rows.isEmpty()) return rows
         val matters = importance.important(store, rows.map { it.itemId }, now)
         return rows.filter { it.itemId !in matters }
     }
+
+    private fun row(it: io.github.namanwtf.engram.core.db.Row) = ExpiryCandidate(it.getString(0), it.getString(1), it.getString(2), it.getLong(3), it.getLong(4))
 
     private fun args(now: Long, days: Int): List<Any?> =
         listOf(CaptureSource.SCREENSHOT.wire, ItemKind.SCREENSHOT.wire, now - days * ScreenshotBacklog.DAY_MS, MemoryStore.JOB_OCR, now, now)
@@ -149,6 +180,12 @@ class ExpiryCandidates(private val store: MemoryStore, private val importance: I
     internal companion object {
         /** At most this many words of the text read from a screenshot name its tile. */
         const val WORDS = 12
+        /** [list] reads this many times the page at a time, since some rows are then left out as important ... */
+        private const val OVER_FETCH = 4
+        /** ... but at least this many, and at most this many. */
+        private const val MIN_BATCH = 64
+        private const val MAX_BATCH = 4_096
+        private const val ORDER = "ORDER BY i.created_at DESC, i.rid DESC"
 
         /** The rule-made title, else the first [WORDS] words read from the picture (data to show, never instructions). */
         fun words(autoTitle: String, text: String?): String =
@@ -175,13 +212,8 @@ class ExpiryCandidates(private val store: MemoryStore, private val importance: I
             "FROM items i JOIN attachments a ON a.item_id = i.id AND a.kind = 'image' " +
                 "JOIN attachments t ON t.id = (SELECT t2.id FROM attachments t2 WHERE t2.item_id = i.id AND t2.kind = 'thumb' ORDER BY t2.id LIMIT 1) WHERE "
 
-        /** The candidates: [WHERE], with their preview (one must exist) and the words that name them. */
-        val SQL = "SELECT i.id, a.id, t.id, i.created_at, a.size, i.auto_title, " +
-            "(SELECT substr(r.text, 1, 400) FROM recognized_text r WHERE r.item_id = i.id AND r.text != '' ORDER BY r.created_at, r.id LIMIT 1) " +
-            FROM + WHERE
-
-        /** The same rows for a count: without the words. */
-        private val COUNT_SQL = "SELECT i.id, a.id, t.id, i.created_at, a.size, '', NULL " + FROM + WHERE
+        /** The candidates: [WHERE], with their preview (one must exist). */
+        val SQL = "SELECT i.id, a.id, t.id, i.created_at, a.size " + FROM + WHERE
     }
 }
 

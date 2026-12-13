@@ -156,6 +156,22 @@ class ImageExpiryTest {
         assertEquals(emptyList(), ExpiryCandidates(s.store).needingPreview(s.now, 10))
     }
 
+    @Test fun aPageIsReadInBatchesAndOnlyThePageIsNamed() {
+        val s = ShotsFixture()
+        // 80 old screenshots, newest first; the 70 newest matter, so a page of 5 needs a second batch (64 rows at a time)
+        val shots = (0 until 80).map { s.shot(40.0 + it, "words of shot $it") }
+        val important = shots.take(70).toSet()
+        val c = ExpiryCandidates(s.store, ImageImportance.items { important })
+        val page = c.list(s.now, 5)
+        assertEquals(shots.drop(70).take(5), page.map { it.itemId })
+        assertTrue(page.all { it.words.isNotBlank() }, page.toString())
+        assertEquals(shots.drop(70), c.list(s.now).map { it.itemId })
+        assertEquals(10, c.count(s.now))
+        assertEquals(emptyList(), c.list(s.now, 0))
+        // the same rows as the whole list, page by page
+        assertEquals(shots.take(3), ExpiryCandidates(s.store, ImageImportance.NONE).list(s.now, 3).map { it.itemId })
+    }
+
     @Test fun whatThePersonWroteAboutAScreenshotKeepsIt() {
         val s = ShotsFixture()
         val titled = s.shot(40.0, "a meme")
@@ -203,6 +219,8 @@ class ImageExpiryTest {
         assertFalse(p.anyMissing())
         // never pending, so no reader of the queue picks it up; the OCR backlog does not count it
         assertTrue(s.store.pendingJobs().none { it.second == ShotPreviews.JOB_PREVIEW })
+        s.store.requeueFailedJobs()
+        assertTrue(p.isUndecodable(bad), "a new model does not turn the mark into work")
         assertEquals(0, ScreenshotBacklog(s.store).backlog().failed)
 
         s.store.forgetter.forgetItem(bad)

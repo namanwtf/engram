@@ -610,10 +610,13 @@ class MemoryStore(
         }
     }
 
-    /** Failed jobs (of [kind], or of every kind) are tried again, from zero attempts: for example after a new model was installed. */
+    /**
+     * Failed jobs (of [kind], or of every kind) are tried again, from zero attempts: for example after a new model was installed. Never
+     * the `preview` mark of a picture that cannot be decoded (D192): it is not work to run.
+     */
     fun requeueFailedJobs(kind: String? = null) = synchronized(lock) {
-        if (kind == null) db.execute("UPDATE jobs SET state = 'pending', attempts = 0 WHERE state = 'failed'")
-        else db.execute("UPDATE jobs SET state = 'pending', attempts = 0 WHERE state = 'failed' AND kind = ?", listOf(kind))
+        if (kind == null) db.execute("UPDATE jobs SET state = 'pending', attempts = 0 WHERE state = 'failed' AND kind != 'preview'")
+        else db.execute("UPDATE jobs SET state = 'pending', attempts = 0 WHERE state = 'failed' AND kind = ? AND kind != 'preview'", listOf(kind))
     }
 
     // ---- reading --------------------------------------------------------------------------------------------------------

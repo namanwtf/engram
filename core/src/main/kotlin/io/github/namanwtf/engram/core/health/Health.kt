@@ -110,7 +110,9 @@ sealed interface HealthProblem {
 
     /**
      * Screenshots whose text could not be read after every try (D191): [count] of them. They wait for nothing, so the week would pass
-     * unseen; "Read again" queues them once more. [canRead] as for [TextWaiting].
+     * unseen; "Read again" queues them once more, and "Leave it" ([io.github.namanwtf.engram.core.shots.ScreenshotBacklog.leaveFailed])
+     * gives up on them so the line goes. A reading that failed because the picture file is gone is not counted. [canRead] as for
+     * [TextWaiting].
      */
     data class TextFailed(override val key: String, val count: Int, val canRead: Boolean) : HealthProblem {
         override val fix get() = if (canRead) HealthFix.READ_AGAIN else HealthFix.MODELS
