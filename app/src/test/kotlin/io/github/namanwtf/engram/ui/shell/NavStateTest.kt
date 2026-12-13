@@ -185,4 +185,18 @@ class NavStateTest {
         n.openDay(d2) // another date: a day over the memory, back returns to it
         assertEquals(listOf<Detail>(Detail.Day(d1), Detail.Item("a"), Detail.Day(d2)), n.stack.toList())
     }
+
+    @Test fun theBriefOpensOnHomeAndOnlyItsKindAndDateAreSaved() {
+        val n = NavState(Dest.SETTINGS, listOf(Detail.Settings(io.github.namanwtf.engram.ui.settings.SettingsPage.BRIEFS)))
+        n.openBrief()
+        assertEquals(Dest.HOME, n.dest)
+        assertEquals(listOf<Detail>(Detail.Brief()), n.stack.toList())
+        n.openBrief(Detail.Brief("night", d1)) // the switch replaces it, back still leaves it
+        assertEquals(listOf<Detail>(Detail.Brief("night", d1)), n.stack.toList())
+        n.push(Detail.Item("a"))
+        assertEquals(listOf("HOME", "b:night:2026-12-11", "i:a"), save(n))
+        assertEquals(listOf<Detail>(Detail.Brief("night", d1), Detail.Item("a")), restore(save(n))!!.stack.toList())
+        assertEquals(Detail.Brief(), decodeDetail("b:"))
+        assertEquals(Detail.Brief(), decodeDetail("b:evening:2026-12-11"))
+    }
 }
