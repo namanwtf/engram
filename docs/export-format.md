@@ -5,6 +5,10 @@ corrections the person made, what they did with cards, and which capture sources
 `core/.../export/Exporter.kt` and read by `core/.../export/Restorer.kt`; `core/.../export/ExportFormat.kt` holds the constants and
 the record codec. This document is the contract: a file that follows it restores; anything else is refused.
 
+Automatic backups (decisions D130 to D137) are files of this same format, written by the same `Exporter` into the folder the person
+picked and named `engram-backup-<set>-<UTC time>.engram`; nothing in the format tells them from an export, and they restore the same
+way.
+
 The format is meant to be reused later (a sync between two phones of the same person would send the same records). Nothing in this
 version talks to a network: Engram has no network permission.
 

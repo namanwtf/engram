@@ -156,7 +156,7 @@ The format is in `docs/export-format.md`; the choices are decisions D90 to D98.
 ## Automatic backup: keys and timing
 
 Since D130 Engram can write a backup by itself into one folder the person picked once. This section is the design of its keys; the
-decisions are D130 to D136.
+decisions are D130 to D137.
 
 - **The file is an export, nothing new.** Every automatic backup is an ENGX format 1 file (above, and docs/export-format.md), written
   by the same `Exporter` and read back by the same `Exporter.verify`. Its key is the export key of D90: export root =
@@ -165,8 +165,8 @@ decisions are D130 to D136.
   else: not the old phone, not its Keystore, not any file kept on it.
 - **Where the key comes from at backup time.** From the backup words the vault keeps (`vault/words.sealed`, sealed under a key from
   MK, D100), opened only while the memory is open, checked against `mk.rec` and the open master key as for an export (D106). The export
-  root exists in memory for one run, is zeroed when the run ends and when the memory locks, and is never written anywhere: not in
-  preferences, not wrapped by the Keystore, not in the job's extras. A memory that keeps no words (made by 0.1.0 and never given them)
+  root exists in memory for one run and is zeroed when the run ends (a lock ends it at the next record), and is never written
+  anywhere: not in preferences, not wrapped by the Keystore, not in the job's extras. A memory that keeps no words (made by 0.1.0 and never given them)
   cannot back up by itself; Settings > Backup says so and offers to type them.
 - **Why the backup runs only while Engram is unlocked (option a).** The backup needs both the export root and the open database, and
   both need MK, which exists only while the memory is open. So the job is armed when the memory opens and a backup is due, has the
@@ -215,6 +215,13 @@ decisions are D130 to D136.
   at the next run (the process was killed) is deleted first. A folder whose app cannot rename gets a copy under the final name that is
   read back and checked again before the `.partial` goes; until then the note names it, so a crash leaves nothing that looks good.
   The rename and the delete are the folder app's own operations: Engram cannot make them atomic on a provider that is not.
+- **Not verified without a phone**: the folder picker and the persistable grant on the owner's phone (an SD card or USB drive that is
+  unplugged, a grant after an update of the folder's app), which providers support rename (the copy path is tested on the JVM only),
+  how a sync app treats a `.partial` while it is written (Syncthing may copy it, encrypted, before Engram renames or deletes it; the
+  other side then follows the rename or the delete), whether a cloud drive app's provider hands back its own cached copy on read-back
+  (which would make the check prove less, as for an export), how MagicOS treats a charging-constrained job of an app it stops quickly,
+  and how long a backup of a real two-year memory takes (D137 is an estimate). The instrumented test writes into a plain directory
+  with the real SQLCipher store and restores the file into a new vault; it is compiled here and runs on the emulators in CI.
 
 ## Capture while locked: the sealed inbox
 

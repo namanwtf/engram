@@ -21,6 +21,8 @@
   - `crypto/` AEAD file format (STREAM, 64 KiB chunks, streamed both ways), HKDF, sealed box (ECIES P-256), recovery phrase.
   - `export/` the export file (docs/export-format.md): header and record codec, `Exporter` (streams the memory out), `Restorer`
     (streams it into an empty memory and rebuilds everything derived).
+  - `backup/` automatic backup (D130 to D137): `AutoBackup` writes an export into a `BackupFolder`, reads it back, names it and
+    rotates the old ones; `BackupNames`; `BackupHealth` (`lastBackupAgeDays`, due, status: the health hook).
   - `db/` `SqlDb` interface, schema and migrations.
   - `store/` `MemoryStore`: capture, event log, items, graph, corrections, forget, audit, metrics.
   - `extract/` rules (dates in English/Hindi/Hinglish, promises, questions, bookings, people, amounts) and `GistRules`, the title and
@@ -152,4 +154,19 @@ and a log, is not built.
 ```
 
 Both run in a coroutine of the open session, in the foreground, with progress and cancel; no job, no service.
+
+## Automatic backup
+
+```
+ Settings > Backup: Choose a folder ──► system folder picker (OPEN_DOCUMENT_TREE) ──► persistable grant kept (engram_backup prefs)
+ unlock ──► due today and a folder? ──► job 4215 (charging, battery not low)        "Back up now" ──► job 4216 (at once)
+ lock ──► both jobs cancelled; a run stops at its next record
+ job ──► Backups.run (one at a time) ──► export root from the kept words ──► AutoBackup:
+          clean what a killed run left ──► <name>.partial (named in the ledger first) ──► Exporter (store's lock held) ──► closed
+          ──► read back from the folder, Exporter.verify ──► rename to <name>.engram (or a checked copy) ──► audit row ──► rotate
+ Forget everything ──► "Delete old backups now" on the Forget and Backup pages
+```
+
+The folder is a `SafBackupFolder` (Storage Access Framework, by display name); the JVM tests use `DirBackupFolder`. A backup file is
+an ordinary export and restores through the first screen's "Restore from a backup".
 
