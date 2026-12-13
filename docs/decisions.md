@@ -821,7 +821,8 @@ itself; notifications per enabled app) its rhythm, and the problems in this orde
    job has run again after it; turning battery saving off or "I changed these" in the maker step settles it. Fix: the background
    steps of the guide.
 4. *Restart missed*: the phone restarted more than 10 minutes ago and Engram's boot receiver has not run for it (the phone probably
-   blocks auto-launch; screenshots then wait until Engram is opened). Fix: the maker's app-launch page.
+   blocks auto-launch; screenshots then wait until Engram is opened). The receiver notes its run even when the app's own start has
+   already armed the job. Fix: the maker's app-launch page.
 5. *Unusually quiet*, from the item log (`items.created_at`, the real time of each capture), never from a timer. Built so that a
    healthy source is almost never called quiet: a false alarm costs trust, a real stop is caught a little later instead.
    - A source needs 7 days of history and 10 captures. Its rate is shown as the median of captures per day over the last 14 days.
@@ -832,7 +833,8 @@ itself; notifications per enabled app) its rhythm, and the problems in this orde
    - With at least 8 such stretches, the source is quiet when the silence is at least 6 hours and three typical gaps, the stretches
      held on average at least 4.6 bursts (a source behaving as before would have stayed silent this long with a chance under 1 %,
      e^-4.6), and at most one in ten of them was empty. With fewer, it is quiet only after two days and twice the longest gap it had.
-   - A source switched on before the 56 days that are read, with nothing in all of them, is reported as silent for weeks.
+   - A source switched on before the 56 days that are read, with nothing in all of them, is reported as silent for weeks, after
+     the sources that are quiet now.
    - A simulation of healthy sources (a steady chat, a busy app, a slow app, a bursty app, screenshots) looked at every two hours
      for 25 days gave under 1 % false alarms when measured (QuietRulesTest fails above 2 %), where the first rule (85 % of at least 4 windows) gave about 13 %;
      the same simulation stopped on a Wednesday is caught within a day for an app with one an hour, within three days for the bursty
@@ -845,7 +847,8 @@ problem higher up. The report is computed while Home or the guide is on screen: 
 memory changes meanwhile; five seconds after the last of them has gone nothing is computed (no work in the background). The morning
 brief of a later part of the program calls the same `report`. Nothing is posted. Per watched source the report keeps two times in the
 vault's meta table (not exported): the latest capture it saw, so that forgetting the newest items is not taken for a silence, and
-the time of "That's normal". Forgetting the source or everything removes them, and a source that is no longer watched loses them at
+the time of "That's normal". When the newest capture of a source is forgotten (even one no report has seen), the Forgetter sets that
+time to the time of the forget, so the exact time of the forgotten capture is not kept. Forgetting the source or everything removes them, and a source that is no longer watched loses them at
 the next report (tests prove both). Home shows one quiet line with the first problem and its one tap; the guide shows every source.
 
 **D123. Maker settings come from one data file, and every page is resolved before it is opened.** `:core`
@@ -863,4 +866,5 @@ phone, the owner's Honor Magic V6 included: they come from public notes on maker
 when the Home card was put away, the maker the person confirmed, whether the battery question was asked and whether battery saving
 was off when last looked at, for the screenshot job the time it was found missing, the time it last ran and the boot count when it
 was armed, and the boot count Engram was last started for. Times, counts and flags only; no content, no app names (the per-app times
-of D122 are in the vault). The settings pages the guide opens get the lock's two-minute grace of D95, as the photo picker does.
+of D122 are in the vault). The settings pages the guide opens get the lock's grace of D95, as the photo picker does, but five minutes instead of two: a maker's
+app-launch dialogs take time.

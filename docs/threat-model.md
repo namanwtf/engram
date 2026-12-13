@@ -501,8 +501,9 @@ Alarms are armed again at boot and whenever a reminder is set, not at every star
 optimisation, screen lock, the screenshot job, whether the listener is connected) and the times of captures in the open memory, and
 only while Home or the guide is on screen. They post nothing; the health line on Home is drawn only while Engram is unlocked, and it
 names an app (its label) only on the person's own screen. In the vault (meta table, not exported) the report keeps per watched source
-the time of the latest capture it saw and of the person's "That's normal": after forgetting single items, the time of the latest
-capture of that app stays (a time, no content) until the source or everything is forgotten, or the source is switched off. The plain
+the time of the latest capture it saw and of the person's "That's normal". Forgetting the newest items of an app replaces that time by
+the time of the forget, so the time of a forgotten capture is not kept; the mark (a time, no content) goes when the source or
+everything is forgotten, or the source is switched off. The plain
 preferences gain times, counts and flags only (D124): when the Home card was put away, the confirmed maker, the battery answers, when
 the screenshot job last ran, was found missing and was armed, and the boot count Engram was started for. Someone who can read app data
 learns roughly when Engram last handled a screenshot, not what was in it.
@@ -539,7 +540,8 @@ its matching). Not verified on a phone, including the owner's Honor Magic V6 on 
 class name in the table is unverified), Android's battery question and whether MagicOS honours it, whether "Manage manually" keeps the
 listener and the screenshot job alive, the listener rebind after the phone stopped it, telling a dropped job from a reboot by the boot
 count, the boot broadcast arriving (or not) after a restart on MagicOS, the job after an app update, the notification permission flow
-from the guide, the lock's grace while a settings page is open, and the guide's layout on both fold states. The false-alarm rate of
+from the guide, the lock's five-minute grace while a settings page the guide opened is on screen (longer than the two minutes of
+D95: while it lasts, someone who picks up the unlocked phone in a maker's settings can switch back to an open Engram), and the guide's layout on both fold states. The false-alarm rate of
 the quiet rule is measured on simulated sources only, not on real notification histories.
 
 ## What root can and cannot do
