@@ -33,6 +33,9 @@ import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.model.TranscriptInfo
 import io.github.namanwtf.engram.core.model.TranscriptWrite
 import io.github.namanwtf.engram.core.model.UserState
+import io.github.namanwtf.engram.core.people.OpenLoops
+import io.github.namanwtf.engram.core.people.OwnerWritten
+import io.github.namanwtf.engram.core.people.People
 import io.github.namanwtf.engram.core.search.Embedder
 import io.github.namanwtf.engram.core.search.HashingEmbedder
 import io.github.namanwtf.engram.core.search.VectorCodec
@@ -89,6 +92,10 @@ class MemoryStore(
     val local = LocalSources(this)
     /** What matters to the person: important people, goals, work and personal labels, and their feedback (D170 to D174). */
     val matters = io.github.namanwtf.engram.core.matters.Matters(this)
+    /** What is still open between the owner and the people in their day (D180 to D186). Engram's own screens and briefs only. */
+    val loops = OpenLoops(this)
+    /** The person pages: who someone is, when they last came up, every memory with them (D180, D184). Engram's own screens only. */
+    val people = People(this)
 
     /** Loads vectors into memory after unlock. Vectors from another model are recomputed lazily by [reindexVectors]. */
     fun open() = synchronized(lock) {
@@ -305,7 +312,7 @@ class MemoryStore(
     fun analyze(itemId: String) = synchronized(lock) {
         db.transaction {
             val item = getItemInternal(itemId) ?: return@transaction
-            val ctx = ExtractionContext(item.createdAt, zone, item.direction, item.sender)
+            val ctx = ExtractionContext(item.createdAt, zone, item.direction, item.sender, ownerWrote = OwnerWritten.of(item))
             // the text read from the item's pictures is analysed after its own text (spans index into AnalysedText.of(item))
             // calls and stays are what their source said, not text to read (D142): no rule runs on them, no gist is made
             if (LocalOnly.isLocalOnly(item)) { analyzeLocal(item); return@transaction }
@@ -381,7 +388,7 @@ class MemoryStore(
             db.execute("UPDATE items SET auto_title = '', auto_summary = '', gist_v = ? WHERE id = ?", listOf(GistRules.VERSION, item.id))
             return
         }
-        val ctx = ExtractionContext(item.createdAt, zone, item.direction, item.sender)
+        val ctx = ExtractionContext(item.createdAt, zone, item.direction, item.sender, ownerWrote = OwnerWritten.of(item))
         val facts = graph.extractionsOf(item.id).filter { it.userState != UserState.REJECTED }
             .map { GistFact(it.kind, it.value, it.start, it.end, it.confidence, it.epochMs, it.attrs) }
         val g = runCatching { GistRules.of(AnalysedText.of(item), facts, ctx, item.title) }.getOrDefault(Gist.EMPTY)

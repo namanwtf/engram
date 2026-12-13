@@ -19,9 +19,9 @@ data class ForgetReport(val items: Int, val files: Int)
 
 /**
  * Forget cascades through the event log, items, attachments (rows, keys and files), text read from pictures (OCR), extractions, graph
- * links, commitments, cards, embeddings, full-text rows, queued jobs, transcript records, pending confirmations and the feedback taps on the
- * item (D173), then the in-memory vector index. Forgetting a person also takes them off the important list and the labels, with every tap
- * about them. After the transaction the files
+ * links, commitments, cards, embeddings, full-text rows, queued jobs, transcript records, pending confirmations, the feedback taps on the
+ * item (D173) and the marks of open loops (a snooze, "still open"), then the in-memory vector index. Forgetting a person also takes them
+ * off the important list and the labels, with every tap about them. After the transaction the files
  * are deleted, the full-text segments are merged and the database is vacuumed so no page keeps the old text (secure_delete is on for
  * the SQLCipher handle). The audit log records that a forget happened and how much, never what.
  */
@@ -106,6 +106,8 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
             }
             // a call keeps the name the phone gave it, outside the people graph (D142): found by name, it goes too, the number stays
             val calls = store.local.dropCallNames(names)
+            // a snooze or "still open" on a promise to or from them goes with the promise (D186)
+            store.loops.forgetPromiseMarksOf(entityId)
             for (cid in db.query("SELECT id FROM commitments WHERE entity_id = ?", listOf(entityId)) { it.getString(0) }) db.execute("DELETE FROM cards WHERE dedupe_key = ?", listOf("follow_up:$cid"))
             dropEntity(entityId)
             // important, labelled, and every tap about them; their items that stay keep a nameless Personal mark if they were Personal
@@ -132,6 +134,7 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
             db.execute("INSERT INTO forget_lock(id) VALUES(1)")
             for (t in listOf("links", "commitments", "entity_aliases", "entities", "extractions", "recognized_text", "cards", "jobs", "transcripts", "pending_confirmations", "events", "source_tombstones", "calls", "stays", "places")) db.execute("DELETE FROM $t")
             HealthMarks.forget(db, null)
+            store.loops.forgetAllMarks()
             // the call log is not read again before now (the forgotten calls of the last days would come back), and no stay is open
             store.local.restartCallCursor()
             store.local.clearDetectorState()
@@ -185,6 +188,8 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
             store.matters.forgetItems(ids) // "Not important" and "More like this" taps on them, and their own work or personal marks
             store.matters.forgetGoneApps() // once, after the items went: the labels of apps nothing is kept from any more (D173)
             store.graph.collectOrphans()
+            // a snooze or "still open" on a loop of these memories (D186)
+            store.loops.forgetMarksOf(ids)
             // the health report's "latest capture seen" must not keep the time of what was just forgotten, nor read the forget as a silence
             HealthMarks.forgotten(db, captured, store.now())
             // AI audit rows name the items they sent; ids are ULIDs (they carry the creation time), so they go with the item

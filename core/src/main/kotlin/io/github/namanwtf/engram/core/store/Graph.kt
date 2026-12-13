@@ -54,6 +54,62 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
         return id
     }
 
+    /**
+     * The entity a name already stands for, without making one: its own name, then an alias, then (for a person, with [firstName]) a bare
+     * first name that exactly one known person starts with. Null when there is none, or the person said it is not a thing.
+     */
+    fun find(type: String, name: String, firstName: Boolean = true): String? {
+        val norm = Text.normName(name)
+        if (norm.isEmpty()) return null
+        db.queryOne("SELECT id, user_state FROM entities WHERE type = ? AND norm = ?", listOf(type, norm)) { it.getString(0) to it.getString(1) }?.let {
+            return if (it.second == UserState.REJECTED.wire) null else it.first
+        }
+        db.queryOne(
+            "SELECT e.id, e.user_state FROM entity_aliases a JOIN entities e ON e.id = a.entity_id WHERE e.type = ? AND a.alias_norm = ?",
+            listOf(type, norm),
+        ) { it.getString(0) to it.getString(1) }?.let { return if (it.second == UserState.REJECTED.wire) null else it.first }
+        if (firstName && type == "person" && !norm.contains(' ')) {
+            val candidates = db.query("SELECT id FROM entities WHERE type = 'person' AND user_state != 'rejected' AND norm LIKE ?", listOf("$norm %")) { it.getString(0) }
+            if (candidates.size == 1) return candidates[0]
+        }
+        return null
+    }
+
+    /**
+     * "This memory is about someone else" (a wrong merge, or a first name that went to the wrong person): the mention of [entityId] by
+     * [itemId] moves to the person called [name] (found, or made for it). The old link is kept, rejected, so analysing the item again does
+     * not bring it back, and the new one keeps where the mention came from (its extraction) with `how = user:split`. Promises of that
+     * memory to or from the old person follow. When [name] was an alias of the old person, it stops being one. Returns the person the
+     * mention went to, or null when there was nothing to move.
+     */
+    fun splitMention(entityId: String, itemId: String, name: String): String? {
+        val norm = Text.normName(name)
+        if (norm.isEmpty()) return null
+        val from = db.queryOne("SELECT type, norm FROM entities WHERE id = ?", listOf(entityId)) { it.getString(0) to it.getString(1) } ?: return null
+        if (from.second == norm) return null
+        val old = db.query(
+            "SELECT id, confidence, extraction_id FROM links WHERE src_type = 'item' AND src_id = ? AND rel = 'mentions' AND dst_type = 'entity' AND dst_id = ? AND user_state != 'rejected'",
+            listOf(itemId, entityId),
+        ) { Triple(it.getString(0), it.getDouble(1), it.getStringOrNull(2)) }.firstOrNull() ?: return null
+        db.execute("DELETE FROM entity_aliases WHERE entity_id = ? AND alias_norm = ?", listOf(entityId, norm))
+        val target = (find(from.first, name, firstName = false)?.takeIf { it != entityId }) ?: run {
+            db.queryOne("SELECT id FROM entities WHERE type = ? AND norm = ?", listOf(from.first, norm)) { it.getString(0) }
+                ?.also { db.execute("UPDATE entities SET user_state = 'confirmed' WHERE id = ?", listOf(it)) }
+                ?: Ids.new(now()).also { db.execute("INSERT INTO entities(id, type, name, norm, created_at, user_state) VALUES(?,?,?,?,?,'confirmed')", listOf(it, from.first, name.trim(), norm, now())) }
+        }
+        db.execute("UPDATE links SET user_state = 'rejected' WHERE id = ?", listOf(old.first))
+        val existing = db.queryOne(
+            "SELECT id FROM links WHERE src_type = 'item' AND src_id = ? AND rel = 'mentions' AND dst_type = 'entity' AND dst_id = ?", listOf(itemId, target),
+        ) { it.getString(0) }
+        if (existing != null) db.execute("UPDATE links SET user_state = 'corrected' WHERE id = ?", listOf(existing))
+        else db.execute(
+            "INSERT INTO links(id, src_type, src_id, rel, dst_type, dst_id, confidence, item_id, extraction_id, how, created_at, user_state) VALUES(?,?,?,?,?,?,?,?,?,?,?,'corrected')",
+            listOf(Ids.new(now()), "item", itemId, "mentions", "entity", target, old.second, itemId, old.third, HOW_SPLIT, now()),
+        )
+        db.execute("UPDATE commitments SET entity_id = ?, user_state = 'corrected' WHERE item_id = ? AND entity_id = ?", listOf(target, itemId, entityId))
+        return target
+    }
+
     /** Records that [itemId] mentions the named entity. */
     fun mention(itemId: String, type: String, name: String, confidence: Float, extractionId: String?, how: String) {
         // a call or a stay never names an entity (D142), whoever asks: the graph is shared by every item and reaches other apps
@@ -223,9 +279,13 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
             val near = all.filter { it.kind == ExtractionKind.PERSON && it.confidence >= 0.6f }.minByOrNull { kotlin.math.abs(it.start - e.start) }
             near?.let { resolve("person", it.value) } ?: item.sender?.let { resolve("person", it) }
         } else item.sender?.let { resolve("person", it) }
+        val direction = if (mine) "mine" else "theirs"
+        val what = e.attrs[PromiseAttrs.WHAT] ?: e.value
+        // a promise the person already judged (moved to another person, said is not one) is not made a second time beside it
+        if (db.count("SELECT COUNT(*) FROM commitments WHERE item_id = ? AND direction = ? AND what = ? AND user_state != 'auto'", listOf(item.id, direction, what)) > 0) return
         db.execute(
             "INSERT INTO commitments(id, item_id, extraction_id, direction, entity_id, what, due_at, confidence, created_at) VALUES(?,?,?,?,?,?,?,?,?)",
-            listOf(Ids.new(now()), item.id, extractionId, if (mine) "mine" else "theirs", entityId, e.attrs[PromiseAttrs.WHAT] ?: e.value, e.attrs[PromiseAttrs.DUE]?.toLongOrNull(), e.confidence.toDouble(), now()),
+            listOf(Ids.new(now()), item.id, extractionId, direction, entityId, what, e.attrs[PromiseAttrs.DUE]?.toLongOrNull(), e.confidence.toDouble(), now()),
         )
     }
 
@@ -237,6 +297,11 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
         db.execute(
             "DELETE FROM entities WHERE user_state != 'rejected' AND id NOT IN (SELECT dst_id FROM links WHERE dst_type = 'entity') AND id NOT IN (SELECT entity_id FROM commitments WHERE entity_id IS NOT NULL)",
         )
+    }
+
+    companion object {
+        /** The `how` of a link the person moved to another person ([splitMention]). */
+        const val HOW_SPLIT = "user:split"
     }
 
     private fun attrs(s: String): Map<String, String> = try {
