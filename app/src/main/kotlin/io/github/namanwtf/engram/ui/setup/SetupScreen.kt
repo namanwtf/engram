@@ -130,6 +130,7 @@ fun SetupScreen(model: SetupModel, onBack: (() -> Unit)?, onOpenPage: (SettingsP
             }
         }
         override fun normal(p: HealthProblem.Quiet) = model.markNormal(p)
+        override fun leave(p: HealthProblem.TextFailed) = model.leaveFailedScreenshots()
     }
 
     ScreenFrame(title = stringResource(R.string.settings_setup), onBack = onBack) {
@@ -167,6 +168,7 @@ interface StepActions {
     fun makerDone(done: Boolean)
     fun fix(p: HealthProblem)
     fun normal(p: HealthProblem.Quiet) {}
+    fun leave(p: HealthProblem.TextFailed) {}
 }
 
 /** The guide without Android: the steps, then the health of the sources. */
@@ -305,7 +307,8 @@ private fun HealthSection(report: HealthReport, labels: Map<String, String>, act
         report.checking -> Text(stringResource(R.string.health_checking), style = MaterialTheme.typography.bodyMedium)
         report.ok -> Text(stringResource(R.string.health_ok), style = MaterialTheme.typography.bodyMedium)
     }
-    for (p in report.problems) ProblemRow(p, labels, onFix = { actions.fix(p) }, onNormal = (p as? HealthProblem.Quiet)?.let { q -> { actions.normal(q) } })
+    for (p in report.problems) ProblemRow(p, labels, onFix = { actions.fix(p) }, onNormal = (p as? HealthProblem.Quiet)?.let { q -> { actions.normal(q) } },
+        onLeave = (p as? HealthProblem.TextFailed)?.let { f -> { actions.leave(f) } })
     for (s in report.sources) SourceRow(s, labels)
 }
 
@@ -315,11 +318,15 @@ private fun HealthSection(report: HealthReport, labels: Map<String, String>, act
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun ProblemRow(p: HealthProblem, labels: Map<String, String>, onFix: () -> Unit, modifier: Modifier = Modifier, onNormal: (() -> Unit)? = null) {
+fun ProblemRow(
+    p: HealthProblem, labels: Map<String, String>, onFix: () -> Unit, modifier: Modifier = Modifier, onNormal: (() -> Unit)? = null,
+    onLeave: (() -> Unit)? = null,
+) {
     val subject = problemSubject(p, labels)
     val fix = stringResource(fixLabel(p.fix))
     val fixDescription = stringResource(R.string.action_fix_for, fix, subject)
     val normalDescription = stringResource(R.string.action_thats_normal_for, subject)
+    val leaveDescription = stringResource(R.string.shots_leave_it_for, subject)
     Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = modifier.fillMaxWidth()) {
         Column(Modifier.padding(start = Spacing.m, end = Spacing.xs, top = Spacing.s, bottom = Spacing.xs)) {
             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
@@ -329,6 +336,10 @@ fun ProblemRow(p: HealthProblem, labels: Map<String, String>, onFix: () -> Unit,
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.End)) {
                 if (onNormal != null) TextButton(onClick = onNormal, modifier = Modifier.heightIn(min = Spacing.minTouch).semantics { contentDescription = normalDescription }) {
                     Text(stringResource(R.string.action_thats_normal))
+                }
+                // screenshots that could not be read: the person may give up on them, and the line goes (D191)
+                if (onLeave != null) TextButton(onClick = onLeave, modifier = Modifier.heightIn(min = Spacing.minTouch).semantics { contentDescription = leaveDescription }) {
+                    Text(stringResource(R.string.shots_leave_it))
                 }
                 FilledTonalButton(onClick = onFix, modifier = Modifier.heightIn(min = Spacing.minTouch).semantics { contentDescription = fixDescription }) { Text(fix) }
             }

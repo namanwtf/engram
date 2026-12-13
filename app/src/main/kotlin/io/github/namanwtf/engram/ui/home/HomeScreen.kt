@@ -145,6 +145,7 @@ interface HomeActions {
     fun dismissSetup() {}
     fun fixHealth(p: HealthProblem) {}
     fun healthNormal(p: HealthProblem.Quiet) {}
+    fun healthLeave(p: HealthProblem.TextFailed) {}
 
     // what matters (D170 to D173)
     fun feedback(r: Ranked, signal: Signal) {}
@@ -219,6 +220,7 @@ fun HomeScreen(
             }
         }
         override fun healthNormal(p: HealthProblem.Quiet) = models.setup.markNormal(p)
+        override fun healthLeave(p: HealthProblem.TextFailed) = models.shots.leaveFailed()
         override fun feedback(r: Ranked, signal: Signal) = home.feedback(r, signal)
         override fun openMatters() = onOpenMatters()
         override fun dismissMatters() = home.dismissMattersCard()
@@ -347,7 +349,8 @@ private fun ForYou(state: HomeState, backupCard: Boolean, selectedItemId: String
     val loops = LocalLoopsEntry.current
     LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding, verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         // one quiet line when a source looks stopped (D122): shown here, never pushed, with the one tap that may fix it
-        setup.problem?.let { p -> item(key = "health") { ProblemRow(p, setup.labels, onFix = { actions.fixHealth(p) }, onNormal = (p as? HealthProblem.Quiet)?.let { q -> { actions.healthNormal(q) } }) } }
+        setup.problem?.let { p -> item(key = "health") { ProblemRow(p, setup.labels, onFix = { actions.fixHealth(p) }, onNormal = (p as? HealthProblem.Quiet)?.let { q -> { actions.healthNormal(q) } },
+            onLeave = (p as? HealthProblem.TextFailed)?.let { f -> { actions.healthLeave(f) } }) } }
         setup.progress?.let { (done, total) -> item(key = "setup") { SetupCard(done, total, actions::openSetup, actions::dismissSetup) } }
         if (backupCard) item(key = "backup") { BackupCard(actions::openBackup, actions::dismissBackupCard) }
         if (naming != null && local != null) {

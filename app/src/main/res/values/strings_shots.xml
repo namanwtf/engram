@@ -22,6 +22,8 @@
         <item quantity="other">%d screenshots could not be read; the text-reading models are not in yet</item>
     </plurals>
     <string name="shots_read_again">Read again</string>
+    <string name="shots_leave_it">Leave it</string>
+    <string name="shots_leave_it_for">Leave it, for %1$s</string>
     <string name="health_text_waiting_name">Screenshot text</string>
     <string name="shots_read_now">Read now</string>
     <string name="shots_open_models">Open Models</string>

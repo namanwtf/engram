@@ -113,6 +113,16 @@ class ShotsModel(private val c: AppController, private val scope: CoroutineScope
         }
     }
 
+    /** "Leave it": the person gives up on the screenshots that could not be read; they stop counting (D191). */
+    fun leaveFailed() {
+        scope.launch {
+            when (c.change { ScreenshotBacklog(this).leaveFailed() }) {
+                is Outcome.Failed -> c.message(R.string.msg_action_failed)
+                else -> Unit
+            }
+        }
+    }
+
     /**
      * When the review opens: makes the previews of old screenshots that would be offered but have none yet, here in the foreground and
      * bounded ([ShotPreviewWork.forReview]), then shows them. A screenshot is never offered before its preview exists.

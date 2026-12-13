@@ -111,10 +111,13 @@ fun ScreenshotsSection(model: ShotsModel, onOpenReview: () -> Unit) {
                 pluralStringResource(R.plurals.shots_failed, b.failed, b.failed),
                 style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = Spacing.m),
             )
-            if (state.ocrReady && !reading) {
-                OutlinedButton(onClick = model::readAgain, modifier = Modifier.padding(horizontal = Spacing.m).heightIn(min = Spacing.minTouch)) {
-                    Text(stringResource(R.string.shots_read_again))
+            Row(Modifier.padding(horizontal = Spacing.m), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                if (state.ocrReady && !reading) {
+                    OutlinedButton(onClick = model::readAgain, modifier = Modifier.heightIn(min = Spacing.minTouch)) {
+                        Text(stringResource(R.string.shots_read_again))
+                    }
                 }
+                TextButton(onClick = model::leaveFailed, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.shots_leave_it)) }
             }
         }
 
@@ -171,6 +174,8 @@ fun OldScreenshotsScreen(model: ShotsModel, onBack: (() -> Unit)?) {
     LaunchedEffect(Unit) { model.preparePreviews() }
     // only ids are saved (no memory content): the ones the person unselected
     var unselected by rememberSaveable { mutableStateOf(listOf<String>()) }
+    // tiles whose preview cannot be shown: unselected once, so nothing unseen goes by default (the person may select them again)
+    var noPreview by rememberSaveable { mutableStateOf(listOf<String>()) }
     val items = review.items
     val chosen = items.filter { it.itemId !in unselected }
     ScreenFrame(title = stringResource(R.string.shots_review_title), onBack = onBack) {
@@ -202,7 +207,12 @@ fun OldScreenshotsScreen(model: ShotsModel, onBack: (() -> Unit)?) {
                         ) {
                             items(items, key = { it.itemId }) { c ->
                                 val selected = c.itemId !in unselected
-                                Tile(c, selected) { on -> unselected = if (on) unselected - c.itemId else unselected + c.itemId }
+                                Tile(
+                                    c, selected,
+                                    onMissing = {
+                                        if (c.itemId !in noPreview) { noPreview = noPreview + c.itemId; unselected = (unselected + c.itemId).distinct() }
+                                    },
+                                ) { on -> unselected = if (on) unselected - c.itemId else unselected + c.itemId }
                             }
                         }
                         Row(
@@ -231,11 +241,12 @@ fun OldScreenshotsScreen(model: ShotsModel, onBack: (() -> Unit)?) {
 
 /** One old screenshot: its preview, selected or not; a tap changes it. TalkBack hears its day, what it says, and if its preview fails. */
 @Composable
-private fun Tile(c: ExpiryCandidate, selected: Boolean, onChange: (Boolean) -> Unit) {
+private fun Tile(c: ExpiryCandidate, selected: Boolean, onMissing: () -> Unit, onChange: (Boolean) -> Unit) {
     val day = Format.dayHeading(LocalResources.current, Format.day(c.createdAt))
     val loader = LocalPictureLoader.current
     // null while loading; a failed load says so (to the eye with an icon, to TalkBack in words)
     val shown by produceState<Shown>(Shown.Loading, c.thumbId) { value = loader.load(c.thumbId, 256)?.let { Shown.Picture(it) } ?: Shown.Missing }
+    LaunchedEffect(shown) { if (shown == Shown.Missing) onMissing() }
     val what = if (c.words.isBlank()) stringResource(R.string.shots_tile_no_words, day) else stringResource(R.string.shots_tile, day, c.words)
     val description = if (shown == Shown.Missing) stringResource(R.string.shots_tile_no_preview, what) else what
     Box(
