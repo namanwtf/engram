@@ -1542,3 +1542,89 @@ JVM (tens to about 200 ms here), and the whole count while goals run under 4 s (
 machine, so it has its own bound), and come from indexes (`items_source_created`, `jobs_kind_state`, added in schema 8, and
 `items_created`); not measured under SQLCipher on the owner's phone. A page of candidates is read a few times its size at a time (four
 times, at least 64 rows), then filtered by importance, and only the page gets the words that name its tiles.
+
+## 2026-12-13 (morning brief and night review, program part 5)
+
+Numbered from D160, the block of part 5 of the "basic Engram" program.
+
+**D160. Exactly two scheduled notifications a day, inexact, never late.** The morning brief (default 07:30) and the night review
+(default 21:30) are the only notifications Engram schedules; "Remind me" (D104) stays as it is, because the person asked for each
+one. Each brief has its own switch and time in Settings > "Morning brief and night review" (both on by default; nothing is posted until
+Android allows Engram's notifications, which the setup guide's step asks for after saying why, as for reminders).
+The morning time can be set from 04:00 to 11:30 and the night time from 17:00 to 23:45, so a brief always belongs to one date and its
+latest moment is clear. Each is an `AlarmManager.setWindow(RTC_WAKEUP, time, 15 minutes)` alarm (request codes 4225 and 4226, from
+the block of part 5); no SCHEDULE_EXACT_ALARM or USE_EXACT_ALARM, no wake lock beyond the alarm's own broadcast, no polling, no
+foreground service, no job. The rules are plain functions (`BriefSchedule`, tested): the next slot is the next date whose time is still
+ahead (a time that does not exist on a day the clocks go forward moves to the first time that does; one that happens twice takes the
+earlier); a brief is posted only between its time and its deadline (12:00 for the morning, 03:00 the next day for the night) and only
+if none was posted for that date; otherwise it is skipped and the next one armed. So a phone that was off at 07:30 and comes on at
+13:00 gets no morning brief that day, and a phone that changes time zone gets each brief at the new local time. The alarms are armed
+again at boot (the existing boot receiver), at TIME_SET and TIMEZONE_CHANGED, at MY_PACKAGE_REPLACED (one new non-exported receiver),
+at every lock, and when a brief setting changes.
+
+**D161. The brief digest: worked out while open, sealed under its own Keystore key, one file, gone with any forget.** At 07:30 the
+memory is closed and must stay closed. So whatever a notification will say is computed while Engram is unlocked: at every lock
+(before the database is closed), once after each unlock's inbox drain, and when a brief setting changes; for the next morning brief
+and the next night review, each for its own date and ranked as of its own time. It holds counts and at most five lines of at most 60
+characters each, already worded, plus the calendars to read live (D163); with "Counts only" no lines. It is AES-256-GCM under a
+separate Android Keystore key, `engram.brief.v1`, with no user-authentication requirement (else the locked alarm could not open it),
+in `files/brief/digest.sealed`, never in a snapshot (not on the allowlist), an export or Android's backup. Every forget deletes it at
+once (a hook on the Forgetter for every path) and a new one is computed straight after; forget everything and deleting the vault
+delete the key too; pausing a source, switching a source off and turning both briefs off delete it. Why not the sealed inbox's
+public key: the inbox is write-only on purpose, nothing locked can read it. Why not plain preferences: the lines are personal, and the
+file costs one Keystore call. The threat model says what a thief and root can see ("Morning brief and night review").
+
+**D162. What the notification may say.** `VISIBILITY_PRIVATE`, with a public version that names nothing ("Your morning brief is
+ready"). Notification text leaves Engram (watch, computer, notification listeners, maybe the lock screen), so: nothing from calls or
+places, ever, not even in a count (missed-call loops are left out of the counts; the day sentence keeps only its promises or "things
+kept"); no text of an item classified sensitive (it is counted); at most three open loops and five lines, each a template filled with a
+short fragment and cut to 60 characters. Settings offers "Show a few lines" (default) and "Counts only". A brief is never silent: with
+nothing due it says "Nothing due today" with the first event, if any, so the person learns that no news is news. One channel,
+"Morning brief and night review", default importance, no sound of its own; the reminder channel is separate, so the person can mute
+one and keep the other.
+
+**D163. At fire time: the digest, the system calendar and plain preferences, never the vault.** `BriefReceiver` (not exported) hands
+the work to `BriefFire` in `:core`, whose only inputs are interfaces: the digest reader, the live facts (events from
+`CalendarContract.Instances` for the calendars the digest names, read only while the calendar source is on in the plain copy of the
+switches and calendar access is granted, and only when each calendar's account and name still match; and the automatic backup's state
+from its plain preferences, so a backup made overnight is not reported late), the ledger of what was posted, and the poster. It cannot
+open the vault (a test checks its inputs and the receiver's source). A digest made for another date is stale (Engram was not opened
+since): its counts are not shown; the notification gives the live events and "Open Engram for today's brief". Tapping it opens
+Engram's unlock, then the brief screen, computed live.
+
+**D164. What each brief says, and the brief screen.** Morning: today's events (live), the first one prominent; the person's promises
+and reminders due today and overdue; the top open loops by the Ranker of D170 (three in the notification, all on the screen); promises
+made to the person that are due today; apps that went unusually quiet (the `HealthCheck.report` of D122, with the same signals the
+setup guide gathers); a backup problem, only when there is one (D135); the screenshot backlog, only when a screenshot waited five days.
+Night: the day's sentence (the Day page's header, D150) with "Open today"; loops opened today and promises made today, to confirm or
+correct; "23 old screenshots can go", only when there are some, opening the old-screenshots review; tomorrow's first event. The
+screen ("Your brief", from a Home row and from the notification) shows the morning brief until 16:00 and the night review after, both
+reachable with a switch; it is computed live from the open memory, includes calls and places, and links to Settings. Every line says
+why it is there (the Ranker's reasons, or "Due today", "Overdue since Tuesday", "In your calendar", "Usually keeps 30 a day; nothing
+since 08:10") and opens its source; every line has its correction in place through the existing calls: Done (a promise ticked off, a
+card acted on, a loop closed), Not a loop, Not important (the feedback of D173) or Snooze (a card's own "Tomorrow", or a loop's snooze once part 7 is in), each only where that call exists. The lines are
+templates (`BriefPhrases`, string resources in the app, English in `:core` for tests), so Hindi is a translation.
+
+**D165. Built against small interfaces while parts 4, 7 and 8 merge.** The brief reads open loops, the day's sentence, the screenshot
+backlog and the old-screenshot count through `LoopFeed`, `DayHeaderFeed`, `BacklogFeed` and `OldShotsFeed`. The digest always asks
+for loops without local ones (`includeLocal = false`); only the brief screen may include missed calls. Until part 7's `OpenLoops`
+is on main, `CardLoops` gives loops from what main already has (reply-owed cards and open promises both ways); until part 4 and part 8
+are, there is no day sentence, backlog line or old-screenshot line. When they land they are wired in place of these, nothing else changes.
+
+**D166. "Brief posted" goes to the activity log, with counts only.** A notification is data leaving Engram's screen, so the activity
+log should show it; but the receiver cannot open the vault. It notes in plain preferences which brief was posted when, with its counts
+(numbers only), and the next unlock writes one audit row per note (`brief_posted`, data class `brief`, the counts in the detail, never a
+title) and deletes the note. What the brief screen shows is not logged: it is Engram's own screen, like Home.
+
+**D167. No "things Engram was unsure about" line yet.** The rules' confidences are not calibrated (a 0.6 date is not right 60 % of the
+time) and nothing on main asks for a correction of a low-confidence fact cheaply, so such a line would be noise. The night review asks
+to confirm the loops and promises of the day instead, which is where a wrong guess costs most. Revisit with real use.
+
+**D168. The setup guide covers the briefs.** The notifications step is needed while a brief is on and Engram cannot post (the app's
+notifications are off, or the briefs' channel is blocked), and says it is for the briefs. The maker step says, while a brief is on,
+that a phone that stops Engram (MagicOS: "Manage manually", auto-launch on) may stop the alarm too. Both reuse part 1's flows.
+
+**D169. Composing a brief stays under 300 ms.** A test fills two years of a plausible life (150 notifications, 6 stays, 8 calls, 15
+screenshots, 3 events and a promise a day, 40 people) straight into the schema and composes both briefs for many days: the 95th
+percentile must be under 300 ms on the build machine (measured times are printed; no phone was measured). Only indexed reads by time
+and the open commitments are used; the quiet-apps check reads the last 56 days of the watched sources, as part 1 does.

@@ -710,7 +710,8 @@ the recents picture show whatever Engram shows: that is the person's choice, and
 approval of another app (LinkApprovalActivity) and every field where the backup words are typed stay secure; the Backup screen allows
 screenshots while the words are shown (D100), and the screenshot watcher never files one taken then (see "Backup words").
 
-Engram posts one kind of notification only: a reminder the person set on an item (D104). Its text is the same for every reminder
+Engram posts three kinds of notification, no more: a reminder the person set on an item (D104), and the morning brief and the night
+review (D160 to D169; see "Morning brief and night review" below). A reminder is posted only because the person asked for it. Its text is the same for every reminder
 ("You asked to be reminded. Tap to see it."), with private visibility on the lock screen; nothing from the memory is in it. The
 reminder book (item ids and times) is a plain preferences file outside the vault, because the alarm must fire while Engram is locked:
 someone who can read app data learns which item ids have a reminder and when, not what the items say. Every forget, whoever asks for
@@ -773,6 +774,73 @@ exists, so the person always saw what they removed. A forget goes further: it al
 forgetting. The `image_expiry` row (keep or removed, and when) is in the vault and in exports; it holds no content. An export made
 before the removal still has the full image (D96 holds here as for a forget).
 
+## Morning brief and night review
+
+Two scheduled notifications a day (D160): the morning brief (default 07:30) and the night review (default 21:30), each one switch and
+one time picker in Settings. They fire when the phone is locked and Engram's memory is closed: at 07:30 the vault has no key in memory,
+and the database cannot be read without the owner's unlock. Nothing at fire time may open it, or ask for it to be opened.
+
+**The brief digest (D161).** What a notification will say is worked out while the memory is open, and kept in one small sealed file:
+
+- It is computed at every lock (on the vault's worker thread, before the database is closed, under the store's lock), once after each
+  unlock's drain of the sealed inbox, and when a brief setting changes. It is computed for the *next* morning brief and the *next*
+  night review (each for its own date: computed at 23:00, the morning part is for tomorrow).
+- It holds only what the notifications may show: per brief its date, a few counts, and with "Show a few lines" (the default) at most
+  five short lines of at most 60 characters, already in words; with "Counts only" no line at all, so there is less to keep. For the live
+  calendar read below it also holds the ids and the account and name of the calendars the person switched on (no event). It holds no
+  item id, no person id, nothing from calls or places and no text of anything the classifier marked sensitive.
+- It is sealed with AES-256-GCM under its own Android Keystore key, `engram.brief.v1` (StrongBox when the phone has it, else the TEE),
+  made **without** a user-authentication requirement and without "unlocked device required", so the alarm can read it while the phone
+  and Engram are locked. It is not derived from the master key and opens nothing else.
+- It is one file, `files/brief/digest.sealed`, written atomically (a temporary file, synced, renamed). It is outside the vault's
+  directory: the snapshot allowlist does not name it (a test checks), the export does not read it (it is not in the database), and
+  `allowBackup=false` with the data-extraction rules keeps it out of Android's cloud backup and device transfer.
+- Any forget (an item, a person, a source, a calendar event dropped by a sync) deletes the file at once, under the store's lock, and
+  a new one is computed right after from what is left. Forgetting everything (and deleting the vault) deletes the file *and the key*;
+  a new key is made at the next computation. Pausing calls or places, switching any source off, and turning both briefs off delete the
+  file; switching one brief off removes its part at the next computation.
+
+**At fire time (D163)** an inexact alarm (`AlarmManager.setWindow`, a 15-minute window, no exact-alarm permission, no wake lock of
+Engram's own, no service) starts `BriefReceiver` (not exported). The receiver depends only on the digest reader, the system calendar
+and Engram's plain preferences (`BriefFire` takes only those interfaces; a test checks that it cannot reach the vault or the store,
+and another that the receiver's source names neither). It reads the digest, today's (morning) or tomorrow's (night) events from the
+system calendar (`CalendarContract.Instances`, read-only, only the calendars named in the digest, only while the calendar source is on
+in the plain copy of the switches and Android still grants calendar access), and the automatic-backup state from plain preferences
+(a backup made overnight is seen). A digest for another date is stale: its counts and lines are not shown, only the live events and
+"Open Engram for today's brief". If the morning brief cannot fire by 12:00 (phone off, alarm late) it is skipped, the night review
+by 03:00; at most one of each a day (the date of the last one posted is kept in plain preferences).
+
+**What leaves Engram's screen (D162).** Notification text is not private to Engram: Android may mirror it to a watch or a computer,
+notification listeners the person allowed (and their apps) read it, and the lock screen may show it. So:
+
+- The notification has `VISIBILITY_PRIVATE` with a public version that names nothing ("Morning brief", "Your morning brief is ready").
+  On a secure lock screen Android shows the public version, unless the person's own system setting shows all notification content;
+  Engram does not override that setting. A watch or a listener gets the full text, as for any app's notification.
+- **Nothing from calls or places is ever in notification text**: no missed-call loop, no place, no caller's name, and no count built
+  from them (an open-loops count leaves the missed calls out; the night's day sentence is shortened to the parts that come from neither,
+  which leaves "2 promises." or "14 things kept."). These are local only (D142); they appear on the in-app brief screen only.
+- Lines are templates filled with short fragments (an event's title, a promise's words, a person's name, an app's label), cut to 60
+  characters; at most three open loops, at most five lines. With "Counts only" the text is counts and the first event's time without its
+  title.
+- Briefs never go to Cosmos Link (no tool, no data class) and never to the AI role: no summarising of briefs by any model.
+
+**Who can see what.** A thief or finder of the locked phone sees what the lock screen shows: the public version, or the full text when
+the owner's own system setting shows content on the lock screen. They cannot read the digest file: it is in Android's
+credential-encrypted storage and sealed under a Keystore key only Engram's own process can use. Root (or code running as Engram's UID)
+can ask the Keystore to open the digest, because the key requires no authentication by design: it then reads the next two briefs' few
+lines and counts, which is what the notifications would show anyway, and the chosen calendars' ids and names; not the memory. A copy of
+the data directory without the phone's Keystore is ciphertext. Plain preferences gain (D166): the two times, the two switches, the mode,
+the date each brief was last posted, and, until the next unlock writes them to the activity log, which brief was posted when with its
+counts (numbers only).
+
+**Tap.** Tapping the notification opens Engram, which asks for its own unlock, then shows the brief screen computed live from the open
+memory (with every line, its reason, its source and its correction, calls and places included). The intent carries only which brief.
+
+**Restarts.** The alarms are armed again at boot (after the first unlock: before it, the credential-encrypted files are not readable
+and `BOOT_COMPLETED` has not arrived), at a change of time or time zone, after an app update, and at every lock. A phone that blocks
+auto-launch (MagicOS, D123) may not let the boot receiver run; the alarms then come back at the next opening of Engram, and the setup
+guide's maker step says so when the briefs are on.
+
 ## Not verified without a real phone (0.2.0)
 
 The screens were checked as JVM screenshots (docs/screens) and unit tests; none of this ran on a device here: the biometric or
@@ -787,6 +855,15 @@ but not run here (no emulator; the e2e workflow runs them). Not verified: bindin
 Atom on Android 11+, the share to Atom's share screen, answers from a real model in Hindi or Hinglish, how long real on-device
 models take, and the cloud path. The personal and work rule (D174) is tested on the JVM (the plan, the request's `privacy`, the
 re-check at the audit row); that a real Atom honours `on_device_only` is not verified.
+
+Morning brief and night review (unreleased): the digest's composition, caps and modes, the forget cascade on the digest, the scheduling
+rules (time zones, clock changes, skipping late briefs, one a day) and the fire-time decisions were tested on the JVM; the sealed file
+was tested with a JVM AES-GCM key standing in for the Keystore; an instrumented test that posts the notification and checks that its
+public version names nothing was compiled but not run here (no emulator; the e2e workflow runs it). Not verified on a phone, including
+the owner's Honor Magic V6: the alarm firing within its window while the phone dozes, MagicOS letting the alarm start Engram's receiver
+after Engram was swiped away, the Keystore key opening while the phone is locked (expected: no authentication is required), the boot,
+time-change and update broadcasts arriving, how the lock screen, a watch and a paired computer show the notification, the live calendar
+read at 07:30, and whether the briefs are worth reading after two weeks of real days.
 
 What matters to the person (unreleased): the ranking, its reasons, goal matching in English, Hinglish and Hindi, feedback with its
 bounds and Undo, the forget cascade and the export round trip are tested on the JVM with synthetic items. Not verified on a phone:
@@ -827,6 +904,7 @@ Engram is meant to work without root; root is optional and never needed. On a **
 | Phone off or Engram locked (no key in memory) | Copy the database and files: ciphertext. Call the Keystore key: on phones with TEE/StrongBox the key is non-extractable, but a root process running **as Engram's UID** may ask the Keystore to *use* it (unwrap MK) because we deliberately do not require a fresh biometric for each use (see decisions: STANDARD lock mode). So root plus the app's UID defeats the lock. Mitigation: Strong lock mode (planned), which binds the wrap key to recent device authentication. |
 | Engram unlocked | Read process memory (MK, plaintext), hook the app (LSPosed/Frida), screenshot around `FLAG_SECURE`, read the screen. Nothing we do can stop this. |
 | Sealed inbox | Can write junk envelopes; cannot read any. |
+| Brief digest (D161) | Can have the Keystore open it as Engram's UID (its key needs no authentication, so the locked alarm can read it): the next two briefs' few short lines and counts, and the chosen calendars' names. Nothing else of the memory. |
 | A later capture module that uses root or LSPosed | Out of this document; it will be an optional separate module with its own consent. |
 
 So: root **cannot** read a copy of the data directory taken without the device's Keystore; root **can** read the memory of a
