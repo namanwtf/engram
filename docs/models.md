@@ -161,8 +161,9 @@ only shows the model name Atom reports with each answer, and whether Atom says i
 either claim beyond refusing a cloud answer to an on-device request. Atom does not offer the AI role yet, so no answer from a real
 model has been seen, in English, Hindi or Hinglish.
 
-Since D174 only items the person labelled work, after they confirmed their company allows it, may go with `allow_cloud`; anything
-personal is asked of Atom's on-device models only.
+Since D174 only work (messages from apps the person labelled work, or items they marked work one by one, after they confirmed their
+company allows it, with a typed question only when marked as a work question) may go with `allow_cloud`; anything personal is asked
+of Atom's on-device models only.
 
 ### Goals and the sentence model (D171)
 

@@ -139,7 +139,7 @@ a file, a row after the first file, a file for an item that is not in the export
 | 13 | calls | item_id, number, name?, type, started_at, duration_s, presentation, name_by_user | all (schema 6, D140) |
 | 14 | places | id, name, label, lat (double), lon (double), radius_m (double), state, created_at, updated_at | all: named places and the ones the person asked not to be asked about (schema 6, D143) |
 | 15 | stays | item_id, lat (double), lon (double), accuracy_m (double), arrived_at, left_at, place_id? | all (schema 6, D141) |
-| 16 | matters | id, kind, target, name, value, entity_id?, ends_at?, created_at, updated_at | all: important people (`person`, target the normalized name), goals (`goal`, target the id), work and personal labels (`label`, target `app:<package>` or `person:<normalized name>`, value `work` or `personal`) (schema 7, D170) |
+| 16 | matters | id, kind, target, name, value, entity_id?, ends_at?, created_at, updated_at | all: important people (`person`, target the normalized name), goals (`goal`, target the id), work and personal labels (`label`, target `app:<package>`, `person:<normalized name>` or `item:<item id>`, value `work` or `personal`; an `item:` label has an empty name and no entity, and its item must be in the file) (schema 7, D170, D172) |
 | 17 | feedback | id, ts, signal, item_id, shown, person?, app?, goal_id?, off | all: each "Not important" (`less`) and "More like this" (`more`) tap, what it was shown as, the features it teaches, and the features undone (`off`, a comma list) (schema 7, D173) |
 
 Format 1 is written at database schema 7 (`FORMAT1_SCHEMA`) and read at schemas 5 to 7 (`FORMAT1_MIN_SCHEMA` to `FORMAT1_SCHEMA`):
@@ -183,7 +183,8 @@ Restore goes into a **new, empty memory only** (D92); it never merges and never 
    first read on the new phone does not bring back calls that were forgotten before the export (their tombstones came back too).
    Then what matters to the person and the feedback (schema 7) as they are, each checked; the ranking reads them as they come, so
    nothing is derived from them. Their entity ids still name the same people, whose ids come back as they were; a row whose
-   person is gone is read by its name.
+   person is gone is read by its name. The same kind and target twice, or `matters` or `feedback` rows in a file of schema 5 or 6,
+   make the file damaged.
 5. Store each file under a new random key and a new name (its id stays, so transcripts and readings still point at it), encrypting
    it while it is read. Only what was never done waits for a model again: a voice note with no text and no transcript is queued for
    transcription; a picture with no reading (of that picture, or of the whole item) is queued for OCR, even when the person typed

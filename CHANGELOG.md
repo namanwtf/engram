@@ -3,16 +3,18 @@
 ## Unreleased
 
 - What matters to me (Settings, and a gentle card on Home after a few days): pick the people who are important to you, write a few
-  goals or themes (like "Visa application", with an end date if you want), and mark apps and people as work or personal. It stays
-  on your phone, inside the locked memory.
+  goals or themes (like "Visa application", with an end date if you want), mark the apps whose messages are work, and the people
+  who are always personal. It stays on your phone, inside the locked memory.
 - For you now puts first what matters to you, and every card, date and promise says why in one line: "From Asha (important to
   you)", "About your goal: Visa application", "You owe a reply since Tuesday", "Due tomorrow".
-- "Not important" and "More like this" on everything in For you, with Undo. Each tap moves things a little, never much. What
-  your taps taught is listed in What matters to me ("You marked 6 things from Swiggy as not important: shown less"), each with Undo.
+- "Not important" and "More like this" on everything in For you, with Undo. Each tap moves things a little, never much, and one
+  tap never pushes a whole kind of thing down. What your taps taught, and what you took off For you, are listed in What matters to
+  me ("You marked 6 things from Swiggy as not important: shown less"), each with Undo. Removing a person or a goal has Undo too.
   Forgetting something, or someone, also forgets the taps about it.
-- AI from Atom: personal things are now never sent to a cloud model. With the cloud model on, only what you marked as work can
-  go, and only after you confirm that your company allows work material in cloud AI. Anything personal in a request keeps the
-  whole request on the phone.
+- AI from Atom: personal things are now never sent to a cloud model. With the cloud model on, only messages from apps you marked
+  as work can go, and only after you confirm that your company allows work material in cloud AI. Your own notes, screenshots and
+  shares, saved answers, and anything from or naming someone you marked personal stay personal. A question you type to Ask stays
+  on the phone unless you mark it as a work question. Anything personal in a request keeps the whole request on the phone.
 - Your encrypted export now includes what matters to you and your taps. Exports made before this still restore.
 - Set up Engram (Settings, and a card on Home until it is done): one list of steps, each with a one-line reason and whether it is
   done, needed or not possible on this phone. It covers your sources and their permissions, notifications, letting Engram run in

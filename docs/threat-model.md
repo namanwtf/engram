@@ -460,13 +460,16 @@ Cosmos Link (spec/cosmos-link-v1-ai.md). **Atom does not offer that role yet**: 
   INTERNET permission, and a cloud answer means Atom sent the data, under Atom's own rules and permissions.
 - **Personal never goes to a cloud model (D174).** A request asks for `allow_cloud` only when the cloud mode is on, the person has
   also switched on "My company allows work material in cloud AI" (off by default, after its own confirmation), and every item in it
-  is work: its app or a person in it is labelled Work in "What matters to me" and nothing in it is labelled Personal (D172). Any
-  other request, including every one with a single personal item, is `on_device_only`, and a provider must refuse it rather than
-  use the cloud. The question travels with the items, so a question asked over work items goes to the cloud with them: the screen
-  says that only work goes, and the person decides what to ask. The labels are read again under the store's lock when the audit
-  row is written, so a label changed while the request was being planned stops a cloud request. Honest limits: the label is the
-  person's word, not a check of the content (a personal remark inside a work chat from a work colleague is work by its labels), and
-  once Atom has sent text to a cloud company Engram cannot take it back. Calls and stays are never sent, whatever their labels (D142).
+  is work: a message an app marked Work posted, or an item the owner marked work, with no person marked Personal sending it or named
+  in it (D172). A person's Work mark alone never makes anything work, and notes, voice notes, screenshots, shares and saved answers
+  are personal unless marked one by one. A typed Ask question is personal too: it goes to the cloud only when the person marked that
+  one question as a work question (off by default, off again after each Ask). Any other request, including every one with a single
+  personal item or an unmarked question, is `on_device_only`, and a provider must refuse it rather than use the cloud. The labels
+  are read again under the store's lock when the audit row is written, so a label changed while the request was being planned stops
+  a cloud request. Forgetting a person marked Personal while keeping their items leaves a nameless Personal mark on those items.
+  Honest limits: the label is the person's word, not a check of the content (a personal remark inside a work app's chat from a
+  colleague is work by its labels), a person's other spellings that Engram does not know as theirs are not covered, and once Atom
+  has sent text to a cloud company Engram cannot take it back. Calls and stays are never sent, whatever their labels (D142).
 - **What leaves Engram.** Only on a tap (Ask, Draft reply, Summarize), and only: the task's fixed instructions, the question (at most
   1 000 characters), and at most 8 items with their id, kind, time and text (title, text, and the text read from their pictures or voice
   notes), packed into about 24 KB (each item cut at a character

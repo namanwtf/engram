@@ -1172,7 +1172,9 @@ an event two thirds of that, and nothing once it has passed), recency (kept in t
 (a typed note, a voice note, a share: 0.03) and the feedback of D173. The reasons read "From Asha (important to you)", "About your
 goal: Visa application", "You owe a reply since Tuesday", "Due tomorrow"; at most two are shown, strongest first, in one line under
 each card, date and promise. A card below the "later" line comes forward when it scores at least 0.45; one the person marked down
-goes to "later". Nothing is pushed: the ranking only orders what Home shows (the attention budget is unchanged). Cards for other
+beyond what one tap can do (D173) goes to "later". Each candidate's words are worked out once per ranking and its text is read only up
+to 4 000 characters; the context holds no names, only the keywords of the goals (a test ranks 300 things against 50 goals and fails
+above 3 seconds on the build machine; no phone was measured). Nothing is pushed: the ranking only orders what Home shows (the attention budget is unchanged). Cards for other
 apps (`cards.list`) are not reordered or hidden by it. A gentle Home card, "What matters to you?", appears once something has been
 kept for three days and nothing is set, and "Not now" puts it away for 30 days.
 
@@ -1183,19 +1185,29 @@ When an on-device sentence model (D9) is loaded, its cosine between the item's v
 built-in hashing embedder is not used for this, because it matches spellings, not meanings. No sentence model ships today, so only
 the words are used (docs/models.md).
 
-**D172. Work and personal labels.** An app (by package) or a person (by name, covering every alias of a known person) can be marked
-Work or Personal; anything not marked is personal. An item is work when its app or a person in it (sender or people) is marked Work
-and nothing in it is marked Personal: Personal always wins (a friend in the work chat stays personal). The labels are used by the AI
-rule (D174) and are there for the briefs of a later part. Merging two people moves their labels and importance to the one kept.
+**D172. Work and personal labels: work is narrow.** An app (by package) can be marked Work or Personal; a person (by exact name,
+covering every name Engram knows for that person, nothing looser) can be marked Personal; and the owner can mark one item Work or
+Personal (`item:<id>` labels, which hold no name). Anything not marked is personal. An item is work only when the owner marked that
+item work, or it is a message an app posted (a notification) from an app marked Work; in both cases a Personal person who sent it or
+is named in it makes it personal, and an item the owner marked Personal is personal. A person's Work mark alone never makes anything
+work: a typed note that names a work colleague, a message from family that names one, are personal. What the person made, shared or
+saved (typed and voice notes, screenshots, shares, saved Ask answers, whose "app" is the AI provider) is personal unless marked work
+one by one; the app does not ship a screen for marking one item yet (the store and the export carry it). Forgetting a person marked
+Personal while keeping their items leaves a nameless `item:<id>` Personal mark on each kept item they sent or are named in, so their
+DM in a work app stays personal. Merging two people moves their labels and importance to the one kept.
 
 **D173. Feedback the person can see and undo.** Every card, date and promise on "For you" has a 48dp menu with "Not important" and
 "More like this"; each tap is a row of a new table, `feedback` (schema 7): the item, what it was shown as, and the features it
 teaches, worked out at the tap (the person, important or the sender; the app; the kind of thing shown; the goal it matched). The
 weights are worked out again from these rows whenever For you is read: each feature moves by 0.05 a tap, at most 0.3 either way,
-and the sum on one thing is at most 0.6, so one tap cannot bury or lift anything far, and nothing decays in the background. "Not
-important" also takes that one thing off For you. The message after a tap has Undo (the row is deleted). The "What matters to me"
-screen lists every learned effect in words ("You marked 6 things from Swiggy as not important: shown less"), each with Undo, which
-turns that feature off in the rows that taught it. The table keeps the newest 5 000 taps. Forgetting an item deletes its taps,
+and the sum on one thing is at most 0.6, so one tap cannot bury or lift anything far, and nothing decays in the background. A thing
+counts as marked down, goes to "later" and reads "Shown less", only when its feedback is below what one tap can reach (-0.21): one
+"Not important" on one note never demotes the other notes or a reply owed to an important person. "Not important" also takes that
+one thing off For you; the screen lists what was taken off, each with Undo, and undoing a learned effect that a tap taught puts the
+thing back too. The message after a tap has Undo (the row is deleted). The "What matters to me" screen lists every learned effect in
+words ("You marked 6 things from Swiggy as not important: shown less"), each with Undo, which turns that feature off in the rows that
+taught it, with Undo on the message to turn it on again; removing an important person or a goal has the same Undo. The table keeps
+the newest 5 000 taps (the bound is a test seam). Forgetting an item deletes its taps,
 forgetting a person removes them from the important list and the labels and deletes every tap that learned about them, removing a
 goal clears it from the taps, a forgotten source drops the labels of apps nothing is kept from any more, and forgetting everything
 empties both tables (tests prove each).
@@ -1203,8 +1215,10 @@ empties both tables (tests prove each).
 **D174. Personal never goes to a cloud model; work only after the person confirms (owner decision).** Changes D110 and D115: "Also
 Atom's cloud model" no longer sends everything it may with `allow_cloud`. A request asks for `allow_cloud` only when the person has
 also switched on "My company allows work material in cloud AI" (off by default, after a confirmation, an audit row `ai_setting
-work_in_cloud=...`), and every item in it is work (D172). Otherwise the request is `on_device_only`: any personal item in it, the
-question included, makes the whole request on-device, and Atom must refuse rather than fall back (`cloud_refused`). Until the switch
+work_in_cloud=...`), every item in it is work (D172), and, for Ask, the person marked that one question as a work question (a "Work
+question" chip beside Ask, shown only with both switches on, off by default and off again after each Ask). Otherwise the request is
+`on_device_only`: any personal item in it, or a typed question not marked work, makes the whole request on-device, and Atom must
+refuse rather than fall back (`cloud_refused`). The card tasks (Draft reply, Summarize) carry no typed question and follow their item. Until the switch
 is on, work counts as personal. The plan is checked again under the store's lock when the audit row is written: if a label changed
 since, a cloud request is not sent. "Include personal items" still decides whether what others wrote is sent at all, now only ever
 on-device. Calls and stays are never sent, whatever their labels (D142). An answer marked as from the cloud to an on-device request
