@@ -66,14 +66,29 @@ class KeyRotation(filesDir: File, private val host: RotationHost, private val fr
     private fun f(name: String) = File(vault, name)
 
     /**
-     * Envelopes the last [finish] deleted: set aside ones (`.failed`, never filed again, and sealed to a key that is going away) and
-     * waiting ones that could not be sealed again for a reason other than a read or write error. The caller notes them in the audit.
+     * What the last [finish] deleted and did not carry to the new key: set-aside envelopes (`.failed`, never filed again, and sealed
+     * to a key that is going away), waiting envelopes and buffered fixes that are certainly damaged, and those that failed
+     * [MAX_ITEM_TRIES] changes in a row. Also kept in [DROPPED] until [takeDropped] reads it, so a crash before the memory opens does
+     * not lose the note.
      */
     var envelopesDropped = 0
         private set
 
-    /** [envelopesDropped], once: zeroed after it is read, so the next opening does not note them again. */
-    fun takeDropped(): Int = envelopesDropped.also { envelopesDropped = 0 }
+    /** How many items changes of key deleted since the last call (from [DROPPED]), once: the caller notes them in the audit. */
+    fun takeDropped(): Int {
+        envelopesDropped = 0
+        val file = f(DROPPED)
+        val n = runCatching { file.readText().trim().toInt() }.getOrDefault(0)
+        file.delete()
+        return n.coerceAtLeast(0)
+    }
+
+    private fun noteDropped() {
+        envelopesDropped++
+        val file = f(DROPPED)
+        // the count only feeds the activity log: a failure here never stops the change
+        runCatching { writeFile(file, ((runCatching { file.readText().trim().toInt() }.getOrDefault(0)) + 1).toString().toByteArray()) }
+    }
 
     /** Test hook: called before each step, by name, so a test can stop the change there as a crash would. */
     internal var beforeStep: (String) -> Unit = {}
@@ -118,7 +133,6 @@ class KeyRotation(filesDir: File, private val host: RotationHost, private val fr
      * prepared change, returns a copy of [master].
      */
     fun finish(master: ByteArray): ByteArray {
-        envelopesDropped = 0
         if (!pending()) { discardUnprepared(); return master.copyOf() }
         // which key is [master]? the old one opens rotate.back; the new one does not
         val back = f(BACK).takeIf { it.exists() }?.readBytes()
@@ -202,18 +216,18 @@ class KeyRotation(filesDir: File, private val host: RotationHost, private val fr
                 val priv1 = if (pub1 == null) null else k1?.let { k -> try { Aead.open(k.inbox, f("inbox.key").readBytes(), INBOX_AAD) } catch (_: CryptoException) { null } }
                 try {
                     host.withSealLocks {
+                        val tries = Tries(f(TRIES))
                         for (e in SealedInbox.envelopes(inbox, withFailed = true)) {
                             beforeStep("reseal:${e.name}")
                             // set aside: never filed again, and sealed to a key that is going away; deleted, not carried along
-                            if (e.name.endsWith(SealedInbox.FAILED) || priv1 == null || pub1 == null) {
-                                if (e.name.endsWith(SealedInbox.FAILED) && drop(e)) envelopesDropped++
-                                continue
-                            }
-                            if (!reseal(e, priv1, pub1, priv2, pub2) && drop(e)) envelopesDropped++
+                            if (e.name.endsWith(SealedInbox.FAILED)) { if (drop(e)) noteDropped(); continue }
+                            if (priv1 == null || pub1 == null) continue // no old key to open it with: the drain rejects it later
+                            carry(tries, "inbox/${e.name}", { alreadyNew(e, priv2, pub2) }, { reseal(e, priv1, pub1, priv2, pub2) }, { drop(e) })
                         }
                         for (x in host.otherSealedFiles()) {
                             beforeStep("reseal:${x.name}")
-                            if (priv1 == null || pub1 == null || !resealSmall(x, priv1, pub1, priv2, pub2)) x.delete()
+                            if (priv1 == null || pub1 == null) { if (x.delete()) noteDropped(); continue }
+                            carry(tries, "other/${x.name}", { alreadyNewSmall(x, priv2, pub2) }, { resealSmall(x, priv1, pub1, priv2, pub2) }, { x.delete() || !x.exists() })
                         }
                         beforeStep("inbox")
                         rename(PUB, "inbox.pub")
@@ -226,38 +240,76 @@ class KeyRotation(filesDir: File, private val host: RotationHost, private val fr
     }
 
     /**
-     * Seals [e] again to the new inbox key; true when it is sealed to it now (or was already: a change that stopped half way). False
-     * when it cannot be: it does not open ([CryptoException]: damaged, too large or not for this key, as the inbox would reject it), or
-     * opening or sealing it failed for any reason but a read or write error (no memory for a large one, say). The caller deletes it then:
-     * one envelope never stops the change, which would keep the memory closed. A read or write error ([java.io.IOException]) is thrown,
-     * so the change stops here and is tried again at the next unlock.
+     * Carries one sealed item ([key]) to the new key, so that no single item can keep the memory closed and no good one is lost to a
+     * passing failure:
+     *
+     * - [work] returns false when the item is certainly damaged ([CryptoException]: it does not open, or it is too large): deleted at
+     *   once, as the inbox would reject it.
+     * - Anything else it throws (a read or write error, no memory on a busy heap) stops the change, to be tried again at the next
+     *   unlock. Each try is counted in [TRIES] before the work, written to disk first, so a process killed while working counts too.
+     *   After [MAX_ITEM_TRIES] tries the item is deleted and the change goes on.
+     * - When the count cannot be written, the item is deleted rather than tried blind (which could stop every change for good).
+     *
+     * Every deletion is counted in [DROPPED] for the activity log.
+     */
+    private fun carry(tries: Tries, key: String, isNew: () -> Boolean, work: () -> Boolean, drop: () -> Boolean) {
+        if (isNew()) { tries.clear(key); return } // sealed to the new key already (a change that stopped half way)
+        val n = tries.get(key)
+        if (n >= MAX_ITEM_TRIES) { if (drop()) noteDropped(); tries.clear(key); return }
+        if (!tries.set(key, n + 1)) { if (drop()) noteDropped(); return }
+        val kept = work() // throws: the change stops here; the count stays
+        if (!kept && drop()) noteDropped()
+        tries.clear(key)
+    }
+
+    /** Whether [e] opens with the new inbox key (its header only). Never throws. */
+    private fun alreadyNew(e: File, priv2: ByteArray, pub2: ByteArray): Boolean =
+        try { e.inputStream().buffered().use { Envelope.peekSource(priv2, pub2, it) }; true } catch (_: Throwable) { false }
+
+    /**
+     * Seals [e] again to the new inbox key: true once it is. False when it is certainly damaged (it does not open: [CryptoException],
+     * or it is larger than any envelope). Anything else is thrown (see [carry]).
      */
     private fun reseal(e: File, priv1: ByteArray, pub1: ByteArray, priv2: ByteArray, pub2: ByteArray): Boolean {
-        val already = try { e.inputStream().buffered().use { Envelope.peekSource(priv2, pub2, it) }; true }
-        catch (io: java.io.IOException) { throw io } catch (_: Throwable) { false }
-        if (already) return true
         if (e.length() > Envelope.MAX_SEALED_BYTES) return false // the inbox rejects it unopened too
         val c = try { e.inputStream().buffered(64 * 1024).use { open(priv1, pub1, it, e.length()) } }
-        catch (io: java.io.IOException) { throw io } catch (_: Throwable) { return false }
+        catch (_: CryptoException) { return false } catch (_: io.github.namanwtf.engram.core.crypto.StreamAead.StreamDamaged) { return false }
         val tmp = File(e.parentFile, e.name + ".tmp")
         try {
             FileOutputStream(tmp).use { fos -> val out = BufferedOutputStream(fos, 64 * 1024); Envelope.sealTo(pub2, c, out); out.flush(); fos.fd.sync() }
             if (!tmp.renameTo(e)) throw java.io.IOException("could not seal ${e.name} again")
             return true
-        } catch (io: java.io.IOException) {
-            throw io
-        } catch (_: Throwable) {
-            return false
         } finally { tmp.delete(); c.attachments.forEach { it.bytes.fill(0) } }
     }
 
-    /** [reseal] for a small sealed file read whole (no envelope inside); false (the caller deletes it) as for an envelope. */
+    /** Whether the small sealed file [x] opens with the new inbox key. Never throws. */
+    private fun alreadyNewSmall(x: File, priv2: ByteArray, pub2: ByteArray): Boolean =
+        try { SealedBox.open(priv2, pub2, x.readBytes()).fill(0); true } catch (_: Throwable) { false }
+
+    /** [reseal] for a small sealed file read whole (no envelope inside): false when it is certainly damaged; anything else thrown. */
     private fun resealSmall(x: File, priv1: ByteArray, pub1: ByteArray, priv2: ByteArray, pub2: ByteArray): Boolean {
-        val sealed = x.readBytes() // a read error stops the change
-        try { SealedBox.open(priv2, pub2, sealed).fill(0); return true } catch (_: Throwable) { } // sealed to the new key already
-        val plain = try { SealedBox.open(priv1, pub1, sealed) } catch (_: Throwable) { return false }
+        val sealed = x.readBytes()
+        val plain = try { SealedBox.open(priv1, pub1, sealed) } catch (_: CryptoException) { return false }
         try { writeFile(x, SealedBox.seal(pub2, plain)) } finally { plain.fill(0) }
         return true
+    }
+
+    /** Tries per item across changes that stopped ([TRIES], `key=count` lines), written to disk before each try. */
+    private class Tries(private val file: File) {
+        private val counts: MutableMap<String, Int> = runCatching {
+            file.readLines().mapNotNull { l -> l.substringBeforeLast('=', "").takeIf { it.isNotEmpty() }?.let { it to (l.substringAfterLast('=').toIntOrNull() ?: 0) } }.toMap()
+        }.getOrDefault(emptyMap()).toMutableMap()
+
+        fun get(key: String): Int = counts[key] ?: 0
+
+        /** False when the count could not be written to disk. */
+        fun set(key: String, n: Int): Boolean { counts[key] = n; return save() }
+
+        fun clear(key: String) { if (counts.remove(key) != null) save() }
+
+        private fun save(): Boolean = try {
+            writeFile(file, counts.entries.joinToString("") { "${it.key}=${it.value}\n" }.toByteArray()); true
+        } catch (_: Throwable) { false }
     }
 
     /** Opens an envelope; a test replaces it to fail as a phone short of memory would. */
@@ -294,7 +346,13 @@ class KeyRotation(filesDir: File, private val host: RotationHost, private val fr
         const val WORDS = "rotate.words"
         const val PUB = "rotate.pub"
         const val KEY = "rotate.key"
-        val FILES = listOf(BACK, REC, WORDS, PUB, KEY)
+        /** Tries per item while carrying the inbox to the new key; deleted with the other files once the change is done. */
+        const val TRIES = "rotate.tries"
+        val FILES = listOf(BACK, REC, WORDS, PUB, KEY, TRIES)
+        /** How many items changes of key deleted, until the memory opens and notes them (not a `rotate.*` file: no snapshot waits on it). */
+        const val DROPPED = "key-change.dropped"
+        /** Changes of key that may stop on one item before it is deleted (as the inbox sets an envelope aside after as many). */
+        const val MAX_ITEM_TRIES = SealedInbox.MAX_TRIES
         private const val META = "key_rotation_rewrapped"
         /** Room beyond the database's size: the new key files, the envelopes sealed again, and the file system's own needs. */
         const val SPACE_MARGIN = 64L * 1024 * 1024

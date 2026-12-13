@@ -302,16 +302,42 @@ class KeyRotationTest {
         assertWhole(KeyRotation(files, host) { free }.finish(deviceMaster()), e2)
     }
 
-    @Test fun anEnvelopeThatRunsOutOfMemoryIsDroppedAndTheChangeFinishes() {
+    @Test fun anOutOfMemoryOnceOnlyLosesNothing() {
         val (m1, _) = vault()
         val e2 = Recovery.newEntropy()
         val rotation = KeyRotation(files, host)
-        rotation.open = { _, _, _, _ -> throw OutOfMemoryError("a large voice note on a small phone") }
+        rotation.open = { _, _, _, _ -> throw OutOfMemoryError("a busy heap at unlock") }
         rotation.prepare(m1, e2)
-        val m2 = rotation.finish(m1) // never "fails at every unlock": the memory opens
-        assertFalse(rotation.pending())
-        assertEquals(2, rotation.envelopesDropped, "the waiting one that could not be sealed again, and the set-aside one")
-        assertWhole(m2, e2, envelopes = 0)
+        assertFailsWith<OutOfMemoryError> { rotation.finish(m1) }
+        assertTrue(rotation.pending(), "stopped, to be tried again")
+        // the next unlock has the memory it needs: the voice note is carried to the new key, not deleted
+        val next = KeyRotation(files, host)
+        val m2 = next.finish(deviceMaster())
+        assertWhole(m2, e2) // the waiting envelope opens with the new key
+        assertEquals(1, next.takeDropped(), "only the set-aside one")
+    }
+
+    @Test fun anEnvelopeThatAlwaysFailsIsDroppedAfterSoManyTriesAndTheMemoryOpens() {
+        for (fail in listOf<() -> Nothing>({ throw java.io.IOException("a bad sector") }, { throw OutOfMemoryError("too large for this phone") })) {
+            tmp.listFiles()!!.forEach { it.deleteRecursively() }
+            files.mkdirs(); vault.mkdirs(); inbox.mkdirs()
+            val (m1, _) = vault()
+            val e2 = Recovery.newEntropy()
+            KeyRotation(files, host).prepare(m1, e2)
+            var unlocks = 0
+            var m2: ByteArray? = null
+            while (m2 == null) {
+                unlocks++
+                assertTrue(unlocks <= KeyRotation.MAX_ITEM_TRIES + 1, "never locked out for good")
+                val r = KeyRotation(files, host).apply { open = { _, _, _, _ -> fail() } }
+                m2 = runCatching { r.finish(deviceMaster()) }.getOrNull()
+            }
+            assertEquals(KeyRotation.MAX_ITEM_TRIES + 1, unlocks, "dropped only after ${KeyRotation.MAX_ITEM_TRIES} changes stopped on it")
+            assertWhole(m2, e2, envelopes = 0)
+            // the note for the activity log survived the instances (as it would a crash before the memory opens)
+            assertEquals(2, KeyRotation(files, host).takeDropped(), "the envelope and the set-aside one")
+            assertEquals(0, KeyRotation(files, host).takeDropped(), "noted once")
+        }
     }
 
     @Test fun aReadErrorStopsTheChangeAndTheNextUnlockFinishesIt() {
