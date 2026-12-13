@@ -76,13 +76,19 @@ fun MainShell(models: SessionModels) {
             ) {
                 val twoPane = isTwoPane(maxWidth, maxHeight)
                 val fab: (@Composable () -> Unit)? = if (nav.dest == Dest.HOME && !showCapture) ({ AddButton { showCapture = true } }) else null
+                val top = nav.top
                 when {
+                    // an open day takes the list's place; what was opened from it (or what it was opened from) is beside it (D153)
                     twoPane -> TwoPaneLayout(
                         list = { ListContent(models, nav) },
-                        detail = { if (nav.top == null) DetailPlaceholder(nav.dest) else DetailContent(models, nav, showBack = nav.stack.size > 1) },
+                        detail = {
+                            val shown = if (nav.day != null) nav.besideDay else top
+                            val back = if (nav.day != null) nav.besideDayCloses else nav.stack.size > 1
+                            if (shown == null) DetailPlaceholder(nav.dest, day = nav.day != null) else DetailContent(models, nav, shown, showBack = back)
+                        },
                         fab = fab,
                     )
-                    nav.top != null -> DetailContent(models, nav, showBack = true)
+                    top != null -> DetailContent(models, nav, top, showBack = true)
                     else -> SinglePaneLayout(list = { ListContent(models, nav) }, fab = fab)
                 }
             }

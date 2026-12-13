@@ -10,21 +10,28 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import io.github.namanwtf.engram.ui.settings.SettingsPage
+import java.time.LocalDate
 
 /** Two places only (D102): Home, and Settings behind the gear. */
 enum class Dest { HOME, SETTINGS }
 
-/** What is open beside or over the list: a memory, a person or a Settings page. Only ids, so it can be saved and restored. */
+/**
+ * What is open beside or over the list: a memory, a person, a Settings page or a day (D153). Only ids and a date, so it can be saved
+ * and restored.
+ */
 sealed interface Detail {
     data class Item(val id: String) : Detail
     data class Person(val id: String) : Detail
     data class Settings(val page: SettingsPage) : Detail
+    /** The Day page of [date]. On a wide screen it takes the list's place, and what is opened from it shows beside it. */
+    data class Day(val date: LocalDate) : Detail
 }
 
 internal fun Detail.encode(): String = when (this) {
     is Detail.Item -> "i:$id"
     is Detail.Person -> "p:$id"
     is Detail.Settings -> "s:${page.name}"
+    is Detail.Day -> "d:$date"
 }
 
 /** The other half of [encode]. Anything that is not well formed (empty, wrong prefix, unknown page) is dropped: saved state can come from another version. */
@@ -32,6 +39,7 @@ internal fun decodeDetail(s: String): Detail? = when {
     s.startsWith("i:") && s.length > 2 -> Detail.Item(s.substring(2))
     s.startsWith("p:") && s.length > 2 -> Detail.Person(s.substring(2))
     s.startsWith("s:") -> SettingsPage.entries.firstOrNull { it.name == s.substring(2) }?.let { Detail.Settings(it) }
+    s.startsWith("d:") -> runCatching { LocalDate.parse(s.substring(2)) }.getOrNull()?.let { Detail.Day(it) }
     else -> null
 }
 
@@ -69,6 +77,55 @@ class NavState(initialDest: Dest, initialStack: List<Detail>) {
     }
 
     fun closeAll() { stack.clear() }
+
+    // ---- the Day page (D153) ------------------------------------------------------------------------------------------------------
+
+    /** Where the open day is in the stack, or -1. */
+    private val dayIndex: Int get() = stack.indexOfLast { it is Detail.Day }
+
+    /** The day open now (the last one in the stack), or null. */
+    val day: Detail.Day? get() = stack.getOrNull(dayIndex) as? Detail.Day
+
+    /**
+     * Opens the day of [date] over what is open: back returns to it. On a wide screen the day takes the list's place and what was open
+     * stays beside it, so a memory and its day are seen together.
+     */
+    fun openDay(date: LocalDate) {
+        val top = top
+        if (top is Detail.Day) { if (top.date != date) stack[stack.lastIndex] = Detail.Day(date); return }
+        if (dest == Dest.SETTINGS) { dest = Dest.HOME; stack.clear() }
+        stack.add(Detail.Day(date))
+    }
+
+    /** Another day in the open day's place (previous, next, a picked date): what was opened from the old day closes. */
+    fun moveDay(date: LocalDate) {
+        val i = dayIndex
+        if (i < 0) { openDay(date); return }
+        while (stack.size > i + 1) stack.removeAt(stack.lastIndex)
+        stack[i] = Detail.Day(date)
+    }
+
+    /** Opens something picked in the open day: it replaces what was opened from the day before, and back returns to the day. */
+    fun openFromDay(detail: Detail) {
+        val i = dayIndex
+        if (i < 0) { push(detail); return }
+        while (stack.size > i + 1) stack.removeAt(stack.lastIndex)
+        stack.add(detail)
+    }
+
+    /**
+     * On a wide screen, what shows beside the open day: what was opened from it, else what the day was opened from (a memory whose
+     * date was tapped), else nothing.
+     */
+    val besideDay: Detail? get() {
+        val i = dayIndex
+        if (i < 0) return top
+        if (stack.size > i + 1) return top
+        return stack.getOrNull(i - 1)?.takeIf { it !is Detail.Day && it !is Detail.Settings }
+    }
+
+    /** True when back closes [besideDay] (it was opened from the day), not the day itself. */
+    val besideDayCloses: Boolean get() = dayIndex in 0 until stack.lastIndex
 
     companion object {
         val Saver: Saver<NavState, Any> = listSaver(

@@ -96,4 +96,56 @@ class NavStateTest {
         assertEquals(Dest.HOME, n.dest)
         assertEquals(listOf<Detail>(Detail.Item("r1")), n.stack.toList())
     }
+
+    // ---- the Day page (D153) ----
+
+    private val d1 = java.time.LocalDate.of(2026, 12, 11)
+    private val d2 = d1.plusDays(1)
+
+    @Test fun aDaySurvivesSavingAndABadDateIsDropped() {
+        val n = NavState(Dest.HOME, listOf(Detail.Item("i1"), Detail.Day(d1)))
+        assertEquals(listOf("HOME", "i:i1", "d:2026-12-11"), save(n))
+        assertEquals(listOf<Detail>(Detail.Item("i1"), Detail.Day(d1)), restore(save(n))!!.stack.toList())
+        assertNull(decodeDetail("d:"))
+        assertNull(decodeDetail("d:2026-13-40"))
+        assertNull(decodeDetail("d:yesterday"))
+    }
+
+    @Test fun aDayOpenedFromAMemoryShowsBesideItAndBackReturnsToIt() {
+        val n = NavState(Dest.HOME, listOf(Detail.Item("i1")))
+        n.openDay(d1)
+        assertEquals(Detail.Day(d1), n.day)
+        assertEquals(Detail.Day(d1), n.top)
+        // wide screen: the day in the list's place, the memory it came from beside it; back closes the day, not the memory
+        assertEquals(Detail.Item("i1"), n.besideDay)
+        assertEquals(false, n.besideDayCloses)
+        assertTrue(n.back())
+        assertNull(n.day)
+        assertEquals(Detail.Item("i1"), n.top)
+    }
+
+    @Test fun whatIsPickedInADayOpensBesideItAndMovingDayClosesIt() {
+        val n = NavState(Dest.HOME, emptyList())
+        n.openDay(d1)
+        assertNull(n.besideDay)
+        n.openFromDay(Detail.Item("a"))
+        n.openFromDay(Detail.Item("b")) // replaces "a": one thing beside the day at a time
+        assertEquals(listOf<Detail>(Detail.Day(d1), Detail.Item("b")), n.stack.toList())
+        assertEquals(Detail.Item("b"), n.besideDay)
+        assertTrue(n.besideDayCloses)
+        n.push(Detail.Person("p")) // a person from that memory stacks over it, still beside the day
+        assertEquals(Detail.Person("p"), n.besideDay)
+        n.moveDay(d2)
+        assertEquals(listOf<Detail>(Detail.Day(d2)), n.stack.toList())
+        n.openDay(d1) // a date tapped while a day is on top: the same place, another day
+        assertEquals(listOf<Detail>(Detail.Day(d1)), n.stack.toList())
+    }
+
+    @Test fun aDayFromSettingsLandsOnHome() {
+        val n = NavState(Dest.SETTINGS, listOf(Detail.Settings(SettingsPage.entries.first())))
+        n.openDay(d1)
+        assertEquals(Dest.HOME, n.dest)
+        assertEquals(listOf<Detail>(Detail.Day(d1)), n.stack.toList())
+        assertNull(n.besideDay)
+    }
 }

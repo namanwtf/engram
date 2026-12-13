@@ -41,6 +41,8 @@ import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Today
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -145,6 +147,8 @@ interface HomeActions {
     fun feedback(r: Ranked, signal: Signal) {}
     fun openMatters() {}
     fun dismissMatters() {}
+    // the Day page (D153): "Days" opens today, a day's heading in Everything opens that day
+    fun openDay(date: java.time.LocalDate) {}
 }
 
 /** What Home shows of the setup guide and the health report: the quiet card ([progress] done of all) and the one line when something is wrong. */
@@ -156,6 +160,7 @@ fun HomeScreen(
     models: SessionModels, selectedItemId: String?, onOpenItem: (String) -> Unit, onOpenPerson: (String) -> Unit, onSettings: () -> Unit, onOpenBackup: () -> Unit,
     onOpenSetup: () -> Unit = {},
     onOpenMatters: () -> Unit = {},
+    onOpenDay: (java.time.LocalDate) -> Unit = {},
 ) {
     val home = models.home
     val search = models.search
@@ -210,6 +215,7 @@ fun HomeScreen(
         override fun feedback(r: Ranked, signal: Signal) = home.feedback(r, signal)
         override fun openMatters() = onOpenMatters()
         override fun dismissMatters() = home.dismissMattersCard()
+        override fun openDay(date: java.time.LocalDate) = onOpenDay(date)
     }
     val homeSetup = HomeSetup(
         progress = if (setup.cardShown) SetupGuide.progress(setup.steps) else null,
@@ -238,6 +244,11 @@ fun HomeContent(
         TopAppBar(
             title = { Text(stringResource(R.string.app_name)) },
             actions = {
+                // the Day page of today (D153); the label is said and shown, so it is found without knowing the icon
+                TextButton(onClick = { actions.openDay(java.time.LocalDate.now(Format.clock)) }, modifier = Modifier.heightIn(min = Spacing.minTouch)) {
+                    Icon(Icons.Outlined.Today, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(stringResource(R.string.home_days), Modifier.padding(start = Spacing.xs))
+                }
                 IconButton(onClick = actions::lock) { Icon(Icons.Outlined.Lock, contentDescription = stringResource(R.string.home_lock_now)) }
                 IconButton(onClick = actions::settings) { Icon(Icons.Outlined.Settings, contentDescription = stringResource(R.string.settings_title)) }
             },
@@ -298,6 +309,23 @@ private fun Heading(text: String) {
         text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(top = Spacing.m, bottom = Spacing.xs).semantics { heading() },
     )
+}
+
+/** A day's heading in Everything: a tap opens that day (D153). */
+@Composable
+private fun DayHeading(text: String, onOpen: () -> Unit) {
+    val open = stringResource(R.string.daypage_open_day, text)
+    Row(
+        Modifier.padding(top = Spacing.s).heightIn(min = Spacing.minTouch)
+            .clickable(role = Role.Button, onClickLabel = open, onClick = onOpen)
+            .semantics(mergeDescendants = true) { heading() }
+            .padding(end = Spacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+    ) {
+        Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+    }
 }
 
 // ---- For you ---------------------------------------------------------------------------------------------------------------
@@ -524,7 +552,7 @@ private fun Everything(state: HomeState, filter: FeedFilter, selectedItemId: Str
         // one heading per day, even when the list is not strictly in time order (an import, a page that overlaps): a day twice would be
         // the same key twice, which LazyColumn does not allow
         for ((day, ofDay) in state.feed.groupBy { Format.day(it.createdAt) }) {
-            item(key = "day-$day") { Heading(Format.dayHeading(resources, day)) }
+            item(key = "day-$day") { DayHeading(Format.dayHeading(resources, day)) { actions.openDay(day) } }
             for (item in ofDay) item(key = item.id) { FeedRow(item, onClick = { actions.openItem(item.id) }, selected = item.id == selectedItemId) }
         }
         if (!state.feedEnd) item(key = "more") {

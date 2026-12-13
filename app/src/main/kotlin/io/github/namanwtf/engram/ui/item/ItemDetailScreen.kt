@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -90,9 +91,12 @@ import java.time.ZoneId
 
 /** One capture: its content first, one-tap actions on what was found in it, and "Why Engram noticed this" folded away. */
 @Composable
-fun ItemDetailScreen(itemId: String, model: ItemModel, onBack: (() -> Unit)?, onOpenPerson: (String) -> Unit, onGone: () -> Unit) {
+fun ItemDetailScreen(
+    itemId: String, model: ItemModel, onBack: (() -> Unit)?, onOpenPerson: (String) -> Unit, onGone: () -> Unit,
+    onOpenDay: ((java.time.LocalDate) -> Unit)? = null,
+) {
     val load by remember(itemId) { model.detail(itemId) }.collectAsStateWithLifecycle(initialValue = ItemLoad.Loading)
-    ItemDetailContent(itemId, load, model, onBack, onOpenPerson, onGone)
+    ItemDetailContent(itemId, load, model, onBack, onOpenPerson, onGone, onOpenDay = onOpenDay)
 }
 
 @Composable
@@ -104,6 +108,7 @@ fun ItemDetailContent(
     onOpenPerson: (String) -> Unit,
     onGone: () -> Unit,
     whyOpenInitially: Boolean = false,
+    onOpenDay: ((java.time.LocalDate) -> Unit)? = null,
 ) {
     var editing by remember(itemId) { mutableStateOf(false) }
     var forgetting by remember(itemId) { mutableStateOf(false) }
@@ -125,7 +130,7 @@ fun ItemDetailContent(
                     ItemLoad.Loading -> Unit
                     ItemLoad.Failed -> LoadError(actions::retry)
                     ItemLoad.Gone -> EmptyState(Icons.Outlined.ErrorOutline, stringResource(R.string.item_gone_title), stringResource(R.string.item_gone_body))
-                    is ItemLoad.Ready -> ItemBody(load.detail, actions, onOpenPerson, whyOpenInitially)
+                    is ItemLoad.Ready -> ItemBody(load.detail, actions, onOpenPerson, whyOpenInitially, onOpenDay)
                 }
             }
         }
@@ -205,7 +210,7 @@ private fun shareText(item: Item): String =
     listOf(item.displayTitle(), item.text.trim()).filter { it.isNotBlank() }.distinct().joinToString("\n\n").ifBlank { item.recognized.joinToString("\n") { it.text } }
 
 @Composable
-private fun ItemBody(d: ItemDetail, actions: ItemActions, onOpenPerson: (String) -> Unit, whyOpenInitially: Boolean) {
+private fun ItemBody(d: ItemDetail, actions: ItemActions, onOpenPerson: (String) -> Unit, whyOpenInitially: Boolean, onOpenDay: ((java.time.LocalDate) -> Unit)?) {
     val item = d.item
     var whyOpen by rememberSaveable(item.id) { mutableStateOf(whyOpenInitially) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
@@ -220,9 +225,17 @@ private fun ItemBody(d: ItemDetail, actions: ItemActions, onOpenPerson: (String)
             if (title.isNotBlank()) Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
             val summary = if (LocalOnly.isLocalOnly(item)) "" else item.displaySummary()
             if (summary.isNotBlank() && item.kind != ItemKind.VOICE) Text(summary, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // the date opens its day (D153): a calendar event's own day, anything else the day it was kept
+            val shownAt = if (item.kind == ItemKind.EVENT && item.dueAt != null) item.dueAt!! else item.createdAt
+            val openLabel = stringResource(R.string.daypage_open_this_day)
             Text(
                 stringResource(item.source.labelRes()) + " · " + Format.dateTime(item.createdAt),
-                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (onOpenDay != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = if (onOpenDay == null) Modifier else Modifier
+                    .heightIn(min = Spacing.minTouch)
+                    .clickable(role = Role.Button, onClickLabel = openLabel) { onOpenDay(Format.day(shownAt)) }
+                    .wrapContentHeight(Alignment.CenterVertically),
             )
         }
         if (item.kind == ItemKind.VOICE) VoiceSection(d, actions)

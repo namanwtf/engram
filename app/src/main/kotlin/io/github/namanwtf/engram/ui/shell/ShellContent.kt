@@ -14,6 +14,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.ui.common.LocalCallsPlaces
+import io.github.namanwtf.engram.ui.day.DayScreen
 import io.github.namanwtf.engram.ui.home.HomeScreen
 import io.github.namanwtf.engram.ui.item.ItemDetailScreen
 import io.github.namanwtf.engram.ui.people.PersonDetailScreen
@@ -27,6 +28,12 @@ import io.github.namanwtf.engram.ui.theme.Spacing
 @Composable
 fun ListContent(models: SessionModels, nav: NavState) = CompositionLocalProvider(LocalCallsPlaces provides models.local) {
     val first = nav.stack.firstOrNull()
+    val day = nav.day
+    if (day != null) {
+        // on a wide screen the open day is the list (D153); back closes it
+        key(day.date) { DayPane(models, nav, day, showBack = true) }
+        return@CompositionLocalProvider
+    }
     when (nav.dest) {
         Dest.HOME -> HomeScreen(
             models = models,
@@ -37,6 +44,7 @@ fun ListContent(models: SessionModels, nav: NavState) = CompositionLocalProvider
             onOpenBackup = { nav.openSettings(SettingsPage.BACKUP) },
             onOpenSetup = { nav.openSettings(SettingsPage.SETUP) },
             onOpenMatters = { nav.openSettings(SettingsPage.MATTERS) },
+            onOpenDay = { nav.openDay(it) },
         )
         Dest.SETTINGS -> SettingsList(
             selected = (first as? Detail.Settings)?.page,
@@ -46,10 +54,12 @@ fun ListContent(models: SessionModels, nav: NavState) = CompositionLocalProvider
     }
 }
 
-/** The opened memory, person or Settings page. Opening one from inside another (a person from a memory) stacks; back returns. */
+/**
+ * The opened memory, person, Settings page or day ([top]). Opening one from inside another (a person from a memory) stacks; back
+ * returns.
+ */
 @Composable
-fun DetailContent(models: SessionModels, nav: NavState, showBack: Boolean) {
-    val top = nav.top ?: return
+fun DetailContent(models: SessionModels, nav: NavState, top: Detail, showBack: Boolean) {
     CompositionLocalProvider(LocalCallsPlaces provides models.local) { key(top) {
         val back: (() -> Unit) = { nav.back() }
         when (top) {
@@ -57,7 +67,9 @@ fun DetailContent(models: SessionModels, nav: NavState, showBack: Boolean) {
                 itemId = top.id, model = models.item, onBack = if (showBack) back else null,
                 onOpenPerson = { nav.push(Detail.Person(it)) },
                 onGone = { nav.back() },
+                onOpenDay = { nav.openDay(it) },
             )
+            is Detail.Day -> DayPane(models, nav, top, showBack = true)
             is Detail.Person -> PersonDetailScreen(
                 personId = top.id, model = models.people, onBack = if (showBack) back else null,
                 onOpenItem = { nav.push(Detail.Item(it)) },
@@ -69,12 +81,25 @@ fun DetailContent(models: SessionModels, nav: NavState, showBack: Boolean) {
     } }
 }
 
+/** The Day page (D153): what is picked in it opens beside it on a wide screen, over it on a phone held upright. */
+@Composable
+private fun DayPane(models: SessionModels, nav: NavState, day: Detail.Day, showBack: Boolean) {
+    val selected = (nav.besideDay as? Detail.Item)?.id
+    DayScreen(
+        date = day.date, model = models.day, selectedItemId = selected,
+        onBack = if (showBack) ({ nav.back() }) else null,
+        onMove = { nav.moveDay(it) },
+        onOpenItem = { nav.openFromDay(Detail.Item(it)) },
+        onOpenPerson = { nav.openFromDay(Detail.Person(it)) },
+    )
+}
+
 /** The empty right-hand pane on a wide screen: one plain line. */
 @Composable
-fun DetailPlaceholder(dest: Dest) {
+fun DetailPlaceholder(dest: Dest, day: Boolean = false) {
     Box(Modifier.fillMaxSize().padding(Spacing.l), contentAlignment = Alignment.Center) {
         Text(
-            stringResource(if (dest == Dest.HOME) R.string.pane_empty_home else R.string.pane_empty_settings),
+            stringResource(if (day) R.string.pane_empty_day else if (dest == Dest.HOME) R.string.pane_empty_home else R.string.pane_empty_settings),
             style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
         )
     }
