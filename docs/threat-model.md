@@ -783,16 +783,19 @@ and the database cannot be read without the owner's unlock. Nothing at fire time
 **The brief digest (D161).** What a notification will say is worked out while the memory is open, and kept in one small sealed file:
 
 - It is computed at every lock (on the vault's worker thread, before the database is closed, under the store's lock; the keys are
-  wiped only after it, so it has a budget of two seconds, past which no digest is written and an older one is deleted; the paths that
-  close the memory at once, making, restoring or deleting the vault and a change of key, skip it), once after each
+  wiped only after it, so it has a deadline two seconds ahead, checked before the slow steps, between the parts of the digest and
+  before the write: past it no digest is written and an older one is deleted, so the keys stay in memory at most one step longer;
+  a failure while making or sealing it deletes it too; the paths that close the memory at once, making, restoring or deleting the
+  vault and a change of key, skip it), once after each
   unlock's drain of the sealed inbox, and after any forget, a change of a brief setting, a source or a calendar switched, or a pause.
   Captures made while Engram is open do not recompute it each time; the lock does. It is computed for the *next* morning brief and the *next*
   night review (each for its own date: computed at 23:00, the morning part is for tomorrow).
 - It holds only what the notifications may show: per brief its date, a few counts, and with "Show a few lines" (the default) at most
   five short lines of at most 60 characters, already in words; with "Counts only" no line at all, so there is less to keep. For the live
   calendar read below it also holds the ids and the account and name of the calendars the person switched on (no event title), and
-  short hashes (the first 8 bytes of SHA-256) of the keys of calendar instances (calendar, event, start) around today that the memory
-  forgot, holds as sensitive, or that the person marked "Not part of my day", so the notification can show those by their time only.
+  short hashes (the first 8 bytes of SHA-256) of the keys of calendar instances (calendar, event, start) that the memory forgot or
+  that the person marked "Not part of my day" (the newest 2,000), of those it holds as sensitive from yesterday on, and of the series
+  (calendar, event) of every sensitive one, so the notification can show those by their time only.
   These hashes say which instances were forgotten to someone who can open the file and guess the event ids; they hold no title. It holds no
   item id, no person id, nothing from calls or places and no text of anything the classifier marked sensitive.
 - It is sealed with AES-256-GCM under its own Android Keystore key, `engram.brief.v1` (StrongBox when the phone has it, else the TEE),

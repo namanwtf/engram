@@ -1562,7 +1562,9 @@ Android refused to post, or that failed while being composed or posted, is handl
 date instead of firing again at once (a refused post had re-armed the alarm for right now, every 15 minutes until the deadline). Nothing
 is armed, and an armed alarm is cancelled, while there is no memory (the vault's `vault.ok` is absent: never made, or deleted; the
 receiver also checks it before it reads anything) or while Android does not let Engram post; Engram arms them again each time it comes
-to the front, so a permission granted later starts the briefs. A brief posted before 06:00 (a night review that fired after midnight)
+to the front (on the receiver's own thread, so that arming and the one after a fire never race), so a permission granted later starts
+the briefs. The first arming with nothing handled yet (a new memory, or after deleting one) does not post a brief whose time has
+already passed that day: that date counts as handled. A brief posted before 06:00 (a night review that fired after midnight)
 is silent. So a phone that was off at 07:30 and comes on at
 13:00 gets no morning brief that day, and a phone that changes time zone gets each brief at the new local time. The alarms are armed
 again at boot (the existing boot receiver), at TIME_SET and TIMEZONE_CHANGED, at MY_PACKAGE_REPLACED (one new non-exported receiver),
@@ -1571,8 +1573,10 @@ at every lock, and when a brief setting changes.
 **D161. The brief digest: worked out while open, sealed under its own Keystore key, one file, gone with any forget.** At 07:30 the
 memory is closed and must stay closed. So whatever a notification will say is computed while Engram is unlocked: at every lock
 (before the database is closed), once after each unlock's inbox drain, and when a brief setting changes; for the next morning brief
-and the next night review, each for its own date and ranked as of its own time. At the lock the keys wait for it, so it has a budget
-of two seconds: past it, no digest is written (an older one is deleted) and the lock goes on; the paths that close the memory at once
+and the next night review, each for its own date and ranked as of its own time. At the lock the keys wait for it, so it has a deadline
+two seconds ahead, checked before the slow steps, between the morning part, the night part and the withheld list, and again before
+the write: past it, no digest is written (an older one is deleted) and the lock goes on, so the keys stay at most one step past the
+two seconds. Any failure while making or sealing it (the Keystore refusing, a full disk) deletes the digest too; the paths that close the memory at once
 (making, restoring or deleting the vault, a change of key) do not make one. It holds counts and at most five lines of at most 60
 characters each, already worded, plus the calendars to read live (D163); with "Counts only" no lines. It is AES-256-GCM under a
 separate Android Keystore key, `engram.brief.v1`, with no user-authentication requirement (else the locked alarm could not open it),
@@ -1590,8 +1594,10 @@ kept"); no text of an item classified sensitive (it is counted); at most three o
 short fragment and cut to 60 characters. The live calendar read (D163) never reads an event's location; an event's title is shown, and a
 title can name a place ("Dinner at Bukhara"). An event the memory forgot (its tombstone, including "Not part of my day" on the Day
 page), holds as sensitive, or whose title the sensitivity rules mark sensitive, is shown by its time only ("09:00 Private event"):
-the digest carries short hashes (the first 8 bytes of SHA-256) of those instances' keys (calendar, event, start) for the days around
-it, and the receiver asks the system calendar for each instance's event id to match them. Settings offers "Show a few lines" (default) and "Counts only". A brief is never silent: with
+the digest carries short hashes (the first 8 bytes of SHA-256) of those instances' keys (calendar, event, start): every forgotten one
+(the newest 2,000), every sensitive one from yesterday on (the soonest 2,000), and the series (calendar, event) of every sensitive one,
+so marking one meeting of a weekly series keeps the rest of it private, those the sync has not brought in yet included. The receiver
+asks the system calendar for each instance's event id to match them. Settings offers "Show a few lines" (default) and "Counts only". A brief is never silent: with
 nothing due it says "Nothing due today" with the first event, if any, so the person learns that no news is news. One channel,
 "Morning brief and night review", default importance, no sound of its own; the reminder channel is separate, so the person can mute
 one and keep the other.
@@ -1654,8 +1660,10 @@ briefs' own channel is blocked, and says it is for reminders and the briefs. The
 the guide, on a phone with such settings, and says so when Android does not let Engram post. Both reuse part 1's flows.
 
 **D169. Composing a brief stays under 300 ms.** A test fills two years of a plausible life (150 notifications, 6 stays, 8 calls, 15
-screenshots, 3 events and a promise a day, 40 people) straight into the schema and composes both briefs for many days: the 95th
-percentile must be under 300 ms on the build machine (measured times are printed; no phone was measured). Only indexed reads by time
+screenshots, 3 events and a promise a day, 40 people) straight into the schema and composes both briefs for many days. As D187 has it,
+the test counts the test thread's CPU time, not wall time (other builds on the machine once pushed a wall-time 95th percentile to
+255 ms), and bounds the median at 300 ms, with a loose 600 ms on the 95th percentile that only catches a few days gone far wrong;
+the times are printed (no phone was measured). Only indexed reads by time
 and the open commitments are used; the quiet-apps check reads the last 56 days of the watched sources, as part 1 does. The first
 measurement was 280 ms at the 95th percentile, almost all of it `Graph.entity`, which counts every link of a person to give one name;
 the briefs read names in one query instead, and the same measurement is now about 60 ms for either brief and 90 ms for the digest
@@ -1664,4 +1672,5 @@ the briefs read names in one query instead, and the same measurement is now abou
 database that already holds their future: it measures the 14 newest days, newest first, and before each removes the memories made after
 it, so each day sees its own past only, as a phone that ran two years does. The questions in it carry who was asked (`askedOf`), as the
 extractor writes them, so reply loops are listed (the test checks it). Measured so on the build machine, with part 8's screenshot counts
-in: morning p95 about 48 ms, night 65 ms, digest (both) 86 ms. Not measured on a phone.
+in, in wall time: morning p95 about 48 ms, night 65 ms, digest (both) 86 ms; in CPU time: medians 18, 22 and 34 ms, p95 28, 41 and
+55 ms. Not measured on a phone.
