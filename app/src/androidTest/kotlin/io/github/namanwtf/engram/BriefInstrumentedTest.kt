@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Notification
 import android.app.NotificationManager
 import android.os.Build
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -61,6 +62,19 @@ class BriefInstrumentedTest {
 
     private fun posted(id: Int): Notification? = nm.activeNotifications.firstOrNull { it.id == id }?.notification
 
+    // The system posts and cancels notifications on its own thread: a cancel sent right after a post can reach it first on some
+    // versions (API 29 on CI), so wait until a notification is shown before cancelling it, and until it is gone before saying so.
+    private fun shown(id: Int): Notification? = waitFor { posted(id) }
+    private fun gone(id: Int): Boolean = waitFor { if (posted(id) == null) true else null } == true
+    private fun <T : Any> waitFor(get: () -> T?): T? {
+        val end = SystemClock.uptimeMillis() + 5_000
+        while (true) {
+            get()?.let { return it }
+            if (SystemClock.uptimeMillis() > end) return null
+            SystemClock.sleep(50)
+        }
+    }
+
     @Test fun theLockScreenVersionNamesNothing() {
         val secret = "pay Ravi the 40,000 rent"
         val notice = Notice(
@@ -68,7 +82,7 @@ class BriefInstrumentedTest {
             "Morning brief", "Your morning brief is ready", mapOf(DigestCounts.PROMISES_DUE to 1),
         )
         assertTrue(BriefNotifier(ctx).post(notice))
-        val n = posted(BriefAlarms.REQUEST_MORNING)!!
+        val n = shown(BriefAlarms.REQUEST_MORNING)!!
         assertEquals(Notification.VISIBILITY_PRIVATE, n.visibility)
         assertEquals(BriefNotifier.CHANNEL, n.channelId)
         val pub = n.publicVersion!!
@@ -129,13 +143,14 @@ class BriefInstrumentedTest {
         val id = (store.capture(NewCapture(CaptureSource.MANUAL, ItemKind.NOTE, "return the book to Kabir", createdAt = System.currentTimeMillis())) as CaptureResult.Stored).itemId
         val notice = Notice(BriefKind.NIGHT, LocalDate.now(), "Night review", "return the book to Kabir", listOf("return the book to Kabir"), "Night review", "Your night review is ready", emptyMap())
         assertTrue(BriefNotifier(ctx).post(notice))
-        assertTrue(posted(BriefAlarms.REQUEST_NIGHT) != null)
+        assertTrue(shown(BriefAlarms.REQUEST_NIGHT) != null)
         store.forgetter.forgetItems(listOf(id))
-        assertNull(posted(BriefAlarms.REQUEST_NIGHT))
+        assertTrue("the forget took the brief away", gone(BriefAlarms.REQUEST_NIGHT))
         // and the plain call, as forget everything and turning both briefs off use it
         assertTrue(BriefNotifier(ctx).post(notice))
+        assertTrue(shown(BriefAlarms.REQUEST_NIGHT) != null)
         Briefs.cancelShown(ctx)
-        assertNull(posted(BriefAlarms.REQUEST_NIGHT))
+        assertTrue("cancelShown took the brief away", gone(BriefAlarms.REQUEST_NIGHT))
     }
 
     @Test fun aTapOpensTheBriefOfItsOwnDate() {
