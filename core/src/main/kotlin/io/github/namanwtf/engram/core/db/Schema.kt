@@ -289,7 +289,9 @@ object Schema {
             name TEXT,
             type TEXT NOT NULL,
             started_at INTEGER NOT NULL,
-            duration_s INTEGER NOT NULL
+            duration_s INTEGER NOT NULL,
+            presentation TEXT NOT NULL DEFAULT '',
+            name_by_user INTEGER NOT NULL DEFAULT 0
         );
         CREATE INDEX calls_started ON calls(started_at);
         CREATE INDEX calls_number ON calls(number);

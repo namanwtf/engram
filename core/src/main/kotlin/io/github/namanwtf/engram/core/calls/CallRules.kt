@@ -2,6 +2,7 @@ package io.github.namanwtf.engram.core.calls
 
 import io.github.namanwtf.engram.core.extract.Direction
 import io.github.namanwtf.engram.core.model.CallDetails
+import io.github.namanwtf.engram.core.model.CallPresentation
 import io.github.namanwtf.engram.core.model.CallType
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.ItemKind
@@ -13,7 +14,28 @@ import io.github.namanwtf.engram.core.store.SensitivityRules
  * One row of the phone's call log, as plain values (the Android reader maps the provider's columns to this). [type] is the call log's
  * own number (`CallLog.Calls.TYPE`). [cachedName] is the name the phone's dialer wrote into the call log, when it wrote one.
  */
-data class CallLogRow(val id: Long, val number: String, val cachedName: String?, val type: Int, val date: Long, val durationS: Long)
+data class CallLogRow(
+    val id: Long, val number: String, val cachedName: String?, val type: Int, val date: Long, val durationS: Long,
+    val presentation: Int = CallRules.PRESENTATION_ALLOWED,
+)
+
+/**
+ * Where the next read of the call log starts (D140): the time of the newest call seen ([date]) and the highest row id seen ([lastId]),
+ * so a call written late (a long call ends, and is logged, after a later short one) is still read. [floor]: nothing older than this is
+ * read again (set by forgetting the call log, so the forgotten calls of the last minutes do not come back through the overlap).
+ */
+data class CallCursor(val date: Long? = null, val lastId: Long? = null, val floor: Long? = null) {
+    fun encode(): String = listOf(date ?: "", lastId ?: "", floor ?: "").joinToString("|")
+
+    companion object {
+        fun decode(s: String?): CallCursor {
+            if (s.isNullOrBlank()) return CallCursor()
+            if ('|' !in s) return CallCursor(date = s.toLongOrNull()) // the first form: the time only
+            val p = s.split('|')
+            return CallCursor(p.getOrNull(0)?.toLongOrNull(), p.getOrNull(1)?.toLongOrNull(), p.getOrNull(2)?.toLongOrNull())
+        }
+    }
+}
 
 /** A call that went to no one and still waits for an answer: a "call back" open loop for the people pages (part 7). */
 data class CallBack(val itemId: String, val number: String, val name: String?, val at: Long, val missedCount: Int)
@@ -41,8 +63,31 @@ object CallRules {
     /** A read starts this much before the newest call seen, so a call the dialer wrote late is not missed (the source key dedups). */
     const val READ_OVERLAP_MS = 10L * 60_000
 
-    /** Where a read of the call log starts, from the cursor kept in the memory ([cursor] null: the first read). */
-    fun readFrom(cursor: Long?, now: Long): Long = cursor?.let { it - READ_OVERLAP_MS } ?: (now - FIRST_READ_DAYS * 86_400_000L)
+    /**
+     * The earliest call time a read asks for, from the cursor kept in the memory (no time yet: the first read, 30 days back); never
+     * before the cursor's floor. Rows with an id above [CallCursor.lastId] are read too, whatever their time (but not below the floor).
+     */
+    fun readFrom(cursor: CallCursor, now: Long): Long {
+        val from = cursor.date?.let { it - READ_OVERLAP_MS } ?: (now - FIRST_READ_DAYS * 86_400_000L)
+        return maxOf(from, cursor.floor ?: Long.MIN_VALUE)
+    }
+
+    // CallLog.Calls.NUMBER_PRESENTATION values (Android); older dialers wrote "-1", "-2" or "-3" as the number instead
+    const val PRESENTATION_ALLOWED = 1
+    const val PRESENTATION_RESTRICTED = 2
+    const val PRESENTATION_UNKNOWN = 3
+    const val PRESENTATION_PAYPHONE = 4
+
+    /** What the network said about the caller's number, from the presentation column or the placeholder numbers. */
+    fun presentation(raw: Int, number: String): CallPresentation = when {
+        raw == PRESENTATION_RESTRICTED -> CallPresentation.HIDDEN
+        raw == PRESENTATION_UNKNOWN -> CallPresentation.UNKNOWN
+        raw == PRESENTATION_PAYPHONE -> CallPresentation.PAYPHONE
+        number.trim() == "-2" -> CallPresentation.HIDDEN
+        number.trim() == "-3" -> CallPresentation.PAYPHONE
+        number.trim() == "-1" || number.isBlank() -> CallPresentation.UNKNOWN
+        else -> CallPresentation.ALLOWED
+    }
 
     /** How long a missed call stays a call-back candidate. */
     const val CALL_BACK_WINDOW_MS = 7L * 24 * 3_600_000
@@ -76,23 +121,29 @@ object CallRules {
 
     /**
      * The capture of one call log row, or null for a row that is not kept (blocked, answered elsewhere, a time Android does not give).
-     * The text holds the name and the number so a search finds the call; the name, when there is one, is the sender, so the call joins
-     * the person's page. No extraction rule runs on it (D142).
+     * The text holds the name and the number so Engram's own search finds the call. The name stays with the call (`calls`): it is not
+     * the item's sender and never joins the people graph, which other items and other apps share (D142). No extraction rule runs on it.
+     * A number the network withheld is kept empty, with its presentation, never as the "-2" some dialers write.
      */
     fun capture(row: CallLogRow): NewCapture? {
         val type = type(row.type) ?: return null
         if (row.date <= 0) return null
-        val number = clean(row.number).take(MAX_NUMBER_CHARS)
+        val shown = presentation(row.presentation, row.number)
+        val number = if (shown == CallPresentation.ALLOWED) clean(row.number).take(MAX_NUMBER_CHARS) else ""
         val name = row.cachedName?.let(::clean)?.take(MAX_NAME_CHARS)?.takeIf { it.isNotBlank() && it != number }
-        val details = CallDetails(number, name, type, row.date, row.durationS.coerceAtLeast(0))
+        val details = CallDetails(number, name, type, row.date, row.durationS.coerceAtLeast(0), shown)
+        // no sender: a name in the people graph would be shared with every item that names the same person, and reach other apps
         return NewCapture(
             source = CaptureSource.CALL_LOG, kind = ItemKind.CALL,
-            text = listOfNotNull(name, number.ifBlank { null }).joinToString(" "),
+            text = textOf(name, number),
             createdAt = row.date, sensitivity = sensitivity(number, name),
             direction = if (type == CallType.OUTGOING) Direction.OUTGOING else Direction.INCOMING,
-            sender = name, actor = CONSENT, sourceKey = sourceKey(row), call = details,
+            actor = CONSENT, sourceKey = sourceKey(row), call = details,
         )
     }
+
+    /** The text of a call item: the name and the number, so Engram's own search finds it (no other app's search ever does, D142). */
+    fun textOf(name: String?, number: String): String = listOfNotNull(name, number.ifBlank { null }).joinToString(" ")
 
     /** The number without control characters or surrounding space. */
     private fun clean(s: String): String = s.filter { !it.isISOControl() }.trim()

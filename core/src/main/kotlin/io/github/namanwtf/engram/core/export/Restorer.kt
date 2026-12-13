@@ -6,7 +6,9 @@ import io.github.namanwtf.engram.core.crypto.StreamAead
 import io.github.namanwtf.engram.core.db.count
 import io.github.namanwtf.engram.core.db.queryOne
 import io.github.namanwtf.engram.core.extract.Direction
+import io.github.namanwtf.engram.core.calls.CallCursor
 import io.github.namanwtf.engram.core.calls.CallRules
+import io.github.namanwtf.engram.core.model.CallPresentation
 import io.github.namanwtf.engram.core.model.CallType
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.places.Geo
@@ -156,7 +158,9 @@ class Restorer(private val store: MemoryStore) {
                 progress(RestorePhase.READING, records, -1)
             }
             // the next read of the call log starts after the newest call that came back, so a call is not read in twice on the same phone
-            db.queryOne("SELECT MAX(started_at) FROM calls") { it.getLongOrNull(0) }?.let { store.local.setCallCursor(it) }
+            // the call log of this phone has other row ids: only the time counts, so calls forgotten before the export stay forgotten
+            db.queryOne("SELECT MAX(started_at) FROM calls") { it.getLongOrNull(0) }?.let { store.local.setCallCursor(CallCursor(date = it)) }
+            store.local.placesChanged()
             // every way of capturing but a typed note is off now, whatever the export said: the person switches on what they want
             for (src in SOURCES_OFF) store.consents.set(src, false, "set off by a restore")
             val items = db.count("SELECT COUNT(*) FROM items")
@@ -237,6 +241,9 @@ class Restorer(private val store: MemoryStore) {
                     if ((v[1] as String).length > CallRules.MAX_NUMBER_CHARS || ((v[2] as String?)?.let { it.isBlank() || it.length > CallRules.MAX_NAME_CHARS } == true)) throw damaged("call number or name")
                     if (CallType.parse(v[3] as String) == null) throw damaged("unknown call type")
                     if ((v[4] as Long) <= 0 || (v[5] as Long) < 0) throw damaged("call time")
+                    val shown = CallPresentation.parse(v[6] as String) ?: throw damaged("unknown call presentation")
+                    if (shown != CallPresentation.ALLOWED && (v[1] as String).isNotEmpty()) throw damaged("a number the network withheld")
+                    if (v[7] != 0L && v[7] != 1L) throw damaged("call name flag")
                     insert(t, v)
                 }
                 Table.PLACES -> {

@@ -60,10 +60,14 @@ object SourceAccess {
 
     /**
      * Android 13 and newer treat notification access (a settings page) and the call log (a runtime permission) as restricted settings
-     * for an app installed from a file: refused without a question until "Allow restricted settings" is chosen in App info.
+     * for an app installed from a file: refused without a question until "Allow restricted settings" is chosen in App info. For the
+     * call log a "don't ask again" looks the same as that block, so the block is detected ([CallLogRestriction]) rather than assumed.
      */
-    fun restrictedPossible(context: Context, source: CaptureSource): Boolean =
-        (source == CaptureSource.NOTIFICATION || source == CaptureSource.CALL_LOG) && NotificationAccess.restrictedSettingsPossible(context)
+    fun restrictedPossible(context: Context, source: CaptureSource): Boolean = when (source) {
+        CaptureSource.NOTIFICATION -> NotificationAccess.restrictedSettingsPossible(context)
+        CaptureSource.CALL_LOG -> CallLogRestriction.detected(context)
+        else -> false
+    }
 
     /**
      * Sources whose access flow ended at "blocked by restricted settings" in this run of the app. Kept in memory only: the guess can

@@ -1,5 +1,6 @@
 package io.github.namanwtf.engram.core.export
 
+import io.github.namanwtf.engram.core.calls.CallCursor
 import io.github.namanwtf.engram.core.calls.CallLogRow
 import io.github.namanwtf.engram.core.calls.CallRules
 import io.github.namanwtf.engram.core.db.count
@@ -43,7 +44,7 @@ class ExportCallsPlacesTest {
         // both sources come back off, and the call log is not read in again from before the newest call that came back
         assertFalse(b.store.consents.isEnabled(CallRules.CONSENT))
         assertFalse(b.store.consents.isEnabled(LocalSources.CONSENT_PLACES))
-        assertEquals(a.clock - h, b.store.local.callCursor())
+        assertEquals(CallCursor(date = a.clock - h), b.store.local.callCursor())
         // switched on again on the same phone: the same call is the same item
         b.withSources()
         val again = b.store.capture(CallRules.capture(CallLogRow(9, "+91 98765 43210", "Asha", CallRules.TYPE_MISSED, a.clock - h, 0))!!)
@@ -54,7 +55,7 @@ class ExportCallsPlacesTest {
 
     private val callItem = listOf("C1", "call", "call_log", 1L, 1L, "", "Asha", null, "personal", "incoming", "Asha", null, null, "E1", "active", "call:1:1", null, null)
     private val stayItem = listOf("S1", "stay", "places", 1L, 1L, "", "", null, "personal", "self", null, null, null, "E2", "active", "stay:1", null, null)
-    private val callRow = listOf("C1", "123", "Asha", "missed", 1L, 0L)
+    private val callRow = listOf("C1", "123", "Asha", "missed", 1L, 0L, "", 0L)
     private val placeRow = listOf("P1", "Home", "home", 28.6, 77.2, 150.0, "named", 1L, 1L)
     private val stayRow = listOf("S1", 28.6, 77.2, 20.0, 1L, 3_600_001L, "P1")
 
@@ -80,6 +81,9 @@ class ExportCallsPlacesTest {
             "a call for no item" to craft(p) { w -> w.row(Table.CALLS, callRow); w.end() },
             "an unknown call type" to craft(p) { w -> w.row(Table.ITEMS, callItem); w.row(Table.CALLS, callRow.with(3, "conference")); w.end() },
             "a blank call name" to craft(p) { w -> w.row(Table.ITEMS, callItem); w.row(Table.CALLS, callRow.with(2, " ")); w.end() },
+            "an unknown presentation" to craft(p) { w -> w.row(Table.ITEMS, callItem); w.row(Table.CALLS, callRow.with(6, "-2")); w.end() },
+            "a withheld number that is there" to craft(p) { w -> w.row(Table.ITEMS, callItem); w.row(Table.CALLS, callRow.with(6, "hidden")); w.end() },
+            "a name flag that is not 0 or 1" to craft(p) { w -> w.row(Table.ITEMS, callItem); w.row(Table.CALLS, callRow.with(7, 2L)); w.end() },
             "a place off the earth" to craft(p) { w -> w.row(Table.PLACES, placeRow.with(3, 91.0)); w.end() },
             "a place state" to craft(p) { w -> w.row(Table.PLACES, placeRow.with(6, "secret")); w.end() },
             "a named place without a name" to craft(p) { w -> w.row(Table.PLACES, placeRow.with(1, "")); w.end() },

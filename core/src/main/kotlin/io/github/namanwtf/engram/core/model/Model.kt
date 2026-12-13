@@ -83,11 +83,22 @@ enum class CallType(val wire: String) {
     companion object { fun parse(s: String?): CallType? = entries.firstOrNull { it.wire == s } }
 }
 
+/** Whether the network gave the caller's number (`CallLog.Calls.NUMBER_PRESENTATION`); when it did not, no number is kept. */
+enum class CallPresentation(val wire: String) {
+    ALLOWED(""), HIDDEN("hidden"), UNKNOWN("unknown"), PAYPHONE("payphone");
+
+    companion object { fun parse(s: String?): CallPresentation? = entries.firstOrNull { it.wire == s } }
+}
+
 /**
  * One call as Engram keeps it: who (the number, and a name when the phone knows one) and when, how long, which way. Never audio.
- * [number] is as the call log has it (empty when the caller hid it).
+ * [number] is as the call log has it, and empty when [presentation] says the network did not give one (never a placeholder such as
+ * "-2"). [nameByUser]: the person said who it was with; a later read of the call log does not change it.
  */
-data class CallDetails(val number: String, val name: String?, val type: CallType, val startedAt: Long, val durationS: Long) {
+data class CallDetails(
+    val number: String, val name: String?, val type: CallType, val startedAt: Long, val durationS: Long,
+    val presentation: CallPresentation = CallPresentation.ALLOWED, val nameByUser: Boolean = false,
+) {
     val missed: Boolean get() = type.missed
 }
 
@@ -112,7 +123,8 @@ object LocalOnly {
     val kinds: Set<ItemKind> = setOf(ItemKind.CALL, ItemKind.STAY)
     val sources: Set<CaptureSource> = setOf(CaptureSource.CALL_LOG, CaptureSource.PLACES)
 
-    fun isLocalOnly(item: Item): Boolean = item.kind in kinds || item.source in sources
+    fun isLocalOnly(item: Item): Boolean = isLocalOnly(item.kind, item.source)
+    fun isLocalOnly(kind: ItemKind, source: CaptureSource): Boolean = kind in kinds || source in sources
     fun isLocalOnlyKind(kindWire: String): Boolean = kinds.any { it.wire == kindWire }
 
     /** The SQL condition (over `items` columns, no alias) that holds for an item that may leave the phone. */

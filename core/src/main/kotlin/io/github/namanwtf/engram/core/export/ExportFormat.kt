@@ -257,7 +257,7 @@ internal enum class Table(val code: Int, val sqlName: String, val cols: List<Col
         Col("created_at", ColType.INT), Col("shown_at", ColType.INT, true), Col("acted_at", ColType.INT, true), Col("snooze_until", ColType.INT, true))),
     /** Calls from the call log (schema 6, D140): who and when, next to their items. */
     CALLS(13, "calls", listOf(Col("item_id", ColType.TEXT), Col("number", ColType.TEXT), Col("name", ColType.TEXT, true), Col("type", ColType.TEXT),
-        Col("started_at", ColType.INT), Col("duration_s", ColType.INT)), since = 6),
+        Col("started_at", ColType.INT), Col("duration_s", ColType.INT), Col("presentation", ColType.TEXT), Col("name_by_user", ColType.INT)), since = 6),
     /** Places the person named, or asked not to be asked about (schema 6, D143). Before the stays, which name them. */
     PLACES(14, "places", listOf(Col("id", ColType.TEXT), Col("name", ColType.TEXT), Col("label", ColType.TEXT), Col("lat", ColType.REAL), Col("lon", ColType.REAL),
         Col("radius_m", ColType.REAL), Col("state", ColType.TEXT), Col("created_at", ColType.INT), Col("updated_at", ColType.INT)), since = 6),

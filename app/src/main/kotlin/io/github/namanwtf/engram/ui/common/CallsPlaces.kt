@@ -6,6 +6,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.res.stringResource
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.model.CallDetails
+import io.github.namanwtf.engram.core.model.CallPresentation
 import io.github.namanwtf.engram.core.model.CallType
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.StayDetails
@@ -38,9 +39,17 @@ fun timeRange(from: Long, to: Long): String = stringResource(R.string.time_range
     CallType.VOICEMAIL -> R.string.call_voicemail
 }
 
-/** Who a call was with, as said on screen: the name, else the number, else "a hidden number". */
+/** Who a call was with, as said on screen: the name, else the number, else what the network said ("Hidden number"). */
 @Composable
-fun callWho(c: CallDetails): String = c.name ?: c.number.ifBlank { stringResource(R.string.call_hidden_number) }
+fun callWho(c: CallDetails): String = c.name ?: c.number.ifBlank {
+    stringResource(
+        when (c.presentation) {
+            CallPresentation.HIDDEN -> R.string.call_hidden_number
+            CallPresentation.PAYPHONE -> R.string.call_payphone
+            else -> R.string.call_unknown_number
+        },
+    )
+}
 
 /** "Call with Asha, 4 min", "Missed call from Asha". */
 @Composable

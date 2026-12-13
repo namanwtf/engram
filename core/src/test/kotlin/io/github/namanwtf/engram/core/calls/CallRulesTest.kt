@@ -2,6 +2,7 @@ package io.github.namanwtf.engram.core.calls
 
 import io.github.namanwtf.engram.core.extract.Direction
 import io.github.namanwtf.engram.core.model.CallDetails
+import io.github.namanwtf.engram.core.model.CallPresentation
 import io.github.namanwtf.engram.core.model.CallType
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.ItemKind
@@ -21,7 +22,7 @@ class CallRulesTest {
         assertEquals(CaptureSource.CALL_LOG, c.source)
         assertEquals(ItemKind.CALL, c.kind)
         assertEquals("Asha +91 98765 43210", c.text)
-        assertEquals("Asha", c.sender)
+        assertNull(c.sender, "the name stays with the call, out of the people graph (D142)")
         assertEquals(Direction.INCOMING, c.direction)
         assertEquals("call:17:$t", c.sourceKey)
         assertEquals(CallDetails("+91 98765 43210", "Asha", CallType.INCOMING, t, 240), c.call)
@@ -62,8 +63,45 @@ class CallRulesTest {
     }
 
     @Test fun theReadStartsAMonthBackThenAtTheCursor() {
-        assertEquals(t - 30 * 24 * h, CallRules.readFrom(null, t))
-        assertEquals(t - CallRules.READ_OVERLAP_MS, CallRules.readFrom(t, t + h))
+        assertEquals(t - 30 * 24 * h, CallRules.readFrom(CallCursor(), t))
+        assertEquals(t - CallRules.READ_OVERLAP_MS, CallRules.readFrom(CallCursor(date = t), t + h))
+        // after a forget, never before its floor, not even through the overlap
+        assertEquals(t, CallRules.readFrom(CallCursor(date = t, floor = t), t + h))
+        assertEquals(t, CallRules.readFrom(CallCursor(floor = t), t + h))
+    }
+
+    @Test fun theCursorKeepsItsTimeIdAndFloor() {
+        val c = CallCursor(date = t, lastId = 42, floor = t - h)
+        assertEquals(c, CallCursor.decode(c.encode()))
+        assertEquals(CallCursor(date = t), CallCursor.decode(t.toString()), "the first form, the time only")
+        assertEquals(CallCursor(), CallCursor.decode(null))
+        assertEquals(CallCursor(), CallCursor.decode("x|y|z"))
+    }
+
+    @Test fun aWithheldNumberIsNeverKeptAsItsPlaceholder() {
+        for ((raw, number, want) in listOf(
+            Triple(CallRules.PRESENTATION_RESTRICTED, "", CallPresentation.HIDDEN),
+            Triple(CallRules.PRESENTATION_UNKNOWN, "-1", CallPresentation.UNKNOWN),
+            Triple(CallRules.PRESENTATION_PAYPHONE, "-3", CallPresentation.PAYPHONE),
+            Triple(CallRules.PRESENTATION_ALLOWED, "-2", CallPresentation.HIDDEN), // an older dialer: the placeholder only
+            Triple(CallRules.PRESENTATION_ALLOWED, "-1", CallPresentation.UNKNOWN),
+            Triple(CallRules.PRESENTATION_ALLOWED, "", CallPresentation.UNKNOWN),
+        )) {
+            val c = CallRules.capture(CallLogRow(1, number, null, CallRules.TYPE_MISSED, t, 0, raw))!!
+            assertEquals(want, c.call!!.presentation, "$raw $number")
+            assertEquals("", c.call!!.number, "$raw $number")
+            assertEquals("", c.text)
+        }
+        // a hidden number with a number column anyway (some dialers): the number is still not kept
+        assertEquals("", CallRules.capture(CallLogRow(1, "+91 98765 43210", null, CallRules.TYPE_INCOMING, t, 5, CallRules.PRESENTATION_RESTRICTED))!!.call!!.number)
+        assertEquals("+91 98765 43210", CallRules.capture(CallLogRow(1, "+91 98765 43210", null, CallRules.TYPE_INCOMING, t, 5))!!.call!!.number)
+    }
+
+    @Test fun theCachedNameIsNotTheSender() {
+        val c = CallRules.capture(CallLogRow(1, "+91 98765 43210", "Asha Raghunathan", CallRules.TYPE_INCOMING, t, 5))!!
+        assertEquals("Asha Raghunathan", c.call!!.name)
+        assertEquals(null, c.sender, "a sender would join the people graph, which other apps reach")
+        assertTrue(c.people.isEmpty())
     }
 
     private fun call(id: String, number: String, type: CallType, at: Long, dur: Long = 0, name: String? = null, s: Sensitivity = Sensitivity.PERSONAL) =
