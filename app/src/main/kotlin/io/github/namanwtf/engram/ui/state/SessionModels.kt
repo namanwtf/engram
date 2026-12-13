@@ -30,7 +30,10 @@ class SessionModels(val controller: AppController, val scope: CoroutineScope) {
     /** Screenshots (D190 to D192): the image setting, "Read now" for the ones that wait, and the review of old images. */
     val shots = ShotsModel(controller, scope)
 
-    init { setup.readScreenshots = shots::readNow }
+    init {
+        setup.readScreenshots = shots::readNow
+        setup.readScreenshotsAgain = shots::readAgain
+    }
     /** Pictures for the lists and the item screen, decoded from the encrypted files when shown; nothing is cached on disk. */
     val pictures = PictureLoader { id, max -> item.picture(id, max) }
 }

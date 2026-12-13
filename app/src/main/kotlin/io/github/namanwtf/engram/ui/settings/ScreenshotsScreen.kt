@@ -1,5 +1,6 @@
 package io.github.namanwtf.engram.ui.settings
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +23,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.HideImage
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.Button
@@ -35,12 +37,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -54,7 +60,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.shots.ExpiryAfter
 import io.github.namanwtf.engram.core.shots.ExpiryCandidate
-import io.github.namanwtf.engram.ui.common.AttachmentPicture
+import io.github.namanwtf.engram.ui.common.LocalPictureLoader
 import io.github.namanwtf.engram.ui.common.EmptyState
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.ReadableBox
@@ -77,7 +83,8 @@ fun ScreenshotsSection(model: ShotsModel, onOpenReview: () -> Unit) {
         val b = state.backlog
         Text(
             when {
-                b.waiting == 0 -> stringResource(R.string.shots_all_read)
+                b.waiting == 0 && b.failed == 0 -> stringResource(R.string.shots_all_read)
+                b.waiting == 0 -> stringResource(R.string.shots_none_waiting)
                 !state.ocrReady -> pluralStringResource(R.plurals.shots_waiting_models, b.waiting, b.waiting)
                 else -> pluralStringResource(R.plurals.shots_waiting, b.waiting, b.waiting)
             },
@@ -95,6 +102,18 @@ fun ScreenshotsSection(model: ShotsModel, onOpenReview: () -> Unit) {
             } else {
                 OutlinedButton(onClick = model::readNow, modifier = Modifier.padding(horizontal = Spacing.m).heightIn(min = Spacing.minTouch)) {
                     Text(stringResource(R.string.shots_read_now))
+                }
+            }
+        }
+
+        if (b.failed > 0) {
+            Text(
+                pluralStringResource(R.plurals.shots_failed, b.failed, b.failed),
+                style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = Spacing.m),
+            )
+            if (state.ocrReady && !reading) {
+                OutlinedButton(onClick = model::readAgain, modifier = Modifier.padding(horizontal = Spacing.m).heightIn(min = Spacing.minTouch)) {
+                    Text(stringResource(R.string.shots_read_again))
                 }
             }
         }
@@ -147,6 +166,9 @@ private fun expiryLabel(a: ExpiryAfter): String = when (a) {
 fun OldScreenshotsScreen(model: ShotsModel, onBack: (() -> Unit)?) {
     val review by model.review.collectAsStateWithLifecycle()
     val removing by model.removing.collectAsStateWithLifecycle()
+    val preparing by model.preparing.collectAsStateWithLifecycle()
+    // the previews of old screenshots that have none are made first, here, so nothing is offered unseen
+    LaunchedEffect(Unit) { model.preparePreviews() }
     // only ids are saved (no memory content): the ones the person unselected
     var unselected by rememberSaveable { mutableStateOf(listOf<String>()) }
     val items = review.items
@@ -154,8 +176,18 @@ fun OldScreenshotsScreen(model: ShotsModel, onBack: (() -> Unit)?) {
     ScreenFrame(title = stringResource(R.string.shots_review_title), onBack = onBack) {
         ReadableBox {
             Column(Modifier.fillMaxSize()) {
+                if (preparing) {
+                    Row(
+                        Modifier.padding(horizontal = Spacing.m).heightIn(min = Spacing.minTouch).semantics { liveRegion = LiveRegionMode.Polite },
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Text(stringResource(R.string.shots_making_previews), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
                 when {
                     !review.loaded -> Unit
+                    items.isEmpty() && preparing -> Unit
                     items.isEmpty() -> EmptyState(Icons.Outlined.Image, stringResource(R.string.shots_review_empty_title), stringResource(R.string.shots_review_empty_body))
                     else -> {
                         Text(
@@ -197,21 +229,27 @@ fun OldScreenshotsScreen(model: ShotsModel, onBack: (() -> Unit)?) {
     }
 }
 
-/** One old screenshot: its preview (a quiet tile when it has none yet), selected or not; a tap changes it. */
+/** One old screenshot: its preview, selected or not; a tap changes it. TalkBack hears its day, what it says, and if its preview fails. */
 @Composable
 private fun Tile(c: ExpiryCandidate, selected: Boolean, onChange: (Boolean) -> Unit) {
     val day = Format.dayHeading(LocalResources.current, Format.day(c.createdAt))
-    val description = stringResource(R.string.shots_tile, day)
+    val loader = LocalPictureLoader.current
+    // null while loading; a failed load says so (to the eye with an icon, to TalkBack in words)
+    val shown by produceState<Shown>(Shown.Loading, c.thumbId) { value = loader.load(c.thumbId, 256)?.let { Shown.Picture(it) } ?: Shown.Missing }
+    val what = if (c.words.isBlank()) stringResource(R.string.shots_tile_no_words, day) else stringResource(R.string.shots_tile, day, c.words)
+    val description = if (shown == Shown.Missing) stringResource(R.string.shots_tile_no_preview, what) else what
     Box(
         Modifier.aspectRatio(0.75f).clip(RoundedCornerShape(12.dp))
             .border(if (selected) 3.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
             .toggleable(value = selected, role = Role.Checkbox, onValueChange = onChange)
             .semantics { contentDescription = description },
     ) {
-        val thumb = c.thumbId
-        if (thumb != null) AttachmentPicture(thumb, maxPx = 256, contentDescription = null, modifier = Modifier.fillMaxSize())
-        else Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
-            Icon(Icons.Outlined.Image, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        when (val v = shown) {
+            is Shown.Picture -> Image(v.image, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Shown.Loading -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHighest))
+            Shown.Missing -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.HideImage, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         Icon(
             if (selected) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked, contentDescription = null,
@@ -219,4 +257,10 @@ private fun Tile(c: ExpiryCandidate, selected: Boolean, onChange: (Boolean) -> U
             modifier = Modifier.align(Alignment.TopEnd).padding(Spacing.xs).background(MaterialTheme.colorScheme.surface, RoundedCornerShape(50)).size(24.dp),
         )
     }
+}
+
+private sealed interface Shown {
+    data object Loading : Shown
+    data object Missing : Shown
+    class Picture(val image: ImageBitmap) : Shown
 }

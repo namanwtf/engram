@@ -7,9 +7,9 @@ import io.github.namanwtf.engram.ui.settings.SettingsPage
 
 /**
  * The way to "Old screenshots you may not need" (D190) from elsewhere. **The night review (program part 5)** shows
- * `ExpiryCandidates.count(now)` ("23 old screenshots can go") and links here: inside the app with `NavState.openSettings(PAGE)` (the
- * saved route is [ROUTE]), from its notification with [intent]. The intent carries the page's name only; it opens once the memory is
- * open, and only these pages can be opened this way.
+ * `ExpiryCandidates(store, Shots.importance(context)).count(now)` ("23 old screenshots can go") and links here: inside the app with
+ * `NavState.openSettings(PAGE)` (the saved route is [ROUTE]), from its notification with [intent]. The intent carries the page's name
+ * only; it opens once the memory is open, and only these pages can be opened this way.
  */
 object OldScreenshots {
     val PAGE = SettingsPage.OLD_SCREENSHOTS

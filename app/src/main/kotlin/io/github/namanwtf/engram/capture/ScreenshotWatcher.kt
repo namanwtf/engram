@@ -167,7 +167,7 @@ object ScreenshotWatcher {
                 }
                 run {
                     // its small preview is made now, from the bytes already read (D192): when the full image goes later, this stays
-                    val preview = ThumbnailMaker.make(bytes)?.let { NewAttachment(ShotFiles.THUMB, it.mime, it.bytes) }
+                    val preview = ThumbnailMaker.makeOrNull(bytes)?.let { NewAttachment(ShotFiles.THUMB, it.mime, it.bytes) }
                     val o = Capturer.submit(
                         context,
                         NewCapture(

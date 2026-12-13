@@ -88,6 +88,9 @@ class SetupModel(private val c: AppController, private val scope: CoroutineScope
     /** "Read now" on the health line of screenshots waiting for their text (D191); set to the screenshot model's by [SessionModels]. */
     var readScreenshots: () -> Unit = {}
 
+    /** "Read again" on the health line of screenshots that could not be read (D191); set like [readScreenshots]. */
+    var readScreenshotsAgain: () -> Unit = {}
+
     /** The guided flow of a source whose access is missing (restricted settings included). */
     fun fixAccess(source: CaptureSource) = c.sources.fix(source)
 

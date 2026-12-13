@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.namanwtf.engram.core.shots.PreviewResult
 import io.github.namanwtf.engram.core.shots.ShotFiles
 import io.github.namanwtf.engram.shots.ShotsJobService
 import io.github.namanwtf.engram.shots.ThumbnailMaker
@@ -34,8 +35,8 @@ class ShotsInstrumentedTest {
     @Test fun aTallScreenshotBecomesASmallPreview() {
         val png = screenshot(1080, 2340)
         val made = ThumbnailMaker.make(png)
-        assertNotNull(made)
-        val p = made!!
+        assertTrue(made.toString(), made is PreviewResult.Made)
+        val p = made as PreviewResult.Made
         assertTrue(p.mime == "image/webp" || p.mime == "image/jpeg")
         assertTrue("a few kilobytes, not ${p.bytes.size}", p.bytes.size in 1..ShotFiles.MAX_THUMB_BYTES)
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -44,13 +45,21 @@ class ShotsInstrumentedTest {
         assertEquals(118, bounds.outWidth)
     }
 
-    @Test fun aSmallPictureIsNotMadeLargerAndNoiseIsNoPicture() {
-        val p = ThumbnailMaker.make(screenshot(200, 120))!!
+    @Test fun aSmallPictureIsNotMadeLargerAndNoiseIsUndecodable() {
+        val p = ThumbnailMaker.make(screenshot(200, 120)) as PreviewResult.Made
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(p.bytes, 0, p.bytes.size, bounds)
         assertEquals(200, bounds.outWidth)
-        assertNull(ThumbnailMaker.make(ByteArray(5_000) { it.toByte() }))
-        assertNull(ThumbnailMaker.make(ByteArray(0)))
+        // no size can be found in these: the only case recorded as "no preview possible"
+        assertEquals(PreviewResult.Undecodable, ThumbnailMaker.make(ByteArray(5_000) { it.toByte() }))
+        assertEquals(PreviewResult.Undecodable, ThumbnailMaker.make(ByteArray(0)))
+    }
+
+    @Test fun aTruncatedPictureIsNeverCalledUndecodableForAPassingFailure() {
+        // a PNG cut short: its size is found; the decoder then gives either a partial picture or nothing, never an exception taken as "undecodable"
+        val png = screenshot(1080, 2340)
+        val r = ThumbnailMaker.make(png.copyOf(png.size / 2))
+        assertTrue(r.toString(), r is PreviewResult.Made || r == PreviewResult.Undecodable)
     }
 
     @Test fun thePreviewJobWaitsForCharging() {

@@ -214,6 +214,7 @@ fun HomeScreen(
                 // the background steps: battery saving and the maker's own settings, auto-launch among them
                 HealthFix.BACKGROUND, HealthFix.AUTO_LAUNCH -> onOpenSetup()
                 HealthFix.READ_NOW -> models.shots.readNow()
+                HealthFix.READ_AGAIN -> models.shots.readAgain()
                 HealthFix.MODELS -> onOpenPage(SettingsPage.MODELS)
             }
         }

@@ -1,6 +1,5 @@
 package io.github.namanwtf.engram.ui.state
 
-import android.content.Context
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.ocr.OcrOutcome
 import io.github.namanwtf.engram.core.shots.Backlog
@@ -8,12 +7,11 @@ import io.github.namanwtf.engram.core.shots.ExpiryAfter
 import io.github.namanwtf.engram.core.shots.ExpiryCandidate
 import io.github.namanwtf.engram.core.shots.ExpiryCandidates
 import io.github.namanwtf.engram.core.shots.ImageExpiry
-import io.github.namanwtf.engram.core.shots.ImageImportance
 import io.github.namanwtf.engram.core.shots.ScreenshotBacklog
 import io.github.namanwtf.engram.models.ModelPacks
 import io.github.namanwtf.engram.ocr.OcrRunner
-import io.github.namanwtf.engram.remind.Reminders
 import io.github.namanwtf.engram.shots.ShotPreviewWork
+import io.github.namanwtf.engram.shots.Shots
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -46,7 +44,8 @@ data class ReviewState(val loaded: Boolean = false, val items: List<ExpiryCandid
  * images. Nothing here removes an image by itself: only the person's tap on the review does.
  */
 class ShotsModel(private val c: AppController, private val scope: CoroutineScope) {
-    private val importance = importance(c.app)
+    /** The one importance ([Shots.importance]) for the count, the review and the removal. */
+    private val importance = Shots.importance(c.app)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val state: StateFlow<ShotsState> = c.version.mapLatest { load() }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), ShotsState())
@@ -98,21 +97,53 @@ class ShotsModel(private val c: AppController, private val scope: CoroutineScope
         }
     }
 
+    private val _preparing = MutableStateFlow(false)
+    /** The review is making the previews of old screenshots that have none yet. */
+    val preparing: StateFlow<Boolean> = _preparing
+
+    /** "Read again": the screenshots whose reading failed are queued once more, then read now. */
+    fun readAgain() {
+        if (_reading.value) return
+        scope.launch {
+            when (c.change { ScreenshotBacklog(this).readAgain() }) {
+                is Outcome.Ok -> readNow()
+                is Outcome.Failed -> c.message(R.string.msg_action_failed)
+                Outcome.Locked -> Unit
+            }
+        }
+    }
+
+    /**
+     * When the review opens: makes the previews of old screenshots that would be offered but have none yet, here in the foreground and
+     * bounded ([ShotPreviewWork.forReview]), then shows them. A screenshot is never offered before its preview exists.
+     */
+    fun preparePreviews() {
+        if (_preparing.value) return
+        _preparing.value = true
+        scope.launch {
+            try {
+                val made = withContext(Dispatchers.IO) {
+                    val job = coroutineContext[Job]
+                    runCatching { ShotPreviewWork.forReview(c.app, importance) { job?.isActive == false } }.getOrDefault(0)
+                }
+                if (made > 0) c.changed()
+            } finally { _preparing.value = false }
+        }
+    }
+
     /**
      * The person's one tap on the review: the full images of [remove] go (text, facts and previews stay); [keep], the ones they
-     * unselected, are kept and not offered again. A screenshot that has no preview yet gets one first; if its picture cannot be decoded
-     * (no preview is possible) it goes without one.
+     * unselected, are kept and not offered again. Only screenshots that are still candidates go, each of which has its preview.
      */
     fun confirm(remove: List<String>, keep: List<String>) {
         if (_removing.value) return
         _removing.value = true
         scope.launch {
             try {
-                val undecodable = withContext(Dispatchers.IO) { runCatching { ShotPreviewWork.forItems(c.app, remove) }.getOrDefault(emptySet()) }
                 // two steps, each complete or not at all: the removal deletes its files only once its rows are gone for good
                 val r = c.change {
                     val kept = ImageExpiry(this).keep(keep)
-                    if (remove.isEmpty()) kept else ImageExpiry(this).remove(remove, importance, undecodable).size
+                    if (remove.isEmpty()) kept else ImageExpiry(this).remove(remove, importance).size
                 }
                 when (r) {
                     is Outcome.Ok -> c.message(if (remove.isEmpty()) R.string.shots_kept_all else R.string.shots_removed_msg, r.value.toString())
@@ -137,9 +168,5 @@ class ShotsModel(private val c: AppController, private val scope: CoroutineScope
     companion object {
         /** At most this many tiles at once on the review; the rest come at the next visit. */
         const val REVIEW_MAX = 500
-
-        /** What keeps a screenshot's image in the app: an important person (the default), or a reminder the person set on it. */
-        fun importance(context: Context): ImageImportance =
-            ImageImportance.DEFAULT + ImageImportance.items { runCatching { Reminders.book(context).all().keys }.getOrDefault(emptySet()) }
     }
 }

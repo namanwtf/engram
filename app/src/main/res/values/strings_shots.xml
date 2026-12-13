@@ -6,13 +6,22 @@
 
     <!-- health line and the item screen (D191) -->
     <plurals name="health_text_waiting">
-        <item quantity="one">%d screenshot waiting for its text; plug in to read it, or Read now</item>
-        <item quantity="other">%d screenshots waiting for their text; plug in to read them, or Read now</item>
+        <item quantity="one">%d screenshot has waited 5 days for its text; plug in the phone while Engram is open, or Read now</item>
+        <item quantity="other">%d screenshots have waited 5 days for their text; plug in the phone while Engram is open, or Read now</item>
     </plurals>
     <plurals name="health_text_waiting_models">
-        <item quantity="one">%d screenshot waiting for its text; the text-reading models are not in yet</item>
-        <item quantity="other">%d screenshots waiting for their text; the text-reading models are not in yet</item>
+        <item quantity="one">%d screenshot has waited 5 days for its text; the text-reading models are not in yet</item>
+        <item quantity="other">%d screenshots have waited 5 days for their text; the text-reading models are not in yet</item>
     </plurals>
+    <plurals name="health_text_failed">
+        <item quantity="one">%d screenshot could not be read; try again</item>
+        <item quantity="other">%d screenshots could not be read; try again</item>
+    </plurals>
+    <plurals name="health_text_failed_models">
+        <item quantity="one">%d screenshot could not be read; the text-reading models are not in yet</item>
+        <item quantity="other">%d screenshots could not be read; the text-reading models are not in yet</item>
+    </plurals>
+    <string name="shots_read_again">Read again</string>
     <string name="health_text_waiting_name">Screenshot text</string>
     <string name="shots_read_now">Read now</string>
     <string name="shots_open_models">Open Models</string>
@@ -22,6 +31,11 @@
     <!-- Settings, Screenshots -->
     <string name="shots_reading_title">Reading their text</string>
     <string name="shots_all_read">Every screenshot has been read.</string>
+    <string name="shots_none_waiting">No screenshot waits to be read.</string>
+    <plurals name="shots_failed">
+        <item quantity="one">%d screenshot could not be read. Read it again, now.</item>
+        <item quantity="other">%d screenshots could not be read. Read them again, now.</item>
+    </plurals>
     <plurals name="shots_waiting">
         <item quantity="one">%d screenshot waits for its text. It is read the next time the phone charges while Engram is open, or now.</item>
         <item quantity="other">%d screenshots wait for their text. They are read the next time the phone charges while Engram is open, or now.</item>
@@ -54,7 +68,10 @@
         <item quantity="one">Remove %d image</item>
         <item quantity="other">Remove %d images</item>
     </plurals>
-    <string name="shots_tile">Screenshot from %1$s</string>
+    <string name="shots_tile">Screenshot from %1$s: %2$s</string>
+    <string name="shots_tile_no_words">Screenshot from %1$s, no text found in it</string>
+    <string name="shots_tile_no_preview">%1$s. Its preview cannot be shown.</string>
+    <string name="shots_making_previews">Making previews of old screenshots…</string>
     <string name="shots_removed_msg">Old images removed: %1$s. Their text and previews are kept.</string>
     <string name="shots_kept_all">Kept: %1$s. They will not be offered again.</string>
 

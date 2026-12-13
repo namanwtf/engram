@@ -125,6 +125,7 @@ fun SetupScreen(model: SetupModel, onBack: (() -> Unit)?, onOpenPage: (SettingsP
                 else SystemScreens.openMakerPage(context, MakerPageKind.LAUNCH)
                 HealthFix.AUTO_LAUNCH -> SystemScreens.openMakerPage(context, MakerPageKind.LAUNCH)
                 HealthFix.READ_NOW -> model.readScreenshots()
+                HealthFix.READ_AGAIN -> model.readScreenshotsAgain()
                 HealthFix.MODELS -> onOpenPage(SettingsPage.MODELS)
             }
         }
