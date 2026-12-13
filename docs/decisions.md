@@ -686,7 +686,7 @@ picker). The fields where words are typed are secure whatever the screenshot swi
 
 **D110. AI comes from Atom, off by default, in three plain modes.** Engram ships no language model. Settings > Privacy > "AI from
 Atom" is Off, "Only Atom's on-device models" or "Also Atom's cloud model"; the cloud mode needs a confirmation that says the items
-may leave the phone through Atom. A second switch, "Include personal items (notifications, messages)", is off by default. The
+may leave the phone through Atom (since D174, only work the person confirmed their company allows). A second switch, "Include personal items (notifications, messages)", is off by default. The
 section shows Atom's state in words: not installed, no AI for other apps (an older Atom), not the real Atom (another signing key),
 or ready with the models Atom names. Every change of these settings is an audit row (`ai_setting`). Atom does not offer the AI role
 yet, so with today's Atom the section says "no AI for other apps" and nothing is sent.
@@ -1154,3 +1154,60 @@ an envelope whose opening runs out of memory, a read error, and too little free 
 lock during the drain refuses the change and the next snapshot is the old, whole memory. Rejected: re-wrapping MK only (cuts nothing off); a new vault filled by an export and import (twice the space, and slow).
 The "Make new words" warning says that backups and exports made before still open with the old words, until they are deleted; the
 Home card asking to write the words down is brought back before the change starts, so a change cut off and finished later still asks.
+
+## 2026-12-13 (what matters to me, program part 6)
+
+Numbered from D170, the block of part 6 of the "basic Engram" program.
+
+**D170. What matters to the person, and a ranking that says why.** Settings > "What matters to me" holds three things the person
+sets: important people (picked from the people Engram knows, or typed; a typed name is matched to a known person by name, alias or a
+bare first name only one person has), goals and themes (a few words each, at most 120 characters and 50 goals, with an optional end
+date after which the goal is kept but no longer used), and work or personal labels for apps and people (D174). They live in one new
+table, `matters` (schema 7), inside the encrypted memory. Home's "For you" is ordered by `Ranker.score(candidate, context)` in
+`:core` (pure Kotlin, tested): a sum of bounded signals, each with a plain reason when it counts for enough (0.05). The engine's own
+card priority (half its weight), from or about an important person (0.35), a goal (0.3 times how much of the goal matched), an open
+loop that grows with its age (a reply owed 0.15 + 0.02 a day, a promise of the person's 0.12 + 0.015 a day, someone else's 0.08 +
+0.01 a day, each counted for at most 10 days), how near a due date is (overdue or today 0.3, tomorrow 0.25, within 3 days 0.15, a week 0.08;
+an event two thirds of that, and nothing once it has passed), recency (kept in the last two days, 0.1 fading; "New today" on the day itself), the person's own gestures
+(a typed note, a voice note, a share: 0.03) and the feedback of D173. The reasons read "From Asha (important to you)", "About your
+goal: Visa application", "You owe a reply since Tuesday", "Due tomorrow"; at most two are shown, strongest first, in one line under
+each card, date and promise. A card below the "later" line comes forward when it scores at least 0.45; one the person marked down
+goes to "later". Nothing is pushed: the ranking only orders what Home shows (the attention budget is unchanged). Cards for other
+apps (`cards.list`) are not reordered or hidden by it. A gentle Home card, "What matters to you?", appears once something has been
+kept for three days and nothing is set, and "Not now" puts it away for 30 days.
+
+**D171. Goals match by words on the phone.** A goal matches an item by its keywords (stop words of English, Hinglish and Hindi
+removed; at least three letters, two with a digit, or two Devanagari letters) found in the item's words, exactly or by a shared stem
+(a common start of at least four letters and 70% of the shorter word; numbers must be equal). Half of the goal's keywords must match.
+When an on-device sentence model (D9) is loaded, its cosine between the item's vector and the goal's (0.6 or more) also counts; the
+built-in hashing embedder is not used for this, because it matches spellings, not meanings. No sentence model ships today, so only
+the words are used (docs/models.md).
+
+**D172. Work and personal labels.** An app (by package) or a person (by name, covering every alias of a known person) can be marked
+Work or Personal; anything not marked is personal. An item is work when its app or a person in it (sender or people) is marked Work
+and nothing in it is marked Personal: Personal always wins (a friend in the work chat stays personal). The labels are used by the AI
+rule (D174) and are there for the briefs of a later part. Merging two people moves their labels and importance to the one kept.
+
+**D173. Feedback the person can see and undo.** Every card, date and promise on "For you" has a 48dp menu with "Not important" and
+"More like this"; each tap is a row of a new table, `feedback` (schema 7): the item, what it was shown as, and the features it
+teaches, worked out at the tap (the person, important or the sender; the app; the kind of thing shown; the goal it matched). The
+weights are worked out again from these rows whenever For you is read: each feature moves by 0.05 a tap, at most 0.3 either way,
+and the sum on one thing is at most 0.6, so one tap cannot bury or lift anything far, and nothing decays in the background. "Not
+important" also takes that one thing off For you. The message after a tap has Undo (the row is deleted). The "What matters to me"
+screen lists every learned effect in words ("You marked 6 things from Swiggy as not important: shown less"), each with Undo, which
+turns that feature off in the rows that taught it. The table keeps the newest 5 000 taps. Forgetting an item deletes its taps,
+forgetting a person removes them from the important list and the labels and deletes every tap that learned about them, removing a
+goal clears it from the taps, a forgotten source drops the labels of apps nothing is kept from any more, and forgetting everything
+empties both tables (tests prove each).
+
+**D174. Personal never goes to a cloud model; work only after the person confirms (owner decision).** Changes D110 and D115: "Also
+Atom's cloud model" no longer sends everything it may with `allow_cloud`. A request asks for `allow_cloud` only when the person has
+also switched on "My company allows work material in cloud AI" (off by default, after a confirmation, an audit row `ai_setting
+work_in_cloud=...`), and every item in it is work (D172). Otherwise the request is `on_device_only`: any personal item in it, the
+question included, makes the whole request on-device, and Atom must refuse rather than fall back (`cloud_refused`). Until the switch
+is on, work counts as personal. The plan is checked again under the store's lock when the audit row is written: if a label changed
+since, a cloud request is not sent. "Include personal items" still decides whether what others wrote is sent at all, now only ever
+on-device. Calls and stays are never sent, whatever their labels (D142). An answer marked as from the cloud to an on-device request
+is refused (D114). "Open in Atom" is a share of one item's text to Atom's screen under Atom's own settings, and is unchanged. The
+switch and the time "Not now" holds the Home card of D170 are kept in the plain preferences (a yes or no and a time, nothing from
+the memory), cleared with the vault.

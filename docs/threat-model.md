@@ -397,7 +397,10 @@ same event has other ids, so a forgotten event can be read in again there (not v
 forgotten on its own is not kept again when its app posts the same notification after Engram's process restarted. Forgetting a
 source deletes these hashes and its consent rows before the file is compacted, and is audited even when there was nothing to forget.
 Forgetting the notification or the calendar source also switches it off and removes its list of apps or calendars, so
-nothing returns on its own. The audit log records *that* a forget happened (not its content). **A forget does not reach an export file** made before it: Engram
+nothing returns on its own. What matters to the person (D170 to D173) follows a forget: the taps of "Not important" and "More like
+this" on a forgotten item are deleted with it; a forgotten person leaves the important list and the labels, and every tap that learned
+about them is deleted; a forgotten source drops the labels of apps nothing is kept from any more; "forget everything" empties both
+tables (tests in `MattersStoreTest`). The audit log records *that* a forget happened (not its content). **A forget does not reach an export file** made before it: Engram
 handed that file over and cannot find it again. Settings, Backup says so next to the export button; old exports are the person's to
 delete (D96). Tests
 (`ForgetTest`) prove that after a forget the text appears nowhere in the database file, in the FTS tables, in the vector
@@ -453,8 +456,17 @@ Cosmos Link (spec/cosmos-link-v1-ai.md). **Atom does not offer that role yet**: 
 
 - **Off until switched on.** Settings > Privacy > "AI from Atom" is Off by default. "Only Atom's on-device models" sends requests with
   `privacy: on_device_only`; "Also Atom's cloud model" (after a plain-language confirmation that the items may leave the phone through
-  Atom) sends `allow_cloud`. Engram itself never opens a network connection: it has no INTERNET permission, and a cloud answer means
-  Atom sent the data, under Atom's own rules and permissions.
+  Atom) may send `allow_cloud`, but only under the owner's rule below. Engram itself never opens a network connection: it has no
+  INTERNET permission, and a cloud answer means Atom sent the data, under Atom's own rules and permissions.
+- **Personal never goes to a cloud model (D174).** A request asks for `allow_cloud` only when the cloud mode is on, the person has
+  also switched on "My company allows work material in cloud AI" (off by default, after its own confirmation), and every item in it
+  is work: its app or a person in it is labelled Work in "What matters to me" and nothing in it is labelled Personal (D172). Any
+  other request, including every one with a single personal item, is `on_device_only`, and a provider must refuse it rather than
+  use the cloud. The question travels with the items, so a question asked over work items goes to the cloud with them: the screen
+  says that only work goes, and the person decides what to ask. The labels are read again under the store's lock when the audit
+  row is written, so a label changed while the request was being planned stops a cloud request. Honest limits: the label is the
+  person's word, not a check of the content (a personal remark inside a work chat from a work colleague is work by its labels), and
+  once Atom has sent text to a cloud company Engram cannot take it back. Calls and stays are never sent, whatever their labels (D142).
 - **What leaves Engram.** Only on a tap (Ask, Draft reply, Summarize), and only: the task's fixed instructions, the question (at most
   1 000 characters), and at most 8 items with their id, kind, time and text (title, text, and the text read from their pictures or voice
   notes), packed into about 24 KB (each item cut at a character
@@ -716,7 +728,14 @@ AI via Atom (unreleased): the client was tested on the JVM (templates, packing, 
 against a fake provider in the debug build (bind, certificate check, call, unbind, a wrong key refused, the deadline) were compiled
 but not run here (no emulator; the e2e workflow runs them). Not verified: binding a real Atom (it has no AI role yet), package visibility of
 Atom on Android 11+, the share to Atom's share screen, answers from a real model in Hindi or Hinglish, how long real on-device
-models take, and the cloud path.
+models take, and the cloud path. The personal and work rule (D174) is tested on the JVM (the plan, the request's `privacy`, the
+re-check at the audit row); that a real Atom honours `on_device_only` is not verified.
+
+What matters to the person (unreleased): the ranking, its reasons, goal matching in English, Hinglish and Hindi, feedback with its
+bounds and Undo, the forget cascade and the export round trip are tested on the JVM with synthetic items. Not verified on a phone:
+the "What matters to me" screen, the date picker and the segmented buttons with TalkBack, the For you menu and its Undo message, the
+layout on both fold states, how the ranking feels on months of real captures, and goal matching by meaning (no sentence model is
+loaded, so only words are matched).
 
 Setup guide and source health (unreleased): the rules were tested on the JVM (the guide's steps and card, the quiet rule with
 synthetic histories of a regular app, a bursty app, a night, a weekend and a stopped listener, the problem order, the maker table and

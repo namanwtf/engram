@@ -161,6 +161,16 @@ only shows the model name Atom reports with each answer, and whether Atom says i
 either claim beyond refusing a cloud answer to an on-device request. Atom does not offer the AI role yet, so no answer from a real
 model has been seen, in English, Hindi or Hinglish.
 
+Since D174 only items the person labelled work, after they confirmed their company allows it, may go with `allow_cloud`; anything
+personal is asked of Atom's on-device models only.
+
+### Goals and the sentence model (D171)
+
+The ranking of "For you" matches the person's goals by their words (keywords and stems, in English, Hinglish and Hindi). It can also
+use the on-device sentence model of D9, when one is loaded, to find an item that means a goal without using its words (cosine 0.6 or
+more). No sentence model ships or is imported today: the built-in hashing embedder matches spellings, not meanings, so it is not used
+for goals, and only the words count. Matching by meaning is therefore not verified on any real model.
+
 ## What is not verified for speech
 
 No network to Hugging Face and no phone here, so: the exact files, sizes and SHA-256 of the onnx-community exports; whether their

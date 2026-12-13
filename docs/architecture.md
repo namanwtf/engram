@@ -41,6 +41,10 @@
     `HealthCheck.report(signals)` (the `HealthReport` that the guide, Home and the morning brief use), `HealthMarks` (two times per
     source in the vault's meta table, forgotten with the source).
   - `setup/` `MakerSettings`, the maker table of background settings pages (`resources/engram/maker-settings.json`, D123).
+  - `matters/` what matters to the person (D170 to D174): `Matters` (important people, goals, work and personal labels, the feedback
+    taps, all in the encrypted memory, forgotten with what they are about), `Ranker.score(candidate, context)` (the score and its plain
+    reasons), `GoalMatch` (keywords and stems, D171), `Learning` (bounded weights worked out again from the taps), `Candidates` (cards,
+    dates, promises and items as the ranking reads them).
 - `:app` is Android: Keystore wrap, SQLCipher `SqlDb`, encrypted file store, capture sources, job scheduling, Compose UI, the
   bound provider service. The parts of a capture source that decide something are plain Kotlin in `:app` too, tested on the JVM:
   `NotificationRules` (what a notification becomes, or why it is skipped) and `PermissionFlow` (the guided request for an access).
@@ -48,6 +52,8 @@
   unbinds; `ui/state/AiModel` holds the setting, the status and the running request (Ask on search, Draft reply and Summarize on
   cards); answers live only in memory unless saved as a note. "Open in Atom" is an explicit share intent. Atom does not offer the
   role yet, so only the share works end to end. A fake provider for instrumented tests is in the debug source set only.
+- What matters: `:app` `ui/state/MattersModel` and `ui/matters/MattersScreen` (Settings > "What matters to me"); `HomeModel` ranks
+  For you with `Ranker` and keeps each thing's candidate for "Not important" and "More like this"; `ui/home/Why` words the reasons.
 - Setup and health: `:app` `setup/SystemScreens` reads Android's answers (battery optimisation, screen lock) and opens settings pages
   only after they resolve; `ui/state/SetupGuide` (the steps, plain rules) and `SetupModel` (gathers the signals, calls
   `HealthCheck`, only while Home or the guide is on screen); `ui/setup/SetupScreen` is Settings > "Set up Engram". D120 to D124.
@@ -115,7 +121,8 @@ entities named in the query. Each result carries a snippet and the reason it mat
 
 No notification is posted for activity. The only notification is a reminder the person set on an item (D104: an inexact
 `AlarmManager` alarm, `ReminderReceiver`, one generic line). Cards live in Home's "For you" and in Cosmos Link `cards.list`.
-Low-priority items (below a threshold) are grouped in a "later" list. Counters of cards shown, acted on, dismissed and
+Low-priority items (below a threshold) are grouped in a "later" list. On Home, "For you" is ordered by what matters to the person
+(D170): the order changes and each thing says why, but nothing more is shown or pushed because of it. Counters of cards shown, acted on, dismissed and
 prepared-while-quiet are kept per day and shown in Settings > Privacy.
 
 ## Screens (0.2.0)
