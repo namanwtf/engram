@@ -21,7 +21,10 @@ enum class FlowStep {
     /** Refused, and Android would ask again. */
     DENIED,
 
-    /** Android blocks this access for an app that did not come from a store until "Allow restricted settings" is chosen in App info. */
+    /**
+     * Android blocks this access for an app that did not come from a store until "Allow restricted settings" is chosen in App info:
+     * notification access (a settings page) and, on Android 13 and newer, the call log (a runtime permission refused without a dialog).
+     */
     NEEDS_RESTRICTED_SETTINGS,
 
     /** Refused, and Android will not ask again: only the app's settings page can allow it. */
@@ -62,22 +65,26 @@ class PermissionFlow(val kind: AccessKind) {
      * The person read the explanation and continued. For a runtime permission that was asked before and that Android will not ask again
      * ([askedBefore] and not [canAskAgain]), its request would return at once without a dialog: go straight to the settings advice.
      */
-    fun accept(askedBefore: Boolean = false, canAskAgain: Boolean = true): FlowAction {
+    fun accept(askedBefore: Boolean = false, canAskAgain: Boolean = true, restrictedPossible: Boolean = false): FlowAction {
         if (step != FlowStep.EXPLAIN) return FlowAction.NONE
         return when (kind) {
             AccessKind.RUNTIME ->
-                if (askedBefore && !canAskAgain) { step = FlowStep.PERMANENTLY_DENIED; FlowAction.NONE }
+                if (askedBefore && !canAskAgain) { step = if (restrictedPossible) FlowStep.NEEDS_RESTRICTED_SETTINGS else FlowStep.PERMANENTLY_DENIED; FlowAction.NONE }
                 else { step = FlowStep.REQUESTING; FlowAction.REQUEST_RUNTIME }
             AccessKind.SETTINGS_PAGE -> { step = FlowStep.REQUESTING; awaitReturn(); FlowAction.OPEN_ACCESS_SETTINGS }
         }
     }
 
-    /** Android's runtime dialog answered. */
-    fun onRuntimeResult(granted: Boolean, canAskAgain: Boolean): FlowStep? {
+    /**
+     * Android's runtime dialog answered. Refused with no way to ask again, on a phone where restricted settings can block this app: the
+     * help for those (Android refuses a restricted permission at once, without a dialog, so this looks the same as "never ask again").
+     */
+    fun onRuntimeResult(granted: Boolean, canAskAgain: Boolean, restrictedPossible: Boolean = false): FlowStep? {
         if (kind != AccessKind.RUNTIME || step != FlowStep.REQUESTING) return step
         step = when {
             granted -> FlowStep.GRANTED
             canAskAgain -> FlowStep.DENIED
+            restrictedPossible -> FlowStep.NEEDS_RESTRICTED_SETTINGS
             else -> FlowStep.PERMANENTLY_DENIED
         }
         return step

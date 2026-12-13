@@ -43,9 +43,15 @@ class MainActivity : FragmentActivity(), EngramHost {
     private val photoAccess = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> runtimeAnswer(CaptureSource.SCREENSHOT, granted) }
     private val calendarAccess = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> runtimeAnswer(CaptureSource.CALENDAR, granted) }
 
+    private val callLogAccess = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> runtimeAnswer(CaptureSource.CALL_LOG, granted) }
+    // places (D141): precise and approximate asked together, so Android lets the person choose; then "all the time" on its own
+    private val locationAccess = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> runtimeAnswer(CaptureSource.PLACES, r.values.any { it }) }
+    private val backgroundLocationAccess = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> runtimeAnswer(CaptureSource.PLACES, granted) }
+
     private fun runtimeAnswer(source: CaptureSource, granted: Boolean) {
-        val permission = SourceAccess.permission(source) ?: return
-        model.sources.permissionResult(source, granted, canAskAgain = ActivityCompat.shouldShowRequestPermissionRationale(this, permission))
+        val stage = model.sources.stageOf(source)
+        val permissions = SourceAccess.permissions(source, stage).takeIf { it.isNotEmpty() } ?: return
+        model.sources.permissionResult(source, granted, canAskAgain = permissions.any { ActivityCompat.shouldShowRequestPermissionRationale(this, it) })
     }
 
     private val micAccess = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -176,9 +182,10 @@ class MainActivity : FragmentActivity(), EngramHost {
     /** The person read why and said continue: Android's dialog, its access page, or (when it will not ask again) the advice for settings. */
     override fun onNeedsPermission(source: CaptureSource) {
         if (source == CaptureSource.VOICE) { askMicrophone(); return } // asked at the first tap of the microphone, not by the switch
-        val permission = SourceAccess.permission(source)
+        val stage = model.sources.stageOf(source)
+        val permission = SourceAccess.permission(source, stage)
         val askedBefore = permission != null && (engram.prefs.asked(permission) || (source == CaptureSource.SCREENSHOT && engram.prefs.photoAccessAsked))
-        val canAskAgain = permission == null || ActivityCompat.shouldShowRequestPermissionRationale(this, permission)
+        val canAskAgain = permission == null || SourceAccess.permissions(source, stage).any { ActivityCompat.shouldShowRequestPermissionRationale(this, it) }
         perform(source, model.sources.accept(source, askedBefore, canAskAgain))
     }
 
@@ -186,11 +193,18 @@ class MainActivity : FragmentActivity(), EngramHost {
         when (action) {
             FlowAction.NONE -> Unit
             FlowAction.REQUEST_RUNTIME -> {
-                val permission = SourceAccess.permission(source) ?: return
-                if (SourceAccess.granted(this, source)) { model.sources.permissionResult(source, true, true); return }
+                val stage = model.sources.stageOf(source)
+                val permission = SourceAccess.permission(source, stage) ?: return
+                if (SourceAccess.stageGranted(this, source, stage)) { model.sources.permissionResult(source, true, true); return }
                 engram.prefs.markAsked(permission)
                 if (source == CaptureSource.SCREENSHOT) engram.prefs.photoAccessAsked = true
-                (if (source == CaptureSource.CALENDAR) calendarAccess else photoAccess).launch(permission)
+                when {
+                    source == CaptureSource.CALENDAR -> calendarAccess.launch(permission)
+                    source == CaptureSource.CALL_LOG -> callLogAccess.launch(permission)
+                    source == CaptureSource.PLACES && stage == SourceAccess.STAGE_BACKGROUND -> backgroundLocationAccess.launch(permission)
+                    source == CaptureSource.PLACES -> locationAccess.launch(SourceAccess.permissions(source, stage))
+                    else -> photoAccess.launch(permission)
+                }
             }
             FlowAction.OPEN_ACCESS_SETTINGS -> {
                 // the listener has to be enabled for Android's page to list it; it does nothing while the source is off

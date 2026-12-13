@@ -3,6 +3,9 @@ package io.github.namanwtf.engram.ui.state
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.capture.AccessState
 import io.github.namanwtf.engram.capture.CalendarSource
+import io.github.namanwtf.engram.capture.CallLogSource
+import io.github.namanwtf.engram.capture.FixBuffer
+import io.github.namanwtf.engram.capture.PlacesSource
 import io.github.namanwtf.engram.capture.NotificationAccess
 import io.github.namanwtf.engram.capture.ScreenshotWatcher
 import io.github.namanwtf.engram.capture.SourceAccess
@@ -14,7 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** The question on screen while a source waits for its access: which source, and where its [PermissionFlow] stands. */
-data class SourcePrompt(val source: CaptureSource, val step: FlowStep)
+data class SourcePrompt(val source: CaptureSource, val step: FlowStep, val stage: Int = SourceAccess.STAGE_FIRST)
 
 /**
  * The one place where a capture source is switched on or off, for Settings, Sources. Switching changes three things
@@ -31,12 +34,19 @@ class SourceSwitches(private val c: AppController) {
     /** The flow in progress (one at a time: each is a dialog), kept here so it outlives a rotation or a fold. */
     private var current: Pair<CaptureSource, PermissionFlow>? = null
 
+    /** The step of a two-step access the flow is at (places: [SourceAccess.STAGE_BACKGROUND] after location while in use). */
+    private var stage = SourceAccess.STAGE_FIRST
+
+    /** For the Activity: which step's permissions to ask for. */
+    fun stageOf(source: CaptureSource): Int = if (current?.first == source) stage else SourceAccess.STAGE_FIRST
+
     /** The person flipped a switch. [detail] goes into the consent record. */
     suspend fun set(source: CaptureSource, on: Boolean, detail: String) {
         val kind = SourceAccess.kind(source)
         if (on && kind != null && !SourceAccess.granted(c.app, source)) {
             val flow = PermissionFlow(kind)
             current = source to flow
+            stage = SourceAccess.missingStage(c.app, source)
             flow.start(granted = false)
             publish()
             return
@@ -49,6 +59,7 @@ class SourceSwitches(private val c: AppController) {
         val kind = SourceAccess.kind(source) ?: return
         val flow = PermissionFlow(kind)
         current = source to flow
+        stage = SourceAccess.missingStage(c.app, source)
         if (SourceAccess.state(c.app, source) == AccessState.NEEDS_RESTRICTED_SETTINGS) flow.startBlocked() else flow.start(SourceAccess.granted(c.app, source))
         publish()
     }
@@ -57,7 +68,7 @@ class SourceSwitches(private val c: AppController) {
 
     /** The person read why and continued. The Activity knows whether Android would still show its dialog. */
     fun accept(source: CaptureSource, askedBefore: Boolean, canAskAgain: Boolean): FlowAction =
-        leaving(source, withFlow(source) { it.accept(askedBefore, canAskAgain) })
+        leaving(source, withFlow(source) { it.accept(askedBefore, canAskAgain, SourceAccess.restrictedPossible(c.app, source)) })
 
     fun retry(source: CaptureSource): FlowAction = leaving(source, withFlow(source) { it.retry() })
 
@@ -72,7 +83,7 @@ class SourceSwitches(private val c: AppController) {
 
     /** Android's runtime dialog answered. */
     fun permissionResult(source: CaptureSource, granted: Boolean, canAskAgain: Boolean) {
-        withFlow(source) { it.onRuntimeResult(granted, canAskAgain) }
+        withFlow(source) { it.onRuntimeResult(granted, canAskAgain, SourceAccess.restrictedPossible(c.app, source)) }
     }
 
     /** The Activity went to the background (a settings page is in front). */
@@ -82,8 +93,9 @@ class SourceSwitches(private val c: AppController) {
     fun onHostResumed() {
         val (source, flow) = current ?: run { resumePending(); return }
         val before = flow.step
-        flow.onResumed(SourceAccess.granted(c.app, source), SourceAccess.restrictedPossible(c.app, source))
+        flow.onResumed(SourceAccess.stageGranted(c.app, source, stage), SourceAccess.restrictedPossible(c.app, source))
         if (flow.step != before) publish()
+        refreshLocal(throttled = true)
     }
 
     fun dismissPrompt() {
@@ -129,8 +141,17 @@ class SourceSwitches(private val c: AppController) {
         when (val step = flow.step) {
             null -> { current = null; _prompt.value = null }
             FlowStep.GRANTED -> {
-                current = null; _prompt.value = null
                 SourceAccess.markRestricted(source, false)
+                // places: location while in use is allowed; "all the time" is the second step, explained before Android is asked
+                if (stage == SourceAccess.STAGE_FIRST && SourceAccess.hasBackgroundStage(source) && !SourceAccess.granted(c.app, source)) {
+                    stage = SourceAccess.STAGE_BACKGROUND
+                    val next = PermissionFlow(flow.kind)
+                    current = source to next
+                    next.start(granted = false)
+                    _prompt.value = SourcePrompt(source, FlowStep.EXPLAIN, stage)
+                    return
+                }
+                current = null; _prompt.value = null
                 c.scope.launch { apply(source, true, "switched on after Android allowed access") }
             }
             FlowStep.REQUESTING -> {
@@ -144,14 +165,16 @@ class SourceSwitches(private val c: AppController) {
             } else _prompt.value = SourcePrompt(source, step)
             FlowStep.NEEDS_RESTRICTED_SETTINGS -> {
                 SourceAccess.markRestricted(source, true)
-                _prompt.value = SourcePrompt(source, step)
+                _prompt.value = SourcePrompt(source, step, stage)
             }
-            else -> _prompt.value = SourcePrompt(source, step)
+            else -> _prompt.value = SourcePrompt(source, step, stage)
         }
     }
 
     private fun deniedMessage(source: CaptureSource) = when (source) {
         CaptureSource.CALENDAR -> R.string.msg_calendar_denied
+        CaptureSource.CALL_LOG -> R.string.msg_calls_denied
+        CaptureSource.PLACES -> if (stage == SourceAccess.STAGE_BACKGROUND) R.string.msg_places_background_denied else R.string.msg_places_denied
         else -> R.string.msg_photo_denied
     }
 
@@ -164,6 +187,8 @@ class SourceSwitches(private val c: AppController) {
                 val armed = withContext(Dispatchers.IO) { ScreenshotWatcher.enable(c.app) }
                 if (!armed) { c.message(R.string.msg_source_not_started); return }
             }
+            // the stay that is open ends now and its fixes go, before the switch is off (a capture would be refused after)
+            CaptureSource.PLACES -> if (!on) withContext(Dispatchers.IO) { runCatching { PlacesSource.processNow(c.app, flush = true) }; runCatching { FixBuffer.clear(c.app) } }
             else -> Unit
         }
         val r = c.changeAndSay(null, R.string.msg_consent_failed) {
@@ -179,6 +204,8 @@ class SourceSwitches(private val c: AppController) {
         when (source) {
             CaptureSource.SCREENSHOT -> if (stop) withContext(Dispatchers.IO) { ScreenshotWatcher.disable(c.app) }
             CaptureSource.CALENDAR -> if (on && r is Outcome.Ok) syncCalendar()
+            CaptureSource.CALL_LOG -> if (on && r is Outcome.Ok) readCalls()
+            CaptureSource.PLACES -> if (on && r is Outcome.Ok) withContext(Dispatchers.IO) { runCatching { PlacesSource.takeLastKnown(c.app) } }
             else -> Unit
         }
     }
@@ -187,6 +214,33 @@ class SourceSwitches(private val c: AppController) {
     fun onUnlocked() {
         resumePending()
         syncCalendar()
+        refreshLocal(throttled = false)
+    }
+
+    // ---- calls and places (D140, D141) ---------------------------------------------------------------------------------------
+
+    @Volatile private var lastLocalRead = 0L
+
+    /**
+     * Reads the new calls and turns the waiting location fixes into stays: at unlock, and when the person comes back to Engram (at most
+     * once a minute). Nothing runs while locked, and nothing runs on its own in the background.
+     */
+    fun refreshLocal(throttled: Boolean) {
+        if (c.vault.session == null) return
+        val now = System.currentTimeMillis()
+        if (throttled && now - lastLocalRead < 60_000L) return
+        lastLocalRead = now
+        readCalls()
+        if (c.prefs.sourceOn(CaptureSource.PLACES.wire, false)) {
+            runCatching { PlacesSource.takeLastKnown(c.app) }
+            PlacesSource.processAsync(c.app) { n -> if (n != null && n > 0) c.changed() }
+        }
+    }
+
+    /** Reads the call log now (a source that is off reads nothing), then lets the screens reload. */
+    fun readCalls() {
+        if (!c.prefs.sourceOn(CaptureSource.CALL_LOG.wire, false)) return
+        CallLogSource.readAsync(c.app) { n -> if (n != null && n > 0) c.changed() }
     }
 
     /** Reads the calendar into the memory now (the open memory is needed), then lets the screens reload. */

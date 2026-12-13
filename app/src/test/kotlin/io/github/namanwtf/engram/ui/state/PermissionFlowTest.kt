@@ -118,4 +118,27 @@ class PermissionFlowTest {
         assertFalse(f.active)
         assertNull(f.onResumed(granted = true, restrictedPossible = false), "a cancelled flow does not wake up on return")
     }
+
+    @Test fun restrictedCallLogOnASideloadedInstallShowsTheRestrictedHelp() {
+        // Android refuses a restricted permission at once, which looks like "never ask again"
+        val f = runtime()
+        f.start(false); f.accept()
+        assertEquals(FlowStep.NEEDS_RESTRICTED_SETTINGS, f.onRuntimeResult(false, canAskAgain = false, restrictedPossible = true))
+        assertEquals(FlowAction.OPEN_APP_DETAILS, f.openAppDetails())
+        f.onLeft(); f.onResumed(granted = false, restrictedPossible = true)
+        assertEquals(FlowStep.NEEDS_RESTRICTED_SETTINGS, f.step)
+        assertEquals(FlowAction.REQUEST_RUNTIME, f.retry())
+        assertEquals(FlowStep.GRANTED, f.onRuntimeResult(true, canAskAgain = true, restrictedPossible = true))
+    }
+
+    @Test fun restrictedRuntimeAskedBeforeGoesStraightToTheRestrictedHelp() {
+        val f = runtime()
+        f.start(false)
+        assertEquals(FlowAction.NONE, f.accept(askedBefore = true, canAskAgain = false, restrictedPossible = true))
+        assertEquals(FlowStep.NEEDS_RESTRICTED_SETTINGS, f.step)
+        // a plain refusal that can be asked again is still a refusal, sideloaded or not
+        val g = runtime()
+        g.start(false); g.accept()
+        assertEquals(FlowStep.DENIED, g.onRuntimeResult(false, canAskAgain = true, restrictedPossible = true))
+    }
 }

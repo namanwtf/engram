@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.capture.SourceAccess
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.ui.LocalEngramHost
 import io.github.namanwtf.engram.ui.state.FlowStep
@@ -27,14 +28,19 @@ import io.github.namanwtf.engram.ui.theme.Spacing
 /** The words of each step, per source. */
 private data class PromptText(@StringRes val title: Int, @StringRes val body: Int)
 
-private fun explainText(source: CaptureSource) = when (source) {
+private fun explainText(source: CaptureSource, stage: Int) = when (source) {
     CaptureSource.NOTIFICATION -> PromptText(R.string.notif_explain_title, R.string.notif_explain_body)
     CaptureSource.CALENDAR -> PromptText(R.string.calendar_explain_title, R.string.calendar_explain_body)
+    CaptureSource.CALL_LOG -> PromptText(R.string.calls_explain_title, R.string.calls_explain_body)
+    CaptureSource.PLACES -> if (stage == SourceAccess.STAGE_BACKGROUND) PromptText(R.string.places_background_title, R.string.places_background_body)
+        else PromptText(R.string.places_explain_title, R.string.places_explain_body)
     else -> PromptText(R.string.photo_explain_title, R.string.photo_explain_body)
 }
 
 private fun settingsText(source: CaptureSource) = when (source) {
     CaptureSource.CALENDAR -> PromptText(R.string.calendar_settings_title, R.string.calendar_settings_body)
+    CaptureSource.CALL_LOG -> PromptText(R.string.calls_settings_title, R.string.calls_settings_body)
+    CaptureSource.PLACES -> PromptText(R.string.places_settings_title, R.string.places_settings_body)
     else -> PromptText(R.string.photo_settings_title, R.string.photo_settings_body)
 }
 
@@ -53,7 +59,7 @@ fun SourcePromptDialogs(switches: SourceSwitches) {
     val cancel = @Composable { TextButton(onClick = switches::dismissPrompt, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_cancel)) } }
     when (p.step) {
         FlowStep.EXPLAIN -> {
-            val t = explainText(source)
+            val t = explainText(source, p.stage)
             AlertDialog(
                 onDismissRequest = switches::dismissPrompt,
                 title = { Text(stringResource(t.title)) },
@@ -92,8 +98,9 @@ fun SourcePromptDialogs(switches: SourceSwitches) {
             title = { Text(stringResource(R.string.restricted_title)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                    Text(stringResource(R.string.restricted_body))
-                    for (step in listOf(R.string.restricted_step_1, R.string.restricted_step_2, R.string.restricted_step_3, R.string.restricted_step_4)) {
+                    val calls = source == CaptureSource.CALL_LOG
+                    Text(stringResource(if (calls) R.string.calls_restricted_body else R.string.restricted_body))
+                    for (step in listOf(R.string.restricted_step_1, R.string.restricted_step_2, R.string.restricted_step_3, if (calls) R.string.calls_restricted_step_4 else R.string.restricted_step_4)) {
                         Text(stringResource(step), style = MaterialTheme.typography.bodyMedium)
                     }
                     FilledTonalButton(
