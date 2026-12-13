@@ -6,21 +6,26 @@ import androidx.core.net.toUri
 import io.github.namanwtf.engram.core.backup.AutoBackup
 import io.github.namanwtf.engram.core.backup.BackupFolder
 import io.github.namanwtf.engram.core.backup.BackupHealth
+import io.github.namanwtf.engram.core.backup.SnapshotException
+import io.github.namanwtf.engram.core.backup.VaultSnapshot
 import io.github.namanwtf.engram.core.export.ExportException
 import io.github.namanwtf.engram.vault.Vault
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.IOException
+import java.time.ZoneId
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** A backup being written right now: writing ([checking] false) or reading it back from the folder. */
 data class BackupRunning(val fraction: Float, val checking: Boolean, val manual: Boolean)
 
 /**
- * Automatic backup on the app's side (D130 to D136): the folder, the job, and one run at a time. The work itself is
- * [io.github.namanwtf.engram.core.backup.AutoBackup] in `:core`. A run needs the open memory (the backup words and the database both
- * need the master key), so it runs only while Engram is unlocked: the daily job is armed at unlock and cancelled at lock, and a lock
- * stops a run at its next record (option (a) of the threat model, "Automatic backup"). The export root lives only for one run.
+ * Automatic backup on the app's side (D130 to D139): the folder, the jobs, and one run at a time. The work itself is
+ * [io.github.namanwtf.engram.core.backup.AutoBackup] in `:core`. Two kinds of run (threat model, "Automatic backup"):
+ *
+ * - [runSnapshot], the daily one: while Engram is **locked** (overnight on the charger), a copy of the vault's own ciphertext. It
+ *   reads files only and needs no key; an unlock during the copy drops it, and it is made again at the next lock.
+ * - [run], "Back up now": while Engram is open, an export under the backup words' export root, which lives only for that run.
  */
 class Backups(
     private val context: Context,
@@ -51,7 +56,8 @@ class Backups(
     /** What part 1's health checks and Settings read: no folder, needs words, never, current or late, and the age in days. */
     fun health(now: Long = clock()): Pair<BackupHealth.Status, Int?> {
         val last = prefs.lastGoodAt
-        return BackupHealth.status(prefs.folder != null, vault.keepsBackupWords(), last, now) to BackupHealth.lastBackupAgeDays(last, now)
+        // a snapshot needs no kept words (it carries the recovery wrap of the vault itself), so the daily backup never waits for them
+        return BackupHealth.status(prefs.folder != null, true, last, now) to BackupHealth.lastBackupAgeDays(last, now)
     }
 
     /** Whole days since the last good backup (0 today), null when there has been none. Part 1's health hook. */
@@ -73,8 +79,8 @@ class Backups(
             _running.value = BackupRunning(0f, false, manual)
             try {
                 var shown = -1
-                val r = AutoBackup(s.store, folderOf(uri), prefs).run(
-                    root, prefs.setId, prefs.keep,
+                val r = AutoBackup(folderOf(uri), prefs).export(
+                    s.store, root, prefs.setId, prefs.keep,
                     progress = { p ->
                         val pct = (p.fraction * 100).toInt() + if (p.checking) 1000 else 0
                         if (pct != shown) { shown = pct; _running.value = BackupRunning((pct % 1000) / 100f, p.checking, manual) }
@@ -110,6 +116,57 @@ class Backups(
         }
     }
 
+    /**
+     * The daily backup, on the calling thread (the job's): a vault snapshot, only while Engram is locked and its database closed, and
+     * only when none was made today. An unlock (or a recover, a restore, a delete) at any point of the copy drops it: the `.partial`
+     * is deleted and [Outcome.Failed] with [BackupFailure.UNLOCKED] is returned (not shown as a failure: the job is armed again and
+     * the copy is made at the next lock). [stop] is the job's stop (charging ended) and is asked after every read.
+     */
+    fun runSnapshot(stop: () -> Boolean = { false }): Outcome {
+        val uri = prefs.folder?.toUri() ?: return Outcome.Skipped
+        if (!BackupHealth.isDue(prefs.lastGoodAt, clock())) return Outcome.Skipped
+        if (!busy.compareAndSet(false, true)) return Outcome.Skipped
+        stopAsked = false
+        try {
+            val gen = vault.lockedGeneration() ?: return Outcome.Failed(BackupFailure.UNLOCKED) // open: the copy waits for the next lock
+            val started = clock()
+            _running.value = BackupRunning(0f, false, false)
+            try {
+                var shown = -1
+                val r = AutoBackup(folderOf(uri), prefs).snapshot(
+                    VaultSnapshot(context.filesDir), prefs.dbSchema, prefs.setId, prefs.keep, started,
+                    stillLocked = { !stopAsked && !stop() && vault.stillLocked(gen) },
+                    progress = { p ->
+                        val pct = (p.fraction * 100).toInt() + if (p.checking) 1000 else 0
+                        if (pct != shown) { shown = pct; _running.value = BackupRunning((pct % 1000) / 100f, p.checking, false) }
+                    },
+                )
+                prefs.recordGood(r.name, r.at, r.bytes, clock() - started)
+                return Outcome.Done(r.name, r.bytes)
+            } catch (e: SnapshotException) {
+                return when (e.reason) {
+                    SnapshotException.Reason.UNLOCKED ->
+                        if (vault.stillLocked(gen)) fail(BackupFailure.STOPPED) else Outcome.Failed(BackupFailure.UNLOCKED)
+                    SnapshotException.Reason.NOT_CLOSED -> fail(BackupFailure.NOT_CLOSED)
+                    SnapshotException.Reason.NOT_A_VAULT, SnapshotException.Reason.CHANGED ->
+                        if (vault.stillLocked(gen)) fail(BackupFailure.FAILED) else Outcome.Failed(BackupFailure.UNLOCKED)
+                }
+            } catch (e: AutoBackup.ReadBackFailed) {
+                return fail(BackupFailure.CHECK_FAILED)
+            } catch (e: SecurityException) {
+                return fail(BackupFailure.NO_ACCESS)
+            } catch (e: IOException) {
+                return fail(if (runCatching { folderOf(uri).list() }.isSuccess) BackupFailure.WRITE_FAILED else BackupFailure.NO_ACCESS)
+            } catch (e: Exception) {
+                return fail(BackupFailure.FAILED)
+            }
+        } finally {
+            _running.value = null
+            busy.set(false)
+            _changed.value++
+        }
+    }
+
     private fun fail(why: BackupFailure): Outcome { prefs.recordFailure(why, clock()); return Outcome.Failed(why) }
 
     /** "Cancel" on the progress: the run stops at its next record and its file is deleted. */
@@ -129,7 +186,7 @@ class Backups(
         if (old != tree) prefs.forgetLast() // the new folder holds no backup yet: one is due at once
         if (old != null && old != tree) releaseGrant(old)
         _changed.value++
-        armIfDue()
+        armDaily()
         return true
     }
 
@@ -163,10 +220,22 @@ class Backups(
         } catch (e: Exception) { null } finally { busy.set(false); _changed.value++ }
     }
 
-    /** The memory opened (or a folder was chosen): the daily job is armed when a backup is due today. Cheap; called often. */
-    fun armIfDue() {
-        if (prefs.folder == null || vault.session == null || !BackupHealth.isDue(prefs.lastGoodAt, clock())) return
-        runCatching { BackupJobService.scheduleDaily(context) }
+    /**
+     * Arms the daily job (D133): at app start, at every lock, when a folder is chosen and after each run. It waits for the charger and
+     * a battery that is not low; when a backup was already made today it also waits until local midnight, so there is at most one a
+     * calendar day. Persisted, so it survives a restart of the phone. Cheap; called often; never replaces a job already waiting
+     * ([replace] after a run, when the job that ran is finished).
+     */
+    fun armDaily(replace: Boolean = false, now: Long = clock()) {
+        if (prefs.folder == null) { BackupJobService.cancelAll(context); return }
+        val wait = if (BackupHealth.isDue(prefs.lastGoodAt, now)) 0L else untilMidnight(now)
+        runCatching { BackupJobService.scheduleDaily(context, wait, replace) }
+    }
+
+    /** Milliseconds from [now] to the next local midnight (a minute after it, so the day has changed when the job runs). */
+    private fun untilMidnight(now: Long, zone: ZoneId = ZoneId.systemDefault()): Long {
+        val next = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        return (next - now + 60_000L).coerceAtLeast(60_000L)
     }
 
     /** "Back up now": a job that runs at once (no constraint), or this thread's own run when Android will not take the job. */

@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** What Settings > Backup shows about automatic backup (D130 to D136). */
+/** What Settings > Backup shows about automatic backup (D130 to D139). */
 data class AutoBackupView(
     val loaded: Boolean = true,
     /** The folder's name, or null when no folder is chosen (automatic backup off). */
@@ -32,6 +32,8 @@ data class AutoBackupView(
     val running: BackupRunning? = null,
     /** The person said they saved the backup words (the Home card is gone). */
     val wordsSaved: Boolean = true,
+    /** This memory keeps its backup words, which "Back up now" (an export) needs; the nightly snapshot does not. */
+    val wordsKept: Boolean = true,
     /** "Forget everything" ran since the backups in the folder were made: offer to delete them. */
     val offerDeleteOld: Boolean = false,
     /** Busy deleting old backups. */
@@ -62,6 +64,7 @@ class AutoBackupModel(private val c: AppController, private val scope: Coroutine
             status = status, ageDays = age, lastAt = p.lastGoodAt, lastBytes = p.lastGoodBytes, lastTookMs = p.lastGoodTookMs,
             keep = p.keep, failure = p.lastFailure, failureAt = p.lastFailureAt, running = backups.running.value,
             wordsSaved = c.prefs.backupCardGone,
+            wordsKept = c.vault.keepsBackupWords(),
             offerDeleteOld = p.folder != null && p.forgotEverythingAt > 0L,
             deleting = deleting.value,
         )

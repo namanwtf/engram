@@ -5,6 +5,7 @@ import android.content.Context
 import io.github.namanwtf.engram.core.backup.AutoBackup
 import io.github.namanwtf.engram.core.backup.BackupLedger
 import io.github.namanwtf.engram.core.backup.BackupNames
+import io.github.namanwtf.engram.core.db.Schema
 
 /**
  * What Engram keeps about automatic backups, outside the encrypted memory, in a preferences file of its own (`engram_backup`, D136):
@@ -66,6 +67,14 @@ class BackupPrefs(context: Context) : BackupLedger {
         get() = p.getLong("forgot_all_at", 0L)
         set(v) { p.edit().putLong("forgot_all_at", v).apply() }
 
+    /**
+     * The schema version the database was last opened at (recorded at every unlock; this build's version when none is recorded yet),
+     * written in a snapshot's header so a restore can refuse a memory newer than it knows. A locked database cannot be read.
+     */
+    var dbSchema: Int
+        get() = p.getInt("db_schema", 0).takeIf { it in 1..Schema.VERSION } ?: Schema.VERSION
+        set(v) { if (p.getInt("db_schema", 0) != v) p.edit().putInt("db_schema", v).apply() }
+
     fun clear() { p.edit().clear().commit() }
 
     companion object { const val FILE = "engram_backup" }
@@ -75,6 +84,10 @@ class BackupPrefs(context: Context) : BackupLedger {
 enum class BackupFailure {
     /** Engram locked while it was writing (or was locked when the job ran). */
     LOCKED,
+    /** A snapshot: Engram was opened while it copied the vault, so the copy was dropped; it is made again at the next lock. */
+    UNLOCKED,
+    /** A snapshot: the database was not closed cleanly (a journal was left next to it); a copy now might not be whole. */
+    NOT_CLOSED,
     /** This memory keeps no backup words (made by 0.1.0): nothing can key the file. */
     NO_WORDS,
     /** The folder cannot be opened any more (removed, the drive unplugged, the grant taken away). */

@@ -10,31 +10,33 @@ import io.github.namanwtf.engram.engram
 
 /**
  * Writes an automatic backup (D133). Two JobScheduler jobs, no polling, no wake lock, no foreground service:
- * - [DAILY] (4215): "charging" and "battery not low"; armed when the memory opens and no backup was written today; cancelled when
- *   the memory locks, because a backup needs the open memory. Android stops it when charging ends; it is then armed again at the next
- *   unlock that finds a backup due.
- * - [NOW] (4216): "Back up now", run at once, on battery too.
+ * - [DAILY] (4215): "charging" and "battery not low", persisted across a restart of the phone. While Engram is **locked** (the phone
+ *   on its charger overnight) it writes a vault snapshot, which needs no key. While Engram is open it does nothing: the snapshot is
+ *   made at the next lock, where the job is armed again. After a run it is armed for the next day (it waits until local midnight once
+ *   a backup was made today), so there is at most one a calendar day.
+ * - [NOW] (4216): "Back up now", run at once, on battery too: an export, while Engram is open.
  *
- * Honest limit (as for transcription, D55): Engram locks when the screen goes off and after the auto-lock delay, so the daily job
- * runs in practice only while Engram is open, or was just left, on the charger. Settings > Backup shows how many days ago the last
- * backup was.
+ * Android stops a job when charging ends: the copy stops at its next read, its file is deleted, and the job is armed again.
  */
 class BackupJobService : JobService() {
     @Volatile private var stopped = false
 
     override fun onStartJob(params: JobParameters): Boolean {
         val app = engram
-        if (app.vault.session == null) return false // locked: armed again at the next unlock
-        stopped = false
         val manual = params.jobId == NOW
+        if (manual && app.vault.session == null) return false // "Back up now" needs the open memory
+        stopped = false
         Thread({
-            runCatching { app.backups.run(manual) { stopped } }
-            jobFinished(params, false) // a failed or stopped run is tried again at the next unlock that finds one due
+            if (manual) runCatching { app.backups.run(manual = true) { stopped } }
+            else runCatching { app.backups.runSnapshot { stopped } } // open: nothing now, armed again at the next lock
+            jobFinished(params, false)
+            // the job that ran is finished: armed again for the next one (scheduling it while it ran would have stopped it)
+            if (!manual) runCatching { app.backups.armDaily(replace = true) }
         }, "engram-backup").apply { isDaemon = true }.start()
         return true
     }
 
-    /** Charging ended, or Android needs the resources: the run stops at its next record and its file is deleted. */
+    /** Charging ended, or Android needs the resources: the run stops at its next read and its file is deleted. */
     override fun onStopJob(params: JobParameters): Boolean {
         stopped = true
         return false
@@ -45,12 +47,19 @@ class BackupJobService : JobService() {
         const val DAILY = 4215
         const val NOW = 4216
 
-        fun scheduleDaily(context: Context): Boolean {
+        /**
+         * Arms [DAILY], to run no sooner than [waitMs] from now, on the charger with a battery that is not low. A job already waiting
+         * is left as it is unless [replace]. Persisted: Android keeps it across a restart of the phone (this uses the
+         * RECEIVE_BOOT_COMPLETED permission Engram already holds for its other persisted jobs and reminders; no receiver is added).
+         */
+        fun scheduleDaily(context: Context, waitMs: Long = 0L, replace: Boolean = false): Boolean {
             val js = context.getSystemService(JobScheduler::class.java) ?: return false
-            if (js.getPendingJob(DAILY) != null) return true
+            if (!replace && js.getPendingJob(DAILY) != null) return true
             val job = JobInfo.Builder(DAILY, ComponentName(context, BackupJobService::class.java))
                 .setRequiresCharging(true)
                 .setRequiresBatteryNotLow(true)
+                .setMinimumLatency(waitMs.coerceAtLeast(0L))
+                .setPersisted(true)
                 .build()
             return js.schedule(job) == JobScheduler.RESULT_SUCCESS
         }
@@ -63,6 +72,8 @@ class BackupJobService : JobService() {
                 .build()
             return js.schedule(job) == JobScheduler.RESULT_SUCCESS
         }
+
+        fun cancelNow(context: Context) { runCatching { context.getSystemService(JobScheduler::class.java)?.cancel(NOW) } }
 
         fun cancelAll(context: Context) {
             runCatching { context.getSystemService(JobScheduler::class.java)?.run { cancel(DAILY); cancel(NOW) } }

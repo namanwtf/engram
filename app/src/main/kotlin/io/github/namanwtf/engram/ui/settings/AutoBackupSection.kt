@@ -88,8 +88,7 @@ fun AutoBackupContent(view: AutoBackupView, actions: AutoBackupActions) {
         Text(stringResource(R.string.autobackup_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (!view.loaded) return@Column
         // the one thing a backup cannot do without: said plainly while the person has not said they saved the words
-        if (view.status == BackupHealth.Status.NEEDS_WORDS) Warning(stringResource(R.string.autobackup_needs_words))
-        else if (!view.wordsSaved) Warning(stringResource(R.string.autobackup_words_unsaved))
+        if (!view.wordsSaved) Warning(stringResource(R.string.autobackup_words_unsaved))
         val folder = view.folder
         if (folder == null) {
             Button(onClick = actions::choose, modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.autobackup_choose)) }
@@ -111,9 +110,10 @@ fun AutoBackupContent(view: AutoBackupView, actions: AutoBackupActions) {
             }
         } else {
             Button(
-                onClick = actions::now, enabled = view.status != BackupHealth.Status.NEEDS_WORDS && !view.deleting,
+                onClick = actions::now, enabled = view.wordsKept && !view.deleting,
                 modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.minTouch),
             ) { Text(stringResource(R.string.autobackup_now)) }
+            if (!view.wordsKept) Text(stringResource(R.string.autobackup_needs_words), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         KeepRow(view.keep, enabled = running == null, actions)
         Text(pluralStringResource(R.plurals.autobackup_forget_note, view.keep, view.keep), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -210,6 +210,8 @@ private fun Warning(text: String) {
 
 private fun failureRes(f: BackupFailure): Int = when (f) {
     BackupFailure.LOCKED -> R.string.autobackup_failed_locked
+    BackupFailure.UNLOCKED -> R.string.autobackup_failed_unlocked
+    BackupFailure.NOT_CLOSED -> R.string.autobackup_failed_not_closed
     BackupFailure.NO_WORDS -> R.string.autobackup_needs_words
     BackupFailure.NO_ACCESS -> R.string.autobackup_failed_no_access
     BackupFailure.WRITE_FAILED -> R.string.autobackup_failed_write

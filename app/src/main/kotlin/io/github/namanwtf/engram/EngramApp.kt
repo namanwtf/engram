@@ -32,7 +32,7 @@ class EngramApp : Application() {
     /** For work that must finish even when the screen that started it goes away (saving a voice note). */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    /** Automatic backup into the folder the person picked (D130): armed at unlock, stopped at lock. */
+    /** Automatic backup into the folder the person picked (D130): a snapshot of the locked vault on the charger, once a day. */
     val backups: io.github.namanwtf.engram.backup.Backups by lazy { io.github.namanwtf.engram.backup.Backups(this, vault) }
 
     /** Imported model files (public, not part of the encrypted memory). */
@@ -57,10 +57,15 @@ class EngramApp : Application() {
         // voice notes and pictures are turned into text while charging, and only while the memory is open: arm a job when something waits, drop both at lock
         appScope.launch {
             combine(vault.state, vault.pendingInbox) { s, n -> s to n }.collect { (state, _) ->
-                if (state == VaultState.UNLOCKED) { armTranscription(); backups.armIfDue() }
-                else {
-                    // a backup needs the open memory: the jobs go (a run in progress sees the lock at its next record and stops)
-                    io.github.namanwtf.engram.backup.BackupJobService.cancelAll(this@EngramApp)
+                if (state == VaultState.UNLOCKED) {
+                    armTranscription()
+                    // the database is now at this build's schema: a snapshot made while locked says so in its header
+                    runCatching { backups.prefs.dbSchema = io.github.namanwtf.engram.core.db.Schema.VERSION }
+                } else {
+                    // automatic backup (D133): "Back up now" needs the open memory and goes; the daily job is armed (here, at app
+                    // start and at every lock), because the daily backup is a snapshot made while locked
+                    io.github.namanwtf.engram.backup.BackupJobService.cancelNow(this@EngramApp)
+                    runCatching { backups.armDaily() }
                     // both model jobs are armed only while the memory is open (arming at unlock goes through the inbox drain)
                     runCatching { TranscribeJobService.cancel(this@EngramApp) }
                     io.github.namanwtf.engram.ocr.OcrJobService.cancel(this@EngramApp)
