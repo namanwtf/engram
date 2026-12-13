@@ -67,6 +67,12 @@ class SqlCipherDb private constructor(private val db: SQLiteDatabase) : SqlDb {
     override fun lastInsertRowId(): Long = synchronized(lock) { lastId }
     override fun close() = synchronized(lock) { db.close() }
 
+    /** Changes the key of the whole file in place (SQLCipher's rekey: every page written again in one transaction, D139). */
+    fun rekey(key: ByteArray) = synchronized(lock) {
+        val pass = rawKey(key)
+        try { db.changePassword(pass) } finally { pass.fill(0) }
+    }
+
     // rawQuery(String, Object...) is a varargs method: the array must be spread, or it is bound as one argument ("[value]"); no arguments takes the String[] overload
     private fun rawQuery(sql: String, args: List<Any?>): Cursor =
         if (args.isEmpty()) db.rawQuery(sql, null as Array<String>?)
@@ -85,19 +91,32 @@ class SqlCipherDb private constructor(private val db: SQLiteDatabase) : SqlDb {
     companion object {
         private var loaded = false
 
-        fun open(file: File, key: ByteArray): SqlCipherDb {
-            if (!loaded) { System.loadLibrary("sqlcipher"); loaded = true }
-            // the SQLCipher "raw key" syntax: x'<64 hex digits>' is used as the key itself
+        /** The SQLCipher "raw key" syntax: x'<64 hex digits>' is used as the key itself. The caller zeroes the result. */
+        private fun rawKey(key: ByteArray): ByteArray {
             val digits = "0123456789abcdef".toByteArray(Charsets.US_ASCII)
             val pass = ByteArray(key.size * 2 + 3)
             pass[0] = 'x'.code.toByte(); pass[1] = '\''.code.toByte(); pass[pass.size - 1] = '\''.code.toByte()
             for (i in key.indices) { pass[2 + 2 * i] = digits[(key[i].toInt() shr 4) and 15]; pass[3 + 2 * i] = digits[key[i].toInt() and 15] }
-            val db = SQLiteDatabase.openOrCreateDatabase(file, pass, null, null, null)
-            pass.fill(0)
+            return pass
+        }
+
+        /** Opens [file] when [key] is its key; null when it is not (the first page does not decrypt). Never creates the file. */
+        fun openOrNull(file: File, key: ByteArray): SqlCipherDb? {
+            if (!file.exists()) return null
+            val db = try { open(file, key) } catch (_: Exception) { return null }
+            return try { db.query("SELECT count(*) FROM sqlite_master") { it.getLong(0) }; db } catch (_: Exception) { runCatching { db.close() }; null }
+        }
+
+        fun open(file: File, key: ByteArray): SqlCipherDb {
+            if (!loaded) { System.loadLibrary("sqlcipher"); loaded = true }
+            val pass = rawKey(key)
+            val db = try { SQLiteDatabase.openOrCreateDatabase(file, pass, null, null, null) } finally { pass.fill(0) }
             val wrapped = SqlCipherDb(db)
-            wrapped.execute("PRAGMA secure_delete = ON")
-            wrapped.execute("PRAGMA foreign_keys = OFF")
-            wrapped.execute("PRAGMA temp_store = MEMORY") // sorting and temporary tables never touch the disk
+            try {
+                wrapped.execute("PRAGMA secure_delete = ON")
+                wrapped.execute("PRAGMA foreign_keys = OFF")
+                wrapped.execute("PRAGMA temp_store = MEMORY") // sorting and temporary tables never touch the disk
+            } catch (e: Exception) { runCatching { db.close() }; throw e }
             return wrapped
         }
     }

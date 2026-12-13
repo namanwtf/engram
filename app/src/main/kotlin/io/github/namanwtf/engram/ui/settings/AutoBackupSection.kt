@@ -151,8 +151,11 @@ private fun LastBackup(view: AutoBackupView) {
     }
     val failure = view.failure
     if (failure != null && view.running == null && (view.lastAt == null || view.failureAt > view.lastAt)) {
+        val minutes = ((view.failureTookMs + 59_999) / 60_000).toInt()
+        val why = if (failure == BackupFailure.STOPPED && minutes > 0) pluralStringResource(R.plurals.autobackup_failed_stopped_after, minutes, minutes)
+            else stringResource(failureRes(failure))
         Text(
-            stringResource(R.string.autobackup_failed_when, stringResource(failureRes(failure)), Format.dateTime(view.failureAt)),
+            stringResource(R.string.autobackup_failed_when, why, Format.dateTime(view.failureAt)),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
@@ -210,8 +213,8 @@ private fun Warning(text: String) {
 
 private fun failureRes(f: BackupFailure): Int = when (f) {
     BackupFailure.LOCKED -> R.string.autobackup_failed_locked
-    BackupFailure.UNLOCKED -> R.string.autobackup_failed_unlocked
     BackupFailure.NOT_CLOSED -> R.string.autobackup_failed_not_closed
+    BackupFailure.FORGET_PENDING -> R.string.autobackup_failed_forget_pending
     BackupFailure.NO_WORDS -> R.string.autobackup_needs_words
     BackupFailure.NO_ACCESS -> R.string.autobackup_failed_no_access
     BackupFailure.WRITE_FAILED -> R.string.autobackup_failed_write

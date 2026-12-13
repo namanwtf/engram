@@ -52,7 +52,7 @@ object SnapshotFormat {
     /** Left next to the database by a write that did not finish, or by a WAL not checkpointed: the database is not closed cleanly. */
     val DB_SIDE_FILES = listOf("engram.db-journal", "engram.db-wal")
     /**
-     * Files of a change of the master key that has not finished (new words being made, D140): while one is there the vault is half
+     * Files of a change of the master key that has not finished (new words being made, D139): while one is there the vault is half
      * way between two keys, so no snapshot is taken (the next unlock finishes the change).
      */
     const val ROTATION_MARKER = "vault/rotate.ok"
@@ -60,7 +60,7 @@ object SnapshotFormat {
     /**
      * The allowlist: the only paths (relative to the app's files directory) a snapshot holds. Never `vault/mk.ks` (the Keystore wrap),
      * `vault/words.sealed`, `vault/vault.ok`, the database's journal or WAL, `.tmp` files, the files of a key change, preferences,
-     * models, or anything else. Not the inbox's envelopes either (D141): anyone with a snapshot holds `inbox.pub` and could make an
+     * models, or anything else. Not the inbox's envelopes either (D131): anyone with a snapshot holds `inbox.pub` and could make an
      * envelope, so a restore would have no way to tell a real one from a planted one. A capture made while locked is filed at the next
      * unlock and is in the backup made after it.
      */
@@ -401,7 +401,7 @@ object SnapshotSettle {
     }
 }
 
-/** The two halves of the inbox key pair belong together (D141): a restore refuses an `inbox.pub` that is not the one `inbox.key` opens. */
+/** The two halves of the inbox key pair belong together (D131): a restore refuses an `inbox.pub` that is not the one `inbox.key` opens. */
 object InboxKeyCheck {
     fun matches(inboxPublic: ByteArray, inboxPrivate: ByteArray): Boolean = runCatching {
         val probe = io.github.namanwtf.engram.core.crypto.Aead.randomBytes(32)

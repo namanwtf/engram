@@ -143,7 +143,7 @@ class VaultSnapshotTest {
         assertTrue("कल सुबह दस बजे डॉक्टर से मिलना है" in texts)
         val att = store.db.query("SELECT id FROM attachments") { it.getString(0) }.single()
         assertContentEquals(photo, ByteArrayOutputStream().also { store.openAttachment(att)!!.copyTo(it) }.toByteArray())
-        // the inbox key the words reach opens envelopes sealed to the restored inbox.pub; the envelope that waited is not in it (D141)
+        // the inbox key the words reach opens envelopes sealed to the restored inbox.pub; the envelope that waited is not in it (D131)
         val priv = Aead.open(VaultKeys(r.master.copyOf()).inbox, File(staging, "vault/inbox.key").readBytes(), inboxAad)
         assertTrue(InboxKeyCheck.matches(File(staging, "vault/inbox.pub").readBytes(), priv))
         assertFalse(File(staging, "inbox").exists())

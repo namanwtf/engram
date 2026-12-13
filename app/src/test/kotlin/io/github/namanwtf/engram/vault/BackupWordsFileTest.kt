@@ -67,18 +67,6 @@ class BackupWordsFileTest {
         assertContentEquals(ExportFormat.exportRoot(entropy), words.exportRoot(keys))
     }
 
-    @Test fun newWordsReplaceTheOldOnes() {
-        create()
-        val old = words.read(keys)!!
-        val fresh = words.replace(keys)
-        assertNotEquals(old, fresh)
-        assertEquals(fresh, words.read(keys))
-        val rec = File(dir, BackupWordsFile.RECOVERY_NAME).readBytes()
-        // the old words no longer open the recovery copy; the new ones do
-        assertFailsWith<Exception> { VaultKeys.unwrapFromRecovery(rec, Recovery.fromPhrase(old)!!) }
-        assertContentEquals(master, VaultKeys.unwrapFromRecovery(rec, Recovery.fromPhrase(fresh)!!))
-    }
-
     @Test fun deleteRemovesThem() {
         create()
         words.delete()

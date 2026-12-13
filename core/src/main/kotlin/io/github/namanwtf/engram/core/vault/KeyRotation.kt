@@ -27,7 +27,7 @@ interface RotationHost {
 }
 
 /**
- * New backup words cut off the old ones (D140): a new master key, not only a new wrap of the old one. Every snapshot carries
+ * New backup words cut off the old ones (D139): a new master key, not only a new wrap of the old one. Every snapshot carries
  * `mk.rec`, so if new words only wrapped the same master key again, the old words and any old snapshot would give the master key of
  * every later snapshot. So "Make new words" (and "forget everything", which makes new words for an empty memory) changes everything
  * the master key reaches:

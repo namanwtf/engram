@@ -55,9 +55,12 @@ class BackupModel(private val c: AppController, private val scope: CoroutineScop
     fun makeNew() {
         _view.value = BackupView.Loading
         scope.launch {
+            // a new set: the card is back until saved. Before the change, so that a change cut off by a crash (finished at the next
+            // unlock, D139) still brings the card back: the new words are then only in Settings > Backup words
+            c.prefs.backupCardGone = false; c.prefs.backupCardSnoozedUntil = 0
             val r = withContext(Dispatchers.IO) { runCatching { c.vault.newBackupWords() } }
             r.fold({ p -> show(p) }, { _view.value = BackupView.Failed })
-            if (r.isSuccess) { c.prefs.backupCardGone = false; c.prefs.backupCardSnoozedUntil = 0; c.changed() } // a new set: the card is back until saved
+            c.changed()
         }
     }
 

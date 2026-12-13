@@ -10,6 +10,7 @@ import io.github.namanwtf.engram.capture.NotificationAccess
 import io.github.namanwtf.engram.capture.PlacesSource
 import io.github.namanwtf.engram.capture.ScreenshotWatcher
 import io.github.namanwtf.engram.core.Ids
+import io.github.namanwtf.engram.core.backup.InboxKeyCheck
 import io.github.namanwtf.engram.core.backup.SnapshotFormat
 import io.github.namanwtf.engram.core.backup.SnapshotSettle
 import io.github.namanwtf.engram.core.backup.VaultSnapshot
@@ -28,9 +29,12 @@ import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.NewCapture
 import io.github.namanwtf.engram.core.store.CaptureResult
 import io.github.namanwtf.engram.core.store.MemoryStore
+import io.github.namanwtf.engram.core.vault.KeyRotation
+import io.github.namanwtf.engram.core.vault.RotationHost
 import io.github.namanwtf.engram.models.ModelPacks
 import io.github.namanwtf.engram.ocr.OcrJobService
 import io.github.namanwtf.engram.ocr.OcrRunner
+import io.github.namanwtf.engram.backup.BackupPrefs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.BufferedOutputStream
@@ -63,6 +67,14 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     private val blobDir = File(context.filesDir, "blobs")
     /** Where a vault snapshot is read into before anything of it is put in place ([restoreSnapshot]); never in a snapshot. */
     private val staging = File(context.filesDir, "restore.staging")
+    /** A change of the master key (new words, D139): crash-safe, finished at the next unlock or recovery if it was cut off. */
+    private val rotation = KeyRotation(context.filesDir, object : RotationHost {
+        override fun openDb(dbKey: ByteArray) = SqlCipherDb.openOrNull(dbFile, dbKey)
+        override fun rekey(db: io.github.namanwtf.engram.core.db.SqlDb, dbKey: ByteArray) = (db as SqlCipherDb).rekey(dbKey)
+        override fun closeDb(db: io.github.namanwtf.engram.core.db.SqlDb) = db.close()
+        override fun deviceWrap(master: ByteArray): ByteArray = keystore.wrap(master)
+        override val inboxLock: Any get() = inboxDir
+    })
     private val keystore = KeystoreWrapper()
     private val words = BackupWordsFile(root)
     /** One thread for the inbox and for closing a locked session, so the two never overlap and a close always runs after the work it interrupted. */
@@ -198,7 +210,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         generation.incrementAndGet() // first: a snapshot being copied stops at its next read
         val before = lockCount
         val master = try { keystore.unwrap(File(root, "mk.ks").readBytes()) } catch (e: Exception) { throw KeyLostException(e) }
-        open(VaultKeys(master))
+        open(VaultKeys(finishRotation(master)))
         if (lockCount != before) lock() // a lock was asked for while this was opening (screen off): it still applies
     }
 
@@ -215,7 +227,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
                 keystore.delete(); keystore.ensureKey()
                 writeAtomic(File(root, "mk.ks"), keystore.wrap(master))
             } catch (e: Throwable) { master.fill(0); throw e }
-            val k = VaultKeys(master)
+            val k = VaultKeys(finishRotation(master))
             // the words just typed are the backup words: kept, so Settings can show them again (a vault from 0.1.0 had none)
             runCatching { if (words.read(k) == null) words.write(k, entropy) }
             k
@@ -268,7 +280,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         var keys: VaultKeys? = null
         try {
             // nothing on this phone is touched until the words have opened the snapshot and every part of it has been read and checked
-            restored = VaultSnapshot.restore(input, entropy.copyOf(), staging, Schema.VERSION, progress, cancelled)
+            restored = VaultSnapshot.restore(input, entropy, staging, Schema.VERSION, progress, cancelled) // reads it, never changes it
             listOf(root, inboxDir, blobDir).forEach { d -> d.listFiles()?.forEach { it.delete() } }
             listOf("engram.db", "engram.db-journal", "engram.db-wal", "engram.db-shm").forEach { File(context.filesDir, it).delete() }
             keystore.delete()
@@ -316,22 +328,18 @@ class Vault(private val context: Context, private val clock: () -> Long = System
             if (check != listOf("ok")) throw ExportException(ExportException.Reason.DAMAGED, "the restored database is damaged")
             val missing = db.query("SELECT blob_name FROM attachments") { it.getString(0) }.count { !File(blobDir, it).isFile }
             if (missing > 0) throw ExportException(ExportException.Reason.DAMAGED, "$missing attachment files are missing")
+            // inbox.pub travels in the clear: it must be the half of the key pair inbox.key holds, or captures made from now on would
+            // be sealed to a key someone else may hold (D131)
+            val priv = Aead.open(keys.inbox, File(root, "inbox.key").readBytes(), INBOX_AAD)
+            try {
+                if (!InboxKeyCheck.matches(File(root, "inbox.pub").readBytes(), priv)) throw ExportException(ExportException.Reason.DAMAGED, "inbox.pub does not belong to inbox.key")
+            } finally { priv.fill(0) }
+            // files no attachment row names (a snapshot can carry any allowed name) are not kept
+            val named = db.query("SELECT blob_name FROM attachments") { it.getString(0) }.toSet()
+            blobDir.listFiles()?.forEach { if (it.name !in named) it.delete() }
             val store = MemoryStore(db, keys, FileBlobStore(blobDir))
             store.open()
-            try {
-                val pub = File(root, "inbox.pub").readBytes()
-                val priv = Aead.open(keys.inbox, File(root, "inbox.key").readBytes(), INBOX_AAD)
-                try {
-                    for (f in SealedInbox.envelopes(inboxDir)) {
-                        when (SealedInbox.fileOne(f, priv, pub, MAX_ENVELOPE_BYTES) { c -> synchronized(store.lock) { store.capture(c) is CaptureResult.Stored } }) {
-                            Filed.REJECTED -> runCatching { store.audit.log("engram", "inbox_rejected", "none", "an envelope could not be opened and was deleted") }
-                            Filed.SET_ASIDE -> runCatching { store.audit.log("engram", "inbox_set_aside", "none", "an envelope failed three times and was set aside") }
-                            else -> Unit
-                        }
-                    }
-                } finally { priv.fill(0) }
-                SnapshotSettle.settle(store, header)
-            } finally { runCatching { store.close() } }
+            try { SnapshotSettle.settle(store, header) } finally { runCatching { store.close() } }
         } finally { runCatching { db.close() } }
     }
 
@@ -358,13 +366,41 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         } finally { entropy.fill(0) }
     }
 
-    /** Makes new backup words for the open memory (the old ones stop working) and returns them. Throws when locked. */
+    /**
+     * Makes new backup words for the open memory and returns them. The old words stop working, and so does every backup made before
+     * with them, for anything made from now on: the memory gets a **new master key** (D139, [KeyRotation]): the database is re-keyed,
+     * every file key wrapped again, the inbox gets a new key pair, and `mk.rec`, `mk.ks` and the kept words are written for the new
+     * key. A crash part way loses nothing and the next unlock finishes it. The memory is closed meanwhile (with no LOCKED state shown)
+     * and opens again with the new key. Throws when locked. Call off the main thread: the database is written again, page by page.
+     */
     @Synchronized fun newBackupWords(): String {
         val s = session ?: throw IllegalStateException("locked")
-        return synchronized(s.store.lock) {
-            check(session === s) { "locked" }
-            words.replace(s.keys)
-        }
+        generation.incrementAndGet() // no snapshot of a vault between two keys
+        runCatching { drain() } // what waits in the inbox is filed first, so few envelopes need sealing again
+        val m1 = s.keys.masterCopy()
+        val entropy = Recovery.newEntropy()
+        try {
+            closeNow(detach(emit = false))
+            val m2 = try {
+                worker.submit(Callable { rotation.prepare(m1, entropy); rotation.finish(m1) }).get()
+            } catch (e: java.util.concurrent.ExecutionException) {
+                // the memory opens again with whatever key now opens it (the change finishes at the next unlock if it could not now)
+                runCatching { if (!rotation.pending()) open(VaultKeys(m1.copyOf())) else open(VaultKeys(worker.submit(Callable { rotation.finish(m1) }).get())) }
+                    .onFailure { synchronized(stateLock) { _state.value = VaultState.LOCKED } }
+                throw e.cause ?: e
+            }
+            open(VaultKeys(m2))
+            return Recovery.toPhrase(entropy)
+        } finally { m1.fill(0); entropy.fill(0) }
+    }
+
+    /** Finishes a change of the master key that was cut off (from the old or the new [master]); returns the key to open with. */
+    private fun finishRotation(master: ByteArray): ByteArray {
+        if (!rotation.pending()) { rotation.discardUnprepared(); return master }
+        awaitClose()
+        val m = if (Thread.currentThread().name == WORKER_NAME) rotation.finish(master) else worker.submit(Callable { rotation.finish(master) }).get()
+        master.fill(0)
+        return m
     }
 
     /** After "forget everything": the words that opened the old memory go, and new ones are made for the empty one. */
@@ -411,7 +447,14 @@ class Vault(private val context: Context, private val clock: () -> Long = System
             // file is left closed, so a vault snapshot taken while locked copies a file without its traces (D134). secure_delete is
             // on for every connection (SqlCipherDb.open); the journal is a rollback journal, deleted at each commit, and there is no
             // WAL, so the checkpoint is a safeguard: the closed database is the one file engram.db and nothing beside it.
-            runCatching { s.store.forgetter.compactIfNeeded(includeDue = charging()) }
+            // With a backup folder chosen, one put off for the charger runs now whatever the battery, so the next snapshot is clean
+            // (D134). If one still cannot finish (no room for VACUUM), the snapshot waits: the flag below is read while locked.
+            val backingUp = runCatching { BackupPrefs(context).folder != null }.getOrDefault(false)
+            runCatching { s.store.forgetter.compactIfNeeded(includeDue = charging() || backingUp) }
+            runCatching {
+                val pending = s.store.forgetter.compactionPending() || (backingUp && s.store.forgetter.compactionDue())
+                BackupPrefs(context).forgetPending = pending
+            }
             runCatching { s.db.execute("PRAGMA wal_checkpoint(TRUNCATE)") }
             runCatching { s.store.close() }
             runCatching { s.db.close() }
@@ -526,10 +569,11 @@ class Vault(private val context: Context, private val clock: () -> Long = System
      * share of their own and make room for anything else (see [InboxQuota]).
      */
     fun enqueue(c: NewCapture) {
-        val pub = File(root, "inbox.pub").takeIf { it.exists() }?.readBytes() ?: error("Engram is not set up yet")
         val size = Envelope.sealedSize(c)
         val notification = c.source == CaptureSource.NOTIFICATION
         synchronized(inboxDir) {
+            // read under the lock a change of the inbox key takes (D139): never sealed to a key on its way out
+            val pub = File(root, "inbox.pub").takeIf { it.exists() }?.readBytes() ?: error("Engram is not set up yet")
             // the oldest notifications waiting make room, so this capture fits; nothing else is ever dropped
             val dropped = InboxQuota.makeRoom(inboxDir, size, notification) ?: error("the inbox is full")
             AppPrefs(context).addDroppedNotifications(dropped)

@@ -53,22 +53,6 @@ class BackupWordsFile(private val dir: File) {
         return true
     }
 
-    /**
-     * New words for the open memory: the master key is wrapped again with new entropy (the old words stop working) and the new words
-     * are kept. Used when the person asks for new words (after a warning that the old ones stop working) and after "forget everything". Returns the words.
-     */
-    fun replace(keys: VaultKeys): String {
-        val entropy = Recovery.newEntropy()
-        val master = keys.masterCopy()
-        try {
-            writeAtomic(recoveryFile, VaultKeys.wrapForRecovery(master, entropy))
-            write(keys, entropy) // cut off between the two: read() sees stale words and returns null, and new ones can be made again
-            return Recovery.toPhrase(entropy)
-        } finally {
-            master.fill(0); entropy.fill(0)
-        }
-    }
-
     fun delete() { file.delete(); File(dir, "$NAME.tmp").delete() }
 
     companion object {

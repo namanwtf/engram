@@ -241,7 +241,13 @@ private fun ConfirmNewDialog(actions: BackupActions) {
     AlertDialog(
         onDismissRequest = actions::cancelNew,
         title = { Text(stringResource(R.string.backup_new_title)) },
-        text = { Text(stringResource(R.string.backup_new_body)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                Text(stringResource(R.string.backup_new_body))
+                // automatic backup (D139): new words change the master key, so they cut off the old words for everything made from now on
+                Text(stringResource(R.string.autobackup_new_words_note))
+            }
+        },
         confirmButton = {
             TextButton(onClick = actions::confirmNew, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.backup_make)) }
         },

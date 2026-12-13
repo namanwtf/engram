@@ -38,7 +38,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * New words cut off the old ones (D140). The database here is plain SQLite with the key it would open with kept beside it, so a
+ * New words cut off the old ones (D139). The database here is plain SQLite with the key it would open with kept beside it, so a
  * wrong key does not open it, as with SQLCipher on the phone (where the instrumented test opens the real thing).
  */
 class KeyRotationTest {

@@ -30,11 +30,16 @@
     <string name="autobackup_needs_words">Back up now needs the backup words kept in this memory. Type your words above to keep them. The nightly backup does not need them.</string>
     <string name="autobackup_restore_note">On a new phone, choose the newest backup file with Restore from a backup on the first screen and type your 17 backup words. Nothing else is needed: not this phone, and no other file. If you made new backup words, a backup made before that opens only with the words it was made with.</string>
     <plurals name="autobackup_forget_note">
-        <item quantity="one">Forgotten things are left out of the next backup. An older backup is deleted only after a newer one is written and checked, so once %1$d newer backup is made, nothing you forgot is left in this folder. Copies your sync app or cloud keeps are out of Engram\'s reach.</item>
-        <item quantity="other">Forgotten things are left out of the next backup. An older backup is deleted only after a newer one is written and checked, so once %1$d newer backups are made, nothing you forgot is left in this folder. Copies your sync app or cloud keeps are out of Engram\'s reach.</item>
+        <item quantity="one">Forgotten things are left out of the next backup (if a forget could not finish tidying the memory, the nightly backup waits until it has). An older backup is deleted only after a newer one is written and checked, so once %1$d newer backup is made, nothing you forgot is left in this folder. Copies your sync app or cloud keeps are out of Engram\'s reach.</item>
+        <item quantity="other">Forgotten things are left out of the next backup (if a forget could not finish tidying the memory, the nightly backup waits until it has). An older backup is deleted only after a newer one is written and checked, so once %1$d newer backups are made, nothing you forgot is left in this folder. Copies your sync app or cloud keeps are out of Engram\'s reach.</item>
     </plurals>
-    <string name="autobackup_failed_unlocked">Engram was opened while it copied the backup, so that copy was dropped. It is made again the next time Engram is locked on the charger.</string>
     <string name="autobackup_failed_not_closed">The memory was not closed cleanly last time, so it was not copied. Open Engram once and lock it again.</string>
+    <string name="autobackup_failed_forget_pending">Something you forgot is not fully tidied away yet, so the memory was not copied. Tidying needs free storage about the size of the memory: free some space, then tap Clean up now on the Forget page. The backup follows once it is done.</string>
+    <plurals name="autobackup_failed_stopped_after">
+        <item quantity="one">The last backup was stopped after %1$d minute (charging ended, or Android stopped it). It is tried again in a few hours.</item>
+        <item quantity="other">The last backup was stopped after %1$d minutes (charging ended, or Android stopped it). It is tried again in a few hours.</item>
+    </plurals>
+    <string name="autobackup_new_words_note">Backups already in your backup folder, and exports you made, stay as they are: they still open with the old words, and hold what was in the memory when they were made. Everything made from now on opens only with the new words. Delete the old backups yourself if you no longer want them.</string>
     <string name="autobackup_failed_locked">The last backup stopped because Engram locked. Nothing half written was left.</string>
     <string name="autobackup_failed_no_access">Engram can no longer open the backup folder. Choose it again.</string>
     <string name="autobackup_failed_write">The last backup could not be written to the folder. Is there room?</string>
@@ -44,7 +49,7 @@
     <string name="autobackup_failed">The last backup did not finish. Nothing half written was left.</string>
     <string name="autobackup_failed_when">%1$s (%2$s)</string>
     <string name="autobackup_delete_old_title">Delete old backups now?</string>
-    <string name="autobackup_delete_old_body">The backups made before you forgot everything still hold what you forgot, and open with your old backup words. Engram can delete them from the backup folder now. Copies your sync app or cloud keeps are out of its reach.</string>
+    <string name="autobackup_delete_old_body">The backups that were in the folder when you forgot everything still hold what you forgot, and open with your old backup words. Engram can delete exactly those from the backup folder now. Copies your sync app or cloud keeps are out of its reach.</string>
     <string name="autobackup_delete_old">Delete old backups now</string>
     <string name="autobackup_delete_old_keep">Keep them</string>
     <string name="autobackup_deleted">Old backups deleted: %1$s.</string>

@@ -29,6 +29,8 @@ data class AutoBackupView(
     val keep: Int = 3,
     val failure: BackupFailure? = null,
     val failureAt: Long = 0,
+    /** How long the failed run had been going (for "stopped after N min"). */
+    val failureTookMs: Long = 0,
     val running: BackupRunning? = null,
     /** The person said they saved the backup words (the Home card is gone). */
     val wordsSaved: Boolean = true,
@@ -62,10 +64,10 @@ class AutoBackupModel(private val c: AppController, private val scope: Coroutine
         return AutoBackupView(
             folder = p.folder?.let { p.folderName ?: it.toUri().lastPathSegment?.substringAfterLast(':') ?: "" },
             status = status, ageDays = age, lastAt = p.lastGoodAt, lastBytes = p.lastGoodBytes, lastTookMs = p.lastGoodTookMs,
-            keep = p.keep, failure = p.lastFailure, failureAt = p.lastFailureAt, running = backups.running.value,
+            keep = p.keep, failure = p.lastFailure, failureAt = p.lastFailureAt, failureTookMs = p.lastFailureTookMs, running = backups.running.value,
             wordsSaved = c.prefs.backupCardGone,
             wordsKept = c.vault.keepsBackupWords(),
-            offerDeleteOld = p.folder != null && p.forgotEverythingAt > 0L,
+            offerDeleteOld = p.folder != null && p.oldBackups.isNotEmpty(),
             deleting = deleting.value,
         )
     }

@@ -5,6 +5,7 @@ import android.content.Context
 import io.github.namanwtf.engram.core.backup.AutoBackup
 import io.github.namanwtf.engram.core.backup.BackupLedger
 import io.github.namanwtf.engram.core.backup.BackupNames
+import io.github.namanwtf.engram.core.backup.BackupSchedule
 import io.github.namanwtf.engram.core.db.Schema
 
 /**
@@ -55,17 +56,38 @@ class BackupPrefs(context: Context) : BackupLedger {
     val lastFailure: BackupFailure? get() = p.getString("failure", null)?.let { n -> BackupFailure.entries.firstOrNull { it.name == n } }
     val lastFailureAt: Long get() = p.getLong("failure_at", 0L)
 
-    fun recordFailure(f: BackupFailure, at: Long) { p.edit().putString("failure", f.name).putLong("failure_at", at).apply() }
+    /** How long the run that failed had been going (shown for a stopped run: "stopped after 9 min"). */
+    val lastFailureTookMs: Long get() = p.getLong("failure_took_ms", 0L)
+
+    fun recordFailure(f: BackupFailure, at: Long, tookMs: Long = 0L) {
+        p.edit().putString("failure", f.name).putLong("failure_at", at).putLong("failure_took_ms", tookMs).apply()
+    }
+
+    /** The schedule's state (D133, [BackupSchedule]): failures in a row, the time before which no run is armed, and "choose the folder again". */
+    var schedule: BackupSchedule.State
+        get() = BackupSchedule.State(lastGoodAt, p.getInt("failures", 0), p.getLong("retry_after", 0L), p.getBoolean("needs_folder", false))
+        set(v) { p.edit().putInt("failures", v.failures).putLong("retry_after", v.retryAfter).putBoolean("needs_folder", v.needsFolder).commit() }
+
+    /**
+     * Set at every lock while a forget has not finished tidying the database (a compaction that could not run): the nightly snapshot
+     * waits until it has, so it never copies what a forget left behind (D134).
+     */
+    var forgetPending: Boolean
+        get() = p.getBoolean("forget_pending", false)
+        set(v) { if (p.getBoolean("forget_pending", false) != v) p.edit().putBoolean("forget_pending", v).commit() }
 
     /** The ledger of [io.github.namanwtf.engram.core.backup.AutoBackup]: written to disk before the file is (commit, not apply). */
     override var writing: String?
         get() = p.getString("writing", null)
         set(v) { p.edit().apply { if (v == null) remove("writing") else putString("writing", v) }.commit() }
 
-    /** When "forget everything" last ran while a folder was chosen: backups older than this still hold what was forgotten. 0 = none. */
-    var forgotEverythingAt: Long
-        get() = p.getLong("forgot_all_at", 0L)
-        set(v) { p.edit().putLong("forgot_all_at", v).apply() }
+    /**
+     * The backups of this set that were in the folder when "forget everything" ran (names without the extension): they still hold
+     * what was forgotten, and "Delete old backups now" deletes exactly these (D134). Empty = nothing to offer.
+     */
+    var oldBackups: Set<String>
+        get() = p.getStringSet("old_backups", null)?.toSet().orEmpty()
+        set(v) { p.edit().apply { if (v.isEmpty()) remove("old_backups") else putStringSet("old_backups", v.toSet()) }.commit() }
 
     /**
      * The schema version the database was last opened at (recorded at every unlock; this build's version when none is recorded yet),
@@ -84,10 +106,10 @@ class BackupPrefs(context: Context) : BackupLedger {
 enum class BackupFailure {
     /** Engram locked while it was writing (or was locked when the job ran). */
     LOCKED,
-    /** A snapshot: Engram was opened while it copied the vault, so the copy was dropped; it is made again at the next lock. */
-    UNLOCKED,
-    /** A snapshot: the database was not closed cleanly (a journal was left next to it); a copy now might not be whole. */
+    /** A snapshot: the database was not closed cleanly (a journal was left next to it), or a change of key is not finished. */
     NOT_CLOSED,
+    /** A snapshot: a forget has not finished tidying the database; the backup waits until it has (the next unlock tries again). */
+    FORGET_PENDING,
     /** This memory keeps no backup words (made by 0.1.0): nothing can key the file. */
     NO_WORDS,
     /** The folder cannot be opened any more (removed, the drive unplugged, the grant taken away). */
