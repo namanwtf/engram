@@ -59,7 +59,7 @@ interface AutoBackupActions {
     fun keepOld() {}
 }
 
-/** Automatic backup (D130 to D136), with the system folder picker. */
+/** Automatic backup (D130 to D139), with the system folder picker. */
 @Composable
 fun AutoBackupSection(model: AutoBackupModel) {
     val view by model.view.collectAsStateWithLifecycle()

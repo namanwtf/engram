@@ -210,10 +210,11 @@ already on disk.
   foreground service, no network, no notification. Settings > Backup shows "Last backup: N days ago" (`BackupHealth.lastBackupAgeDays`
   in `:core`, also part 1's health hook).
 - **Forget and snapshots.** The database runs with `secure_delete` on, and a forget deletes rows, merges the full-text index and runs
-  `VACUUM`, so a forgotten item's text is not in the database's pages, free pages included; a lock checkpoints and truncates any WAL
-  before the close. A forgotten file is simply absent. So a snapshot taken after a forget has the same limits as the database file
-  itself: when a compaction could not finish (no room for `VACUUM`) or was put off (a calendar sync, see "Forget"), deleted rows are
-  zeroed but the full-text index may keep fragments, encrypted, until it runs. An instrumented test forgets an item, locks, takes a
+  `VACUUM`, so a forgotten item's text is not in the database's pages, free pages included. Before the database is closed at a lock,
+  a compaction that could not finish earlier is run again (and one put off for the charger, when the phone is charging), and any WAL
+  is checkpointed and truncated. A forgotten file is simply absent. So a snapshot taken after a forget has the same limits as the
+  database file itself: when a compaction still cannot finish (no room for `VACUUM`) or stays put off (a calendar sync while not
+  charging, see "Forget"), deleted rows are zeroed but the full-text index may keep fragments, encrypted, until it runs. An instrumented test forgets an item, locks, takes a
   snapshot and decrypts every page of the copied database with the test's key: the text is not there (and it is there in a snapshot
   taken before the forget).
 - **Forget and the folder.** A forgotten item is in no backup written after the forget. The backups written before keep it until they

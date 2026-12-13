@@ -30,10 +30,12 @@
 - Exports now hold calls, places and stays. Exports made by 0.3.0 still restore.
 
 - Automatic backup (Settings > Backup): choose a folder once (on the phone, an SD card, a USB drive, or a folder your own sync app
-  copies). Engram then writes an encrypted backup there at most once a day, while the phone is charging and Engram is open, and
-  whenever you tap "Back up now". Engram itself still never uses the internet.
-- A backup opens on a new phone with your 17 backup words alone, through "Restore from a backup" on the first screen. If you have
-  not saved your words, the Backup page says plainly that without them a backup cannot be opened.
+  copies). Engram then writes an encrypted backup there once a day while the phone is charging and Engram is locked (overnight, for
+  example), and whenever you tap "Back up now". The nightly backup copies what is already encrypted on the phone and needs no key;
+  opening Engram while it copies stops it, and it is made again at the next lock. Engram itself still never uses the internet.
+- A backup opens on a new phone with your 17 backup words alone, through "Restore from a backup" on the first screen; after it,
+  every capture source is off and no other app is approved until you switch them on again. If you have not saved your words, the
+  Backup page says plainly that without them a backup cannot be opened.
 - Each backup is read back from the folder and checked before it gets its name, and nothing half written is ever left there. The
   last 3 backups are kept (you can choose 1 to 10); an older one is deleted only after a newer one is checked.
 - Forgotten things are left out of the next backup and disappear from the folder as older backups are replaced. After "forget

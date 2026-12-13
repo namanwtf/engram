@@ -995,78 +995,99 @@ silence says nothing about the phone (as for the calendar). They are not setup s
 ## 2026-12-13 (automatic backup, program part 2)
 
 Numbered from D130, the block of part 2 of the "basic Engram" program. The key handling is in docs/threat-model.md, "Automatic
-backup: keys and timing", written before the code.
+backup: keys and timing", written before the code (and rewritten, before the code was changed, when the first design was dropped:
+see D130).
 
-**D130. An automatic backup is an export, written only while the memory is open.** Each backup is an ENGX format 1 file (D90),
-written by the same `Exporter` under the export root of the backup words the vault keeps (D106), so it restores through the existing
-restore screen on a new phone with the 17 words alone: no Keystore, no file of the old phone. No new key, label, format or schema.
-The work is `core/.../backup/AutoBackup.kt`; the app side is `app/.../backup/`. Both the export root and the database need the master
-key, so a backup runs only while Engram is unlocked (option (a)). Rejected: keeping the export root (or MK) at rest, wrapped by the
-Keystore, for a job that runs while locked (a second key that opens every backup on disk, and the database would still be closed);
-and writing an encrypted snapshot into Engram's storage at every unlock for a locked-time job to copy out (option (b): a full export
-at every unlock, twice the space, and a second copy of the memory that every forget would have to reach). The auto-lock is not
-lengthened for a backup: a lock stops it at its next record, as it stops an export (D95), and the export root is zeroed when the run
-ends. A memory that keeps no words (0.1.0) cannot back up by itself and Settings says so.
+**D130. The daily backup is a copy of the locked vault's own ciphertext; "Back up now" is an export.** The owner's phone charges
+overnight, locked, and Engram locks at screen-off, so a backup that needs the open memory (the first design, "option (a)": an export
+written only while unlocked) would almost never run; it was dropped. The daily backup is a **vault snapshot** (D131): while Engram is
+locked, a job copies the files that are already ciphertext on disk (`engram.db`, `blobs/*`, the waiting envelopes, `inbox.pub`,
+`inbox.key`) together with `vault/mk.rec`, the master key wrapped under the recovery key of the backup words, which every vault has
+had since 0.1.0. The words open `mk.rec`, the master key opens the rest, so a snapshot restores on a new phone with the 17 words
+alone. **The job uses no key and adds no key at rest**: nothing is derived, unwrapped or stored that was not on disk already.
+Rejected: keeping the export root (or MK) at rest under the Keystore for a locked job (a second key that opens every backup on disk);
+writing an encrypted export into Engram's storage at every unlock for a locked job to copy out (twice the space, and a second copy
+every forget would have to reach). "Back up now", while Engram is open, keeps the export path (D90, under the kept words' export
+root, D106); a memory that keeps no words (0.1.0) cannot use it, but its snapshots work. The work is `core/.../backup/` (`AutoBackup`,
+`VaultSnapshot`, `SnapshotFormat`); the app side is `app/.../backup/` and `Vault.lockedGeneration`, `stillLocked`, `restoreSnapshot`.
 
-**D131. The folder is picked once with the system folder picker.** `ACTION_OPEN_DOCUMENT_TREE` (the `OpenDocumentTree` contract), and
-Engram keeps the persistable read and write grant for that one folder; no storage permission. It can be on the phone, an SD card, a
-USB drive, or a folder the person's own sync app (Syncthing, a cloud drive app) copies elsewhere: Engram only talks to the folder's
-app on the phone and never to a network. The picker gets the two-minute grace of D95. "Change folder" takes the new grant and gives
-the old one back, and a backup is due at once in the new folder; the backups already in the old folder stay there (the screen says so). "Stop backing up to this folder" gives the
-grant back and switches automatic backup off. Deleting the vault does the same and clears the backup settings; the files in the folder
-are the person's and stay.
+**D131. Snapshot format 1.** Magic `ENGS`, format byte 1, a plain-text header (format, the database's schema version as last opened,
+creation time, set id, `key=recovery-phrase`, `wrap=vault/mk.rec`), then entries (path, size, bytes), then a trailer with the SHA-256
+of each entry and of every byte before it (docs/export-format.md). An explicit allowlist (`SnapshotFormat.allowed`, tested) names the
+only paths it may hold: `vault/mk.rec` (always first), `vault/inbox.pub`, `vault/inbox.key`, `engram.db`, `blobs/<id>`,
+`inbox/<id>.env`, `inbox/<id>.n.env`. Never `mk.ks`, Keystore aliases, preferences, `words.sealed`, `vault.ok`, a journal or WAL,
+`.tmp`, try counters, set-aside envelopes or models. The container has no MAC (a locked job has no key): the parts authenticate
+themselves (SQLCipher's page HMAC, GCM), so tampering can at worst drop or replay whole parts; the trailer catches corruption, not
+tampering. A restore (on the first screen, the same "Restore from a backup", told apart from an export by its first four bytes) fails
+closed: the words must open `mk.rec` before anything is written; every path must be allowed, in order, once; every hash must match;
+the database must open (SQLCipher under the key from MK), migrate, pass `quick_check` and have every attachment file it names. Then
+MK is wrapped by the new phone's Keystore, the typed words are kept sealed (D100), the waiting envelopes are filed through the usual
+capture path with the switches as they were, and then every capture source is set off and every other app's approval is revoked, as
+after an export (D93). Any failure deletes everything it wrote.
 
-**D132. A backup is never visible as a whole file before it is one.** Names are `engram-backup-<set>-<UTC yyyyMMddTHHmmssZ>[-n].engram`;
-the set is 8 random hex digits kept by the app, so rotation and deletion only ever touch this memory's own backups, never files of
-another phone or of this phone before a restore. A run: (1) delete what a killed run left (the file named in the ledger, every
-`.partial` of the set); (2) note `<name>.partial` in the ledger (a preference written with `commit`), create it, write the export, close
-it; (3) read it back from the folder and authenticate every chunk and record to END (`Exporter.verify`); (4) rename it to `.engram`;
-(5) only then rotate. A folder app without rename support (no `FLAG_SUPPORTS_RENAME`, or `UnsupportedOperationException`) gets a copy
-under the final name, named in the ledger while it is written and read back and checked again before the `.partial` is deleted. Any
-failure or cancel before (4) deletes what the run wrote; older backups are untouched. Tests: a write that fails part-way, a read-back
-that returns other bytes, a cancel, a killed run's leftovers, a folder that cannot rename, a copy that fails, and the ledger naming the
-file before its first byte.
+**D132. A snapshot is taken only of a closed database, and an unlock always wins.** The job waits for the close the lock queued,
+refuses a database with a journal or WAL next to it (`NOT_CLOSED`), and reads a generation counter that `unlock`, `recover`,
+`create`, `createForRestore`, `restoreSnapshot` and `destroy` bump before they touch a file; it is checked after every read. An
+unlock during the copy (tested on the JVM and on the phone, where the unlock runs on another thread while the copy is held mid-file)
+drops the copy: the `.partial` is deleted, the ledger cleared, nothing is shown as a failure, and the copy is made at the next lock.
+Nothing that opens the vault ever waits for a backup. Captures keep going to the inbox while locked: the envelopes present when the
+copy starts are in it; one the inbox drops meanwhile to make room is left out; later ones are in the next backup. The file names,
+the `.partial`, the ledger, the read-back and the rotation are shared by both kinds: names are
+`engram-backup-<set>-<UTC yyyyMMddTHHmmssZ>[-n].engram` (the set is 8 random hex digits kept by the app); a run deletes what a killed
+run left, notes `<name>.partial` in the ledger (a preference written with `commit`), writes and closes it, reads it back from the folder
+(an export is authenticated to END; a snapshot is compared, entry by entry and whole, with the SHA-256 of what was copied), renames it
+to `.engram` (or copies it under that name and checks again, for a folder app that cannot rename), and only then rotates. Any failure
+before the rename deletes what the run wrote; older backups are untouched.
 
-**D133. When it runs: while charging, at most once a calendar day, and on demand.** JobScheduler job 4215 has the constraints
-"charging" and "battery not low"; it is armed when the memory opens (and when a folder is chosen) if no good backup was written this
-calendar day, and cancelled when the memory locks. Job 4216 is "Back up now": no constraint, deadline 0, on battery too; if Android
-refuses the job, the run starts on a thread of its own. A failed or stopped run is not retried in a loop: the next unlock that finds a
-backup due arms the job again. No polling, no wake lock, no foreground service, no notification. Because Engram locks at screen-off
-and after its delay, the daily job in practice runs while Engram is open, or was just left, on the charger. A phone that is never
-unlocked while charging gets no automatic backup; Settings > Backup then shows "Last backup: N days ago" in the error colour from day
-3 with the reason, and the person taps "Back up now". While the export is written the store's lock is held (one consistent snapshot),
-so screens and the filing of new captures wait; the read-back runs after the lock is released.
+**D133. When it runs: on the charger, locked, at most once a calendar day.** JobScheduler job 4215: "charging" and "battery not low",
+persisted (Android keeps it across a restart of the phone, with the RECEIVE_BOOT_COMPLETED permission Engram already holds for its
+other persisted jobs and reminders; no receiver is added for it). It is armed at app start, at every lock, when a folder is chosen and
+after every run; once a backup was made today it waits until local midnight, so there is at most one a calendar day. When it runs
+while Engram is locked it writes a snapshot; while Engram is open it does nothing, and the next lock arms it again. Job 4216 is "Back
+up now" (an export, deadline 0, on battery too, while open; a thread of its own if Android refuses the job). No polling, no wake lock,
+no foreground service, no notification, no network. Settings > Backup shows "Last backup: N days ago", in the error colour from day 3
+with the reason.
 
 **D134. Keep the last N good backups; forget reaches them by rotation, and at once on request after "forget everything".** N is 3 by
-default, 1 to 10, set on the Backup page. The rotation keeps the new backup and the newest N-1 others of the set and deletes the rest,
-and runs only after the new one is named, so the folder is never left without a good copy for a new one that is not good; the new one
-stays even when the clock went back and an older name carries a later time. Policy, said on the page: a forgotten item is in no backup
-written after the forget; a backup written before it is deleted once N newer good backups exist (N days at the earliest, later when
-backups do not run). After "forget everything" the Forget and Backup pages offer "Delete old backups now", which deletes every backup
-of the set named for a time up to the forget (to the second), and "Keep them". Out of reach, and said so: copies kept by a sync app or
-cloud (versions, trash), backups of other sets, and a folder Engram can no longer open. Tests: rotation with N = 3 and N = 1, a clock
-moved back, other sets and other files left alone, a forgotten item absent from the next backup (its decrypted body and its restore)
-and from every file in the folder after N more backups, and the delete after "forget everything".
+default, 1 to 10, set on the Backup page; exports and snapshots of the set count alike (tested). The rotation keeps the new backup
+and the newest N-1 others of the set and runs only after the new one is named; the new one stays even when the clock went back. A
+forgotten item is in no backup written after the forget: the database runs with `secure_delete`, a forget merges the full-text index
+and runs `VACUUM`, and the close at lock finishes a compaction left pending (and one put off for the charger, while charging) and
+checkpoints any WAL. Tested on the JVM (the plain test database's bytes) and on the phone (forget, lock, snapshot, then every page of
+the copied SQLCipher database decrypted with the test's key: the text is absent, and present in a snapshot taken before). A backup
+written before the forget is deleted once N newer good ones exist. After "forget everything" the Forget and Backup pages offer
+"Delete old backups now" (every backup of the set made up to the forget, either kind) and "Keep them". Out of reach, and said so:
+copies kept by a sync app or cloud, backups of other sets, a folder Engram can no longer open.
 
 **D135. The health hook is a small core API.** `core/.../backup/BackupHealth.kt`: `lastBackupAgeDays(lastGoodAt, now, zone)` (whole
 calendar days, 0 today, null never; a time in the future counts as today), `isDue` (none yet this calendar day), and
 `status(folderChosen, wordsKept, lastGoodAt, now)`: OFF, NEEDS_WORDS, NEVER, CURRENT, or LATE from `LATE_AFTER_DAYS` = 3. The app's
-`Backups.health()` and `Backups.lastBackupAgeDays()` feed it from the plain preferences, for part 1's health page; Settings > Backup uses
-it now.
+`Backups.health()` passes `wordsKept = true` (a snapshot needs no kept words) and `Backups.lastBackupAgeDays()` feeds part 1's health
+page from the plain preferences.
 
-**D136. What the app keeps about backups is plain and separate.** A preferences file of its own, `engram_backup` (so the other parts'
-`AppPrefs` changes do not collide): the folder's URI and name, the set id, how many to keep, the last good backup's name, time, size and
-duration, the last failure (a word) and its time, the ledger's one file name, and the time of the last "forget everything" while a
-folder was chosen. No content, no key. No schema change: nothing new is stored in the database (the audit row `backup`, without
-content, uses the existing table), so the export format and `ExportSchemaGuardTest` are untouched.
+**D136. What the app keeps about backups is plain and separate.** A preferences file of its own, `engram_backup`: the folder's URI and
+name, the set id, how many to keep, the last good backup's name, time, size and duration, the last failure (a word) and its time, the
+ledger's one file name, the time of the last "forget everything" while a folder was chosen, and the schema version the database was
+last opened at (for a snapshot's header: a locked database cannot be read). No content, no key. No schema change; the audit row
+`backup` (an export) and `restore` (a snapshot) use the existing table; the export format and `ExportSchemaGuardTest` are untouched.
+"Change folder", "Stop backing up to this folder" and deleting the vault give the folder's grant back; the files in it stay.
 
-**D137. One full export per backup, for now.** Measured on the JVM, a message-sized item (about 130 characters of text, sender, app,
-thread) adds about 870 bytes to an export. Estimate for two years on the owner's phone: about 150 captures a day is about 110,000
-items, about 100 MB of rows, plus about 15 MB of text read from screenshots; pictures expire after a month (part 8), so about 30 days of
-screenshots and photos, roughly 0.3 GB on a large foldable screen; voice notes are kept (about 1.9 MB a minute: 3 minutes a week is
-about 0.3 GB a year). So one backup is about 0.4 GB without voice notes and up to about 1 GB with them in the second year, and three
-kept take 1.2 to 3 GB of the folder. At the flash speeds of a current phone that is tens of seconds to write and as long again to read
-back (not measured on a phone). That is acceptable once a day on the charger, so correctness comes first: every backup is a whole,
-independently restorable file. Incremental backups (a base file plus daily files of changed records, which format 1's record stream
-allows) are the next step if a backup takes longer than Engram usually stays open, or if the person's sync app copies the folder
-over a metered network.
+**D137. One whole backup a day, for now.** Measured on the JVM, a message-sized item adds about 870 bytes to an export; a snapshot is
+the size of the vault on disk (the database with its indexes, which is larger than an export's rows, plus every file). Estimate for
+two years on the owner's phone: about 110,000 items, a database of a few hundred MB with its full-text index and vectors; pictures
+expire after a month (part 8), about 0.3 GB; voice notes are kept (about 0.3 GB a year at 3 minutes a week). So one snapshot is about
+0.5 to 1.5 GB in the second year, and three kept take up to about 4.5 GB of the folder. At the flash speeds of a current phone that
+is tens of seconds to a few minutes to copy and as long again to read back (not measured on a phone), once a night on the charger.
+Correctness first: every backup is a whole, independently restorable file. Incremental snapshots (only the database and the files
+added since) are the next step if the folder's size or a sync app's traffic becomes a problem.
+
+**D138. A snapshot is checked twice and never trusted.** After writing, the read-back compares every entry with the SHA-256 taken
+while copying from the source files (structure, sizes, order, hashes, the whole-file hash, nothing after the end): it proves the
+folder holds the bytes that were copied, without any key. At restore the same trailer is checked again, and then every part has to
+open under its own authentication. A header's schema newer than this build knows is refused (UNSUPPORTED_VERSION) before anything is
+written.
+
+**D139. What a snapshot shows without the words.** The number and sizes of the attachment files and waiting envelopes, the time
+ordered ids in their names, the database's size, and the header (schema, time, set id): what a copy of the data directory would
+show. An export shows only its size. The folder is the person's choice; Settings says that any app that can read it gets the
+encrypted file, and that without the words no backup can be opened.

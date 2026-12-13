@@ -5,9 +5,9 @@ corrections the person made, what they did with cards, and which capture sources
 `core/.../export/Exporter.kt` and read by `core/.../export/Restorer.kt`; `core/.../export/ExportFormat.kt` holds the constants and
 the record codec. This document is the contract: a file that follows it restores; anything else is refused.
 
-Automatic backups (decisions D130 to D137) are files of this same format, written by the same `Exporter` into the folder the person
-picked and named `engram-backup-<set>-<UTC time>.engram`; nothing in the format tells them from an export, and they restore the same
-way.
+Automatic backups (decisions D130 to D139) are named `engram-backup-<set>-<UTC time>.engram` in the folder the person picked. One
+made with "Back up now" is an export in this format; the nightly one, made while Engram is locked, is a vault snapshot in **snapshot
+format 1** (the last section below). The restore screen tells them apart by their first four bytes (`ENGX` or `ENGS`).
 
 The format is meant to be reused later (a sync between two phones of the same person would send the same records). Nothing in this
 version talks to a network: Engram has no network permission.
@@ -232,3 +232,57 @@ and the `format` line both change). Format 1 is written at schema 6 and read at 
 in format 1, with the new tables after the others and their `since` set (as schema 6 did, D145); any other change, or one that
 stores what format 1 cannot carry, is a new format number. A later build must keep reading format 1 records into its own tables;
 the schema guard test fails until that is decided.
+
+## Snapshot format 1 (vault snapshots)
+
+A vault snapshot is a copy of the files of a **locked** vault, which are ciphertext already, in one container. It is written by
+`core/.../backup/VaultSnapshot.kt` with no key at all, and restored with the backup words alone (threat model, "Automatic backup:
+keys and timing"; decisions D130 to D139).
+
+```
+"ENGS"                      4 bytes, ASCII
+format                      1 byte  = 1
+header length               2 bytes, big endian, at most 4096
+header                      UTF-8 text, the lines below in this order, each "key=value\n"
+entries                     each: 1 (1 byte) | path length (2 bytes) | path (UTF-8, at most 160 bytes) | size (8 bytes) | bytes
+end                         127 (1 byte) | entry count (4 bytes) | count x 32-byte SHA-256 of each entry's bytes, in order
+whole                       32-byte SHA-256 of every byte of the file before it
+```
+
+All integers are big endian. Header lines:
+
+| key | value |
+|---|---|
+| `engram-snapshot` | `1` |
+| `format` | `1` |
+| `schema` | the database's schema version when it was last opened (a locked database cannot be read) |
+| `created` | milliseconds since 1970 UTC |
+| `set` | 8 lowercase hex digits: the backup set of the memory |
+| `key` | `recovery-phrase`: opened with the backup words |
+| `wrap` | `vault/mk.rec`: the entry that holds the master key wrapped under the recovery key |
+
+**The allowlist.** Paths are relative to the app's files directory, and only these are allowed, each at most once, in this order:
+`vault/mk.rec` (always first), `vault/inbox.pub`, `vault/inbox.key`, `engram.db` (all four required), then `blobs/<id>` sorted by name
+(`<id>` is 1 to 64 letters and digits), then `inbox/<id>.env` and `inbox/<id>.n.env` sorted by name. Nothing else is ever written or
+accepted: not `vault/mk.ks` (the Keystore wrap), `vault/words.sealed`, `vault/vault.ok`, the database's journal or WAL, `.tmp` files,
+the inbox's `.try` counters or `.failed` envelopes, preferences or models. A path with `..`, a leading `/` or any other directory is
+refused.
+
+**The parts.** `vault/mk.rec` is the master key sealed with AES-256-GCM under the recovery key (RK = HKDF of the words' entropy,
+label `engram/recovery/v1`; associated data `engram/mk-recovery/v1`). `engram.db` is the SQLCipher 4 database under the raw key
+derived from the master key (`engram/db/v1`). `blobs/*` are the attachment files (STREAM AEAD, each under its own key, wrapped in its
+database row). `inbox/*` are sealed envelopes to `vault/inbox.pub`; `vault/inbox.key` is the private half sealed under the inbox key
+(`engram/inbox/v1`). These are the same bytes as on the phone.
+
+**Integrity.** The container has no MAC: a locked job holds no key. Every part authenticates itself when it is opened. The trailer's
+hashes catch corruption, not tampering: someone who can change the file can at worst drop or replay whole parts (and recompute the
+trailer), never change a part unnoticed or read one without the words. A reader must refuse (and keep nothing of) a file with: an
+unknown format, a header out of order, a schema newer than it knows, a path not allowed or out of order or twice, a missing required
+part, an entry or header larger than the limits, a hash or the whole-file hash that does not match, or anything after the end. The
+words must open `vault/mk.rec` before any other entry is read.
+
+**Restore.** The master key from `mk.rec` is wrapped by the new phone's Keystore; every other part is put in place unchanged; the
+database must open, migrate and pass `quick_check`, with every attachment file its rows name; the envelopes are filed through the
+usual capture path; then every capture source is set off and no other app stays approved (as after an export, D93), and the typed
+words are kept sealed in the vault.
+

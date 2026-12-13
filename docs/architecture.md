@@ -21,8 +21,9 @@
   - `crypto/` AEAD file format (STREAM, 64 KiB chunks, streamed both ways), HKDF, sealed box (ECIES P-256), recovery phrase.
   - `export/` the export file (docs/export-format.md): header and record codec, `Exporter` (streams the memory out), `Restorer`
     (streams it into an empty memory and rebuilds everything derived).
-  - `backup/` automatic backup (D130 to D137): `AutoBackup` writes an export into a `BackupFolder`, reads it back, names it and
-    rotates the old ones; `BackupNames`; `BackupHealth` (`lastBackupAgeDays`, due, status: the health hook).
+  - `backup/` automatic backup (D130 to D139): `VaultSnapshot` and `SnapshotFormat` (snapshot format 1: the locked vault's own
+    ciphertext, written with no key, restored with the words); `AutoBackup` writes a snapshot or an export into a `BackupFolder`,
+    reads it back, names it and rotates the old ones; `BackupNames`; `BackupHealth` (`lastBackupAgeDays`, due, status: the health hook).
   - `db/` `SqlDb` interface, schema and migrations.
   - `store/` `MemoryStore`: capture, event log, items, graph, corrections, forget, audit, metrics.
   - `extract/` rules (dates in English/Hindi/Hinglish, promises, questions, bookings, people, amounts) and `GistRules`, the title and
@@ -159,14 +160,19 @@ Both run in a coroutine of the open session, in the foreground, with progress an
 
 ```
  Settings > Backup: Choose a folder ──► system folder picker (OPEN_DOCUMENT_TREE) ──► persistable grant kept (engram_backup prefs)
- unlock ──► due today and a folder? ──► job 4215 (charging, battery not low)        "Back up now" ──► job 4216 (at once)
- lock ──► both jobs cancelled; a run stops at its next record
- job ──► Backups.run (one at a time) ──► export root from the kept words ──► AutoBackup:
-          clean what a killed run left ──► <name>.partial (named in the ledger first) ──► Exporter (store's lock held) ──► closed
-          ──► read back from the folder, Exporter.verify ──► rename to <name>.engram (or a checked copy) ──► audit row ──► rotate
+ app start, lock, folder chosen, after a run ──► job 4215 (charging, battery not low, persisted; waits for midnight once done today)
+ job 4215, Engram locked ──► Backups.runSnapshot ──► Vault.lockedGeneration (close done, no journal) ──► AutoBackup.snapshot:
+          clean what a killed run left ──► <name>.partial (named in the ledger first) ──► VaultSnapshot.write (allowlisted files,
+          no key; Vault.stillLocked checked after every read; an unlock drops it) ──► closed ──► read back, VaultSnapshot.verify
+          (SHA-256 per entry and whole) ──► rename to <name>.engram (or a checked copy) ──► rotate
+ job 4215, Engram open ──► nothing (armed again at the next lock)
+ "Back up now" (open) ──► job 4216 ──► Backups.run ──► AutoBackup.export (Exporter, Exporter.verify, same names and rotation)
+ Restore from a backup ──► "ENGS"? Vault.restoreSnapshot (words open mk.rec ──► staged and checked ──► new mk.ks ──► db opens
+          and passes quick_check ──► envelopes filed ──► sources off, apps unapproved) : otherwise the export restore
  Forget everything ──► "Delete old backups now" on the Forget and Backup pages
 ```
 
-The folder is a `SafBackupFolder` (Storage Access Framework, by display name); the JVM tests use `DirBackupFolder`. A backup file is
-an ordinary export and restores through the first screen's "Restore from a backup".
+The folder is a `SafBackupFolder` (Storage Access Framework, by display name); the JVM tests use `DirBackupFolder`. A snapshot is
+snapshot format 1 (docs/export-format.md); an export is format 1 of the export. Both restore through the first screen's "Restore
+from a backup".
 
