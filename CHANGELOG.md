@@ -16,6 +16,13 @@
   shares, saved answers, and anything from or naming someone you marked personal stay personal. A question you type to Ask stays
   on the phone unless you mark it as a work question. Anything personal in a request keeps the whole request on the phone.
 - Your encrypted export now includes what matters to you and your taps. Exports made before this still restore.
+- Open loops: one screen for what you owe people (replies, your promises, missed calls not returned) and what they owe you (their
+  promises, things you asked them), grouped by person, each with why it is shown and where it came from. Done, Not a loop, Snooze to
+  a day, and for an owed reply "Open the app" (it only opens the app; nothing is sent). A call back or your reply closes a loop by
+  itself; anything else asks "Probably done?" after two weeks instead of disappearing. Missed calls stay on this phone.
+- Person pages: how often someone comes up, when you were last in touch (calls included), what is open with them both ways, and
+  everything with them newest first, calls included. Move a memory to the right person with "About someone else".
+- Engram now notices questions you put to someone in your own notes ("asked Riya to send the plan", "Riya se pucha", "रिया से पूछा").
 - Set up Engram (Settings, and a card on Home until it is done): one list of steps, each with a one-line reason and whether it is
   done, needed or not possible on this phone. It covers your sources and their permissions, notifications, letting Engram run in
   the background, your phone maker's own settings, models, a screen lock and your backup words, and automatic backup to a

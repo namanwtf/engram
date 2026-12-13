@@ -674,6 +674,17 @@ granted, and nothing derived from them (a person in the graph, an entity, a link
 made where a shareable item could reach it. They are in the encrypted export, like everything else (D145). Pauses (D146) are kept as
 times only in the plain preferences, so someone who can read app data learns when Calls or Places were paused, not what was there.
 
+**Open loops and person pages (D180 to D186).** They are views over what is already in the vault; they add no source, no permission,
+no network and no background work, and post nothing. A missed call becomes a loop only on the owner's screen: it is joined to a person
+at read time (calls stay out of the graph, D142), marked local-only, has no card, and no Cosmos Link tool or AI request reads loops
+(a test checks `cards.list` with a missed call open). "Open the app" for an owed reply starts that app's own launch screen with an
+explicit intent resolved first; nothing is filled in, typed or sent. Done and Not a loop change exported states (D183); snooze and
+"Still open" marks are times in the meta table, keyed by item ids and a hash of a promise's text, not exported, and forgotten with the
+item, the person or everything (tests in `OpenLoopsTest`). Splitting a memory to another person, renaming and merging keep provenance
+and are audited without names. Not verified without a real phone: which apps' launch screens open as expected on MagicOS (and
+whether an app hidden from the launcher can be opened at all), how dialers name calls in the call log and so how often a call
+finds its person, and how the rules do on the owner's real messages in Hindi and Hinglish.
+
 **Not verified without a real phone (calls and places).** Unit tests cover the reader against a fake call log and a fake store, the
 pauses, the permission flow states, the detector, naming, deletes, the Link and AI exclusion, the migration and the export round
 trip; instrumented tests (the provider's columns through a MatrixCursor, a read through the real store, the sealed fix buffer and
