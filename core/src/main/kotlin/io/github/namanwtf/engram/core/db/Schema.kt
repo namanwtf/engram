@@ -367,8 +367,12 @@ object Schema {
         CREATE INDEX IF NOT EXISTS commitments_due ON commitments(due_at) WHERE due_at IS NOT NULL;
     """.trimIndent()
 
-    /** Brings [db] to the current version, then makes sure of [INDEXES]. Safe to call on every open. */
-    fun migrate(db: SqlDb) {
+    /**
+     * Brings [db] to the current version, then makes sure of [INDEXES]. Safe to call on every open. Returns why the indexes could not
+     * be made (a nearly full phone: SQLITE_FULL), or null: they only make the Day page faster, so a failure never stops the memory from
+     * opening; they are tried again at the next open, and the caller notes the failure in the activity log.
+     */
+    fun migrate(db: SqlDb, indexes: String = INDEXES): Throwable? {
         val current = db.queryOne("PRAGMA user_version") { it.getInt(0) } ?: 0
         check(current <= VERSION) { "database is from a newer Engram (schema $current, this build knows $VERSION)" }
         for (v in current until VERSION) {
@@ -377,6 +381,10 @@ object Schema {
                 db.execute("PRAGMA user_version = ${v + 1}")
             }
         }
-        db.transaction { db.executeScript(INDEXES) }
+        return ensureIndexes(db, indexes)
     }
+
+    /** Runs [script] (index statements only) in one transaction; a failure is rolled back and returned, never thrown. */
+    fun ensureIndexes(db: SqlDb, script: String = INDEXES): Throwable? =
+        runCatching { db.transaction { db.executeScript(script) } }.exceptionOrNull()
 }

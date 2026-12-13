@@ -513,9 +513,11 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         var db: SqlCipherDb? = null
         try {
             db = SqlCipherDb.open(dbFile, keys.db)
-            Schema.migrate(db)
+            // the time indexes (D151) only speed up the Day page: if they cannot be made (a full phone), the memory opens without them
+            val indexFailure = Schema.migrate(db)
             val store = MemoryStore(db, keys, FileBlobStore(blobDir))
             store.open()
+            if (indexFailure != null) runCatching { store.audit.log("engram", "index_failed", "none", indexFailure.javaClass.simpleName) }
             // a forget that could not finish compacting last time; one that was put off (a calendar sync removed events) while charging
             runCatching { store.forgetter.compactIfNeeded(includeDue = charging()) }
             runCatching { store.audit.prune() } // the activity log keeps 90 days
