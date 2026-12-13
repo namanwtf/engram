@@ -40,7 +40,8 @@ class OpenLoopsTest {
     private fun StoreFixture.call(id: Long, number: String, name: String?, type: Int, at: Long, dur: Long = 0): String =
         (store.capture(CallRules.capture(CallLogRow(id, number, name, type, at, dur))!!) as CaptureResult.Stored).itemId
 
-    private fun StoreFixture.loops(filter: LoopFilter = LoopFilter()) = store.loops.list(clock, filter).loops
+    /** As Engram's own screens ask: missed calls included. */
+    private fun StoreFixture.loops(filter: LoopFilter = LoopFilter(includeLocal = true)) = store.loops.list(clock, filter).loops
 
     // ---- replies owed ----------------------------------------------------------------------------------------------------------
 
@@ -160,13 +161,74 @@ class OpenLoopsTest {
         assertEquals(1L, f.db.count("SELECT COUNT(*) FROM extractions WHERE item_id = ? AND kind = 'promise' AND user_state = 'rejected'", listOf(item)))
     }
 
-    @Test fun anUndatedPromiseIsProbablyDoneAfterTwoWeeksButNeverClosesByItself() {
+    @Test fun anUndatedPromiseIsProbablyDoneAfterTwoWeeksAndGoesAWeekLaterUnlessStillOpen() {
         val f = fixture()
         f.message("I'll send you the photos.", from = "Meera")
         f.clock += 15 * day
+        val l = f.loops().single()
+        assertTrue(l.probablyDone)
+        assertEquals(l.since + 21 * day, l.closesAt)
+        f.clock += 7 * day
+        assertTrue(f.loops().isEmpty(), "gone a week after \"probably done?\", never for ever")
+        // "Still open" before that restarts the clock
+        val g = fixture()
+        g.message("I'll send you the photos.", from = "Meera")
+        g.clock += 15 * day
+        assertTrue(g.store.loops.stillOpen(g.loops().single().id))
+        assertFalse(g.loops().single().probablyDone)
+        g.clock += 14 * day
+        assertTrue(g.loops().single().probablyDone)
+        g.clock += 7 * day
+        assertTrue(g.loops().isEmpty())
+    }
+
+    @Test fun stillOpenOnADatedPromiseCountsTwoWeeksFromTheTap() {
+        val f = fixture()
+        f.message("I will send the invoice tomorrow.", from = "Ravi")
+        f.clock += 10 * day
+        val l = f.loops().single()
+        assertNotNull(l.dueAt)
+        assertTrue(l.probablyDone, "a week past its date")
+        assertTrue(f.store.loops.stillOpen(l.id))
+        assertFalse(f.loops().single().probablyDone, "max(date + 7 days, tap + 14 days)")
+        f.clock += 13 * day
+        assertFalse(f.loops().single().probablyDone)
+        f.clock += 2 * day
         assertTrue(f.loops().single().probablyDone)
-        f.clock += 200 * day
+        f.clock += 7 * day
+        assertTrue(f.loops().isEmpty())
+    }
+
+    @Test fun aDatedPromiseIsProbablyDoneAWeekAfterItsDateAndGoesAWeekLater() {
+        val f = fixture()
+        f.message("I will send the invoice tomorrow.", from = "Ravi")
+        val due = f.loops().single().dueAt!!
+        f.clock = due + 6 * day
+        assertFalse(f.loops().single().probablyDone)
+        f.clock = due + 7 * day
         assertTrue(f.loops().single().probablyDone)
+        f.clock = due + 14 * day
+        assertTrue(f.loops().isEmpty())
+    }
+
+    @Test fun aSnoozePastTheAgeOutBringsTheLoopBackCountingFromItsEnd() {
+        val f = fixture()
+        f.message("Can you send me the deck?", from = "Asha")
+        f.clock += 10 * day
+        val id = f.loops().single().id
+        assertTrue(f.store.loops.snooze(id, f.clock + 14 * day))
+        f.clock += 13 * day
+        assertTrue(f.loops().isEmpty(), "still snoozed")
+        assertEquals(id, f.loops(LoopFilter(includeLocal = true, includeSnoozed = true)).single().id, "not closed while snoozed")
+        f.clock += 1 * day
+        val back = f.loops().single()
+        assertEquals(id, back.id)
+        assertFalse(back.probablyDone, "it counts again from the end of the snooze")
+        // the ended snooze became a "still open" at its end; it goes once it no longer changes anything
+        assertEquals(listOf("keep:${f.clock}"), f.db.query("SELECT value FROM meta WHERE key = ?", listOf("loop:$id")) { it.getString(0) })
+        f.clock += 21 * day
+        assertTrue(f.loops().isEmpty())
+        assertEquals(0L, f.db.count("SELECT COUNT(*) FROM meta WHERE key LIKE 'loop:%'"))
     }
 
     // ---- "I asked" -------------------------------------------------------------------------------------------------------------------
@@ -257,7 +319,7 @@ class OpenLoopsTest {
         val loop = f.loops().single()
         assertEquals(asha, loop.personId)
         assertEquals("Asha Sharma", loop.personName)
-        assertEquals(listOf(loop.id), f.loops(LoopFilter(personId = asha)).map { it.id })
+        assertEquals(listOf(loop.id), f.loops(LoopFilter(personId = asha, includeLocal = true)).map { it.id })
         // a bare first name on a call is not enough to say it is her
         f.call(3, "+91 91111 22222", "Asha", CallRules.TYPE_MISSED, f.clock - 30 * 60_000)
         assertNull(f.loops().single { it.number == "+91 91111 22222" }.personId)
@@ -299,6 +361,7 @@ class OpenLoopsTest {
         val old = f.message("Can you check the lease?", from = "Asha", at = f.clock - 5 * day)
         val dueSoon = f.message("I will send the invoice tomorrow.", from = "Ravi", at = f.clock - h)
         val fresh = f.message("Can you call me?", from = "Asha", at = f.clock - 2 * h)
+        f.store.loops.ranker = DueAndAge
         val order = f.loops().map { it.itemId }
         assertEquals(listOf(old, dueSoon, fresh), order)
         val groups = f.store.loops.list(f.clock).byPerson()

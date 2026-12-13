@@ -1,6 +1,7 @@
 package io.github.namanwtf.engram.core.people
 
 import io.github.namanwtf.engram.core.extract.Direction
+import io.github.namanwtf.engram.core.matters.Reason
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.Sensitivity
@@ -62,6 +63,11 @@ data class OpenLoop(
     val number: String? = null,
     /** Where the memory came from, for the line that names the loop's source. */
     val source: CaptureSource? = null,
+    /**
+     * Why "What matters" (part 6) puts it where it is, strongest first ("From Asha (important to you)"); empty for a local-only loop,
+     * which is never given to the ranking (D185).
+     */
+    val why: List<Reason> = emptyList(),
 ) {
     val side: LoopSide get() = kind.side
 
@@ -77,9 +83,9 @@ data class OpenLoop(
         val age = when (days) { 0L -> "today"; 1L -> "1 day"; else -> "$days days" }
         val line = when (kind) {
             LoopKind.REPLY_OWED -> "Reply to $who: \"$what\" ($age)"
-            LoopKind.MY_PROMISE -> "You said you would $what" + (if (personName != null) " for $who" else "")
+            LoopKind.MY_PROMISE -> "Your promise: $what" + (if (personName != null) " (to $who)" else "")
             LoopKind.MISSED_CALL -> "Call back $who" + (if (count > 1) " ($count missed calls)" else " (missed call)")
-            LoopKind.THEIR_PROMISE -> "$who said they would $what"
+            LoopKind.THEIR_PROMISE -> "$who's promise: $what"
             LoopKind.I_ASKED -> "You asked $who: \"$what\" ($age)"
         }
         return if (probablyDone) "$line, probably done?" else line
@@ -100,14 +106,14 @@ data class OpenLoop(
 }
 
 /**
- * Which loops [OpenLoops.list] returns. [side]: one tab only. [personId]: one person's page. [includeLocal] = false leaves the
- * missed calls out (anything that may reach another app or a model must pass false, though nothing does today: loops are for Engram's
- * own screens and its two daily briefs). [allowed]: the sensitivities that may be shown (a brief on the lock screen may want fewer).
+ * Which loops [OpenLoops.list] returns. [side]: one tab only. [personId]: one person's page. [includeLocal]: the missed calls (D142)
+ * come only when asked for; Engram's own screens ask, and anything else (the brief notifications of part 5, anything that may leave the
+ * screen) gets the default, false (D181). [allowed]: the sensitivities that may be shown (a brief on the lock screen may want fewer).
  */
 data class LoopFilter(
     val side: LoopSide? = null,
     val personId: String? = null,
-    val includeLocal: Boolean = true,
+    val includeLocal: Boolean = false,
     val allowed: Set<Sensitivity> = Sensitivity.entries.toSet(),
     val includeSnoozed: Boolean = false,
 )
@@ -139,8 +145,8 @@ data class LoopList(val loops: List<OpenLoop>) {
 }
 
 /**
- * The order of open loops: the single hook for "What matters" (part 6) to rank them by what the person cares about and say why. Until
- * it is there, [DueAndAge] orders them.
+ * The order of open loops: the single hook for the ranking. The store sets "What matters" (part 6, [MattersRanker]); [DueAndAge] is the
+ * plain order underneath it, and the order of a store without it.
  */
 fun interface LoopRanker {
     fun rank(loops: List<OpenLoop>, now: Long): List<OpenLoop>

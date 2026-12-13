@@ -93,7 +93,7 @@ class MemoryStore(
     /** What matters to the person: important people, goals, work and personal labels, and their feedback (D170 to D174). */
     val matters = io.github.namanwtf.engram.core.matters.Matters(this)
     /** What is still open between the owner and the people in their day (D180 to D186). Engram's own screens and briefs only. */
-    val loops = OpenLoops(this)
+    val loops = OpenLoops(this).apply { ranker = io.github.namanwtf.engram.core.people.MattersRanker(this@MemoryStore) }
     /** The person pages: who someone is, when they last came up, every memory with them (D180, D184). Engram's own screens only. */
     val people = People(this)
 
