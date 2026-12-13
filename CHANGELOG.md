@@ -16,14 +16,16 @@
   "That's normal", and every source in the guide. No notification, and nothing runs in the background.
 - Calls, off by default (Settings > Sources): Engram can keep who you called and when, from the phone's call log: the number, the
   name your phone shows, which way, how long, and missed calls. Never the sound of a call. It reads the log only while Engram is open.
-  Everything reads "Call with Asha, 4 min"; you can change who a call was with.
+  Everything reads "Call with Asha, 4 min"; you can change who a call was with. A withheld number shows as "Hidden number". The
+  name from a call is shown only in Engram; it is not added to your people.
 - Places, off by default: Engram can keep where you stayed ten minutes or more ("At Home, 9:10-18:40"), not the way between. It uses
-  the location Android already has and one low-power request after you move; there are no maps and no names from the internet. When
+  only the location Android already has for other apps, so it can miss places; "Use GPS now and then" (off by default) asks the GPS
+  every 15 minutes at a battery cost. It never uses network location. There are no maps and no names from the internet. When
   you spend time somewhere on two days, it asks you to name the place (Home, Work, Gym or your own name).
 - Calls and places stay on this phone: no other app gets them through Cosmos Link, and they are never sent to an AI. They are in
   your encrypted export.
-- Pause Calls or Places for an hour, until tomorrow morning or until you resume. Delete an hour or a day of either, or a place with
-  all its stays.
+- Pause Calls or Places for an hour, until tomorrow morning or until you resume; a pause stops location requests too. Delete an hour
+  or a day of either (also while it is off): stays that cross it are cut, not lost. Or delete a place with all its stays.
 - Exports now hold calls, places and stays. Exports made by 0.3.0 still restore.
 
 ## 0.3.0

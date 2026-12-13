@@ -60,7 +60,7 @@
 | Calendar | memory opened, source or calendar switched on, "Read now" (no background job) | `calendar` and `calendar:<id>` | calendar (runtime, read only) |
 | Voice notes | the person's taps on record and stop in the capture sheet or the quick note (no service) | `voice` (on by default) | microphone (runtime, asked at the first tap) |
 | Calls (D140) | memory opened, Engram back in front (at most once a minute), source switched on, "Read now", a ContentObserver while the process lives (no background job) | `call_log` | call log (runtime, read only; restricted setting on sideloaded Android 13+) |
-| Places (D141) | Android's passive fixes and one low-power request, delivered by `PendingIntent` to `PlaceFixReceiver` (not exported; no service); stays are made whenever the memory is open | `places` | location while in use (precise or approximate), then all the time (two steps) |
+| Places (D141) | Android's passive fixes (default; never network or fused location), plus an optional GPS-only request every 15 min, delivered by `PendingIntent` to `PlaceFixReceiver` (not exported; no service); stays are made whenever the memory is open | `places` | location while in use (precise or approximate), then all the time (two steps) |
 
 Every capture goes through `MemoryStore.capture`, directly (calendar, while unlocked) or through the sealed inbox (`Capturer` →
 `Vault.enqueue`, every other source, in any lock state). `MemoryStore.consentKeysOf` names the consents a capture needs; all of them must

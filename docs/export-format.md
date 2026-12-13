@@ -132,7 +132,7 @@ a file, a row after the first file, a file for an item that is not in the export
 | 10 | transcripts | item_id, attachment_id, model_id, language, confidence (double), created_at, updated_at, user_state | all |
 | 11 | recognized_text | id, item_id, attachment_id?, kind, text, confidence (double), model_id, created_at | all, with a blank `text` for a picture read that held no text (so it is not read again) |
 | 12 | card states | kind, item_id, anchor, state, created_at, shown_at?, acted_at?, snooze_until? | every card with an anchor (below) |
-| 13 | calls | item_id, number, name?, type, started_at, duration_s | all (schema 6, D140) |
+| 13 | calls | item_id, number, name?, type, started_at, duration_s, presentation, name_by_user | all (schema 6, D140) |
 | 14 | places | id, name, label, lat (double), lon (double), radius_m (double), state, created_at, updated_at | all: named places and the ones the person asked not to be asked about (schema 6, D143) |
 | 15 | stays | item_id, lat (double), lon (double), accuracy_m (double), arrived_at, left_at, place_id? | all (schema 6, D141) |
 
@@ -168,7 +168,8 @@ Restore goes into a **new, empty memory only** (D92); it never merges and never 
 4. Apply each card state to the recomputed card with the same anchor (a card that is not made again, for example because its
    promise is done, is not brought back).
    Then the calls, places and stays (schema 6) as they are, each checked (the item exists with the right kind and source, a known
-   call type, lengths, coordinates, radius, accuracy, a stay of at most 7 days whose place is in the file); nothing is derived from
+   call type, a known presentation (`""`, `hidden`, `unknown`, `payphone`) with an empty number unless it is `""`, `name_by_user`
+   0 or 1, lengths, coordinates, radius, accuracy, a stay of at most 7 days whose place is in the file); nothing is derived from
    these rows, so the analysis before does not need them. The call log's read cursor is set to the newest call restored, so the
    first read on the new phone does not bring back calls that were forgotten before the export (their tombstones came back too).
 5. Store each file under a new random key and a new name (its id stays, so transcripts and readings still point at it), encrypting

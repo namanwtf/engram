@@ -480,32 +480,41 @@ Settings, Sources turns them off.
   microphone privacy indicator and the "microphone in use" log of the system see that Engram used the microphone, and when.
 
 **Calls (D140).** Off until switched on (READ_CALL_LOG, asked after Engram says why; on a sideloaded install on Android 13+ the call
-log is a restricted setting and the flow explains it). Read only, and only while Engram is open: at unlock, when it comes back to the
-front, on "Read the call log now", and when Android says the log changed while the process lives. Kept: the number, the name the
-dialer cached, which way, when and how long. Never the sound of a call, never contacts (READ_CONTACTS is on the manifest check's
-never list), never the call log written to. The read cursor is in the encrypted memory. A call is data from the dialer app: no rule
-runs on its text, and a name in it is shown as text, never acted on.
+log can be a restricted setting, and the flow explains it when that block is detected). Read only, and only while Engram is open: at
+unlock, when it comes back to the front, on "Read the call log now", and when Android says the log changed while the process lives.
+Kept: the number (empty when it was withheld or unknown, never the dialer's placeholder), the name the dialer cached, which way, when
+and how long. Never the sound of a call, never contacts (READ_CONTACTS is on the manifest check's never list), never the call log
+written to. The read cursor is in the encrypted memory. A call is data from the dialer app: no rule runs on its text, and a name in it
+is shown as text, never acted on. The cached name is used without READ_CONTACTS (for the owner to confirm, D140); it stays in the
+call's row and the call item's own text and never enters the people graph, entities, links, embeddings or another item's index
+(D142), so it is shown only on Engram's own screens.
 
-**Places (D141).** Off until switched on, in two steps (location while in use, then all the time). Only location Android already
-has for other apps (passive) and one low-power request (at most every 15 minutes, after a 150 m move), delivered by Android to a
-non-exported receiver; no service, no wake lock, no Play services, no Wi-Fi scans, no network lookup of where a point is. Raw fixes
-exist only as long as the stay they belong to is open: each is sealed to the inbox public key in its own file with a random name, so
-the files say neither when nor where (their count and modification times do show that Engram got a fix), and they are deleted once
-the detector has kept the stay (or when Places is forgotten or switched off, that hour or day is deleted, or the vault is deleted); a fix
-that arrives during a pause is never written. What is kept is a stay: a centre rounded to about 11 m, its accuracy, arrival and departure, and the place the person
-named. Place names come only from the person.
+**Places (D141, D147).** Off until switched on, in two steps (location while in use, then all the time). **No network location:**
+Engram never uses `NETWORK_PROVIDER` or the fused provider and has no Play services, so no location server is asked where the phone is
+on Engram's behalf. By default ("Passive only") Engram makes no location request of its own and only receives fixes Android already
+has for other apps (at most one a minute, after a 30 m move); this can miss places. The optional "Use GPS now and then" adds a
+satellite-only GPS request (offline) at most every 15 minutes after a 100 m move, at a battery cost the screen states. Fixes reach a
+non-exported receiver through Engram's own PendingIntent; no service, no wake lock, no Wi-Fi scans, no network lookup of where a point
+is. The requests are removed while Places is off or paused. Raw fixes are short-lived: each is sealed to the inbox public key in its
+own file with a random name, so the files say neither when nor where (their count and modification times do show that Engram got a
+fix), and they are deleted at the next run of the detector, when Places is forgotten or switched off (after the requests are
+removed), when that hour or day is deleted, or when the vault is deleted; a fix that arrives during a pause is never written. The
+stay still open is kept between runs only as a summary (times, centre, accuracy) in the encrypted memory, never exported. What is kept
+is a stay: a centre rounded to about 11 m, its accuracy, arrival and departure, and the place the person named. Place names come only
+from the person.
 
 **Calls and stays stay on this phone (D142).** They are never given to another app (Cosmos Link search, get, open, forget and
 cards leave them out, and an app cannot make one), never sent to an AI provider and never offered to "Open in Atom", whatever is
-granted. They are in the encrypted export, like everything else (D145). Pauses (D146) are kept as times only in the plain
-preferences, so someone who can read app data learns when Calls or Places were paused, not what was there.
+granted, and nothing derived from them (a person in the graph, an entity, a link, an embedding, words in another item's index) is
+made where a shareable item could reach it. They are in the encrypted export, like everything else (D145). Pauses (D146) are kept as
+times only in the plain preferences, so someone who can read app data learns when Calls or Places were paused, not what was there.
 
 **Not verified without a real phone (calls and places).** Unit tests cover the reader against a fake call log and a fake store, the
 pauses, the permission flow states, the detector, naming, deletes, the Link and AI exclusion, the migration and the export round
 trip; instrumented tests (the provider's columns through a MatrixCursor, a read through the real store, the sealed fix buffer and
 its clearing) were compiled but not run here (no emulator). Not verified: what dialer apps write in the call log, the
-restricted-settings refusal of READ_CALL_LOG on each Android version, the two-step location requests on Android 10, 11 and 12+, how
-often passive and low-power fixes arrive in Doze and on each phone maker's power saving, how accurate stays are in practice, and the
+restricted-settings refusal of READ_CALL_LOG and the app-op that detects it on each Android version, what `NUMBER_PRESENTATION` dialers write, the two-step location requests on Android 10, 11 and 12+, how
+often passive and GPS fixes arrive in Doze and on each phone maker's power saving, how accurate stays are in practice, and the
 battery cost (expected to be near zero; not measured).
 
 ## Screens
