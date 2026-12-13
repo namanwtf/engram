@@ -2,10 +2,12 @@ package io.github.namanwtf.engram.core.store
 
 import io.github.namanwtf.engram.core.Ids
 import io.github.namanwtf.engram.core.calls.CallBack
+import io.github.namanwtf.engram.core.calls.CallCursor
 import io.github.namanwtf.engram.core.calls.CallRules
 import io.github.namanwtf.engram.core.db.count
 import io.github.namanwtf.engram.core.db.queryOne
 import io.github.namanwtf.engram.core.model.CallDetails
+import io.github.namanwtf.engram.core.model.CallPresentation
 import io.github.namanwtf.engram.core.model.CallType
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.ItemKind
@@ -13,8 +15,11 @@ import io.github.namanwtf.engram.core.model.NewCapture
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.model.StayDetails
 import io.github.namanwtf.engram.core.places.DetectedStay
+import io.github.namanwtf.engram.core.places.DetectorState
+import io.github.namanwtf.engram.core.places.Fix
 import io.github.namanwtf.engram.core.places.Geo
 import io.github.namanwtf.engram.core.places.StayConfig
+import io.github.namanwtf.engram.core.places.StayDetector
 import io.github.namanwtf.engram.core.search.Text
 import java.time.Instant
 import java.time.LocalDate
@@ -51,11 +56,15 @@ class LocalSources internal constructor(private val store: MemoryStore) {
 
     internal fun write(itemId: String, c: NewCapture) {
         c.call?.let { k ->
+            // a name the person gave stays: a later read of the call log (the dialer's name changed) does not overwrite it
             db.execute(
-                "INSERT INTO calls(item_id, number, name, type, started_at, duration_s) VALUES(?,?,?,?,?,?) " +
-                    "ON CONFLICT(item_id) DO UPDATE SET number = excluded.number, name = excluded.name, type = excluded.type, started_at = excluded.started_at, duration_s = excluded.duration_s",
-                listOf(itemId, k.number, k.name, k.type.wire, k.startedAt, k.durationS),
+                "INSERT INTO calls(item_id, number, name, type, started_at, duration_s, presentation) VALUES(?,?,?,?,?,?,?) " +
+                    "ON CONFLICT(item_id) DO UPDATE SET number = excluded.number, name = CASE WHEN calls.name_by_user = 1 THEN calls.name ELSE excluded.name END, " +
+                    "type = excluded.type, started_at = excluded.started_at, duration_s = excluded.duration_s, presentation = excluded.presentation",
+                listOf(itemId, k.number, k.name, k.type.wire, k.startedAt, k.durationS, k.presentation.wire),
             )
+            val kept = callOf(itemId)
+            if (kept != null && kept.nameByUser) db.execute("UPDATE items SET text = ? WHERE id = ?", listOf(CallRules.textOf(kept.name, kept.number), itemId))
         }
         c.stay?.let { s ->
             val place = s.placeId ?: placeAt(s.lat, s.lon)?.id
@@ -70,15 +79,19 @@ class LocalSources internal constructor(private val store: MemoryStore) {
     }
 
     /** What a call or stay row holds, for [io.github.namanwtf.engram.core.model.Item.call] and [io.github.namanwtf.engram.core.model.Item.stay]. */
-    internal fun callOf(itemId: String): CallDetails? = db.queryOne("SELECT number, name, type, started_at, duration_s FROM calls WHERE item_id = ?", listOf(itemId)) {
-        CallDetails(it.getString(0), it.getStringOrNull(1), CallType.parse(it.getString(2)) ?: CallType.INCOMING, it.getLong(3), it.getLong(4))
-    }
+    internal fun callOf(itemId: String): CallDetails? = db.queryOne("SELECT $CALL_COLS FROM calls WHERE item_id = ?", listOf(itemId)) { callRow(it, 0) }
+
+    /** A [CallDetails] from the columns [CALL_COLS], read from [at] on. */
+    private fun callRow(r: io.github.namanwtf.engram.core.db.Row, at: Int) = CallDetails(
+        r.getString(at), r.getStringOrNull(at + 1), CallType.parse(r.getString(at + 2)) ?: CallType.INCOMING, r.getLong(at + 3), r.getLong(at + 4),
+        CallPresentation.parse(r.getString(at + 5)) ?: CallPresentation.ALLOWED, r.getLong(at + 6) == 1L,
+    )
 
     internal fun stayOf(itemId: String, named: List<Place>? = null): StayDetails? {
         val row = db.queryOne("SELECT lat, lon, accuracy_m, arrived_at, left_at, place_id FROM stays WHERE item_id = ?", listOf(itemId)) {
             StayDetails(it.getDouble(0), it.getDouble(1), it.getDouble(2), it.getLong(3), it.getLong(4), it.getStringOrNull(5))
         } ?: return null
-        return describe(row, named ?: placesInternal())
+        return describe(row, named ?: placesCached())
     }
 
     /** Adds the place's name, or for a stay with none, the closest named place and its distance. */
@@ -91,7 +104,17 @@ class LocalSources internal constructor(private val store: MemoryStore) {
 
     // ---- places ------------------------------------------------------------------------------------------------------------------
 
-    fun places(includeIgnored: Boolean = false): List<Place> = synchronized(store.lock) { placesInternal().filter { includeIgnored || !it.ignored } }
+    fun places(includeIgnored: Boolean = false): List<Place> = synchronized(store.lock) { placesCached().filter { includeIgnored || !it.ignored } }
+
+    /**
+     * The places, read once and kept until one changes (every list of stays describes each stay by them: no query per stay). Always
+     * used under the store's lock; [placesChanged] drops it, also after a transaction that may have rolled back.
+     */
+    private var cache: List<Place>? = null
+
+    private fun placesCached(): List<Place> = cache ?: placesInternal().also { cache = it }
+
+    internal fun placesChanged() { cache = null }
 
     private fun placesInternal(): List<Place> = db.query("SELECT id, name, label, lat, lon, radius_m, state, created_at, updated_at FROM places ORDER BY name, created_at") {
         Place(it.getString(0), it.getString(1), it.getString(2), it.getDouble(3), it.getDouble(4), it.getDouble(5), it.getString(6) == STATE_IGNORED, it.getLong(7), it.getLong(8))
@@ -99,7 +122,7 @@ class LocalSources internal constructor(private val store: MemoryStore) {
 
     /** The place (named or ignored) a point falls in: the closest whose radius reaches it. */
     internal fun placeAt(lat: Double, lon: Double): Place? =
-        placesInternal().map { it to Geo.distanceM(it.lat, it.lon, lat, lon) }.filter { (p, d) -> d <= p.radiusM }.minByOrNull { it.second }?.first
+        placesCached().map { it to Geo.distanceM(it.lat, it.lon, lat, lon) }.filter { (p, d) -> d <= p.radiusM }.minByOrNull { it.second }?.first
 
     /**
      * Names the place of the stay [anchorItemId] (D143). A stay that already has a place renames it; otherwise a new place is made from
@@ -110,7 +133,7 @@ class LocalSources internal constructor(private val store: MemoryStore) {
      */
     fun nameFromStay(anchorItemId: String, name: String, label: PlaceLabel = PlaceLabel.OTHER, coarse: Boolean = false): Place? = synchronized(store.lock) {
         val clean = name.trim().take(MAX_PLACE_NAME).ifEmpty { return null }
-        val result = db.transaction {
+        val result = changingPlaces { db.transaction {
             val anchor = db.queryOne("SELECT lat, lon, place_id FROM stays WHERE item_id = ?", listOf(anchorItemId)) { Triple(it.getDouble(0), it.getDouble(1), it.getStringOrNull(2)) }
                 ?: return@transaction null
             val existing = anchor.third?.let { id -> placesInternal().firstOrNull { it.id == id } }
@@ -137,7 +160,7 @@ class LocalSources internal constructor(private val store: MemoryStore) {
             for (itemId in db.query("SELECT item_id FROM stays WHERE place_id = ?", listOf(place)) { it.getString(0) }) syncStayText(itemId)
             store.audit.log("user", "place_named", Sensitivity.PERSONAL.wire, "", 1)
             placesInternal().firstOrNull { it.id == place }
-        }
+        } }
         runCatching { store.cards.refresh() }
         result
     }
@@ -145,19 +168,21 @@ class LocalSources internal constructor(private val store: MemoryStore) {
     /** Renames a named place (its stays follow). */
     fun rename(placeId: String, name: String, label: PlaceLabel = PlaceLabel.OTHER): Boolean = synchronized(store.lock) {
         val clean = name.trim().take(MAX_PLACE_NAME).ifEmpty { return false }
-        db.transaction {
+        changingPlaces { db.transaction {
             if (db.execute("UPDATE places SET name = ?, label = ?, state = ?, updated_at = ? WHERE id = ?", listOf(clean, label.wire, STATE_NAMED, store.now(), placeId)) == 0) return@transaction false
             for (itemId in db.query("SELECT item_id FROM stays WHERE place_id = ?", listOf(placeId)) { it.getString(0) }) syncStayText(itemId)
             true
-        }
+        } }
     }
+
+    private inline fun <T> changingPlaces(block: () -> T): T { placesChanged(); try { return block() } finally { placesChanged() } }
 
     /**
      * "Don't ask about this place" on the naming prompt: a place with no name around the stay, so its stays are not offered again. It
      * can still be named later from one of its stays.
      */
     fun ignoreFromStay(anchorItemId: String): Boolean = synchronized(store.lock) {
-        db.transaction {
+        changingPlaces { db.transaction {
             val anchor = db.queryOne("SELECT lat, lon, place_id FROM stays WHERE item_id = ?", listOf(anchorItemId)) { Triple(it.getDouble(0), it.getDouble(1), it.getStringOrNull(2)) }
                 ?: return@transaction false
             if (anchor.third != null) return@transaction true
@@ -170,7 +195,7 @@ class LocalSources internal constructor(private val store: MemoryStore) {
                 if (Geo.distanceM(anchor.first, anchor.second, sLat, sLon) <= GROUP_RADIUS_M) db.execute("UPDATE stays SET place_id = ? WHERE item_id = ?", listOf(id, itemId))
             }
             true
-        }
+        } }
     }
 
     /** Unnamed stays within [radius] of a point: (item id, lat, lon). */
@@ -218,21 +243,15 @@ class LocalSources internal constructor(private val store: MemoryStore) {
     // ---- calls -------------------------------------------------------------------------------------------------------------------
 
     /**
-     * The person says who a call was with (or clears it with a blank [name]): the call's name, the item's sender (so it joins that
-     * person's page) and its text follow.
+     * The person says who a call was with (or clears it with a blank [name]): the call's name and its item's text follow, and a later
+     * read of the call log keeps it. The name stays with the call: it never joins the people graph (D142).
      */
     fun correctCallName(itemId: String, name: String): Boolean = synchronized(store.lock) {
         val clean = name.trim().take(CallRules.MAX_NAME_CHARS).ifEmpty { null }
         val ok = db.transaction {
             val call = callOf(itemId) ?: return@transaction false
-            db.execute("UPDATE calls SET name = ? WHERE item_id = ?", listOf(clean, itemId))
-            db.execute("DELETE FROM links WHERE item_id = ? AND how = 'sender'", listOf(itemId))
-            db.execute(
-                "UPDATE items SET sender = ?, text = ?, updated_at = ? WHERE id = ?",
-                listOf(clean, listOfNotNull(clean, call.number.ifBlank { null }).joinToString(" "), store.now(), itemId),
-            )
-            if (clean != null) store.graph.mention(itemId, "person", clean, 0.95f, null, "sender")
-            store.graph.collectOrphans()
+            db.execute("UPDATE calls SET name = ?, name_by_user = 1 WHERE item_id = ?", listOf(clean, itemId))
+            db.execute("UPDATE items SET text = ?, updated_at = ? WHERE id = ?", listOf(CallRules.textOf(clean, call.number), store.now(), itemId))
             store.analyze(itemId)
             store.audit.log("user", "call_corrected", Sensitivity.PERSONAL.wire, "", 1)
             true
@@ -244,29 +263,58 @@ class LocalSources internal constructor(private val store: MemoryStore) {
     /** The call-back candidates of [CallRules.callBacks], from the calls of the last week. */
     fun callBacks(now: Long = store.now()): List<CallBack> = synchronized(store.lock) {
         val rows = db.query(
-            "SELECT c.item_id, c.number, c.name, c.type, c.started_at, c.duration_s, i.sensitivity FROM calls c JOIN items i ON i.id = c.item_id " +
+            "SELECT c.item_id, ${CALL_COLS.split(", ").joinToString(", ") { "c.$it" }}, i.sensitivity FROM calls c JOIN items i ON i.id = c.item_id " +
                 "WHERE c.started_at >= ? AND i.state != 'archived'",
             listOf(now - CallRules.CALL_BACK_WINDOW_MS),
-        ) { Triple(it.getString(0), CallDetails(it.getString(1), it.getStringOrNull(2), CallType.parse(it.getString(3)) ?: CallType.INCOMING, it.getLong(4), it.getLong(5)), Sensitivity.parse(it.getString(6))) }
+        ) { Triple(it.getString(0), callRow(it, 1), Sensitivity.parse(it.getString(8))) }
         CallRules.callBacks(rows, now)
     }
 
     // ---- the call log cursor (D140) -----------------------------------------------------------------------------------------------
 
     /**
-     * Where the next read of the call log starts (epoch ms of the newest call seen), kept in the encrypted memory. Null before the first
-     * read: that one goes back [CallRules.FIRST_READ_DAYS] days.
+     * Where the next read of the call log starts (the newest call time and row id seen), kept in the encrypted memory. Empty before the
+     * first read: that one goes back [CallRules.FIRST_READ_DAYS] days.
      */
-    fun callCursor(): Long? = synchronized(store.lock) {
-        db.queryOne("SELECT value FROM meta WHERE key = ?", listOf(META_CALL_CURSOR)) { it.getString(0) }?.toLongOrNull()
+    fun callCursor(): CallCursor = synchronized(store.lock) { CallCursor.decode(meta(META_CALL_CURSOR)) }
+
+    fun setCallCursor(c: CallCursor) = synchronized(store.lock) { setMeta(META_CALL_CURSOR, c.encode()) }
+
+    /**
+     * After forgetting the call log or everything: nothing before now is read again, not even through the read's overlap, so the
+     * forgotten calls do not come back. Row ids from before are no reason to read either.
+     */
+    internal fun restartCallCursor() = setCallCursor(CallCursor(date = store.now(), lastId = null, floor = store.now()))
+
+    private fun meta(key: String): String? = db.queryOne("SELECT value FROM meta WHERE key = ?", listOf(key)) { it.getString(0) }
+
+    private fun setMeta(key: String, value: String?) {
+        if (value == null) db.execute("DELETE FROM meta WHERE key = ?", listOf(key))
+        else db.execute("INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", listOf(key, value))
     }
 
-    fun setCallCursor(at: Long) = synchronized(store.lock) {
-        db.execute("INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", listOf(META_CALL_CURSOR, at.toString()))
+    // ---- the stay still open (D141) ----------------------------------------------------------------------------------------------
+
+    /** What the detector carries between runs: a summary of the open stay, never its fixes. In the encrypted memory, not exported. */
+    fun detectorState(): DetectorState = synchronized(store.lock) { DetectorState.decode(meta(META_OPEN_STAY)) }
+
+    fun setDetectorState(s: DetectorState) = synchronized(store.lock) {
+        setMeta(META_OPEN_STAY, if (s.open == null && s.away == null && s.floor == null) null else s.encode())
     }
 
-    /** After "forget everything from the call log": the next read starts now, so the forgotten calls are not read again. */
-    internal fun restartCallCursor() = setCallCursor(store.now())
+    /** One run of the detector over fixes that came since the last: the stays that ended are captured, the state is kept. */
+    fun takeFixes(fixes: List<Fix>, config: StayConfig, now: Long = store.now(), flush: Boolean = false): Int = synchronized(store.lock) {
+        val r = StayDetector(config).run(detectorState(), fixes, now, flush)
+        var kept = 0
+        for (stay in r.stays) {
+            val res = store.capture(capture(stay))
+            if (res is CaptureResult.Stored && res.change != CaptureResult.Change.UNCHANGED) kept++
+        }
+        setDetectorState(r.state)
+        kept
+    }
+
+    internal fun clearDetectorState() = setMeta(META_OPEN_STAY, null)
 
     // ---- the Day page --------------------------------------------------------------------------------------------------------------
 
@@ -276,13 +324,13 @@ class LocalSources internal constructor(private val store: MemoryStore) {
      */
     fun between(from: Long, to: Long): List<TimelineEntry> = synchronized(store.lock) {
         if (to <= from) return emptyList()
-        val named = placesInternal()
+        val named = placesCached()
         val calls = db.query(
-            "SELECT c.item_id, c.number, c.name, c.type, c.started_at, c.duration_s FROM calls c JOIN items i ON i.id = c.item_id " +
+            "SELECT c.item_id, ${CALL_COLS.split(", ").joinToString(", ") { "c.$it" }} FROM calls c JOIN items i ON i.id = c.item_id " +
                 "WHERE c.started_at >= ? AND c.started_at < ? AND i.state != 'archived' ORDER BY c.started_at",
             listOf(from, to),
         ) {
-            val call = CallDetails(it.getString(1), it.getStringOrNull(2), CallType.parse(it.getString(3)) ?: CallType.INCOMING, it.getLong(4), it.getLong(5))
+            val call = callRow(it, 1)
             TimelineEntry(it.getString(0), ItemKind.CALL, call.startedAt, call.startedAt + call.durationS * 1000, call, null)
         }
         val stays = db.query(
@@ -307,27 +355,69 @@ class LocalSources internal constructor(private val store: MemoryStore) {
     // ---- deletes ---------------------------------------------------------------------------------------------------------------------
 
     /**
-     * Forgets what [source] (calls or places) kept between [from] and [to]: calls that began in the range, stays that overlap it. Each is
-     * forgotten like any item (with a tombstone of its source key, so it does not come back). Returns how many.
+     * "Delete an hour or a day" (D144) for [source], with the source on or off. Calls that began between [from] and [to] are forgotten
+     * like any item (with a tombstone of their key, so a re-read does not bring them back). Stays lose exactly that time: a stay inside
+     * it is forgotten, one that reaches into it is shortened to end at [from] or begin at [to], and one that spans it is cut in two. The
+     * stay still open ends at [from] and no location before [to] is taken in later ([config]: the detector's, for how long a stay is).
      */
-    fun forgetBetween(source: CaptureSource, from: Long, to: Long): ForgetReport = synchronized(store.lock) {
-        val ids = when (source) {
-            CaptureSource.CALL_LOG -> db.query("SELECT item_id FROM calls WHERE started_at >= ? AND started_at < ?", listOf(from, to)) { it.getString(0) }
-            CaptureSource.PLACES -> db.query("SELECT item_id FROM stays WHERE arrived_at < ? AND left_at > ?", listOf(to, from)) { it.getString(0) }
-            else -> return ForgetReport(0, 0)
+    fun forgetBetween(source: CaptureSource, from: Long, to: Long, config: StayConfig = StayConfig.PRECISE): ForgetReport = synchronized(store.lock) {
+        if (to <= from) return ForgetReport(0, 0)
+        when (source) {
+            CaptureSource.CALL_LOG -> {
+                val ids = db.query("SELECT item_id FROM calls WHERE started_at >= ? AND started_at < ?", listOf(from, to)) { it.getString(0) }
+                if (ids.isEmpty()) { store.audit.log("user", "forget", "source:${source.wire}", "range", 0); return ForgetReport(0, 0) }
+                store.forgetter.forgetItems(ids, why = "range:${source.wire}")
+            }
+            CaptureSource.PLACES -> {
+                val (closed, state) = StayDetector(config).cut(detectorState(), from, to)
+                setDetectorState(state)
+                if (closed != null) store.captureKeptPart(capture(closed))
+                val rows = db.query("SELECT item_id, arrived_at, left_at FROM stays WHERE arrived_at < ? AND left_at > ?", listOf(to, from)) { Triple(it.getString(0), it.getLong(1), it.getLong(2)) }
+                val inside = rows.filter { (_, a, l) -> a >= from && l <= to }.map { it.first }
+                var trimmed = 0
+                db.transaction {
+                    for ((id, a, l) in rows) {
+                        when {
+                            a >= from && l <= to -> Unit
+                            a < from && l > to -> { // cut in two: this item keeps the time before, a new one the time after
+                                val row = db.queryOne("SELECT lat, lon, accuracy_m, place_id FROM stays WHERE item_id = ?", listOf(id)) { arrayOf<Any?>(it.getDouble(0), it.getDouble(1), it.getDouble(2), it.getStringOrNull(3)) }!!
+                                db.execute("UPDATE stays SET left_at = ? WHERE item_id = ?", listOf(from, id))
+                                store.captureKeptPart(NewCapture(
+                                    source = CaptureSource.PLACES, kind = ItemKind.STAY, text = "", createdAt = to, actor = "user", sourceKey = "stay:$to",
+                                    stay = StayDetails(row[0] as Double, row[1] as Double, row[2] as Double, to, l, row[3] as String?),
+                                ))
+                                trimmed++
+                            }
+                            a < from -> { db.execute("UPDATE stays SET left_at = ? WHERE item_id = ?", listOf(from, id)); trimmed++ }
+                            else -> {
+                                db.execute("UPDATE stays SET arrived_at = ? WHERE item_id = ?", listOf(to, id))
+                                db.execute("UPDATE items SET created_at = ?, updated_at = ? WHERE id = ?", listOf(to, store.now(), id))
+                                trimmed++
+                            }
+                        }
+                    }
+                    if (trimmed > 0) store.audit.log("user", "stay_trimmed", Sensitivity.PERSONAL.wire, "range", trimmed)
+                }
+                val r = if (inside.isEmpty()) { store.audit.log("user", "forget", "source:${source.wire}", "range", 0); ForgetReport(0, 0) }
+                else store.forgetter.forgetItems(inside, why = "range:${source.wire}")
+                ForgetReport(r.items + trimmed, r.files)
+            }
+            else -> ForgetReport(0, 0)
         }
-        if (ids.isEmpty()) { store.audit.log("user", "forget", "source:${source.wire}", "range", 0); return ForgetReport(0, 0) }
-        store.forgetter.forgetItems(ids, why = "range:${source.wire}")
     }
 
     /** Forgets a place and every stay at it (D144). */
     fun forgetPlace(placeId: String): ForgetReport = synchronized(store.lock) {
+        val place = placesInternal().firstOrNull { it.id == placeId }
         val ids = db.query("SELECT item_id FROM stays WHERE place_id = ?", listOf(placeId)) { it.getString(0) }
         val r = if (ids.isEmpty()) ForgetReport(0, 0) else store.forgetter.forgetItems(ids, why = "place", compactNow = false)
-        db.transaction {
+        changingPlaces { db.transaction {
             db.execute("DELETE FROM places WHERE id = ?", listOf(placeId))
+            // a stay still open there would be kept at that place when it ends: it goes too
+            val open = detectorState().open
+            if (place != null && open != null && Geo.distanceM(place.lat, place.lon, open.lat, open.lon) <= place.radiusM) setDetectorState(detectorState().copy(open = null, away = null))
             store.audit.log("user", "forget", "place", "place", ids.size)
-        }
+        } }
         store.forgetter.compactIfNeeded(includeDue = true)
         r
     }
@@ -335,18 +425,25 @@ class LocalSources internal constructor(private val store: MemoryStore) {
     /** True when the memory holds anything of [source]'s own tables. */
     internal fun hasRows(): Boolean = db.count("SELECT COUNT(*) FROM calls") + db.count("SELECT COUNT(*) FROM stays") + db.count("SELECT COUNT(*) FROM places") > 0
 
-    /** People names for [Forgetter.forgetEntity]: the call rows whose name is one of [names] lose it (the number stays). */
-    internal fun dropCallNames(itemId: String, names: Set<String>) {
-        val call = callOf(itemId) ?: return
-        val n = call.name ?: return
-        if (Text.normName(n) !in names) return
-        db.execute("UPDATE calls SET name = NULL WHERE item_id = ?", listOf(itemId))
-        db.execute("UPDATE items SET text = ? WHERE id = ?", listOf(call.number, itemId))
+    /**
+     * For [Forgetter.forgetEntity]: every call whose name is one of [names] (normalised) loses it; the number stays. Calls are not in the
+     * people graph (D142), so they are found by name. Returns their item ids, whose full-text rows the caller rebuilds.
+     */
+    internal fun dropCallNames(names: Set<String>): List<String> {
+        val hit = db.query("SELECT item_id, name, number FROM calls WHERE name IS NOT NULL") { Triple(it.getString(0), it.getString(1), it.getString(2)) }
+            .filter { Text.normName(it.second) in names }
+        for ((itemId, _, number) in hit) {
+            db.execute("UPDATE calls SET name = NULL, name_by_user = 0 WHERE item_id = ?", listOf(itemId))
+            db.execute("UPDATE items SET text = ? WHERE id = ?", listOf(number, itemId))
+        }
+        return hit.map { it.first }
     }
 
     companion object {
         const val CONSENT_PLACES = "places"
         const val META_CALL_CURSOR = "call_log_cursor"
+        const val META_OPEN_STAY = "places_open_stay"
+        internal const val CALL_COLS = "number, name, type, started_at, duration_s, presentation, name_by_user"
         const val STATE_NAMED = "named"
         const val STATE_IGNORED = "ignored"
         /** Stays this close to each other are offered as one place to name. */

@@ -33,8 +33,11 @@ class StayDetectorTest {
         // left after the last fix inside (60) and before the first fix away (80)
         assertTrue(s.leftAt in t0 + 60 * min..t0 + 80 * min, "left at ${(s.leftAt - t0) / min}")
         assertTrue(Geo.distanceM(lat0, lon0, s.lat, s.lon) < 30, "the centre is near the place")
-        // the stay at the new place is still open: its fixes are kept, the old ones are not
-        assertTrue(r.keep.isNotEmpty() && r.keep.all { it.t >= t0 + 80 * min })
+        // the stay at the new place is still open: only its summary is carried on, from its first fix
+        val open = r.state.open!!
+        assertEquals(t0 + 80 * min, open.firstT)
+        assertEquals(t0 + 120 * min, open.lastT)
+        assertTrue(Geo.distanceM(lat0 + 3_000.0 / 111_195.0, lon0, open.lat, open.lon) < 40)
     }
 
     @Test fun oneFixThatJumpsAwayAndBackIsNoise() {
@@ -76,30 +79,39 @@ class StayDetectorTest {
         val fixes = around(0, 40) + fix(45, north = 700.0)
         val early = d.run(fixes, t0 + 50 * min)
         assertTrue(early.stays.isEmpty(), "may still be noise")
-        assertEquals(fixes.size, early.keep.size)
+        assertEquals(fixes.last(), early.state.away)
         val later = d.run(fixes, t0 + 60 * min)
         assertEquals(1, later.stays.size)
-        assertEquals(listOf(fixes.last()), later.keep, "only the fix away is kept")
+        assertEquals(fixes.last().t, later.state.open!!.firstT, "the fix away begins the next stay")
+        assertEquals(null, later.state.away)
     }
 
     @Test fun anOpenStayIsKeptUntilFlushed() {
         val fixes = around(0, 40)
         val r = d.run(fixes, t0 + 40 * min)
         assertTrue(r.stays.isEmpty())
-        assertEquals(fixes.size, r.keep.size)
+        assertEquals(fixes.size, r.state.open!!.n)
         val flushed = d.run(fixes, t0 + 40 * min, flush = true)
         assertEquals(1, flushed.stays.size)
         assertEquals(t0 + 40 * min, flushed.stays.single().leftAt)
-        assertTrue(flushed.keep.isEmpty(), "nothing is kept after a flush")
+        assertEquals(DetectorState(), flushed.state, "nothing is carried on after a flush")
     }
 
     @Test fun runningAgainOverTheKeptFixesGivesTheSameStays() {
         val all = around(0, 60) + around(80, 140, north = 3_000.0) + around(160, 170, north = 9_000.0)
         val once = d.run(all, t0 + 170 * min).stays
-        // the way the app runs it: a part, then what was kept plus the rest
-        val first = d.run(all.filter { it.t <= t0 + 100 * min }, t0 + 100 * min)
-        val second = d.run(first.keep + all.filter { it.t > t0 + 100 * min }, t0 + 170 * min)
-        assertEquals(once, first.stays + second.stays)
+        // the way the app runs it: in parts, carrying the state (through its stored form) and never the fixes
+        var state = DetectorState()
+        val stays = ArrayList<DetectedStay>()
+        for (cut in listOf(20L, 45L, 100L, 150L, 170L)) {
+            val r = d.run(state, all.filter { it.t <= t0 + cut * min }, t0 + cut * min)
+            stays += r.stays
+            state = DetectorState.decode(r.state.encode())
+        }
+        assertEquals(once.map { it.arrivedAt to it.leftAt }, stays.map { it.arrivedAt to it.leftAt })
+        for ((a, b) in once.zip(stays)) assertTrue(Geo.distanceM(a.lat, a.lon, b.lat, b.lon) < 1.0)
+        // fixes already taken in, or arriving late from before, change nothing
+        assertTrue(d.run(state, all, t0 + 170 * min).let { it.stays.isEmpty() && it.state == state })
     }
 
     @Test fun coarseLocationMakesStaysOnlyWithTheCoarseSetting() {
@@ -114,7 +126,7 @@ class StayDetectorTest {
         assertTrue(r.stays.size >= 2)
         assertTrue(r.stays.all { it.durationMs <= StayConfig.MAX_STAY_MS })
         val bad = listOf(Fix(t0, Double.NaN, 0.0, 10.0), Fix(t0, 95.0, 0.0, 10.0), Fix(t0, 0.0, 0.0, Double.POSITIVE_INFINITY), Fix(t0, 0.0, 0.0, -1.0))
-        assertEquals(StayDetector.Result(emptyList(), emptyList()), d.run(bad, t0))
+        assertEquals(StayDetector.Result(emptyList(), DetectorState()), d.run(bad, t0))
     }
 
     @Test fun distancesAndRounding() {
@@ -122,5 +134,33 @@ class StayDetectorTest {
         assertTrue(Geo.distanceM(0.0, 0.0, 1.0, 0.0) in 111_000.0..111_400.0)
         assertEquals(28.6139, Geo.round(28.613_86))
         assertTrue(Geo.distanceM(lat0, lon0, Geo.round(lat0 + 0.000_04), lon0) < 12)
+    }
+
+    @Test fun theOpenStayIsASummaryWhateverTheNumberOfFixes() {
+        // a fix a minute for a day: the state is the same few numbers
+        val day = (0L..24 * 60).map { fix(it, north = jitter[(it % 8).toInt()]) }
+        val r = d.run(day, t0 + 24 * 60 * min)
+        assertEquals(day.size, r.state.open!!.n)
+        assertTrue(r.state.encode().length < 200)
+        assertEquals(r.state, DetectorState.decode(r.state.encode()))
+        assertEquals(DetectorState(), DetectorState.decode("garbage"))
+    }
+
+    @Test fun deletingAnHourCutsTheOpenStayAndKeepsLaterFixesOut() {
+        val r = d.run(around(0, 90), t0 + 90 * min)
+        // delete 60 to 120: the open stay ends at 60, and a fix from 100 that arrives late is not taken in
+        val (closed, state) = d.cut(r.state, t0 + 60 * min, t0 + 120 * min)
+        assertEquals(t0 to t0 + 60 * min, closed!!.arrivedAt to closed.leftAt)
+        assertEquals(null, state.open)
+        assertEquals(t0 + 120 * min, state.floor)
+        val late = d.run(state, around(100, 115) + around(130, 160), t0 + 160 * min)
+        assertEquals(t0 + 130 * min, late.state.open!!.firstT)
+        // an open stay that began inside the range goes; one that began after it is untouched
+        assertEquals(null, d.cut(d.run(around(70, 90), t0 + 90 * min).state, t0 + 60 * min, t0 + 120 * min).first)
+        assertEquals(null, d.cut(d.run(around(70, 90), t0 + 90 * min).state, t0 + 60 * min, t0 + 120 * min).second.open)
+        val after = d.run(around(130, 150), t0 + 150 * min).state
+        assertEquals(after.open, d.cut(after, t0 + 60 * min, t0 + 120 * min).second.open)
+        // a stay too short before the range is no stay
+        assertEquals(null, d.cut(d.run(around(55, 90), t0 + 90 * min).state, t0 + 60 * min, t0 + 120 * min).first)
     }
 }

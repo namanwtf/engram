@@ -1,5 +1,6 @@
 package io.github.namanwtf.engram.core.store
 
+import io.github.namanwtf.engram.core.calls.CallCursor
 import io.github.namanwtf.engram.core.calls.CallLogRow
 import io.github.namanwtf.engram.core.calls.CallRules
 import io.github.namanwtf.engram.core.db.count
@@ -45,14 +46,17 @@ class LocalSourcesTest {
         assertEquals(0, f.store.itemCount())
     }
 
-    @Test fun aCallIsKeptWithItsDetailsAndJoinsThePersonsPage() {
+    @Test fun aCallIsKeptWithItsDetailsAndStaysOutOfThePeopleGraph() {
         val f = fixture()
         val id = f.call(7, "+91 98765 43210", "Asha Rao", CallRules.TYPE_OUTGOING, f.clock - h, 245)
         val item = f.store.getItem(id)!!
         assertEquals(ItemKind.CALL, item.kind)
         assertEquals(245, item.call!!.durationS)
         assertEquals("Asha Rao", item.call!!.name)
-        assertTrue("Asha Rao" in item.people, "the call joins Asha's page")
+        assertTrue(item.people.isEmpty(), "the name stays with the call (D142)")
+        assertNull(item.sender)
+        assertEquals(0, f.db.count("SELECT COUNT(*) FROM entities") + f.db.count("SELECT COUNT(*) FROM links"))
+        assertEquals(0, f.db.count("SELECT COUNT(*) FROM embeddings WHERE item_id = ?", listOf(id)), "no vector")
         assertEquals("", item.autoTitle, "no rule runs on a call")
         assertEquals(0, f.db.count("SELECT COUNT(*) FROM extractions WHERE item_id = ?", listOf(id)))
         // the same row read again changes nothing
@@ -69,8 +73,15 @@ class LocalSourcesTest {
         assertTrue(f.store.local.correctCallName(id, "Ravi"))
         val item = f.store.getItem(id)!!
         assertEquals("Ravi", item.call!!.name)
-        assertEquals("Ravi", item.sender)
-        assertTrue("Ravi" in item.people)
+        assertTrue(item.call!!.nameByUser)
+        assertEquals("Ravi +91 98765 43210", item.text)
+        assertNull(item.sender)
+        assertTrue(item.people.isEmpty(), "never in the people graph")
+        assertEquals(0, f.db.count("SELECT COUNT(*) FROM entities"))
+        // the dialer's name changes later: the person's name stays
+        f.store.capture(CallRules.capture(CallLogRow(1, "+91 98765 43210", "Ravi Kumar (Work)", CallRules.TYPE_MISSED, f.clock - h, 0))!!)
+        assertEquals("Ravi", f.store.getItem(id)!!.call!!.name)
+        assertEquals("Ravi +91 98765 43210", f.store.getItem(id)!!.text)
         assertTrue(f.store.local.correctCallName(id, " "))
         assertNull(f.store.getItem(id)!!.call!!.name)
         assertTrue(f.store.getItem(id)!!.people.isEmpty())
@@ -201,14 +212,14 @@ class LocalSourcesTest {
     @Test fun forgettingASourceSwitchesItOffAndDoesNotReadItsPastAgain() {
         val f = fixture()
         f.call(1, "+91 98765 43210", "Asha", CallRules.TYPE_INCOMING, f.clock - h)
-        f.store.local.setCallCursor(f.clock - h)
+        f.store.local.setCallCursor(CallCursor(date = f.clock - h, lastId = 7))
         val s = f.stay(f.clock - 3 * h, f.clock - 2 * h)
         f.store.local.nameFromStay(s, "Office")
         f.clock += 60_000
         f.store.forgetter.forgetSource(CaptureSource.CALL_LOG)
         assertTrue(!f.store.consents.isEnabled(CallRules.CONSENT), "switched off")
         assertEquals(0, f.db.count("SELECT COUNT(*) FROM calls"))
-        assertEquals(f.clock, f.store.local.callCursor(), "the next read starts now")
+        assertEquals(CallCursor(date = f.clock, floor = f.clock), f.store.local.callCursor(), "the next read starts now, with no overlap before")
         f.store.forgetter.forgetSource(CaptureSource.PLACES)
         assertTrue(!f.store.consents.isEnabled(LocalSources.CONSENT_PLACES))
         assertEquals(0, f.db.count("SELECT COUNT(*) FROM stays"))
@@ -218,13 +229,15 @@ class LocalSourcesTest {
     @Test fun forgettingAPersonTakesTheirNameOffTheirCalls() {
         val f = fixture()
         val id = f.call(1, "+91 98765 43210", "Asha", CallRules.TYPE_INCOMING, f.clock - h)
+        // Asha is a person through a note; the call is found by its name, not through the graph
+        f.note("Asha said hi", sender = "Asha", direction = io.github.namanwtf.engram.core.extract.Direction.INCOMING)
         val asha = f.store.graph.entities(EntityType.PERSON).single { it.name == "Asha" }
         f.store.forgetter.forgetEntity(asha.id)
         val item = f.store.getItem(id)!!
         assertNull(item.call!!.name)
         assertEquals("+91 98765 43210", item.text)
         assertNull(item.sender)
-        assertEquals(0, f.db.count("SELECT COUNT(*) FROM items_fts WHERE items_fts MATCH 'Asha'"))
+        assertEquals(0, f.db.count("SELECT COUNT(*) FROM items_fts WHERE items_fts MATCH 'Asha' AND rowid = (SELECT rid FROM items WHERE id = ?)", listOf(id)))
     }
 
     @Test fun theLastCaptureOfEachSourceIsKnownForTheHealthCheck() {
@@ -235,5 +248,80 @@ class LocalSourcesTest {
         val last = f.store.lastCaptured()
         assertEquals(f.clock - 1000, last["call_log"])
         assertEquals(f.clock, last["places"])
+    }
+
+    @Test fun deletingAnHourOutOfAStayTrimsItOrCutsItInTwo() {
+        val f = fixture()
+        val day = f.at(2026, 12, 10, 0, 0)
+        val work = f.stay(day + 9 * h, day + 18 * h)
+        val place = f.store.local.nameFromStay(work, "Work", PlaceLabel.WORK)!!
+        // 12:00 to 13:00 out of 9:00 to 18:00: two stays, 9 to 12 and 13 to 18, both at Work
+        assertEquals(1, f.store.local.forgetBetween(CaptureSource.PLACES, day + 12 * h, day + 13 * h).items)
+        val parts = f.store.local.between(day, day + 24 * h).map { it.stay!! }
+        assertEquals(listOf(day + 9 * h to day + 12 * h, day + 13 * h to day + 18 * h), parts.map { it.arrivedAt to it.leftAt })
+        assertTrue(parts.all { it.placeId == place.id && it.placeName == "Work" })
+        // the end of the morning part: 11:00 to 12:30 trims it to end at 11:00; the start of the afternoon: 12:30 to 14:00
+        f.store.local.forgetBetween(CaptureSource.PLACES, day + 11 * h, day + 14 * h)
+        val after = f.store.local.between(day, day + 24 * h).map { it.stay!! }
+        assertEquals(listOf(day + 9 * h to day + 11 * h, day + 14 * h to day + 18 * h), after.map { it.arrivedAt to it.leftAt })
+        assertEquals(day + 14 * h, f.store.getItem(after[1].let { s -> f.store.local.between(day + 14 * h, day + 15 * h).single().itemId })!!.createdAt)
+        // nothing of 11:00 to 14:00 is left anywhere
+        assertEquals(0, f.db.count("SELECT COUNT(*) FROM stays WHERE arrived_at < ? AND left_at > ?", listOf(day + 14 * h, day + 11 * h)))
+    }
+
+    @Test fun deletingWorksWithTheSourceOff() {
+        val f = fixture()
+        val day = f.at(2026, 12, 10, 0, 0)
+        f.stay(day + 9 * h, day + 18 * h)
+        f.call(1, "+91 98765 43210", null, CallRules.TYPE_INCOMING, day + 10 * h)
+        f.store.consents.set(CallRules.CONSENT, false)
+        f.store.consents.set(LocalSources.CONSENT_PLACES, false)
+        assertEquals(1, f.store.local.forgetBetween(CaptureSource.CALL_LOG, day, day + 24 * h).items)
+        f.store.local.forgetBetween(CaptureSource.PLACES, day + 12 * h, day + 13 * h)
+        assertEquals(2, f.db.count("SELECT COUNT(*) FROM stays"), "cut in two, though the source is off")
+    }
+
+    @Test fun theOpenStayLivesInTheMemoryAsASummaryAndADeleteCutsIt() {
+        val f = fixture()
+        val t0 = f.clock - 3 * h
+        val fixes = (0L..120 step 5).map { io.github.namanwtf.engram.core.places.Fix(t0 + it * 60_000, lat0, lon0, 20.0) }
+        assertEquals(0, f.store.local.takeFixes(fixes, io.github.namanwtf.engram.core.places.StayConfig.PRECISE, now = t0 + 120 * 60_000))
+        val open = f.store.local.detectorState().open!!
+        assertEquals(t0, open.firstT)
+        assertEquals(fixes.size, open.n)
+        // delete the last hour: the open stay is kept up to its start, and is no longer open
+        f.store.local.forgetBetween(CaptureSource.PLACES, t0 + 60 * 60_000, t0 + 180 * 60_000)
+        val kept = f.store.local.between(t0 - h, t0 + 4 * h).single().stay!!
+        assertEquals(t0 to t0 + 60 * 60_000, kept.arrivedAt to kept.leftAt)
+        assertNull(f.store.local.detectorState().open)
+        // a fix from inside the deleted time that arrives late is not taken in
+        f.store.local.takeFixes(listOf(io.github.namanwtf.engram.core.places.Fix(t0 + 150 * 60_000, lat0, lon0, 20.0)), io.github.namanwtf.engram.core.places.StayConfig.PRECISE, now = t0 + 190 * 60_000)
+        assertNull(f.store.local.detectorState().open)
+        // forgetting places ends it all
+        f.store.local.takeFixes(listOf(io.github.namanwtf.engram.core.places.Fix(t0 + 185 * 60_000, lat0, lon0, 20.0)), io.github.namanwtf.engram.core.places.StayConfig.PRECISE, now = t0 + 190 * 60_000)
+        assertNotNull(f.store.local.detectorState().open)
+        f.store.forgetter.forgetSource(CaptureSource.PLACES)
+        assertEquals(io.github.namanwtf.engram.core.places.DetectorState(), f.store.local.detectorState())
+        assertEquals(0, f.db.count("SELECT COUNT(*) FROM meta WHERE key = ?", listOf(LocalSources.META_OPEN_STAY)))
+    }
+
+    @Test fun forgettingEverythingDoesNotLetRecentCallsComeBack() {
+        val f = fixture()
+        f.call(1, "+91 98765 43210", "Asha", CallRules.TYPE_INCOMING, f.clock - 5 * 60_000)
+        f.store.local.setCallCursor(CallCursor(date = f.clock - 5 * 60_000, lastId = 1))
+        f.clock += 60_000
+        f.store.forgetter.forgetAll()
+        val c = f.store.local.callCursor()
+        assertEquals(CallCursor(date = f.clock, floor = f.clock), c)
+        assertEquals(f.clock, CallRules.readFrom(c, f.clock), "the call of five minutes ago is not read again")
+    }
+
+    @Test fun aWithheldNumberIsKeptAsSuch() {
+        val f = fixture()
+        val id = (f.store.capture(CallRules.capture(CallLogRow(3, "-2", null, CallRules.TYPE_MISSED, f.clock - h, 0, CallRules.PRESENTATION_RESTRICTED))!!) as CaptureResult.Stored).itemId
+        val c = f.store.getItem(id)!!.call!!
+        assertEquals("", c.number)
+        assertEquals(io.github.namanwtf.engram.core.model.CallPresentation.HIDDEN, c.presentation)
+        assertTrue(f.store.local.callBacks().isEmpty(), "nobody to call back")
     }
 }

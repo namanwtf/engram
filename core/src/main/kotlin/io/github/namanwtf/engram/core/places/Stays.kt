@@ -72,44 +72,84 @@ data class StayConfig(
 }
 
 /**
- * Turns location fixes into stays (D141): a stay is at least [StayConfig.minStayMs] within [StayConfig.radiusM] of its centre. Pure and
- * deterministic, so it is tested on the JVM with made-up fixes. It is run over every fix still buffered (the fixes since the start of
- * the stay that is still open): [Result.stays] are the stays that ended, [Result.keep] the fixes that must stay in the buffer (the open
- * stay, and a fix away that may still turn out to be noise). Everything else is dropped by the caller, so no fix outlives its stay.
+ * The stay that is still open, as a summary (D141): its first and last time, the weighted sums of its centre, and its accuracy. No fix
+ * is kept in it, so however long the stay and however often Android sends a fix, it takes the same few numbers.
  */
-class StayDetector(private val c: StayConfig = StayConfig.PRECISE) {
-    data class Result(val stays: List<DetectedStay>, val keep: List<Fix>)
+data class OpenStay(val firstT: Long, val lastT: Long, val wLat: Double, val wLon: Double, val w: Double, val accSum: Double, val n: Int) {
+    val lat: Double get() = wLat / w
+    val lon: Double get() = wLon / w
+    val accuracyM: Double get() = accSum / n
 
-    private class Cluster(first: Fix) {
-        val fixes = arrayListOf(first)
-        var wLat = 0.0; var wLon = 0.0; var w = 0.0
-        init { add(first, into = false) }
-
-        fun add(f: Fix, into: Boolean = true) {
-            if (into) fixes += f
-            val weight = 1.0 / maxOf(f.accuracyM, 5.0).pow(2)
-            wLat += f.lat * weight; wLon += f.lon * weight; w += weight
-        }
-
-        val lat get() = wLat / w
-        val lon get() = wLon / w
-        val first get() = fixes.first()
-        val last get() = fixes.last()
-        fun distanceTo(f: Fix) = Geo.distanceM(lat, lon, f.lat, f.lon)
+    fun add(f: Fix): OpenStay {
+        val weight = weightOf(f)
+        return OpenStay(firstT, maxOf(lastT, f.t), wLat + f.lat * weight, wLon + f.lon * weight, w + weight, accSum + f.accuracyM, n + 1)
     }
 
+    fun distanceTo(f: Fix) = Geo.distanceM(lat, lon, f.lat, f.lon)
+
+    companion object {
+        fun of(f: Fix): OpenStay { val weight = weightOf(f); return OpenStay(f.t, f.t, f.lat * weight, f.lon * weight, weight, f.accuracyM, 1) }
+        private fun weightOf(f: Fix) = 1.0 / maxOf(f.accuracyM, 5.0).pow(2)
+    }
+}
+
+/**
+ * What the detector carries from one run to the next, kept in the encrypted memory between runs: the open stay, a fix away from it
+ * that may still be noise, and [floor], before which no fix counts (a deleted hour must not come back from a fix that arrives late).
+ */
+data class DetectorState(val open: OpenStay? = null, val away: Fix? = null, val floor: Long? = null) {
+    /** The newest time already taken in: an older fix that arrives later is ignored. */
+    val seenUntil: Long? get() = listOfNotNull(open?.lastT, away?.t).maxOrNull()
+
+    fun encode(): String = listOf(
+        open?.let { listOf(it.firstT, it.lastT, it.wLat, it.wLon, it.w, it.accSum, it.n).joinToString(",") } ?: "",
+        away?.let { listOf(it.t, it.lat, it.lon, it.accuracyM).joinToString(",") } ?: "",
+        floor?.toString() ?: "",
+    ).joinToString("|")
+
+    companion object {
+        fun decode(s: String?): DetectorState {
+            if (s.isNullOrBlank()) return DetectorState()
+            val p = s.split('|')
+            if (p.size != 3) return DetectorState()
+            val o = p[0].takeIf { it.isNotEmpty() }?.split(',')?.let { f ->
+                runCatching { OpenStay(f[0].toLong(), f[1].toLong(), f[2].toDouble(), f[3].toDouble(), f[4].toDouble(), f[5].toDouble(), f[6].toInt()) }.getOrNull()
+                    ?.takeIf { it.w > 0 && it.n > 0 && it.lastT >= it.firstT && Geo.valid(it.lat, it.lon) }
+            }
+            val a = p[1].takeIf { it.isNotEmpty() }?.split(',')?.let { f -> runCatching { Fix(f[0].toLong(), f[1].toDouble(), f[2].toDouble(), f[3].toDouble()) }.getOrNull() }
+            return DetectorState(o, a, p[2].toLongOrNull())
+        }
+    }
+}
+
+/**
+ * Turns location fixes into stays (D141): a stay is at least [StayConfig.minStayMs] within [StayConfig.radiusM] of its centre. Pure and
+ * deterministic, so it is tested on the JVM with made-up fixes. A run takes the state of the last run and the fixes that came since:
+ * [Result.stays] are the stays that ended, [Result.state] what the next run needs (a summary of the open stay and at most one fix
+ * away). The caller deletes every fix it gave, so no fix outlives the run that read it.
+ */
+class StayDetector(private val c: StayConfig = StayConfig.PRECISE) {
+    data class Result(val stays: List<DetectedStay>, val state: DetectorState)
+
+    /** One run with no earlier state (tests, and the first run). */
+    fun run(fixes: List<Fix>, now: Long, flush: Boolean = false): Result = run(DetectorState(), fixes, now, flush)
+
     /**
-     * [fixes] in any order (sorted here). [now]: a fix away older than the noise window with nothing after it is a departure. [flush]: the
-     * source is being switched off or paused, so the open stay ends at its last fix and nothing is kept.
+     * [fixes] in any order (sorted here); fixes not newer than what [state] already took in, or before its floor, are ignored. [now]: a
+     * fix away older than the noise window with nothing after it is a departure. [flush]: the source is being switched off or paused,
+     * so the open stay ends at its last fix and nothing is carried on (but the floor).
      */
-    fun run(fixes: List<Fix>, now: Long, flush: Boolean = false): Result {
+    fun run(state: DetectorState, fixes: List<Fix>, now: Long, flush: Boolean = false): Result {
         val out = ArrayList<DetectedStay>()
-        var cur: Cluster? = null
-        var away: Fix? = null // a fix away from the open stay that may still be noise
-        for (f in fixes.filter { it.accuracyM.isFinite() && it.accuracyM >= 0 && it.accuracyM <= c.maxAccuracyM && Geo.valid(it.lat, it.lon) }.sortedBy { it.t }) {
+        var cur: OpenStay? = state.open
+        var away: Fix? = state.away
+        val seen = state.seenUntil ?: Long.MIN_VALUE
+        val floor = state.floor ?: Long.MIN_VALUE
+        val usable = fixes.filter { it.t > seen && it.t >= floor && it.accuracyM.isFinite() && it.accuracyM >= 0 && it.accuracyM <= c.maxAccuracyM && Geo.valid(it.lat, it.lon) }
+        for (f in usable.sortedBy { it.t }) {
             val cl = cur
-            if (cl == null) { cur = Cluster(f); continue }
-            if (f.t - cl.first.t > c.maxStayMs) { close(cl, null, out); cur = Cluster(f); away = null; continue }
+            if (cl == null) { cur = OpenStay.of(f); continue }
+            if (f.t - cl.firstT > c.maxStayMs) { close(cl, null, out); cur = OpenStay.of(f); away = null; continue }
             val d = cl.distanceTo(f)
             val inside = d <= c.radiusM
             // an inaccurate fix whose circle still reaches the stay says nothing new (an accuracy jump): it neither joins nor ends it
@@ -117,43 +157,68 @@ class StayDetector(private val c: StayConfig = StayConfig.PRECISE) {
             val pending = away
             when {
                 jump -> Unit
-                inside && pending != null && f.t - pending.t <= c.noiseWindowMs && cl.distanceTo(pending) <= c.noiseMaxM -> { away = null; cl.add(f) } // the fix away was noise
-                inside && pending != null -> { close(cl, pending, out); cur = Cluster(pending); away = null; if (cur.distanceTo(f) <= c.radiusM) cur.add(f) else { close(cur, f, out); cur = Cluster(f) } }
-                inside -> cl.add(f)
+                inside && pending != null && f.t - pending.t <= c.noiseWindowMs && cl.distanceTo(pending) <= c.noiseMaxM -> { away = null; cur = cl.add(f) } // the fix away was noise
+                inside && pending != null -> {
+                    close(cl, pending, out); away = null
+                    val next = OpenStay.of(pending)
+                    cur = if (next.distanceTo(f) <= c.radiusM) next.add(f) else { close(next, f, out); OpenStay.of(f) }
+                }
+                inside -> cur = cl.add(f)
                 pending != null -> {
                     // two fixes away in a row: the person left at the first one
-                    close(cl, pending, out)
-                    val next = Cluster(pending)
-                    away = null
-                    if (next.distanceTo(f) <= c.radiusM) { next.add(f); cur = next } else { close(next, f, out); cur = Cluster(f) }
+                    close(cl, pending, out); away = null
+                    val next = OpenStay.of(pending)
+                    cur = if (next.distanceTo(f) <= c.radiusM) next.add(f) else { close(next, f, out); OpenStay.of(f) }
                 }
                 d <= c.noiseMaxM -> away = f
-                else -> { close(cl, f, out); cur = Cluster(f) }
+                else -> { close(cl, f, out); cur = OpenStay.of(f) }
             }
         }
-        val open = cur ?: return Result(out, emptyList())
+        val open = cur ?: return Result(out, DetectorState(floor = state.floor))
         val pending = away
         if (flush) {
-            if (pending != null) { close(open, pending, out); close(Cluster(pending), null, out) } else close(open, null, out)
-            return Result(out, emptyList())
+            if (pending != null) { close(open, pending, out); close(OpenStay.of(pending), null, out) } else close(open, null, out)
+            return Result(out, DetectorState(floor = state.floor))
         }
         if (pending != null && now - pending.t > c.noiseWindowMs) {
             close(open, pending, out)
-            return Result(out, listOf(pending))
+            return Result(out, DetectorState(OpenStay.of(pending), null, state.floor))
         }
-        return Result(out, open.fixes + listOfNotNull(pending))
+        return Result(out, DetectorState(open, pending, state.floor))
+    }
+
+    /**
+     * "Delete this hour or day" ([from] to [to]) as it touches the stay still open (D144): an open stay that began before [from] ends at
+     * [from] (returned, when long enough to be a stay); one that began inside goes; a fix away inside goes; and no fix before [to] is
+     * taken in later.
+     */
+    fun cut(state: DetectorState, from: Long, to: Long): Pair<DetectedStay?, DetectorState> {
+        val floor = maxOf(state.floor ?: Long.MIN_VALUE, to)
+        val open = state.open
+        val awayAfter = state.away?.takeIf { it.t >= to }
+        return when {
+            open == null -> null to DetectorState(null, state.away?.takeIf { it.t !in from until to }, floor)
+            open.firstT >= to -> null to DetectorState(open, awayAfter, floor) // began after the range: untouched
+            open.firstT >= from -> null to DetectorState(null, awayAfter, floor) // began inside the range: it goes
+            else -> {
+                // began before: it ends where the range begins (no later than a silence can stretch it), and nothing of it goes on
+                val end = minOf(from, open.lastT + c.maxSilentExtendMs, open.firstT + c.maxStayMs)
+                val closed = if (end - open.firstT >= c.minStayMs) DetectedStay(open.lat, open.lon, open.accuracyM, open.firstT, end, open.n) else null
+                closed to DetectorState(null, awayAfter, floor)
+            }
+        }
     }
 
     /** Ends [cl]; [next] is the first fix of where the person went (null: the stay ends at its last fix). Keeps it if long enough. */
-    private fun close(cl: Cluster, next: Fix?, out: MutableList<DetectedStay>) {
-        val last = cl.last.t
+    private fun close(cl: OpenStay, next: Fix?, out: MutableList<DetectedStay>) {
+        val last = cl.lastT
         val left = if (next == null) last else {
             val travel = (Geo.distanceM(cl.lat, cl.lon, next.lat, next.lon) / c.travelSpeedMps * 1000).toLong() + c.travelSlackMs
             (next.t - travel).coerceIn(last, minOf(last + c.maxSilentExtendMs, next.t))
         }
-        val arrived = cl.first.t
+        val arrived = cl.firstT
         val end = minOf(left, arrived + c.maxStayMs)
         if (end - arrived < c.minStayMs) return
-        out += DetectedStay(cl.lat, cl.lon, cl.fixes.map { it.accuracyM }.average(), arrived, end, cl.fixes.size)
+        out += DetectedStay(cl.lat, cl.lon, cl.accuracyM, arrived, end, cl.n)
     }
 }

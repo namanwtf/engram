@@ -51,10 +51,11 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
                 db.execute("DELETE FROM capture_consents WHERE source LIKE ?", listOf(source.wire + ":%"))
             }
             // the named places go with the stays; the call log is not read again before now, so the calls do not come back (D144)
-            if (source == CaptureSource.PLACES) db.execute("DELETE FROM places")
+            if (source == CaptureSource.PLACES) { db.execute("DELETE FROM places"); store.local.clearDetectorState() }
             if (source == CaptureSource.CALL_LOG) store.local.restartCallCursor()
             if (ids.isEmpty()) store.audit.log("user", "forget", "source:${source.wire}", "source:${source.wire}", 0) // asked, even if nothing was there
         }
+        store.local.placesChanged()
         compact()
         r
     }
@@ -96,12 +97,12 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
                     db.execute("UPDATE items SET sender = NULL WHERE id = ?", listOf(itemId))
                     db.execute("DELETE FROM cards WHERE kind = 'reply_owed' AND item_id = ?", listOf(itemId))
                 }
-                // a call keeps the name the phone gave it: it goes too, the number stays
-                store.local.dropCallNames(itemId, names)
             }
+            // a call keeps the name the phone gave it, outside the people graph (D142): found by name, it goes too, the number stays
+            val calls = store.local.dropCallNames(names)
             for (cid in db.query("SELECT id FROM commitments WHERE entity_id = ?", listOf(entityId)) { it.getString(0) }) db.execute("DELETE FROM cards WHERE dedupe_key = ?", listOf("follow_up:$cid"))
             dropEntity(entityId)
-            for (itemId in items) store.refreshFts(itemId)
+            for (itemId in items + calls) store.refreshFts(itemId)
             db.execute("DELETE FROM forget_lock")
             store.audit.log("user", "forget", "entity", "entity", 1)
         }
@@ -123,8 +124,12 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
             db.execute("INSERT INTO forget_lock(id) VALUES(1)")
             for (t in listOf("links", "commitments", "entity_aliases", "entities", "extractions", "recognized_text", "cards", "jobs", "transcripts", "pending_confirmations", "events", "source_tombstones", "calls", "stays", "places")) db.execute("DELETE FROM $t")
             HealthMarks.forget(db, null)
+            // the call log is not read again before now (the forgotten calls of the last days would come back), and no stay is open
+            store.local.restartCallCursor()
+            store.local.clearDetectorState()
             db.execute("DELETE FROM forget_lock")
         }
+        store.local.placesChanged()
         blobs.names().forEach { runCatching { blobs.delete(it) } }
         store.vectors.clear()
         compact()
