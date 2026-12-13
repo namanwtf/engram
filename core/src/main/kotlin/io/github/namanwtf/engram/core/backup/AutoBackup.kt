@@ -238,12 +238,18 @@ class AutoBackup(private val folder: BackupFolder, private val ledger: BackupLed
         /** Further ahead of now than this, a backup's name is not believed (D134). */
         const val FUTURE_SLACK_MS = 24L * 60 * 60 * 1000
 
-        /** The good backups of [setId] in [folder], newest first; one named for more than a day after [now] goes last. */
+        /**
+         * The good backups of [setId] in [folder], newest first. Those named for more than a day after [now] go after all the others
+         * (a clock that was wrong), newest first among themselves, so the rotation deletes the earliest of them first. The order never
+         * depends on the order the folder lists its files in: the name breaks any tie.
+         */
         fun list(folder: BackupFolder, setId: String, now: Long = Long.MAX_VALUE - FUTURE_SLACK_MS): List<BackupFolder.Entry> =
             folder.list().mapNotNull { e -> BackupNames.parse(e.name)?.takeIf { !it.partial && it.set == setId }?.let { e to it } }
                 .sortedWith(
-                    compareByDescending<Pair<BackupFolder.Entry, BackupNames.Parsed>> { if (it.second.at > now + FUTURE_SLACK_MS) Long.MIN_VALUE else it.second.at }
-                        .thenByDescending { it.second.n },
+                    compareBy<Pair<BackupFolder.Entry, BackupNames.Parsed>> { it.second.at > now + FUTURE_SLACK_MS } // believed first
+                        .thenByDescending { it.second.at }
+                        .thenByDescending { it.second.n }
+                        .thenByDescending { it.first.name },
                 )
                 .map { it.first }
 

@@ -102,13 +102,23 @@ class AutoBackupTest {
     }
 
     @Test fun theNewBackupStaysEvenWhenAnOlderOneCarriesALaterTime() {
-        val f = memory(); val p = Phrase()
-        val future = (1..3).map { f.clock += DAY; backup(f, p, keep = 3) }
-        f.clock -= 30 * DAY // the clock was moved back
-        val now = backup(f, p, keep = 3)
-        assertTrue(now.name in names())
-        assertEquals(3, names().size)
-        assertEquals(listOf(future[0].name), now.deleted)
+        // the folder's own listing order must not matter (a file system lists in any order): both orders give the same answer
+        for (reversed in listOf(false, true)) {
+            dir.listFiles()!!.forEach { it.delete() }
+            val folder = Listed(DirBackupFolder(dir), reversed)
+            val f = memory(); val p = Phrase()
+            val future = (1..3).map { f.clock += DAY; backup(f, p, folder, keep = 3) }
+            f.clock -= 30 * DAY // the clock was moved back: all three are dated far ahead
+            val now = backup(f, p, folder, keep = 3)
+            assertTrue(now.name in names())
+            assertEquals(3, names().size)
+            assertEquals(listOf(future[0].name), now.deleted, "the earliest of those dated ahead goes first")
+        }
+    }
+
+    /** A folder that lists its files in name order, or reversed. */
+    private class Listed(private val d: BackupFolder, private val reversed: Boolean) : BackupFolder by d {
+        override fun list(): List<BackupFolder.Entry> = d.list().sortedBy { it.name }.let { if (reversed) it.reversed() else it }
     }
 
     @Test fun otherSetsAndOtherFilesAreNeverTouched() {
