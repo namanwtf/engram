@@ -47,7 +47,7 @@ class AutoBackupTest {
     private fun names() = dir.list()!!.sorted()
 
     private fun backup(f: StoreFixture, p: Phrase, folder: BackupFolder = DirBackupFolder(dir), ledger: BackupLedger = Ledger(), keep: Int = 3, cancelled: () -> Boolean = { false }): BackupResult =
-        AutoBackup(f.store, folder, ledger).run(p.root, set, keep, cancelled = cancelled)
+        AutoBackup(folder, ledger).export(f.store, p.root, set, keep, cancelled = cancelled)
 
     /** The decrypted body of a backup, all of it: what a reader with the words sees. */
     private fun plaintext(file: File, p: Phrase): ByteArray = file.inputStream().buffered().use { input ->
@@ -64,9 +64,9 @@ class AutoBackupTest {
         assertEquals(set, parsed.set); assertFalse(parsed.partial)
         assertEquals(f.clock / 1000 * 1000, parsed.at)
         assertEquals(File(dir, r.name).length(), r.bytes)
-        assertEquals(4, r.items); assertEquals(1, r.files)
+        assertEquals(4L, r.items); assertEquals(1L, r.files)
         assertNull(ledger.writing)
-        File(dir, r.name).inputStream().buffered().use { Exporter.verify(it, p.root, r.exportId) }
+        File(dir, r.name).inputStream().buffered().use { Exporter.verify(it, p.root, r.id) }
         assertTrue(f.store.audit.list().any { it.action == AutoBackup.AUDIT_ACTION })
     }
 
@@ -201,7 +201,7 @@ class AutoBackupTest {
         val f = memory(); val p = Phrase(); val ledger = Ledger()
         val r = backup(f, p, folder = DirBackupFolder(dir, canRename = false), ledger = ledger)
         assertEquals(listOf(r.name), names())
-        File(dir, r.name).inputStream().buffered().use { Exporter.verify(it, p.root, r.exportId) }
+        File(dir, r.name).inputStream().buffered().use { Exporter.verify(it, p.root, r.id) }
         assertNull(ledger.writing)
     }
 

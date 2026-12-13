@@ -7,6 +7,7 @@ import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.FilterOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 
 /**
@@ -25,50 +26,117 @@ data class BackupResult(
     /** The final name of the new backup in the folder. */
     val name: String,
     val bytes: Long,
-    val items: Long,
+    /** Items in an export; null for a vault snapshot (it is not opened, so nothing is counted). */
+    val items: Long?,
+    /** Attachment files in it. */
     val files: Long,
-    val exportId: String,
+    /** The export's file id, or the first 16 hex digits of a snapshot's SHA-256. */
+    val id: String,
+    val kind: Kind,
     /** The time the backup was started (its name and its header say the same, to the second). */
     val at: Long,
     /** Older backups of this set deleted by the rotation, oldest last. */
     val deleted: List<String>,
-)
+) {
+    enum class Kind { EXPORT, SNAPSHOT }
+}
 
 /**
- * Writes one automatic backup of [store] into [folder] and rotates the old ones (D130 to D134). The file is an export (D90): the
- * existing [Exporter] writes it under the export root of the backup words, so it opens on a new phone with the 17 words alone, through
- * the existing restore. Correctness first:
+ * Writes one automatic backup into [folder] and rotates the old ones (D130 to D134). Two kinds share the names, the checks and the
+ * rotation, and a set's files may be of either kind (the restore tells them apart by their first bytes):
+ *
+ * - [snapshot]: the daily backup, written while Engram is locked: a copy of the vault's own ciphertext in snapshot format 1
+ *   ([VaultSnapshot]). It reads files only and uses no key.
+ * - [export]: "Back up now" while Engram is open: an export (D90) under the export root of the backup words.
+ *
+ * Both open on a new phone with the 17 words alone. Correctness first:
  *
  * 1. Clean up: the file the [ledger] names (a run that was killed) and every `.partial` of this set are deleted.
  * 2. Write `<name>.partial` (the ledger names it first), close it.
- * 3. Read it back from the folder and authenticate all of it ([Exporter.verify]).
+ * 3. Read it back from the folder and check all of it: an export is authenticated ([Exporter.verify]); a snapshot is compared, entry
+ *    by entry and as a whole, with the SHA-256 of what was copied ([VaultSnapshot.verify]).
  * 4. Rename it to `<name>.engram`. A folder that cannot rename gets a copy under the final name (the ledger names the copy), which is
  *    read back and checked again before the `.partial` is deleted.
  * 5. Only then delete the backups of this set beyond the newest [keep] (the new one always stays, even when the clock was moved
  *    back and an older backup carries a later time).
  *
- * Any failure or a cancel before step 4 deletes what this run wrote and leaves every older backup as it was, so the folder never
+ * Any failure or a stop before step 4 deletes what this run wrote and leaves every older backup as it was, so the folder never
  * holds a half file under a backup's name and the last good copy is never deleted for a new one that is not good. Backups of other
  * sets and files that are not backups are never touched.
  */
-class AutoBackup(private val store: MemoryStore, private val folder: BackupFolder, private val ledger: BackupLedger) {
+class AutoBackup(private val folder: BackupFolder, private val ledger: BackupLedger) {
 
     /**
-     * [exportRoot] is the export root of the memory's backup words (the caller zeroes it). [setId] names this memory's backups.
-     * [cancelled] is asked between records while writing and reading back (a lock must answer true); once the file is checked, the
-     * rename and the rotation need no key and are finished even if it answers true by then.
+     * An export of [store]. [exportRoot] is the export root of the memory's backup words (the caller zeroes it). [setId] names this
+     * memory's backups. [cancelled] is asked between records while writing and reading back (a lock must answer true); once the file
+     * is checked, the rename and the rotation need no key and are finished even if it answers true by then.
      */
-    fun run(
+    fun export(
+        store: MemoryStore,
         exportRoot: ByteArray,
         setId: String,
         keep: Int,
         progress: (BackupProgress) -> Unit = {},
         cancelled: () -> Boolean = { false },
     ): BackupResult {
+        val at = store.now()
+        return write(setId, keep, at, BackupResult.Kind.EXPORT,
+            write = { out -> Exporter(store).export(exportRoot, out, progress = { d, t -> progress(BackupProgress(fraction(d, t), false)) }, cancelled = cancelled) },
+            check = { name, summary, bytes, stop ->
+                readBack(name) { input ->
+                    Exporter.verify(input, exportRoot, summary.exportId, progress = { n -> progress(BackupProgress(fraction(n, bytes), true)) }, cancelled = stop)
+                }
+            },
+            cancelled = cancelled,
+            done = { summary, name ->
+                runCatching {
+                    synchronized(store.lock) {
+                        if (!cancelled()) store.audit.log("engram", AUDIT_ACTION, "all", "backup written (file id ${summary.exportId.take(8)})", summary.items.toInt())
+                    }
+                }
+                Triple(summary.items, summary.files, summary.exportId)
+            },
+        )
+    }
+
+    /**
+     * A snapshot of the locked vault under [snapshot]'s root. [schema] is the database's schema version (as it was last opened),
+     * [at] the time. [stillLocked] must stay true from the first read to the last: an unlock (or a recover, a restore, a delete) makes
+     * it false, and the copy stops at once and is deleted ([SnapshotException.Reason.UNLOCKED]); it is tried again at the next lock.
+     * Writes no audit row (the memory is closed); the app keeps the time of the last good backup outside it.
+     */
+    fun snapshot(
+        snapshot: VaultSnapshot,
+        schema: Int,
+        setId: String,
+        keep: Int,
+        at: Long,
+        stillLocked: () -> Boolean,
+        progress: (BackupProgress) -> Unit = {},
+    ): BackupResult =
+        write(setId, keep, at, BackupResult.Kind.SNAPSHOT,
+            write = { out -> snapshot.write(out, schema, setId, at, stillLocked) { d, t -> progress(BackupProgress(fraction(d, t), false)) } },
+            check = { name, summary, bytes, _ ->
+                // no key is needed here; the files read back must be the files copied, and the vault must still be the one copied
+                readBack(name) { input -> VaultSnapshot.verify(input, summary) { n -> progress(BackupProgress(fraction(n, bytes), true)) } }
+            },
+            cancelled = { !stillLocked() },
+            done = { summary, _ -> Triple(null, summary.files.toLong(), summary.whole.joinToString("") { "%02x".format(it) }.take(16)) },
+        )
+
+    private fun <T> write(
+        setId: String,
+        keep: Int,
+        at: Long,
+        kind: BackupResult.Kind,
+        write: (OutputStream) -> T,
+        check: (name: String, summary: T, bytes: Long, cancelled: () -> Boolean) -> Unit,
+        cancelled: () -> Boolean,
+        done: (T, String) -> Triple<Long?, Long, String>,
+    ): BackupResult {
         require(BackupNames.isSetId(setId)) { "not a set id" }
         val kept = keep.coerceIn(MIN_KEEP, MAX_KEEP)
         cleanUp(setId)
-        val at = store.now()
         val existing = folder.list().map { it.name }.toSet()
         val base = generateSequence(1) { it + 1 }.map { BackupNames.base(setId, at, it) }
             .first { it + BackupNames.FINAL !in existing && it + BackupNames.PARTIAL !in existing }
@@ -81,31 +149,25 @@ class AutoBackup(private val store: MemoryStore, private val folder: BackupFolde
             val p = folder.create(base + BackupNames.PARTIAL).also { partial = it; ledger.writing = it }
             // 1. write and close: only a closed file has reached the folder
             val counted = Counting(folder.openWrite(p))
-            val summary = BufferedOutputStream(counted, BUFFER).use { out ->
-                Exporter(store).export(exportRoot, out, progress = { done, total -> progress(BackupProgress(fraction(done, total), false)) }, cancelled = cancelled)
-            }
+            val summary = BufferedOutputStream(counted, BUFFER).use { out -> write(out) }
             val bytes = counted.count
-            // 2. read it back from the folder: what the folder app kept must be the whole export, every chunk and record
-            readBack(p, exportRoot, summary.exportId, bytes, progress, cancelled)
+            // 2. read it back from the folder: what the folder app kept must be the whole file that was written
+            check(p, summary, bytes, cancelled)
             // 3. under its final name; from here on no key is used, so a lock no longer stops it
             val finalName = folder.rename(p, wanted) ?: run {
                 // a folder app that cannot rename: a copy under the final name, checked again, then the .partial goes
                 ledger.writing = wanted
                 val c = folder.create(wanted).also { copy = it; ledger.writing = it }
                 folder.openRead(p).use { input -> folder.openWrite(c).use { input.copyTo(it, BUFFER) } }
-                readBack(c, exportRoot, summary.exportId, bytes, progress) { false }
+                check(c, summary, bytes) { false }
                 c
             }
             ledger.writing = null
             if (copy != null) runCatching { folder.delete(p) } // left behind, it is a .partial: the next run deletes it
-            runCatching {
-                synchronized(store.lock) {
-                    if (!cancelled()) store.audit.log("engram", AUDIT_ACTION, "all", "backup written (file id ${summary.exportId.take(8)})", summary.items.toInt())
-                }
-            }
+            val (items, files, id) = done(summary, finalName)
             // 4. the new one is whole and named: now, and only now, the oldest go. A failure here costs space, not the backup.
             val deleted = runCatching { rotate(setId, finalName, kept) }.getOrDefault(emptyList())
-            return BackupResult(finalName, bytes, summary.items, summary.files, summary.exportId, at, deleted)
+            return BackupResult(finalName, bytes, items, files, id, kind, at, deleted)
         } catch (e: Throwable) {
             // nothing this run wrote stays under any name; older backups are as they were
             if (ledger.writing != null) {
@@ -125,11 +187,9 @@ class AutoBackup(private val store: MemoryStore, private val folder: BackupFolde
         }
     }
 
-    private fun readBack(name: String, root: ByteArray, exportId: String, bytes: Long, progress: (BackupProgress) -> Unit, cancelled: () -> Boolean) {
+    private fun readBack(name: String, check: (InputStream) -> Unit) {
         try {
-            BufferedInputStream(folder.openRead(name), BUFFER).use { input ->
-                Exporter.verify(input, root, exportId, progress = { n -> progress(BackupProgress(fraction(n, bytes), true)) }, cancelled = cancelled)
-            }
+            BufferedInputStream(folder.openRead(name), BUFFER).use(check)
         } catch (e: ExportException) {
             throw if (e.reason == ExportException.Reason.CANCELLED) e else ReadBackFailed(e)
         } catch (e: IOException) {
