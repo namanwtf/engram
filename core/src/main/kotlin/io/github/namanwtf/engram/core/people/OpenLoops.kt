@@ -376,13 +376,13 @@ class OpenLoops internal constructor(private val store: MemoryStore) {
      * Promises, both ways (the commitments the rules found, with the person they were made to or by). Neither kind closes on a sign, so
      * both age out (D183): one with no date is "probably done?" two weeks after it was made (or after the last "still open") and closes a
      * week later; one with a date is "probably done?" a week after the date, or two weeks after the last "still open" if that is later,
-     * and closes a week after that. Read in a bounded window: the memories of the last [AGE_OUT_MS], the dated promises of the last
-     * [DATED_HORIZON_MS] whose date is recent or ahead, and the marked ones.
+     * and closes a week after that. Read in a bounded window: the memories of the last [AGE_OUT_MS], the older promises whose date is
+     * at most [DATED_CLOSE_MS] past or still ahead (by the commitments' due index, however long ago they were made), and the marked ones.
      */
     private fun promises(now: Long, marks: Map<String, Mark>, mine: Boolean, theirs: Boolean): List<OpenLoop> {
         val rows = ArrayList<PromiseRow>()
         rows += db.query(promiseSql(PromiseWindow.RECENT), listOf(now - AGE_OUT_MS), ::promiseRow)
-        rows += db.query(promiseSql(PromiseWindow.DATED), listOf(now - DATED_HORIZON_MS, now - AGE_OUT_MS, now - DATED_CLOSE_MS), ::promiseRow)
+        rows += db.query(promiseSql(PromiseWindow.DATED), listOf(now - DATED_CLOSE_MS, now - AGE_OUT_MS), ::promiseRow)
         val marked = markedItems(marks, LoopKind.MY_PROMISE, LoopKind.THEIR_PROMISE)
         for (chunk in marked.chunked(500)) rows += db.query(promiseSql(PromiseWindow.BY_IDS, chunk.size), chunk, ::promiseRow)
         // the person's corrected promise first: the rules' copy of it is the same loop
@@ -492,8 +492,6 @@ class OpenLoops internal constructor(private val store: MemoryStore) {
         const val OVERDUE_PROBABLY_MS = 7 * OpenLoop.DAY
         /** ...and closes two weeks after it. */
         const val DATED_CLOSE_MS = OVERDUE_PROBABLY_MS + AGE_OUT_MS - PROBABLY_DONE_MS
-        /** A dated promise made longer ago than this is not read (a date more than a year after the promise is rare; D183). */
-        const val DATED_HORIZON_MS = 366 * OpenLoop.DAY
         internal const val MARK_PREFIX = "loop:"
         /** Meta: the version of the rules the owner's recent notes were last analysed with ([reanalyzeOwnerNotes]). */
         internal const val ASK_RULES_KEY = "ask_rules_v"
@@ -514,16 +512,24 @@ class OpenLoops internal constructor(private val store: MemoryStore) {
                 "AND e.user_state != 'rejected' AND e.confidence >= ? AND e.attrs LIKE ? ORDER BY i.created_at DESC, e.span_start"
         }
 
-        /** The queries of [promises]: each reads a bounded set of memories, and their commitments by the commitments' item index. */
+        /**
+         * The queries of [promises]. RECENT and BY_IDS read a bounded set of memories, then their commitments by the commitments' item
+         * index. DATED reads the promises made before that window whose date is recent or still ahead, from the commitments' due index
+         * (`commitments_due`, D151; CROSS JOIN keeps that order, and without the index it is one pass over the small commitments table).
+         */
         internal fun promiseSql(window: PromiseWindow, ids: Int = 0): String {
-            val (from, where) = when (window) {
-                PromiseWindow.RECENT -> "items i INDEXED BY items_created" to "i.created_at >= ?"
-                PromiseWindow.DATED -> "items i INDEXED BY items_created" to "i.created_at >= ? AND i.created_at < ? AND c.due_at IS NOT NULL AND c.due_at >= ?"
-                PromiseWindow.BY_IDS -> "items i" to "i.id IN (${List(ids) { "?" }.joinToString(",")})"
+            val cols = "SELECT c.item_id, c.direction, c.entity_id, c.what, c.due_at, c.user_state, i.created_at, i.sensitivity, i.app, en.name, i.source, c.created_at "
+            val rest = "LEFT JOIN entities en ON en.id = c.entity_id AND en.user_state != 'rejected' "
+            val kept = "c.state = 'open' AND c.user_state != 'rejected' AND i.state != 'archived' AND c.confidence >= 0.5"
+            if (window == PromiseWindow.DATED) {
+                return cols + "FROM commitments c CROSS JOIN items i ON i.id = c.item_id " + rest +
+                    "WHERE c.due_at IS NOT NULL AND c.due_at >= ? AND i.created_at < ? AND $kept"
             }
-            return "SELECT c.item_id, c.direction, c.entity_id, c.what, c.due_at, c.user_state, i.created_at, i.sensitivity, i.app, en.name, i.source, c.created_at " +
-                "FROM $from JOIN commitments c ON c.item_id = i.id LEFT JOIN entities en ON en.id = c.entity_id AND en.user_state != 'rejected' " +
-                "WHERE $where AND c.state = 'open' AND c.user_state != 'rejected' AND i.state != 'archived' AND c.confidence >= 0.5"
+            val (from, where) = when (window) {
+                PromiseWindow.BY_IDS -> "items i" to "i.id IN (${List(ids) { "?" }.joinToString(",")})"
+                else -> "items i INDEXED BY items_created" to "i.created_at >= ?"
+            }
+            return cols + "FROM $from JOIN commitments c ON c.item_id = i.id " + rest + "WHERE $where AND $kept"
         }
     }
 }

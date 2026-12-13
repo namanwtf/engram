@@ -211,6 +211,25 @@ class OpenLoopsTest {
         assertTrue(f.loops().isEmpty())
     }
 
+    @Test fun aPromiseDatedMoreThanAYearAheadStaysUntilItsDate() {
+        val f = fixture()
+        val item = f.message("I will send the renewal papers by 15 March 2028.", from = "Ravi")
+        // the date set here, 15 months ahead, so the test is about reading old promises and not about the date rules
+        val due = f.clock + 460 * day
+        f.db.execute("UPDATE commitments SET due_at = ? WHERE item_id = ?", listOf(due, item))
+        assertEquals(due, f.loops().single().dueAt)
+        f.clock += 367 * day
+        val l = f.loops().single()
+        assertEquals(item, l.itemId, "a year after it was made, still before its date")
+        assertFalse(l.probablyDone)
+        f.clock = due + 6 * day
+        assertFalse(f.loops().single().probablyDone)
+        f.clock = due + 7 * day
+        assertTrue(f.loops().single().probablyDone)
+        f.clock = due + 14 * day
+        assertTrue(f.loops().isEmpty())
+    }
+
     @Test fun aSnoozePastTheAgeOutBringsTheLoopBackCountingFromItsEnd() {
         val f = fixture()
         f.message("Can you send me the deck?", from = "Asha")

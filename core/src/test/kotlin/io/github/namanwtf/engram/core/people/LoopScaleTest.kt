@@ -47,7 +47,6 @@ class LoopScaleTest {
             "asks" to OpenLoops.questionSql("i.direction != 'incoming'", byIds = 0),
             "marked questions" to OpenLoops.questionSql("i.direction = 'incoming'", byIds = 3),
             "recent promises" to OpenLoops.promiseSql(OpenLoops.PromiseWindow.RECENT),
-            "dated promises" to OpenLoops.promiseSql(OpenLoops.PromiseWindow.DATED),
             "marked promises" to OpenLoops.promiseSql(OpenLoops.PromiseWindow.BY_IDS, 3),
         )
         for ((name, sql) in queries) {
@@ -59,6 +58,11 @@ class LoopScaleTest {
             if ("marked" !in name) assertTrue(first.contains("items_created"), "$name starts from the time index: $p")
             assertTrue(p.any { it.contains("extractions_item") || it.contains("commitments_item") }, "$name joins by the item index: $p")
         }
+        // promises made before the window whose date is recent or ahead: from the due index, then each memory by its id
+        val dated = plan(f, OpenLoops.promiseSql(OpenLoops.PromiseWindow.DATED))
+        assertTrue(dated.none { it.startsWith("SCAN") }, "dated promises scan a table: $dated")
+        assertTrue(dated.first().contains("commitments_due"), "dated promises start from the due index: $dated")
+        assertTrue(dated.any { it.contains("sqlite_autoindex_items_1") || it.contains("PRIMARY KEY") }, "dated promises join each memory by id: $dated")
     }
 
     @Test fun twoYearsListFast() {
