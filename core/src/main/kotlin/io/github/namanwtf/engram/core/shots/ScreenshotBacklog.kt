@@ -1,0 +1,75 @@
+package io.github.namanwtf.engram.core.shots
+
+import io.github.namanwtf.engram.core.db.queryOne
+import io.github.namanwtf.engram.core.model.CaptureSource
+import io.github.namanwtf.engram.core.store.MemoryStore
+
+/**
+ * The screenshots still waiting for their text (D191). [waiting]: how many have a picture job queued; [overdue]: how many of them have
+ * waited [ScreenshotBacklog.OVERDUE_MS] (5 days) or more, which the item, the health report and the briefs say in words; [oldestSince]:
+ * since when the oldest has waited (null when none waits).
+ */
+data class Backlog(val waiting: Int, val overdue: Int, val oldestSince: Long?) {
+    /** Worth a line: at least one screenshot has waited five days. */
+    val late: Boolean get() = overdue > 0
+
+    companion object { val NONE = Backlog(0, 0, null) }
+}
+
+/** One queued picture job: its item, since when it waits (the job's time) and when the item itself was made. */
+data class QueuedRead(val itemId: String, val since: Long, val itemCreatedAt: Long)
+
+/**
+ * The promise for screenshots: every one gets its text, people and dates read within a week. The reading itself is the OCR job (while
+ * charging, D70) or "Read now"; this says what waits, how long, and in what order to read it. All of it on the open memory, under the
+ * store's lock, from an index of the job queue (`jobs_kind_state`), so it stays fast however many screenshots are kept.
+ */
+class ScreenshotBacklog(private val store: MemoryStore) {
+    /**
+     * What waits now. **The morning brief and the night review (program part 5) call this**: "12 screenshots waiting for their text;
+     * plug in to read them, or Read now" when [Backlog.late].
+     */
+    fun backlog(now: Long = store.now()): Backlog = synchronized(store.lock) {
+        store.db.queryOne(BACKLOG_SQL, listOf(now - OVERDUE_MS, MemoryStore.JOB_OCR, CaptureSource.SCREENSHOT.wire)) { Backlog(it.getInt(0), it.getInt(1), it.getLongOrNull(2)) } ?: Backlog.NONE
+    }
+
+    /** Since when [itemId]'s pictures wait to be read, or null when nothing of it waits. */
+    fun waitingSince(itemId: String): Long? = synchronized(store.lock) {
+        store.db.queryOne("SELECT MIN(created_at) FROM jobs WHERE item_id = ? AND kind = ? AND state = 'pending'", listOf(itemId, MemoryStore.JOB_OCR)) { it.getLongOrNull(0) }
+    }
+
+    /** Every item with a queued picture job, in the order to read them ([order]). */
+    fun queue(now: Long = store.now()): List<String> = synchronized(store.lock) {
+        val jobs = store.db.query(QUEUE_SQL, listOf(MemoryStore.JOB_OCR)) { QueuedRead(it.getString(0), it.getLong(1), it.getLong(2)) }
+        order(jobs, now)
+    }
+
+    companion object {
+        const val DAY_MS = 86_400_000L
+        /** A screenshot that has waited this long is said to be waiting, on the item and in the health report. */
+        const val OVERDUE_MS = 5 * DAY_MS
+        /** What is promised: every screenshot read within a week. */
+        const val PROMISE_MS = 7 * DAY_MS
+        /** What came in this recently is read first, newest first: it is what the person may look for now. */
+        const val FRESH_MS = 2 * DAY_MS
+
+        /** From the index of waiting jobs (`jobs_kind_state`) to their items: never a walk over every screenshot kept. */
+        internal const val BACKLOG_SQL =
+            "SELECT COUNT(*), COALESCE(SUM(CASE WHEN since <= ? THEN 1 ELSE 0 END), 0), MIN(since) FROM (" +
+                "SELECT j.item_id, MIN(j.created_at) AS since FROM jobs j JOIN items i ON i.id = j.item_id " +
+                "WHERE j.kind = ? AND j.state = 'pending' AND i.source = ? GROUP BY j.item_id)"
+        internal const val QUEUE_SQL =
+            "SELECT j.item_id, MIN(j.created_at), i.created_at FROM jobs j JOIN items i ON i.id = j.item_id WHERE j.kind = ? AND j.state = 'pending' GROUP BY j.item_id"
+
+        /**
+         * The order of work: first what came in within [FRESH_MS], the newest picture first (what the person may look for now); then the
+         * backlog, the one that has waited longest first, so nothing passes the week while newer ones keep arriving. Ties go to the
+         * newer item, then the id, so the order is stable.
+         */
+        fun order(jobs: List<QueuedRead>, now: Long): List<String> {
+            val (fresh, old) = jobs.partition { it.since >= now - FRESH_MS }
+            return fresh.sortedWith(compareByDescending<QueuedRead> { it.itemCreatedAt }.thenByDescending { it.since }.thenBy { it.itemId }).map { it.itemId } +
+                old.sortedWith(compareBy<QueuedRead> { it.since }.thenByDescending { it.itemCreatedAt }.thenBy { it.itemId }).map { it.itemId }
+        }
+    }
+}

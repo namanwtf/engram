@@ -37,6 +37,7 @@ import io.github.namanwtf.engram.core.people.OpenLoops
 import io.github.namanwtf.engram.core.people.OwnerWritten
 import io.github.namanwtf.engram.core.people.People
 import io.github.namanwtf.engram.core.search.Embedder
+import io.github.namanwtf.engram.core.shots.ShotFiles
 import io.github.namanwtf.engram.core.search.HashingEmbedder
 import io.github.namanwtf.engram.core.search.VectorCodec
 import io.github.namanwtf.engram.core.search.VectorIndex
@@ -174,7 +175,7 @@ class MemoryStore(
                     listOf(itemId, c.kind.wire, c.source.wire, c.createdAt, now(), c.title, c.text, c.dueAt, sens.wire, c.direction.name.lowercase(), c.sender, c.app, c.thread, eventId,
                         c.sourceKey, c.sourceKey?.let { fingerprint(c) }),
                 )
-                for (a in c.attachments) {
+                for (a in keptFiles(c)) {
                     val attId = Ids.new(now())
                     val dek = Aead.randomBytes(32)
                     val blobName = Ids.new(now())
@@ -275,6 +276,18 @@ class MemoryStore(
         )
         // a name is a person; an address alone is not shown as one
         for (a in e.attendees) if (a.isNotBlank() && '@' !in a) graph.mention(itemId, "person", a, 0.9f, extractionId, how)
+    }
+
+    /**
+     * The files of a capture that are kept: all of them, except a screenshot preview (D192) that is not one: a preview comes only with a
+     * screenshot, is a small picture, and comes once.
+     */
+    private fun keptFiles(c: NewCapture): List<io.github.namanwtf.engram.core.model.NewAttachment> {
+        var thumbs = 0
+        return c.attachments.filter { a ->
+            a.kind != ShotFiles.THUMB || (c.source == CaptureSource.SCREENSHOT && a.mime.startsWith("image/") && a.mime.length <= 127 &&
+                a.bytes.isNotEmpty() && a.bytes.size <= ShotFiles.MAX_THUMB_BYTES && thumbs++ == 0)
+        }
     }
 
     /** True when an item with this source key was forgotten on its own (see [Forgetter.forgetItems]). */

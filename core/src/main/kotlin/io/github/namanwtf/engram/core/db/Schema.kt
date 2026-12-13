@@ -5,7 +5,7 @@ package io.github.namanwtf.engram.core.db
  * `PRAGMA user_version` holds the applied version.
  */
 object Schema {
-    const val VERSION = 7
+    const val VERSION = 8
 
     val MIGRATIONS: List<String> = listOf(
         """
@@ -351,6 +351,19 @@ object Schema {
             off TEXT NOT NULL DEFAULT ''
         );
         CREATE INDEX feedback_item ON feedback(item_id);
+        """.trimIndent(),
+        // 8: screenshots (D190 to D195). What the person decided about a screenshot's full image: keep it ('keep'), or it was removed
+        // ('removed', at = when) while its text, facts and a small preview (an attachment of kind 'thumb') stay. One row per item at most;
+        // forgotten with the item. And two indexes for the queries that must stay fast over years of screenshots: the waiting picture
+        // jobs (newest first, and the oldest for the 5-day line) and a source's items by time (the old-screenshot review).
+        """
+        CREATE TABLE image_expiry(
+            item_id TEXT PRIMARY KEY,
+            state TEXT NOT NULL,
+            at INTEGER NOT NULL
+        );
+        CREATE INDEX jobs_kind_state ON jobs(kind, state, created_at);
+        CREATE INDEX items_source_created ON items(source, created_at);
         """.trimIndent(),
     )
 

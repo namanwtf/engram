@@ -93,7 +93,7 @@ class ExportRejectTest {
     @Test fun anotherVersionIsRefusedWithItsOwnReason() {
         assertRejected(file.copyOf().also { it[4] = 2 }, p.words, ExportException.Reason.UNSUPPORTED_VERSION)
         val text = String(file, 7, bodyStart(file) - 7, Charsets.UTF_8)
-        // format 1 holds schemas 5 to 7 and nothing else: an earlier schema is refused as older, a later one as newer
+        // format 1 holds schemas 5 to 8 and nothing else: an earlier schema is refused as older, a later one as newer
         val schema = "schema=${ExportFormat.FORMAT1_SCHEMA}\n"
         val cases = listOf(
             schema to ("schema=${ExportFormat.FORMAT1_MIN_SCHEMA - 1}\n" to true), schema to ("schema=1\n" to true),

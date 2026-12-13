@@ -40,7 +40,7 @@ class MigrationSevenTest {
 
             val db = JdbcSqlDb(file)
             Schema.migrate(db)
-            assertEquals(7, db.queryOne("PRAGMA user_version") { it.getInt(0) })
+            assertEquals(Schema.VERSION, db.queryOne("PRAGMA user_version") { it.getInt(0) })
             for (table in listOf("matters", "feedback")) assertEquals(0, db.count("SELECT COUNT(*) FROM $table"))
             val store = MemoryStore(db, keys, blobs, HashingEmbedder(), RuleExtractor, { t + 1000 }, zone).also { it.open() }
             assertEquals("visa papers for Asha on Friday", store.getItem(note)!!.text)
@@ -51,7 +51,7 @@ class MigrationSevenTest {
             assertEquals(2L, db.count("SELECT COUNT(*) FROM matters"))
             assertEquals(1, store.matters.events().size)
             Schema.migrate(db) // again: nothing to do
-            assertEquals(7, db.queryOne("PRAGMA user_version") { it.getInt(0) })
+            assertEquals(Schema.VERSION, db.queryOne("PRAGMA user_version") { it.getInt(0) })
             db.close()
         } finally { file.delete() }
     }

@@ -8,14 +8,14 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
- * Format 1 holds schemas 5 to 7 (schemas 6 and 7 only added tables, D145 and D170). This walks every table and column of a migrated store and checks that each one is either in the
+ * Format 1 holds schemas 5 to 8 (schemas 6 and 7 only added tables, D145 and D170; schema 8 a table and a file kind, D193). This walks every table and column of a migrated store and checks that each one is either in the
  * export or left out on purpose, so a migration that adds a table or a column cannot quietly drop data from exports: it fails here
  * until the column is exported (a new format) or put on the list below with the reason.
  */
 class ExportSchemaGuardTest {
     /** Tables that are not in an export at all, and why. */
     private val tablesLeftOut = mapOf(
-        "meta" to "the schema version of this database, compaction flags, the health report's times per source (D122) and the snooze and still-open marks of open loops (D186), which belong to this phone",
+        "meta" to "the schema version of this database, compaction flags, the health report's times per source (D122), the snooze and still-open marks of open loops (D186) and the image expiry setting (D192), which belong to this phone",
         "embeddings" to "vectors, made again by analysis",
         "jobs" to "work queued on this phone; a restore queues what is still needed",
         "audit" to "the activity log of the old phone",

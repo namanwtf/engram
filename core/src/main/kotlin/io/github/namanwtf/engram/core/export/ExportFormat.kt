@@ -89,15 +89,17 @@ class ExportHeader internal constructor(
 object ExportFormat {
     const val FORMAT = 1
     /**
-     * Format 1 holds the tables and columns of database schema 7, and only those: the header says so. A migration that changes what is
+     * Format 1 holds the tables and columns of database schema 8, and only those: the header says so. A migration that changes what is
      * stored needs a new format or new tables of this one (a guard test walks the schema to make sure of it).
      * Schema 5 (titles and summaries, D103) came before format 1 shipped, so it is part of format 1: the person's own summary is
      * exported; the titles and summaries the rules make are made again by analysis after a restore. Schema 6 (calls and places, D145)
      * only added tables, which come after all the others ([Table.since]): a file of schema 5 is read as it is, and simply has none of
      * them; a file of schema 5 that holds a row of one is damaged. Schema 7 (what matters to the
-     * person, D170) did the same: a file of schema 5 or 6 has none of its tables.
+     * person, D170) did the same: a file of schema 5 or 6 has none of its tables. Schema 8 (screenshot images, D193) likewise only
+     * added a table and a kind of file, the small preview of a screenshot (`thumb`, [FILE_KINDS_SINCE]): a file of an earlier schema
+     * that holds either is damaged. An older build refuses a file of a later schema as made by a newer Engram.
      */
-    const val FORMAT1_SCHEMA = 7
+    const val FORMAT1_SCHEMA = 8
     /** The oldest schema format 1 reads (see [FORMAT1_SCHEMA]). */
     const val FORMAT1_MIN_SCHEMA = 5
     const val MAX_HEADER = 4096
@@ -270,12 +272,20 @@ internal enum class Table(val code: Int, val sqlName: String, val cols: List<Col
         Col("entity_id", ColType.TEXT, true), Col("ends_at", ColType.INT, true), Col("created_at", ColType.INT), Col("updated_at", ColType.INT)), since = 7),
     /** The person's taps on "Not important" and "More like this" (schema 7, D173), next to their items. */
     FEEDBACK(17, "feedback", listOf(Col("id", ColType.TEXT), Col("ts", ColType.INT), Col("signal", ColType.TEXT), Col("item_id", ColType.TEXT), Col("shown", ColType.TEXT),
-        Col("person", ColType.TEXT, true), Col("app", ColType.TEXT, true), Col("goal_id", ColType.TEXT, true), Col("off", ColType.TEXT)), since = 7);
+        Col("person", ColType.TEXT, true), Col("app", ColType.TEXT, true), Col("goal_id", ColType.TEXT, true), Col("off", ColType.TEXT)), since = 7),
+    /** What the person decided about a screenshot's full image: kept, or removed and when (schema 8, D193). Its text and preview stay. */
+    IMAGE_EXPIRY(18, "image_expiry", listOf(Col("item_id", ColType.TEXT), Col("state", ColType.TEXT), Col("at", ColType.INT)), since = 8);
 
     companion object {
         fun of(code: Int): Table? = entries.firstOrNull { it.code == code }
     }
 }
+
+/**
+ * The kinds of file format 1 carries, by the schema that brought them: pictures, sound and other files from the start, and the small
+ * preview of a screenshot (`thumb`, D192) since schema 8. A file of a kind its export's schema did not have is damaged.
+ */
+internal val FILE_KINDS_SINCE = mapOf("image" to 5, "audio" to 5, "file" to 5, "thumb" to 8)
 
 internal val FILE_COLS = listOf(Col("id", ColType.TEXT), Col("item_id", ColType.TEXT), Col("kind", ColType.TEXT), Col("mime", ColType.TEXT),
     Col("size", ColType.INT), Col("created_at", ColType.INT))

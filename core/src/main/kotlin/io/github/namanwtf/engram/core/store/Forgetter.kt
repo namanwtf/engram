@@ -18,10 +18,11 @@ import kotlinx.serialization.json.jsonPrimitive
 data class ForgetReport(val items: Int, val files: Int)
 
 /**
- * Forget cascades through the event log, items, attachments (rows, keys and files), text read from pictures (OCR), extractions, graph
- * links, commitments, cards, embeddings, full-text rows, queued jobs, transcript records, pending confirmations, the feedback taps on the
- * item (D173) and the marks of open loops (a snooze, "still open"), then the in-memory vector index. Forgetting a person also takes them
- * off the important list and the labels, with every tap about them. After the transaction the files
+ * Forget cascades through the event log, items, attachments (rows, keys and files: a screenshot's preview too), text read from pictures
+ * (OCR), what was decided about a screenshot's image, extractions, graph links, commitments, cards, embeddings, full-text rows, queued
+ * jobs, transcript records, pending confirmations, the feedback taps on the item (D173) and the marks of open loops (a snooze, "still
+ * open"), then the in-memory vector index. Forgetting a person also takes them off the important list and the labels, with every tap
+ * about them. After the transaction the files
  * are deleted, the full-text segments are merged and the database is vacuumed so no page keeps the old text (secure_delete is on for
  * the SQLCipher handle). The audit log records that a forget happened and how much, never what.
  */
@@ -137,7 +138,7 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
         val r = forgetItems(ids, "all", tombstone = false)
         db.transaction {
             db.execute("INSERT INTO forget_lock(id) VALUES(1)")
-            for (t in listOf("links", "commitments", "entity_aliases", "entities", "extractions", "recognized_text", "cards", "jobs", "transcripts", "pending_confirmations", "events", "source_tombstones", "calls", "stays", "places")) db.execute("DELETE FROM $t")
+            for (t in listOf("links", "commitments", "entity_aliases", "entities", "extractions", "recognized_text", "cards", "jobs", "transcripts", "pending_confirmations", "events", "source_tombstones", "calls", "stays", "places", "image_expiry")) db.execute("DELETE FROM $t")
             HealthMarks.forget(db, null)
             store.loops.forgetAllMarks()
             // the call log is not read again before now (the forgotten calls of the last days would come back), and no stay is open
@@ -183,6 +184,7 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
                 db.execute("DELETE FROM recognized_text WHERE item_id = ?", listOf(id))
                 db.execute("DELETE FROM jobs WHERE item_id = ?", listOf(id))
                 db.execute("DELETE FROM transcripts WHERE item_id = ?", listOf(id))
+                db.execute("DELETE FROM image_expiry WHERE item_id = ?", listOf(id)) // a screenshot's kept or removed image (D193)
                 db.execute("DELETE FROM cards WHERE item_id = ?", listOf(id))
                 db.execute("DELETE FROM calls WHERE item_id = ?", listOf(id))
                 db.execute("DELETE FROM stays WHERE item_id = ?", listOf(id))

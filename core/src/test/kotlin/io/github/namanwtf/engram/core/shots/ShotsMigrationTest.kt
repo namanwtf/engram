@@ -1,0 +1,67 @@
+package io.github.namanwtf.engram.core.shots
+
+import io.github.namanwtf.engram.core.JdbcSqlDb
+import io.github.namanwtf.engram.core.JdbcSqlDb.Companion.dropSchemaEight
+import io.github.namanwtf.engram.core.crypto.VaultKeys
+import io.github.namanwtf.engram.core.db.Schema
+import io.github.namanwtf.engram.core.db.count
+import io.github.namanwtf.engram.core.db.queryOne
+import io.github.namanwtf.engram.core.extract.RuleExtractor
+import io.github.namanwtf.engram.core.model.CaptureSource
+import io.github.namanwtf.engram.core.model.ItemKind
+import io.github.namanwtf.engram.core.model.NewAttachment
+import io.github.namanwtf.engram.core.model.NewCapture
+import io.github.namanwtf.engram.core.search.HashingEmbedder
+import io.github.namanwtf.engram.core.store.CaptureResult
+import io.github.namanwtf.engram.core.store.MemoryBlobStore
+import io.github.namanwtf.engram.core.store.MemoryStore
+import java.nio.file.Files
+import java.time.ZoneId
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** A database of schema 7 (with what matters to the person) and screenshots in it gets the image states and indexes of D190 to D195, and its old screenshots are offered. */
+class ShotsMigrationTest {
+    @Test fun aVersionSevenDatabaseWithScreenshotsGetsImageStates() {
+        val file = Files.createTempFile("engram-v7-shots", ".db").toFile()
+        try {
+            val keys = VaultKeys(VaultKeys.newMasterKey())
+            val blobs = MemoryBlobStore()
+            val zone = ZoneId.of("Asia/Kolkata")
+            val t = 1_765_000_000_000L
+            val old = JdbcSqlDb.migrated(file)
+            val oldStore = MemoryStore(old, keys, blobs, HashingEmbedder(), RuleExtractor, { t }, zone).also { it.open() }
+            oldStore.consents.set(CaptureSource.SCREENSHOT.wire, true)
+            val shot = (oldStore.capture(NewCapture(CaptureSource.SCREENSHOT, ItemKind.SCREENSHOT, "", "", createdAt = t,
+                attachments = listOf(NewAttachment("image", "image/png", ByteArray(5_000) { it.toByte() })))) as CaptureResult.Stored).itemId
+            val image = oldStore.getItem(shot)!!.attachments.single().id
+            check(oldStore.setImageText(shot, image, "Order delivered", 0.9f, "ocr"))
+            // what matters to the person (schema 7) is there and stays
+            val goal = oldStore.matters.addGoal("Move to Pune by March")!!
+            oldStore.matters.addPerson("Asha Sharma")
+            old.dropSchemaEight()
+            old.execute("PRAGMA user_version = 7")
+            assertTrue(runCatching { old.count("SELECT COUNT(*) FROM image_expiry") }.isFailure, "really schema 7")
+            old.close()
+
+            val db = JdbcSqlDb(file)
+            Schema.migrate(db)
+            assertEquals(Schema.VERSION, db.queryOne("PRAGMA user_version") { it.getInt(0) })
+            assertEquals(0, db.count("SELECT COUNT(*) FROM image_expiry"))
+            val indexes = db.query("SELECT name FROM sqlite_master WHERE type = 'index'") { it.getString(0) }
+            assertTrue(indexes.containsAll(listOf("jobs_kind_state", "items_source_created")))
+            val store = MemoryStore(db, keys, blobs, HashingEmbedder(), RuleExtractor, { t + 40 * DAY }, zone).also { it.open() }
+            assertEquals(listOf(goal), store.matters.goals().map { it.id })
+            assertEquals(listOf("Asha Sharma"), store.matters.importantPeople().map { it.name })
+            // an old screenshot without a preview yet: offered once the app has made one while charging
+            assertEquals(listOf(shot to image), ShotPreviews(store).missing(10))
+            assertEquals(listOf(shot), ExpiryCandidates(store).list().map { it.itemId })
+            assertTrue(ShotPreviews(store).add(shot, "image/webp", ByteArray(2_000) { 1 }))
+            assertEquals(listOf(shot), ImageExpiry(store).remove(listOf(shot)))
+            assertEquals("Order delivered", store.recognizedText(shot).single().text)
+            Schema.migrate(db)
+            db.close()
+        } finally { file.delete() }
+    }
+}

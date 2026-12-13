@@ -152,7 +152,8 @@ object OcrItem {
             ?: return if (stop()) OcrOutcome.Locked else OcrOutcome.NoPicture
         val pictures = item.attachments.filter { it.kind == "image" }
         if (pictures.isEmpty()) {
-            store { setImageText(itemId, null, "", 0f, "none") } // nothing to read: the job is done
+            // nothing to read: the job is done. A screenshot whose image was removed (D193) keeps the reading it had.
+            store { if (recognizedText(itemId).isEmpty()) setImageText(itemId, null, "", 0f, "none") else closeJob(itemId, MemoryStore.JOB_OCR) }
             return OcrOutcome.NoPicture
         }
         val results = ArrayList<Triple<String, String, Float>>()

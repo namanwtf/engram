@@ -23,6 +23,7 @@ import io.github.namanwtf.engram.core.places.Geo
 import io.github.namanwtf.engram.core.places.StayConfig
 import io.github.namanwtf.engram.core.search.Text
 import io.github.namanwtf.engram.core.store.LocalSources
+import io.github.namanwtf.engram.core.shots.ShotFiles
 import io.github.namanwtf.engram.core.store.MemoryStore
 import io.github.namanwtf.engram.core.store.PlaceLabel
 import java.io.FilterInputStream
@@ -154,6 +155,11 @@ class Restorer(private val store: MemoryStore) {
                         ) +
                             db.count("SELECT COUNT(*) FROM recognized_text r WHERE r.attachment_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM attachments a WHERE a.id = r.attachment_id AND a.item_id = r.item_id)")
                         if (orphans > 0) throw damaged("text read from a file that is not in the export")
+                        // an image recorded as removed did not come with its item
+                        val removedButThere = db.count(
+                            "SELECT COUNT(*) FROM image_expiry e JOIN attachments a ON a.item_id = e.item_id AND a.kind = 'image' WHERE e.state = 'removed'",
+                        )
+                        if (removedButThere > 0) throw damaged("an image recorded as removed is in the export")
                         val n = Fields.decode(rec.payload, 0, listOf(Col("n", ColType.INT)))[0] as Long
                         if (n != records) throw damaged("the export says $n records, it holds $records")
                         // reaching the end of the decrypted stream is what proves the last chunk is there and is the last one
@@ -179,7 +185,7 @@ class Restorer(private val store: MemoryStore) {
             if (p.isEmpty()) throw damaged("empty row")
             val t = Table.of(p[0].toInt() and 0xff) ?: throw damaged("unknown table")
             if (filesStarted || t.code < lastTable) throw damaged("rows out of order")
-            // a table the file's schema did not have yet (calls and places came with schema 6, what matters with schema 7)
+            // a table the file's schema did not have yet (calls and places came with schema 6, what matters with 7, the screenshot images with 8)
             if (t.since > header.schema) throw damaged("a table schema ${header.schema} does not have")
             lastTable = t.code
             val v = Fields.decode(p, 1, t.cols)
@@ -303,6 +309,14 @@ class Restorer(private val store: MemoryStore) {
                     if (off.isNotEmpty() && off.split(',').any { FeatureType.parse(it) == null }) throw damaged("feedback undone")
                     insert(t, v)
                 }
+                Table.IMAGE_EXPIRY -> {
+                    // only screenshots have images that can be removed or kept (D190); whether a removed one really came without its
+                    // image is checked at END, once the files are in
+                    id(v[0]); known(v[1], IMAGE_STATES, "image state")
+                    if ((v[2] as Long) <= 0L) throw damaged("image state time")
+                    if (db.count("SELECT COUNT(*) FROM items WHERE id = ? AND source = ?", listOf(v[0], CaptureSource.SCREENSHOT.wire)) == 0L) throw damaged("an image state for an item that is not a screenshot")
+                    insert(t, v)
+                }
             }
         }
 
@@ -366,8 +380,16 @@ class Restorer(private val store: MemoryStore) {
             id(id); id(itemId)
             val fileKind = meta[2] as String; val mime = meta[3] as String
             known(fileKind, FILE_KINDS, "file kind")
+            // a kind of file the export's schema did not have yet (the small preview of a screenshot came with schema 8)
+            if ((FILE_KINDS_SINCE[fileKind] ?: Int.MAX_VALUE) > header.schema) throw damaged("a kind of file schema ${header.schema} does not have")
             if (mime.length > 127 || !MIME.matches(mime)) throw damaged("file type")
-            if ((fileKind == "image" && !mime.startsWith("image/")) || (fileKind == "audio" && !mime.startsWith("audio/"))) throw damaged("file kind and type disagree")
+            if (((fileKind == "image" || fileKind == "thumb") && !mime.startsWith("image/")) || (fileKind == "audio" && !mime.startsWith("audio/"))) throw damaged("file kind and type disagree")
+            // a preview is small and belongs to a screenshot, one per item
+            if (fileKind == "thumb") {
+                if (size > ShotFiles.MAX_THUMB_BYTES) throw ExportException(ExportException.Reason.TOO_LARGE, "a preview of $size bytes")
+                if (db.count("SELECT COUNT(*) FROM items WHERE id = ? AND source = ?", listOf(itemId, CaptureSource.SCREENSHOT.wire)) == 0L) throw damaged("a preview of an item that is not a screenshot")
+                if (db.count("SELECT COUNT(*) FROM attachments WHERE item_id = ? AND kind = 'thumb'", listOf(itemId)) > 0L) throw damaged("two previews of one item")
+            }
             if (size < 0 || size > MAX_FILE_BYTES) throw ExportException(ExportException.Reason.TOO_LARGE, "a file of $size bytes")
             val text = db.queryOne("SELECT text FROM items WHERE id = ?", listOf(itemId)) { it.getString(0) } ?: throw damaged("a file for an item that is not in the export")
             val data = FileBody(reader, size, cancelled)
@@ -473,7 +495,8 @@ class Restorer(private val store: MemoryStore) {
         private val SENSITIVITIES = Sensitivity.entries.map { it.wire }.toSet()
         private val DIRECTIONS = Direction.entries.map { it.name.lowercase() }.toSet()
         private val ITEM_STATES = setOf("active", "done", "archived")
-        private val FILE_KINDS = setOf("image", "audio", "file")
+        private val FILE_KINDS = FILE_KINDS_SINCE.keys
+        private val IMAGE_STATES = setOf(ShotFiles.STATE_KEEP, ShotFiles.STATE_REMOVED)
         private val SOURCES = CaptureSource.entries.map { it.wire }.toSet()
         private val RECOGNIZED_KINDS = setOf(MemoryStore.KIND_OCR)
         private val HASH = Regex("[0-9a-f]{64}")
