@@ -1,0 +1,84 @@
+package io.github.namanwtf.engram.backup
+
+import android.content.Context
+import io.github.namanwtf.engram.core.backup.AutoBackup
+import io.github.namanwtf.engram.core.backup.BackupLedger
+import io.github.namanwtf.engram.core.backup.BackupNames
+
+/**
+ * What Engram keeps about automatic backups, outside the encrypted memory, in a preferences file of its own (`engram_backup`, D136):
+ * the folder's address, the last good backup (name, time, size, how long it took), why the last try failed (a word), how many to keep,
+ * the set id that names this memory's backups, the one file that may be half written, and when "forget everything" last ran. No
+ * content and no key: the threat model says what someone with a copy of the app's data learns from it. Cleared when the vault is
+ * deleted.
+ */
+class BackupPrefs(context: Context) : BackupLedger {
+    private val p = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    /** The folder's tree URI as the system picker gave it, or null when automatic backup is off. */
+    var folder: String?
+        get() = p.getString("folder", null)
+        set(v) { p.edit().apply { if (v == null) remove("folder") else putString("folder", v) }.commit() }
+
+    /** The folder's name as its app shows it, for Settings. */
+    var folderName: String?
+        get() = p.getString("folder_name", null)
+        set(v) { p.edit().apply { if (v == null) remove("folder_name") else putString("folder_name", v) }.apply() }
+
+    /** 8 random hex digits naming this memory's backups (made the first time it is asked for). */
+    val setId: String
+        get() = p.getString("set", null)?.takeIf { BackupNames.isSetId(it) } ?: BackupNames.newSetId().also { p.edit().putString("set", it).commit() }
+
+    var keep: Int
+        get() = p.getInt("keep", AutoBackup.DEFAULT_KEEP).coerceIn(AutoBackup.MIN_KEEP, AutoBackup.MAX_KEEP)
+        set(v) { p.edit().putInt("keep", v.coerceIn(AutoBackup.MIN_KEEP, AutoBackup.MAX_KEEP)).apply() }
+
+    val lastGoodAt: Long? get() = p.getLong("last_at", 0L).takeIf { it > 0L }
+    val lastGoodBytes: Long get() = p.getLong("last_bytes", 0L)
+    val lastGoodTookMs: Long get() = p.getLong("last_took_ms", 0L)
+    val lastGoodName: String? get() = p.getString("last_name", null)
+
+    fun recordGood(name: String, at: Long, bytes: Long, tookMs: Long) {
+        p.edit().putString("last_name", name).putLong("last_at", at).putLong("last_bytes", bytes).putLong("last_took_ms", tookMs)
+            .remove("failure").remove("failure_at").commit()
+    }
+
+    /** Why the last try did not give a backup ([BackupFailure] by name), and when; cleared by the next good one. */
+    val lastFailure: BackupFailure? get() = p.getString("failure", null)?.let { n -> BackupFailure.entries.firstOrNull { it.name == n } }
+    val lastFailureAt: Long get() = p.getLong("failure_at", 0L)
+
+    fun recordFailure(f: BackupFailure, at: Long) { p.edit().putString("failure", f.name).putLong("failure_at", at).apply() }
+
+    /** The ledger of [io.github.namanwtf.engram.core.backup.AutoBackup]: written to disk before the file is (commit, not apply). */
+    override var writing: String?
+        get() = p.getString("writing", null)
+        set(v) { p.edit().apply { if (v == null) remove("writing") else putString("writing", v) }.commit() }
+
+    /** When "forget everything" last ran while a folder was chosen: backups older than this still hold what was forgotten. 0 = none. */
+    var forgotEverythingAt: Long
+        get() = p.getLong("forgot_all_at", 0L)
+        set(v) { p.edit().putLong("forgot_all_at", v).apply() }
+
+    fun clear() { p.edit().clear().commit() }
+
+    companion object { const val FILE = "engram_backup" }
+}
+
+/** Why a backup was not made. Each has a sentence in Settings > Backup. */
+enum class BackupFailure {
+    /** Engram locked while it was writing (or was locked when the job ran). */
+    LOCKED,
+    /** This memory keeps no backup words (made by 0.1.0): nothing can key the file. */
+    NO_WORDS,
+    /** The folder cannot be opened any more (removed, the drive unplugged, the grant taken away). */
+    NO_ACCESS,
+    /** Writing to the folder failed (most often: no room). */
+    WRITE_FAILED,
+    /** The file did not read back from the folder as the whole export that was written; it was deleted. */
+    CHECK_FAILED,
+    /** A file kept in this memory could not be read. */
+    STORED_DAMAGED,
+    /** The person stopped it, or Android did (charging ended). */
+    STOPPED,
+    FAILED,
+}

@@ -153,6 +153,7 @@ private fun auditActionRes(action: String): Int? = when (action) {
     "confirmation_accepted" -> R.string.audit_action_confirm_accepted
     "confirmation_rejected" -> R.string.audit_action_confirm_rejected
     "export" -> R.string.audit_action_export
+    io.github.namanwtf.engram.core.backup.AutoBackup.AUDIT_ACTION -> R.string.audit_action_backup
     "restore" -> R.string.audit_action_restore
     else -> null
 }

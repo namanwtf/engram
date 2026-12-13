@@ -13,6 +13,8 @@ class SessionModels(val controller: AppController, val scope: CoroutineScope) {
     val privacy = PrivacyModel(controller, scope)
     val export = ExportModel(controller, scope)
     val backup = BackupModel(controller, scope)
+    /** Automatic backup into the folder the person picked (D130). */
+    val autoBackup = AutoBackupModel(controller, scope)
     /** AI from Atom (D110): off until the person turns it on; every request is a tap. */
     val ai = AiModel(controller, scope)
     /** "Set up Engram" and the health of the sources (D120, D122): computed when the memory opens or changes, and on return to a screen. */

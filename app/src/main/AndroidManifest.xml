@@ -196,5 +196,12 @@
             android:name=".ocr.OcrJobService"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Writes the automatic backup into the folder the person picked: while charging and Engram is open, at most once a day, or
+             on "Back up now" (JobScheduler, no polling, no wake lock, no network). -->
+        <service
+            android:name=".backup.BackupJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
 </manifest>

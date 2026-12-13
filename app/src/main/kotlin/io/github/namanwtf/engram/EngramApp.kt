@@ -32,6 +32,9 @@ class EngramApp : Application() {
     /** For work that must finish even when the screen that started it goes away (saving a voice note). */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /** Automatic backup into the folder the person picked (D130): armed at unlock, stopped at lock. */
+    val backups: io.github.namanwtf.engram.backup.Backups by lazy { io.github.namanwtf.engram.backup.Backups(this, vault) }
+
     /** Imported model files (public, not part of the encrypted memory). */
     val models: ModelPacks by lazy { ModelPacks(this) }
 
@@ -54,8 +57,10 @@ class EngramApp : Application() {
         // voice notes and pictures are turned into text while charging, and only while the memory is open: arm a job when something waits, drop both at lock
         appScope.launch {
             combine(vault.state, vault.pendingInbox) { s, n -> s to n }.collect { (state, _) ->
-                if (state == VaultState.UNLOCKED) armTranscription()
+                if (state == VaultState.UNLOCKED) { armTranscription(); backups.armIfDue() }
                 else {
+                    // a backup needs the open memory: the jobs go (a run in progress sees the lock at its next record and stops)
+                    io.github.namanwtf.engram.backup.BackupJobService.cancelAll(this@EngramApp)
                     // both model jobs are armed only while the memory is open (arming at unlock goes through the inbox drain)
                     runCatching { TranscribeJobService.cancel(this@EngramApp) }
                     io.github.namanwtf.engram.ocr.OcrJobService.cancel(this@EngramApp)

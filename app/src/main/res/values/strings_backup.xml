@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Automatic backup (Settings > Backup, D130 to D136) -->
+    <string name="autobackup_section">Automatic backup</string>
+    <string name="autobackup_body">Engram can keep an encrypted copy of your memory in a folder you choose: on this phone, an SD card, a USB drive, or a folder your own sync app copies elsewhere. Engram itself never uses the internet. It backs up at most once a day, while the phone is charging and Engram is open, and whenever you tap Back up now.</string>
+    <string name="autobackup_choose">Choose a folder</string>
+    <string name="autobackup_folder">Folder: %1$s</string>
+    <string name="autobackup_change">Change folder</string>
+    <string name="autobackup_change_note">Backups already in a folder you leave stay there. Delete them yourself if you no longer want them.</string>
+    <string name="autobackup_stop">Stop backing up to this folder</string>
+    <string name="autobackup_never">No backup yet.</string>
+    <string name="autobackup_last_today">Last backup: today</string>
+    <plurals name="autobackup_last_days">
+        <item quantity="one">Last backup: %1$d day ago</item>
+        <item quantity="other">Last backup: %1$d days ago</item>
+    </plurals>
+    <string name="autobackup_last_detail">%1$s · %2$s · took %3$s</string>
+    <string name="autobackup_late">Engram backs up by itself only while it is open on the charger. Open it while charging, or tap Back up now.</string>
+    <string name="autobackup_now">Back up now</string>
+    <string name="autobackup_writing">Backing up: %1$d%%</string>
+    <string name="autobackup_checking">Reading the backup back to check it: %1$d%%</string>
+    <string name="autobackup_keep_open">Keep Engram open until it is done. If it locks, the backup stops and nothing half written is left in the folder.</string>
+    <plurals name="autobackup_keep_value">
+        <item quantity="one">Keep the last %1$d backup</item>
+        <item quantity="other">Keep the last %1$d backups</item>
+    </plurals>
+    <string name="autobackup_keep_less">Keep fewer backups</string>
+    <string name="autobackup_keep_more">Keep more backups</string>
+    <string name="autobackup_words_unsaved">You have not said you saved your backup words. Without them a backup cannot be opened, on this phone or any other. Show them above and write them down.</string>
+    <string name="autobackup_needs_words">This memory does not keep its backup words, so Engram cannot lock a backup by itself. Type your words above to keep them.</string>
+    <string name="autobackup_restore_note">On a new phone, choose a backup file with Restore from a backup on the first screen and type your 17 backup words. Nothing else is needed: not this phone, and no other file.</string>
+    <plurals name="autobackup_forget_note">
+        <item quantity="one">Forgotten things are left out of the next backup. An older backup is deleted only after a newer one is written and checked, so once %1$d newer backup is made, nothing you forgot is left in this folder. Copies your sync app or cloud keeps are out of Engram\'s reach.</item>
+        <item quantity="other">Forgotten things are left out of the next backup. An older backup is deleted only after a newer one is written and checked, so once %1$d newer backups are made, nothing you forgot is left in this folder. Copies your sync app or cloud keeps are out of Engram\'s reach.</item>
+    </plurals>
+    <string name="autobackup_failed_locked">The last backup stopped because Engram locked. Nothing half written was left.</string>
+    <string name="autobackup_failed_no_access">Engram can no longer open the backup folder. Choose it again.</string>
+    <string name="autobackup_failed_write">The last backup could not be written to the folder. Is there room?</string>
+    <string name="autobackup_failed_check">The last backup did not read back correctly from the folder, so it was deleted. The older backups are as they were.</string>
+    <string name="autobackup_failed_stored">A file kept in this memory could not be read, so the last backup was not made.</string>
+    <string name="autobackup_failed_stopped">The last backup was stopped. Nothing half written was left.</string>
+    <string name="autobackup_failed">The last backup did not finish. Nothing half written was left.</string>
+    <string name="autobackup_failed_when">%1$s (%2$s)</string>
+    <string name="autobackup_delete_old_title">Delete old backups now?</string>
+    <string name="autobackup_delete_old_body">The backups made before you forgot everything still hold what you forgot, and open with your old backup words. Engram can delete them from the backup folder now. Copies your sync app or cloud keeps are out of its reach.</string>
+    <string name="autobackup_delete_old">Delete old backups now</string>
+    <string name="autobackup_delete_old_keep">Keep them</string>
+    <string name="autobackup_deleted">Old backups deleted: %1$s.</string>
+    <string name="autobackup_delete_failed">The old backups could not be deleted. Is the backup folder still there?</string>
+    <string name="autobackup_folder_failed">Engram could not use that folder. Choose another one.</string>
+    <string name="autobackup_no_picker">No app on this phone can choose a folder.</string>
+    <string name="audit_action_backup">Wrote an automatic backup</string>
+</resources>

@@ -136,6 +136,12 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         return runCatching { synchronized(s.store.lock) { words.exportRoot(if (session === s) s.keys else null) } }.getOrNull()
     }
 
+    /**
+     * Whether this vault keeps backup words at all (the sealed file exists; it is opened, and checked, only by [storedExportRoot]). Needs
+     * no key: automatic backup (D130) says "type your words" for a memory that has none.
+     */
+    fun keepsBackupWords(): Boolean = words.exists()
+
     private fun createWith(entropy: ByteArray) {
         check(_state.value == VaultState.UNINITIALIZED) { "vault exists" }
         // an earlier attempt that died half-way left files but no vault.ok: start clean
@@ -511,6 +517,8 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         runCatching { io.github.namanwtf.engram.voice.TranscribeJobService.cancel(context) }
         runCatching { ModelPacks.deleteAll(context) } // imported models go too, OCR and speech: "delete the vault" leaves nothing of Engram behind
         AppPrefs(context).clear()
+        // automatic backup (D136): the folder's grant goes back to Android and its settings go; the backups stay in the folder
+        runCatching { (context.applicationContext as? EngramApp)?.backups?.forgetSetup() ?: io.github.namanwtf.engram.backup.BackupPrefs(context).clear() }
         runCatching { Reminders.clearAll(context) }
         (context.applicationContext as? EngramApp)?.setHideInScreenshots(true) // the settings went back to their defaults
         runCatching { NotificationAccess.setListening(context, false) } // every source is off again, the listener with it

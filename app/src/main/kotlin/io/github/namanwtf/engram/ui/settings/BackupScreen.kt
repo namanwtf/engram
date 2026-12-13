@@ -152,6 +152,7 @@ fun BackupScreen(models: SessionModels, onBack: (() -> Unit)?) {
         }
     }
     BackupContent(view = view, noScreenLock = noLock, onBack = onBack, actions = actions) {
+        AutoBackupSection(models.autoBackup)
         ExportSection(export, privacyState, privacy, auth)
     }
 }

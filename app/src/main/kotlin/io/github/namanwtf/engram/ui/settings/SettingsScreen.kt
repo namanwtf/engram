@@ -136,7 +136,11 @@ fun SettingsPageScreen(page: SettingsPage, models: SessionModels, onBack: (() ->
                         AuditSection(state)
                         MetricsSection(state.metrics)
                     }
-                    SettingsPage.FORGET -> ForgetSection(state, privacy)
+                    SettingsPage.FORGET -> {
+                        ForgetSection(state, privacy)
+                        // after "forget everything": the backups made before it still hold what was forgotten (D134)
+                        DeleteOldBackupsOffer(models.autoBackup)
+                    }
                     SettingsPage.BACKUP, SettingsPage.SETUP -> Unit
                 }
             }
