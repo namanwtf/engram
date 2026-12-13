@@ -216,9 +216,9 @@ class OpenLoops internal constructor(private val store: MemoryStore) {
      * the family chat) was put to them, not to the owner.
      */
     private fun repliesOwed(now: Long, marks: Map<String, Mark>): List<OpenLoop> {
-        val rows = questionRows("me", "i.direction = 'incoming'", now - AGE_OUT_MS, markedItems(marks, LoopKind.REPLY_OWED)).distinctBy { it.itemId }
+        val rows = questionRows("me", "i.direction = 'incoming'", now - AGE_OUT_MS, now, markedItems(marks, LoopKind.REPLY_OWED)).distinctBy { it.itemId }
         if (rows.isEmpty()) return emptyList()
-        val replies = Latest.of(db, "outgoing", rows.minOf { it.created })
+        val replies = Latest.of(db, "outgoing", rows.minOf { it.created }, now)
         val out = ArrayList<OpenLoop>()
         for (r in rows) {
             if (replies.after(r.thread, r.sender, r.created)) continue
@@ -256,9 +256,9 @@ class OpenLoops internal constructor(private val store: MemoryStore) {
      * Sharma), unlike a call's name (D181), which the phone wrote and which must be the person's name or an alias.
      */
     private fun asked(now: Long, marks: Map<String, Mark>): List<OpenLoop> {
-        val rows = questionRows("them", "i.direction != 'incoming'", now - AGE_OUT_MS, markedItems(marks, LoopKind.I_ASKED), minConfidence = AskConfidence.UNSURE)
+        val rows = questionRows("them", "i.direction != 'incoming'", now - AGE_OUT_MS, now, markedItems(marks, LoopKind.I_ASKED), minConfidence = AskConfidence.UNSURE)
         if (rows.isEmpty()) return emptyList()
-        val answers = Latest.of(db, "incoming", rows.minOf { it.created })
+        val answers = Latest.of(db, "incoming", rows.minOf { it.created }, now)
         val out = ArrayList<OpenLoop>()
         val seen = HashSet<String>()
         for (r in rows) {
@@ -295,12 +295,13 @@ class OpenLoops internal constructor(private val store: MemoryStore) {
             (thread != null && (byThread[thread] ?: Long.MIN_VALUE) > at) || (sender != null && (bySender[sender] ?: Long.MIN_VALUE) > at)
 
         companion object {
-            fun of(db: io.github.namanwtf.engram.core.db.SqlDb, direction: String, since: Long): Latest {
+            /** The newest memory in each conversation and from each sender, in ([since], [until]]: never one dated after now (D187). */
+            fun of(db: io.github.namanwtf.engram.core.db.SqlDb, direction: String, since: Long, until: Long): Latest {
                 val byThread = HashMap<String, Long>()
                 val bySender = HashMap<String, Long>()
                 db.query(
-                    "SELECT thread, sender, MAX(created_at) FROM items INDEXED BY items_created WHERE created_at > ? AND direction = ? GROUP BY thread, sender",
-                    listOf(since, direction),
+                    "SELECT thread, sender, MAX(created_at) FROM items INDEXED BY items_created WHERE created_at > ? AND created_at <= ? AND direction = ? GROUP BY thread, sender",
+                    listOf(since, until, direction),
                 ) { r ->
                     val at = r.getLong(2)
                     r.getStringOrNull(0)?.let { byThread.merge(it, at, ::maxOf) }
@@ -333,9 +334,9 @@ class OpenLoops internal constructor(private val store: MemoryStore) {
      * The questions put to [askedOf] in the active memories made since [since] (read through the time index, so only that window is
      * read), and in the memories [alsoItems] (marked ones, by id); newest memory first, in the order of the text.
      */
-    private fun questionRows(askedOf: String, direction: String, since: Long, alsoItems: List<String>, minConfidence: Double = 0.6): List<QuestionRow> {
+    private fun questionRows(askedOf: String, direction: String, since: Long, until: Long, alsoItems: List<String>, minConfidence: Double = 0.6): List<QuestionRow> {
         val tail = listOf(minConfidence, "%\"${QuestionAttrs.ASKED_OF}\":\"$askedOf\"%")
-        val rows = db.query(questionSql(direction, byIds = 0), listOf<Any?>(since) + tail, ::questionRow).toMutableList()
+        val rows = db.query(questionSql(direction, byIds = 0), listOf<Any?>(since, until) + tail, ::questionRow).toMutableList()
         if (alsoItems.isNotEmpty()) {
             val have = rows.mapTo(HashSet()) { it.itemId }
             for (chunk in alsoItems.filter { it !in have }.chunked(500)) rows += db.query(questionSql(direction, byIds = chunk.size), chunk + tail, ::questionRow)
@@ -381,7 +382,7 @@ class OpenLoops internal constructor(private val store: MemoryStore) {
      */
     private fun promises(now: Long, marks: Map<String, Mark>, mine: Boolean, theirs: Boolean): List<OpenLoop> {
         val rows = ArrayList<PromiseRow>()
-        rows += db.query(promiseSql(PromiseWindow.RECENT), listOf(now - AGE_OUT_MS), ::promiseRow)
+        rows += db.query(promiseSql(PromiseWindow.RECENT), listOf(now - AGE_OUT_MS, now), ::promiseRow)
         rows += db.query(promiseSql(PromiseWindow.DATED), listOf(now - DATED_CLOSE_MS, now - AGE_OUT_MS), ::promiseRow)
         val marked = markedItems(marks, LoopKind.MY_PROMISE, LoopKind.THEIR_PROMISE)
         for (chunk in marked.chunked(500)) rows += db.query(promiseSql(PromiseWindow.BY_IDS, chunk.size), chunk, ::promiseRow)
@@ -520,7 +521,8 @@ class OpenLoops internal constructor(private val store: MemoryStore) {
         /** The query of [questionRows]: through the time index ([byIds] = 0), or for [byIds] memories by id. */
         internal fun questionSql(direction: String, byIds: Int): String {
             val from = if (byIds == 0) "items i INDEXED BY items_created" else "items i"
-            val where = if (byIds == 0) "i.created_at >= ?" else "i.id IN (${List(byIds) { "?" }.joinToString(",")})"
+            // never a memory dated after now (a clock set wrong, then put right): it would never age out (D187)
+            val where = if (byIds == 0) "i.created_at >= ? AND i.created_at <= ?" else "i.id IN (${List(byIds) { "?" }.joinToString(",")})"
             // +e.kind: the join goes from the memories in the window to their facts, never through every question ever found
             return "SELECT i.id, i.created_at, i.sender, i.thread, i.app, i.sensitivity, e.value, e.attrs, e.confidence, i.source FROM $from " +
                 "JOIN extractions e ON e.item_id = i.id WHERE $where AND $direction AND i.state = 'active' AND +e.kind = 'question' " +
@@ -542,7 +544,7 @@ class OpenLoops internal constructor(private val store: MemoryStore) {
             }
             val (from, where) = when (window) {
                 PromiseWindow.BY_IDS -> "items i" to "i.id IN (${List(ids) { "?" }.joinToString(",")})"
-                else -> "items i INDEXED BY items_created" to "i.created_at >= ?"
+                else -> "items i INDEXED BY items_created" to "i.created_at >= ? AND i.created_at <= ?"
             }
             return cols + "FROM $from JOIN commitments c ON c.item_id = i.id " + rest + "WHERE $where AND $kept"
         }

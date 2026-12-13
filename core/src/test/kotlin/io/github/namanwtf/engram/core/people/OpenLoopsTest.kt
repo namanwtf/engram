@@ -261,6 +261,19 @@ class OpenLoopsTest {
         assertTrue(g.loops().isEmpty())
     }
 
+    @Test fun aMemoryDatedAfterNowIsNoLoopUntilThen() {
+        val f = fixture()
+        val ask = f.message("Can you send me the deck?", from = "Asha")
+        val promise = f.message("I will send the invoice soon.", from = "Ravi")
+        assertEquals(2, f.loops().size)
+        // written while the phone's clock was a year ahead, then the clock was put right: never left open for a year
+        val ahead = f.clock + 365 * day
+        f.db.execute("UPDATE items SET created_at = ? WHERE id IN (?, ?)", listOf(ahead, ask, promise))
+        assertTrue(f.loops().isEmpty(), f.loops().toString())
+        f.clock = ahead + h
+        assertEquals(setOf(ask, promise), f.loops().map { it.itemId }.toSet())
+    }
+
     @Test fun aSnoozePastTheAgeOutBringsTheLoopBackCountingFromItsEnd() {
         val f = fixture()
         f.message("Can you send me the deck?", from = "Asha")
