@@ -243,16 +243,20 @@ class PrivacyModel(private val c: AppController, private val scope: CoroutineSco
         scope.launch {
             if (!purgeInbox(null)) { c.message(R.string.msg_forget_failed); return@launch }
             if (c.changeAndSay(null, R.string.msg_forget_failed) { forgetter.forgetAll() } !is Outcome.Ok) return@launch
-            withContext(Dispatchers.IO) {
+            val words = withContext(Dispatchers.IO) {
                 io.github.namanwtf.engram.remind.Reminders.retainOnly(c.app, emptySet()) // nothing is left to be reminded of
                 // the words that opened the old memory stop working; new ones are made for the empty one (D100)
                 // the card comes back first, so a change of key cut off by a crash (finished at the next unlock, D139) still shows it
                 c.prefs.backupCardGone = false; c.prefs.backupCardSnoozedUntil = 0
-                c.vault.replaceBackupWordsAfterForget()
+                // on failure nothing changed: the old words still open the (now empty) memory and stay kept
+                val r = runCatching { c.vault.replaceBackupWordsAfterForget() }
                 // the backups already in the folder still hold everything: Settings offers to delete them now (D134)
                 c.app.backups.forgotEverything()
+                r
             }
             c.message(if (purgeInbox(null)) R.string.msg_forgotten_all else R.string.msg_forget_failed)
+            // the memory is empty, but its key could not be changed: said, so the person can free space and make new words
+            if (words.exceptionOrNull() is io.github.namanwtf.engram.core.vault.NotEnoughSpaceException) c.message(R.string.forget_new_words_no_space)
         }
     }
 

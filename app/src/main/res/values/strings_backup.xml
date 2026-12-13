@@ -53,6 +53,7 @@
     <string name="autobackup_delete_old_body">The backups that were in the folder when you forgot everything still hold what you forgot, and open with your old backup words. Engram can delete exactly those from the backup folder now. Copies your sync app or cloud keeps are out of its reach.</string>
     <string name="autobackup_delete_old">Delete old backups now</string>
     <string name="backup_new_no_space">Not enough free storage to make new words: Engram needs about the size of your memory free while it changes the key. Free some space and try again. Your old words still work.</string>
+    <string name="forget_new_words_no_space">Everything was forgotten, but Engram could not give the memory new backup words: there is not enough free storage. Your old words still open it. Free some space, then make new words in Settings, Backup.</string>
     <string name="unlock_no_space">Engram was changing the key of your memory and needs free storage to finish, about the size of the memory. Free some space on the phone and try again. Nothing is lost.</string>
     <string name="autobackup_delete_old_words_title">Delete old backups (they open with your old words)?</string>
     <string name="autobackup_delete_old_words_body">The backups that were in the folder when you made new words still open with your old backup words, and hold what was in Engram then. Engram can delete exactly those from the backup folder now. Copies your sync app or cloud keeps are out of its reach.</string>

@@ -249,7 +249,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
      * Vault's monitor, so an unlock is never kept waiting by it. Call off the main thread.
      */
     fun lockedGeneration(): Long? {
-        if (_state.value != VaultState.LOCKED) return null
+        if (_state.value != VaultState.LOCKED || changingKey) return null
         val g = generation.get()
         awaitClose()
         if (session != null || _state.value != VaultState.LOCKED || !File(root, "vault.ok").exists()) return null
@@ -257,7 +257,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     }
 
     /** True while nothing has opened, recovered, restored or deleted the vault since [lockedGeneration] returned [g]. */
-    fun stillLocked(g: Long): Boolean = generation.get() == g && session == null && _state.value == VaultState.LOCKED
+    fun stillLocked(g: Long): Boolean = generation.get() == g && !changingKey && session == null && _state.value == VaultState.LOCKED
 
     /**
      * Restores a vault snapshot (snapshot format 1) onto this phone with the backup words alone ([entropy], zeroed when done), into a
@@ -379,27 +379,47 @@ class Vault(private val context: Context, private val clock: () -> Long = System
      */
     @Synchronized fun newBackupWords(): String {
         val s = session ?: throw IllegalStateException("locked")
-        generation.incrementAndGet() // no snapshot of a vault between two keys
         val before = lockCount // a screen-off lock while the keys change still applies once the memory opens again
         runCatching { drain() } // what waits in the inbox is filed first, so few envelopes need sealing again
-        val m1 = s.keys.masterCopy()
-        val entropy = Recovery.newEntropy()
+        afterDrain()
+        // the session is taken out of use here, or not at all: a lock during the drain (the screen went off) already queued its close,
+        // which wipes the keys, so nothing is changed then. From here no snapshot starts or goes on until the change is over.
+        synchronized(stateLock) {
+            if (session !== s || _state.value != VaultState.UNLOCKED) throw IllegalStateException("locked")
+            changingKey = true
+            generation.incrementAndGet()
+            session = null // without LOCKED shown: the memory opens again in a moment
+        }
         try {
-            closeNow(detach(emit = false))
-            val m2 = try {
-                worker.submit(Callable { rotation.prepare(m1, entropy); rotation.finish(m1) }).get()
-            } catch (e: java.util.concurrent.ExecutionException) {
-                // the memory opens again with whatever key now opens it (the change finishes at the next unlock if it could not now)
-                runCatching { if (!rotation.pending()) open(VaultKeys(m1.copyOf())) else open(VaultKeys(worker.submit(Callable { rotation.finish(m1) }).get())) }
-                    .onFailure { synchronized(stateLock) { _state.value = VaultState.LOCKED } }
-                if (lockCount != before) lock()
-                throw e.cause ?: e
-            }
-            open(VaultKeys(m2))
-            if (lockCount != before) lock() // the screen went off meanwhile: it stays locked (BackupModel then does not show the words)
-            return Recovery.toPhrase(entropy)
-        } finally { m1.fill(0); entropy.fill(0) }
+            val m1 = s.keys.masterCopy() // the session is ours alone now: nothing else closes it or wipes its keys
+            val entropy = Recovery.newEntropy()
+            try {
+                closeNow(s)
+                generation.incrementAndGet() // right before the files change
+                val m2 = try {
+                    worker.submit(Callable { rotation.prepare(m1, entropy); rotation.finish(m1) }).get()
+                } catch (e: java.util.concurrent.ExecutionException) {
+                    // the memory opens again with whatever key now opens it (the change finishes at the next unlock if it could not now)
+                    runCatching { if (!rotation.pending()) open(VaultKeys(m1.copyOf())) else open(VaultKeys(worker.submit(Callable { rotation.finish(m1) }).get())) }
+                        .onFailure { synchronized(stateLock) { _state.value = VaultState.LOCKED } }
+                    if (lockCount != before) lock()
+                    throw e.cause ?: e
+                }
+                open(VaultKeys(m2))
+                if (lockCount != before) lock() // the screen went off meanwhile: it stays locked (BackupModel then does not show the words)
+                return Recovery.toPhrase(entropy)
+            } finally { m1.fill(0); entropy.fill(0) }
+        } finally {
+            generation.incrementAndGet()
+            changingKey = false
+        }
     }
+
+    /** True from the moment [newBackupWords] takes the session until the change of key is over: no snapshot is taken meanwhile. */
+    @Volatile private var changingKey = false
+
+    /** Test hook: runs in [newBackupWords] right after the inbox is drained (a test locks there, as the screen going off would). */
+    @androidx.annotation.VisibleForTesting internal var afterDrain: () -> Unit = {}
 
     /** Finishes a change of the master key that was cut off (from the old or the new [master]); returns the key to open with. */
     private fun finishRotation(master: ByteArray): ByteArray {
@@ -411,8 +431,12 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         } finally { master.fill(0) }
     }
 
-    /** After "forget everything": the words that opened the old memory go, and new ones are made for the empty one. */
-    fun replaceBackupWordsAfterForget(): String? = runCatching { words.delete(); newBackupWords() }.getOrNull()
+    /**
+     * After "forget everything": new words (and a new master key) for the empty memory; the kept words are replaced only when the change
+     * succeeds. Throws as [newBackupWords] does ([io.github.namanwtf.engram.core.vault.NotEnoughSpaceException] among others); nothing
+     * is changed then, and the old words still open the memory.
+     */
+    fun replaceBackupWordsAfterForget(): String = newBackupWords()
 
     /**
      * Locks the memory. Never blocks the caller (it is called from the main thread): the vault is LOCKED and [session] is null when this
@@ -491,6 +515,9 @@ class Vault(private val context: Context, private val clock: () -> Long = System
             // a forget that could not finish compacting last time; one that was put off (a calendar sync removed events) while charging
             runCatching { store.forgetter.compactIfNeeded(includeDue = charging()) }
             runCatching { store.audit.prune() } // the activity log keeps 90 days
+            // envelopes a change of key could not carry to the new key (D139): deleted, and noted as the drain notes a rejected one
+            val dropped = rotation.takeDropped()
+            if (dropped > 0) runCatching { store.audit.log("engram", "inbox_rejected", "none", "envelopes set aside or unreadable were deleted when the key changed", dropped) }
             // a forget by any path takes the reminder of what it removed with it (D104); one made before this version is caught here
             store.forgetter.onForgotten = { ids -> Reminders.cancel(context, ids) }
             runCatching { Reminders.retainOnly(context, Reminders.book(context).all().keys.filter { store.getItem(it) != null }.toSet()) }
