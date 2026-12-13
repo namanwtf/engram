@@ -29,7 +29,8 @@ class AiAuditTest {
         val sent = rows[1]
         assertTrue(sent.allowed)
         assertEquals("io.github.namanwtf.atom", sent.actor)
-        assertEquals("allow_cloud", sent.dataClass)
+        // the person's own notes are personal by the owner's rule (D174): even in the cloud mode they are asked on this phone only
+        assertEquals("on_device_only", sent.dataClass)
         assertEquals(2, sent.n)
         val e = assertNotNull(AiAudit.parse(sent.detail))
         assertEquals("answer", e.task)

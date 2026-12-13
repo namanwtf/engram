@@ -28,11 +28,20 @@ object AiFlow {
     const val INIT_ID = 1
     const val CALL_ID = 2
 
+    /**
+     * The privacy of the request follows what is in it (D174): `allow_cloud` only when the person chose the cloud mode and every item
+     * packed may go to a cloud model ([AiEligibility.mayGoToCloud]: explicit work, after the company confirmation). With any other
+     * item in it, personal by the owner's rule, the whole request is `on_device_only`, so a provider without an on-device model refuses
+     * it rather than sending it to the cloud.
+     */
     fun plan(task: AiTask, items: List<Item>, settings: AiSettings, question: String? = null, deadlineMs: Long = AiProtocol.DEADLINE_MS): AiOutcome<AiPlan> {
-        val privacy = settings.mode.privacy ?: return AiOutcome.Err(AiErrorKind.OFF)
-        val allowed = items.filter { AiEligibility.mayUse(it, settings) }.map(AiEligibility::dataOf)
-        val packed = AiPacker.pack(allowed)
+        val chosen = settings.mode.privacy ?: return AiOutcome.Err(AiErrorKind.OFF)
+        val usable = items.filter { AiEligibility.mayUse(it, settings) }
+        val packed = AiPacker.pack(usable.map(AiEligibility::dataOf))
         if (packed.items.isEmpty()) return AiOutcome.Err(AiErrorKind.NOTHING_TO_SEND)
+        val byId = usable.associateBy { it.id }
+        val allWork = packed.ids.all { id -> byId[id]?.let { AiEligibility.mayGoToCloud(it, settings) } == true }
+        val privacy = if (chosen == AiPrivacy.ALLOW_CLOUD && allWork) AiPrivacy.ALLOW_CLOUD else AiPrivacy.ON_DEVICE_ONLY
         val request = AiProtocol.generateRequest(CALL_ID, task, question, packed.items, privacy, deadlineMs) ?: return AiOutcome.Err(AiErrorKind.TOO_LARGE)
         return AiOutcome.Ok(AiPlan(task, privacy, CALL_ID, request, packed, items.size - packed.items.size, settings))
     }
@@ -110,6 +119,12 @@ object AiAudit {
             val now = store.itemsByIdsLight(ids)
             if (now.size != ids.size) return AiOutcome.Err(AiErrorKind.FORGOTTEN)
             if (!now.all { AiEligibility.mayUse(it, plan.settings) }) return AiOutcome.Err(AiErrorKind.CHANGED)
+            // a request that may go to the cloud is checked again against the labels as they are now (a label taken off since the plan,
+            // or a person in it now labelled personal, keeps it on the phone: nothing is sent)
+            if (plan.privacy == AiPrivacy.ALLOW_CLOUD) {
+                val settings = plan.settings.copy(labels = store.matters.workLabels())
+                if (!store.itemsByIds(ids).all { AiEligibility.mayGoToCloud(it, settings) }) return AiOutcome.Err(AiErrorKind.CHANGED)
+            }
             val row = record(store.audit, provider, plan.task, plan.privacy, plan.packed, null, PENDING)
             AiOutcome.Ok(AiPending(row, AiInFlight.watch(ids)))
         }

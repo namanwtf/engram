@@ -2,6 +2,7 @@ package io.github.namanwtf.engram.core.ai
 
 import io.github.namanwtf.engram.core.model.LocalOnly
 import io.github.namanwtf.engram.core.extract.Direction
+import io.github.namanwtf.engram.core.matters.WorkLabels
 import io.github.namanwtf.engram.core.model.AnalysedText
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.Item
@@ -47,8 +48,17 @@ enum class AiMode(val wire: String, val privacy: AiPrivacy?) {
     companion object { fun parse(s: String?): AiMode = entries.firstOrNull { it.wire == s } ?: OFF }
 }
 
-/** [includePersonal]: "Include personal items (notifications, messages)", off by default. */
-data class AiSettings(val mode: AiMode = AiMode.OFF, val includePersonal: Boolean = false) {
+/**
+ * [includePersonal]: "Include personal items (notifications, messages)", off by default. [workInCloud]: "My company allows work material
+ * in cloud AI", off by default (D174); until it is on, work counts as personal. [labels]: the person's work and personal labels of apps
+ * and people (Settings > What matters to me), read from the memory when a request is planned.
+ */
+data class AiSettings(
+    val mode: AiMode = AiMode.OFF,
+    val includePersonal: Boolean = false,
+    val workInCloud: Boolean = false,
+    val labels: WorkLabels = WorkLabels.NONE,
+) {
     val on: Boolean get() = mode != AiMode.OFF
 }
 
@@ -59,7 +69,8 @@ data class AiDataItem(val id: String, val kind: String, val text: String, val ti
  * Which items may go to the AI provider. The one rule for every feature (Ask, Draft reply, Summarize):
  *  - nothing while the setting is off;
  *  - never an item of the `sensitive` class (one-time codes, bank and card details, health; also a picture whose read text is sensitive);
- *  - what other people wrote (a notification, a message, anything received from someone) only when "Include personal items" is on.
+ *  - what other people wrote (a notification, a message, anything received from someone) only when "Include personal items" is on;
+ *  - to a cloud model only explicit work, and only after the person confirmed their company allows it ([mayGoToCloud], D174).
  *
  * Engram files almost every capture under the `personal` class by default (only web pages start as `general`), so that class alone
  * cannot say what is the person's own note and what is someone else's message; the switch is about the second (D114).
@@ -91,6 +102,14 @@ object AiEligibility {
         settings.on && item.sensitivity != Sensitivity.SENSITIVE && (settings.includePersonal || !isPersonal(item)) && !LocalOnly.isLocalOnly(item)
 
     // calls and stays never go to an AI, whatever the settings (D142): not in mayUse, not in Open in Atom, not in a pack
+
+    /**
+     * The owner's rule (D174), whatever the other switches say: an item may go to a cloud model only when it is explicitly work (its app
+     * or a person in it is labelled Work, and nothing in it is labelled Personal) and the person has confirmed that their company allows
+     * work material in cloud AI. Everything else is personal: it is sent `on_device_only`, or not at all.
+     */
+    fun mayGoToCloud(item: Item, settings: AiSettings): Boolean =
+        settings.mode == AiMode.CLOUD && settings.workInCloud && mayUse(item, settings) && settings.labels.isWork(item)
 
     /** "Open in Atom" is the person's own share of one item; the AI setting does not apply, but a sensitive item is never offered. */
     fun mayOpenInAtom(item: Item): Boolean = item.sensitivity != Sensitivity.SENSITIVE && !LocalOnly.isLocalOnly(item) && textOf(item).isNotBlank()
