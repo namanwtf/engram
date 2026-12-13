@@ -761,8 +761,11 @@ part of the memory), and Cosmos Link serves it under the same grant as the item 
 never read by OCR.
 
 Removing an old image (D193) happens only on the person's tap on "Old screenshots you may not need"; nothing is removed on a timer.
-The image's file is deleted after its row and key are gone from the database (the same crypto-shred as a forget: the copy flash may
-keep is ciphertext whose key no longer exists). The item, its text, facts and preview stay, by design: removing an image is not
+The image's file is deleted after its row and its wrapped key are deleted from the database. Until SQLite next checkpoints its
+write-ahead log, the old page with that wrapped key may still be in the WAL file (encrypted under the master key like every page), and
+the flash may keep the file's encrypted bytes until it reuses the blocks; so the image becomes unreadable through Engram at once, and
+unrecoverable from the chip only once the WAL is checkpointed and the key's page overwritten. No image is removed before its preview
+exists, so the person always saw what they removed. A forget goes further: it also vacuums the database (above). The item, its text, facts and preview stay, by design: removing an image is not
 forgetting. The `image_expiry` row (keep or removed, and when) is in the vault and in exports; it holds no content. An export made
 before the removal still has the full image (D96 holds here as for a forget).
 
@@ -809,7 +812,7 @@ screenshots beside 29,240 other items) keeps the old-screenshot count, the waiti
 The preview maker and the preview job have instrumented tests that were compiled but not run here (no emulator). Not verified on a
 phone: the size and look of real previews (WebP on Android 11+, JPEG before), how long making a preview adds to a screenshot capture,
 the preview job running while charging on MagicOS, "Read now" reading a long backlog while speech also waits for the model lock, the
-review grid on both fold states and with TalkBack, and the time these queries take under SQLCipher on the owner's phone.
+review grid on both fold states and with TalkBack (the tile words were checked only as resources), making previews as the review opens on a long backlog, and the time these queries take under SQLCipher on the owner's phone.
 
 ## What root can and cannot do
 

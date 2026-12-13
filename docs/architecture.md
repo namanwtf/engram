@@ -124,13 +124,16 @@ the graph and cards are recomputed from them.
 A screenshot is kept with its full image and a small preview made at capture (`ThumbnailMaker`: 256 px on the long edge, WebP or JPEG
 at quality 60, an attachment of kind `thumb`, encrypted like every file). Its OCR job is read while charging (`OcrJobService`, 4204)
 or on "Read now", the newest of the last two days first, then the backlog, longest waiting first (`ScreenshotBacklog.order`).
-`ScreenshotBacklog.backlog(now)` says how many wait and how many have waited five days; the health report shows "n screenshots
-waiting for their text" from five days on, with "Read now" (or Models when no reading model is in). `ShotsJobService` (4230, charging
-and battery not low, armed at unlock when needed, cancelled at lock) makes the previews of older screenshots. After the person's
-setting (30, 60 or 90 days, or never; vault `meta`), `ExpiryCandidates` lists screenshots of the watcher whose text was read and that
-hold no open loop, booking, promise, date ahead or important person (`ImageImportance`, a simple default for part 6's ranker to
-replace); Settings > Screenshots and the night review link to "Old screenshots you may not need" (`SettingsPage.OLD_SCREENSHOTS`,
-route `s:OLD_SCREENSHOTS`, `OldScreenshots.intent`), where one tap removes the selected full images (`ImageExpiry.remove`) and keeps
+`ScreenshotBacklog.backlog(now)` says how many wait, how many were taken five or more days ago, and how many failed; the health report
+shows "n screenshots have waited 5 days for their text" from five days on, with "Read now" (or Models when no reading model is in),
+and failed readings with "Read again". `ShotsJobService` (4230, charging and battery not low, armed at unlock when needed, cancelled
+at lock) makes the previews of older screenshots (`PreviewSteps` tells a picture that cannot be decoded, remembered as a failed
+`preview` job, from a failure that may pass). After the person's setting (30, 60 or 90 days, or never; vault `meta`),
+`ExpiryCandidates` lists screenshots of the watcher that have a preview, whose text was read, that the person gave no title or
+summary, and that hold no open loop, booking, promise, date ahead or important person (`ImageImportance`, a simple default for part
+6's ranker to replace; the app's one importance is `Shots.importance`); Settings > Screenshots and the night review link to "Old screenshots you may not need" (`SettingsPage.OLD_SCREENSHOTS`,
+route `s:OLD_SCREENSHOTS`, `OldScreenshots.intent`), which first makes the missing previews of would-be candidates (bounded), and
+where one tap removes the selected full images (`ImageExpiry.remove`) and keeps
 the others. Nothing is removed without that tap.
 
 ## Search
