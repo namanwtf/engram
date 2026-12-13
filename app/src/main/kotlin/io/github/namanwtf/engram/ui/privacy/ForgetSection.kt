@@ -41,7 +41,7 @@ import io.github.namanwtf.engram.ui.theme.Spacing
 private enum class ForgetDialog { NONE, PICK_SOURCE, EVERYTHING, DELETE_VAULT }
 
 private val ForgettableSources = listOf(
-    CaptureSource.MANUAL, CaptureSource.SHARE, CaptureSource.TILE, CaptureSource.SCREENSHOT, CaptureSource.CAMERA, CaptureSource.VOICE,
+    CaptureSource.MANUAL, CaptureSource.DAY_PAGE, CaptureSource.SHARE, CaptureSource.TILE, CaptureSource.SCREENSHOT, CaptureSource.CAMERA, CaptureSource.VOICE,
     CaptureSource.NOTIFICATION, CaptureSource.CALENDAR, CaptureSource.CLIPBOARD, CaptureSource.LINK, CaptureSource.IMPORT,
 )
 

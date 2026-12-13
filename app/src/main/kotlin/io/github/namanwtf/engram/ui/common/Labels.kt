@@ -5,6 +5,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.Downloading
@@ -45,6 +46,7 @@ import io.github.namanwtf.engram.core.model.UserState
     CaptureSource.IMPORT -> R.string.source_import
     CaptureSource.CALL_LOG -> R.string.source_call_log
     CaptureSource.PLACES -> R.string.source_places
+    CaptureSource.DAY_PAGE -> R.string.source_day_page
 }
 
 /** One plain line on why a source is useful and what it reads. Shown beside its switch. */
@@ -62,6 +64,7 @@ import io.github.namanwtf.engram.core.model.UserState
     CaptureSource.IMPORT -> R.string.source_import_why
     CaptureSource.CALL_LOG -> R.string.source_call_log_why
     CaptureSource.PLACES -> R.string.source_places_why
+    CaptureSource.DAY_PAGE -> R.string.source_day_page_why
 }
 
 /** The one line under a source's switch in Settings; [whyRes] is the longer explanation behind "More". */
@@ -92,6 +95,7 @@ fun CaptureSource.icon(): ImageVector = when (this) {
     CaptureSource.IMPORT -> Icons.Outlined.Downloading
     CaptureSource.CALL_LOG -> Icons.Outlined.Call
     CaptureSource.PLACES -> Icons.Outlined.Place
+    CaptureSource.DAY_PAGE -> Icons.Outlined.Today
 }
 
 /**

@@ -23,6 +23,8 @@ class SessionModels(val controller: AppController, val scope: CoroutineScope) {
     val local = CallsPlacesModel(controller, scope)
     /** "What matters to me" (D170 to D174): important people, goals, work and personal, and what the taps taught. */
     val matters = MattersModel(controller, scope)
+    /** The Day page (D150 to D154): any date as one timeline, read when shown; its corrections go through [item] and [local]. */
+    val day = DayModel(controller, scope, item, local)
     /** Pictures for the lists and the item screen, decoded from the encrypted files when shown; nothing is cached on disk. */
     val pictures = PictureLoader { id, max -> item.picture(id, max) }
 }
