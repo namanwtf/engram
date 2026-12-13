@@ -1,0 +1,221 @@
+package io.github.namanwtf.engram.core.brief
+
+import io.github.namanwtf.engram.core.health.HealthProblem
+import io.github.namanwtf.engram.core.health.HealthReport
+import io.github.namanwtf.engram.core.matters.Candidates
+import io.github.namanwtf.engram.core.matters.Ranker
+import io.github.namanwtf.engram.core.matters.RankContext
+import io.github.namanwtf.engram.core.matters.Shown
+import io.github.namanwtf.engram.core.model.CaptureSource
+import io.github.namanwtf.engram.core.model.Commitment
+import io.github.namanwtf.engram.core.model.Item
+import io.github.namanwtf.engram.core.model.ItemKind
+import io.github.namanwtf.engram.core.model.Sensitivity
+import io.github.namanwtf.engram.core.store.MemoryStore
+import io.github.namanwtf.engram.core.extract.EventAttrs
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlin.math.roundToInt
+
+/** An event as the briefs show it: from the memory (the brief screen) or read live from the system calendar (the notification). */
+data class BriefEvent(val title: String, val start: Long, val end: Long, val allDay: Boolean, val itemId: String? = null)
+
+/** A chosen source that went quiet ([HealthProblem.Quiet]): its name on screen, its usual rate and its last capture. */
+data class QuietSource(val key: String, val name: String, val perDay: Double, val lastAt: Long?)
+
+/** The automatic backup's problem (D135): [days] since the last good one, null when none was made yet. */
+data class BackupProblem(val days: Int?)
+
+/**
+ * What a brief is composed with, beyond the memory. [now]: the moment it is composed as of (its fire time for the digest, the real
+ * time on screen). [date]: the day it is for. [events]: given (read live), or null to read the calendar's events kept in the memory.
+ * [includeLocal]: calls and places may be in it (the screen only; never the digest).
+ */
+data class BriefContext(
+    val now: Long,
+    val zone: ZoneId,
+    val date: LocalDate,
+    val includeLocal: Boolean,
+    val reminders: Map<String, Long> = emptyMap(),
+    val quiet: List<QuietSource> = emptyList(),
+    val backup: BackupProblem? = null,
+    val events: List<BriefEvent>? = null,
+    val tomorrowEvents: List<BriefEvent>? = null,
+)
+
+/**
+ * Composes the morning brief and the night review from the open memory (D164), under the store's lock. Each line says why it is there,
+ * leads to its source and offers its corrections. Only indexed reads by time and the open promises (D169).
+ */
+class BriefAssembler(private val store: MemoryStore, private val feeds: BriefFeeds) {
+    fun assemble(kind: BriefKind, ctx: BriefContext): Brief = synchronized(store.lock) {
+        val lines = when (kind) {
+            BriefKind.MORNING -> morning(ctx)
+            BriefKind.NIGHT -> night(ctx)
+        }
+        Brief(kind, ctx.date, ctx.now, lines.filter { ctx.includeLocal || !it.localOnly })
+    }
+
+    private fun morning(ctx: BriefContext): List<BriefLine> {
+        val (from, to) = window(ctx.date, ctx.zone)
+        val out = ArrayList<BriefLine>()
+        val rank = store.matters.context(ctx.now)
+        // today's events, the first one first (all-day ones before)
+        for (e in ctx.events ?: eventsBetween(from, to)) out += eventLine(LineKind.EVENT, e)
+        // the person's promises: overdue (most recent date first), then due today
+        val open = store.graph.commitments(openOnly = true)
+        val items = itemsOf(open.map { it.itemId } + ctx.reminders.keys)
+        val names = HashMap<String, String?>()
+        fun nameOf(c: Commitment) = c.entityId?.let { id -> names.getOrPut(id) { store.graph.entity(id)?.name } }
+        val listedPromises = HashSet<String>()
+        val mine = open.filter { it.direction == "mine" && it.dueAt != null && it.dueAt < to }
+        val overdue = mine.filter { it.dueAt!! < from }.sortedByDescending { it.dueAt }.take(MAX_OVERDUE)
+        val dueToday = mine.filter { it.dueAt!! >= from }.sortedBy { it.dueAt }
+        for (c in overdue + dueToday) {
+            val item = items[c.itemId]
+            val isOverdue = c.dueAt!! < from
+            val cand = Candidates.ofPromise(c, item, nameOf(c))
+            if (rank.learned.isHidden(cand.itemId, cand.kind)) continue
+            listedPromises += c.id
+            out += BriefLine(
+                if (isOverdue) LineKind.PROMISE_OVERDUE else LineKind.PROMISE_DUE, "promise:${c.id}", c.what,
+                if (isOverdue) Why(WhyKind.OVERDUE, at = c.dueAt) else Why(WhyKind.DUE_TODAY, at = c.dueAt),
+                who = nameOf(c), at = c.dueAt, ref = LineRef.Promise(c.id, c.itemId), fixes = listOf(Fix.DONE, Fix.NOT_A_LOOP, Fix.NOT_IMPORTANT),
+                sensitive = item?.sensitivity == Sensitivity.SENSITIVE, candidate = cand,
+            )
+        }
+        // reminders the person set for today
+        for ((id, at) in ctx.reminders.entries.sortedBy { it.value }) {
+            if (at < from || at >= to) continue
+            val item = items[id] ?: continue
+            out += BriefLine(
+                LineKind.REMINDER, "reminder:$id", titleOf(item), Why(WhyKind.REMINDER_SET, at = at), at = at, ref = LineRef.Item(id),
+                fixes = listOf(Fix.DONE), localOnly = isLocal(item), sensitive = item.sensitivity == Sensitivity.SENSITIVE,
+            )
+        }
+        // someone's promises to the person, due today
+        val theirs = open.filter { it.direction == "theirs" && it.dueAt != null && it.dueAt >= from && it.dueAt < to }.sortedBy { it.dueAt }
+        for (c in theirs) {
+            val item = items[c.itemId]
+            listedPromises += c.id
+            out += BriefLine(
+                LineKind.THEIR_PROMISE, "theirs:${c.id}", c.what, Why(WhyKind.DUE_TODAY, at = c.dueAt), who = nameOf(c), at = c.dueAt,
+                ref = LineRef.Promise(c.id, c.itemId), fixes = listOf(Fix.DONE, Fix.NOT_A_LOOP, Fix.NOT_IMPORTANT),
+                sensitive = item?.sensitivity == Sensitivity.SENSITIVE, candidate = Candidates.ofPromise(c, item, nameOf(c)).copy(kind = Shown.FOLLOW_UP),
+            )
+        }
+        // the open loops, ranked by what matters (D170), without the promises already listed
+        out += rankedLoops(ctx, rank).filter { it.first.commitmentId == null || it.first.commitmentId !in listedPromises }
+            .map { it.second }
+        // sources that went quiet, a backup problem, screenshots waiting five days
+        for (q in ctx.quiet) {
+            out += BriefLine(
+                LineKind.QUIET, "quiet:${q.key}", q.name, Why(WhyKind.QUIET, at = q.lastAt, count = q.perDay.roundToInt().coerceAtLeast(1)),
+                at = q.lastAt, ref = LineRef.Page(Pages.SETUP),
+            )
+        }
+        ctx.backup?.let { b -> out += BriefLine(LineKind.BACKUP, "backup", "", Why(WhyKind.BACKUP, count = b.days), count = b.days ?: -1, ref = LineRef.Page(Pages.BACKUP)) }
+        val backlog = feeds.backlog.backlog(ctx.now)
+        if (backlog.overdue > 0) {
+            out += BriefLine(
+                LineKind.SCREENSHOTS_WAITING, "screenshots", "", Why(WhyKind.WAITING, at = backlog.oldestSince), count = backlog.waiting,
+                ref = LineRef.Page(Pages.SCREENSHOTS),
+            )
+        }
+        return out
+    }
+
+    private fun night(ctx: BriefContext): List<BriefLine> {
+        val (from, to) = window(ctx.date, ctx.zone)
+        val out = ArrayList<BriefLine>()
+        val rank = store.matters.context(ctx.now)
+        feeds.day.header(ctx.date, ctx.zone)?.let { h ->
+            out += BriefLine(LineKind.DAY, "day", h.full, Why(WhyKind.DAY), ref = LineRef.Page(Pages.day(ctx.date)), shareable = h.shareable)
+        }
+        // loops that began today, to confirm or correct
+        val opened = rankedLoops(ctx, rank).filter { (l, _) -> l.since in from until to }
+        val openedPromises = opened.mapNotNull { it.first.commitmentId }.toSet()
+        out += opened.map { (_, line) -> line.copy(kind = LineKind.LOOP_OPENED, why = Why(WhyKind.OPENED_TODAY)) }
+        // promises the person made today (kept today), unless already a loop above
+        val made = store.db.query(
+            "SELECT c.id FROM commitments c JOIN items i ON i.id = c.item_id WHERE c.direction = 'mine' AND c.state = 'open' AND c.user_state != 'rejected' " +
+                "AND i.created_at >= ? AND i.created_at < ?",
+            listOf(from, to),
+        ) { it.getString(0) }.toSet()
+        val promises = store.graph.commitments(openOnly = true).filter { it.id in made && it.id !in openedPromises }
+        val items = itemsOf(promises.map { it.itemId })
+        for (c in promises) {
+            val item = items[c.itemId]
+            val who = c.entityId?.let { store.graph.entity(it)?.name }
+            out += BriefLine(
+                LineKind.PROMISE_MADE, "made:${c.id}", c.what, Why(WhyKind.OPENED_TODAY), who = who, at = item?.createdAt,
+                ref = LineRef.Promise(c.id, c.itemId), fixes = listOf(Fix.DONE, Fix.NOT_A_LOOP, Fix.NOT_IMPORTANT),
+                sensitive = item?.sensitivity == Sensitivity.SENSITIVE, candidate = Candidates.ofPromise(c, item, who),
+            )
+        }
+        val old = feeds.oldShots.count(ctx.now)
+        if (old > 0) out += BriefLine(LineKind.OLD_SCREENSHOTS, "old_screenshots", "", Why(WhyKind.OLD_IMAGES), count = old, ref = LineRef.Page(Pages.OLD_SCREENSHOTS))
+        // tomorrow's first event
+        val (tFrom, tTo) = window(ctx.date.plusDays(1), ctx.zone)
+        (ctx.tomorrowEvents ?: eventsBetween(tFrom, tTo)).firstOrNull()?.let { out += eventLine(LineKind.TOMORROW_EVENT, it) }
+        return out
+    }
+
+    /** The loops, best first by the Ranker, each with its score; "Not important" ones are left out (D173). */
+    private fun rankedLoops(ctx: BriefContext, rank: RankContext): List<Pair<BriefLoop, BriefLine>> =
+        feeds.loops.loops(ctx.now, ctx.includeLocal)
+            .filter { ctx.includeLocal || !it.localOnly }
+            .filter { !rank.learned.isHidden(it.candidate.itemId, it.candidate.kind) }
+            .map { it to Ranker.score(it.candidate, rank) }
+            .sortedByDescending { it.second.value }
+            .map { (l, s) ->
+                l to BriefLine(
+                    LineKind.LOOP, "loop:${l.id}", l.what, Why(WhyKind.RANKED, reasons = s.reasons), who = l.who, at = l.dueAt ?: l.since,
+                    count = l.count, loopKind = l.kind, ref = l.ref, fixes = l.fixes, localOnly = l.localOnly, sensitive = l.sensitive,
+                    candidate = l.candidate, score = s,
+                )
+            }
+
+    private fun eventLine(kind: LineKind, e: BriefEvent) = BriefLine(
+        kind, "event:${e.itemId ?: e.start.toString() + e.title.hashCode()}", e.title, Why(WhyKind.CALENDAR), at = e.start, end = e.end,
+        allDay = e.allDay, ref = e.itemId?.let { LineRef.Item(it) },
+    )
+
+    /** The calendar's events kept in the memory that start in [from, to): all-day ones first, then by start. */
+    private fun eventsBetween(from: Long, to: Long): List<BriefEvent> =
+        store.db.query(
+            "SELECT i.id, i.title, i.due_at, e.attrs FROM items i LEFT JOIN extractions e ON e.item_id = i.id AND e.extractor = ? AND e.kind = 'booking' " +
+                "WHERE i.source = ? AND i.kind = ? AND i.state != 'archived' AND i.due_at >= ? AND i.due_at < ?",
+            listOf(MemoryStore.SOURCE_CALENDAR, CaptureSource.CALENDAR.wire, ItemKind.EVENT.wire, from, to),
+        ) { r ->
+            val attrs = r.getStringOrNull(3)?.let { a -> runCatching { Json.parseToJsonElement(a).jsonObject }.getOrNull() }
+            fun attr(k: String) = attrs?.get(k)?.jsonPrimitive?.contentOrNull
+            val start = r.getLong(2)
+            BriefEvent(r.getString(1), start, attr(EventAttrs.END)?.toLongOrNull() ?: start, attr(EventAttrs.ALL_DAY) == "true", r.getString(0))
+        }.distinctBy { it.itemId }.sortedWith(compareBy<BriefEvent>({ !it.allDay }, { it.start }))
+
+    private fun itemsOf(ids: Collection<String>): Map<String, Item> = store.itemsByIdsLight(ids.distinct()).associateBy { it.id }
+
+    private fun titleOf(i: Item) = i.title.ifEmpty { i.autoTitle }.ifEmpty { i.text.take(80) }
+
+    private fun isLocal(i: Item) = i.kind == ItemKind.CALL || i.kind == ItemKind.STAY
+
+    companion object {
+        /** Overdue promises shown at most (the most recent first): older ones are on the person's pages. */
+        const val MAX_OVERDUE = 20
+
+        fun window(date: LocalDate, zone: ZoneId): Pair<Long, Long> =
+            date.atStartOfDay(zone).toInstant().toEpochMilli() to date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+
+        /** The quiet sources of a health report, named by [label] (an app's name on the phone, or the source's). */
+        fun quietOf(report: HealthReport?, label: (source: String, app: String?) -> String): List<QuietSource> =
+            report?.problems.orEmpty().filterIsInstance<HealthProblem.Quiet>().map {
+                QuietSource(it.key, label(it.source, it.app), it.rhythm.perDay, it.rhythm.lastAt)
+            }
+    }
+}
+
