@@ -114,6 +114,8 @@ class Vault(private val context: Context, private val clock: () -> Long = System
      */
     private val generation = AtomicLong()
 
+    init { synchronized(live) { live.removeAll { it.get() == null }; live += java.lang.ref.WeakReference(this) } }
+
     private val _inboxCount = MutableStateFlow(countInbox())
     /** Envelopes waiting to be opened (shown while locked: "3 things are waiting"). */
     val pendingInbox: StateFlow<Int> = _inboxCount
@@ -184,6 +186,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
 
     private fun createWith(entropy: ByteArray) {
         check(_state.value == VaultState.UNINITIALIZED) { "vault exists" }
+        closeOthers()
         awaitClose() // the files below are deleted: no close may still be reading them
         generation.incrementAndGet()
         staging.deleteRecursively()
@@ -287,6 +290,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
      */
     @Synchronized fun restoreSnapshot(input: InputStream, entropy: ByteArray, progress: (Long) -> Unit = {}, cancelled: () -> Boolean = { false }): SnapshotFormat.Header {
         check(_state.value == VaultState.UNINITIALIZED) { "vault exists" }
+        closeOthers()
         generation.incrementAndGet()
         holdInbox = true
         var restored: io.github.namanwtf.engram.core.backup.RestoredSnapshot? = null
@@ -517,6 +521,37 @@ class Vault(private val context: Context, private val clock: () -> Long = System
             runCatching { s.db.close() }
             s.keys.wipe()
         }
+    }
+
+    /**
+     * Before the files are deleted or made anew: every other [Vault] object of this process closes its session (as a lock does, without
+     * the briefs' digest) and this waits for it. The app makes one Vault, so this finds none there; the instrumented tests make several,
+     * and one left open would otherwise keep a connection to the deleted database whose next read (a digest refresh, a drain queued on
+     * its thread) takes the new database's journal for a hot journal of its own, rolls it back and deletes it under the new vault.
+     * Queued work of the other vault finds no session and does nothing.
+     */
+    private fun closeOthers() {
+        if (Thread.currentThread().name == WORKER_NAME) return // never from a vault's own thread (a close there waits on nothing here)
+        val others = synchronized(live) { live.removeAll { it.get() == null }; live.mapNotNull { it.get() }.filter { it !== this } }
+        for (o in others) o.closeForAnother()
+    }
+
+    /** Another Vault is about to delete or make the files: this one's session goes, and its close is awaited. */
+    private fun closeForAnother() {
+        generation.incrementAndGet() // a snapshot this one was copying stops
+        val c = synchronized(stateLock) {
+            val s = session
+            if (s == null) closing else {
+                session = null
+                _state.value = VaultState.LOCKED
+                worker.submit { closeSession(s, brief = false) }.also { f -> closing = f; closes.removeIf { it.isDone }; closes += f }
+            }
+        } ?: return
+        var interrupted = false
+        while (true) {
+            try { c.get(OTHER_CLOSE_WAIT_S, TimeUnit.SECONDS); break } catch (_: InterruptedException) { interrupted = true } catch (_: Exception) { break }
+        }
+        if (interrupted) Thread.currentThread().interrupt()
     }
 
     /**
@@ -788,6 +823,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
 
     /** Deletes everything (the vault, the database, files, the inbox and the imported models) and the device key. Used by "delete the vault". */
     @Synchronized fun destroy() {
+        closeOthers()
         generation.incrementAndGet()
         closeNow(detach(emit = false)) // no LOCKED state on the way: the screens go from the open memory straight to the first screen
         File(root, "vault.ok").delete() // first: from here on the vault no longer counts as existing, whatever happens next
@@ -822,5 +858,8 @@ class Vault(private val context: Context, private val clock: () -> Long = System
 
         /** The closes still running, of every Vault in this process (see [awaitClose]). */
         val closes = java.util.concurrent.ConcurrentLinkedQueue<Future<*>>()
+
+        /** Every Vault object of this process, weakly (see [closeOthers]): one in the app, several in the instrumented tests. */
+        val live = ArrayList<java.lang.ref.WeakReference<Vault>>()
     }
 }

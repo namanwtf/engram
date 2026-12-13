@@ -82,6 +82,36 @@ class VaultInstrumentedTest {
         }
     }
 
+    @Test fun aVaultLeftOpenNeverTouchesTheFilesOfANewerOne() {
+        val a = Vault(ctx)
+        a.create()
+        a.session!!.store.capture(NewCapture(CaptureSource.MANUAL, ItemKind.NOTE, "the gate code is 2290", createdAt = 1_000L))
+        val stale = a.session!!.db // a's connection, as a's own thread would use it
+        // a is left open, as a test that ends without locking leaves it; b deletes the files and makes new ones
+        val b = Vault(ctx)
+        b.destroy()
+        b.create()
+        // b's making of the files closed a first: no session, and its queued work finds nothing to do
+        assertNull(a.session)
+        assertEquals(VaultState.LOCKED, a.state.value)
+        a.refreshBriefAsync(); a.drainAsync()
+        // the moment that broke b before, made deterministic: a read through a's old connection while b holds a write journal. With
+        // a's connection still open on the deleted file, that read took b's journal for a hot journal of its own, rolled it back and
+        // deleted it, and b's commit failed (disk I/O error, code 5898). Now the read is refused and b commits.
+        val bStore = b.session!!.store
+        val readByA = synchronized(bStore.lock) { // the store's lock first, then the database's, as the store takes them
+            b.session!!.db.transaction {
+                bStore.consents.set("probe", true) // b writes: its journal exists now
+                runCatching { stale.query("SELECT count(*) FROM items") { it.getLong(0) } }
+            }
+        }
+        assertTrue("a's old connection is closed: $readByA", readByA.isFailure)
+        assertTrue(synchronized(bStore.lock) { bStore.consents.isEnabled("probe") })
+        bStore.capture(NewCapture(CaptureSource.MANUAL, ItemKind.NOTE, "a new memory", createdAt = 2_000L))
+        assertEquals(1L, synchronized(bStore.lock) { bStore.db.query("SELECT count(*) FROM items") { it.getLong(0) }.single() })
+        b.destroy()
+    }
+
     @Test fun vaultLifecycleWithInboxAndRecovery() {
         val v = Vault(ctx)
         assertEquals(VaultState.UNINITIALIZED, v.state.value)

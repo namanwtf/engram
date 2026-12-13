@@ -77,6 +77,7 @@ class BackupInstrumentedTest {
         val item = n.session!!.store.getItem(id)!!
         assertEquals("receipt from the chemist", item.text)
         assertArrayEquals(photo, n.session!!.store.readAttachment(item.attachments.single().id))
+        n.destroy() // a vault left open would keep a connection to files the next test deletes
     }
 
     @Test fun aLockedMemoryWritesNoBackup() {

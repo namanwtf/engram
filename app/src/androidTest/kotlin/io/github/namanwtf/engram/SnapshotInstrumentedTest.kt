@@ -97,6 +97,7 @@ class SnapshotInstrumentedTest {
         // and the new device key opens it after a lock
         n.lock(); n.unlock()
         assertNotNull(n.session!!.store.getItem(id))
+        n.destroy() // a vault left open would keep a connection to files the next test deletes
     }
 
     @Test fun theWrongWordsLeaveNothingOnThePhone() {
@@ -240,6 +241,7 @@ class SnapshotInstrumentedTest {
         new.inputStream().buffered().use { n.restoreSnapshot(it, Recovery.fromPhrase(newWords)!!) }
         n.endRestore()
         assertArrayEquals(photo, n.session!!.store.readAttachment(n.session!!.store.getItem(id)!!.attachments.single().id))
+        n.destroy() // a vault left open would keep a connection to files the next test deletes
     }
 
     @Test fun aLockWhileNewWordsAreBeingMadeChangesNothingAndTheNextSnapshotIsWhole() {
@@ -263,5 +265,6 @@ class SnapshotInstrumentedTest {
         snap.inputStream().buffered().use { n.restoreSnapshot(it, Recovery.fromPhrase(words)!!) }
         n.endRestore()
         assertEquals("the gate code is 2290", n.session!!.store.getItem(id)!!.text)
+        n.destroy() // a vault left open would keep a connection to files the next test deletes
     }
 }
