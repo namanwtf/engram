@@ -168,7 +168,7 @@ class KeyRotationTest {
     }
 
     @Test fun aCrashAtAnyStepLosesNothingAndTheNextUnlockFinishes() {
-        val steps = listOf("prepared", "rewrapped", "rekeyed", "reseal:01KBX00000000000000000000A.env", "inbox", "words", "rec", "ks", "done")
+        val steps = listOf("prepared", "rewrapped", "rekeyed", "reseal:01KBX00000000000000000000A.env", "inbox", "inbox-key", "words", "rec", "ks", "done")
         for (step in steps) {
             tmp.listFiles()!!.forEach { it.deleteRecursively() }
             files.mkdirs(); vault.mkdirs(); inbox.mkdirs()
@@ -194,7 +194,7 @@ class KeyRotationTest {
     }
 
     @Test fun aCrashThenARecoveryWithEitherWordsFinishes() {
-        for (step in listOf("rekeyed", "rec", "ks")) {
+        for (step in listOf("rekeyed", "inbox-key", "rec", "ks")) {
             tmp.listFiles()!!.forEach { it.deleteRecursively() }
             files.mkdirs(); vault.mkdirs(); inbox.mkdirs()
             val (m1, e1) = vault()
@@ -230,5 +230,72 @@ class KeyRotationTest {
         assertFailsWith<CryptoException> { rotation.finish(VaultKeys.newMasterKey()) }
         assertTrue(rotation.pending())
         assertNull(File(vault, "mk.ks").takeIf { !it.exists() })
+    }
+
+    @Test fun aCaptureMadeBetweenTheTwoInboxRenamesOpensAfterTheChange() {
+        val (m1, _) = vault()
+        val e2 = Recovery.newEntropy()
+        val rotation = KeyRotation(files, host)
+        rotation.beforeStep = { if (it == "inbox-key") throw IllegalStateException("killed") }
+        assertFailsWith<IllegalStateException> { rotation.prepare(m1, e2); rotation.finish(m1) }
+        // locked, the phone captures: sealed to the public key now in place
+        envelope(File(vault, "inbox.pub").readBytes(), "shared while the change was cut off", "01KBX00000000000000000000C.env")
+        val m2 = KeyRotation(files, host).finish(deviceMaster())
+        val k2 = VaultKeys(m2.copyOf())
+        val priv = Aead.open(k2.inbox, File(vault, "inbox.key").readBytes(), inboxAad)
+        val pub = File(vault, "inbox.pub").readBytes()
+        val texts = SealedInbox.envelopes(inbox, withFailed = true).map { f -> f.inputStream().use { Envelope.open(priv, pub, it, f.length()) }.text }
+        assertTrue("shared while the change was cut off" in texts)
+        assertEquals(3, texts.size)
+        assertTrue(vault.list()!!.none { it.startsWith("rotate.") })
+    }
+
+    @Test fun onlyThePublicKeyLeftToRenameIsFinishedNotStuck() {
+        val (m1, _) = vault()
+        val e2 = Recovery.newEntropy()
+        val rotation = KeyRotation(files, host)
+        rotation.beforeStep = { if (it == "words") throw IllegalStateException("killed") }
+        assertFailsWith<IllegalStateException> { rotation.prepare(m1, e2); rotation.finish(m1) }
+        // the state the renames left in the other order: the private key in place, rotate.pub still beside it
+        val pub2 = File(vault, "inbox.pub").readBytes()
+        KeyRotation.writeFile(File(vault, KeyRotation.PUB), pub2)
+        KeyRotation.writeFile(File(vault, "inbox.pub"), SealedBox.generateKeyPair().public.encoded)
+        val m2 = KeyRotation(files, host).finish(deviceMaster())
+        assertContentEquals(pub2, File(vault, "inbox.pub").readBytes())
+        assertWhole(m2, e2)
+    }
+
+    @Test fun aDamagedEnvelopeIsLeftAndTheChangeFinishes() {
+        val (m1, _) = vault()
+        File(inbox, "01KBX00000000000000000000D.env").writeBytes(Random(9).nextBytes(500))
+        val e2 = Recovery.newEntropy()
+        val rotation = KeyRotation(files, host)
+        rotation.prepare(m1, e2)
+        val m2 = rotation.finish(m1)
+        assertFalse(rotation.pending())
+        File(inbox, "01KBX00000000000000000000D.env").delete()
+        assertWhole(m2, e2)
+    }
+
+    @Test fun tooLittleFreeSpaceIsRefusedBeforeAnythingAndSaidAtTheNextUnlock() {
+        val (m1, e1) = vault()
+        var free = 0L
+        val short = KeyRotation(files, host) { free }
+        // refused before the change starts: nothing written, the old key opens everything
+        assertFailsWith<NotEnoughSpaceException> { short.prepare(m1, Recovery.newEntropy()) }
+        assertFalse(short.pending())
+        assertTrue(vault.list()!!.none { it.startsWith("rotate.") })
+        assertWhole(m1, e1)
+        // room at the start, then the disk filled up before the re-key: said as such, and finished once there is room
+        free = Long.MAX_VALUE
+        val e2 = Recovery.newEntropy()
+        short.beforeStep = { if (it == "rewrapped") free = 0L }
+        short.prepare(m1, e2)
+        val err = assertFailsWith<NotEnoughSpaceException> { short.finish(m1) }
+        assertTrue(err.needed >= dbFile.length())
+        assertTrue(short.pending())
+        assertContentEquals(m1, deviceMaster())
+        free = Long.MAX_VALUE
+        assertWhole(KeyRotation(files, host) { free }.finish(deviceMaster()), e2)
     }
 }

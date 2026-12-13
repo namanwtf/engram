@@ -13,6 +13,12 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
 
+/**
+ * A change of the master key needs free storage it does not have: the re-key writes every page of the database again, and keeps the
+ * old pages in its journal until it commits. [needed] is the free space in bytes it asks for.
+ */
+class NotEnoughSpaceException(val needed: Long) : java.io.IOException("a change of key needs $needed bytes of free storage")
+
 /** What a change of the master key needs from the phone: the database (SQLCipher there) and the device key (the Keystore there). */
 interface RotationHost {
     /** Opens the database file with [dbKey]; null when that key does not open it. */
@@ -44,7 +50,8 @@ interface RotationHost {
  * finds it, without the Keystore. The old master key opens everything until the database is re-keyed, which is one transaction. While
  * `rotate.ok` is there no snapshot is taken ([io.github.namanwtf.engram.core.backup.SnapshotFormat.ROTATION_MARKER]).
  */
-class KeyRotation(filesDir: File, private val host: RotationHost) {
+class KeyRotation(filesDir: File, private val host: RotationHost, private val freeSpace: () -> Long = { filesDir.usableSpace }) {
+    private val dbFile = File(filesDir, "engram.db")
     private val vault = File(filesDir, "vault")
     private val inbox = File(filesDir, "inbox")
     private fun f(name: String) = File(vault, name)
@@ -69,6 +76,8 @@ class KeyRotation(filesDir: File, private val host: RotationHost) {
         require(newEntropy.size == 32)
         discardUnprepared()
         check(!pending()) { "a change of key is already under way" }
+        // refused before anything is written: once rotate.ok is there the change only goes forward, and must be able to
+        requireSpace()
         val m2 = VaultKeys.newMasterKey()
         val k2 = VaultKeys(m2.copyOf())
         val back = backKey(oldMaster)
@@ -141,6 +150,7 @@ class KeyRotation(filesDir: File, private val host: RotationHost) {
                     }
                 }
                 beforeStep("rewrapped")
+                requireSpace()
                 host.rekey(old, k2.db)
                 beforeStep("rekeyed")
                 old.execute("DELETE FROM meta WHERE key = ?", listOf(META))
@@ -151,37 +161,65 @@ class KeyRotation(filesDir: File, private val host: RotationHost) {
         try { db.execute("DELETE FROM meta WHERE key = ?", listOf(META)) } finally { host.closeDb(db) }
     }
 
+    /**
+     * The inbox's new key pair. Envelopes still waiting are sealed again to the new public key, then `inbox.pub` is replaced, then
+     * `inbox.key`. In that order a crash between the two renames leaves the new public key with the new private key still in
+     * `rotate.key`: a capture made while locked meanwhile is sealed to the new key and opens once `rotate.key` is put in place. Each
+     * state the renames can leave is picked up: both `rotate.*` there (nothing renamed yet), only `rotate.key` (the public key is in
+     * place), only `rotate.pub` (an older order of the renames), neither (done).
+     */
     private fun swapInbox(k1: VaultKeys?, k2: VaultKeys) {
-        if (!f(PUB).exists()) return // swapped already
-        val pub2 = f(PUB).readBytes()
+        if (!f(KEY).exists()) {
+            if (f(PUB).exists()) rename(PUB, "inbox.pub") // the private key is in place already: only the public half is left
+            return
+        }
         val priv2 = Aead.open(k2.inbox, f(KEY).readBytes(), INBOX_AAD)
-        val pub1 = f("inbox.pub").readBytes()
-        val priv1 = k1?.let { k -> runCatching { Aead.open(k.inbox, f("inbox.key").readBytes(), INBOX_AAD) }.getOrNull() }
         try {
-            synchronized(host.inboxLock) {
-                if (priv1 != null) {
-                    for (e in SealedInbox.envelopes(inbox, withFailed = true)) {
-                        beforeStep("reseal:${e.name}")
-                        reseal(e, priv1, pub1, priv2, pub2)
+            if (f(PUB).exists()) {
+                val pub2 = f(PUB).readBytes()
+                val pub1 = f("inbox.pub").readBytes()
+                val priv1 = k1?.let { k -> try { Aead.open(k.inbox, f("inbox.key").readBytes(), INBOX_AAD) } catch (_: CryptoException) { null } }
+                try {
+                    synchronized(host.inboxLock) {
+                        if (priv1 != null) {
+                            for (e in SealedInbox.envelopes(inbox, withFailed = true)) {
+                                beforeStep("reseal:${e.name}")
+                                reseal(e, priv1, pub1, priv2, pub2)
+                            }
+                        }
+                        beforeStep("inbox")
+                        rename(PUB, "inbox.pub")
                     }
-                }
-                beforeStep("inbox")
-                rename(KEY, "inbox.key")
-                rename(PUB, "inbox.pub")
+                } finally { priv1?.fill(0) }
             }
-        } finally { priv2.fill(0); priv1?.fill(0) }
+            beforeStep("inbox-key")
+            rename(KEY, "inbox.key")
+        } finally { priv2.fill(0) }
     }
 
-    /** Seals [e] again to the new inbox key; one already sealed to it (a change that stopped half way) or one that never opened is left. */
+    /**
+     * Seals [e] again to the new inbox key; one already sealed to it (a change that stopped half way) is left. One that does not open
+     * (damaged, too large, or not for this key: [CryptoException]) is left as it is, as the inbox would reject it. Anything else (a
+     * read or write error, no memory) is thrown, so the change stops here and is tried again at the next unlock.
+     */
     private fun reseal(e: File, priv1: ByteArray, pub1: ByteArray, priv2: ByteArray, pub2: ByteArray) {
-        val already = runCatching { e.inputStream().buffered().use { Envelope.peekSource(priv2, pub2, it) } }.isSuccess
+        val already = try { e.inputStream().buffered().use { Envelope.peekSource(priv2, pub2, it) }; true } catch (_: CryptoException) { false }
         if (already) return
-        val c = try { e.inputStream().buffered(64 * 1024).use { Envelope.open(priv1, pub1, it, e.length()) } } catch (_: Throwable) { return }
+        if (e.length() > Envelope.MAX_SEALED_BYTES) return // the inbox rejects it unopened too
+        val c = try { e.inputStream().buffered(64 * 1024).use { Envelope.open(priv1, pub1, it, e.length()) } } catch (_: CryptoException) { return }
         val tmp = File(e.parentFile, e.name + ".tmp")
         try {
             FileOutputStream(tmp).use { fos -> val out = BufferedOutputStream(fos, 64 * 1024); Envelope.sealTo(pub2, c, out); out.flush(); fos.fd.sync() }
             if (!tmp.renameTo(e)) throw java.io.IOException("could not seal ${e.name} again")
         } finally { tmp.delete(); c.attachments.forEach { it.bytes.fill(0) } }
+    }
+
+    /** Free space the re-key needs: the database's size (its journal holds the old pages) plus [SPACE_MARGIN]. */
+    fun spaceNeeded(): Long = dbFile.length() + SPACE_MARGIN
+
+    private fun requireSpace() {
+        val needed = spaceNeeded()
+        if (freeSpace() < needed) throw NotEnoughSpaceException(needed)
     }
 
     private fun backKey(master: ByteArray): ByteArray = Hkdf.derive(master, null, "engram/rotate-back/v1")
@@ -202,6 +240,8 @@ class KeyRotation(filesDir: File, private val host: RotationHost) {
         const val KEY = "rotate.key"
         val FILES = listOf(BACK, REC, WORDS, PUB, KEY)
         private const val META = "key_rotation_rewrapped"
+        /** Room beyond the database's size: the new key files, the envelopes sealed again, and the file system's own needs. */
+        const val SPACE_MARGIN = 64L * 1024 * 1024
         private val BACK_AAD = "engram/rotate-back/v1".toByteArray()
         /** The same associated data the vault seals `inbox.key` with. */
         val INBOX_AAD = "engram/inbox-key/v1".toByteArray()
