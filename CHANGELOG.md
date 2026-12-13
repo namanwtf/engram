@@ -24,8 +24,9 @@
   you spend time somewhere on two days, it asks you to name the place (Home, Work, Gym or your own name).
 - Calls and places stay on this phone: no other app gets them through Cosmos Link, and they are never sent to an AI. They are in
   your encrypted export.
-- Pause Calls or Places for an hour, until tomorrow morning or until you resume; a pause stops location requests too. Delete an hour
-  or a day of either (also while it is off): stays that cross it are cut, not lost. Or delete a place with all its stays.
+- Pause Calls or Places for an hour, until tomorrow morning or until you resume; a pause stops GPS, and "until I
+  resume" stops every location request. Delete an hour or a day of either, up to now (also while it is off): stays that cross it
+  are cut, not lost. Or delete a place with all its stays.
 - Exports now hold calls, places and stays. Exports made by 0.3.0 still restore.
 
 ## 0.3.0

@@ -493,9 +493,11 @@ call's row and the call item's own text and never enters the people graph, entit
 Engram never uses `NETWORK_PROVIDER` or the fused provider and has no Play services, so no location server is asked where the phone is
 on Engram's behalf. By default ("Passive only") Engram makes no location request of its own and only receives fixes Android already
 has for other apps (at most one a minute, after a 30 m move); this can miss places. The optional "Use GPS now and then" adds a
-satellite-only GPS request (offline) at most every 15 minutes after a 100 m move, at a battery cost the screen states. Fixes reach a
+satellite GPS request at most every 15 minutes after a 100 m move, at a battery cost the screen states. Engram sends nothing for it, but when the GPS starts the phone
+itself may download assistance data (SUPL or XTRA, depending on the phone), which can tell that server roughly where the phone is. Fixes reach a
 non-exported receiver through Engram's own PendingIntent; no service, no wake lock, no Wi-Fi scans, no network lookup of where a point
-is. The requests are removed while Places is off or paused. Raw fixes are short-lived: each is sealed to the inbox public key in its
+is. The requests are removed while Places is off or paused until resumed; a timed pause keeps only
+the passive one, whose fixes are dropped where they arrive. Raw fixes are short-lived: each is sealed to the inbox public key in its
 own file with a random name, so the files say neither when nor where (their count and modification times do show that Engram got a
 fix), and they are deleted at the next run of the detector, when Places is forgotten or switched off (after the requests are
 removed), when that hour or day is deleted, or when the vault is deleted; a fix that arrives during a pause is never written. The
@@ -513,7 +515,8 @@ times only in the plain preferences, so someone who can read app data learns whe
 pauses, the permission flow states, the detector, naming, deletes, the Link and AI exclusion, the migration and the export round
 trip; instrumented tests (the provider's columns through a MatrixCursor, a read through the real store, the sealed fix buffer and
 its clearing) were compiled but not run here (no emulator). Not verified: what dialer apps write in the call log, the
-restricted-settings refusal of READ_CALL_LOG and the app-op that detects it on each Android version, what `NUMBER_PRESENTATION` dialers write, the two-step location requests on Android 10, 11 and 12+, how
+restricted-settings refusal of READ_CALL_LOG and the app-op that detects it on each Android version (the detection cannot tell
+whether READ_CALL_LOG is actually gated on that version: it only reads the app-op and the install source), what `NUMBER_PRESENTATION` dialers write, the two-step location requests on Android 10, 11 and 12+, how
 often passive and GPS fixes arrive in Doze and on each phone maker's power saving, how accurate stays are in practice, and the
 battery cost (expected to be near zero; not measured).
 

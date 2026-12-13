@@ -886,7 +886,8 @@ opens, when Engram comes back to the front (at most once a minute), when the sou
 while the process lives and the source is on, when Android says the log changed (a ContentObserver: nothing polls, nothing runs in
 the background). The cursor (in the encrypted `meta`) holds the newest call time, the highest row id seen and a floor: a read takes
 the rows with `DATE >= newest - 10 minutes` or `_ID > highest id` (a long call is logged when it ends, after a later short one, with
-an earlier `DATE`), never before the floor, oldest first, at most 2,000 rows; the first read goes 30 days back. The source key
+an earlier `DATE`), but never before a day before the newest call seen (a dialer that restores years of call log with new ids
+brings none of them back) nor before the floor, oldest first, at most 2,000 rows; the first read goes 30 days back. The source key
 `call:<id>:<date>` makes a re-read a no-op and keeps a forgotten call forgotten. A call dated more than a minute in the future does
 not move the cursor. Switched off during a read, the read stops without moving the cursor. Forgetting the source, or forget
 everything, starts the cursor again at that moment with the floor there, so nothing from before is read back. No rule runs on a call
@@ -907,7 +908,8 @@ Android 10+, location all the time (a stay ends when the person leaves, usually 
 default) makes no request of Engram's own: a `PendingIntent` to a non-exported receiver gets the fixes Android already has for other
 apps (`PASSIVE_PROVIDER`, throttled to at most one a minute and after a 30 m move), at no extra cost; the screen says plainly that
 places can be missed when no other app asks for location. **Use GPS now and then** (off by default, needs precise location) adds a
-`GPS_PROVIDER` request (satellites only, offline) at most every 15 minutes after a 100 m move; the screen says it costs battery.
+`GPS_PROVIDER` request (satellites; Engram sends nothing, though the phone may download assistance data such as SUPL or
+XTRA when the GPS starts) at most every 15 minutes after a 100 m move; the screen says it costs battery.
 There is no service, no wake lock and no alarm, and Wi-Fi scans are never used (ACCESS_WIFI_STATE stays forbidden). A fix within
 25 m and 5 minutes of the last one kept is dropped where it arrives. The receiver hands its work to one worker thread (`goAsync`),
 never the main thread. Each kept fix is sealed to the inbox public key in a file of its own with a random 16-byte name
@@ -922,7 +924,7 @@ ignored, no stay longer than 7 days. A silence means "did not move": the departu
 reached at 30 km/h with 5 minutes to spare, and never more than 12 hours after the last fix inside. A stay keeps only its rounded
 centre (4 decimals, about 11 m), its accuracy, arrival and departure, and the place it falls in. The requests follow the switch, the
 pause and the GPS setting: armed when the memory opens, when Engram comes to the front, at boot and when the source is switched on;
-removed when it is switched off, paused (D146), forgotten, or the vault is deleted, and the buffer is cleared after they are removed.
+removed when it is switched off, paused until resumed (a timed pause stops only GPS, D146), forgotten, or the vault is deleted, and the buffer is cleared after they are removed.
 Cost: a stay shows only after it has ended and the detector has run (a departure can wait for the next fix or the next unlock);
 in passive-only mode, a place where no app asked for location is not seen at all. Battery: passive costs nothing; GPS now and then
 wakes the GPS at most every 15 minutes. Not measured on a real phone.
@@ -934,7 +936,8 @@ them in `ai.generate` nor offers them to "Open in Atom", and the AI packer drops
 tool and no data class for them. They also never feed a structure a shareable item reads: a call or stay item is never mentioned in
 the people graph (`Graph.mention` refuses a local-only item, and the capture does not call it), gets no extracted entities, links,
 facts, commitments or gist, no embedding, and an empty FTS `extra` column; only its own FTS row holds its text, and every Link and
-AI query filters local-only items. So a dialer's name ("Asha Raghunathan") cannot become a person that a note's "Asha" resolves to,
+AI query filters local-only items (a search for another app leaves them out inside the full-text query itself, so they cannot
+fill the pool of candidates ahead of what it may see). So a dialer's name ("Asha Raghunathan") cannot become a person that a note's "Asha" resolves to,
 and cannot reach `memory.get` people, search, embeddings or cards. Tests in :core (`LocalOnlyGraphTest`, the reviewer's probe
 among them) check each path. They are in the encrypted export and the backup (D145).
 
@@ -947,7 +950,9 @@ search finds them, and a name the sensitivity rules call private (a clinic) make
 says how far the nearest named place is ("Unnamed place, 400 m from Home"). Rename and delete from the stay or from Settings.
 
 **D144. Delete by hour, day or place; forget cascades.** Settings, Sources has "Delete an hour or a day" under Calls and under
-Places, also while the source is off (a day of the last 30, then the whole day or one hour). Calls that began in it are forgotten as
+Places, also while the source is off (a day of the last 30, then the whole day or one hour of it up to now; no hour after now is
+offered, and the whole of today means up to now, so the detector's floor is never set in the future and Places never stops waiting
+for it). Calls that began in it are forgotten as
 items (with tombstones, so a re-read does not bring them back). For places: the waiting fixes are taken in first; a stay wholly
 inside the range is forgotten; a closed stay that overlaps it is trimmed to the part outside (one that spans the whole range is split
 in two, the later part a new stay); a stay still open is closed at the start of the range (if long enough) and its fixes before the
@@ -968,9 +973,10 @@ buffer is never exported (it is not in the memory and holds only the open stay).
 **D146. Pause with an end.** Calls and Places can be paused for an hour, until tomorrow morning, or until resumed. "Tomorrow
 morning" is the next 06:00 on the phone: before 06:00 that is 06:00 the same day, from 06:00 on, 06:00 the next day. A pause is
 a list of times kept in the plain preferences (only the times, nothing about what was paused), remembered for 40 days after it ends
-so a call made during a pause is still left out when the log is read later. While a pause holds, Places has no location request at
-all (the open stay is closed first, then the requests are removed); fixes that still arrive in a pause are dropped where they arrive.
-The requests are armed again on "Resume", or, once the pause has ended, at the next unlock or return to Engram. Calls inside a pause
+so a call made during a pause is still left out when the log is read later. When a pause begins, the open stay is closed first. A timed pause
+(an hour, until tomorrow morning) keeps only the throttled passive request, whose fixes are dropped where they arrive, so Places goes
+on by itself when the pause ends with nothing to wake Engram; the GPS request, which costs battery, is removed and comes back on
+"Resume" or at the next unlock or return to Engram after the pause. "Until I resume" removes every request until "Resume". Calls inside a pause
 are skipped when read and the cursor moves past them. Resuming ends the pause now; the time it covered stays paused. Nothing wakes the
 phone when a pause ends.
 
@@ -979,3 +985,9 @@ two: "Passive only" (default) and "Use GPS now and then" (GPS_PROVIDER, 15 minut
 `NETWORK_PROVIDER` and never the fused provider, because either may send nearby cell and Wi-Fi to a location server. A third choice,
 network-assisted location for indoor places or phones whose GPS is slow, was left out on purpose; **for the owner to decide** whether
 to offer it later, with its cost (a location server learns where the phone is) said on the switch.
+
+**D148. Calls and places in the source health (D122).** Switched on, Calls and Places are watched sources of the health report like
+any other: the guide lists each with its last capture, and a lost access (the call log or location taken away in Android's settings)
+is a problem with the source's own guided flow as the fix. Neither is ever called "unusually quiet": calls are read only while Engram
+is open, a stay is kept only once it has ended, and in "Passive only" Places is silent wherever no app asks for location, so a
+silence says nothing about the phone (as for the calendar). They are not setup steps.
