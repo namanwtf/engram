@@ -388,7 +388,7 @@ decrypted pictures and audio inside Engram's process.
 
 Forgetting an item (or a person, or a whole source) deletes, in one transaction, the event-log entry content, the item, its
 extractions, graph links that exist only because of it, commitments, cards, embeddings, full-text rows, text read from its pictures and the attachment
-rows with their keys; then deletes the files; then runs `VACUUM` and the FTS5 `optimize` so no page keeps the old text. The
+rows with their keys (a screenshot's small preview is one of them, and its kept-or-removed row goes too); then deletes the files; then runs `VACUUM` and the FTS5 `optimize` so no page keeps the old text. The
 in-memory vector index and every cache is purged. Captures that were made while locked and are still waiting in the sealed inbox are part of what is forgotten: "forget
 everything" deletes every pending envelope, and "forget a source" opens each pending envelope with the inbox key (the source is
 inside the sealed payload; the file name only says whether it is a notification) and deletes those from that source; envelopes that cannot be opened are left for the
@@ -751,6 +751,21 @@ The health rule can be wrong both ways: an app that is quiet for an honest reaso
 once a silence that long would be under a 1 % chance for it (hours for a busy app, days for a slow one). It is a hint with one tap,
 never a notification, and it never switches anything by itself.
 
+## Screenshot previews and old images
+
+Every screenshot gets a small preview at capture (D192): 256 pixels on the long edge, an attachment like any other, encrypted under
+its own random key, never written anywhere outside the vault (the preview is made in memory from the bytes already read; no cache).
+It is a second copy of what the screenshot shows, at low resolution: small text in it is usually unreadable, a face or a large
+heading is not. It goes with everything else on a forget (a test proves the file and its row are gone), it is in exports (it is
+part of the memory), and Cosmos Link serves it under the same grant as the item it belongs to, like the full image. A preview is
+never read by OCR.
+
+Removing an old image (D193) happens only on the person's tap on "Old screenshots you may not need"; nothing is removed on a timer.
+The image's file is deleted after its row and key are gone from the database (the same crypto-shred as a forget: the copy flash may
+keep is ciphertext whose key no longer exists). The item, its text, facts and preview stay, by design: removing an image is not
+forgetting. The `image_expiry` row (keep or removed, and when) is in the vault and in exports; it holds no content. An export made
+before the removal still has the full image (D96 holds here as for a forget).
+
 ## Not verified without a real phone (0.2.0)
 
 The screens were checked as JVM screenshots (docs/screens) and unit tests; none of this ran on a device here: the biometric or
@@ -788,6 +803,13 @@ through an index) and timed on a synthetic two years with sqlite-jdbc. Not verif
 owner's Honor Magic V6 (the 150 ms bound was measured only on the build machine), the swipe between days next to the vertical
 scroll, the date picker, the page beside a memory on the unfolded screen and alone when folded, TalkBack on the timeline, and app
 names of notifications on Android 11+ (package visibility; the package name shows when the label cannot be read).
+
+Screenshots (unreleased): the rules, queries, export and forget were tested on the JVM, and a two-year synthetic history (10,965
+screenshots beside 29,240 other items) keeps the old-screenshot count, the waiting list and a day's items far inside a second there.
+The preview maker and the preview job have instrumented tests that were compiled but not run here (no emulator). Not verified on a
+phone: the size and look of real previews (WebP on Android 11+, JPEG before), how long making a preview adds to a screenshot capture,
+the preview job running while charging on MagicOS, "Read now" reading a long backlog while speech also waits for the model lock, the
+review grid on both fold states and with TalkBack, and the time these queries take under SQLCipher on the owner's phone.
 
 ## What root can and cannot do
 

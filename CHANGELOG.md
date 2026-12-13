@@ -27,6 +27,13 @@
 - Engram now notices questions you put to someone in your own notes ("asked Riya to send the plan", "Riya se pucha", "रिया से पूछा").
 - A card you dismissed or marked done stays that way when Engram reads the memory again (after an edit, a new reading of a picture
   or new rules).
+- Screenshots are read within a week: the newest first, then the ones that have waited longest. When one has waited five days,
+  the screenshot and the health line on Home say so ("12 screenshots waiting for their text"), with Read now.
+- Every screenshot now keeps a small preview. Older screenshots get theirs while the phone charges.
+- Old screenshots you may not need: after 30 days (or 60, 90, or never, in Settings > Screenshots), old screenshots with no plans,
+  promises, dates ahead or important people are offered for removal on one screen, all selected. Unselect the ones to keep and
+  tap once. Only the full image goes: the text, people, dates and the preview stay. Nothing is removed without your tap, and only
+  screenshots are offered, never pictures you shared or added. "Keep this image" on a screenshot keeps it out of this.
 - Set up Engram (Settings, and a card on Home until it is done): one list of steps, each with a one-line reason and whether it is
   done, needed or not possible on this phone. It covers your sources and their permissions, notifications, letting Engram run in
   the background, your phone maker's own settings, models, a screen lock and your backup words, and automatic backup to a

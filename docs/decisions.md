@@ -1421,3 +1421,72 @@ gone after a restore if it is older than 21 days (a promise: past its own age-ou
 forgotten with their items (a loop id holds its item id), with the person whose promises they were, and with everything. Loop ids
 hold item ids and a hash of a promise's or an ask's text, never the text. The meta row `ask_rules_v` holds the version of the rules
 the owner's recent notes were last analysed with (D182).
+
+## 2026-12-13 (screenshots: reading within a week, old images)
+
+**D190. Only images expire, and only when the person confirms.** The memory of a screenshot (its item, the text read from it, the
+people, dates and facts found, its links and a small preview, D192) is kept for years; only the full image may go. After the
+person's setting (Settings > Screenshots: 30 days by default, 60, 90 or "never offer"; kept in the vault's `meta`, not exported) a
+screenshot becomes a *candidate* (`ExpiryCandidates`) when all of these hold: it came from the screenshot watcher (D194); its text
+has been read (a reading is stored, even an empty one), so the image is never the only copy of what it says; its full image is
+still there and the person has not kept it; no open promise and no open or snoozed card (a reply owed, a follow-up, a trip) is about
+it; no booking or promise was found in it (whatever its date) and no date from now on, unless the person rejected that fact; its
+due time, if any, is past; and it does not matter for another reason (`ImageImportance`, D191 below names the default). Engram has
+no "important" mark on items, so the person's marks are "Keep this image" on the item (and on the review, below) and a reminder set
+on it. Candidates are never removed by themselves: Settings > Screenshots shows "n old screenshots can go" and opens "Old
+screenshots you may not need" (`SettingsPage.OLD_SCREENSHOTS`; route `s:OLD_SCREENSHOTS`; `OldScreenshots.intent` for a
+notification; the night review of program part 5 shows `ExpiryCandidates.count(now)` and links there). The review is a grid of
+previews, all selected; a tap unselects one; "Remove n images" removes the selected full images and keeps the unselected ones,
+"Keep all" keeps them all. Kept means kept: a kept image is not offered again until the person switches "Keep this image" off on the
+item, so the review does not ask about the same pictures every night. `ImageExpiry.remove` checks each image again in the same
+transaction (a promise found meanwhile keeps it) and needs a preview first (the app makes one; only a picture that cannot be decoded
+goes without). The removal is audited (`image_removed`, a count).
+
+**D191. Every screenshot is read within a week; five days of waiting is said, and nothing else is.** The reading itself stays as it
+was (D70: the OCR job, 4204, while charging and Engram is open; or "Read now"), behind the shared model lock with speech (D81): "Read
+now" asks a background transcription to give way, like "Read text now". The order of work changes: what came in in the last two
+days first, newest first (what the person may look for now), then the backlog, longest waiting first, so nothing passes the week
+while new screenshots keep arriving (`ScreenshotBacklog.order`, from an index on the job queue). `ScreenshotBacklog.backlog(now)`
+(how many wait, how many have waited five days, since when) is the function the morning brief and night review of part 5 call. From
+five days on, the health report adds "n screenshots waiting for their text; plug in to read them, or Read now" after the problems of
+the sources themselves (with "Open Models" instead when no reading model is in), and the item says since when it waits. No
+notification. The default `ImageImportance` until part 6's ranker plugs in: a screenshot matters when it names a person the person
+confirmed or renamed, or someone named in at least ten different captures of the last 90 days (a link the person rejected does not
+count); the app adds the items with a reminder. `ImageImportance` is one function over a list of candidate ids, and importances add
+up (`a + b`), so the ranker replaces or joins the default without touching the queries.
+
+**D192. A screenshot keeps a small preview.** At capture the watcher makes a preview from the bytes it has just read (`ThumbnailMaker`:
+decoded at a power-of-two sample, scaled to 256 px on the long edge, WebP at quality 60 on Android 11+, JPEG before; usually 5 to 20
+KB) and files it with the screenshot as an attachment of kind `thumb`, encrypted under its own key like every file. The store keeps a
+`thumb` only on a screenshot, only an `image/` type of at most 256 KiB, one per item; a preview is never read by OCR. Screenshots
+kept before this (and any whose preview failed) get theirs from `ShotsJobService` (4230: charging and battery not low, armed at
+unlock when one is missing, cancelled at lock, never persisted), newest first, or from the review just before removal. Lists show
+the preview instead of decoding the full picture. Forget removes the preview with the rest; exports carry it (D193). Cosmos Link
+serves it under the same grant as its item.
+
+**D193. A removal keeps the item, its text, facts, links and preview; schema 7 records it, and export format 1 carries it.** On
+removal the image's attachment row (with its wrapped key) and its OCR job go in one transaction, the readings stay (their
+`attachment_id` is cleared, so the export stays consistent), and the file is deleted after the commit. The item shows "Image removed
+on <date>; text kept" with its preview. Where that is recorded needed a schema change: `meta` is not exported and the event log is
+append-only (and drives the health report's last-capture times), but the removal date and the "keep" choice must survive an export.
+Schema 7 adds `image_expiry(item_id, state 'keep' | 'removed', at)`, forgotten with its item, and two indexes (D195). Export format
+1 now holds schemas 5 to 7: table 16 `image_expiry` and the file kind `thumb` exist only in a schema 7 file (an earlier file holding
+either is damaged), an older build refuses a schema 7 file as newer, and a restore checks that a `removed` image did not come back
+with its item, that states and previews belong to screenshots, and that a preview is small (docs/export-format.md). Schema 6 is calls and places (D140); 7 was the next free
+version when this merged.
+
+**D194. Only the watcher's screenshots are ever offered.** Pictures the person shared into Engram, added in the capture sheet or
+received any other way are not candidates, whatever their age: the person chose to keep that picture, while a screenshot is taken in
+passing and its value is mostly its text. A candidate is an item whose source and kind are both `screenshot`. A later change to this
+needs a decision of its own.
+
+**D195. Two years of screenshots: what they take and how they stay fast.** At 15 screenshots a day, two years is about 10,950.
+Full images (a phone screenshot is roughly 0.3 to 1.5 MB, say 0.6 MB): about 6.6 GB if every image were kept; with the default 30
+days and the review confirmed, about 0.3 GB of recent images plus whatever the person keeps. Previews: about 12 KB each, about 130 MB
+for two years. Text: a screenshot's reading is usually 0.3 to 2 KB (Devanagari takes three bytes a character), and with its
+full-text rows, facts, links and a 256-float vector (1 KB) the database grows by about 3 to 5 KB per screenshot, 35 to 55 MB for two
+years. So after two years the memory of the screenshots is about 0.2 GB, and the images are what the setting and the review decide.
+`ShotsScaleTest` writes such a history (10,965 screenshots with text, facts, links and preview rows, beside 29,240 other items) and
+checks that the old-screenshot count, a page of candidates, the waiting list and a day's items each take well under 1.5 s on the
+JVM (tens to about 130 ms here) and come from indexes (`items_source_created`, `jobs_kind_state`, added in schema 7, and
+`items_created`); not measured under SQLCipher on the owner's phone.

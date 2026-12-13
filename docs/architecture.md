@@ -107,7 +107,8 @@ place. `LocalOnly` keeps both out of Cosmos Link and the AI role (D142). Pauses 
 `events` (append-only; a re-import adds an `update` entry), `items` (with `source_key`, `source_hash` since schema 2; `auto_title`,
 `auto_summary`, `gist_v` made by the rules and the person's own `summary` since schema 5),
 `source_tombstones` (schema 2), `transcripts` (schema 3: the origin of a voice note's text), `calls`, `places`, `stays` (schema 6), `attachments`, `extractions`, `entities`, `entity_aliases`, `links`, `commitments`,
-`embeddings`, `items_fts`, `cards`, `audit`, `capture_consents`, `link_consents`, `metrics`, `jobs`, `meta`. Every derived row
+`embeddings`, `items_fts`, `cards`, `audit`, `capture_consents`, `link_consents`, `metrics`, `jobs`, `meta`, `image_expiry`
+(schema 7: a screenshot's full image kept on purpose or removed, D190, D193). Every derived row
 points back to the event or item it came from (`provenance`) with a `confidence` and a `user_state`
 (`auto | confirmed | corrected | rejected`), so a correction survives re-extraction and a rejected fact stays rejected.
 
@@ -117,6 +118,20 @@ points back to the event or item it came from (`provenance`) with a `confidence`
 are written in one transaction. 3. A job queue (`jobs` table) holds work: `extract` (rules, immediate), `ocr`, `transcribe`,
 `embed`. Heavy jobs run on demand or while charging, and only while unlocked. 4. Extraction output are rows with provenance;
 the graph and cards are recomputed from them.
+
+## Screenshots: read within a week, old images offered (D190 to D195)
+
+A screenshot is kept with its full image and a small preview made at capture (`ThumbnailMaker`: 256 px on the long edge, WebP or JPEG
+at quality 60, an attachment of kind `thumb`, encrypted like every file). Its OCR job is read while charging (`OcrJobService`, 4204)
+or on "Read now", the newest of the last two days first, then the backlog, longest waiting first (`ScreenshotBacklog.order`).
+`ScreenshotBacklog.backlog(now)` says how many wait and how many have waited five days; the health report shows "n screenshots
+waiting for their text" from five days on, with "Read now" (or Models when no reading model is in). `ShotsJobService` (4230, charging
+and battery not low, armed at unlock when needed, cancelled at lock) makes the previews of older screenshots. After the person's
+setting (30, 60 or 90 days, or never; vault `meta`), `ExpiryCandidates` lists screenshots of the watcher whose text was read and that
+hold no open loop, booking, promise, date ahead or important person (`ImageImportance`, a simple default for part 6's ranker to
+replace); Settings > Screenshots and the night review link to "Old screenshots you may not need" (`SettingsPage.OLD_SCREENSHOTS`,
+route `s:OLD_SCREENSHOTS`, `OldScreenshots.intent`), where one tap removes the selected full images (`ImageExpiry.remove`) and keeps
+the others. Nothing is removed without that tap.
 
 ## Search
 
@@ -147,7 +162,7 @@ prepared-while-quiet are kept per day and shown in Settings > Privacy.
        bottom bar: Share | Edit (title, summary, text) | Forget; its date line opens its day
  Day: stays, "moving"/"not known" gaps, meetings, calls, notifications by app and hour, captures, promises, reminders, things due
        row menus: name the place | change who a call was with | Edit | Not part of my day; top bar: Add a note | Delete an hour of places and calls
- Settings (gear): Set up Engram (steps, source health) | Sources | Backup (words, export, restore while empty) | Models | Privacy (screenshot switch, lock, log, other apps) | Forget
+ Settings (gear): Set up Engram (steps, source health) | Sources | Screenshots (reading, old images ──► Old screenshots you may not need) | Backup (words, export, restore while empty) | Models | Privacy (screenshot switch, lock, log, other apps) | Forget
 ```
 
 `NavState` keeps a destination (Home or Settings) and a stack of opened things (item, person, open loops, Settings page, day), ids and dates only,

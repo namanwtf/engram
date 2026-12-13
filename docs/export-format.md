@@ -30,7 +30,7 @@ Exactly these lines, in this order, each ending in `\n`. A reader refuses a miss
 | --- | --- |
 | `engram-export` | `1` |
 | `format` | `1` (the same as the format byte) |
-| `schema` | the database schema that format 1 holds: `6` when written (`ExportFormat.FORMAT1_SCHEMA`); a reader accepts `5` or `6` and refuses any other value, as older or newer |
+| `schema` | the database schema that format 1 holds: `7` when written (`ExportFormat.FORMAT1_SCHEMA`); a reader accepts `5` to `7` and refuses any other value, as older or newer |
 | `created` | milliseconds since 1970 (UTC) when the export started |
 | `export_id` | 16 random bytes, hex: names this export, and salts its key |
 | `kdf` | `hkdf-sha256` |
@@ -103,8 +103,11 @@ exactly; anything else is damage.
 **Known values**: a reader refuses (as damage, never by falling back to a default) an item `kind` other than `note, message,
 screenshot, photo, voice, web, event, other`; a `sensitivity` (items and events) other than `general, personal, sensitive`; a
 `direction` other than `incoming, outgoing, self`; an item `state` other than `active, done, archived`; a file `kind` other than
-`image, audio, file`; a `mime` that is not `type/subtype` of letters, digits and `!#$&^_.+-` (at most 127 characters); an `image`
-file whose mime is not `image/...` or an `audio` file whose mime is not `audio/...`; an item `source` or a consent key whose source
+`image, audio, file, thumb` (`thumb` only in a file of schema 8 or later); a `mime` that is not `type/subtype` of letters, digits and `!#$&^_.+-` (at most 127 characters); an `image`
+file or a `thumb` whose mime is not `image/...` or an `audio` file whose mime is not `audio/...`; a `thumb` (the small preview of a
+screenshot, D192) larger than 256 KiB (`TOO_LARGE`), of an item that is not a screenshot, or a second one for one item; an
+`image_expiry` row in a file of schema 5, 6 or 7, with a `state` other than `keep, removed`, a time that is not positive, or for an item that is
+not a screenshot, and (checked at END) a `removed` row whose item came with its full image; an item `source` or a consent key whose source
 (the part before `:`) is not a capture source of this build; a `source_hash` or `key_hash` that is not 64 lower-case hex digits; a
 `recognized_text.kind` other than `ocr`; a confidence outside 0 to 1; a `model_id` longer than 100 characters or a transcript
 `language` longer than 40; a `sender`, `app`, `thread`, source key or consent identity longer than 1000 characters (capture keeps
@@ -141,14 +144,17 @@ a file, a row after the first file, a file for an item that is not in the export
 | 15 | stays | item_id, lat (double), lon (double), accuracy_m (double), arrived_at, left_at, place_id? | all (schema 6, D141) |
 | 16 | matters | id, kind, target, name, value, entity_id?, ends_at?, created_at, updated_at | all: important people (`person`, target the normalized name), goals (`goal`, target the id), work and personal labels (`label`, target `app:<package>`, `person:<normalized name>` or `item:<item id>`, value `work` or `personal`; an `item:` label has an empty name and no entity, and its item must be in the file) (schema 7, D170, D172) |
 | 17 | feedback | id, ts, signal, item_id, shown, person?, app?, goal_id?, off | all: each "Not important" (`less`) and "More like this" (`more`) tap, what it was shown as, the features it teaches, and the features undone (`off`, a comma list) (schema 7, D173) |
+| 18 | image_expiry | item_id, state, at | all (schema 8): per screenshot, `keep` (the person keeps its full image) or `removed` (its full image was removed at `at`; its text, facts and preview stay) (D190, D193) |
 
-Format 1 is written at database schema 7 (`FORMAT1_SCHEMA`) and read at schemas 5 to 7 (`FORMAT1_MIN_SCHEMA` to `FORMAT1_SCHEMA`):
+Format 1 is written at database schema 8 (`FORMAT1_SCHEMA`) and read at schemas 5 to 8 (`FORMAT1_MIN_SCHEMA` to `FORMAT1_SCHEMA`):
 a reader refuses any other value as an unsupported version, saying whether the file is older (an earlier schema) or newer. Schema 6
 only added tables 13 to 15 (calls, places, stays, D145), which come after all the others; each table knows the schema it came with,
 so a schema 5 file is read as it is (it has none of them) and a schema 5 file that holds one is refused as damaged. Schema 7 only
 added tables 16 and 17 (what matters to the person, D170 and D173) in the same way: a file of schema 5 or 6 has none of them. The
 restore checks every row of them (known kinds, signals and features, a normalized person, a goal whose target is its id, a label's
-target form, the feedback's item and goal in the file). Source keys and consent identities
+target form, the feedback's item and goal in the file). Schema 8 only added table 18 and the file kind `thumb` (the small preview of a
+screenshot, D192, D193), in the same way: each file kind also knows the schema it came with (`FILE_KINDS_SINCE`), so a file of an
+earlier schema that holds either is refused as damaged. Source keys and consent identities
 came with schema 2, transcripts with 3, read text with 4, the person's own summary (`items.summary`) with 5; tables 9 to 11, the last three columns of `items` and the last two of `capture_consents`
 were added to format 1 before it shipped, so format 1 has them all. The codes are in ascending order of the body.
 A test walks every table and column of a migrated database and fails unless each is exported or on a list of what is left out on
@@ -188,7 +194,8 @@ Restore goes into a **new, empty memory only** (D92); it never merges and never 
 5. Store each file under a new random key and a new name (its id stays, so transcripts and readings still point at it), encrypting
    it while it is read. Only what was never done waits for a model again: a voice note with no text and no transcript is queued for
    transcription; a picture with no reading (of that picture, or of the whole item) is queued for OCR, even when the person typed
-   text next to it. One job per item and kind.
+   text next to it. One job per item and kind. A preview (`thumb`) is never read; a screenshot whose full image was removed keeps
+   its reading and is not queued.
 6. Consents: nothing is switched **on**. Every consent row comes back **off**: each source, each app's notifications, each calendar
    (with the identity it was given for, so it is still listed and can be switched on again). Every capture source except a note
    typed in Engram itself is also set **off** at the end, whatever the export says (the share sheet, the tile, notifications, the
@@ -224,7 +231,9 @@ Not in the file: the models (OCR and speech files, kept outside the database in 
 on the new phone, and the Privacy and restore screens say so; what they already read or transcribed is in the file. Also not in
 the file: the audit log and the counters (they describe this phone), Cosmos Link approvals, pending confirmations, jobs, the
 search indexes, vectors, automatic facts and cards (all made again), keys, and captures still waiting in the sealed inbox (they are
-filed at unlock, normally within seconds; one that arrives during an export is in the next one).
+filed at unlock, normally within seconds; one that arrives during an export is in the next one). The full image of a screenshot the person removed
+is not in the file because it no longer exists anywhere; its text, facts and small preview are, and its `image_expiry` row says when
+it went.
 
 ## Bounded memory
 
@@ -236,9 +245,10 @@ than 1 MiB.
 ## Versioning
 
 A change to the layout, the header keys, the key derivation, the record types or a table's columns is a new format number (byte 5
-and the `format` line both change). Format 1 is written at schema 7 and read at schemas 5 to 7: a reader refuses any other `schema`
-(`UNSUPPORTED_VERSION`, with older and newer told apart so the screen can say which). A schema change that only adds tables may stay
-in format 1, with the new tables after the others and their `since` set (as schemas 6 and 7 did, D145 and D170); any other change, or one that
+and the `format` line both change). Format 1 is written at schema 8 and read at schemas 5 to 8: a reader refuses any other `schema`
+(`UNSUPPORTED_VERSION`, with older and newer told apart so the screen can say which). A schema change that only adds tables (or file
+kinds) may stay in format 1, with the new tables after the others and their `since` set (as schemas 6, 7 and 8 did, D145, D170 and
+D193); any other change, or one that
 stores what format 1 cannot carry, is a new format number. A later build must keep reading format 1 records into its own tables;
 the schema guard test fails until that is decided.
 
