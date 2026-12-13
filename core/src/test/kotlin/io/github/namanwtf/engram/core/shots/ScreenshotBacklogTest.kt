@@ -1,5 +1,6 @@
 package io.github.namanwtf.engram.core.shots
 
+import io.github.namanwtf.engram.core.db.queryOne
 import io.github.namanwtf.engram.core.health.HealthCheck
 import io.github.namanwtf.engram.core.health.HealthFix
 import io.github.namanwtf.engram.core.health.HealthProblem
@@ -61,9 +62,32 @@ class ScreenshotBacklogTest {
         s.read(later, "done")
         assertNull(b.waitingSince(later))
         assertEquals(Backlog(2, 1, s.now - 5 * DAY), b.backlog())
-        // a job that gave up is not waiting (the item says it failed)
+        // a job that gave up is not waiting, but it is counted as failed: it does not drop out of the week unseen
         s.store.failJob(late, MemoryStore.JOB_OCR, "broken")
-        assertEquals(Backlog(1, 0, s.now - (4.9 * DAY).toLong()), b.backlog())
+        assertEquals(Backlog(1, 0, s.now - (4.9 * DAY).toLong(), failed = 1), b.backlog())
+        // "Read again" queues it once more, from zero tries: waiting again, late again
+        assertEquals(1, b.readAgain())
+        assertEquals(Backlog(2, 1, s.now - 5 * DAY, failed = 0), b.backlog())
+        assertEquals(0, s.store.jobAttempts(late, MemoryStore.JOB_OCR))
+    }
+
+    @Test fun theWeekRunsFromWhenTheScreenshotWasTaken() {
+        val s = ShotsFixture()
+        // taken six days ago, kept only now (the phone stopped the watcher, or it came back from an export): its job is new
+        val id = s.f.note("", source = CaptureSource.SCREENSHOT, kind = ItemKind.SCREENSHOT, createdAt = s.now - 6 * DAY,
+            attachments = listOf(io.github.namanwtf.engram.core.model.NewAttachment("image", "image/png", s.image())))
+        assertEquals(s.now, s.store.db.queryOne("SELECT created_at FROM jobs WHERE item_id = ?", listOf(id)) { it.getLong(0) })
+        val r = ScreenshotBacklog(s.store).backlog()
+        assertEquals(Backlog(1, 1, s.now - 6 * DAY), r)
+        assertEquals(s.now - 6 * DAY, ScreenshotBacklog(s.store).waitingSince(id))
+    }
+
+    @Test fun failedReadingsOfOtherPicturesAreNotCounted() {
+        val s = ShotsFixture()
+        val photo = s.shot(1.0, text = null, source = CaptureSource.SHARE, kind = ItemKind.PHOTO)
+        s.store.failJob(photo, MemoryStore.JOB_OCR, "broken")
+        assertEquals(0, ScreenshotBacklog(s.store).backlog().failed)
+        assertEquals(0, ScreenshotBacklog(s.store).readAgain(), "Read again here is for screenshots")
     }
 
     @Test fun theHealthReportSaysItAfterFiveDaysWithReadNowOrTheModels() {
@@ -77,6 +101,22 @@ class ScreenshotBacklogTest {
         assertEquals(HealthFix.READ_NOW, p.fix)
         val noModels = HealthCheck(s.store).report(SystemSignals(ocrReady = false)).problems.filterIsInstance<HealthProblem.TextWaiting>().single()
         assertEquals(HealthFix.MODELS, noModels.fix)
+        // the app did not say whether pictures can be read: "Read now" could not work, so the models are offered
+        assertEquals(HealthFix.MODELS, HealthCheck(s.store).report(SystemSignals()).problems.filterIsInstance<HealthProblem.TextWaiting>().single().fix)
+    }
+
+    @Test fun screenshotsThatCouldNotBeReadAreSaidWithReadAgain() {
+        val s = ShotsFixture()
+        val a = s.shot(1.0, text = null)
+        val b = s.shot(2.0, text = null)
+        s.store.failJob(a, MemoryStore.JOB_OCR, "broken")
+        s.store.failJob(b, MemoryStore.JOB_OCR, "broken")
+        val p = HealthCheck(s.store).report(SystemSignals(ocrReady = true)).problems.filterIsInstance<HealthProblem.TextFailed>().single()
+        assertEquals(2, p.count)
+        assertEquals(HealthFix.READ_AGAIN, p.fix)
+        assertEquals(HealthFix.MODELS, HealthCheck(s.store).report(SystemSignals()).problems.filterIsInstance<HealthProblem.TextFailed>().single().fix)
+        ScreenshotBacklog(s.store).readAgain()
+        assertTrue(HealthCheck(s.store).report(SystemSignals(ocrReady = true)).problems.none { it is HealthProblem.TextFailed })
     }
 
     @Test fun waitingTextComesAfterStoppedJobsAndBeforeQuietSources() {

@@ -45,7 +45,8 @@ data class SystemSignals(
     val bootMissedSince: Long? = null,
     /**
      * Whether pictures can be read on this phone now (the OCR models are in and fit), so the line about screenshots waiting for their
-     * text offers "Read now" or the models. Null when the app did not say (treated as readable).
+     * text offers "Read now" or the models. Null when the app did not say: then "Read now" is not offered (it could not work), the
+     * models are.
      */
     val ocrReady: Boolean? = null,
 )
@@ -69,6 +70,9 @@ enum class HealthFix {
 
     /** Settings > Models: the text of pictures cannot be read before the reading models are in. */
     MODELS,
+
+    /** Queue the screenshots whose reading failed once more, and read them now (D191). */
+    READ_AGAIN,
 }
 
 /** Something that looks wrong, most serious first in [HealthReport.problems]. */
@@ -104,6 +108,14 @@ sealed interface HealthProblem {
         override val fix get() = if (canRead) HealthFix.READ_NOW else HealthFix.MODELS
     }
 
+    /**
+     * Screenshots whose text could not be read after every try (D191): [count] of them. They wait for nothing, so the week would pass
+     * unseen; "Read again" queues them once more. [canRead] as for [TextWaiting].
+     */
+    data class TextFailed(override val key: String, val count: Int, val canRead: Boolean) : HealthProblem {
+        override val fix get() = if (canRead) HealthFix.READ_AGAIN else HealthFix.MODELS
+    }
+
     /** Much longer silence than usual for this source at these hours ([SourceRhythm.rhythm] QUIET), or none for weeks (SILENT_LONG). */
     data class Quiet(override val key: String, val source: String, val app: String?, val rhythm: SourceRhythm) : HealthProblem {
         override val fix get() = HealthFix.BACKGROUND
@@ -115,7 +127,7 @@ data class SourceHealth(val source: WatchedSource, val rhythm: SourceRhythm)
 
 /**
  * The health of what Engram keeps by itself, at [at]. [problems] are ordered most serious first: a lost access, a stopped listener, a
- * stopped job, a missed restart, screenshots waiting five days for their text, then quiet sources. [checking]: captures were still waiting in the sealed inbox, so quiet sources were not judged.
+ * stopped job, a missed restart, screenshots waiting five days for their text, screenshots that could not be read, then quiet sources. [checking]: captures were still waiting in the sealed inbox, so quiet sources were not judged.
  */
 data class HealthReport(val at: Long, val sources: List<SourceHealth>, val problems: List<HealthProblem>, val checking: Boolean = false) {
     val ok: Boolean get() = problems.isEmpty()
@@ -229,8 +241,10 @@ class HealthCheck(private val store: MemoryStore) {
             if (required.isNotEmpty() && signals.bootMissedSince != null) problems += HealthProblem.BootMissed("boot", signals.bootMissedSince)
             // what was kept but not yet read: the promise is a week, so five days of waiting is said (D191)
             if (backlog.late && backlog.oldestSince != null) {
-                problems += HealthProblem.TextWaiting(TEXT_WAITING_KEY, backlog.overdue, backlog.waiting, backlog.oldestSince, signals.ocrReady != false)
+                problems += HealthProblem.TextWaiting(TEXT_WAITING_KEY, backlog.overdue, backlog.waiting, backlog.oldestSince, signals.ocrReady == true)
             }
+            // what could not be read waits for nothing: said too, so it does not drop out of the week's promise unseen
+            if (backlog.failed > 0) problems += HealthProblem.TextFailed(TEXT_FAILED_KEY, backlog.failed, signals.ocrReady == true)
             // a job that is waiting with nothing left to handle has missed nothing: its source's silence is the person's own
             val accounted = required.filter { it.pending && it.workSince == null }.map { it.source }.toSet()
             if (signals.inboxWaiting == 0) {
@@ -248,6 +262,8 @@ class HealthCheck(private val store: MemoryStore) {
 
         /** The key of [HealthProblem.TextWaiting]. */
         const val TEXT_WAITING_KEY = "screenshot_text"
+        /** The key of [HealthProblem.TextFailed]. */
+        const val TEXT_FAILED_KEY = "screenshot_text_failed"
 
         /** A job's work may wait this long before its run counts as overdue (Android batches content triggers). */
         const val JOB_GRACE_MS = 15 * 60_000L

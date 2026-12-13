@@ -5,11 +5,12 @@ import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.store.MemoryStore
 
 /**
- * The screenshots still waiting for their text (D191). [waiting]: how many have a picture job queued; [overdue]: how many of them have
- * waited [ScreenshotBacklog.OVERDUE_MS] (5 days) or more, which the item, the health report and the briefs say in words; [oldestSince]:
- * since when the oldest has waited (null when none waits).
+ * The screenshots still waiting for their text (D191). [waiting]: how many have a picture job queued; [overdue]: how many of them were
+ * taken [ScreenshotBacklog.OVERDUE_MS] (5 days) or more ago, which the item, the health report and the briefs say in words;
+ * [oldestSince]: when the oldest of them was taken (null when none waits). [failed]: how many could not be read after every try and wait
+ * for nothing now; they still count against the week, and "Read again" queues them once more.
  */
-data class Backlog(val waiting: Int, val overdue: Int, val oldestSince: Long?) {
+data class Backlog(val waiting: Int, val overdue: Int, val oldestSince: Long?, val failed: Int = 0) {
     /** Worth a line: at least one screenshot has waited five days. */
     val late: Boolean get() = overdue > 0
 
@@ -27,15 +28,33 @@ data class QueuedRead(val itemId: String, val since: Long, val itemCreatedAt: Lo
 class ScreenshotBacklog(private val store: MemoryStore) {
     /**
      * What waits now. **The morning brief and the night review (program part 5) call this**: "12 screenshots waiting for their text;
-     * plug in to read them, or Read now" when [Backlog.late].
+     * plug in while Engram is open to read them, or Read now" when [Backlog.late], and "3 screenshots could not be read; Read again"
+     * when [Backlog.failed] is not zero.
      */
     fun backlog(now: Long = store.now()): Backlog = synchronized(store.lock) {
-        store.db.queryOne(BACKLOG_SQL, listOf(now - OVERDUE_MS, MemoryStore.JOB_OCR, CaptureSource.SCREENSHOT.wire)) { Backlog(it.getInt(0), it.getInt(1), it.getLongOrNull(2)) } ?: Backlog.NONE
+        val ocr = MemoryStore.JOB_OCR
+        val shot = CaptureSource.SCREENSHOT.wire
+        store.db.queryOne(BACKLOG_SQL, listOf(now - OVERDUE_MS, ocr, shot, ocr, shot)) { Backlog(it.getInt(0), it.getInt(1), it.getLongOrNull(2), it.getInt(3)) } ?: Backlog.NONE
     }
 
-    /** Since when [itemId]'s pictures wait to be read, or null when nothing of it waits. */
+    /**
+     * Since when [itemId]'s pictures wait to be read: when it was taken (the week runs from the screenshot, not from when its job was
+     * queued), or null when nothing of it waits.
+     */
     fun waitingSince(itemId: String): Long? = synchronized(store.lock) {
-        store.db.queryOne("SELECT MIN(created_at) FROM jobs WHERE item_id = ? AND kind = ? AND state = 'pending'", listOf(itemId, MemoryStore.JOB_OCR)) { it.getLongOrNull(0) }
+        store.db.queryOne(
+            "SELECT i.created_at FROM items i WHERE i.id = ? AND EXISTS (SELECT 1 FROM jobs j WHERE j.item_id = i.id AND j.kind = ? AND j.state = 'pending')",
+            listOf(itemId, MemoryStore.JOB_OCR),
+        ) { it.getLong(0) }
+    }
+
+    /** "Read again": the screenshots whose reading failed are queued once more, from zero tries. Returns how many. */
+    fun readAgain(): Int = synchronized(store.lock) {
+        store.db.execute(
+            "UPDATE jobs SET state = 'pending', attempts = 0, last_error = NULL WHERE kind = ? AND state = 'failed' " +
+                "AND item_id IN (SELECT id FROM items WHERE source = ?)",
+            listOf(MemoryStore.JOB_OCR, CaptureSource.SCREENSHOT.wire),
+        )
     }
 
     /** Every item with a queued picture job, in the order to read them ([order]). */
@@ -53,10 +72,16 @@ class ScreenshotBacklog(private val store: MemoryStore) {
         /** What came in this recently is read first, newest first: it is what the person may look for now. */
         const val FRESH_MS = 2 * DAY_MS
 
-        /** From the index of waiting jobs (`jobs_kind_state`) to their items: never a walk over every screenshot kept. */
+        /**
+         * From the index of waiting and failed jobs (`jobs_kind_state`) to their items: never a walk over every screenshot kept. The clock
+         * of a waiting screenshot is the time it was taken. A failed one counts once, and not while it also waits.
+         */
         internal const val BACKLOG_SQL =
-            "SELECT COUNT(*), COALESCE(SUM(CASE WHEN since <= ? THEN 1 ELSE 0 END), 0), MIN(since) FROM (" +
-                "SELECT j.item_id, MIN(j.created_at) AS since FROM jobs j JOIN items i ON i.id = j.item_id " +
+            "SELECT COUNT(*), COALESCE(SUM(CASE WHEN since <= ? THEN 1 ELSE 0 END), 0), MIN(since), (" +
+                "SELECT COUNT(DISTINCT f.item_id) FROM jobs f JOIN items fi ON fi.id = f.item_id WHERE f.kind = ? AND f.state = 'failed' AND fi.source = ? " +
+                "AND NOT EXISTS (SELECT 1 FROM jobs p WHERE p.item_id = f.item_id AND p.kind = f.kind AND p.state = 'pending')" +
+                ") FROM (" +
+                "SELECT j.item_id, MIN(i.created_at) AS since FROM jobs j JOIN items i ON i.id = j.item_id " +
                 "WHERE j.kind = ? AND j.state = 'pending' AND i.source = ? GROUP BY j.item_id)"
         internal const val QUEUE_SQL =
             "SELECT j.item_id, MIN(j.created_at), i.created_at FROM jobs j JOIN items i ON i.id = j.item_id WHERE j.kind = ? AND j.state = 'pending' GROUP BY j.item_id"
