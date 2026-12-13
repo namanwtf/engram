@@ -1,5 +1,6 @@
 package io.github.namanwtf.engram.core.ai
 
+import io.github.namanwtf.engram.core.model.LocalOnly
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -28,7 +29,8 @@ object AiPacker {
     }
 
     fun pack(sources: List<AiDataItem>, budget: Int = BUDGET_BYTES, maxItems: Int = MAX_ITEMS, perItemMax: Int = PER_ITEM_MAX_BYTES): Packed {
-        var chosen = sources.filter { it.text.isNotBlank() }.distinctBy { it.id }.take(maxItems).map { it.copy(text = it.text.trim()) }
+        // a call or a stay never goes into ai.generate data, even if a caller let one through (D142)
+        var chosen = sources.filter { it.text.isNotBlank() && !LocalOnly.isLocalOnlyKind(it.kind) }.distinctBy { it.id }.take(maxItems).map { it.copy(text = it.text.trim()) }
         while (chosen.isNotEmpty()) {
             // the fields around each text, counted as if every item were cut (an upper bound: "truncated" adds a few bytes)
             val overhead = encodedSize(chosen.map { it.copy(text = "", truncated = true) })

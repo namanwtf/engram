@@ -1,5 +1,6 @@
 package io.github.namanwtf.engram.core.ai
 
+import io.github.namanwtf.engram.core.model.LocalOnly
 import io.github.namanwtf.engram.core.extract.Direction
 import io.github.namanwtf.engram.core.model.AnalysedText
 import io.github.namanwtf.engram.core.model.CaptureSource
@@ -87,10 +88,12 @@ object AiEligibility {
         )
 
     fun mayUse(item: Item, settings: AiSettings): Boolean =
-        settings.on && item.sensitivity != Sensitivity.SENSITIVE && (settings.includePersonal || !isPersonal(item))
+        settings.on && item.sensitivity != Sensitivity.SENSITIVE && (settings.includePersonal || !isPersonal(item)) && !LocalOnly.isLocalOnly(item)
+
+    // calls and stays never go to an AI, whatever the settings (D142): not in mayUse, not in Open in Atom, not in a pack
 
     /** "Open in Atom" is the person's own share of one item; the AI setting does not apply, but a sensitive item is never offered. */
-    fun mayOpenInAtom(item: Item): Boolean = item.sensitivity != Sensitivity.SENSITIVE && textOf(item).isNotBlank()
+    fun mayOpenInAtom(item: Item): Boolean = item.sensitivity != Sensitivity.SENSITIVE && !LocalOnly.isLocalOnly(item) && textOf(item).isNotBlank()
 
     /** The words of an item that are sent: title, text, then text read from its pictures. */
     fun textOf(item: Item): String = AnalysedText.of(item).trim()

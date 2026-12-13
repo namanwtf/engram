@@ -11,6 +11,7 @@ import io.github.namanwtf.engram.core.extract.QuestionAttrs
 import io.github.namanwtf.engram.core.model.Card
 import io.github.namanwtf.engram.core.model.CardAction
 import io.github.namanwtf.engram.core.model.CardKind
+import io.github.namanwtf.engram.core.model.LocalOnly
 import io.github.namanwtf.engram.core.model.Sensitivity
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.Serializable
@@ -39,6 +40,8 @@ class CardEngine(private val store: MemoryStore) {
     private val json = Json
 
     private companion object {
+        /** Over `cards` columns: the card is not about a call or a stay (see [LocalOnly]). */
+        val NOT_LOCAL = "item_id NOT IN (SELECT id FROM items WHERE NOT ${LocalOnly.SQL_SHAREABLE})"
         const val CARD_COLS = "SELECT id, kind, item_id, title, subtitle, reason, priority, sensitivity, expires_at, actions, state, created_at, shown_at FROM cards"
     }
 
@@ -86,10 +89,15 @@ class CardEngine(private val store: MemoryStore) {
      * Open cards, most important first. [markShown] counts each card once as shown (for the local statistics).
      * Cards below [minPriority] are the "later" list: still returned when [minPriority] is 0.
      */
-    fun list(kinds: Set<CardKind>? = null, limit: Int = 50, offset: Int = 0, minPriority: Int = 0, allowed: Set<Sensitivity> = Sensitivity.entries.toSet(), markShown: Boolean = false): List<Card> = synchronized(store.lock) {
+    fun list(
+        kinds: Set<CardKind>? = null, limit: Int = 50, offset: Int = 0, minPriority: Int = 0, allowed: Set<Sensitivity> = Sensitivity.entries.toSet(), markShown: Boolean = false,
+        shareableOnly: Boolean = false,
+    ): List<Card> = synchronized(store.lock) {
         if (allowed.isEmpty()) return emptyList()
         refresh()
-        val all = db.query("$CARD_COLS WHERE state = 'open' AND priority >= ? AND sensitivity IN (${allowed.joinToString(",") { "'${it.wire}'" }}) ORDER BY priority DESC, created_at DESC", listOf(minPriority)) { cardOf(it) to it.getLongOrNull(12) }
+        // for another app: no card about a call or a stay (D142)
+        val local = if (shareableOnly) " AND $NOT_LOCAL" else ""
+        val all = db.query("$CARD_COLS WHERE state = 'open' AND priority >= ? AND sensitivity IN (${allowed.joinToString(",") { "'${it.wire}'" }})$local ORDER BY priority DESC, created_at DESC", listOf(minPriority)) { cardOf(it) to it.getLongOrNull(12) }
             .filter { kinds == null || it.first.kind in kinds }
         val page = all.drop(offset).take(limit)
         if (markShown) for ((c, shownAt) in page) if (shownAt == null) {
@@ -100,7 +108,9 @@ class CardEngine(private val store: MemoryStore) {
     }
 
     /** One open card by id, read directly (no recomputing of all cards). */
-    fun get(id: String): Card? = synchronized(store.lock) { db.query("$CARD_COLS WHERE id = ? AND state = 'open'", listOf(id)) { cardOf(it) }.firstOrNull() }
+    fun get(id: String, shareableOnly: Boolean = false): Card? = synchronized(store.lock) {
+        db.query("$CARD_COLS WHERE id = ? AND state = 'open'" + (if (shareableOnly) " AND $NOT_LOCAL" else ""), listOf(id)) { cardOf(it) }.firstOrNull()
+    }
 
     private fun cardOf(it: io.github.namanwtf.engram.core.db.Row) = Card(
         id = it.getString(0), kind = CardKind.parse(it.getString(1)), sourceRef = it.getString(2), title = it.getString(3), subtitle = it.getString(4),

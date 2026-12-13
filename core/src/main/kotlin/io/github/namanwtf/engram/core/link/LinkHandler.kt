@@ -6,6 +6,7 @@ import io.github.namanwtf.engram.core.model.CardKind
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.ItemKind
+import io.github.namanwtf.engram.core.model.LocalOnly
 import io.github.namanwtf.engram.core.model.NewCapture
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.store.ActResult
@@ -161,7 +162,7 @@ class LinkHandler(
             return FileResult.Denied(DataClass.READ_GENERAL, approvable = DataClass.READ_GENERAL !in grants.revoked)
         }
         val row = store.db.query("SELECT item_id, size FROM attachments WHERE id = ?", listOf(id)) { it.getString(0) to it.getLong(1) }.firstOrNull() ?: return FileResult.NotFound
-        val item = store.getItem(row.first)?.takeIf { it.state != "archived" } ?: return FileResult.NotFound
+        val item = shareable(store, row.first) ?: return FileResult.NotFound
         val cls = DataClass.readFor(item.sensitivity)
         if (!grants.canRead(item.sensitivity)) {
             store.audit.logRefusal(caller.label, cls)
@@ -311,7 +312,8 @@ class LinkHandler(
             need(grants, DataClass.WRITE, caller, store)
         }
         val c = NewCapture(
-            source = CaptureSource.LINK, kind = ItemKind.parse(args.str("kind") ?: "note").let { if (it == ItemKind.SCREENSHOT || it == ItemKind.VOICE) ItemKind.OTHER else it },
+            // a kind another app cannot make: a screenshot or voice note without its file, a call or stay that no call log or location made
+            source = CaptureSource.LINK, kind = ItemKind.parse(args.str("kind") ?: "note").let { if (it == ItemKind.SCREENSHOT || it == ItemKind.VOICE || it in LocalOnly.kinds) ItemKind.OTHER else it },
             text = text, title = args.str("title").orEmpty().take(200), createdAt = host.now(),
             sensitivity = args.str("sensitivity")?.let { s -> Sensitivity.entries.firstOrNull { it.wire == s } },
             dueAt = args.long("dueAt"), people = args.list("people").map { it.take(100) }.take(20), actor = caller.label,
@@ -333,12 +335,13 @@ class LinkHandler(
         val limit = (args.int("limit") ?: 20).coerceIn(1, 50)
         val kindArgs = args.list("kinds")
         // a list of kinds that names none we know matches nothing; it never widens the search to everything
-        val kinds = if (kindArgs.isEmpty()) null else kindArgs.mapNotNull { k -> ItemKind.entries.firstOrNull { it.wire == k } }.toSet()
+        // calls and stays are never searched for another app (D142): naming them matches nothing, as an unknown kind does
+        val kinds = if (kindArgs.isEmpty()) null else kindArgs.mapNotNull { k -> ItemKind.entries.firstOrNull { it.wire == k && it !in LocalOnly.kinds } }.toSet()
         val since = args.long("since")
         val scope = arrayOf(caller.label, "search", query, kindArgs.joinToString(","), since?.toString().orEmpty(), readable.joinToString(",") { it.wire })
         val offset = decodeCursor(args.str("cursor"), scope)
         // one more than the page, to know whether there is more; the engine caps the offset at its pool and returns nothing past it
-        val hits = store.search.search(query, limit + 1, offset, SearchFilter(kinds, since, readable))
+        val hits = store.search.search(query, limit + 1, offset, SearchFilter(kinds, since, readable, shareableOnly = true))
         val more = hits.size > limit
         val shown = hits.take(limit)
         // `score` is not returned: it would tell a caller something about the rank of items it may not read
@@ -352,7 +355,7 @@ class LinkHandler(
     private fun get(rpcId: JsonElement, args: JsonObject, caller: Caller, grants: Grants, store: MemoryStore): JsonObject {
         val id = args.str("id") ?: throw invalidParams("id is required")
         needAnyRead(grants, caller, store)
-        val item = store.getItem(id)?.takeIf { it.state != "archived" } ?: throw RpcError(-32005, "not_found", "no such item")
+        val item = shareable(store, id) ?: throw RpcError(-32005, "not_found", "no such item")
         need(grants, DataClass.readFor(item.sensitivity), caller, store)
         val body = buildJsonObject { put("v", 1); put("item", itemJson(item, trim = Int.MAX_VALUE)) }
         if (realSize(rpcId, body) > limits.targetBytes) throw RpcError(-32004, "too_large", "this item is larger than the limit")
@@ -364,11 +367,17 @@ class LinkHandler(
         val id = args.str("id") ?: throw invalidParams("id is required")
         need(grants, DataClass.WRITE, caller, store)
         needAnyRead(grants, caller, store)
-        val item = store.getItem(id)?.takeIf { it.state != "archived" } ?: throw RpcError(-32005, "not_found", "no such item")
+        val item = shareable(store, id) ?: throw RpcError(-32005, "not_found", "no such item")
         need(grants, DataClass.readFor(item.sensitivity), caller, store)
         val req = try { Confirmations(store).request("forget", item.id, caller.label) } catch (e: TooManyPending) { throw busyPending() }
         return buildJsonObject { put("v", 1); put("status", "pending_confirmation"); put("requestId", req) }
     }
+
+    /**
+     * An item another app may be told about: one that exists, is not archived, and is not a call or a stay (D142). A call or a stay
+     * answers exactly as an id that does not exist, so a caller cannot even learn that it is there.
+     */
+    private fun shareable(store: MemoryStore, id: String): Item? = store.getItem(id)?.takeIf { it.state != "archived" && !LocalOnly.isLocalOnly(it) }
 
     private fun busyPending() = RpcError(-32006, "busy", "too many requests are waiting for the user: ask again after they have answered some")
 
@@ -383,7 +392,7 @@ class LinkHandler(
         val kinds = if (kindArgs.isEmpty()) null else kindArgs.mapNotNull { k -> CardKind.entries.firstOrNull { it.wire == k } }.toSet()
         val scope = arrayOf(caller.label, "cards", kindArgs.joinToString(","), readable.joinToString(",") { it.wire })
         val offset = decodeCursor(args.str("cursor"), scope)
-        val cards = if (offset >= SearchEngine.POOL) emptyList() else store.cards.list(kinds, limit + 1, offset, allowed = readable)
+        val cards = if (offset >= SearchEngine.POOL) emptyList() else store.cards.list(kinds, limit + 1, offset, allowed = readable, shareableOnly = true)
         val more = cards.size > limit && offset + limit < SearchEngine.POOL
         val shown = cards.take(limit)
         val body = fitPage(rpcId, "cards", shown, more, { kept -> encodeCursor(offset + kept, scope) }) { c, _ -> cardJson(c) }
@@ -401,7 +410,7 @@ class LinkHandler(
         val action = args.str("actionId") ?: throw invalidParams("actionId is required")
         need(grants, DataClass.CARDS, caller, store)
         needAnyRead(grants, caller, store)
-        val card = store.cards.get(id) ?: throw RpcError(-32005, "not_found", "no such card")
+        val card = store.cards.get(id, shareableOnly = true) ?: throw RpcError(-32005, "not_found", "no such card")
         if (!grants.canRead(card.sensitivity)) need(grants, DataClass.readFor(card.sensitivity), caller, store)
         // a caller never gets to skip the user's tap: confirmed is always false here, and the request is made with the caller's name
         val result = try { store.cards.act(id, action, caller.label) } catch (e: TooManyPending) { throw busyPending() }

@@ -2,6 +2,7 @@ package io.github.namanwtf.engram.core.store
 
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.ItemKind
+import io.github.namanwtf.engram.core.model.LocalOnly
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.search.FtsQuery
 import kotlin.math.pow
@@ -11,6 +12,8 @@ data class SearchFilter(
     val since: Long? = null,
     /** Only items of these sensitivities are returned (apps get exactly the classes they were approved for). */
     val allowed: Set<Sensitivity> = Sensitivity.entries.toSet(),
+    /** Leaves out calls and stays, which never leave the phone ([LocalOnly], D142): set for every other app. */
+    val shareableOnly: Boolean = false,
 ) {
     companion object {
         /** Everything up to and including [max]: for the app's own screens. */
@@ -40,7 +43,7 @@ class SearchEngine(private val store: MemoryStore) {
         val q = query.trim()
         if (q.isEmpty()) {
             // newest first, filtered and paged in SQL: nothing but the page is read
-            return store.itemsPage(take, offset, filter.kinds, filter.since, filter.allowed)
+            return store.itemsPage(take, offset, filter.kinds, filter.since, filter.allowed, filter.shareableOnly)
                 .map { SearchHit(it, 0.0, snippetOf(body(it)), listOf("recent")) }
         }
         val pool = POOL // the same candidates for every page, so paging with an offset neither skips nor repeats
@@ -75,7 +78,8 @@ class SearchEngine(private val store: MemoryStore) {
     }
 
     private fun passes(i: Item, f: SearchFilter): Boolean =
-        i.sensitivity in f.allowed && (f.kinds == null || i.kind in f.kinds) && (f.since == null || i.createdAt >= f.since)
+        i.sensitivity in f.allowed && (f.kinds == null || i.kind in f.kinds) && (f.since == null || i.createdAt >= f.since) &&
+            (!f.shareableOnly || !LocalOnly.isLocalOnly(i))
 
     /** (item id, snippet) best first. */
     private fun ftsRanked(query: String, limit: Int): List<Pair<String, String>> {
