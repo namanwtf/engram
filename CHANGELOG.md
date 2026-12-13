@@ -50,7 +50,7 @@
   top sums it up: "At Home and Work. Met Asha and Ravi. 3 calls. 2 promises."
 - The people of a day are chips: tap one to see only what involves them, and open their page when Engram knows them.
 - Fix things where you see them: name a place, change who a call was with, edit a title or summary, "Not part of my day" (forgets
-  it), add a note to the day, or delete an hour of places and calls.
+  it; for a place, only its time on that day), add a note to the day, or delete an hour of places and calls.
 
 - Automatic backup (Settings > Backup): choose a folder once (on the phone, an SD card, a USB drive, or a folder your own sync app
   copies). Engram then writes an encrypted backup there once a day while the phone is charging and Engram is locked (overnight, for

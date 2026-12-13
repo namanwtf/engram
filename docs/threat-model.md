@@ -700,9 +700,11 @@ The Day page (D150 to D154) reads one day from the open memory when it is shown 
 days beyond the two time indexes on columns the memory already had (D151). It shows calls and stays because it is Engram's own
 screen; it hands nothing to Cosmos Link, an AI request, a card or the people graph, and a name only on a call stays a filter chip.
 It posts no notification and schedules nothing. Its corrections are the store's existing ones, with their audit rows; a note
-typed on it is a typed note under the typed notes' switch (D152). The saved navigation state gains a date (the day open), nothing
-of what the day holds. Anyone who can see the unlocked screen sees a whole day at once, calls and places included: the same as
-the item screens, gathered in one place.
+typed on it is a typed note under the typed notes' switch (D152). The saved navigation state gains a date (the day open) and, when
+the day is filtered to a person of the people graph, that person's id; never a name, and nothing of what the day holds. A note being
+typed on the page is not saved with the Activity either. Anyone who can see the unlocked screen sees a whole day at once, calls and places included: the same as
+the item screens, gathered in one place. If the time indexes cannot be made (a full phone), the memory opens without them; the
+activity log notes it with the error's class only.
 
 ## Setup and source health
 
