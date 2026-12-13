@@ -437,7 +437,7 @@ class LinkHandler(
         i.dueAt?.let { put("dueAt", it) }
         put("sensitivity", i.sensitivity.wire)
         if (i.attachments.isNotEmpty()) putJsonArray("attachments") {
-            i.attachments.take(MAX_LIST).forEach { a -> add(buildJsonObject { put("uri", "engram://file/${a.id}"); put("mime", a.mime.take(MAX_NAME_CHARS)); put("size", a.size) }) }
+            i.attachments.take(MAX_LIST).forEach { a -> add(buildJsonObject { put("uri", "engram://file/${a.id}"); put("kind", a.kind.take(MAX_NAME_CHARS)); put("mime", a.mime.take(MAX_NAME_CHARS)); put("size", a.size) }) }
         }
         snippet?.let { put("snippet", it.take(MAX_SNIPPET_CHARS)) }
     }

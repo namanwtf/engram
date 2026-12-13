@@ -201,6 +201,15 @@ class LinkHardeningTest {
         assertEquals(shape { nobody.forget("01NOSUCHITEM") }, shape { nobody.forget(real) })
     }
 
+    @Test fun getSaysTheKindOfEachFile() {
+        setUp()
+        val id = item("memo with a picture", Sensitivity.GENERAL, listOf(NewAttachment("image", "image/png", ByteArray(100)), NewAttachment("file", "application/pdf", ByteArray(50))))
+        grant(DataClass.READ_GENERAL)
+        val files = client(app).get(id)["attachments"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(listOf("image", "file"), files.map { it["kind"]!!.jsonPrimitive.content })
+        assertEquals(listOf("image/png", "application/pdf"), files.map { it["mime"]!!.jsonPrimitive.content })
+    }
+
     @Test fun anArchivedItemIsNotFoundByGetOrOpenJustAsSearchHidesIt() {
         setUp()
         val id = item("memo archived", Sensitivity.GENERAL, listOf(NewAttachment("image", "image/png", ByteArray(10))))
