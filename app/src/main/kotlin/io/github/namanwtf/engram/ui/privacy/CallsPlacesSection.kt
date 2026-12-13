@@ -32,7 +32,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.store.Place
-import io.github.namanwtf.engram.core.store.PlaceLabel
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.labelRes
 import io.github.namanwtf.engram.ui.item.NameDialog
@@ -98,7 +97,7 @@ private fun NamedPlaces(places: List<Place>, model: CallsPlacesModel) {
         }
     }
     places.firstOrNull { it.id == renaming }?.let { p ->
-        NameDialog(stringResource(R.string.name_place_title), p.name, withLabels = true, onDismiss = { renaming = null }, initialLabel = PlaceLabel.parse(p.label)) { name, label ->
+        NameDialog(stringResource(R.string.name_place_title), p.name, withLabels = true, onDismiss = { renaming = null }) { name, label ->
             model.renamePlace(p.id, name, label); renaming = null
         }
     }
@@ -155,7 +154,7 @@ private fun PauseDialog(source: CaptureSource, onDismiss: () -> Unit, onPick: (P
     )
 }
 
-/** Pick a day of the last 30, then the whole day or one hour of it, then confirm. */
+/** Pick a day of the last 30, then the whole day or one hour of it, then confirm. Nothing after now is offered or deleted (D144). */
 @Composable
 private fun DeleteTimeDialog(source: CaptureSource, onDismiss: () -> Unit, onDelete: (Long, Long) -> Unit) {
     val resources = LocalResources.current
@@ -165,11 +164,13 @@ private fun DeleteTimeDialog(source: CaptureSource, onDismiss: () -> Unit, onDel
     var confirming by rememberSaveable { mutableStateOf(false) }
     val sourceName = stringResource(source.labelRes())
     val day = dayEpoch?.let { LocalDate.ofEpochDay(it) }
+    val now = Format.clock.millis()
     fun range(): Pair<Long, Long> {
         val start = day!!.atStartOfDay(zone).toInstant().toEpochMilli()
         val h = hour
-        return if (h == null) start to day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val (from, to) = if (h == null) start to day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
         else day.atStartOfDay(zone).plusHours(h.toLong()).toInstant().toEpochMilli().let { it to it + 3_600_000L }
+        return from to minOf(to, now) // the whole of today is up to now
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -199,7 +200,8 @@ private fun DeleteTimeDialog(source: CaptureSource, onDismiss: () -> Unit, onDel
                                 style = MaterialTheme.typography.bodyLarge,
                             )
                         }
-                        items((0 until 24).toList(), key = { it }) { h ->
+                        val hours = (0 until 24).filter { day.atStartOfDay(zone).plusHours(it.toLong()).toInstant().toEpochMilli() < now }
+                        items(hours, key = { it }) { h ->
                             val start = day.atStartOfDay(zone).plusHours(h.toLong()).toInstant().toEpochMilli()
                             Text(
                                 stringResource(R.string.time_range, Format.time(start), Format.time(start + 3_600_000L)),
