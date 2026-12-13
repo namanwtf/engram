@@ -25,7 +25,7 @@ object Learning {
         val more = HashMap<Feature, Int>()
         val hidden = HashSet<Pair<String, String>>()
         for (e in events) {
-            if (e.signal == Signal.LESS) hidden += e.itemId to e.shown
+            if (e.signal == Signal.LESS && !e.undone) hidden += e.itemId to e.shown
             val into = if (e.signal == Signal.LESS) less else more
             for (f in e.features.distinct()) into[f] = (into[f] ?: 0) + 1
         }

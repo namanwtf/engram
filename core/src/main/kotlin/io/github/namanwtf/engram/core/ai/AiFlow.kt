@@ -32,16 +32,22 @@ object AiFlow {
      * The privacy of the request follows what is in it (D174): `allow_cloud` only when the person chose the cloud mode and every item
      * packed may go to a cloud model ([AiEligibility.mayGoToCloud]: explicit work, after the company confirmation). With any other
      * item in it, personal by the owner's rule, the whole request is `on_device_only`, so a provider without an on-device model refuses
-     * it rather than sending it to the cloud.
+     * it rather than sending it to the cloud. A typed question is the person's own words, so it is personal too: a request with a
+     * question goes to the cloud only when the person marked that question as work ([questionIsWork], off unless they turn it on for
+     * that one question). A card's task has no question.
      */
-    fun plan(task: AiTask, items: List<Item>, settings: AiSettings, question: String? = null, deadlineMs: Long = AiProtocol.DEADLINE_MS): AiOutcome<AiPlan> {
+    fun plan(
+        task: AiTask, items: List<Item>, settings: AiSettings, question: String? = null, deadlineMs: Long = AiProtocol.DEADLINE_MS,
+        questionIsWork: Boolean = false,
+    ): AiOutcome<AiPlan> {
         val chosen = settings.mode.privacy ?: return AiOutcome.Err(AiErrorKind.OFF)
         val usable = items.filter { AiEligibility.mayUse(it, settings) }
         val packed = AiPacker.pack(usable.map(AiEligibility::dataOf))
         if (packed.items.isEmpty()) return AiOutcome.Err(AiErrorKind.NOTHING_TO_SEND)
         val byId = usable.associateBy { it.id }
         val allWork = packed.ids.all { id -> byId[id]?.let { AiEligibility.mayGoToCloud(it, settings) } == true }
-        val privacy = if (chosen == AiPrivacy.ALLOW_CLOUD && allWork) AiPrivacy.ALLOW_CLOUD else AiPrivacy.ON_DEVICE_ONLY
+        val questionOk = question.isNullOrBlank() || questionIsWork
+        val privacy = if (chosen == AiPrivacy.ALLOW_CLOUD && allWork && questionOk) AiPrivacy.ALLOW_CLOUD else AiPrivacy.ON_DEVICE_ONLY
         val request = AiProtocol.generateRequest(CALL_ID, task, question, packed.items, privacy, deadlineMs) ?: return AiOutcome.Err(AiErrorKind.TOO_LARGE)
         return AiOutcome.Ok(AiPlan(task, privacy, CALL_ID, request, packed, items.size - packed.items.size, settings))
     }

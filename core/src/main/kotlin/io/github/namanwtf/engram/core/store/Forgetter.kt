@@ -108,7 +108,8 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
             val calls = store.local.dropCallNames(names)
             for (cid in db.query("SELECT id FROM commitments WHERE entity_id = ?", listOf(entityId)) { it.getString(0) }) db.execute("DELETE FROM cards WHERE dedupe_key = ?", listOf("follow_up:$cid"))
             dropEntity(entityId)
-            store.matters.forgetPerson(entityId, names) // important, labelled, and every tap about them
+            // important, labelled, and every tap about them; their items that stay keep a nameless Personal mark if they were Personal
+            store.matters.forgetPerson(entityId, names, items)
             for (itemId in items + calls) store.refreshFts(itemId)
             db.execute("DELETE FROM forget_lock")
             store.audit.log("user", "forget", "entity", "entity", 1)

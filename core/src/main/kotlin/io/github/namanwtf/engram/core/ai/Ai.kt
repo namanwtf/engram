@@ -104,9 +104,10 @@ object AiEligibility {
     // calls and stays never go to an AI, whatever the settings (D142): not in mayUse, not in Open in Atom, not in a pack
 
     /**
-     * The owner's rule (D174), whatever the other switches say: an item may go to a cloud model only when it is explicitly work (its app
-     * or a person in it is labelled Work, and nothing in it is labelled Personal) and the person has confirmed that their company allows
-     * work material in cloud AI. Everything else is personal: it is sent `on_device_only`, or not at all.
+     * The owner's rule (D174), whatever the other switches say: an item may go to a cloud model only when it is explicitly work
+     * ([io.github.namanwtf.engram.core.matters.WorkLabels.isWork]: posted by an app labelled Work with no Personal person in it, or
+     * marked work by the owner) and the person has confirmed that their company allows work material in cloud AI. Everything else,
+     * including a saved AI answer, is personal: it is sent `on_device_only`, or not at all.
      */
     fun mayGoToCloud(item: Item, settings: AiSettings): Boolean =
         settings.mode == AiMode.CLOUD && settings.workInCloud && mayUse(item, settings) && settings.labels.isWork(item)

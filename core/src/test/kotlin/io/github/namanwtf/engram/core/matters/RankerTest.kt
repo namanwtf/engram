@@ -94,4 +94,21 @@ class RankerTest {
         val s = Score(1.0, listOf(Reason(ReasonKind.GOAL, "Health", weight = 0.3), Reason(ReasonKind.DUE, at = at(12), weight = 0.25), Reason(ReasonKind.NEW_TODAY, weight = 0.1)))
         assertEquals("About your goal: Health · Due tomorrow", Reasons.line(s, now, zone))
     }
+
+    @Test fun rankingThreeHundredThingsAgainstFiftyGoalsIsQuick() {
+        val now = 1_765_000_000_000L
+        val goals = (1..50).map { Goal("G$it", "Project ${listOf("alpha", "kestrel", "marathon", "visa", "garden")[it % 5]} milestone $it planning", null, 0L) }
+        val long = (1..900).joinToString(" ") { "word$it lorem ipsum dolor kestrel" }
+        val cs = (1..300).map { i ->
+            Candidate(Shown.ITEM, "I$i", "Thing $i about the kestrel milestone", text = if (i % 3 == 0) long else "short text $i about visa planning", createdAt = now - i * 60_000L)
+        }
+        val ctx = RankContext(now, java.time.ZoneId.of("Asia/Kolkata"), goals = goals)
+        Ranker.rank(cs.take(10), ctx) { it } // warm up
+        val started = System.nanoTime()
+        val ranked = Ranker.rank(cs, ctx) { it }
+        val ms = (System.nanoTime() - started) / 1_000_000
+        assertEquals(300, ranked.size)
+        assertTrue(ranked.first().second.reasons.any { it.kind == ReasonKind.GOAL })
+        assertTrue(ms < 3_000, "300 things against 50 goals took $ms ms")
+    }
 }

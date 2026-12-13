@@ -59,7 +59,7 @@ class MattersStoreTest {
         val labels = f.store.matters.workLabels()
         assertTrue(labels.isWork(f.store.getItem(slack)!!))
         assertEquals(Label.PERSONAL, labels.of(f.store.getItem(friend)!!))
-        assertEquals(null, labels.of(f.store.getItem(own)!!))
+        assertEquals(Label.PERSONAL, labels.of(f.store.getItem(own)!!)) // nothing labelled: personal
         assertEquals(listOf("com.slack" to 2), f.store.matters.knownApps())
         // one label per thing: setting it again changes it, null removes it
         f.store.matters.setAppLabel("com.slack", Label.PERSONAL)

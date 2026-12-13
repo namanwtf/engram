@@ -31,19 +31,37 @@ object GoalMatch {
     fun keywords(goal: String): List<String> =
         Text.tokens(goal).filter { it !in STOP && (it.length >= 3 || (it.length == 2 && it.any(Char::isDigit)) || isDevanagari(it) && it.length >= 2) }.distinct()
 
-    /** The share of [keywords] found in [title] and [text], from 0 to 1. */
-    fun share(keywords: List<String>, title: String, text: String): Double {
+    /** At most this much of an item's text is read for its words (a long note or a long read text is about its start). */
+    const val MAX_TEXT_CHARS = 4_000
+
+    /**
+     * The words of one thing, read once however many goals are matched against it: the exact words, and the longer ones by their first
+     * [MIN_STEM] characters (two words that share a stem share those).
+     */
+    class Words(title: String, text: String) {
+        private val exact: Set<String> = (Text.tokens(title) + Text.tokens(text.take(MAX_TEXT_CHARS))).toHashSet()
+        private val byStart: Map<String, List<String>> = exact.filter { it.length >= MIN_STEM }.groupBy { it.take(MIN_STEM) }
+
+        fun has(k: String): Boolean = k in exact || (k.length >= MIN_STEM && byStart[k.take(MIN_STEM)]?.any { sameStem(k, it) } == true)
+    }
+
+    /** The share of [keywords] found in [words], from 0 to 1. */
+    fun share(keywords: List<String>, words: Words): Double {
         if (keywords.isEmpty()) return 0.0
-        val words = (Text.tokens(title) + Text.tokens(text)).toHashSet()
-        val found = keywords.count { k -> k in words || words.any { w -> sameStem(k, w) } }
-        return found.toDouble() / keywords.size
+        return keywords.count(words::has).toDouble() / keywords.size
+    }
+
+    /** The share of [keywords] found in [title] and [text], from 0 to 1. */
+    fun share(keywords: List<String>, title: String, text: String): Double = share(keywords, Words(title, text))
+
+    /** How strongly [words] are about a goal with [keywords]: the share found, or 0 below [MIN_SHARE]. */
+    fun score(keywords: List<String>, words: Words): Double {
+        val s = share(keywords, words)
+        return if (s >= MIN_SHARE) s else 0.0
     }
 
     /** How strongly [title] and [text] are about [goal]: the share of its words found, or 0 below [MIN_SHARE]. */
-    fun score(goal: String, title: String, text: String): Double {
-        val s = share(keywords(goal), title, text)
-        return if (s >= MIN_SHARE) s else 0.0
-    }
+    fun score(goal: String, title: String, text: String): Double = score(keywords(goal), Words(title, text))
 
     /**
      * Two words share a stem when they start with the same [MIN_STEM] or more characters and that start is most of the shorter one.

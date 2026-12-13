@@ -20,6 +20,9 @@ import io.github.namanwtf.engram.core.store.MemoryStore
 class Matters internal constructor(private val store: MemoryStore) {
     private val db get() = store.db
 
+    /** How many taps are kept ([MAX_FEEDBACK]); a test sets a small one. */
+    internal var maxFeedback: Int = MAX_FEEDBACK
+
     // ---- people ------------------------------------------------------------------------------------------------------------
 
     /** The important people, oldest first, each with every name that means them. */
@@ -48,7 +51,12 @@ class Matters internal constructor(private val store: MemoryStore) {
         insert(KIND_PERSON, who.norm, who.name, "", who.entityId, null)
     }
 
-    fun removePerson(id: String) = synchronized(store.lock) { db.execute("DELETE FROM matters WHERE id = ? AND kind = ?", listOf(id, KIND_PERSON)); Unit }
+    /** Takes a person off the important list; the returned row puts them back ([putBack], the Undo right after). */
+    fun removePerson(id: String): Removed? = synchronized(store.lock) {
+        val row = rowOf(id, KIND_PERSON) ?: return null
+        db.execute("DELETE FROM matters WHERE id = ? AND kind = ?", listOf(id, KIND_PERSON))
+        Removed(row, emptyList())
+    }
 
     // ---- goals -------------------------------------------------------------------------------------------------------------
 
@@ -75,14 +83,35 @@ class Matters internal constructor(private val store: MemoryStore) {
         db.execute("UPDATE matters SET name = ?, ends_at = ?, updated_at = ? WHERE id = ? AND kind = ?", listOf(clean, endsAt, store.now(), id, KIND_GOAL)) > 0
     }
 
-    /** Removes a goal, and with it what the taps learned about it. */
-    fun removeGoal(id: String) = synchronized(store.lock) {
+    /** Removes a goal, and with it what the taps learned about it. The returned row puts both back ([putBack]). */
+    fun removeGoal(id: String): Removed? = synchronized(store.lock) {
+        val row = rowOf(id, KIND_GOAL) ?: return null
+        val taps = db.query("SELECT id FROM feedback WHERE goal_id = ?", listOf(id)) { it.getString(0) }
         db.transaction {
             db.execute("DELETE FROM matters WHERE id = ? AND kind = ?", listOf(id, KIND_GOAL))
             db.execute("UPDATE feedback SET goal_id = NULL WHERE goal_id = ?", listOf(id))
         }
+        Removed(row, taps)
+    }
+
+    /**
+     * Puts back what [removePerson] or [removeGoal] took (Undo). A person who was forgotten meanwhile comes back by name only, the taps
+     * that were forgotten meanwhile stay gone, and nothing is doubled when the same thing was added again.
+     */
+    fun putBack(r: Removed) = synchronized(store.lock) {
+        val v = r.row.toMutableList()
+        if (v[5] != null && store.graph.entity(v[5] as String) == null) v[5] = null
+        db.transaction {
+            val n = db.execute("INSERT OR IGNORE INTO matters(id, kind, target, name, value, entity_id, ends_at, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?)", v)
+            if (n > 0) for (t in r.taps) db.execute("UPDATE feedback SET goal_id = ? WHERE id = ? AND goal_id IS NULL", listOf(v[0], t))
+        }
         Unit
     }
+
+    private fun rowOf(id: String, kind: String): List<Any?>? =
+        db.queryOne("SELECT id, kind, target, name, value, entity_id, ends_at, created_at, updated_at FROM matters WHERE id = ? AND kind = ?", listOf(id, kind)) {
+            listOf(it.getString(0), it.getString(1), it.getString(2), it.getString(3), it.getString(4), it.getStringOrNull(5), it.getLongOrNull(6), it.getLong(7), it.getLong(8))
+        }
 
     // ---- work and personal -------------------------------------------------------------------------------------------------
 
@@ -96,6 +125,7 @@ class Matters internal constructor(private val store: MemoryStore) {
                     val e = it.getStringOrNull(4)?.let { id -> store.graph.entity(id) }
                     LabelEntry(it.getString(0), LabelTarget.PERSON, target.removePrefix(LabelTarget.PERSON.prefix), e?.name ?: it.getString(2), label, e?.id)
                 }
+                target.startsWith(LabelTarget.ITEM.prefix) -> LabelEntry(it.getString(0), LabelTarget.ITEM, target.removePrefix(LabelTarget.ITEM.prefix), "", label, null)
                 else -> null
             }
         }.filterNotNull()
@@ -115,6 +145,23 @@ class Matters internal constructor(private val store: MemoryStore) {
         setLabel(LabelTarget.PERSON.prefix + who.norm, who.name, who.entityId, label)
     }
 
+    /**
+     * The owner's own word on one item: work or personal (null: back to what the labels make of it). The only way a note, a voice
+     * note, a screenshot or a share becomes work (D172).
+     */
+    fun setItemLabel(itemId: String, label: Label?) = synchronized(store.lock) {
+        if (db.count("SELECT COUNT(*) FROM items WHERE id = ?", listOf(itemId)) == 0L) return
+        val target = LabelTarget.ITEM.prefix + itemId
+        if (label == null) { db.execute("DELETE FROM matters WHERE kind = ? AND target = ?", listOf(KIND_LABEL, target)); return }
+        val n = db.execute("UPDATE matters SET value = ?, updated_at = ? WHERE kind = ? AND target = ?", listOf(label.wire, store.now(), KIND_LABEL, target))
+        if (n == 0) insert(KIND_LABEL, target, "", label.wire, null, null)
+    }
+
+    /** The owner's word on [itemId], if they gave one. */
+    fun itemLabel(itemId: String): Label? = synchronized(store.lock) {
+        db.queryOne("SELECT value FROM matters WHERE kind = ? AND target = ?", listOf(KIND_LABEL, LabelTarget.ITEM.prefix + itemId)) { Label.parse(it.getString(0)) }
+    }
+
     private fun setLabel(target: String, name: String, entityId: String?, label: Label?) {
         if (label == null) { db.execute("DELETE FROM matters WHERE kind = ? AND target = ?", listOf(KIND_LABEL, target)); return }
         val n = db.execute("UPDATE matters SET value = ?, name = ?, entity_id = ?, updated_at = ? WHERE kind = ? AND target = ?", listOf(label.wire, name, entityId, store.now(), KIND_LABEL, target))
@@ -125,10 +172,12 @@ class Matters internal constructor(private val store: MemoryStore) {
     fun workLabels(): WorkLabels = synchronized(store.lock) {
         val apps = HashMap<String, Label>()
         val people = HashMap<String, Label>()
+        val items = HashMap<String, Label>()
         db.query("SELECT target, value, entity_id FROM matters WHERE kind = ?", listOf(KIND_LABEL)) { Triple(it.getString(0), it.getString(1), it.getStringOrNull(2)) }
             .forEach { (target, value, entityId) ->
                 val label = Label.parse(value) ?: return@forEach
                 if (target.startsWith(LabelTarget.APP.prefix)) apps[target.removePrefix(LabelTarget.APP.prefix)] = label
+                else if (target.startsWith(LabelTarget.ITEM.prefix)) items[target.removePrefix(LabelTarget.ITEM.prefix)] = label
                 else if (target.startsWith(LabelTarget.PERSON.prefix)) {
                     for (n in namesOf(target.removePrefix(LabelTarget.PERSON.prefix), entityId)) {
                         // personal wins when two labels name the same person
@@ -136,7 +185,7 @@ class Matters internal constructor(private val store: MemoryStore) {
                     }
                 }
             }
-        WorkLabels(apps, people)
+        WorkLabels(apps, people, items)
     }
 
     /** The apps Engram has kept something from (package, count), most first: what the screen offers to label. */
@@ -167,7 +216,7 @@ class Matters internal constructor(private val store: MemoryStore) {
                 listOf(id, store.now(), signal.wire, itemId, c.kind, of(FeatureType.PERSON), of(FeatureType.APP)?.take(MemoryStore.MAX_NAME_CHARS), of(FeatureType.GOAL)),
             )
             // bounded: the oldest taps go first
-            db.execute("DELETE FROM feedback WHERE id IN (SELECT id FROM feedback ORDER BY ts DESC, id DESC LIMIT -1 OFFSET ?)", listOf(MAX_FEEDBACK))
+            db.execute("DELETE FROM feedback WHERE id IN (SELECT id FROM feedback ORDER BY ts DESC, id DESC LIMIT -1 OFFSET ?)", listOf(maxFeedback))
         }
         id
     }
@@ -186,27 +235,51 @@ class Matters internal constructor(private val store: MemoryStore) {
                 add(Feature(FeatureType.KIND, it.getString(4)))
                 it.getStringOrNull(7)?.let { v -> add(Feature(FeatureType.GOAL, v)) }
             }.filter { f -> f.type !in off }
-            FeedbackEvent(it.getString(0), it.getLong(1), signal, it.getString(3), it.getString(4), fs)
+            FeedbackEvent(it.getString(0), it.getLong(1), signal, it.getString(3), it.getString(4), fs, undone = off.isNotEmpty())
         }.filterNotNull()
     }
 
-    fun learned(): Learned = synchronized(store.lock) { Learning.learn(events(), ::nameOf) }
+    /** What the taps taught, for the ranking: the weights only (the names are read only for the screen, [effects]). */
+    fun learned(): Learned = synchronized(store.lock) { Learning.learn(events()) }
 
     /** What the taps taught, strongest first: shown on the What-matters screen, each with Undo. */
-    fun effects(): List<Effect> = learned().effects.values.sortedWith(compareByDescending<Effect> { kotlin.math.abs(it.net) }.thenBy { it.name })
+    fun effects(): List<Effect> = synchronized(store.lock) {
+        Learning.learn(events(), ::nameOf).effects.values.sortedWith(compareByDescending<Effect> { kotlin.math.abs(it.net) }.thenBy { it.name })
+    }
 
-    /** Undo of one learned effect: [f] is taught by no tap any more (the taps stay, and what else they taught). */
-    fun undo(f: Feature) = synchronized(store.lock) {
+    /** The things "Not important" took off For you, newest first, with the words of their item: listed with Undo ([undoEvent]). */
+    fun hiddenThings(): List<HiddenThing> = synchronized(store.lock) {
+        val hiding = events().filter { it.signal == Signal.LESS && !it.undone }
+        val items = store.itemsByIdsLight(hiding.map { it.itemId }.distinct()).associateBy { it.id }
+        hiding.mapNotNull { e -> items[e.itemId]?.let { HiddenThing(e.id, e.itemId, e.shown, it.title.ifEmpty { it.autoTitle }.ifEmpty { it.text.take(80) }, e.ts) } }
+    }
+
+    /**
+     * Undo of one learned effect: [f] is taught by no tap any more (the taps stay, and what else they taught; a "Not important" whose
+     * features were undone no longer hides its thing). Returns the taps it changed, for [redo] (the Undo of the Undo).
+     */
+    fun undo(f: Feature): List<String> = synchronized(store.lock) {
         val column = when (f.type) {
             FeatureType.PERSON -> "person"
             FeatureType.APP -> "app"
             FeatureType.KIND -> "shown"
             FeatureType.GOAL -> "goal_id"
         }
-        db.execute(
-            "UPDATE feedback SET off = CASE WHEN off = '' THEN ? ELSE off || ',' || ? END WHERE $column = ? AND (',' || off || ',') NOT LIKE ?",
-            listOf(f.type.wire, f.type.wire, f.value, "%," + f.type.wire + ",%"),
-        )
+        val changed = db.query("SELECT id FROM feedback WHERE $column = ? AND (',' || off || ',') NOT LIKE ?", listOf(f.value, "%," + f.type.wire + ",%")) { it.getString(0) }
+        db.transaction {
+            for (id in changed) db.execute("UPDATE feedback SET off = CASE WHEN off = '' THEN ? ELSE off || ',' || ? END WHERE id = ?", listOf(f.type.wire, f.type.wire, id))
+        }
+        changed
+    }
+
+    /** Takes back an [undo]: [f] is taught again by the taps [ids] (those still kept). */
+    fun redo(f: Feature, ids: List<String>) = synchronized(store.lock) {
+        db.transaction {
+            for (id in ids) {
+                val off = db.queryOne("SELECT off FROM feedback WHERE id = ?", listOf(id)) { it.getString(0) } ?: continue
+                db.execute("UPDATE feedback SET off = ? WHERE id = ?", listOf(off.split(',').filter { it.isNotEmpty() && it != f.type.wire }.joinToString(","), id))
+            }
+        }
         Unit
     }
 
@@ -246,11 +319,33 @@ class Matters internal constructor(private val store: MemoryStore) {
     // ---- forget (inside the forget's transaction) --------------------------------------------------------------------------
 
     internal fun forgetItems(ids: Collection<String>) {
-        for (chunk in ids.chunked(400)) db.execute("DELETE FROM feedback WHERE item_id IN (${chunk.joinToString(",") { "?" }})", chunk)
+        for (chunk in ids.chunked(400)) {
+            db.execute("DELETE FROM feedback WHERE item_id IN (${chunk.joinToString(",") { "?" }})", chunk)
+            db.execute("DELETE FROM matters WHERE kind = ? AND target IN (${chunk.joinToString(",") { "?" }})", listOf(KIND_LABEL) + chunk.map { LabelTarget.ITEM.prefix + it })
+        }
+        forgetGoneApps()
     }
 
-    /** A person forgotten: they leave the important list and the labels, and every tap that learned about them goes. */
-    internal fun forgetPerson(entityId: String, names: Set<String>) {
+    /**
+     * A person forgotten: they leave the important list and the labels, and every tap that learned about them goes. When they were
+     * labelled Personal, every item of theirs that stays ([items], and any it still names as sender) first gets a Personal mark of its
+     * own, with no name in it: their messages in a work app must not turn into work once the label and the name are gone (D174).
+     */
+    internal fun forgetPerson(entityId: String, names: Set<String>, items: Collection<String> = emptyList()) {
+        val wasPersonal = db.count(
+            "SELECT COUNT(*) FROM matters WHERE kind = ? AND value = ? AND (entity_id = ? OR target IN (${names.joinToString(",") { "?" }.ifEmpty { "NULL" }}))",
+            listOf(KIND_LABEL, Label.PERSONAL.wire, entityId) + names.map { LabelTarget.PERSON.prefix + it },
+        ) > 0
+        if (wasPersonal) {
+            val bySender = db.query("SELECT id, sender FROM items WHERE sender IS NOT NULL") { it.getString(0) to it.getString(1) }
+                .filter { (_, sender) -> Text.normName(sender) in names }.map { it.first }
+            for (id in (items + bySender).distinct()) {
+                if (db.count("SELECT COUNT(*) FROM items WHERE id = ?", listOf(id)) == 0L) continue
+                val target = LabelTarget.ITEM.prefix + id
+                if (db.execute("UPDATE matters SET value = ?, updated_at = ? WHERE kind = ? AND target = ?", listOf(Label.PERSONAL.wire, store.now(), KIND_LABEL, target)) == 0)
+                    insert(KIND_LABEL, target, "", Label.PERSONAL.wire, null, null)
+            }
+        }
         db.execute("DELETE FROM matters WHERE kind IN (?, ?) AND entity_id = ?", listOf(KIND_PERSON, KIND_LABEL, entityId))
         for (n in names) {
             db.execute("DELETE FROM matters WHERE (kind = ? AND target = ?) OR (kind = ? AND target = ?)", listOf(KIND_PERSON, n, KIND_LABEL, LabelTarget.PERSON.prefix + n))
@@ -260,6 +355,7 @@ class Matters internal constructor(private val store: MemoryStore) {
 
     /** After a whole source is forgotten: the labels of apps nothing is kept from any more go too, with their names. */
     internal fun forgetGoneApps() {
+        // (an app label is about the app; with nothing kept from it, it says which apps the person used: it goes)
         db.execute(
             "DELETE FROM matters WHERE kind = ? AND target LIKE 'app:%' AND substr(target, 5) NOT IN (SELECT DISTINCT app FROM items WHERE app IS NOT NULL)",
             listOf(KIND_LABEL),
@@ -331,6 +427,12 @@ class Matters internal constructor(private val store: MemoryStore) {
         const val MAX_FEEDBACK = 5_000
     }
 }
+
+/** What a removal took, for its Undo ([Matters.putBack]): the row, and the taps that named the goal. */
+class Removed internal constructor(internal val row: List<Any?>, internal val taps: List<String>)
+
+/** A thing "Not important" took off For you: the tap ([eventId]) and the item's words. */
+data class HiddenThing(val eventId: String, val itemId: String, val shown: String, val title: String, val ts: Long)
 
 /** From what the screens show to what the ranking reads. */
 object Candidates {

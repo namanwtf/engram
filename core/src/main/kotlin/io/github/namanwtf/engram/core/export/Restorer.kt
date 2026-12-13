@@ -277,14 +277,18 @@ class Restorer(private val store: MemoryStore) {
                 Table.MATTERS -> {
                     id(v[0]); id(v[5], nullable = true); known(v[1], Matters.KINDS, "kind of what matters")
                     val target = v[2] as String; val name = v[3] as String; val value = v[4] as String
-                    if (target.isEmpty() || target.length > MAX_KEY_CHARS || name.isBlank() || name.length > MemoryStore.MAX_NAME_CHARS) throw damaged("what matters: name")
+                    // a label on one item carries no name (D174): the item's id is all it says
+                    val itemLabel = v[1] == Matters.KIND_LABEL && target.startsWith(LabelTarget.ITEM.prefix)
+                    if (target.isEmpty() || target.length > MAX_KEY_CHARS || (name.isBlank() != itemLabel) || name.length > MemoryStore.MAX_NAME_CHARS) throw damaged("what matters: name")
+                    if (db.count("SELECT COUNT(*) FROM matters WHERE kind = ? AND target = ?", listOf(v[1], target)) > 0) throw damaged("what matters, twice")
                     when (v[1]) {
                         Matters.KIND_PERSON -> if (value != "" || v[6] != null || target != Text.normName(target)) throw damaged("an important person")
                         Matters.KIND_GOAL -> if (target != v[0] || value != "") throw damaged("a goal")
                         Matters.KIND_LABEL -> {
                             known(value, LABELS, "label")
                             val ok = (target.startsWith(LabelTarget.APP.prefix) && target.length > LabelTarget.APP.prefix.length && v[5] == null) ||
-                                (target.startsWith(LabelTarget.PERSON.prefix) && target.removePrefix(LabelTarget.PERSON.prefix).let { it.isNotEmpty() && it == Text.normName(it) })
+                                (target.startsWith(LabelTarget.PERSON.prefix) && target.removePrefix(LabelTarget.PERSON.prefix).let { it.isNotEmpty() && it == Text.normName(it) }) ||
+                                (itemLabel && v[5] == null && target.removePrefix(LabelTarget.ITEM.prefix).let { id -> id(id); itemExists(id); true })
                             if (!ok || v[6] != null) throw damaged("a label")
                         }
                     }

@@ -1,5 +1,6 @@
 package io.github.namanwtf.engram.core.ai
 
+import io.github.namanwtf.engram.core.db.count
 import io.github.namanwtf.engram.core.matters.Label
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.ItemKind
@@ -32,7 +33,10 @@ class AiWorkRuleTest {
         }
         fun items(vararg ids: String) = f.store.itemsByIds(ids.toList())
         fun settings(workInCloud: Boolean) = AiSettings(AiMode.CLOUD, includePersonal = true, workInCloud = workInCloud, labels = f.store.matters.workLabels())
-        fun plan(workInCloud: Boolean, vararg ids: String): AiPlan = assertIs<AiOutcome.Ok<AiPlan>>(AiFlow.plan(AiTask.ANSWER, items(*ids), settings(workInCloud), "when?")).value
+        /** A request without a typed question (as from a card); [question] and [questionIsWork] for an Ask. */
+        fun plan(workInCloud: Boolean, vararg ids: String, question: String? = null, questionIsWork: Boolean = false): AiPlan =
+            assertIs<AiOutcome.Ok<AiPlan>>(AiFlow.plan(AiTask.ANSWER, items(*ids), settings(workInCloud), question, questionIsWork = questionIsWork)).value
+        fun item(id: String) = items(id).single()
     }
 
     @Test fun personalNeverGoesWithAllowCloudWhateverTheSwitchesSay() {
@@ -71,15 +75,111 @@ class AiWorkRuleTest {
         // calls and stays are local only (D142): a work label on the person or the app does not change that
         val w = World()
         w.f.store.matters.setPersonLabel("Priya", null, Label.WORK)
+        w.f.store.matters.setItemLabel(w.work, Label.WORK) // the owner's own word, the strongest there is
         val work = w.items(w.work).single()
         val call = work.copy(kind = ItemKind.CALL, source = CaptureSource.CALL_LOG)
         val stay = work.copy(kind = ItemKind.STAY, source = CaptureSource.PLACES)
         for (item in listOf(call, stay)) {
-            assertTrue(w.settings(true).labels.isWork(item), "labelled work")
+            assertTrue(w.settings(true).labels.isWork(item), "marked work")
             assertFalse(AiEligibility.mayGoToCloud(item, w.settings(true)))
             assertFalse(AiEligibility.mayUse(item, w.settings(true)))
         }
         assertIs<AiOutcome.Err>(AiFlow.plan(AiTask.ANSWER, listOf(call, stay), w.settings(true), "when?"))
+    }
+
+    @Test fun aTypedNoteThatMentionsAWorkPersonStaysPersonal() {
+        // the reviewer's first probe: a person's Work label never makes anything work, least of all the owner's own words
+        val w = World()
+        w.f.store.matters.setPersonLabel("Priya Rao", null, Label.WORK)
+        val note = w.f.note("Told Priya Rao about my divorce lawyer, she knows a good one")
+        val asStored = w.item(note)
+        for (item in listOf(asStored, asStored.copy(people = listOf("Priya Rao")), asStored.copy(sender = "Priya Rao"))) {
+            assertFalse(w.settings(true).labels.isWork(item), "people: ${item.people}, sender: ${item.sender}")
+            assertFalse(AiEligibility.mayGoToCloud(item, w.settings(true)))
+        }
+        assertEquals(AiPrivacy.ON_DEVICE_ONLY, w.plan(true, note).privacy)
+        // a voice note, a screenshot, a share: the same
+        for (source in listOf(CaptureSource.VOICE, CaptureSource.SCREENSHOT, CaptureSource.SHARE)) {
+            assertFalse(w.settings(true).labels.isWork(asStored.copy(source = source, app = "com.slack")), "$source")
+        }
+    }
+
+    @Test fun aMessageFromFamilyThatMentionsAWorkPersonStaysPersonal() {
+        // the reviewer's second probe: the wife's WhatsApp that names a colleague
+        val w = World()
+        w.f.store.matters.setPersonLabel("Priya Rao", null, Label.WORK)
+        val wife = w.f.note("Priya Rao called about your offsite, call her back", source = CaptureSource.NOTIFICATION, kind = ItemKind.MESSAGE, app = "com.whatsapp", sender = "Meera")
+        val item = w.item(wife).let { it.copy(people = it.people + "Priya Rao") }
+        assertFalse(w.settings(true).labels.isWork(item))
+        assertEquals(AiPrivacy.ON_DEVICE_ONLY, w.plan(true, wife).privacy)
+        // even with WhatsApp used for work, a wife labelled Personal keeps it personal
+        w.f.store.matters.setAppLabel("com.whatsapp", Label.WORK)
+        w.f.store.matters.setPersonLabel("Meera", null, Label.PERSONAL)
+        assertFalse(w.f.store.matters.workLabels().isWork(item))
+        assertEquals(AiPrivacy.ON_DEVICE_ONLY, w.plan(true, wife).privacy)
+    }
+
+    @Test fun aWorkMessageThatNamesAPersonalPersonIsPersonal() {
+        val w = World()
+        w.f.store.matters.setPersonLabel("Didi", null, Label.PERSONAL)
+        val item = w.item(w.work).let { it.copy(people = it.people + "Didi") }
+        assertFalse(w.f.store.matters.workLabels().isWork(item))
+    }
+
+    @Test fun theOwnerCanMarkOneItemWorkButAPersonalPersonInItStillWins() {
+        val w = World()
+        w.f.store.matters.setItemLabel(w.own, Label.WORK)
+        assertEquals(AiPrivacy.ALLOW_CLOUD, w.plan(true, w.own).privacy)
+        val withKabir = w.item(w.own).copy(people = listOf("Kabir"))
+        assertFalse(w.f.store.matters.workLabels().isWork(withKabir))
+        // marked personal, a message from a work app is personal
+        w.f.store.matters.setItemLabel(w.work, Label.PERSONAL)
+        assertEquals(AiPrivacy.ON_DEVICE_ONLY, w.plan(true, w.work).privacy)
+        w.f.store.matters.setItemLabel(w.work, null)
+        assertEquals(AiPrivacy.ALLOW_CLOUD, w.plan(true, w.work).privacy)
+    }
+
+    @Test fun aTypedQuestionKeepsAskOnThePhoneUnlessMarkedWork() {
+        val w = World()
+        assertEquals(AiPrivacy.ALLOW_CLOUD, w.plan(true, w.work).privacy) // a card's task: no question
+        val asked = w.plan(true, w.work, question = "is my divorce hearing before the Q1 review?")
+        assertEquals(AiPrivacy.ON_DEVICE_ONLY, asked.privacy)
+        assertFalse("allow_cloud" in asked.request)
+        assertEquals(AiPrivacy.ALLOW_CLOUD, w.plan(true, w.work, question = "when is the Q1 review?", questionIsWork = true).privacy)
+        // marking the question work does not make a personal item work
+        assertEquals(AiPrivacy.ON_DEVICE_ONLY, w.plan(true, w.work, w.family, question = "when?", questionIsWork = true).privacy)
+    }
+
+    @Test fun aSavedAnswerIsPersonalEvenWhenTheProviderAppIsLabelledWork() {
+        val w = World()
+        val atom = "io.github.namanwtf.atom"
+        w.f.store.matters.setAppLabel(atom, Label.WORK)
+        val saved = (w.f.store.capture(AiEligibility.savedAnswer("when?", "Thursday", "from Atom", atom, personal = false, now = 5L)) as io.github.namanwtf.engram.core.store.CaptureResult.Stored).itemId
+        assertEquals(atom, w.item(saved).app)
+        assertFalse(w.f.store.matters.workLabels().isWork(w.item(saved)))
+        assertEquals(AiPrivacy.ON_DEVICE_ONLY, w.plan(true, saved).privacy)
+    }
+
+    @Test fun forgettingAPersonalPersonButKeepingTheirItemsKeepsThemPersonal() {
+        // Didi labelled Personal writes in the work app; forgetting Didi (not the messages) takes the label and the sender, and the
+        // message must not turn into work
+        val w = World()
+        val dm = w.f.note("Can you pick up Maa from the station?", source = CaptureSource.NOTIFICATION, kind = ItemKind.MESSAGE, app = "com.slack", sender = "Didi")
+        w.f.store.matters.setPersonLabel("Didi", null, Label.PERSONAL)
+        assertFalse(w.f.store.matters.workLabels().isWork(w.item(dm)))
+        val didi = w.f.store.graph.entities(io.github.namanwtf.engram.core.model.EntityType.PERSON).single { it.name == "Didi" }
+        w.f.store.forgetter.forgetEntity(didi.id, withItems = false)
+        val after = w.item(dm)
+        assertEquals(null, after.sender)
+        assertTrue(w.f.store.matters.labels().none { it.target == io.github.namanwtf.engram.core.matters.LabelTarget.PERSON && it.key == "didi" }, "the label went")
+        assertEquals(Label.PERSONAL, w.f.store.matters.itemLabel(dm))
+        assertFalse(w.f.store.matters.workLabels().isWork(after))
+        assertEquals(AiPrivacy.ON_DEVICE_ONLY, w.plan(true, dm).privacy)
+        // the mark has no name in it
+        assertTrue(w.f.db.query("SELECT name FROM matters WHERE target = ?", listOf("item:$dm")) { it.getString(0) }.single().isEmpty())
+        // forgetting the item takes the mark too
+        w.f.store.forgetter.forgetItem(dm)
+        assertEquals(0L, w.f.db.count("SELECT COUNT(*) FROM matters WHERE target = ?", listOf("item:$dm")))
     }
 
     @Test fun theCloudIsCheckedAgainstTheLabelsAsTheyAreWhenTheRowIsWritten() {

@@ -34,7 +34,10 @@ data class Candidate(
     val due: Due? = null,
     val loop: Loop? = null,
     val base: Double = 0.0,
-)
+) {
+    /** Its words, read once for every goal ([GoalMatch.Words]). */
+    internal val words: GoalMatch.Words by lazy { GoalMatch.Words(title, text) }
+}
 
 /** Why something is shown. The screens word each kind; [Reasons.english] is the plain English for tests and for the briefs. */
 enum class ReasonKind {
@@ -67,7 +70,15 @@ enum class ReasonKind {
 data class Reason(val kind: ReasonKind, val subject: String? = null, val at: Long? = null, val weight: Double = 0.0)
 
 /** A score and its reasons, strongest first. Every shown thing has at least one reason. */
-data class Score(val value: Double, val reasons: List<Reason>)
+data class Score(
+    val value: Double,
+    val reasons: List<Reason>,
+    /** The part of [value] the taps on "Not important" and "More like this" made (D173). */
+    val feedback: Double = 0.0,
+) {
+    /** The taps marked things like this down clearly enough to move it out of the way ([Ranker.DEMOTE_AT]); one tap never does. */
+    val demoted: Boolean get() = feedback <= Ranker.DEMOTE_AT
+}
 
 /**
  * What the ranking knows about the person: who matters to them, their goals, and what their taps taught. [similarity] is optional: the
@@ -80,7 +91,10 @@ class RankContext(
     val goals: List<Goal> = emptyList(),
     val learned: Learned = Learned.NONE,
     val similarity: ((itemId: String, goal: Goal) -> Float?)? = null,
-)
+) {
+    /** The words of each goal, worked out once for all the things ranked. */
+    internal val keywords: Map<String, List<String>> by lazy { goals.associate { it.id to GoalMatch.keywords(it.text) } }
+}
 
 /**
  * The ranking (D170, D171): one score for anything shown, made of a few plain signals, each with the reason it gives.
@@ -113,6 +127,11 @@ object Ranker {
     const val REASON_MIN = 0.05
     /** The sentence model's cosine that counts as a goal match when the words do not ([GoalMatch]). */
     const val SIMILAR = 0.6f
+    /**
+     * Taps move a thing to "later" (and say "Shown less") only beyond what one tap can teach ([Learning.ONE_TAP_MAX], a step on each of
+     * its person, app, kind and goal): one tap never demotes anything else, and a kind alone takes five taps.
+     */
+    val DEMOTE_AT: Double = -(Learning.ONE_TAP_MAX + 0.01)
     private const val DAY = 86_400_000L
     private val OWN = setOf(CaptureSource.MANUAL, CaptureSource.VOICE, CaptureSource.SHARE, CaptureSource.CAMERA, CaptureSource.TILE)
 
@@ -159,11 +178,12 @@ object Ranker {
         if (fb != 0.0) {
             v += fb
             if (fb >= REASON_MIN) reasons += Reason(ReasonKind.MORE_LIKE_THIS, weight = fb)
-            if (fb <= -REASON_MIN) reasons += Reason(ReasonKind.SHOWN_LESS, weight = fb)
+            // "shown less" only when it is moved out of the way: a tap or two on its kind alone is not worth a line
+            if (fb <= DEMOTE_AT) reasons += Reason(ReasonKind.SHOWN_LESS, weight = fb)
         }
         // strongest first; "shown less" last, as a note rather than a reason
         val sorted = reasons.sortedWith(compareBy<Reason> { it.kind == ReasonKind.SHOWN_LESS }.thenByDescending { it.weight })
-        return Score(v, sorted)
+        return Score(v, sorted, fb)
     }
 
     /** Ranks [cs] by score, best first; the same score keeps the given order. */
@@ -187,7 +207,7 @@ object Ranker {
         var best: Pair<Goal, Double>? = null
         for (g in ctx.goals) {
             if (!g.activeAt(ctx.now)) continue
-            var s = GoalMatch.score(g.text, c.title, c.text)
+            var s = GoalMatch.score(ctx.keywords[g.id] ?: GoalMatch.keywords(g.text), c.words)
             if (s == 0.0 && c.itemId != null) {
                 val sim = ctx.similarity?.invoke(c.itemId, g)
                 if (sim != null && sim >= SIMILAR) s = sim.toDouble().coerceAtMost(1.0)

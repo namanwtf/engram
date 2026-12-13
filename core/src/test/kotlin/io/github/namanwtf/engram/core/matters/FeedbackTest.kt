@@ -102,11 +102,77 @@ class FeedbackTest {
 
     @Test fun theNumberOfTapsKeptIsBounded() {
         val f = StoreFixture()
-        val ids = (0 until 30).map { f.note("note $it") }
-        // a smaller bound would need another build; here: the query that trims keeps the newest and leaves the count at most the bound
-        for (id in ids) f.store.matters.record(Candidates.ofItem(f.store.getItem(id)!!), Signal.LESS)
-        assertEquals(30L, f.db.count("SELECT COUNT(*) FROM feedback"))
-        assertTrue(30 <= Matters.MAX_FEEDBACK)
+        f.store.matters.maxFeedback = 10
+        val ids = (0 until 30).map { f.note("note $it", createdAt = f.clock + it) }
+        for (id in ids) { f.clock += 1; f.store.matters.record(Candidates.ofItem(f.store.getItem(id)!!), Signal.LESS) }
+        assertEquals(10L, f.db.count("SELECT COUNT(*) FROM feedback"))
+        // the newest are kept
+        assertEquals(ids.takeLast(10).toSet(), f.store.matters.events().map { it.itemId }.toSet())
+        assertEquals(5_000, Matters.MAX_FEEDBACK)
         assertNull(f.store.matters.record(Candidate(Shown.ITEM, "01NOTANITEM0000000000000000", "x", createdAt = 0), Signal.LESS))
+    }
+
+    @Test fun oneTapOnANoteDemotesNothingElse() {
+        val f = StoreFixture()
+        val notes = (1..4).map { f.note("note number $it about the garden") }
+        f.store.consents.set("notification", true); f.store.consents.set("notification:com.whatsapp", true)
+        val mom = f.note("Are you coming home on Sunday?", source = CaptureSource.NOTIFICATION, kind = ItemKind.MESSAGE, app = "com.whatsapp", sender = "Mom")
+        val momCard = Candidates.ofItem(f.store.getItem(mom)!!, Shown.REPLY_OWED, loop = Loop(LoopType.REPLY_OWED, f.clock, "Mom"))
+        f.store.matters.record(Candidates.ofItem(f.store.getItem(notes[0])!!), Signal.LESS)
+        val ctx = f.store.matters.context()
+        for (other in notes.drop(1).map { Candidates.ofItem(f.store.getItem(it)!!) } + momCard) {
+            val s = Ranker.score(other, ctx)
+            assertTrue(!s.demoted, "${other.title}: ${s.feedback}")
+            assertTrue(s.reasons.none { it.kind == ReasonKind.SHOWN_LESS }, other.title)
+        }
+        assertEquals(0.0, Ranker.score(momCard, ctx).feedback, 1e-9)
+        // the tapped note itself is hidden, not just lower
+        assertTrue(ctx.learned.isHidden(notes[0], Shown.ITEM))
+        // many taps on the same kind of thing do move it out of the way
+        for (n in notes.drop(1)) f.store.matters.record(Candidates.ofItem(f.store.getItem(n)!!), Signal.LESS)
+        val fifth = Candidates.ofItem(f.store.getItem(f.note("note number 5 about the garden"))!!)
+        assertTrue(Ranker.score(fifth, f.store.matters.context()).demoted)
+    }
+
+    @Test fun undoingWhatATapTaughtBringsItsThingBackAndCanBeTakenBack() {
+        val f = StoreFixture()
+        val offer = f.fromSwiggy("50% off on your next order")
+        f.store.matters.record(offer, Signal.LESS)
+        assertEquals(listOf(offer.itemId), f.store.matters.hiddenThings().map { it.itemId })
+        val app = Feature(FeatureType.APP, swiggy)
+        val changed = f.store.matters.undo(app)
+        assertEquals(1, changed.size)
+        assertTrue(!f.store.matters.learned().isHidden(offer.itemId, Shown.ITEM), "undone: no longer hidden")
+        assertTrue(f.store.matters.hiddenThings().isEmpty())
+        assertEquals(0.0, f.store.matters.learned().weightOf(app), 1e-9)
+        // the Undo of the Undo
+        f.store.matters.redo(app, changed)
+        assertEquals(-Learning.STEP, f.store.matters.learned().weightOf(app), 1e-9)
+        assertTrue(f.store.matters.learned().isHidden(offer.itemId, Shown.ITEM))
+        // Undo on the listed thing itself takes the tap back
+        f.store.matters.undoEvent(f.store.matters.hiddenThings().single().eventId)
+        assertTrue(f.store.matters.events().isEmpty())
+    }
+
+    @Test fun aRemovedPersonOrGoalComesBackWithUndo() {
+        val f = StoreFixture()
+        val pid = f.store.matters.addPerson("Asha")!!
+        val gid = f.store.matters.addGoal("Visa application")!!
+        val visa = f.note("Visa application appointment on Monday")
+        f.store.matters.record(Candidates.ofItem(f.store.getItem(visa)!!), Signal.MORE)
+        assertEquals(gid, f.store.matters.events().single().features.first { it.type == FeatureType.GOAL }.value)
+        val people = f.store.matters.importantPeople()
+        val goals = f.store.matters.goals()
+        val p = assertNotNull(f.store.matters.removePerson(pid))
+        val g = assertNotNull(f.store.matters.removeGoal(gid))
+        assertTrue(f.store.matters.importantPeople().isEmpty() && f.store.matters.goals().isEmpty())
+        assertTrue(f.store.matters.events().single().features.none { it.type == FeatureType.GOAL })
+        f.store.matters.putBack(p); f.store.matters.putBack(g)
+        assertEquals(people, f.store.matters.importantPeople())
+        assertEquals(goals, f.store.matters.goals())
+        assertEquals(gid, f.store.matters.events().single().features.first { it.type == FeatureType.GOAL }.value)
+        // twice is once
+        f.store.matters.putBack(p)
+        assertEquals(1, f.store.matters.importantPeople().size)
     }
 }
