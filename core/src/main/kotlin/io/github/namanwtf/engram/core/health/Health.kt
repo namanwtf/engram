@@ -3,6 +3,8 @@ package io.github.namanwtf.engram.core.health
 import io.github.namanwtf.engram.core.db.SqlDb
 import io.github.namanwtf.engram.core.db.count
 import io.github.namanwtf.engram.core.model.CaptureSource
+import io.github.namanwtf.engram.core.shots.Backlog
+import io.github.namanwtf.engram.core.shots.ScreenshotBacklog
 import io.github.namanwtf.engram.core.store.CaptureConsents
 import io.github.namanwtf.engram.core.store.MemoryStore
 import java.time.ZoneId
@@ -41,6 +43,11 @@ data class SystemSignals(
     val seenAt: Map<String, Long> = emptyMap(),
     val quietOk: Map<String, Long> = emptyMap(),
     val bootMissedSince: Long? = null,
+    /**
+     * Whether pictures can be read on this phone now (the OCR models are in and fit), so the line about screenshots waiting for their
+     * text offers "Read now" or the models. Null when the app did not say (treated as readable).
+     */
+    val ocrReady: Boolean? = null,
 )
 
 /** The one tap that may fix a problem. */
@@ -56,6 +63,12 @@ enum class HealthFix {
 
     /** The maker's app-launch page (auto-launch), where the guide's maker step points. */
     AUTO_LAUNCH,
+
+    /** Read the screenshots that wait for their text now, while Engram is open (D191). */
+    READ_NOW,
+
+    /** Settings > Models: the text of pictures cannot be read before the reading models are in. */
+    MODELS,
 }
 
 /** Something that looks wrong, most serious first in [HealthReport.problems]. */
@@ -83,6 +96,14 @@ sealed interface HealthProblem {
         override val fix get() = HealthFix.AUTO_LAUNCH
     }
 
+    /**
+     * Screenshots that have waited five days or more for their text (D191): [count] of them, the oldest since [since]; [total] wait in
+     * all. [canRead]: the reading models are in, so "Read now" works; otherwise the fix is the models.
+     */
+    data class TextWaiting(override val key: String, val count: Int, val total: Int, val since: Long, val canRead: Boolean) : HealthProblem {
+        override val fix get() = if (canRead) HealthFix.READ_NOW else HealthFix.MODELS
+    }
+
     /** Much longer silence than usual for this source at these hours ([SourceRhythm.rhythm] QUIET), or none for weeks (SILENT_LONG). */
     data class Quiet(override val key: String, val source: String, val app: String?, val rhythm: SourceRhythm) : HealthProblem {
         override val fix get() = HealthFix.BACKGROUND
@@ -94,7 +115,7 @@ data class SourceHealth(val source: WatchedSource, val rhythm: SourceRhythm)
 
 /**
  * The health of what Engram keeps by itself, at [at]. [problems] are ordered most serious first: a lost access, a stopped listener, a
- * stopped job, then quiet sources. [checking]: captures were still waiting in the sealed inbox, so quiet sources were not judged.
+ * stopped job, a missed restart, screenshots waiting five days for their text, then quiet sources. [checking]: captures were still waiting in the sealed inbox, so quiet sources were not judged.
  */
 data class HealthReport(val at: Long, val sources: List<SourceHealth>, val problems: List<HealthProblem>, val checking: Boolean = false) {
     val ok: Boolean get() = problems.isEmpty()
@@ -133,7 +154,8 @@ class HealthCheck(private val store: MemoryStore) {
                 times.getOrPut(key) { ArrayList() }.add(at)
             }
         }
-        val report = build(watched, times, signals.copy(seenAt = seen + signals.seenAt, quietOk = ok + signals.quietOk), now, store.zone)
+        val backlog = ScreenshotBacklog(store).backlog(now)
+        val report = build(watched, times, signals.copy(seenAt = seen + signals.seenAt, quietOk = ok + signals.quietOk), now, store.zone, backlog)
         for (s in report.sources) {
             val last = s.rhythm.lastAt ?: continue
             if (last > (seen[s.source.key] ?: Long.MIN_VALUE)) HealthMarks.write(db, HealthMarks.SEEN, s.source.key, last)
@@ -183,7 +205,7 @@ class HealthCheck(private val store: MemoryStore) {
         /**
          * The report from plain data: [times] are capture times by watched key. Pure, so the rules are tested without a database.
          */
-        fun build(watched: List<WatchedSource>, times: Map<String, List<Long>>, signals: SystemSignals, now: Long, zone: ZoneId): HealthReport {
+        fun build(watched: List<WatchedSource>, times: Map<String, List<Long>>, signals: SystemSignals, now: Long, zone: ZoneId, backlog: Backlog = Backlog.NONE): HealthReport {
             val sources = watched.map { SourceHealth(it, QuietRules.assess(times[it.key].orEmpty(), it.enabledAt, now, zone, signals.seenAt[it.key])) }
             val problems = ArrayList<HealthProblem>()
             val lost = watched.map { it.source }.distinct().filter { it in signals.accessMissing }
@@ -205,6 +227,10 @@ class HealthCheck(private val store: MemoryStore) {
             }
             problems += stoppedJobs
             if (required.isNotEmpty() && signals.bootMissedSince != null) problems += HealthProblem.BootMissed("boot", signals.bootMissedSince)
+            // what was kept but not yet read: the promise is a week, so five days of waiting is said (D191)
+            if (backlog.late && backlog.oldestSince != null) {
+                problems += HealthProblem.TextWaiting(TEXT_WAITING_KEY, backlog.overdue, backlog.waiting, backlog.oldestSince, signals.ocrReady != false)
+            }
             // a job that is waiting with nothing left to handle has missed nothing: its source's silence is the person's own
             val accounted = required.filter { it.pending && it.workSince == null }.map { it.source }.toSet()
             if (signals.inboxWaiting == 0) {
@@ -219,6 +245,9 @@ class HealthCheck(private val store: MemoryStore) {
             }
             return HealthReport(now, sources, problems, checking = signals.inboxWaiting > 0)
         }
+
+        /** The key of [HealthProblem.TextWaiting]. */
+        const val TEXT_WAITING_KEY = "screenshot_text"
 
         /** A job's work may wait this long before its run counts as overdue (Android batches content triggers). */
         const val JOB_GRACE_MS = 15 * 60_000L
