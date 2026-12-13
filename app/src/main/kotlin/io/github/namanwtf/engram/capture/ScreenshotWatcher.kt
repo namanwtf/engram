@@ -43,29 +43,68 @@ object ScreenshotWatcher {
     }
 
     fun disable(context: Context) {
-        context.engram.prefs.setSourceOn(CaptureSource.SCREENSHOT.wire, false)
+        val prefs = context.engram.prefs
+        prefs.setSourceOn(CaptureSource.SCREENSHOT.wire, false)
+        prefs.screenshotJobLostAt = 0L // a loss seen while it was on says nothing once it is off
         context.getSystemService(JobScheduler::class.java).cancel(JOB_ID)
     }
 
     /**
      * (Re)arms the job. A content-trigger job fires once, so the service calls this again after every run. A job that is already
-     * waiting is left alone (replacing it would drop the changes it has seen). It cannot be "persisted"; the boot receiver re-arms it.
+     * waiting is left alone (replacing it would drop the changes it has seen). It cannot be "persisted"; the boot receiver re-arms it
+     * ([afterBoot]). A job that should be waiting and is not, in the same boot, was dropped by the phone (a force stop, a cleaner): that
+     * time is noted for the health report (D122) before the job is armed again.
      */
-    fun schedule(context: Context, force: Boolean = false): Boolean = try {
-        if (!context.engram.prefs.sourceOn(CaptureSource.SCREENSHOT.wire, false) || !hasAccess(context)) false
+    fun schedule(context: Context, force: Boolean = false, afterBoot: Boolean = false): Boolean = try {
+        val prefs = context.engram.prefs
+        if (!prefs.sourceOn(CaptureSource.SCREENSHOT.wire, false) || !hasAccess(context)) false
         else {
             val js = context.getSystemService(JobScheduler::class.java)
             if (!force && js.getPendingJob(JOB_ID) != null) true
             else {
+                val boot = bootCount(context)
+                if (!force && !afterBoot && boot != null && boot == prefs.screenshotJobBoot) prefs.screenshotJobLostAt = System.currentTimeMillis()
                 val info = JobInfo.Builder(JOB_ID, ComponentName(context, ScreenshotJobService::class.java))
                     .addTriggerContentUri(JobInfo.TriggerContentUri(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, JobInfo.TriggerContentUri.FLAG_NOTIFY_FOR_DESCENDANTS))
                     .setTriggerContentUpdateDelay(1500)
                     .setTriggerContentMaxDelay(8000)
                     .build()
-                js.schedule(info) == JobScheduler.RESULT_SUCCESS
+                (js.schedule(info) == JobScheduler.RESULT_SUCCESS).also { ok -> if (ok && boot != null) prefs.screenshotJobBoot = boot }
             }
         }
     } catch (_: Exception) { false }
+
+    /** Whether Android holds the job now (for the health report). */
+    fun pending(context: Context): Boolean =
+        runCatching { context.getSystemService(JobScheduler::class.java).getPendingJob(JOB_ID) != null }.getOrDefault(false)
+
+    /** How many times the phone has started; null when Android does not say. A job is never kept across a restart. */
+    private fun bootCount(context: Context): Int? =
+        runCatching { android.provider.Settings.Global.getInt(context.contentResolver, android.provider.Settings.Global.BOOT_COUNT) }.getOrNull()
+
+    /**
+     * When the oldest screenshot that is newer than the last one looked at was added (ms), or null when none waits. Reads one row of the
+     * media database (date only); needs the photo access the source has while it is on. For the health report: a screenshot waiting
+     * long after it was taken means the job did not run.
+     */
+    fun oldestWaiting(context: Context): Long? = runCatching {
+        if (!hasAccess(context)) return null
+        val since = context.engram.prefs.lastScreenshotAdded
+        val (where, args) = if (Build.VERSION.SDK_INT >= 29) {
+            "${MediaStore.Images.Media.DATE_ADDED} > ? AND ${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?" to arrayOf(since.toString(), "%/Screenshots/")
+        } else {
+            @Suppress("DEPRECATION") "${MediaStore.Images.Media.DATE_ADDED} > ? AND ${MediaStore.Images.Media.DATA} LIKE ?" to arrayOf(since.toString(), "%/Screenshots/%")
+        }
+        val q = android.os.Bundle().apply {
+            putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION, where)
+            putStringArray(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, args)
+            putString(android.content.ContentResolver.QUERY_ARG_SQL_SORT_ORDER, "${MediaStore.Images.Media.DATE_ADDED} ASC")
+            putInt(android.content.ContentResolver.QUERY_ARG_LIMIT, 1)
+        }
+        context.contentResolver.query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.Images.Media.DATE_ADDED), q, null)?.use { c ->
+            if (c.moveToFirst()) c.getLong(0) * 1000 else null
+        }
+    }.getOrNull()
 
     /** Reads new screenshots and seals them into the inbox. Returns how many were taken. */
     fun scan(context: Context): Int {
@@ -123,6 +162,7 @@ object ScreenshotWatcher {
 
 class ScreenshotJobService : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
+        applicationContext.engram.prefs.screenshotJobRanAt = System.currentTimeMillis() // a time only, for the health report
         // re-arm first, so a screenshot taken while this one is being read still wakes the next run
         ScreenshotWatcher.schedule(applicationContext, force = true)
         Thread {
@@ -139,7 +179,7 @@ class ScreenshotJobService : JobService() {
 class BootReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(context: Context, intent: android.content.Intent) {
         if (intent.action != android.content.Intent.ACTION_BOOT_COMPLETED) return
-        ScreenshotWatcher.schedule(context)
+        ScreenshotWatcher.schedule(context, afterBoot = true)
         runCatching { io.github.namanwtf.engram.remind.Reminders.rearm(context) } // alarms do not survive a restart
     }
 }

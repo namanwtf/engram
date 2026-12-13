@@ -28,7 +28,13 @@ class EngramNotificationListener : NotificationListenerService() {
     override fun onListenerConnected() {
         super.onListenerConnected()
         // access can outlive the switch (it is granted in Android's settings): when the source is off, step away at once
-        if (!applicationContext.engram.prefs.sourceOn(CaptureSource.NOTIFICATION.wire, false)) runCatching { requestUnbind() }
+        if (!applicationContext.engram.prefs.sourceOn(CaptureSource.NOTIFICATION.wire, false)) { connected = false; runCatching { requestUnbind() }; return }
+        connected = true
+    }
+
+    override fun onListenerDisconnected() {
+        connected = false
+        super.onListenerDisconnected()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
@@ -56,6 +62,13 @@ class EngramNotificationListener : NotificationListenerService() {
     }
 
     companion object {
+        /**
+         * Android has the listener connected in this process now (D122). In memory only: a process that Android started afresh has not
+         * seen the listener yet, so the health report gives it a moment ([NotificationAccess.listenerSignal]).
+         */
+        @Volatile var connected: Boolean = false
+            private set
+
         /** Survives a re-bind of the service within the same process. Holds hashes only. */
         val dedupe = NotificationDedupe()
         private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "engram-notifications").apply { isDaemon = true } }
@@ -82,6 +95,27 @@ object NotificationAccess {
         if (on && (changed || rebind) && granted(context)) runCatching { NotificationListenerService.requestRebind(component(context)) }
         if (!on) EngramNotificationListener.dedupe.clear()
     }
+
+    /**
+     * What the health report needs to know about the listener (D122): connected or not, and whether access is granted with the component
+     * on (otherwise "not connected" is expected). For the first [GRACE_MS] of this process "not connected" is not believed: Android binds
+     * the listener a little after it starts a process. Null while the notification source is off.
+     */
+    fun listenerSignal(context: Context): io.github.namanwtf.engram.core.health.ListenerSignal? {
+        if (!context.engram.prefs.sourceOn(CaptureSource.NOTIFICATION.wire, false)) return null
+        val enabled = runCatching { context.packageManager.getComponentEnabledSetting(component(context)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED }.getOrDefault(false)
+        val young = android.os.SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime() < GRACE_MS
+        return io.github.namanwtf.engram.core.health.ListenerSignal(connected = EngramNotificationListener.connected || young, accessGranted = granted(context) && enabled)
+    }
+
+    /** "Reconnect": asks Android to bind the listener again (only does something while access is granted and the source is on). */
+    fun reconnect(context: Context) {
+        if (!context.engram.prefs.sourceOn(CaptureSource.NOTIFICATION.wire, false)) return
+        runCatching { setListening(context, true) }
+        if (granted(context)) runCatching { NotificationListenerService.requestRebind(component(context)) }
+    }
+
+    private const val GRACE_MS = 20_000L
 
     /** The page where the person allows access: Engram's own entry on Android 11 and newer, the list before. */
     fun settingsIntents(context: Context): List<Intent> = buildList {

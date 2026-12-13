@@ -130,6 +130,41 @@ class AppPrefs(context: Context) {
     fun addDroppedNotifications(n: Int) { if (n > 0) p.edit().putLong("dropped_notifications", droppedNotifications + n).apply() }
     fun resetDroppedNotifications() { p.edit().remove("dropped_notifications").apply() }
 
+    // ---- setup and health (D120 to D125): times and flags only, nothing from the memory; cleared with the rest when the vault is deleted
+
+    /** "Not now" on the Home card "Set up Engram": it stays away until this time (milliseconds). */
+    var setupCardSnoozedUntil: Long
+        get() = p.getLong("setup_card_snoozed_until", 0L)
+        set(v) { p.edit().putLong("setup_card_snoozed_until", v).apply() }
+
+    /**
+     * The maker (an id of the maker table, "honor") whose app-launch and battery settings the person said they changed. Engram cannot
+     * read those settings, so this is their word; a phone of another maker (a restore) asks again.
+     */
+    var makerStepDone: String
+        get() = p.getString("maker_step_done", "").orEmpty()
+        set(v) { p.edit().putString("maker_step_done", v).apply() }
+
+    /** Android's "ignore battery optimisations" request has been shown once (after that, its settings list is opened instead). */
+    var batteryAsked: Boolean
+        get() = p.getBoolean("battery_asked", false)
+        set(v) { p.edit().putBoolean("battery_asked", v).apply() }
+
+    /** When the screenshot watcher's job was last found missing while its source was on (dropped by the phone) and armed again; 0 for never. */
+    var screenshotJobLostAt: Long
+        get() = p.getLong("screenshot_job_lost_at", 0L)
+        set(v) { p.edit().putLong("screenshot_job_lost_at", v).apply() }
+
+    /** When the screenshot watcher's job last ran (Android woke it for a change in the photos); 0 for never. */
+    var screenshotJobRanAt: Long
+        get() = p.getLong("screenshot_job_ran_at", 0L)
+        set(v) { p.edit().putLong("screenshot_job_ran_at", v).apply() }
+
+    /** Android's boot count when the screenshot job was last armed: a job missing after a restart was not dropped by the phone's cleaner. */
+    var screenshotJobBoot: Int
+        get() = p.getInt("screenshot_job_boot", -1)
+        set(v) { p.edit().putInt("screenshot_job_boot", v).apply() }
+
     fun clear() { p.edit().clear().apply() }
 
     companion object {
