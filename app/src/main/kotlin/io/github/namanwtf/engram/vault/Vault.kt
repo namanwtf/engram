@@ -406,17 +406,25 @@ class Vault(private val context: Context, private val clock: () -> Long = System
                     // the memory opens again with whatever key now opens it (the change finishes at the next unlock if it could not now)
                     runCatching { if (!rotation.pending()) open(VaultKeys(m1.copyOf())) else open(VaultKeys(worker.submit(Callable { rotation.finish(m1) }).get())) }
                         .onFailure { synchronized(stateLock) { _state.value = VaultState.LOCKED } }
+                    endKeyChange()
                     if (lockCount != before) lock()
                     throw e.cause ?: e
                 }
                 open(VaultKeys(m2))
+                endKeyChange() // before the lock below, so the daily job it arms sees a locked vault it may copy
                 if (lockCount != before) lock() // the screen went off meanwhile: it stays locked (BackupModel then does not show the words)
                 return Recovery.toPhrase(entropy)
             } finally { m1.fill(0); entropy.fill(0) }
         } finally {
-            generation.incrementAndGet()
-            changingKey = false
+            endKeyChange()
         }
+    }
+
+    /** The change of key is over: the generation moves on (a snapshot started before is dropped), then snapshots may run again. */
+    private fun endKeyChange() {
+        if (!changingKey) return
+        generation.incrementAndGet()
+        changingKey = false
     }
 
     /** True from the moment [newBackupWords] takes the session until the change of key is over: no snapshot is taken meanwhile. */
@@ -523,7 +531,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
             runCatching { store.audit.prune() } // the activity log keeps 90 days
             // envelopes a change of key could not carry to the new key (D139): deleted, and noted as the drain notes a rejected one
             val dropped = rotation.takeDropped()
-            if (dropped > 0) runCatching { store.audit.log("engram", "inbox_rejected", "none", "envelopes set aside or unreadable were deleted when the key changed", dropped) }
+            if (dropped > 0) runCatching { store.audit.log("engram", "inbox_rejected", "none", "captures or location fixes that could not be carried to the new key were deleted when the key changed", dropped) }
             // a forget by any path takes the reminder of what it removed with it (D104); one made before this version is caught here
             store.forgetter.onForgotten = { ids -> Reminders.cancel(context, ids) }
             runCatching { Reminders.retainOnly(context, Reminders.book(context).all().keys.filter { store.getItem(it) != null }.toSet()) }
