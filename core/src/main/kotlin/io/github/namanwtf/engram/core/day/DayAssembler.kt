@@ -1,5 +1,6 @@
 package io.github.namanwtf.engram.core.day
 
+import io.github.namanwtf.engram.core.db.queryOne
 import io.github.namanwtf.engram.core.extract.EventAttrs
 import io.github.namanwtf.engram.core.model.Attachment
 import io.github.namanwtf.engram.core.model.CallType
@@ -10,6 +11,7 @@ import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewCapture
 import io.github.namanwtf.engram.core.model.UserState
 import io.github.namanwtf.engram.core.places.Geo
+import io.github.namanwtf.engram.core.places.StayConfig
 import io.github.namanwtf.engram.core.search.Text
 import io.github.namanwtf.engram.core.store.MemoryStore
 import io.github.namanwtf.engram.core.store.TimelineEntry
@@ -52,6 +54,10 @@ data class DayInput(
     val due: List<Item> = emptyList(),
     /** "Remind me" times that fall in the day, with their items. */
     val reminders: List<Pair<Item, Long>> = emptyList(),
+    /** When the last stay that ended before the day ended (within a stay's longest length), so the first gap is told from it. */
+    val stayBefore: Long? = null,
+    /** When the first stay after the day began, if within [DayAssembler.MOVING_MAX_MS] of its end, so the last gap is told from it. */
+    val stayAfter: Long? = null,
 )
 
 /**
@@ -90,19 +96,9 @@ class DayAssembler(private val store: MemoryStore) {
         val dueRows = db.query(Q_DUE, listOf(w.from - EVENT_LOOKBACK_MS, w.to)) { store.toItem(it) }
         val (eventItems, otherDue) = dueRows.partition { isCalendarEvent(it) }
         val due = otherDue.filter { (it.dueAt ?: 0) >= w.from }
-        val reminderItems = reminders.filterValues { it in w }.let { r -> store.itemsByIdsLight(r.keys.toList()).map { it to r.getValue(it.id) } }
-        val extraIds = (eventItems.map { it.id } + due.map { it.id } + reminderItems.map { it.first.id }).distinct()
-        peopleOf(extraIds).forEach { (item, refs) -> people.getOrPut(item) { ArrayList() }.addAll(refs) }
-        val facts = factsOf(eventItems.map { it.id })
-        val events = eventItems.mapNotNull { item ->
-            val a = facts[item.id].orEmpty()
-            val start = item.dueAt ?: return@mapNotNull null
-            val end = a[EventAttrs.END]?.toLongOrNull()?.coerceAtLeast(start) ?: start
-            val allDay = a[EventAttrs.ALL_DAY] == "true"
-            // an event that ends exactly at midnight belongs to the day before; one with no length is in the day it starts
-            if (start >= w.to || (end <= w.from && !(end == start && start >= w.from))) return@mapNotNull null
-            val attendees = a[EventAttrs.ATTENDEES].orEmpty().split("; ").map { it.trim() }.filter { it.isNotEmpty() }
-            EventRow(item.copy(people = people[item.id].orEmpty().map(PersonRef::name)), start, end, allDay, a[EventAttrs.LOCATION].orEmpty(), attendees, people[item.id].orEmpty())
+        // a reminder of an item that was put away is not part of the day
+        val reminderItems = reminders.filterValues { it in w }.let { r ->
+            store.itemsByIdsLight(r.keys.toList()).filter { it.state != "archived" }.map { it to r.getValue(it.id) }
         }
         val promises = LinkedHashMap<String, PromiseRow>()
         for (q in listOf(Q_PROMISES_MADE, Q_PROMISES_DUE)) {
@@ -114,6 +110,24 @@ class DayAssembler(private val store: MemoryStore) {
                 )
             }.forEach { promises.putIfAbsent(it.commitment.id, it) }
         }
+        // the people of what was kept on another day: events, things due, reminders, and the items that hold a promise made before
+        val extraIds = (eventItems.map { it.id } + due.map { it.id } + reminderItems.map { it.first.id } + promises.values.map { it.commitment.itemId })
+            .distinct().filter { it !in people }
+        peopleOf(extraIds).forEach { (item, refs) -> people.getOrPut(item) { ArrayList() }.addAll(refs) }
+        val facts = factsOf(eventItems.map { it.id })
+        // which of these lie in the day is decided by [assemble] ([inDay]): an all-day event by its dates, not its instants
+        val events = eventItems.mapNotNull { item ->
+            val a = facts[item.id].orEmpty()
+            val start = item.dueAt ?: return@mapNotNull null
+            val end = a[EventAttrs.END]?.toLongOrNull()?.coerceAtLeast(start) ?: start
+            val attendees = a[EventAttrs.ATTENDEES].orEmpty().split("; ").map { it.trim() }.filter { it.isNotEmpty() }
+            EventRow(
+                item.copy(people = people[item.id].orEmpty().map(PersonRef::name)), start, end, a[EventAttrs.ALL_DAY] == "true",
+                a[EventAttrs.LOCATION].orEmpty(), attendees, people[item.id].orEmpty(),
+            )
+        }
+        val stayBefore = db.queryOne(Q_STAY_BEFORE, listOf(w.from - StayConfig.MAX_STAY_MS, w.from, w.from)) { it.getLongOrNull(0) }
+        val stayAfter = db.queryOne(Q_STAY_AFTER, listOf(w.to, w.to + MOVING_MAX_MS)) { it.getLongOrNull(0) }
         DayInput(
             items = items,
             itemPeople = people,
@@ -122,6 +136,8 @@ class DayAssembler(private val store: MemoryStore) {
             promises = promises.values.toList(),
             due = due.map { it.copy(people = people[it.id].orEmpty().map(PersonRef::name)) },
             reminders = reminderItems.map { (i, at) -> i.copy(people = people[i.id].orEmpty().map(PersonRef::name)) to at },
+            stayBefore = stayBefore,
+            stayAfter = stayAfter,
         )
     }
 
@@ -199,6 +215,13 @@ class DayAssembler(private val store: MemoryStore) {
             "WHERE c.due_at >= ? AND c.due_at < ? AND $PROMISE_KEPT"
 
         /** The queries [read] runs with a time range (the Day page's speed rests on each using an index on time). */
+        /** The end of the last stay before the day (args: the earliest arrival a stay could have, the day's start twice). */
+        internal const val Q_STAY_BEFORE = "SELECT MAX(s.left_at) FROM stays s CROSS JOIN items i ON i.id = s.item_id " +
+            "WHERE s.arrived_at >= ? AND s.arrived_at < ? AND s.left_at <= ? AND i.state != 'archived'"
+        /** The start of the first stay after the day, if soon after it (args: the day's end, and [MOVING_MAX_MS] after it). */
+        internal const val Q_STAY_AFTER = "SELECT MIN(s.arrived_at) FROM stays s CROSS JOIN items i ON i.id = s.item_id " +
+            "WHERE s.arrived_at >= ? AND s.arrived_at < ? AND i.state != 'archived'"
+
         internal val TIMED_QUERIES = listOf(Q_ITEMS, Q_ATTACHMENTS, Q_PEOPLE, Q_DUE, Q_PROMISES_MADE, Q_PROMISES_DUE)
 
         private fun isCalendarEvent(i: Item) = i.kind == ItemKind.EVENT && i.source == CaptureSource.CALENDAR
@@ -247,11 +270,14 @@ class DayAssembler(private val store: MemoryStore) {
                 entries += DayEntry.Notifications(k.first, k.second, items.first().createdAt, items, senders, keys)
             }
             for (e in input.events) {
+                if (!inDay(e, w)) continue
                 val keys = LinkedHashSet<String>()
                 e.people.forEach { reg.add(it)?.let(keys::add) }
                 e.attendees.forEach { reg.add(PersonRef(null, it))?.let(keys::add) }
+                val before = if (e.allDay) allDayDates(e.start, e.end, w.zone).first < w.date else e.start < w.from
                 val start = if (e.allDay) w.from else e.start.coerceAtLeast(w.from)
-                entries += DayEntry.Meeting(e.item, start, e.end.coerceAtMost(w.to), e.allDay, e.location, e.attendees, keys)
+                val end = if (e.allDay) w.to else e.end.coerceAtMost(w.to)
+                entries += DayEntry.Meeting(e.item, start, end, e.allDay, e.location, e.attendees, keys, startsBefore = before)
             }
             val stays = ArrayList<DayEntry.Stay>()
             for (t in input.local) {
@@ -261,7 +287,7 @@ class DayAssembler(private val store: MemoryStore) {
                 }
             }
             entries += stays
-            entries += gaps(stays.sortedBy { it.start }, w, now)
+            entries += gaps(stays.sortedBy { it.start }, w, now, input.stayBefore, input.stayAfter)
             for (p in input.promises) {
                 val c = p.commitment
                 val made = p.madeAt in w
@@ -272,7 +298,8 @@ class DayAssembler(private val store: MemoryStore) {
                 entries += DayEntry.Promise(c, if (made) p.madeAt else c.dueAt!!, made, due, p.toName, keys)
             }
             for ((item, at) in input.reminders) entries += DayEntry.Reminder(item, at, keysOf(item.id))
-            for (item in input.due) entries += DayEntry.Due(item, item.dueAt!!, keysOf(item.id))
+            // something kept on this day is already on it: its due time does not show it twice
+            for (item in input.due) if (item.createdAt !in w) entries += DayEntry.Due(item, item.dueAt!!, keysOf(item.id))
 
             val all = entries.sortedWith(ORDER)
             val summary = summarize(all, input.items.size)
@@ -296,24 +323,46 @@ class DayAssembler(private val store: MemoryStore) {
         private val ORDER: Comparator<DayEntry> = compareBy<DayEntry>({ it.start }, { rank(it) }, { it.key })
 
         /**
-         * The time between stays: "moving" when it is at most [MOVING_MAX_MS] and lies between two stays; "unknown" when it is longer, or
-         * before the first stay of the day, or after the last one (up to now). A day with no stays has no gaps: without places there is
-         * nothing to say about where the person was.
+         * The time between stays: "moving" when it is at most [MOVING_MAX_MS] from the end of one stay to the start of the next, even
+         * when one of them is on the day before ([stayBefore]) or after ([stayAfter]); "unknown" when it is longer or has no stay on
+         * one side (the last gap of today, up to now). A day with no stays has no gaps: without places there is nothing to say about
+         * where the person was.
          */
-        private fun gaps(stays: List<DayEntry.Stay>, w: DayWindow, now: Long): List<DayEntry.Gap> {
+        private fun gaps(stays: List<DayEntry.Stay>, w: DayWindow, now: Long, stayBefore: Long?, stayAfter: Long?): List<DayEntry.Gap> {
             if (stays.isEmpty()) return emptyList()
             val out = ArrayList<DayEntry.Gap>()
             var cursor = w.from
-            var first = true
+            var lastEnd: Long? = stayBefore
             for (s in stays) {
                 val len = s.start - cursor
-                if (len >= MIN_GAP_MS) out += DayEntry.Gap(cursor, s.start, moving = !first && len <= MOVING_MAX_MS)
+                if (len >= MIN_GAP_MS) out += DayEntry.Gap(cursor, s.start, moving = lastEnd != null && s.start - lastEnd <= MOVING_MAX_MS)
                 cursor = maxOf(cursor, s.end)
-                first = false
+                lastEnd = cursor
             }
             val end = minOf(w.to, now)
-            if (end - cursor >= MIN_GAP_MS) out += DayEntry.Gap(cursor, end, moving = false)
+            if (end - cursor >= MIN_GAP_MS) out += DayEntry.Gap(cursor, end, moving = stayAfter != null && stayAfter - cursor <= MOVING_MAX_MS)
             return out
+        }
+
+        /**
+         * Whether a calendar event lies in the day of [w]. A timed event by its instants (one that ends exactly at midnight belongs to the
+         * day before; one with no length to the day it starts). An all-day event by its dates ([allDayDates]): it was stored at the
+         * midnights of the zone it was synced in, and seen from another zone it must still cover its own dates, not spill onto the next.
+         */
+        internal fun inDay(e: EventRow, w: DayWindow): Boolean {
+            if (e.allDay) {
+                val (first, endExclusive) = allDayDates(e.start, e.end, w.zone)
+                return !w.date.isBefore(first) && w.date.isBefore(endExclusive)
+            }
+            return !(e.start >= w.to || (e.end <= w.from && !(e.end == e.start && e.start >= w.from)))
+        }
+
+        /** The dates of an all-day event: its start and end rounded to the nearest midnight in [zone]; at least one day. */
+        internal fun allDayDates(start: Long, end: Long, zone: ZoneId): Pair<LocalDate, LocalDate> {
+            fun nearest(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(zone).let { if (it.hour >= 12) it.toLocalDate().plusDays(1) else it.toLocalDate() }
+            val first = nearest(start)
+            val last = nearest(end).let { if (it.isAfter(first)) it else first.plusDays(1) }
+            return first to last
         }
 
         private fun summarize(all: List<DayEntry>, kept: Int): DaySummary {

@@ -229,7 +229,49 @@ class DayAssemblerTest {
         val night = day.entries[2] as DayEntry.Meeting
         assertEquals(w.from, night.start, "begun the day before: from midnight")
         assertEquals(setOf("ravi"), night.people)
+        assertTrue(night.startsBefore, "said to have begun the day before, as a stay is")
+        assertFalse((day.entries[0] as DayEntry.Meeting).startsBefore)
         assertIs<DayEntry.Meeting>(day.entries.first())
+    }
+
+    @Test fun anAllDayEventKeepsItsDatesInAnotherZone() {
+        // synced in Kolkata: stored from its midnight to the next one there
+        val start = at(0, 0); val end = at(0, 0, date.plusDays(1))
+        val holiday = EventRow(item("hol", at(7, 0, date.minusDays(30)), ItemKind.EVENT, CaptureSource.CALENDAR, "Holiday", dueAt = start), start, end, true, "", emptyList(), emptyList())
+        for (zone in listOf(kolkata, ZoneId.of("Europe/London"), ZoneId.of("America/New_York"), ZoneId.of("Asia/Tokyo"))) {
+            val shown = (-1L..1L).filter { d ->
+                val win = DayWindow(date.plusDays(d), zone)
+                DayAssembler.assemble(DayInput(events = listOf(holiday)), win, now = win.to + 1).entries.any { it.key == "m:hol" }
+            }
+            assertEquals(listOf(0L), shown, "on 11 December only, seen in $zone")
+        }
+        // two days, synced in New York and seen in Kolkata
+        val ny = ZoneId.of("America/New_York")
+        val trip = EventRow(item("trip", 0, ItemKind.EVENT, CaptureSource.CALENDAR, "Trip"), at(0, 0, zone = ny), at(0, 0, date.plusDays(2), ny), true, "", emptyList(), emptyList())
+        val days = (-1L..2L).filter { d -> DayAssembler.assemble(DayInput(events = listOf(trip)), DayWindow(date.plusDays(d), kolkata), 0).entries.isNotEmpty() }
+        assertEquals(listOf(0L, 1L), days)
+        val second = DayAssembler.assemble(DayInput(events = listOf(trip)), DayWindow(date.plusDays(1), kolkata), 0).entries.single() as DayEntry.Meeting
+        assertTrue(second.startsBefore)
+    }
+
+    @Test fun somethingKeptAndDueOnTheSameDayShowsOnce() {
+        val same = item("same", at(9, 0), dueAt = at(18, 0))
+        val old = item("old", at(9, 0, date.minusDays(4)), dueAt = at(18, 0))
+        val day = DayAssembler.assemble(DayInput(items = listOf(same), due = listOf(same, old)), w, now = endOfDay)
+        assertEquals(listOf("i:same", "d:old"), day.entries.map { it.key })
+    }
+
+    @Test fun theGapsAtMidnightAreToldFromTheStaysOfTheNextDayAndTheDayBefore() {
+        // the last stay of the day before ended at 23:30, this day's first begins at 00:40: 70 minutes on the way
+        val stays = listOf(stay("a", at(0, 40), at(22, 0), "Home"))
+        val before = at(23, 30, date.minusDays(1))
+        val day = DayAssembler.assemble(DayInput(local = stays, stayBefore = before, stayAfter = at(0, 30, date.plusDays(1))), w, now = endOfDay + 1)
+        val gaps = day.entries.filterIsInstance<DayEntry.Gap>()
+        assertEquals(listOf(w.from, at(22, 0)), gaps.map { it.start })
+        assertTrue(gaps.all { it.moving }, "both within 3 hours of a stay on the other side of midnight")
+        // without a stay on the other side, or one too far, they are not known
+        val far = DayAssembler.assemble(DayInput(local = stays, stayBefore = before - 4 * 3_600_000, stayAfter = null), w, now = endOfDay + 1)
+        assertTrue(far.entries.filterIsInstance<DayEntry.Gap>().none { it.moving })
     }
 
     @Test fun notesWrittenOnTheDayPageAreApart() {

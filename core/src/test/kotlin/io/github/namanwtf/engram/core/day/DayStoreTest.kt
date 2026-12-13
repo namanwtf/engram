@@ -23,6 +23,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -159,10 +160,50 @@ class DayStoreTest {
             assertTrue(plan.none { it.startsWith("SCAN ") && !it.contains("INDEX") }, "$q\n${plan.joinToString("\n")}")
             assertTrue(plan.any { "items_created" in it || "items_due" in it || "commitments_due" in it }, "$q\n${plan.joinToString("\n")}")
         }
+        for (q in listOf(DayAssembler.Q_STAY_BEFORE, DayAssembler.Q_STAY_AFTER)) {
+            val plan = f.db.query("EXPLAIN QUERY PLAN $q", List(q.count { it == '?' }) { it + 1L }) { it.getString(3) }
+            assertTrue(plan.none { it.startsWith("SCAN ") && !it.contains("INDEX") }, "$q\n${plan.joinToString("\n")}")
+            assertTrue(plan.any { "stays_arrived" in it }, "$q\n${plan.joinToString("\n")}")
+        }
         for ((q, args) in listOf(DayAssembler.Q_PEOPLE_OF to listOf("a", "b"), DayAssembler.Q_EVENT_FACTS to listOf("a", "b", "source:calendar"))) {
             val plan = f.db.query("EXPLAIN QUERY PLAN ${q.replace("%IDS%", "?,?")}", args) { it.getString(3) }
             assertTrue(plan.none { it.startsWith("SCAN ") && !it.contains("INDEX") }, "$q\n${plan.joinToString("\n")}")
         }
+    }
+
+    @Test fun aPromiseMadeOnAnEarlierDayKeepsItsPeopleOnTheDayItIsDue() {
+        val f = fixture()
+        f.fullDay()
+        // made to no one known: its people are only those its item names
+        f.db.execute("UPDATE commitments SET entity_id = NULL")
+        val days = DayAssembler(f.store)
+        val made = days.day(date).entries.filterIsInstance<DayEntry.Promise>().single()
+        assertNull(made.toName)
+        assertTrue(made.people.isNotEmpty(), "the promise's item names Ravi")
+        val due = days.day(date.plusDays(1)).entries.filterIsInstance<DayEntry.Promise>().single()
+        assertTrue(due.due && !due.made)
+        assertEquals(made.people, due.people)
+        for (who in due.people) assertTrue(days.day(date.plusDays(1), person = who).entries.any { it.key == due.key }, "filtered to $who")
+    }
+
+    @Test fun aReminderOfAnItemPutAwayIsNotPartOfTheDay() {
+        val f = fixture()
+        val ids = f.fullDay()
+        val remind = ids.getValue("remind")
+        val reminders = mapOf(remind to f.t(18, 0))
+        assertTrue(DayAssembler(f.store).day(date, reminders = reminders).entries.any { it.key == "r:$remind" })
+        f.db.execute("UPDATE items SET state = 'archived' WHERE id = ?", listOf(remind))
+        assertTrue(DayAssembler(f.store).day(date, reminders = reminders).entries.none { it.key == "r:$remind" })
+    }
+
+    @Test fun theGapsAtMidnightSeeTheStaysAcrossIt() {
+        val f = fixture()
+        f.stay(f.t(14, 0, date.minusDays(1)), f.t(23, 30, date.minusDays(1)))
+        f.stay(f.t(0, 40), f.t(22, 0))
+        f.stay(f.t(0, 30, date.plusDays(1)), f.t(8, 0, date.plusDays(1)))
+        val gaps = DayAssembler(f.store).day(date).entries.filterIsInstance<DayEntry.Gap>()
+        assertEquals(2, gaps.size)
+        assertTrue(gaps.all { it.moving }, "$gaps")
     }
 
     @Test fun aMemoryFromAnEarlierBuildGetsTheIndexesAtItsNextOpen() {
@@ -172,7 +213,25 @@ class DayStoreTest {
         val names = f.db.query("SELECT name FROM sqlite_master WHERE type = 'index'") { it.getString(0) }
         assertTrue(names.containsAll(listOf("items_due", "commitments_due")))
         assertEquals(Schema.VERSION, f.db.queryOne("PRAGMA user_version") { it.getInt(0) }, "an index needs no new schema version")
-        Schema.migrate(JdbcSqlDb.migrated()) // twice on a new one is fine
+        assertNull(Schema.migrate(JdbcSqlDb.migrated())) // twice on a new one is fine
+    }
+
+    @Test fun anIndexThatCannotBeMadeNeverStopsTheMemoryFromOpening() {
+        val f = fixture()
+        f.db.execute("DROP INDEX items_due"); f.db.execute("DROP INDEX commitments_due")
+        // as a full phone would: the second statement fails, and the first is rolled back with it
+        val failing = "CREATE INDEX IF NOT EXISTS items_due ON items(due_at) WHERE due_at IS NOT NULL;\nCREATE INDEX IF NOT EXISTS broken ON no_such_table(x);"
+        val failure = Schema.migrate(f.db, failing)
+        assertNotNull(failure)
+        val names = f.db.query("SELECT name FROM sqlite_master WHERE type = 'index'") { it.getString(0) }
+        assertFalse("items_due" in names)
+        assertEquals(Schema.VERSION, f.db.queryOne("PRAGMA user_version") { it.getInt(0) })
+        // the memory still works, and the page reads its day without the indexes
+        f.fullDay()
+        assertTrue(DayAssembler(f.store).day(date).entries.isNotEmpty())
+        // the next open makes them
+        assertNull(Schema.migrate(f.db))
+        assertTrue(f.db.query("SELECT name FROM sqlite_master WHERE type = 'index'") { it.getString(0) }.containsAll(listOf("items_due", "commitments_due")))
     }
 
     @Test fun thePageKeepsNothing() {

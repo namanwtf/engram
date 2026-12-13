@@ -56,10 +56,13 @@ sealed interface DayEntry {
         override val people: Set<String> get() = emptySet()
     }
 
-    /** A calendar event: a meeting, with its attendees as people. [allDay] events come first. */
+    /**
+     * A calendar event: a meeting, with its attendees as people. [allDay] events come first. [startsBefore]: it began on an earlier
+     * day (said, as for a stay).
+     */
     data class Meeting(
         val item: Item, override val start: Long, val end: Long, val allDay: Boolean, val location: String, val attendees: List<String>,
-        override val people: Set<String>,
+        override val people: Set<String>, val startsBefore: Boolean = false,
     ) : DayEntry {
         override val key get() = "m:${item.id}"
     }
