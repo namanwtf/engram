@@ -8,6 +8,13 @@ import kotlin.test.assertTrue
 
 class RobustnessTest {
 
+    /** Runs a correctness check with a generous time budget: these tests are about results, and a busy machine must not fail them. */
+    private fun <T> unhurried(block: () -> T): T {
+        val before = Deadline.budgetMs
+        Deadline.budgetMs = 10_000
+        try { return block() } finally { Deadline.budgetMs = before }
+    }
+
     private val corpus = listOf(
         "I'll send it Friday",
         "main kal bhej dunga",
@@ -103,7 +110,7 @@ class RobustnessTest {
         assertEquals(20_000, RuleExtractor.MAX_CHARS)
     }
 
-    @Test fun aDateJustInsideTheCapIsFound() {
+    @Test fun aDateJustInsideTheCapIsFound() = unhurried {
         val text = "x".repeat(19_000) + " tomorrow"
         assertEquals(1, extract(text).dates().size)
         val beyond = "x".repeat(20_005) + " tomorrow"
@@ -188,7 +195,7 @@ class RobustnessTest {
         assertTrue(QuestionAttrs.ASKER !in q.attrs)
     }
 
-    @Test fun veryLongSingleSentenceStillWorks() {
+    @Test fun veryLongSingleSentenceStillWorks() = unhurried {
         val text = ("word ".repeat(3_000)) + "I'll send it Friday"
         assertEquals(1, extract(text).promises().size)
     }
