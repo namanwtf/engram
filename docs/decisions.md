@@ -1522,6 +1522,7 @@ full-text rows, facts, links and a 256-float vector (1 KB) the database grows by
 years. So after two years the memory of the screenshots is about 0.2 GB, and the images are what the setting and the review decide.
 `ShotsScaleTest` writes such a history (10,965 screenshots with text, facts, links and preview rows, beside 29,240 other items) and
 checks that the old-screenshot count, a page of candidates, the waiting list and a day's items each take well under 1.5 s on the
-JVM (tens to about 200 ms here, about 500 ms for the count while goals run) and come from indexes (`items_source_created`, `jobs_kind_state`, added in schema 8, and
+JVM (tens to about 200 ms here), and the whole count while goals run under 4 s (about 500 ms here, near 1 s on a loaded build
+machine, so it has its own bound), and come from indexes (`items_source_created`, `jobs_kind_state`, added in schema 8, and
 `items_created`); not measured under SQLCipher on the owner's phone. A page of candidates is read a few times its size at a time (four
 times, at least 64 rows), then filtered by importance, and only the page gets the words that name its tiles.
