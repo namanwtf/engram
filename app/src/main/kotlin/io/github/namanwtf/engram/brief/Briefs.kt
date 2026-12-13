@@ -1,0 +1,116 @@
+package io.github.namanwtf.engram.brief
+
+import android.app.NotificationManager
+import android.content.Context
+import io.github.namanwtf.engram.core.brief.BriefFeeds
+import io.github.namanwtf.engram.core.brief.BriefSettings
+import io.github.namanwtf.engram.core.brief.CardLoops
+import io.github.namanwtf.engram.core.brief.DayHeadlines
+import io.github.namanwtf.engram.core.brief.DigestCalendar
+import io.github.namanwtf.engram.core.brief.DigestKeeper
+import io.github.namanwtf.engram.core.brief.DigestMaker
+import io.github.namanwtf.engram.core.brief.QuietSource
+import io.github.namanwtf.engram.core.brief.BriefAssembler
+import io.github.namanwtf.engram.core.health.HealthCheck
+import io.github.namanwtf.engram.core.health.HealthProblem
+import io.github.namanwtf.engram.core.health.HealthReport
+import io.github.namanwtf.engram.core.model.CaptureSource
+import io.github.namanwtf.engram.core.store.MemoryStore
+import io.github.namanwtf.engram.remind.Reminders
+import io.github.namanwtf.engram.setup.HealthSignals
+import io.github.namanwtf.engram.ui.common.labelRes
+import io.github.namanwtf.engram.ui.day.ResourcePhrases
+import java.time.ZoneId
+
+/**
+ * The morning brief and the night review while Engram is open (D160 to D169): the digest is worked out after each unlock's drain, at
+ * every lock and after a change of the settings or of a source, sealed, and the alarms armed. Everything here runs on the vault's
+ * worker thread with the memory open; the alarm's side is [BriefReceiver], which never comes here.
+ */
+object Briefs {
+    /** At unlock: any forget deletes the digest at once (forget everything deletes its key too), then [recompute] makes it again. */
+    fun attach(context: Context, store: MemoryStore, recompute: () -> Unit) = DigestKeeper.attach(store, BriefDigests.of(context), recompute)
+
+    /** The loops the briefs list (the cards of main until part 7's open loops land, D165) and the night's day sentence. */
+    fun feeds(context: Context, store: MemoryStore) = BriefFeeds(
+        loops = CardLoops(store),
+        day = DayHeadlines(store, ResourcePhrases(context.resources)),
+    )
+
+    /**
+     * Works out and seals the digest, then arms the alarms. [current] says the memory is still the one this was started for (it is
+     * checked under the store's lock). Android's answers (the health signals, app names, reminders) are read outside the lock.
+     */
+    fun compute(context: Context, store: MemoryStore, inboxWaiting: Int, current: () -> Boolean) {
+        val prefs = BriefPrefs(context)
+        val settings = prefs.settings
+        val digests = BriefDigests.of(context)
+        if (!settings.anyOn) { digests.delete(); BriefAlarms.cancel(context); return }
+        val now = System.currentTimeMillis()
+        val zone = ZoneId.systemDefault()
+        val reminders = runCatching { Reminders.book(context).all() }.getOrDefault(emptyMap())
+        val quiet = if (settings.morningOn) quietSources(context, store, inboxWaiting, now, current) else emptyList()
+        val phrases = ResourceBriefPhrases(context.resources)
+        val digest = synchronized(store.lock) {
+            if (!current()) return
+            DigestMaker(store, feeds(context, store)).make(settings, phrases, now, zone, prefs::lastPosted, reminders, quiet, calendarsOf(store))
+        }
+        if (digest == null) digests.delete() else digests.write(digest)
+        BriefAlarms.arm(context, now, zone)
+    }
+
+    /** The sources that went quiet (D122), named as Settings names them: an app by its label, a source by its name. */
+    fun quietSources(context: Context, store: MemoryStore, inboxWaiting: Int, now: Long, current: () -> Boolean): List<QuietSource> {
+        val signals = runCatching { HealthSignals.read(context, inboxWaiting).signals }.getOrNull() ?: return emptyList()
+        val report: HealthReport = runCatching {
+            synchronized(store.lock) { if (!current()) null else HealthCheck(store).report(signals, now) }
+        }.getOrNull() ?: return emptyList()
+        val apps = report.problems.filterIsInstance<HealthProblem.Quiet>().mapNotNull { it.app }.associateWith { HealthSignals.appLabel(context, it) }
+        return BriefAssembler.quietOf(report) { source, app -> app?.let { apps[it] ?: it } ?: context.getString(CaptureSource.parse(source).labelRes()) }
+    }
+
+    /** The calendars switched on, each with what it was switched on for: the alarm reads only these, and only while they still match. */
+    private fun calendarsOf(store: MemoryStore): List<DigestCalendar> {
+        if (!store.consents.isEnabled(CaptureSource.CALENDAR.wire)) return emptyList()
+        return store.consents.calendarStates().filterValues { it }.keys.mapNotNull { id ->
+            store.consents.identityOf("calendar:$id")?.let { DigestCalendar(id, it) }
+        }
+    }
+
+    /** A source was switched or paused, or the settings changed: the digest goes now and is made again from the open memory. */
+    fun invalidate(context: Context) = runCatching { BriefDigests.of(context).delete() }
+
+    /** The settings changed (in the open app): saved, the digest made again by [recompute], the alarms armed. */
+    fun save(context: Context, settings: BriefSettings, recompute: () -> Unit) {
+        BriefPrefs(context).settings = settings
+        invalidate(context)
+        if (!settings.anyOn) { BriefAlarms.cancel(context); cancelShown(context) } else BriefAlarms.arm(context)
+        recompute()
+    }
+
+    /** At unlock: what was posted while locked goes to the activity log (D166): kind, date and a count, never a word of it. */
+    fun flushAudit(context: Context, store: MemoryStore) {
+        val prefs = BriefPrefs(context)
+        val notes = prefs.pendingAudit()
+        if (notes.isEmpty()) return
+        runCatching {
+            synchronized(store.lock) {
+                for (n in notes) store.audit.log("engram", "brief_posted", "brief", "${n.kind.wire} ${n.date}", n.count)
+            }
+            prefs.clearAudit()
+        }
+    }
+
+    /** Delete the vault: the digest and its key, the alarms, the settings and any brief on screen go. */
+    fun destroy(context: Context) {
+        runCatching { BriefDigests.of(context).destroy() }
+        runCatching { BriefAlarms.cancel(context) }
+        runCatching { cancelShown(context) }
+        runCatching { BriefPrefs(context).clear() }
+    }
+
+    private fun cancelShown(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        nm.cancel(BriefAlarms.REQUEST_MORNING); nm.cancel(BriefAlarms.REQUEST_NIGHT)
+    }
+}

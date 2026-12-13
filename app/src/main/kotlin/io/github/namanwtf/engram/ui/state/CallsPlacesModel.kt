@@ -72,6 +72,8 @@ class CallsPlacesModel(private val c: AppController, private val scope: Coroutin
             // while paused: no GPS request; "until I resume" removes the passive one too (D146, PlacesSource.requests)
             if (source == CaptureSource.PLACES) withContext(Dispatchers.IO) { runCatching { PlacesSource.arm(c.app) } }
             c.mutate { audit.log("user", "source_paused", source.wire, "", 1) }
+            // a pause deletes the briefs' digest; it is made again from the open memory (D161)
+            withContext(Dispatchers.IO) { io.github.namanwtf.engram.brief.Briefs.invalidate(c.app); c.vault.refreshBriefAsync() }
             tick.value++
         }
     }

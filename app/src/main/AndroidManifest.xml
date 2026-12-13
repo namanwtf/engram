@@ -24,8 +24,9 @@
     <!-- Lets the boot receiver re-arm the screenshot watcher (a JobScheduler content-trigger job, no polling) after a restart. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
-    <!-- "Remind me" (D104): the only notification Engram posts, for a reminder the person set. Asked for (Android 13+) at the first
-         "Remind me" tap. The alarm behind it is inexact; there is no exact-alarm permission. -->
+    <!-- "Remind me" (D104), and the morning brief and night review (D160): a reminder the person set, and at most two briefs a day at
+         times they chose. Asked for (Android 13+) at the first "Remind me" tap or from the setup guide. The alarms behind them are
+         inexact; there is no exact-alarm permission. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- "Let Engram run in the background" (D121): lets the setup guide show Android's own one-question dialog to stop battery
          optimisation for Engram, asked only when the person taps that step. It grants nothing by itself and adds no network, no
@@ -143,6 +144,15 @@
         </receiver>
         <!-- A reminder the person set is due (D104). Not exported: only Engram's own alarm reaches it. -->
         <receiver android:name=".remind.ReminderReceiver" android:exported="false" />
+        <!-- The morning brief and the night review (D160 to D163). Not exported: Engram's own alarm reaches it, and Android's notes that
+             the time, the time zone or Engram itself changed, after which the two alarms are armed again. It never opens the memory. -->
+        <receiver android:name=".brief.BriefReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <!-- Location fixes for places (D141). Not exported: only Engram's own PendingIntent, filled in by the location service, reaches it. -->
         <receiver android:name=".capture.PlaceFixReceiver" android:exported="false" />
         <!-- Cosmos Link v1 provider. Exported on purpose: every call is checked against the pinned allowlist and the user's approvals. -->

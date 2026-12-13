@@ -41,6 +41,7 @@ import io.github.namanwtf.engram.backup.BackupPrefs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.BufferedOutputStream
+import io.github.namanwtf.engram.brief.Briefs
 import io.github.namanwtf.engram.remind.Reminders
 import java.io.File
 import java.io.FileOutputStream
@@ -488,6 +489,8 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     }
 
     private fun closeSession(s: Session) {
+        // the briefs' digest (D161), from the memory as it is now, for the alarms that fire while it is closed
+        runCatching { Briefs.compute(context, s.store, countInbox()) { true } }
         // an envelope that is being stored finishes first (it holds the store lock); then nothing can touch the database again
         synchronized(s.store.lock) {
             // a forget whose compaction could not finish (or one put off for the charger, while charging) is finished before the
@@ -537,6 +540,10 @@ class Vault(private val context: Context, private val clock: () -> Long = System
             if (dropped > 0) runCatching { store.audit.log("engram", "inbox_rejected", "none", "captures or location fixes that could not be carried to the new key were deleted when the key changed", dropped) }
             // a forget by any path takes the reminder of what it removed with it (D104); one made before this version is caught here
             store.forgetter.onForgotten = { ids -> Reminders.cancel(context, ids) }
+            // any forget deletes the briefs' digest at once and makes it again from what is left (D161)
+            Briefs.attach(context, store) { refreshBriefAsync() }
+            Briefs.flushAudit(context, store) // briefs posted while locked, counts only (D166)
+            briefAfterDrain = true
             runCatching { Reminders.retainOnly(context, Reminders.book(context).all().keys.filter { store.getItem(it) != null }.toSet()) }
             mirrorConsents(store)
             synchronized(stateLock) {
@@ -583,6 +590,8 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         // one flag per app that is switched on, read by the notification listener while locked; no trace of the others
         prefs.replaceScoped("notification:", store.consents.notificationApps().map { "notification:$it" }.toSet())
         if (store.consents.isEnabled(CaptureSource.SCREENSHOT.wire) && prefs.lastScreenshotAdded == 0L) prefs.lastScreenshotAdded = clock() / 1000
+        // a source or a calendar switched: the briefs' digest goes and is made again (D161)
+        if (session?.store === store) { Briefs.invalidate(context); refreshBriefAsync() }
     }
 
     /**
@@ -651,6 +660,9 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         if (session != null) drainAsync()
     }
 
+    /** Set at each unlock: the first drain after it works out the briefs' digest. */
+    @Volatile private var briefAfterDrain = false
+
     fun drainAsync() { worker.execute { runCatching { drainNow() } } }
 
     /**
@@ -690,7 +702,18 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         } finally { priv.fill(0) }
         _inboxCount.value = countInbox()
         armDeferredWork(s)
+        // the first drain after an unlock brings the digest up to date (D161); later captures wait for the lock, which makes it again
+        if (session === s && briefAfterDrain) { briefAfterDrain = false; runCatching { Briefs.compute(context, s.store, countInbox()) { session === s } } }
         return stored
+    }
+
+    /**
+     * The briefs' digest again, on the worker thread, from the open memory (D161): after a forget, a change of a source or of the
+     * briefs' settings. Nothing when locked: the digest made at the lock stands, and a forget while locked is not possible.
+     */
+    fun refreshBriefAsync() {
+        val s = session ?: return
+        worker.execute { if (session === s) runCatching { Briefs.compute(context, s.store, countInbox()) { session === s } } }
     }
 
     /**
@@ -761,6 +784,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         // automatic backup (D136): the folder's grant goes back to Android and its settings go; the backups stay in the folder
         runCatching { (context.applicationContext as? EngramApp)?.backups?.forgetSetup() ?: io.github.namanwtf.engram.backup.BackupPrefs(context).clear() }
         runCatching { Reminders.clearAll(context) }
+        Briefs.destroy(context) // the digest and its key, the alarms and the settings of the briefs
         (context.applicationContext as? EngramApp)?.setHideInScreenshots(true) // the settings went back to their defaults
         runCatching { NotificationAccess.setListening(context, false) } // every source is off again, the listener with it
         runCatching { PlacesSource.disarm(context); FixBuffer.clear(context); CallLogSource.observe(context, false) }

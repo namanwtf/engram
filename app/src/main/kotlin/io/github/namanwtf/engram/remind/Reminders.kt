@@ -18,8 +18,9 @@ import io.github.namanwtf.engram.R
 
 /**
  * "Remind me" (D104): an inexact alarm (AlarmManager.set, never an exact alarm, no wake lock of Engram's own) for a time the person
- * picked, and one plain notification when it is due. That notification is the only one Engram ever posts, and only because the person
- * asked. Its text names nothing from the memory: tapping it opens Engram, which shows the item once it is unlocked.
+ * picked, and one plain notification when it is due, only because the person asked. Besides it Engram posts only the morning brief
+ * and the night review (D160, [io.github.namanwtf.engram.brief.Briefs]). Its text names nothing from the memory: tapping it opens
+ * Engram, which shows the item once it is unlocked.
  */
 object Reminders {
     const val CHANNEL = "reminders"
@@ -56,7 +57,7 @@ object Reminders {
         val b = book(context)
         for (id in b.all().keys) disarm(context, id)
         b.clear()
-        runCatching { context.getSystemService(NotificationManager::class.java)?.cancelAll() } // a reminder is the only notification Engram posts
+        runCatching { context.getSystemService(NotificationManager::class.java)?.cancelAll() } // reminders and briefs: all Engram posts
     }
 
     /** Alarms do not survive a restart (and a force stop): set them again from the book. A time already past fires at once. */
