@@ -5,7 +5,10 @@ import android.content.Context
 import io.github.namanwtf.engram.core.brief.BriefFeeds
 import io.github.namanwtf.engram.core.brief.BriefSettings
 import io.github.namanwtf.engram.core.brief.DayHeadlines
+import io.github.namanwtf.engram.core.brief.OldShots
 import io.github.namanwtf.engram.core.brief.OpenLoopsFeed
+import io.github.namanwtf.engram.core.brief.ShotsBacklog
+import io.github.namanwtf.engram.shots.Shots
 import io.github.namanwtf.engram.core.brief.DigestCalendar
 import io.github.namanwtf.engram.core.brief.DigestKeeper
 import io.github.namanwtf.engram.core.brief.DigestMaker
@@ -35,6 +38,9 @@ object Briefs {
     fun feeds(context: Context, store: MemoryStore) = BriefFeeds(
         loops = OpenLoopsFeed(store),
         day = DayHeadlines(store, ResourcePhrases(context.resources)),
+        backlog = ShotsBacklog(store),
+        // the same importance as the review screen, so the number said is the number of tiles shown (D190)
+        oldShots = OldShots(store, Shots.importance(context)),
     )
 
     /**

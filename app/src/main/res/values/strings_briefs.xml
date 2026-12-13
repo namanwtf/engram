@@ -82,6 +82,10 @@
         <item quantity="one">%d promise made</item>
         <item quantity="other">%d promises made</item>
     </plurals>
+    <!-- The night review counts old screenshots no further than 100: "100+ old screenshots can go" -->
+    <string name="brief_old_screenshots_many">%d+ old screenshots can go</string>
+    <!-- The night notification's button that opens the review of old screenshots -->
+    <string name="brief_action_old_screenshots">Review</string>
     <plurals name="brief_count_old_screenshots">
         <item quantity="one">%d old screenshot can go</item>
         <item quantity="other">%d old screenshots can go</item>

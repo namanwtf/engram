@@ -11,8 +11,10 @@ import io.github.namanwtf.engram.MainActivity
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.brief.BriefKind
 import io.github.namanwtf.engram.core.brief.BriefPoster
+import io.github.namanwtf.engram.core.brief.DigestCounts
 import io.github.namanwtf.engram.core.brief.Notice
 import io.github.namanwtf.engram.remind.Reminders
+import io.github.namanwtf.engram.shots.OldScreenshots
 
 /**
  * Posts a brief (D162): private on the lock screen, where only its public version shows ("Your morning brief is ready"); its own
@@ -62,7 +64,7 @@ class BriefNotifier(private val context: Context) : BriefPoster {
                 .build()
             val style = NotificationCompat.InboxStyle().setBigContentTitle(notice.title)
             notice.lines.forEach { style.addLine(it) }
-            return NotificationCompat.Builder(context, CHANNEL)
+            val b = NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_reminder)
                 .setContentTitle(notice.title)
                 .setContentText(notice.text)
@@ -73,7 +75,14 @@ class BriefNotifier(private val context: Context) : BriefPoster {
                 .setContentIntent(tap)
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(true)
-                .build()
+            // the night: old screenshots can go, so "Review" opens part 8's review straight away (it only opens a page; removing asks there)
+            if (notice.kind == BriefKind.NIGHT && (notice.counts[DigestCounts.OLD_SCREENSHOTS] ?: 0) > 0) {
+                val review = PendingIntent.getActivity(
+                    context, BriefAlarms.REQUEST_OLD_SHOTS, OldScreenshots.intent(context), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
+                b.addAction(0, context.getString(R.string.brief_action_old_screenshots), review)
+            }
+            return b.build()
         }
     }
 }

@@ -6,6 +6,7 @@ import io.github.namanwtf.engram.core.brief.BriefKind
 import io.github.namanwtf.engram.core.brief.BriefLoopKind
 import io.github.namanwtf.engram.core.brief.BriefPhrases
 import io.github.namanwtf.engram.core.brief.DigestCounts
+import io.github.namanwtf.engram.core.brief.OLD_SHOTS_CAP
 import io.github.namanwtf.engram.core.matters.Reason
 import io.github.namanwtf.engram.ui.home.Why
 import java.time.Instant
@@ -60,7 +61,8 @@ class ResourceBriefPhrases(private val r: Resources) : BriefPhrases {
     override fun backup(days: Int?) = if (days == null) r.getString(R.string.brief_backup_never) else r.getQuantityString(R.plurals.brief_backup_days, days, days)
     override fun screenshotsWaiting(n: Int) = r.getQuantityString(R.plurals.brief_screenshots_waiting, n, n)
     override fun promiseMade(what: String) = r.getString(R.string.brief_promise_made, what)
-    override fun oldScreenshots(n: Int) = r.getQuantityString(R.plurals.brief_old_screenshots, n, n)
+    override fun oldScreenshots(n: Int) =
+        if (n >= OLD_SHOTS_CAP) r.getString(R.string.brief_old_screenshots_many, OLD_SHOTS_CAP) else r.getQuantityString(R.plurals.brief_old_screenshots, n, n)
 
     override fun count(key: String, n: Int): String = when (key) {
         DigestCounts.LOOPS -> r.getQuantityString(R.plurals.brief_count_loops, n, n)
@@ -72,7 +74,8 @@ class ResourceBriefPhrases(private val r: Resources) : BriefPhrases {
         DigestCounts.SCREENSHOTS_WAITING -> r.getQuantityString(R.plurals.brief_count_screenshots, n, n)
         DigestCounts.LOOPS_OPENED -> r.getQuantityString(R.plurals.brief_count_loops_opened, n, n)
         DigestCounts.PROMISES_MADE -> r.getQuantityString(R.plurals.brief_count_promises_made, n, n)
-        DigestCounts.OLD_SCREENSHOTS -> r.getQuantityString(R.plurals.brief_count_old_screenshots, n, n)
+        DigestCounts.OLD_SCREENSHOTS ->
+            if (n >= OLD_SHOTS_CAP) r.getString(R.string.brief_old_screenshots_many, OLD_SHOTS_CAP) else r.getQuantityString(R.plurals.brief_count_old_screenshots, n, n)
         DigestCounts.BACKUP -> r.getString(R.string.brief_count_backup)
         else -> n.toString()
     }

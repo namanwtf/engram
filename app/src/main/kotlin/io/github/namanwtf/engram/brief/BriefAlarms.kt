@@ -17,6 +17,8 @@ object BriefAlarms {
     /** The alarms' request codes and the notifications' ids (the program's block for part 5: 4225 to 4229). */
     const val REQUEST_MORNING = 4225
     const val REQUEST_NIGHT = 4226
+    /** The night notification's "Review" (old screenshots, part 8): a pending intent's request code, not an alarm. */
+    const val REQUEST_OLD_SHOTS = 4227
     const val ACTION_DUE = "io.github.namanwtf.engram.action.BRIEF_DUE"
     const val EXTRA_KIND = "io.github.namanwtf.engram.extra.BRIEF_KIND"
 
