@@ -46,6 +46,11 @@ data class ExtractionContext(
     val direction: Direction = Direction.SELF,
     /** Who wrote the text, when known (a chat sender); used for question/promise attribution. */
     val sender: String? = null,
+    /**
+     * The owner wrote this themselves (a typed note, the quick tile, a voice note), so "asked Asha to ..." is a question the owner put to
+     * someone and waits for its answer ([AskRules], D182). False for anything another app or person sent.
+     */
+    val ownerWrote: Boolean = false,
 )
 
 /** Keys of [Extraction.attrs] for [ExtractionKind.PROMISE]. */
@@ -63,6 +68,8 @@ object QuestionAttrs {
     /** "me" when the question is addressed to the user (incoming), "them" when the user asked (outgoing). */
     const val ASKED_OF = "askedOf"
     const val ASKER = "asker"
+    /** Who the owner asked, as written ("Asha"), for a question the owner put to someone ([AskRules]). */
+    const val TO = "to"
 }
 
 /** Keys of [Extraction.attrs] for [ExtractionKind.BOOKING]. */

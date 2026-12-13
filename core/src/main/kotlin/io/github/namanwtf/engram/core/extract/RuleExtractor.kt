@@ -5,8 +5,8 @@ package io.github.namanwtf.engram.core.extract
  * amounts in English, Hindi (Devanagari) and Hinglish. Pure and deterministic: the result depends only on
  * (text, ctx), never on the clock, a locale or randomness.
  *
- * Rule files: [DateParser] (dates and times), [PromiseRules], [QuestionRules], [BookingRules], [EntityRules] (people,
- * places, organisations), [AmountRules]. Word tables for the three languages are in [Lexicon].
+ * Rule files: [DateParser] (dates and times), [PromiseRules], [QuestionRules], [AskRules] (what the owner asked someone, in
+ * their own notes), [BookingRules], [EntityRules] (people, places, organisations), [AmountRules]. Word tables for the three languages are in [Lexicon].
  *
  * Contract:
  *  - offsets point into the text passed in; only the first [MAX_CHARS] characters are analysed;
@@ -40,6 +40,7 @@ object RuleExtractor : Extractor {
             }
             guarded { PromiseRules.extract(t, masked, sentences, dates, ctx) }?.let { out += it }
             guarded { QuestionRules.extract(t, masked, sentences, ctx) }?.let { out += it }
+            guarded { AskRules.extract(t, masked, sentences, ctx) }?.let { out += it }
             guarded { BookingRules.extract(t, masked, sentences, dates, ctx) }?.let { out += it }
             guarded { EntityRules.extract(masked, sentences) }?.let { out += it }
             guarded { AmountRules.extract(masked) }?.let { out += it }
