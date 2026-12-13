@@ -86,6 +86,9 @@ object FixBuffer {
     @Synchronized fun clear(context: Context) { File(context.filesDir, DIR).listFiles()?.forEach { it.delete() } }
 
     fun count(context: Context): Int = files(context).size
+
+    /** The buffered fix files, for a change of the memory's key (D139), which seals them again to the new inbox key under this lock. */
+    fun sealedFiles(context: Context): List<File> = files(context)
 }
 
 /**

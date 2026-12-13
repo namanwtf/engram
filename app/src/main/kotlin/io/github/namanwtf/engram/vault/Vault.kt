@@ -78,6 +78,10 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         override fun closeDb(db: io.github.namanwtf.engram.core.db.SqlDb) = db.close()
         override fun deviceWrap(master: ByteArray): ByteArray = keystore.wrap(master)
         override val inboxLock: Any get() = inboxDir
+        // the location fixes buffered while locked are sealed to the inbox key too (D141): sealed again with the envelopes, and no
+        // fix is sealed meanwhile (FixBuffer.add seals and writes under FixBuffer's own lock)
+        override fun otherSealedFiles(): List<File> = FixBuffer.sealedFiles(context)
+        override fun <T> withSealLocks(block: () -> T): T = synchronized(inboxDir) { synchronized(FixBuffer) { block() } }
     })
     private val keystore = KeystoreWrapper()
     private val words = BackupWordsFile(root)
