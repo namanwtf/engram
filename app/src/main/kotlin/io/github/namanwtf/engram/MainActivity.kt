@@ -15,6 +15,8 @@ import androidx.core.app.ActivityCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
+import io.github.namanwtf.engram.brief.BriefNotifier
+import io.github.namanwtf.engram.core.brief.BriefKind
 import io.github.namanwtf.engram.remind.Reminders
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -107,6 +109,11 @@ class MainActivity : FragmentActivity(), EngramHost {
         io.github.namanwtf.engram.shots.OldScreenshots.pageOf(intent)?.let { page ->
             model.controller.pendingPage.value = page
             intent?.removeExtra(io.github.namanwtf.engram.shots.OldScreenshots.EXTRA_PAGE)
+        }
+        intent?.getStringExtra(BriefNotifier.EXTRA_BRIEF)?.let { kind ->
+            // a brief's notification: only its kind travels; the brief is composed once the memory is open
+            if (BriefKind.parse(kind) != null) model.controller.pendingBrief.value = kind
+            intent.removeExtra(BriefNotifier.EXTRA_BRIEF)
         }
         val id = intent?.getStringExtra(Reminders.EXTRA_ITEM)?.takeIf { it.isNotBlank() && it.length <= 64 } ?: return
         model.controller.pendingOpen.value = id

@@ -70,6 +70,9 @@ fun MainShell(models: SessionModels) {
     LaunchedEffect(pendingOpen) { pendingOpen?.let { nav.openItem(it); controller.pendingOpen.value = null } }
     val pendingPage by controller.pendingPage.collectAsStateWithLifecycle()
     LaunchedEffect(pendingPage) { pendingPage?.let { nav.openSettings(it); controller.pendingPage.value = null } }
+    // a tapped brief opens the Brief screen, composed live from the open memory (D164)
+    val pendingBrief by controller.pendingBrief.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingBrief) { pendingBrief?.let { nav.openBrief(); controller.pendingBrief.value = null } }
 
     BackHandler(enabled = nav.stack.isNotEmpty() || nav.dest != Dest.HOME) { nav.back() }
 

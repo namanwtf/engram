@@ -16,6 +16,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.ui.common.LocalCallsPlaces
+import io.github.namanwtf.engram.core.brief.BriefKind
+import io.github.namanwtf.engram.core.brief.Pages
+import io.github.namanwtf.engram.ui.brief.BriefNav
+import io.github.namanwtf.engram.ui.brief.BriefScreen
 import io.github.namanwtf.engram.ui.day.DayScreen
 import io.github.namanwtf.engram.ui.home.HomeScreen
 import io.github.namanwtf.engram.ui.item.ItemDetailScreen
@@ -54,6 +58,7 @@ fun ListContent(models: SessionModels, nav: NavState) = CompositionLocalProvider
             onOpenMatters = { nav.openSettings(SettingsPage.MATTERS) },
             onOpenDay = { nav.openDay(it) },
             onOpenPage = { nav.openSettings(it) },
+            onOpenBrief = { nav.openBrief() },
         )
         Dest.SETTINGS -> SettingsList(
             selected = (first as? Detail.Settings)?.page,
@@ -90,6 +95,7 @@ fun DetailContent(models: SessionModels, nav: NavState, top: Detail, showBack: B
                 onOpenItem = { nav.push(Detail.Item(it)) },
                 onOpenPerson = { nav.push(Detail.Person(it)) },
             )
+            is Detail.Brief -> BriefPane(models, nav, top, showBack)
             // a Settings page always has a way back to the list (on a wide screen the list is beside it, and back still closes it)
             is Detail.Settings -> SettingsPageScreen(top.page, models, onBack = if (showBack) back else null, onOpenPage = { nav.push(Detail.Settings(it)) })
         }
@@ -118,6 +124,33 @@ private fun DayPane(models: SessionModels, nav: NavState, day: Detail.Day, showB
     }
     val states = LocalDayStates.current
     key(day.date) { if (states != null) states.SaveableStateProvider(dayStateKey(day.date)) { content() } else content() }
+}
+
+/** The morning brief or the night review (D164): the one of now unless a notification or the switch named one. */
+@Composable
+private fun BriefPane(models: SessionModels, nav: NavState, top: Detail.Brief, showBack: Boolean) {
+    val (kind, date) = BriefKind.parse(top.kind)?.let { k -> top.date?.let { k to it } } ?: models.brief.current()
+    BriefScreen(
+        kind, date, models.brief,
+        object : BriefNav {
+            override fun openItem(id: String) = nav.push(Detail.Item(id))
+            override fun openDay(date: java.time.LocalDate) = nav.openDay(date)
+            override fun openPage(page: String) = nav.push(Detail.Settings(pageOf(page)))
+            override fun openSettings() = nav.push(Detail.Settings(SettingsPage.BRIEFS))
+            override fun switchTo(kind: BriefKind) {
+                val now = models.brief.current()
+                // the other brief of the same day: the night of the morning's date, or the morning of the night's
+                nav.openBrief(Detail.Brief(kind.wire, if (now.first == kind) now.second else date))
+            }
+        },
+        onBack = if (showBack) ({ nav.back() }) else null,
+    )
+}
+
+/** A page a brief's line names ([io.github.namanwtf.engram.core.brief.Pages]). */
+private fun pageOf(page: String): SettingsPage = when (page) {
+    Pages.BACKUP -> SettingsPage.BACKUP
+    else -> SettingsPage.SETUP
 }
 
 /** The key of a day's saved state in [LocalDayStates]. */

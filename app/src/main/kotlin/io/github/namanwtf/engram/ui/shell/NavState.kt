@@ -32,6 +32,8 @@ sealed interface Detail {
     data class Day(val date: LocalDate, val person: String? = null, val personId: String? = null) : Detail
     /** The open loops screen (D180): what you owe people and what they owe you. */
     data object Loops : Detail
+    /** The morning brief or the night review (D164): [kind] is its wire name, [date] its date; both null for the brief of now. */
+    data class Brief(val kind: String? = null, val date: LocalDate? = null) : Detail
 }
 
 internal fun Detail.encode(): String = when (this) {
@@ -40,6 +42,7 @@ internal fun Detail.encode(): String = when (this) {
     is Detail.Settings -> "s:${page.name}"
     is Detail.Day -> "d:$date" + (personId?.let { ":$it" } ?: "")
     Detail.Loops -> "l:"
+    is Detail.Brief -> "b:" + (if (kind != null && date != null) "$kind:$date" else "")
 }
 
 /** The other half of [encode]. Anything that is not well formed (empty, wrong prefix, unknown page) is dropped: saved state can come from another version. */
@@ -53,6 +56,12 @@ internal fun decodeDetail(s: String): Detail? = when {
         val date = rest.substringBefore(':')
         val id = rest.substringAfter(':', "").ifEmpty { null }
         runCatching { LocalDate.parse(date) }.getOrNull()?.let { Detail.Day(it, personId = id) }
+    }
+    s.startsWith("b:") -> {
+        val rest = s.substring(2)
+        val kind = rest.substringBefore(':', "").takeIf { it == "morning" || it == "night" }
+        val date = runCatching { LocalDate.parse(rest.substringAfter(':', "")) }.getOrNull()
+        if (kind != null && date != null) Detail.Brief(kind, date) else Detail.Brief()
     }
     else -> null
 }
@@ -82,6 +91,13 @@ class NavState(initialDest: Dest, initialStack: List<Detail>) {
 
     /** Open a Settings page from anywhere (the Home backup card opens Backup). */
     fun openSettings(page: SettingsPage) { dest = Dest.SETTINGS; select(Detail.Settings(page)) }
+
+    /** Open the brief (a notification was tapped, or the Home button): on Home, over what was open. */
+    fun openBrief(detail: Detail.Brief = Detail.Brief()) {
+        if (dest != Dest.HOME) { dest = Dest.HOME; stack.clear() }
+        val top = top
+        if (top is Detail.Brief) stack[stack.lastIndex] = detail else stack.add(detail)
+    }
 
     /** Back: closes the top thing, then leaves Settings for Home. False when there is nowhere left to go back to. */
     fun back(): Boolean {

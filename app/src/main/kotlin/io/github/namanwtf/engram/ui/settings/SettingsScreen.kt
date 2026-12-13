@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Screenshot
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -45,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.ui.common.EmptyState
 import io.github.namanwtf.engram.ui.common.ReadableBox
+import io.github.namanwtf.engram.ui.brief.BriefSettingsScreen
 import io.github.namanwtf.engram.ui.common.ScreenFrame
 import io.github.namanwtf.engram.ui.matters.MattersScreen
 import io.github.namanwtf.engram.ui.privacy.AiSection
@@ -64,6 +66,7 @@ import io.github.namanwtf.engram.ui.theme.Spacing
 enum class SettingsPage(val titleRes: Int, val bodyRes: Int, val icon: ImageVector, val listed: Boolean = true) {
     SETUP(R.string.settings_setup, R.string.settings_setup_body, Icons.Outlined.Checklist),
     MATTERS(R.string.settings_matters, R.string.settings_matters_body, Icons.Outlined.FavoriteBorder),
+    BRIEFS(R.string.settings_briefs, R.string.settings_briefs_body, Icons.Outlined.WbSunny),
     SOURCES(R.string.settings_sources, R.string.settings_sources_body, Icons.Outlined.Tune),
     SCREENSHOTS(R.string.settings_screenshots, R.string.settings_screenshots_body, Icons.Outlined.Screenshot),
     BACKUP(R.string.settings_backup, R.string.settings_backup_body, Icons.Outlined.Key),
@@ -116,6 +119,7 @@ fun SettingsPageScreen(page: SettingsPage, models: SessionModels, onBack: (() ->
     if (page == SettingsPage.SETUP) { SetupScreen(models.setup, onBack, onOpenPage); return }
     if (page == SettingsPage.MATTERS) { MattersScreen(models.matters, onBack); return }
     if (page == SettingsPage.OLD_SCREENSHOTS) { OldScreenshotsScreen(models.shots, onBack); return }
+    if (page == SettingsPage.BRIEFS) { BriefSettingsScreen(models.brief, onBack, onOpenSetup = { onOpenPage(SettingsPage.SETUP) }); return }
     val privacy = models.privacy
     val state by privacy.state.collectAsStateWithLifecycle()
     val lock by privacy.lockSettings.collectAsStateWithLifecycle()
@@ -151,7 +155,7 @@ fun SettingsPageScreen(page: SettingsPage, models: SessionModels, onBack: (() ->
                         DeleteOldBackupsOffer(models.autoBackup)
                     }
                     SettingsPage.SCREENSHOTS -> ScreenshotsSection(models.shots) { onOpenPage(SettingsPage.OLD_SCREENSHOTS) }
-                    SettingsPage.BACKUP, SettingsPage.SETUP, SettingsPage.MATTERS, SettingsPage.OLD_SCREENSHOTS -> Unit
+                    SettingsPage.BACKUP, SettingsPage.SETUP, SettingsPage.MATTERS, SettingsPage.OLD_SCREENSHOTS, SettingsPage.BRIEFS -> Unit
                 }
             }
         }

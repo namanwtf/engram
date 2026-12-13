@@ -27,6 +27,9 @@ class SessionModels(val controller: AppController, val scope: CoroutineScope) {
     val matters = MattersModel(controller, scope)
     /** The Day page (D150 to D154): any date as one timeline, read when shown; its corrections go through [item] and [local]. */
     val day = DayModel(controller, scope, item, local)
+    /** The morning brief and the night review (D160 to D169): the Brief screen, composed live, and the briefs' settings. */
+    val brief = BriefModel(controller, scope)
+
     /** Screenshots (D190 to D192): the image setting, "Read now" for the ones that wait, and the review of old images. */
     val shots = ShotsModel(controller, scope)
 
@@ -35,6 +38,7 @@ class SessionModels(val controller: AppController, val scope: CoroutineScope) {
         setup.readScreenshotsAgain = shots::readAgain
         setup.leaveFailedScreenshots = shots::leaveFailed
     }
+
     /** Pictures for the lists and the item screen, decoded from the encrypted files when shown; nothing is cached on disk. */
     val pictures = PictureLoader { id, max -> item.picture(id, max) }
 }

@@ -92,6 +92,8 @@ class AppController(val app: EngramApp, val scope: CoroutineScope) {
 
     /** A Settings page to open once the memory is open (the night review's link to the old screenshots). */
     val pendingPage = MutableStateFlow<io.github.namanwtf.engram.ui.settings.SettingsPage?>(null)
+    /** A brief to open once the memory is open (its notification was tapped): its kind's wire name only. */
+    val pendingBrief = MutableStateFlow<String?>(null)
 
     /** A picture chosen in the system's photo picker for the capture sheet (Android grants read access to that one picture). */
     val pickedPicture = MutableStateFlow<android.net.Uri?>(null)

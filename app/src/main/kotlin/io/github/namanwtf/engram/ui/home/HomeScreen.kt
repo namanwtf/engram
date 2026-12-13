@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Today
+import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -153,6 +154,8 @@ interface HomeActions {
     fun dismissMatters() {}
     // the Day page (D153): "Days" opens today, a day's heading in Everything opens that day
     fun openDay(date: java.time.LocalDate) {}
+    /** The morning brief or the night review of now (D164). */
+    fun openBrief() {}
 }
 
 /** What Home shows of the setup guide and the health report: the quiet card ([progress] done of all) and the one line when something is wrong. */
@@ -166,6 +169,7 @@ fun HomeScreen(
     onOpenMatters: () -> Unit = {},
     onOpenDay: (java.time.LocalDate) -> Unit = {},
     onOpenPage: (SettingsPage) -> Unit = {},
+    onOpenBrief: () -> Unit = {},
 ) {
     val home = models.home
     val search = models.search
@@ -225,6 +229,7 @@ fun HomeScreen(
         override fun openMatters() = onOpenMatters()
         override fun dismissMatters() = home.dismissMattersCard()
         override fun openDay(date: java.time.LocalDate) = onOpenDay(date)
+        override fun openBrief() = onOpenBrief()
     }
     val homeSetup = HomeSetup(
         progress = if (setup.cardShown) SetupGuide.progress(setup.steps) else null,
@@ -258,6 +263,8 @@ fun HomeContent(
                     Icon(Icons.Outlined.Today, contentDescription = null, modifier = Modifier.size(18.dp))
                     Text(stringResource(R.string.home_days), Modifier.padding(start = Spacing.xs))
                 }
+                // the brief of now (D164): the morning one until 16:00, then the night one
+                IconButton(onClick = actions::openBrief) { Icon(Icons.Outlined.WbSunny, contentDescription = stringResource(R.string.brief_home_open)) }
                 IconButton(onClick = actions::lock) { Icon(Icons.Outlined.Lock, contentDescription = stringResource(R.string.home_lock_now)) }
                 IconButton(onClick = actions::settings) { Icon(Icons.Outlined.Settings, contentDescription = stringResource(R.string.settings_title)) }
             },
