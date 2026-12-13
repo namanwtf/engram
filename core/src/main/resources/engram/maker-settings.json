@@ -1,0 +1,91 @@
+{
+  "v": 1,
+  "about": "Where phone makers keep the settings that stop apps in the background. Collected from public notes on maker restrictions (the dontkillmyapp kind of knowledge); not one entry has been tried on a phone. Each intent is resolved before it is started; when none resolves, Engram opens its own App info page. Every package here must also be in <queries> of app/src/main/AndroidManifest.xml (tests and tools/ci/check_trust_asset.py check both ways). The words shown for each maker are string resources named maker_<id>_*.",
+  "makers": [
+    {
+      "id": "honor",
+      "match": ["honor"],
+      "intents": [
+        {"kind": "launch", "package": "com.hihonor.systemmanager", "class": "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity"},
+        {"kind": "launch", "package": "com.huawei.systemmanager", "class": "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"},
+        {"kind": "battery", "package": "com.huawei.systemmanager", "class": "com.huawei.systemmanager.optimize.process.ProtectActivity"}
+      ]
+    },
+    {
+      "id": "huawei",
+      "match": ["huawei"],
+      "intents": [
+        {"kind": "launch", "package": "com.huawei.systemmanager", "class": "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"},
+        {"kind": "launch", "package": "com.huawei.systemmanager", "class": "com.huawei.systemmanager.appcontrol.activity.StartupAppControlActivity"},
+        {"kind": "battery", "package": "com.huawei.systemmanager", "class": "com.huawei.systemmanager.power.ui.HwPowerManagerActivity"},
+        {"kind": "battery", "package": "com.huawei.systemmanager", "class": "com.huawei.systemmanager.optimize.process.ProtectActivity"}
+      ]
+    },
+    {
+      "id": "xiaomi",
+      "match": ["xiaomi", "redmi", "poco"],
+      "intents": [
+        {"kind": "launch", "package": "com.miui.securitycenter", "class": "com.miui.permcenter.autostart.AutoStartManagementActivity"},
+        {"kind": "battery", "package": "com.miui.powerkeeper", "class": "com.miui.powerkeeper.ui.HiddenAppsConfigActivity", "extras": {"package_name": "@package", "package_label": "@label"}}
+      ]
+    },
+    {
+      "id": "oppo",
+      "match": ["oppo", "realme", "oneplus"],
+      "intents": [
+        {"kind": "launch", "package": "com.coloros.safecenter", "class": "com.coloros.safecenter.permission.startup.StartupAppListActivity"},
+        {"kind": "launch", "package": "com.coloros.safecenter", "class": "com.coloros.safecenter.startupapp.StartupAppListActivity"},
+        {"kind": "launch", "package": "com.oppo.safe", "class": "com.oppo.safe.permission.startup.StartupAppListActivity"},
+        {"kind": "launch", "package": "com.oneplus.security", "class": "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity"},
+        {"kind": "battery", "package": "com.coloros.oppoguardelf", "class": "com.coloros.powermanager.fuelgaue.PowerUsageModelActivity"}
+      ]
+    },
+    {
+      "id": "vivo",
+      "match": ["vivo", "iqoo"],
+      "intents": [
+        {"kind": "launch", "package": "com.vivo.permissionmanager", "class": "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"},
+        {"kind": "launch", "package": "com.iqoo.secure", "class": "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"},
+        {"kind": "battery", "package": "com.iqoo.secure", "class": "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"}
+      ]
+    },
+    {
+      "id": "samsung",
+      "match": ["samsung"],
+      "intents": [
+        {"kind": "battery", "package": "com.samsung.android.lool", "class": "com.samsung.android.sm.battery.ui.BatteryActivity"},
+        {"kind": "battery", "package": "com.samsung.android.lool", "class": "com.samsung.android.sm.ui.battery.BatteryActivity"},
+        {"kind": "battery", "package": "com.samsung.android.sm", "class": "com.samsung.android.sm.ui.battery.BatteryActivity"}
+      ]
+    },
+    {
+      "id": "asus",
+      "match": ["asus"],
+      "intents": [
+        {"kind": "launch", "package": "com.asus.mobilemanager", "class": "com.asus.mobilemanager.autostart.AutoStartActivity"},
+        {"kind": "battery", "package": "com.asus.mobilemanager", "class": "com.asus.mobilemanager.powersaver.PowerSaverSettings"}
+      ]
+    },
+    {
+      "id": "meizu",
+      "match": ["meizu"],
+      "intents": [
+        {"kind": "battery", "package": "com.meizu.safe", "class": "com.meizu.safe.permission.SmartBGActivity"}
+      ]
+    },
+    {
+      "id": "nokia",
+      "match": ["hmd global", "nokia"],
+      "intents": [
+        {"kind": "battery", "package": "com.evenwell.powersaving.g3", "class": "com.evenwell.powersaving.g3.exception.PowerSaverExceptionActivity"}
+      ]
+    },
+    {
+      "id": "transsion",
+      "match": ["tecno", "infinix", "itel"],
+      "intents": [
+        {"kind": "launch", "package": "com.transsion.phonemaster", "class": "com.cyin.himgr.autostart.AutoStartActivity"}
+      ]
+    }
+  ]
+}
