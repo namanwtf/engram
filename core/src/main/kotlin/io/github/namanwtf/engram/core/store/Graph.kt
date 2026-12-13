@@ -2,6 +2,7 @@ package io.github.namanwtf.engram.core.store
 
 import io.github.namanwtf.engram.core.Ids
 import io.github.namanwtf.engram.core.db.SqlDb
+import io.github.namanwtf.engram.core.db.count
 import io.github.namanwtf.engram.core.db.queryOne
 import io.github.namanwtf.engram.core.extract.Direction
 import io.github.namanwtf.engram.core.extract.Extraction
@@ -9,6 +10,7 @@ import io.github.namanwtf.engram.core.extract.ExtractionKind
 import io.github.namanwtf.engram.core.extract.Extractor
 import io.github.namanwtf.engram.core.extract.PromiseAttrs
 import io.github.namanwtf.engram.core.model.Commitment
+import io.github.namanwtf.engram.core.model.LocalOnly
 import io.github.namanwtf.engram.core.model.Entity
 import io.github.namanwtf.engram.core.model.EntityType
 import io.github.namanwtf.engram.core.model.Item
@@ -54,6 +56,8 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
 
     /** Records that [itemId] mentions the named entity. */
     fun mention(itemId: String, type: String, name: String, confidence: Float, extractionId: String?, how: String) {
+        // a call or a stay never names an entity (D142), whoever asks: the graph is shared by every item and reaches other apps
+        if (isLocalOnlyItem(itemId)) return
         val entityId = resolve(type, name) ?: return
         val existing = db.queryOne(
             "SELECT id, user_state, confidence FROM links WHERE src_type = 'item' AND src_id = ? AND rel = 'mentions' AND dst_type = 'entity' AND dst_id = ?",
@@ -70,6 +74,9 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
             listOf(Ids.new(now()), "item", itemId, "mentions", "entity", entityId, confidence.toDouble(), itemId, extractionId, how, now()),
         )
     }
+
+    private fun isLocalOnlyItem(itemId: String): Boolean =
+        db.count("SELECT COUNT(*) FROM items WHERE id = ? AND NOT ${LocalOnly.SQL_SHAREABLE}", listOf(itemId)) > 0
 
     fun peopleOf(itemId: String): List<String> = db.query(
         "SELECT e.name FROM links l JOIN entities e ON e.id = l.dst_id WHERE l.src_type = 'item' AND l.src_id = ? AND l.rel = 'mentions' " +

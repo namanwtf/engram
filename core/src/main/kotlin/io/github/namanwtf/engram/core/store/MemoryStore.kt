@@ -116,7 +116,18 @@ class MemoryStore(
      * Stores a capture. [collectOrphans] = false leaves the clean-up of people no longer named anywhere to the caller (a calendar sync
      * updates many items and cleans up once at the end).
      */
-    fun capture(raw: NewCapture, collectOrphans: Boolean = true): CaptureResult = synchronized(lock) {
+    fun capture(raw: NewCapture, collectOrphans: Boolean = true): CaptureResult = captureImpl(raw, collectOrphans, checkConsent = true)
+
+    /**
+     * The part of a stay the person kept when they deleted an hour out of its middle (D144): not new data from a source, so it does
+     * not need the source to be on (deleting is offered with the source off too).
+     */
+    internal fun captureKeptPart(c: NewCapture): CaptureResult {
+        require(c.source == CaptureSource.PLACES && c.kind == ItemKind.STAY)
+        return captureImpl(c, collectOrphans = false, checkConsent = false)
+    }
+
+    private fun captureImpl(raw: NewCapture, collectOrphans: Boolean, checkConsent: Boolean): CaptureResult = synchronized(lock) {
         // one huge item must not make every list and search fail (a cursor window is about 2 MB); names and keys a source sends are
         // bounded too, so whatever is stored also passes the checks of a restore
         val c = raw.copy(
@@ -126,7 +137,7 @@ class MemoryStore(
         )
         val needed = consentKeysOf(c)
         val consentKey = needed?.last() ?: c.source.wire
-        if (c.source != CaptureSource.IMPORT && c.source != CaptureSource.LINK && (needed == null || needed.any { !consents.isEnabled(it) })) {
+        if (checkConsent && c.source != CaptureSource.IMPORT && c.source != CaptureSource.LINK && (needed == null || needed.any { !consents.isEnabled(it) })) {
             audit.log(c.actor, "capture_refused", c.source.wire, "source is off")
             return CaptureResult.Refused("${c.source.label} is off")
         }
@@ -172,8 +183,12 @@ class MemoryStore(
                     db.execute("INSERT INTO jobs(id, item_id, kind, created_at) VALUES(?,?,?,?)", listOf(Ids.new(now()), itemId, JOB_OCR, now()))
                 }
                 db.execute("INSERT INTO items_fts(rowid, title, text, extra) SELECT rid, title, text, '' FROM items WHERE id = ?", listOf(itemId))
-                for (p in c.people) graph.mention(itemId, "person", p, 0.9f, null, "user")
-                if (!c.sender.isNullOrBlank()) graph.mention(itemId, "person", c.sender, 0.95f, null, "sender")
+                // calls and stays never reach the people graph (D142): a name there would be shared with every other item that names
+                // the same person, and from there with other apps
+                if (!LocalOnly.isLocalOnly(c.kind, c.source)) {
+                    for (p in c.people) graph.mention(itemId, "person", p, 0.9f, null, "user")
+                    if (!c.sender.isNullOrBlank()) graph.mention(itemId, "person", c.sender, 0.95f, null, "sender")
+                }
                 writeSourceFacts(itemId, c)
                 local.write(itemId, c)
                 analyze(itemId)
@@ -289,7 +304,8 @@ class MemoryStore(
             val ctx = ExtractionContext(item.createdAt, zone, item.direction, item.sender)
             // the text read from the item's pictures is analysed after its own text (spans index into AnalysedText.of(item))
             // calls and stays are what their source said, not text to read (D142): no rule runs on them, no gist is made
-            val found = if (LocalOnly.isLocalOnly(item)) emptyList() else extractor.extract(AnalysedText.of(item), ctx)
+            if (LocalOnly.isLocalOnly(item)) { analyzeLocal(item); return@transaction }
+            val found = extractor.extract(AnalysedText.of(item), ctx)
             graph.replaceExtractions(item, found, extractor)
             writeGist(item)
             // the full-text row also carries what was extracted, so "asha" finds "Hi A." from a person named Asha
@@ -304,8 +320,24 @@ class MemoryStore(
         }
     }
 
+    /**
+     * A call or a stay (D142): what its source said, not text to read. No rule runs, nothing joins the graph (no person, place or fact
+     * that another item could share), no vector is made (so it never takes a place among another app's search candidates); only its own
+     * full-text row, for Engram's own search, which leaves it out for every other app.
+     */
+    private fun analyzeLocal(item: Item) {
+        db.execute("DELETE FROM extractions WHERE item_id = ? AND user_state = 'auto'", listOf(item.id))
+        db.execute("DELETE FROM links WHERE item_id = ?", listOf(item.id))
+        db.execute("DELETE FROM commitments WHERE item_id = ?", listOf(item.id))
+        writeGist(item)
+        writeFts(item, "")
+        db.execute("DELETE FROM embeddings WHERE item_id = ?", listOf(item.id))
+        vectors.remove(item.id)
+    }
+
     /** Rebuilds an item's full-text row (the "extra" column holds the people, places and organisations found in it). */
     internal fun refreshFts(itemId: String, embed: Boolean = true) {
+        getItemInternal(itemId)?.takeIf { LocalOnly.isLocalOnly(it) }?.let { analyzeLocal(it); return }
         val extra = (graph.peopleOf(itemId) + db.query("SELECT value FROM extractions WHERE item_id = ? AND kind IN ('place','org','booking') AND user_state != 'rejected'", listOf(itemId)) { it.getString(0) })
             .distinct().joinToString(" ")
         val item = getItemInternal(itemId) ?: return
