@@ -135,7 +135,7 @@ fun LoopRow(
                 ) {
                     Text(loopTitle(loop, withPerson), style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     if (loop.kind == LoopKind.REPLY_OWED || loop.kind == LoopKind.I_ASKED) {
-                        Text("“${loop.what}”", style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(R.string.loop_quote, loop.what), style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     }
                     Text(loopReason(loop, now), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     // what "What matters" adds (an important person, a goal, the taps); the loop's own age and date are said above

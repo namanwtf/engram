@@ -51,6 +51,8 @@
     <string name="loop_probably_done">Probably done?</string>
     <string name="loop_probably_done_why">Nothing has said either way for a while. It goes on %1$s unless you say it is still open.</string>
     <string name="loop_reason_due">%1$s %2$s.</string>
+    <!-- the words of a question, quoted (in the language's own quote marks when translated) -->
+    <string name="loop_quote">“%1$s”</string>
     <string name="loop_source">From %1$s, %2$s</string>
     <string name="loop_source_local">From %1$s, %2$s · Stays on this phone</string>
     <string name="loop_open_source">Open the memory</string>
