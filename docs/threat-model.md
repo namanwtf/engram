@@ -181,7 +181,9 @@ already on disk.
   (`.tmp`), **the inbox's envelopes** (waiting or set aside) and their try counters, the models, and everything else. Only
   `vault/mk.rec`, `vault/inbox.pub`, `vault/inbox.key`, `engram.db` and `blobs/<id>` are copied. Envelopes are left out because they
   are the one part anyone can make: they are sealed to `inbox.pub`, which is plain, so an envelope in a backup proves nothing about
-  who wrote it (D131). Captures made while locked are filed at the next unlock and are in the backups after that.
+  who wrote it (D131). Captures made while locked are filed at the next unlock and are in the backups after that. The same
+  holds for location fixes buffered while locked (D141, `files/places/`, also sealed to `inbox.pub`): they are not in the nightly
+  snapshot; the stays made from them are in the backup made after the next unlock.
 - **Restore with the words only.** On the new phone the restore screen takes the file and the 17 words. The words must open the
   snapshot's `mk.rec` (the first entry; a wrong phrase is told apart before anything is written). Then MK is wrapped by the new phone's
   Keystore (`mk.ks`), the typed words are sealed in as the kept backup words, every other file is put in place unchanged, and the
@@ -223,9 +225,11 @@ already on disk.
   if the Keystore key is lost part way, a recovery with the old words (before `mk.rec` was replaced) or the new ones (after) finishes
   it. The old MK opens everything until the re-key, which is one transaction (the file keys are wrapped again, with a marker row, in a
   transaction before it). The inbox's public key is put in place before its private key, so a capture sealed while locked between
-  the two is sealed to the new key and opens once the change finishes (tested). No single bad item stops the change (which would keep the
-  memory closed): set-aside envelopes are deleted, and a waiting one that cannot be sealed again (damaged, too large, no memory for
-  it) is deleted and noted in the activity log; only a read or write error stops the change, to be tried again at the next unlock. The re-key needs free storage about the size of
+  the two is sealed to the new key and opens once the change finishes (tested). No single bad item stops the change for good (which would
+  keep the memory closed), and no passing failure deletes a good capture: set-aside envelopes are deleted; a waiting envelope or a
+  buffered fix that is certainly damaged is deleted at once; any other failure on one item stops the change, to be tried again at the
+  next unlock, and only after 3 stopped changes on the same item (counted on disk before each try) is that item deleted. Deletions are
+  noted in the activity log when the memory opens, even after a crash in between. The re-key needs free storage about the size of
   the database: it is checked before the change starts (new words are refused and the old ones keep working) and before the re-key;
   an unlock or recovery that cannot finish for want of space says "free some space" instead of failing as if the memory were damaged.
   A screen-off lock during the change still locks the memory once it opens with the new key; one that comes while the inbox is

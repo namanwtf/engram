@@ -67,8 +67,11 @@
 - New backup words now really cut off the old ones: "Make new words" (and "forget everything") give the memory a new key, so the
   old words open no backup made afterwards. Backups and exports made before still open with the old words; the Backup page then
   offers to delete the old backups. If the phone switches off during the change, it is finished the next time you unlock, and
-  nothing is lost. Engram checks first that there is enough free storage for the change.
-- A backup does not include captures still waiting to be filed while Engram is locked; they are in the next backup after an unlock.
+  nothing is lost. Engram checks first that there is enough free storage for the change. A capture that fails to move to the new
+  key once (the phone short of memory, say) is tried again at the next unlock; only one that fails three times is dropped, and the
+  activity log says so.
+- A backup does not include captures or location points still waiting to be filed while Engram is locked; they are in the next
+  backup after an unlock.
 - A backup that keeps failing is tried again after a few hours, then less often, instead of over and over while the phone charges.
   A backup drive or SD card that was unplugged for a while is used again once it is back.
   The Backup page says how long a backup ran before Android stopped it.

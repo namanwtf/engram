@@ -1019,7 +1019,9 @@ trailer with the SHA-256 of each entry and of every byte before it (docs/export-
 `vault/inbox.key`, `engram.db`, `blobs/<id>`. Never `mk.ks`, Keystore aliases, preferences, `words.sealed`, `vault.ok`, the files of
 a change of key (`rotate.*`), a journal or WAL, `.tmp`, try counters, models, and **no inbox envelopes**: they are sealed to
 `inbox.pub`, which is plain, so anyone could put one in a snapshot and have it filed as a capture at restore (the first version did
-file them; the review found it). Captures made while locked are filed at the next unlock and are in the backups after that. The
+file them; the review found it). Captures made while locked are filed at the next unlock and are in the backups after that;
+so are location fixes buffered while locked (D141, `files/places/`, not in the allowlist): the stays made from them are in the
+backup made after the next unlock. The
 container has no MAC (a locked job has no key): the parts authenticate themselves (SQLCipher's page HMAC, GCM on files, `mk.rec` and
 `inbox.key`), and `inbox.pub` is checked at restore to be the public half of `inbox.key` (a random probe sealed to it must open with
 the private key; `InboxKeyCheck`), so a swapped public key cannot have later captures sealed to someone else. Tampering can therefore
@@ -1134,9 +1136,13 @@ rename two files are ordered so that every state between them is picked up: the 
 private key (a capture sealed while locked between the two renames is sealed to the new key, whose private half is still in
 `rotate.key`), and `finish` also finishes the reverse state. No single bad item stops the change (which would keep the memory
 closed for good): a wrapped file key that does not open stays as it was; set-aside envelopes (`.failed`, never filed again) are
-deleted, not sealed again; a waiting envelope that cannot be sealed again for any reason but a read or write error (damaged, too
-large, no memory for it) is deleted; the count is noted in the activity log at the next opening ("Dropped a damaged capture"). Only a
-read or write error stops the change, to be tried again at the next unlock. The re-key needs free storage about the size of the database (its journal keeps the old pages): it is checked before
+deleted, not sealed again; a waiting envelope or buffered location fix that is certainly damaged (it does not open, or is larger
+than any envelope) is deleted at once. Any other failure on one item (a read or write error, no memory on a busy heap) stops the
+change, to be tried again at the next unlock, and is counted for that item in `vault/rotate.tries`, written to disk before each try
+(so a process killed while working counts too): only after 3 changes stopped on the same item (the inbox's own limit) is it deleted,
+and the change goes on, so a passing failure never costs a good capture and a lasting one never keeps the memory closed. An item
+whose count cannot be written is deleted rather than tried blind. Every deletion is counted in `vault/key-change.dropped`, which
+survives a crash and is read once when the memory opens, for one line in the activity log ("Dropped a damaged capture"). The re-key needs free storage about the size of the database (its journal keeps the old pages): it is checked before
 `rotate.ok` is written (new words are refused, the old ones still work) and again before the re-key; a change cut off that cannot
 finish for want of space says so at unlock and recovery ("free some space", `NotEnoughSpaceException`), and SQLite's "disk full" during
 the re-key is reported the same way. A lock asked for while the keys change (the screen went off) still applies: the memory opens with
@@ -1150,7 +1156,8 @@ opens the database until the re-key, which is atomic; if the re-key happened and
 on the JVM with a crash before every step, a recovery with either words after a crash, a failed re-key, and a wrong key; and on the
 phone: after new words, the old words open old snapshots but not a new one, and the old database key does not open the new snapshot's
 database. Also on the JVM: a crash between the two inbox renames with a capture made meanwhile, the reverse state, a damaged envelope,
-an envelope whose opening runs out of memory, a read error, and too little free space before and during the change; on the phone, a
+an out-of-memory error once only (the capture survives), a read error or an out-of-memory error every time (the change completes on
+the fourth unlock and the memory opens), and too little free space before and during the change; on the phone, a
 lock during the drain refuses the change and the next snapshot is the old, whole memory. Rejected: re-wrapping MK only (cuts nothing off); a new vault filled by an export and import (twice the space, and slow).
 The "Make new words" warning says that backups and exports made before still open with the old words, until they are deleted; the
 Home card asking to write the words down is brought back before the change starts, so a change cut off and finished later still asks.
