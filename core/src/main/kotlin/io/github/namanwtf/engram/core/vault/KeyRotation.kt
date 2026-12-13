@@ -30,6 +30,15 @@ interface RotationHost {
     fun deviceWrap(master: ByteArray): ByteArray
     /** Held while an envelope is written and while the inbox's key pair changes, so no envelope is sealed to a key on its way out. */
     val inboxLock: Any
+
+    /**
+     * Small files other than envelopes sealed to `inbox.pub` (a [SealedBox] each, read whole), which must be sealed again to the new
+     * key too: on the phone, the location fixes buffered while locked. Read under [withSealLocks].
+     */
+    fun otherSealedFiles(): List<File> = emptyList()
+
+    /** Runs [block] while nothing can seal to the inbox key: [inboxLock], and the lock of whatever writes [otherSealedFiles]. */
+    fun <T> withSealLocks(block: () -> T): T = synchronized(inboxLock) { block() }
 }
 
 /**
@@ -192,7 +201,7 @@ class KeyRotation(filesDir: File, private val host: RotationHost, private val fr
                 val pub1 = f("inbox.pub").takeIf { it.exists() }?.readBytes()
                 val priv1 = if (pub1 == null) null else k1?.let { k -> try { Aead.open(k.inbox, f("inbox.key").readBytes(), INBOX_AAD) } catch (_: CryptoException) { null } }
                 try {
-                    synchronized(host.inboxLock) {
+                    host.withSealLocks {
                         for (e in SealedInbox.envelopes(inbox, withFailed = true)) {
                             beforeStep("reseal:${e.name}")
                             // set aside: never filed again, and sealed to a key that is going away; deleted, not carried along
@@ -201,6 +210,10 @@ class KeyRotation(filesDir: File, private val host: RotationHost, private val fr
                                 continue
                             }
                             if (!reseal(e, priv1, pub1, priv2, pub2) && drop(e)) envelopesDropped++
+                        }
+                        for (x in host.otherSealedFiles()) {
+                            beforeStep("reseal:${x.name}")
+                            if (priv1 == null || pub1 == null || !resealSmall(x, priv1, pub1, priv2, pub2)) x.delete()
                         }
                         beforeStep("inbox")
                         rename(PUB, "inbox.pub")
@@ -236,6 +249,15 @@ class KeyRotation(filesDir: File, private val host: RotationHost, private val fr
         } catch (_: Throwable) {
             return false
         } finally { tmp.delete(); c.attachments.forEach { it.bytes.fill(0) } }
+    }
+
+    /** [reseal] for a small sealed file read whole (no envelope inside); false (the caller deletes it) as for an envelope. */
+    private fun resealSmall(x: File, priv1: ByteArray, pub1: ByteArray, priv2: ByteArray, pub2: ByteArray): Boolean {
+        val sealed = x.readBytes() // a read error stops the change
+        try { SealedBox.open(priv2, pub2, sealed).fill(0); return true } catch (_: Throwable) { } // sealed to the new key already
+        val plain = try { SealedBox.open(priv1, pub1, sealed) } catch (_: Throwable) { return false }
+        try { writeFile(x, SealedBox.seal(pub2, plain)) } finally { plain.fill(0) }
+        return true
     }
 
     /** Opens an envelope; a test replaces it to fail as a phone short of memory would. */

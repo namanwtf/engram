@@ -69,6 +69,8 @@ class KeyRotationTest {
         override fun closeDb(db: SqlDb) = db.close()
         override fun deviceWrap(master: ByteArray): ByteArray = Aead.seal(deviceKey, master)
         override val inboxLock = Any()
+        val others = File(files, "places")
+        override fun otherSealedFiles(): List<File> = others.listFiles().orEmpty().sortedBy { it.name }
     }
 
     private val host = Host()
@@ -321,5 +323,19 @@ class KeyRotationTest {
         assertFailsWith<java.io.IOException> { rotation.finish(m1) }
         assertTrue(rotation.pending())
         assertWhole(KeyRotation(files, host).finish(deviceMaster()), e2)
+    }
+
+    @Test fun otherFilesSealedToTheInboxKeyAreSealedAgain() {
+        val (m1, _) = vault()
+        host.others.mkdirs()
+        val fix = File(host.others, "a.fix").apply { writeBytes(SealedBox.seal(File(vault, "inbox.pub").readBytes(), "12.97,77.59".toByteArray())) }
+        val bad = File(host.others, "b.fix").apply { writeBytes(Random(5).nextBytes(200)) }
+        val e2 = Recovery.newEntropy()
+        val rotation = KeyRotation(files, host)
+        rotation.prepare(m1, e2)
+        val k2 = VaultKeys(rotation.finish(m1))
+        val priv = Aead.open(k2.inbox, File(vault, "inbox.key").readBytes(), inboxAad)
+        assertEquals("12.97,77.59", String(SealedBox.open(priv, File(vault, "inbox.pub").readBytes(), fix.readBytes())))
+        assertFalse(bad.exists(), "one that never opened is not kept")
     }
 }
