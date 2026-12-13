@@ -101,9 +101,11 @@ class SetupModel(private val c: AppController, private val scope: CoroutineScope
         val android = withContext(Dispatchers.IO) {
             val on = SetupGuide.accessSources.filter { prefs.sourceOn(it.wire, false) }.toSet()
             val granted = SetupGuide.accessSources.filter { SourceAccess.granted(app, it) }.toSet()
+            // calls and places (D148) are not setup steps, but a lost access of theirs is a health problem like any other
+            val localLost = listOf(CaptureSource.CALL_LOG, CaptureSource.PLACES).filter { prefs.sourceOn(it.wire, false) && !SourceAccess.granted(app, it) }
             val screenshotOn = CaptureSource.SCREENSHOT in on && CaptureSource.SCREENSHOT in granted
             val signals = SystemSignals(
-                accessMissing = (on - granted).map { it.wire }.toSet(),
+                accessMissing = ((on - granted) + localLost).map { it.wire }.toSet(),
                 listener = NotificationAccess.listenerSignal(app),
                 jobs = listOf(
                     JobSignal(

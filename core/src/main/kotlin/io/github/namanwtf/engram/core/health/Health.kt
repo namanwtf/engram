@@ -166,7 +166,7 @@ class HealthCheck(private val store: MemoryStore) {
                 else -> {
                     val anySub = store.db.query("SELECT 1 FROM capture_consents WHERE source LIKE ? LIMIT 1", listOf("$key:%")) { 1 }.isNotEmpty()
                     if (anySub && subs.isEmpty()) continue
-                    out += WatchedSource(key, key, null, at, judgeQuiet = key != CaptureSource.CALENDAR.wire)
+                    out += WatchedSource(key, key, null, at, judgeQuiet = key !in NOT_JUDGED)
                 }
             }
         }
@@ -174,6 +174,12 @@ class HealthCheck(private val store: MemoryStore) {
     }
 
     companion object {
+        /**
+         * Listed with their last capture but never called quiet: the calendar, calls and places are read only while Engram is open,
+         * and Places in "Passive only" is silent wherever no app asks for location (D148). Their lost access is still reported.
+         */
+        val NOT_JUDGED = setOf(CaptureSource.CALENDAR.wire, CaptureSource.CALL_LOG.wire, CaptureSource.PLACES.wire)
+
         /**
          * The report from plain data: [times] are capture times by watched key. Pure, so the rules are tested without a database.
          */

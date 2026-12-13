@@ -32,6 +32,25 @@ class HealthCheckTest {
         return f to ids
     }
 
+    @Test fun callsAndPlacesAreListedWithTheirLastCaptureButNeverCalledQuiet() {
+        val (f, _) = fixture()
+        val now = f.clock
+        f.clock = now - 40 * day // switched on 40 days ago
+        f.store.consents.set("call_log", true)
+        f.store.consents.set("places", true)
+        f.clock = now
+        val last = f.clock - 30 * day // a month without a call kept
+        f.store.capture(io.github.namanwtf.engram.core.calls.CallRules.capture(io.github.namanwtf.engram.core.calls.CallLogRow(1, "+91 98765 43210", null, io.github.namanwtf.engram.core.calls.CallRules.TYPE_INCOMING, last, 60))!!)
+        val w = HealthCheck(f.store).watched()
+        assertTrue(w.any { it.key == "call_log" && !it.judgeQuiet })
+        assertTrue(w.any { it.key == "places" && !it.judgeQuiet })
+        val r = HealthCheck(f.store).report(SystemSignals())
+        assertEquals(last, r.sources.first { it.source.key == "call_log" }.rhythm.lastAt)
+        assertTrue(r.problems.none { it.key == "call_log" || it.key == "places" })
+        // a lost access is reported like any other
+        assertTrue(HealthCheck(f.store).report(SystemSignals(accessMissing = setOf("places"))).problems.any { it is HealthProblem.AccessLost && it.source == "places" })
+    }
+
     @Test fun watchesEverySourceThatKeepsThingsByItselfAndIsOn() {
         val (f, _) = fixture()
         val w = HealthCheck(f.store).watched()
