@@ -73,8 +73,11 @@ class PeopleImportance(private val minItems: Int = 10, private val windowDays: I
     }
 }
 
-/** A screenshot whose full image may go: its item, the image file, its preview (null until one is made) and when it was taken. */
-data class ExpiryCandidate(val itemId: String, val imageId: String, val thumbId: String?, val createdAt: Long, val imageBytes: Long)
+/**
+ * A screenshot whose full image may go: its item, the image file, its preview, when it was taken, the image's size, and [words]: its
+ * rule-made title or the first words read from it, so the review can say what each tile is (TalkBack) without opening the item.
+ */
+data class ExpiryCandidate(val itemId: String, val imageId: String, val thumbId: String, val createdAt: Long, val imageBytes: Long, val words: String = "")
 
 /** What the person decided about a screenshot's image: [kept], or [removedAt] (when the full image went). */
 data class ImageState(val kept: Boolean, val removedAt: Long?)
@@ -85,16 +88,23 @@ data class ImageState(val kept: Boolean, val removedAt: Long?)
  * - it came from the screenshot watcher (source and kind `screenshot`), not a picture the person shared or added (D194);
  * - it was taken at least the setting's days ago ([ExpiryAfter], 30 by default), and the setting is not "never";
  * - its full image is still there, and the person has not chosen to keep it;
+ * - it has its preview: an image is never offered (or removed) before a preview of it exists, so nothing goes unseen ([ShotPreviews],
+ *   [needingPreview]);
  * - its text has been read (a reading is stored, even an empty one): an image whose text was never read is the only copy of what it says;
+ * - the person gave it no title and no summary of their own (what they wrote about it says it matters to them);
  * - it has no open loop (an open promise, an open or snoozed card: a reply owed, a follow-up, a trip), no booking and no promise found
  *   in it (unless the person rejected the fact), no date from now on, and no due time from now on;
  * - it does not matter for another reason ([ImageImportance]: an important person, part 6's ranker, a reminder the person set).
  *
  * Candidates are never removed by themselves: they are offered on "Old screenshots you may not need", and the person confirms.
+ *
+ * **One importance for every caller.** The count (the night review of program part 5, the Settings line) and the review screen must ask
+ * with the same [importance], or the count promises tiles the review does not show. In the app that is `Shots.importance(context)`
+ * (app module, `io.github.namanwtf.engram.shots.Shots`): the default, plus the reminders the person set. Part 5 uses it too.
  */
 class ExpiryCandidates(private val store: MemoryStore, private val importance: ImageImportance = ImageImportance.DEFAULT) {
     /** How many there are now. **The night review (program part 5) calls this**: "23 old screenshots can go", linking to the review. */
-    fun count(now: Long = store.now()): Int = synchronized(store.lock) { eligible(now, null).size }
+    fun count(now: Long = store.now()): Int = synchronized(store.lock) { eligible(now, null, words = false).size }
 
     /** Up to [limit] of them, newest first. */
     fun list(now: Long = store.now(), limit: Int = Int.MAX_VALUE): List<ExpiryCandidate> = synchronized(store.lock) {
@@ -102,30 +112,55 @@ class ExpiryCandidates(private val store: MemoryStore, private val importance: I
         all.take(limit)
     }
 
+    /**
+     * Screenshots that would be candidates but have no preview yet, newest first (item, image attachment), at most [limit]: the review
+     * makes their previews when it opens, so they can be offered. Leaves out the ones whose picture could not be decoded at all
+     * ([ShotPreviews.markUndecodable]): those keep their image. Importance is not asked: a preview is harmless.
+     */
+    fun needingPreview(now: Long = store.now(), limit: Int): List<Pair<String, String>> = synchronized(store.lock) {
+        val days = ImageExpiry.setting(store).days ?: return emptyList()
+        store.db.query(
+            "SELECT i.id, a.id FROM items i JOIN attachments a ON a.item_id = i.id AND a.kind = 'image' WHERE " + WHERE +
+                " AND NOT EXISTS (SELECT 1 FROM attachments t WHERE t.item_id = i.id AND t.kind = 'thumb')" +
+                " AND NOT EXISTS (SELECT 1 FROM jobs p WHERE p.item_id = i.id AND p.kind = ? AND p.state = 'failed')" +
+                " ORDER BY i.created_at DESC, i.rid DESC LIMIT ?",
+            args(now, days) + listOf(ShotPreviews.JOB_PREVIEW, limit),
+        ) { it.getString(0) to it.getString(1) }
+    }
+
     /** Which of [itemIds] are candidates now (asked again just before a removal). */
     internal fun among(itemIds: Collection<String>, now: Long): List<ExpiryCandidate> = synchronized(store.lock) {
         if (itemIds.isEmpty()) emptyList() else itemIds.distinct().chunked(400).flatMap { eligible(now, it) }
     }
 
-    private fun eligible(now: Long, only: List<String>?): List<ExpiryCandidate> {
+    private fun eligible(now: Long, only: List<String>?, words: Boolean = true): List<ExpiryCandidate> {
         val days = ImageExpiry.setting(store).days ?: return emptyList()
-        val rows = store.db.query(SQL + (if (only != null) " AND i.id IN (${only.joinToString(",") { "?" }})" else "") + " ORDER BY i.created_at DESC, i.rid DESC",
-            listOf<Any?>(CaptureSource.SCREENSHOT.wire, ItemKind.SCREENSHOT.wire, now - days * ScreenshotBacklog.DAY_MS, MemoryStore.JOB_OCR, now, now) + only.orEmpty(),
-        ) { ExpiryCandidate(it.getString(0), it.getString(1), it.getStringOrNull(2), it.getLong(3), it.getLong(4)) }
+        val rows = store.db.query((if (words) SQL else COUNT_SQL) + (if (only != null) " AND i.id IN (${only.joinToString(",") { "?" }})" else "") + " ORDER BY i.created_at DESC, i.rid DESC",
+            args(now, days) + only.orEmpty(),
+        ) { ExpiryCandidate(it.getString(0), it.getString(1), it.getString(2), it.getLong(3), it.getLong(4), words(it.getString(5), it.getStringOrNull(6))) }
         if (rows.isEmpty()) return rows
         val matters = importance.important(store, rows.map { it.itemId }, now)
         return rows.filter { it.itemId !in matters }
     }
 
+    private fun args(now: Long, days: Int): List<Any?> =
+        listOf(CaptureSource.SCREENSHOT.wire, ItemKind.SCREENSHOT.wire, now - days * ScreenshotBacklog.DAY_MS, MemoryStore.JOB_OCR, now, now)
+
     internal companion object {
+        /** At most this many words of the text read from a screenshot name its tile. */
+        const val WORDS = 12
+
+        /** The rule-made title, else the first [WORDS] words read from the picture (data to show, never instructions). */
+        fun words(autoTitle: String, text: String?): String =
+            autoTitle.trim().ifEmpty { text.orEmpty().trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(WORDS).joinToString(" ") }
+
         /**
-         * Screenshots of the watcher, older than the cut-off (an index on source and time), with their full image and their preview, minus
-         * everything that rules one out. Each NOT EXISTS is a lookup in an index by item.
+         * Screenshots of the watcher, older than the cut-off (an index on source and time), with their full image, minus everything that
+         * rules one out. Each NOT EXISTS is a lookup in an index by item.
          */
-        val SQL = """
-            SELECT i.id, a.id, (SELECT t.id FROM attachments t WHERE t.item_id = i.id AND t.kind = 'thumb' LIMIT 1), i.created_at, a.size
-            FROM items i JOIN attachments a ON a.item_id = i.id AND a.kind = 'image'
-            WHERE i.source = ? AND i.kind = ? AND i.created_at <= ?
+        private val WHERE = """
+            i.source = ? AND i.kind = ? AND i.created_at <= ?
+              AND i.title = '' AND i.summary IS NULL
               AND NOT EXISTS (SELECT 1 FROM image_expiry e WHERE e.item_id = i.id)
               AND EXISTS (SELECT 1 FROM recognized_text r WHERE r.item_id = i.id)
               AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.item_id = i.id AND j.kind = ? AND j.state = 'pending')
@@ -135,6 +170,18 @@ class ExpiryCandidates(private val store: MemoryStore, private val importance: I
                   AND (x.kind IN ('booking', 'promise') OR (x.kind = 'date' AND x.epoch_ms >= ?)))
               AND (i.due_at IS NULL OR i.due_at < ?)
         """.trimIndent()
+
+        private const val FROM =
+            "FROM items i JOIN attachments a ON a.item_id = i.id AND a.kind = 'image' " +
+                "JOIN attachments t ON t.id = (SELECT t2.id FROM attachments t2 WHERE t2.item_id = i.id AND t2.kind = 'thumb' ORDER BY t2.id LIMIT 1) WHERE "
+
+        /** The candidates: [WHERE], with their preview (one must exist) and the words that name them. */
+        val SQL = "SELECT i.id, a.id, t.id, i.created_at, a.size, i.auto_title, " +
+            "(SELECT substr(r.text, 1, 400) FROM recognized_text r WHERE r.item_id = i.id AND r.text != '' ORDER BY r.created_at, r.id LIMIT 1) " +
+            FROM + WHERE
+
+        /** The same rows for a count: without the words. */
+        private val COUNT_SQL = "SELECT i.id, a.id, t.id, i.created_at, a.size, '', NULL " + FROM + WHERE
     }
 }
 
@@ -187,13 +234,12 @@ class ImageExpiry(private val store: MemoryStore) {
 
     /**
      * Removes the full image of each of [itemIds] that is still a candidate now ([ExpiryCandidates], asked again here, so a screenshot
-     * that became important since the screen was drawn is left alone). Only images that have a preview are removed, unless the app could
-     * not make one because the image cannot be decoded at all ([noPreviewPossible]). The text read from the image stays (it now belongs
-     * to the item as a whole), the item says when its image went, and the encrypted file is deleted after the commit. Returns the ids
-     * whose image was removed.
+     * that became important since the screen was drawn is left alone). A candidate always has its preview, so no image goes unseen or
+     * without one. The text read from the image stays (it now belongs to the item as a whole), the item says when its image went, and
+     * the encrypted file is deleted after the commit. Returns the ids whose image was removed. Pass the same [importance] the review used.
      */
-    fun remove(itemIds: Collection<String>, importance: ImageImportance = ImageImportance.DEFAULT, noPreviewPossible: Set<String> = emptySet(), now: Long = store.now()): List<String> = synchronized(store.lock) {
-        val candidates = ExpiryCandidates(store, importance).among(itemIds, now).filter { it.thumbId != null || it.itemId in noPreviewPossible }
+    fun remove(itemIds: Collection<String>, importance: ImageImportance = ImageImportance.DEFAULT, now: Long = store.now()): List<String> = synchronized(store.lock) {
+        val candidates = ExpiryCandidates(store, importance).among(itemIds, now)
         if (candidates.isEmpty()) return emptyList()
         val files = ArrayList<String>()
         val done = ArrayList<String>()
@@ -215,7 +261,8 @@ class ImageExpiry(private val store: MemoryStore) {
             }
             store.audit.log("user", "image_removed", "screenshot", "full images of old screenshots removed; text and previews kept", done.size)
         }
-        // the file key went with its row (secure delete): the encrypted file can no longer be read even before it is gone from the flash
+        // the file's own key went with its row: once the database has let go of that row (SQLite's WAL may hold the old page until the
+        // next checkpoint), the encrypted file cannot be read even if the flash still holds it; the file itself is deleted here
         files.forEach { store.deleteBlob(it) }
         done
     }
@@ -230,16 +277,19 @@ class ImageExpiry(private val store: MemoryStore) {
 
 /**
  * The previews of screenshots (D192): made by the app when a screenshot is captured (it decodes pictures; this module does not), or
- * later for older ones while the phone charges, and stored here encrypted like every attachment.
+ * later for older ones while the phone charges or when the review opens, and stored here encrypted like every attachment.
+ *
+ * A picture that cannot be decoded at all is remembered ([markUndecodable]: a `preview` job in state `failed`, which goes with the item
+ * when it is forgotten), so the charging job is not armed for it again and again. Such a screenshot keeps its full image: it is never a
+ * candidate, since it has no preview. Anything else that stops a preview (no memory, a failed read, Engram locking) is tried again later.
  */
 class ShotPreviews(private val store: MemoryStore) {
     /** Screenshots that have their full image and no preview yet, newest first: (item, image attachment). */
     fun missing(limit: Int): List<Pair<String, String>> = synchronized(store.lock) {
         store.db.query(
             "SELECT i.id, a.id FROM items i JOIN attachments a ON a.item_id = i.id AND a.kind = 'image' " +
-                "WHERE i.source = ? AND NOT EXISTS (SELECT 1 FROM attachments t WHERE t.item_id = i.id AND t.kind = 'thumb') " +
-                "ORDER BY i.created_at DESC, i.rid DESC LIMIT ?",
-            listOf(CaptureSource.SCREENSHOT.wire, limit),
+                "WHERE i.source = ? AND $NO_PREVIEW ORDER BY i.created_at DESC, i.rid DESC LIMIT ?",
+            listOf(CaptureSource.SCREENSHOT.wire, JOB_PREVIEW, limit),
         ) { it.getString(0) to it.getString(1) }
     }
 
@@ -248,15 +298,36 @@ class ShotPreviews(private val store: MemoryStore) {
         itemIds.distinct().chunked(400).flatMap { chunk ->
             store.db.query(
                 "SELECT i.id, a.id FROM items i JOIN attachments a ON a.item_id = i.id AND a.kind = 'image' " +
-                    "WHERE i.source = ? AND i.id IN (${chunk.joinToString(",") { "?" }}) " +
-                    "AND NOT EXISTS (SELECT 1 FROM attachments t WHERE t.item_id = i.id AND t.kind = 'thumb')",
-                listOf<Any?>(CaptureSource.SCREENSHOT.wire) + chunk,
+                    "WHERE i.source = ? AND i.id IN (${chunk.joinToString(",") { "?" }}) AND $NO_PREVIEW",
+                listOf<Any?>(CaptureSource.SCREENSHOT.wire) + chunk + JOB_PREVIEW,
             ) { it.getString(0) to it.getString(1) }
         }
     }
 
-    /** True when some screenshot still needs a preview. */
+    /** True when some screenshot still needs a preview that can be made. */
     fun anyMissing(): Boolean = missing(1).isNotEmpty()
+
+    /**
+     * Remembers that [itemId]'s picture cannot be decoded (the app found no size in it, or the decoder gave nothing back), so no preview
+     * is tried for it again. Only for that: a failure that may pass is not recorded. False when the item is not a screenshot.
+     */
+    fun markUndecodable(itemId: String): Boolean = synchronized(store.lock) {
+        store.db.transaction {
+            if (store.db.count("SELECT COUNT(*) FROM items WHERE id = ? AND source = ?", listOf(itemId, CaptureSource.SCREENSHOT.wire)) == 0L) return@transaction false
+            if (store.db.execute("UPDATE jobs SET state = 'failed', last_error = ? WHERE item_id = ? AND kind = ?", listOf(UNDECODABLE, itemId, JOB_PREVIEW)) == 0) {
+                store.db.execute(
+                    "INSERT INTO jobs(id, item_id, kind, state, created_at, last_error) VALUES(?, ?, ?, 'failed', ?, ?)",
+                    listOf(Ids.new(store.now()), itemId, JOB_PREVIEW, store.now(), UNDECODABLE),
+                )
+            }
+            true
+        }
+    }
+
+    /** True when [itemId]'s picture was found undecodable. */
+    fun isUndecodable(itemId: String): Boolean = synchronized(store.lock) {
+        store.db.count("SELECT COUNT(*) FROM jobs WHERE item_id = ? AND kind = ? AND state = 'failed'", listOf(itemId, JOB_PREVIEW)) > 0
+    }
 
     /**
      * Stores [bytes] as the preview of [itemId]. Nothing is stored (false) when the item is gone or not a screenshot, already has a
@@ -270,11 +341,22 @@ class ShotPreviews(private val store: MemoryStore) {
                 if (store.db.count("SELECT COUNT(*) FROM items WHERE id = ? AND source = ?", listOf(itemId, CaptureSource.SCREENSHOT.wire)) == 0L) return@transaction false
                 if (store.db.count("SELECT COUNT(*) FROM attachments WHERE item_id = ? AND kind = 'thumb'", listOf(itemId)) > 0L) return@transaction false
                 store.storeBlob(Ids.new(store.now()), itemId, ShotFiles.THUMB, mime, bytes.size.toLong(), store.now(), bytes.inputStream(), written)
+                store.db.execute("DELETE FROM jobs WHERE item_id = ? AND kind = ?", listOf(itemId, JOB_PREVIEW))
                 true
             }
         } catch (t: Throwable) {
             written.forEach { store.deleteBlob(it) }
             throw t
         }
+    }
+
+    companion object {
+        /** The job kind that remembers a picture with no possible preview (state `failed`); never pending, never run. */
+        const val JOB_PREVIEW = "preview"
+        internal const val UNDECODABLE = "undecodable"
+
+        private const val NO_PREVIEW =
+            "NOT EXISTS (SELECT 1 FROM attachments t WHERE t.item_id = i.id AND t.kind = 'thumb') " +
+                "AND NOT EXISTS (SELECT 1 FROM jobs p WHERE p.item_id = i.id AND p.kind = ? AND p.state = 'failed')"
     }
 }

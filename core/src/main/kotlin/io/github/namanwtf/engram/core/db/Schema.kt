@@ -355,7 +355,8 @@ object Schema {
         // 8: screenshots (D190 to D195). What the person decided about a screenshot's full image: keep it ('keep'), or it was removed
         // ('removed', at = when) while its text, facts and a small preview (an attachment of kind 'thumb') stay. One row per item at most;
         // forgotten with the item. And two indexes for the queries that must stay fast over years of screenshots: the waiting picture
-        // jobs (newest first, and the oldest for the 5-day line) and a source's items by time (the old-screenshot review).
+        // jobs (newest first, and the oldest for the 5-day line) and a source's items by time (the old-screenshot review). The latter
+        // also serves every lookup by source alone, so the older index on source only goes (no query plan needs it).
         """
         CREATE TABLE image_expiry(
             item_id TEXT PRIMARY KEY,
@@ -364,6 +365,7 @@ object Schema {
         );
         CREATE INDEX jobs_kind_state ON jobs(kind, state, created_at);
         CREATE INDEX items_source_created ON items(source, created_at);
+        DROP INDEX IF EXISTS items_source;
         """.trimIndent(),
     )
 

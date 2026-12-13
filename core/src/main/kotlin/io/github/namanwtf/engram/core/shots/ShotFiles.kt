@@ -55,3 +55,44 @@ object ThumbnailSize {
         return s
     }
 }
+
+/** What came of one try at a screenshot's preview. */
+sealed interface PreviewResult {
+    /** The preview: [mime] and its bytes (at most [ShotFiles.MAX_THUMB_BYTES]). */
+    class Made(val mime: String, val bytes: ByteArray) : PreviewResult
+
+    /** The picture cannot be decoded at all (no size found in it, or the decoder gave nothing back): no preview is possible, ever. */
+    data object Undecodable : PreviewResult
+
+    /** Something that may pass (memory, a failed compression, an error): try again later. Never a reason to drop the image unseen. */
+    data class RetryLater(val why: String) : PreviewResult
+}
+
+/**
+ * The steps of making a preview, apart from Android so the verdict is tested on the JVM: [bounds] reads the picture's size, [decode]
+ * decodes it at a power-of-two sample, [shrink] scales and compresses the decoded picture to (mime, bytes) and frees it. Only a picture
+ * whose size is not found (null or not positive) or that decodes to nothing is [PreviewResult.Undecodable]; an exception, running out
+ * of memory, a failed compression or a preview that is too large is [PreviewResult.RetryLater].
+ */
+object PreviewSteps {
+    fun <B : Any> make(bounds: () -> PixelSize?, decode: (sample: Int) -> B?, shrink: (B, PixelSize) -> Pair<String, ByteArray>?): PreviewResult = try {
+        val size = bounds()
+        if (size == null || size.width <= 0 || size.height <= 0) PreviewResult.Undecodable
+        else {
+            val decoded = decode(ThumbnailSize.sample(size.width, size.height))
+            if (decoded == null) PreviewResult.Undecodable
+            else {
+                val out = shrink(decoded, ThumbnailSize.target(size.width, size.height))
+                when {
+                    out == null -> PreviewResult.RetryLater("compress")
+                    out.second.isEmpty() || out.second.size > ShotFiles.MAX_THUMB_BYTES -> PreviewResult.RetryLater("size")
+                    else -> PreviewResult.Made(out.first, out.second)
+                }
+            }
+        }
+    } catch (_: OutOfMemoryError) {
+        PreviewResult.RetryLater("memory")
+    } catch (e: Exception) {
+        PreviewResult.RetryLater(e.javaClass.simpleName)
+    }
+}

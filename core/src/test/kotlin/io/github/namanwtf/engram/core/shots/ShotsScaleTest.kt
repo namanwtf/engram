@@ -139,11 +139,27 @@ class ShotsScaleTest {
         // and each comes from an index
         val candidatePlan = plan(f, ExpiryCandidates.SQL, listOf(CaptureSource.SCREENSHOT.wire, ItemKind.SCREENSHOT.wire, now - 30 * DAY, MemoryStore.JOB_OCR, now, now))
         assertTrue(candidatePlan.any { "items_source_created" in it }, "the old screenshots come from the index on source and time: $candidatePlan")
-        val backlogPlan = plan(f, ScreenshotBacklog.BACKLOG_SQL, listOf(now, MemoryStore.JOB_OCR, CaptureSource.SCREENSHOT.wire))
+        val backlogPlan = plan(f, ScreenshotBacklog.BACKLOG_SQL, listOf(now, MemoryStore.JOB_OCR, CaptureSource.SCREENSHOT.wire, MemoryStore.JOB_OCR, CaptureSource.SCREENSHOT.wire))
         assertTrue(backlogPlan.any { "jobs_kind_state" in it }, "the waiting jobs come from their index: $backlogPlan")
         val queuePlan = plan(f, ScreenshotBacklog.QUEUE_SQL, listOf(MemoryStore.JOB_OCR))
         assertTrue(queuePlan.any { "jobs_kind_state" in it }, "the waiting jobs come from their index: $queuePlan")
-        for (p in candidatePlan + backlogPlan + queuePlan) assertTrue(!Regex("^SCAN (i|j|items|jobs)\\b").containsMatchIn(p) || "INDEX" in p, "no walk over a whole table: $p")
+        for (p in candidatePlan + backlogPlan + queuePlan) assertTrue(!Regex("^SCAN (i|j|f|fi|items|jobs)\\b").containsMatchIn(p) || "INDEX" in p, "no walk over a whole table: $p")
+
+        // the index on source alone is gone (schema 7): every lookup by source still comes from an index
+        val indexes = f.db.query("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'items'") { it.getString(0) }
+        assertTrue("items_source" !in indexes, indexes.toString())
+        val shot = CaptureSource.SCREENSHOT.wire
+        val bySource = listOf(
+            "SELECT id FROM items WHERE source = ?" to listOf(shot),
+            "SELECT COUNT(*) FROM items WHERE source = ? AND created_at >= ?" to listOf(shot, now),
+            "SELECT COUNT(*) FROM items WHERE source = ? AND app = ? AND created_at >= ?" to listOf(shot, "x", now),
+            "SELECT COUNT(*) FROM items WHERE source = ? AND source_key = ?" to listOf(shot, "k"),
+            "SELECT source, app, created_at FROM items WHERE created_at >= ? AND created_at <= ? AND source IN (?, ?)" to listOf(now - DAY, now, shot, "share"),
+        )
+        for ((sql, args) in bySource) {
+            val p = plan(f, sql, args)
+            assertTrue(p.all { !it.startsWith("SCAN items") || "INDEX" in it } && p.any { "INDEX" in it }, "$sql: $p")
+        }
     }
 
     private companion object { const val LIMIT_MS = 1_500L }

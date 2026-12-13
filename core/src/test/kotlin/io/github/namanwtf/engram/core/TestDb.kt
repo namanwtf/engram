@@ -102,6 +102,7 @@ class JdbcSqlDb(file: File? = null) : SqlDb {
         fun JdbcSqlDb.dropSchemaEight() {
             execute("DROP TABLE image_expiry")
             for (i in listOf("jobs_kind_state", "items_source_created")) execute("DROP INDEX $i")
+            execute("CREATE INDEX items_source ON items(source)")
         }
 
         /** Takes a database of the current schema back to schema 6: without the tables of what matters to the person, nor schema 8's. */

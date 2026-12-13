@@ -127,21 +127,90 @@ class ImageExpiryTest {
         assertFalse(s.store.isJobPending(id, MemoryStore.JOB_OCR))
     }
 
-    @Test fun onlyWhatIsStillACandidateWithAPreviewIsRemoved() {
+    @Test fun onlyWhatIsStillACandidateWithAPreviewIsOfferedAndRemoved() {
         val s = ShotsFixture()
         val a = s.shot(40.0, "Asha Sharma")
-        val noPreview = s.shot(40.0, "no preview yet", thumb = false)
-        val undecodable = s.shot(40.0, "a picture no decoder reads", thumb = false)
+        val noPreview = s.shot(41.0, "no preview yet", thumb = false)
+        val undecodable = s.shot(42.0, "a picture no decoder reads", thumb = false)
         val young = s.shot(3.0, "young")
+        // a screenshot without a preview is not offered, not counted, and not removed: nothing goes unseen
+        assertEquals(listOf(a), ids(s))
+        assertEquals(1, ExpiryCandidates(s.store).count())
+        // the review makes the previews of these first (newest first); never for a young one or one that has its preview
+        assertEquals(listOf(noPreview, undecodable), ExpiryCandidates(s.store).needingPreview(s.now, 10).map { it.first })
+        assertEquals(listOf(noPreview), ExpiryCandidates(s.store).needingPreview(s.now, 1).map { it.first })
+        // a picture no decoder reads is remembered and keeps its image for good
+        assertTrue(ShotPreviews(s.store).markUndecodable(undecodable))
+        assertEquals(listOf(noPreview), ExpiryCandidates(s.store).needingPreview(s.now, 10).map { it.first })
+
         // between the screen and the tap, Asha became important
         s.store.graph.confirmEntity(s.store.graph.entities().single { it.name == "Asha Sharma" }.id)
-        val removed = ImageExpiry(s.store).remove(listOf(a, noPreview, undecodable, young), noPreviewPossible = setOf(undecodable))
-        assertEquals(listOf(undecodable), removed)
-        for (x in listOf(a, noPreview, young)) assertNotNull(s.imageOf(x))
-        assertNull(s.imageOf(undecodable))
-        // with a preview made later, it goes
+        assertEquals(emptyList(), ImageExpiry(s.store).remove(listOf(a, noPreview, undecodable, young)))
+        for (x in listOf(a, noPreview, undecodable, young)) assertNotNull(s.imageOf(x))
+        // with a preview made later, it is offered and goes
         assertTrue(ShotPreviews(s.store).add(noPreview, "image/webp", s.preview()))
+        val c = ExpiryCandidates(s.store).list().single()
+        assertEquals(noPreview, c.itemId)
+        assertEquals(s.thumbOf(noPreview)!!.id, c.thumbId)
         assertEquals(listOf(noPreview), ImageExpiry(s.store).remove(listOf(noPreview)))
+        assertEquals(emptyList(), ExpiryCandidates(s.store).needingPreview(s.now, 10))
+    }
+
+    @Test fun whatThePersonWroteAboutAScreenshotKeepsIt() {
+        val s = ShotsFixture()
+        val titled = s.shot(40.0, "a meme")
+        val summed = s.shot(41.0, "another meme")
+        val plain = s.shot(42.0, "a third meme")
+        assertEquals(listOf(titled, summed, plain), ids(s))
+        s.store.updateItem(titled, title = "Our flat's lease, page 2")
+        s.store.updateItem(summed, summary = "the plumber's number")
+        assertEquals(listOf(plain), ids(s))
+        assertEquals(emptyList(), ImageExpiry(s.store).remove(listOf(titled, summed)))
+        assertNotNull(s.imageOf(titled))
+        // the summary taken back: offered again
+        s.store.updateItem(summed, summary = "")
+        assertEquals(listOf(summed, plain), ids(s))
+    }
+
+    @Test fun eachTileIsNamedByWhatItSays() {
+        val s = ShotsFixture()
+        val long = s.shot(40.0, "one two three four five six seven eight nine ten eleven twelve thirteen fourteen")
+        val empty = s.shot(41.0, "")
+        val byId = ExpiryCandidates(s.store, ImageImportance.NONE).list().associateBy { it.itemId }
+        val words = byId.getValue(long).words
+        val auto = s.store.db.queryOne("SELECT auto_title FROM items WHERE id = ?", listOf(long)) { it.getString(0) }!!
+        if (auto.isBlank()) assertEquals("one two three four five six seven eight nine ten eleven twelve", words)
+        else assertEquals(auto, words, "the rule-made title when there is one")
+        assertEquals("", byId.getValue(empty).words)
+        assertEquals("a b c", ExpiryCandidates.words("", "  a\n b\t c "))
+        assertEquals("Title", ExpiryCandidates.words(" Title ", "ignored"))
+    }
+
+    @Test fun anUndecodablePictureIsRememberedUntilForgotten() {
+        val s = ShotsFixture()
+        val bad = s.shot(10.0, thumb = false)
+        val other = s.shot(9.0, thumb = false)
+        val p = ShotPreviews(s.store)
+        assertEquals(listOf(other, bad), p.missing(10).map { it.first })
+        assertTrue(p.markUndecodable(bad))
+        assertTrue(p.markUndecodable(bad), "again: still one mark")
+        assertEquals(1L, s.store.db.count("SELECT COUNT(*) FROM jobs WHERE item_id = ? AND kind = ?", listOf(bad, ShotPreviews.JOB_PREVIEW)))
+        assertTrue(p.isUndecodable(bad))
+        assertFalse(p.markUndecodable("nope"))
+        assertEquals(listOf(other), p.missing(10).map { it.first }, "the charging job is not armed for it again")
+        assertEquals(emptyList(), p.missingOf(listOf(bad)))
+        assertTrue(p.add(other, "image/webp", s.preview()))
+        assertFalse(p.anyMissing())
+        // never pending, so no reader of the queue picks it up; the OCR backlog does not count it
+        assertTrue(s.store.pendingJobs().none { it.second == ShotPreviews.JOB_PREVIEW })
+        assertEquals(0, ScreenshotBacklog(s.store).backlog().failed)
+
+        s.store.forgetter.forgetItem(bad)
+        assertEquals(0L, s.store.db.count("SELECT COUNT(*) FROM jobs WHERE item_id = ?", listOf(bad)), "the mark goes with the item")
+        val again = s.shot(8.0, thumb = false)
+        p.markUndecodable(again)
+        s.store.forgetter.forgetAll()
+        assertEquals(0L, s.store.db.count("SELECT COUNT(*) FROM jobs"))
     }
 
     @Test fun keepIsRememberedAndCanBeTakenBack() {

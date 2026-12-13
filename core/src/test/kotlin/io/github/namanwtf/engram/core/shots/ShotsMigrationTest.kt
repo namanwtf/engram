@@ -51,13 +51,16 @@ class ShotsMigrationTest {
             assertEquals(0, db.count("SELECT COUNT(*) FROM image_expiry"))
             val indexes = db.query("SELECT name FROM sqlite_master WHERE type = 'index'") { it.getString(0) }
             assertTrue(indexes.containsAll(listOf("jobs_kind_state", "items_source_created")))
+            assertTrue("items_source" !in indexes, "the index on source alone goes: $indexes")
             val store = MemoryStore(db, keys, blobs, HashingEmbedder(), RuleExtractor, { t + 40 * DAY }, zone).also { it.open() }
             assertEquals(listOf(goal), store.matters.goals().map { it.id })
             assertEquals(listOf("Asha Sharma"), store.matters.importantPeople().map { it.name })
-            // an old screenshot without a preview yet: offered once the app has made one while charging
+            // an old screenshot without a preview yet: not offered until the app has made one (while charging, or as the review opens)
             assertEquals(listOf(shot to image), ShotPreviews(store).missing(10))
-            assertEquals(listOf(shot), ExpiryCandidates(store).list().map { it.itemId })
+            assertEquals(emptyList(), ExpiryCandidates(store).list().map { it.itemId })
+            assertEquals(listOf(shot to image), ExpiryCandidates(store).needingPreview(limit = 10))
             assertTrue(ShotPreviews(store).add(shot, "image/webp", ByteArray(2_000) { 1 }))
+            assertEquals(listOf(shot), ExpiryCandidates(store).list().map { it.itemId })
             assertEquals(listOf(shot), ImageExpiry(store).remove(listOf(shot)))
             assertEquals("Order delivered", store.recognizedText(shot).single().text)
             Schema.migrate(db)
