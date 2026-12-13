@@ -104,6 +104,13 @@ class Tests(unittest.TestCase):
         errors = []
         cta.check_queries(CONFIG, self.TREE, errors, "apk", makers=makers)
         self.assertTrue(errors, "a maker package missing from <queries> is caught")
+        errors = []
+        twice = tree.replace("    E: application", """      E: package (line=17)
+        A: http://schemas.android.com/apk/res/android:name(0x01010003)="com.maker.safe" (Raw: "com.maker.safe")
+    E: application""")
+        cta.check_queries(CONFIG, twice, errors, "apk", makers=makers)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("more than once", errors[0])
 
     def test_the_real_maker_table_is_in_the_source_manifest(self):
         import json

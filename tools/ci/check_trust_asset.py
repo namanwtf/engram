@@ -93,13 +93,17 @@ def maker_packages(table):
 
 def check_queries(config, tree, errors, label, debug=False, makers=()):
     pinned = [a["package"] for a in config.get("apps", [])]
-    want = sorted(set(pinned) | set(makers))
-    got = queries_of(tree)
+    want = set(pinned) | set(makers)
+    listed = queries_of(tree)
+    twice = sorted({p for p in listed if listed.count(p) > 1})
+    if twice:
+        errors.append(f"{label}: <queries> names {twice} more than once")
+    got = set(listed)
     if debug:
-        got = [p for p in got if not (p.endswith(".debug") and p[: -len(".debug")] in pinned)]
-    got = sorted(got)
+        got = {p for p in got if not (p.endswith(".debug") and p[: -len(".debug")] in pinned)}
     if got != want:
-        errors.append(f"{label}: <queries> packages {got} are not the pinned and maker packages {want}")
+        extra, missing = sorted(got - want), sorted(want - got)
+        errors.append(f"{label}: <queries> packages differ from the pinned and maker packages: not allowed {extra}, missing {missing}")
     if "QUERY_ALL_PACKAGES" in tree:
         errors.append(f"{label}: QUERY_ALL_PACKAGES is not allowed")
 
