@@ -460,9 +460,11 @@ class OpenLoops internal constructor(private val store: MemoryStore) {
      * Runs the rules again, once per version of them, over the owner's own notes of the last [AGE_OUT_MS] (the only ones whose asks could
      * still be open), so asks written before the ask rules ([RuleExtractor.VERSION] 2) are found (D182). A new analysis keeps what the
      * person corrected and does not bring back what they rejected. Bounded: a few weeks of typed notes, tile captures and voice notes,
-     * one at a time under the lock. Returns how many were analysed.
+     * one at a time under the lock. What is found again keeps its id, so a card the person dismissed stays dismissed
+     * ([io.github.namanwtf.engram.core.store.Graph.replaceExtractions]). [cancelled] is asked before each note (the vault was locked):
+     * then it stops without marking the version done, and the next run starts again. Returns how many were analysed.
      */
-    fun reanalyzeOwnerNotes(now: Long = store.now()): Int {
+    fun reanalyzeOwnerNotes(now: Long = store.now(), cancelled: () -> Boolean = { false }): Int {
         val ids = synchronized(store.lock) {
             if (db.queryOne("SELECT value FROM meta WHERE key = ?", listOf(ASK_RULES_KEY)) { it.getString(0) } == RuleExtractor.VERSION.toString()) return 0
             db.query(
@@ -470,11 +472,20 @@ class OpenLoops internal constructor(private val store: MemoryStore) {
                 listOf(now - AGE_OUT_MS),
             ) { it.getString(0) }
         }
-        for (id in ids) synchronized(store.lock) { store.analyze(id) }
+        var done = 0
+        for (id in ids) {
+            if (cancelled()) return done
+            synchronized(store.lock) {
+                // forgotten meanwhile: nothing to analyse
+                if (db.count("SELECT COUNT(*) FROM items WHERE id = ?", listOf(id)) == 0L) return@synchronized
+                store.analyze(id)
+                done++
+            }
+        }
         synchronized(store.lock) {
             db.execute("INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", listOf(ASK_RULES_KEY, RuleExtractor.VERSION.toString()))
         }
-        return ids.size
+        return done
     }
 
     private fun attrs(s: String): Map<String, String> = runCatching {

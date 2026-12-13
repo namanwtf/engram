@@ -1,6 +1,7 @@
 package io.github.namanwtf.engram.core.store
 
 import io.github.namanwtf.engram.core.Ids
+import io.github.namanwtf.engram.core.db.Row
 import io.github.namanwtf.engram.core.db.SqlDb
 import io.github.namanwtf.engram.core.db.count
 import io.github.namanwtf.engram.core.db.queryOne
@@ -254,9 +255,20 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
         ) { Commitment(it.getString(0), it.getString(1), it.getString(2), it.getStringOrNull(3), it.getString(4), it.getLongOrNull(5), it.getString(6), it.getDouble(7).toFloat(), UserState.parse(it.getString(8))) }
     }
 
-    /** Stores what the extractor found and rebuilds the graph edges and commitments that came from it, keeping the user's corrections. */
+    /**
+     * Stores what the extractor found and rebuilds the graph edges and commitments that came from it, keeping the user's corrections.
+     * What is found again keeps its id: an extraction with the same kind, value and start, and a promise with the same direction and
+     * words (the anchors the Restorer uses), so a card keyed by them (`follow_up:<commitment>`, `travel:<extraction>`) keeps the state
+     * the person gave it when the text is analysed again (new rules, an edit, read text).
+     */
     fun replaceExtractions(item: Item, found: List<Extraction>, extractor: Extractor) {
         val how = "extractor:${extractor.id}@${extractor.version}"
+        val oldExtractions = idsBy(
+            "SELECT id, kind, value, span_start FROM extractions WHERE item_id = ? AND user_state = 'auto' AND extractor LIKE 'extractor:%' ORDER BY created_at, id", item.id,
+        ) { "${it.getString(1)}\n${it.getString(2)}\n${it.getInt(3)}" }
+        val oldCommitments = idsBy("SELECT id, direction, what FROM commitments WHERE item_id = ? AND user_state = 'auto' ORDER BY created_at, id", item.id) {
+            "${it.getString(1)}\n${it.getString(2)}"
+        }
         // only what the rules found: facts the source stated (a calendar event's time and place) stay
         db.execute("DELETE FROM extractions WHERE item_id = ? AND user_state = 'auto' AND extractor LIKE 'extractor:%'", listOf(item.id))
         db.execute("DELETE FROM links WHERE item_id = ? AND user_state = 'auto' AND how LIKE 'extractor:%'", listOf(item.id))
@@ -267,7 +279,7 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
         val stored = ArrayList<Pair<String, Extraction>>()
         for (e in found) {
             if (Triple(e.kind.name.lowercase(), e.value, e.start) in rejected) continue
-            val id = Ids.new(now())
+            val id = oldExtractions["${e.kind.name.lowercase()}\n${e.value}\n${e.start}"]?.removeFirstOrNull() ?: Ids.new(now())
             db.execute(
                 "INSERT INTO extractions(id, item_id, kind, value, span_start, span_end, confidence, extractor, epoch_ms, attrs, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                 listOf(id, item.id, e.kind.name.lowercase(), e.value, e.start, e.end, e.confidence.toDouble(), how, e.epochMs, JsonObject(e.attrs.mapValues { JsonPrimitive(it.value) }).toString(), now()),
@@ -279,14 +291,21 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
                 ExtractionKind.PERSON -> if (e.confidence >= 0.6f) mention(item.id, "person", e.value, e.confidence, id, how)
                 ExtractionKind.ORG -> if (e.confidence >= 0.6f) mention(item.id, "org", e.value, e.confidence, id, how)
                 ExtractionKind.PLACE -> if (e.confidence >= 0.6f) mention(item.id, "place", e.value, e.confidence, id, how)
-                ExtractionKind.PROMISE -> if (e.confidence >= 0.5f) addCommitment(item, id, e, stored.map { it.second })
+                ExtractionKind.PROMISE -> if (e.confidence >= 0.5f) addCommitment(item, id, e, stored.map { it.second }, oldCommitments)
                 else -> {}
             }
         }
         for ((dir, what, state) in finished) db.execute("UPDATE commitments SET state = ? WHERE item_id = ? AND direction = ? AND what = ? AND state = 'open'", listOf(state, item.id, dir, what))
     }
 
-    private fun addCommitment(item: Item, extractionId: String, e: Extraction, all: List<Extraction>) {
+    /** The ids of rows of one item, in order, grouped by [anchor]: each is given back once to what is found again. */
+    private fun idsBy(sql: String, itemId: String, anchor: (Row) -> String): HashMap<String, ArrayDeque<String>> {
+        val out = HashMap<String, ArrayDeque<String>>()
+        for ((k, id) in db.query(sql, listOf(itemId)) { anchor(it) to it.getString(0) }) out.getOrPut(k) { ArrayDeque() }.addLast(id)
+        return out
+    }
+
+    private fun addCommitment(item: Item, extractionId: String, e: Extraction, all: List<Extraction>, old: HashMap<String, ArrayDeque<String>>) {
         val mine = e.attrs[PromiseAttrs.WHO] != "them"
         val entityId = if (mine) {
             // who the user promised it to: the nearest person named in the same text, else the person they were writing to
@@ -299,7 +318,7 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
         if (db.count("SELECT COUNT(*) FROM commitments WHERE item_id = ? AND direction = ? AND what = ? AND user_state != 'auto'", listOf(item.id, direction, what)) > 0) return
         db.execute(
             "INSERT INTO commitments(id, item_id, extraction_id, direction, entity_id, what, due_at, confidence, created_at) VALUES(?,?,?,?,?,?,?,?,?)",
-            listOf(Ids.new(now()), item.id, extractionId, direction, entityId, what, e.attrs[PromiseAttrs.DUE]?.toLongOrNull(), e.confidence.toDouble(), now()),
+            listOf(old["$direction\n$what"]?.removeFirstOrNull() ?: Ids.new(now()), item.id, extractionId, direction, entityId, what, e.attrs[PromiseAttrs.DUE]?.toLongOrNull(), e.confidence.toDouble(), now()),
         )
     }
 

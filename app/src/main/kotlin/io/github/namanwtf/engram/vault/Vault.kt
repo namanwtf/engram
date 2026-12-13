@@ -562,7 +562,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
                 if (runCatching { s.store.backfillGists(BACKFILL_BATCH) }.getOrDefault(0) == 0) break
             }
             // the owner's notes of the last weeks, read once by the rules that find their asks (D182); one note at a time under the lock
-            if (session === s) runCatching { s.store.loops.reanalyzeOwnerNotes() }
+            if (session === s) runCatching { s.store.loops.reanalyzeOwnerNotes(cancelled = { session !== s }) }
         }
     }
 

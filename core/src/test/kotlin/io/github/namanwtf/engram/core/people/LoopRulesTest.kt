@@ -3,6 +3,7 @@ package io.github.namanwtf.engram.core.people
 import io.github.namanwtf.engram.core.calls.CallLogRow
 import io.github.namanwtf.engram.core.calls.CallRules
 import io.github.namanwtf.engram.core.db.count
+import io.github.namanwtf.engram.core.db.queryOne
 import io.github.namanwtf.engram.core.extract.Direction
 import io.github.namanwtf.engram.core.extract.ExtractionContext
 import io.github.namanwtf.engram.core.extract.Extractor
@@ -99,6 +100,35 @@ class LoopRulesTest {
         assertTrue(f.store.loops.notALoop(f.asks().single().id))
         f.store.analyze(note)
         assertTrue(f.asks().isEmpty())
+    }
+
+    @Test fun aDismissedCardStaysDismissedWhenTheNotesAreReadAgain() {
+        val rules = Before()
+        val f = StoreFixture(extractor = rules)
+        val note = f.note("I will send the deck to Riya tomorrow.")
+        val promise = f.store.graph.commitments(false, note).single()
+        val facts = f.store.graph.extractionsOf(note).map { it.id }
+        val card = f.store.cards.list().single { it.sourceRef == note }
+        assertEquals("follow_up:${promise.id}", card.id)
+        f.store.cards.act(card.id, "dismiss")
+        rules.asks = true
+        assertEquals(1, f.store.loops.reanalyzeOwnerNotes())
+        assertEquals(promise.id, f.store.graph.commitments(false, note).single().id, "the promise found again keeps its id")
+        assertEquals(facts, f.store.graph.extractionsOf(note).map { it.id }, "and so does each fact found again")
+        assertTrue(f.store.cards.list().none { it.sourceRef == note }, "the dismissed card does not come back")
+        assertEquals("dismissed", f.db.queryOne("SELECT state FROM cards WHERE id = ?", listOf(card.id)) { it.getString(0) })
+    }
+
+    @Test fun readingTheNotesAgainStopsWhenTheVaultLocksAndStartsAgainNextTime() {
+        val rules = Before()
+        val f = StoreFixture(extractor = rules)
+        f.note("Asked Riya to send the plan.")
+        f.note("Asked Arjun to share the deck.")
+        rules.asks = true
+        var asked = 0
+        assertEquals(1, f.store.loops.reanalyzeOwnerNotes(cancelled = { ++asked > 1 }), "one note, then locked")
+        assertEquals(2, f.store.loops.reanalyzeOwnerNotes(), "the version was not marked done, so it runs again")
+        assertEquals(0, f.store.loops.reanalyzeOwnerNotes())
     }
 
     // ---- group chats ------------------------------------------------------------------------------------------------------------
