@@ -403,8 +403,9 @@ class Vault(private val context: Context, private val clock: () -> Long = System
                 val m2 = try {
                     worker.submit(Callable { rotation.prepare(m1, entropy); rotation.finish(m1) }).get()
                 } catch (e: java.util.concurrent.ExecutionException) {
-                    // the memory opens again with whatever key now opens it (the change finishes at the next unlock if it could not now)
-                    runCatching { if (!rotation.pending()) open(VaultKeys(m1.copyOf())) else open(VaultKeys(worker.submit(Callable { rotation.finish(m1) }).get())) }
+                    // the memory opens again with whatever key now opens it (the change finishes at the next unlock if it could not now);
+                    // this retry right away does not use up one of the changes that may stop on an item (D139)
+                    runCatching { if (!rotation.pending()) open(VaultKeys(m1.copyOf())) else open(VaultKeys(worker.submit(Callable { rotation.finish(m1, countTries = false) }).get())) }
                         .onFailure { synchronized(stateLock) { _state.value = VaultState.LOCKED } }
                     endKeyChange()
                     if (lockCount != before) lock()
