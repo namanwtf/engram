@@ -1,13 +1,13 @@
 package io.github.namanwtf.engram.ui.state
 
+import io.github.namanwtf.engram.brief.BriefNotifier
+import io.github.namanwtf.engram.brief.BriefPrefs
 import io.github.namanwtf.engram.capture.NotificationAccess
 import io.github.namanwtf.engram.capture.ScreenshotWatcher
-import io.github.namanwtf.engram.capture.SourceAccess
 import io.github.namanwtf.engram.core.backup.BackupHealth
 import io.github.namanwtf.engram.core.health.HealthCheck
 import io.github.namanwtf.engram.core.health.HealthProblem
 import io.github.namanwtf.engram.core.health.HealthReport
-import io.github.namanwtf.engram.core.health.JobSignal
 import io.github.namanwtf.engram.core.health.SystemSignals
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.setup.MakerPageKind
@@ -16,6 +16,7 @@ import io.github.namanwtf.engram.core.voice.SpeechModels
 import io.github.namanwtf.engram.models.ModelPacks
 import io.github.namanwtf.engram.ocr.OcrRunner
 import io.github.namanwtf.engram.remind.Reminders
+import io.github.namanwtf.engram.setup.HealthSignals
 import io.github.namanwtf.engram.setup.SystemScreens
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -111,27 +112,9 @@ class SetupModel(private val c: AppController, private val scope: CoroutineScope
         val prefs = c.prefs
         // Android's answers first, outside the store's lock
         val android = withContext(Dispatchers.IO) {
-            val on = SetupGuide.accessSources.filter { prefs.sourceOn(it.wire, false) }.toSet()
-            val granted = SetupGuide.accessSources.filter { SourceAccess.granted(app, it) }.toSet()
-            // calls and places (D148) are not setup steps, but a lost access of theirs is a health problem like any other
-            val localLost = listOf(CaptureSource.CALL_LOG, CaptureSource.PLACES).filter { prefs.sourceOn(it.wire, false) && !SourceAccess.granted(app, it) }
-            val screenshotOn = CaptureSource.SCREENSHOT in on && CaptureSource.SCREENSHOT in granted
-            val signals = SystemSignals(
-                accessMissing = ((on - granted) + localLost).map { it.wire }.toSet(),
-                listener = NotificationAccess.listenerSignal(app),
-                jobs = listOf(
-                    JobSignal(
-                        name = "screenshots", source = CaptureSource.SCREENSHOT.wire, required = screenshotOn,
-                        pending = ScreenshotWatcher.pending(app),
-                        lostAt = prefs.screenshotJobLostAt.takeIf { it > 0 }, lastRunAt = prefs.screenshotJobRanAt.takeIf { it > 0 },
-                        workSince = if (screenshotOn) ScreenshotWatcher.oldestWaiting(app) else null,
-                    ),
-                ),
-                inboxWaiting = inboxWaiting,
-                bootMissedSince = ScreenshotWatcher.bootMissedSince(app),
-                // screenshots waiting five days for their text: "Read now" when pictures can be read here, else the models page (D191)
-                ocrReady = runCatching { OcrRunner.availability(app) is ModelPacks.OcrAvailability.Ready }.getOrNull(),
-            )
+            val read = HealthSignals.read(app, inboxWaiting)
+            val granted = read.granted
+            val signals = read.signals
             val maker = SystemScreens.maker
             val batteryIgnored = SystemScreens.ignoringBatteryOptimizations(app)
             // the person has just turned battery saving off for Engram: what the phone did before is settled
@@ -143,7 +126,8 @@ class SetupModel(private val c: AppController, private val scope: CoroutineScope
                 granted, signals, backup?.takeIf { it.first == BackupHealth.Status.LATE }?.second,
                 facts = SetupFacts(
                     restrictedPossible = NotificationAccess.restrictedSettingsPossible(app),
-                    canNotify = Reminders.canNotify(app),
+                    // with a brief on, its own channel must not be blocked either (D168)
+                    canNotify = Reminders.canNotify(app) && (!BriefPrefs(app).settings.anyOn || BriefNotifier.allowed(app)),
                     batteryIgnored = batteryIgnored,
                     makerId = maker?.id,
                     makerDone = maker != null && prefs.makerStepDone == maker.id,
@@ -162,7 +146,7 @@ class SetupModel(private val c: AppController, private val scope: CoroutineScope
         }
         val (sourcesOn, appCount, report) = (r as? Outcome.Ok)?.value ?: return SetupState()
         val steps = SetupGuide.steps(android.facts.copy(sourcesOn = sourcesOn, accessGranted = android.granted, notificationApps = appCount))
-        val labels = withContext(Dispatchers.IO) { report.sources.mapNotNull { it.source.app }.associateWith { appLabel(it) } }
+        val labels = withContext(Dispatchers.IO) { report.sources.mapNotNull { it.source.app }.associateWith { HealthSignals.appLabel(c.app, it) } }
         return SetupState(
             loaded = true, steps = steps, health = report, makerId = android.facts.makerId, makerPages = android.makerPages,
             batteryAsked = prefs.batteryAsked, modelsSome = android.facts.models == ModelsReady.SOME, cardShown = setupCardShown(steps, prefs.setupCardSnoozedUntil, System.currentTimeMillis()), labels = labels,
@@ -185,11 +169,6 @@ class SetupModel(private val c: AppController, private val scope: CoroutineScope
             else -> ModelsReady.NONE
         }
     }.getOrDefault(ModelsReady.NONE)
-
-    private fun appLabel(pkg: String): String = runCatching {
-        val pm = c.app.packageManager
-        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString().ifBlank { pkg }
-    }.getOrDefault(pkg)
 
     private companion object {
         const val RECONNECT_WAIT_MS = 3_000L
