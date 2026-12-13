@@ -414,4 +414,67 @@ class KeyRotationTest {
         free = Long.MAX_VALUE
         assertWhole(KeyRotation(files, host) { free }.finish(deviceMaster()), e2)
     }
+
+    @Test fun aDiskThatFillsDuringTheLastChanceStopsTheChangeAndKeepsTheCapture() {
+        val (m1, _) = vault()
+        val e2 = Recovery.newEntropy()
+        KeyRotation(files, host).prepare(m1, e2)
+        val ioErr: (ByteArray, ByteArray, InputStream, Long) -> io.github.namanwtf.engram.core.model.NewCapture = { _, _, _, _ -> throw java.io.IOException("a bad sector") }
+        // three changes stop on it, so the next pass is its last chance
+        repeat(KeyRotation.MAX_ITEM_TRIES) { assertFailsWith<java.io.IOException> { KeyRotation(files, host).apply { open = ioErr }.finish(deviceMaster()) } }
+        // room at the check, then the storage fills during the pass: the write error is for want of space, not a reason to delete
+        var free = Long.MAX_VALUE
+        val full = KeyRotation(files, host) { free }.apply { open = { _, _, _, _ -> free = 0L; throw java.io.IOException("no space left on device") } }
+        val err = assertFailsWith<NotEnoughSpaceException> { full.finish(deviceMaster()) }
+        assertTrue(err.cause is java.io.IOException)
+        assertTrue(File(inbox, "01KBX00000000000000000000A.env").exists(), "the capture is kept")
+        // as often as it happens: a full storage never adds up to a deletion untried
+        repeat(3) {
+            free = Long.MAX_VALUE
+            assertFailsWith<NotEnoughSpaceException> { KeyRotation(files, host) { free }.apply { open = { _, _, _, _ -> free = 0L; throw java.io.IOException("full") } }.finish(deviceMaster()) }
+        }
+        assertTrue(File(inbox, "01KBX00000000000000000000A.env").exists(), "still kept")
+        free = Long.MAX_VALUE
+        assertWhole(KeyRotation(files, host) { free }.finish(deviceMaster()), e2)
+    }
+
+    @Test fun theSpaceCheckNeedsTheLargestItemNotTheWholeInbox() {
+        val (m1, _) = vault()
+        // a 20 MB set-aside envelope: deleted by the change, never sealed again, so it needs no room
+        java.io.RandomAccessFile(File(inbox, "01KBX00000000000000000000C.env.failed"), "rw").use { it.setLength(20L * 1024 * 1024) }
+        val e2 = Recovery.newEntropy()
+        val first = KeyRotation(files, host)
+        first.beforeStep = { if (it == "rekeyed") throw IllegalStateException("killed") }
+        first.prepare(m1, e2)
+        assertFailsWith<IllegalStateException> { first.finish(m1) }
+        // resumed past the re-key with 15 MB free: enough for the one waiting envelope and the margin
+        val m2 = KeyRotation(files, host) { 15L * 1024 * 1024 }.finish(deviceMaster())
+        assertWhole(m2, e2)
+        assertFalse(File(inbox, "01KBX00000000000000000000C.env.failed").exists())
+    }
+
+    @Test fun anItemThatKillsTheProcessOnItsLastChanceIsTriedOnceMoreThenDeleted() {
+        for (kills in 1..2) {
+            tmp.listFiles()!!.forEach { it.deleteRecursively() }
+            files.mkdirs(); vault.mkdirs(); inbox.mkdirs()
+            val (m1, _) = vault()
+            val e2 = Recovery.newEntropy()
+            KeyRotation(files, host).prepare(m1, e2)
+            val oom: (ByteArray, ByteArray, InputStream, Long) -> io.github.namanwtf.engram.core.model.NewCapture = { _, _, _, _ -> throw OutOfMemoryError("a busy heap") }
+            repeat(KeyRotation.MAX_ITEM_TRIES) { assertFailsWith<OutOfMemoryError> { KeyRotation(files, host).apply { open = oom }.finish(deviceMaster()) } }
+            // what last-chance passes killed on the envelope leave behind (the process died after the note, before anything else)
+            repeat(kills) { File(vault, KeyRotation.TRIES).appendText("last=inbox/01KBX00000000000000000000A.env\n") }
+            val r = KeyRotation(files, host)
+            val m2 = r.finish(deviceMaster())
+            if (kills == 1) {
+                // one kill could be a passing one (swiped away): tried again, and here it opens, so it is carried along
+                assertWhole(m2, e2)
+                assertEquals(1, r.takeDropped(), "only the set-aside one")
+            } else {
+                // killed on two last chances: deleted untried, so it cannot keep the memory closed
+                assertWhole(m2, e2, envelopes = 0)
+                assertEquals(2, r.takeDropped())
+            }
+        }
+    }
 }
