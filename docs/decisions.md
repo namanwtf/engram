@@ -816,21 +816,37 @@ itself; notifications per enabled app) its rhythm, and the problems in this orde
 2. *Listener stopped*: notification access is granted but the listener is not connected (the process notes the connect and
    disconnect callbacks; a process younger than 20 seconds is given the benefit of the doubt). Fix: ask Android to rebind it.
 3. *Job stopped*: the screenshot job is missing although it was armed in this boot (the boot count of `Settings.Global` tells a
-   reboot apart from a phone that cleared Engram's jobs), or a screenshot has waited more than 15 minutes since the job last ran.
-   Fix: the background steps of the guide.
-4. *Unusually quiet*, from the item log (`items.created_at`, the real time of each capture), never from a timer. A source needs 7
-   days of history and 10 captures before it is judged. Its normal rate is the median of captures per day over the last 14 days
-   (shown as "about n a day"); its typical gap is the median time between captures. It is quiet when the silence is at least three
-   typical gaps (and two hours) *and* in at least 85% of comparable past windows there was a capture: a window is the same hours
-   shifted back by whole days within the last 28 days, and both ends must be the same kind of day (weekday or weekend) as now, so a
-   night is compared with nights and a Sunday with Sundays; at least 4 such windows are needed. An app too irregular for that is
-   quiet only after two days and twice the longest gap it ever had. The calendar is listed but not judged: it is read only while
-   Engram is open.
+   reboot apart from a phone that cleared Engram's jobs; switching the source off forgets the count, so switching it on again is not
+   a loss), or a screenshot newer than the job's last run has waited more than 15 minutes. A loss counts for a day, and only until the
+   job has run again after it; turning battery saving off or "I changed these" in the maker step settles it. Fix: the background
+   steps of the guide.
+4. *Restart missed*: the phone restarted more than 10 minutes ago and Engram's boot receiver has not run for it (the phone probably
+   blocks auto-launch; screenshots then wait until Engram is opened). Fix: the maker's app-launch page.
+5. *Unusually quiet*, from the item log (`items.created_at`, the real time of each capture), never from a timer. Built so that a
+   healthy source is almost never called quiet: a false alarm costs trust, a real stop is caught a little later instead.
+   - A source needs 7 days of history and 10 captures. Its rate is shown as the median of captures per day over the last 14 days.
+   - Captures under 10 minutes apart are one burst. The silence runs from the last capture to now. The same wall-clock stretch is
+     looked at on each of the 42 days before (a calendar day back, so a change of clock time does not shift it), when it lies
+     inside the history and both its ends are on days of the same kind as now (weekday or weekend): a night is compared with nights,
+     a Sunday with Sundays.
+   - With at least 8 such stretches, the source is quiet when the silence is at least 6 hours and three typical gaps, the stretches
+     held on average at least 4.6 bursts (a source behaving as before would have stayed silent this long with a chance under 1 %,
+     e^-4.6), and at most one in ten of them was empty. With fewer, it is quiet only after two days and twice the longest gap it had.
+   - A source switched on before the 56 days that are read, with nothing in all of them, is reported as silent for weeks.
+   - A simulation of healthy sources (a steady chat, a busy app, a slow app, a bursty app, screenshots) looked at every two hours
+     for 25 days gave under 1 % false alarms when measured (QuietRulesTest fails above 2 %), where the first rule (85 % of at least 4 windows) gave about 13 %;
+     the same simulation stopped on a Wednesday is caught within a day for an app with one an hour, within three days for the bursty
+     and screenshot kinds.
+   - Screenshot silence is not judged while the job is waiting and no screenshot waits for it: then none was taken.
+   - "That's normal" on a quiet line holds that source's verdict until it keeps something new.
+   - The calendar is listed but not judged: it is read only while Engram is open.
 Quiet is not judged while captures still wait in the sealed inbox (shown as "checking"), and not for a source that already has a
-problem higher up. The report is computed when the memory is opened, when it changes, and when Home or the guide come back to the
-front; the morning brief of a later part of the program calls the same `report`. Nothing is posted and nothing is stored: forgetting
-items or a source changes the next report at once (a test proves it). Home shows one quiet line with the first problem and its one
-tap; the guide shows every source.
+problem higher up. The report is computed while Home or the guide is on screen: when it opens or comes back to the front and when the
+memory changes meanwhile; five seconds after the last of them has gone nothing is computed (no work in the background). The morning
+brief of a later part of the program calls the same `report`. Nothing is posted. Per watched source the report keeps two times in the
+vault's meta table (not exported): the latest capture it saw, so that forgetting the newest items is not taken for a silence, and
+the time of "That's normal". Forgetting the source or everything removes them, and a source that is no longer watched loses them at
+the next report (tests prove both). Home shows one quiet line with the first problem and its one tap; the guide shows every source.
 
 **D123. Maker settings come from one data file, and every page is resolved before it is opened.** `:core`
 `resources/engram/maker-settings.json` lists, per maker (Honor, Huawei, Xiaomi/Redmi/Poco, Oppo/Realme/OnePlus, Vivo/iQOO, Samsung,
@@ -844,6 +860,7 @@ these settings, so the step is done when the person says "I changed these" (kept
 phone, the owner's Honor Magic V6 included: they come from public notes on maker restrictions and are not verified.
 
 **D124. What setup and health keep, outside the vault.** The plain preferences (readable while locked, cleared with the vault) gain:
-when the Home card was put away, the maker the person confirmed, whether the battery question was asked, and for the screenshot job
-the time it was found missing, the time it last ran and the boot count when it was armed. Times and flags only; no content, no app
-names.
+when the Home card was put away, the maker the person confirmed, whether the battery question was asked and whether battery saving
+was off when last looked at, for the screenshot job the time it was found missing, the time it last ran and the boot count when it
+was armed, and the boot count Engram was last started for. Times, counts and flags only; no content, no app names (the per-app times
+of D122 are in the vault). The settings pages the guide opens get the lock's two-minute grace of D95, as the photo picker does.

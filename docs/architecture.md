@@ -32,7 +32,8 @@
     instructions per task (`AiTemplates`), packing items into the byte budget without splitting a character (`AiPacker`), the
     JSON-RPC messages and answer checks (`AiProtocol`), the request plan (`AiFlow`) and the audit row (`AiAudit`). D110 to D117.
   - `health/` source health (D122): `QuietRules` (the normal rate and the "unusually quiet" rule, compared like with like),
-    `HealthCheck.report(signals)` (the `HealthReport` that the guide, Home and the morning brief use; it stores nothing).
+    `HealthCheck.report(signals)` (the `HealthReport` that the guide, Home and the morning brief use), `HealthMarks` (two times per
+    source in the vault's meta table, forgotten with the source).
   - `setup/` `MakerSettings`, the maker table of background settings pages (`resources/engram/maker-settings.json`, D123).
 - `:app` is Android: Keystore wrap, SQLCipher `SqlDb`, encrypted file store, capture sources, job scheduling, Compose UI, the
   bound provider service. The parts of a capture source that decide something are plain Kotlin in `:app` too, tested on the JVM:
@@ -43,7 +44,7 @@
   role yet, so only the share works end to end. A fake provider for instrumented tests is in the debug source set only.
 - Setup and health: `:app` `setup/SystemScreens` reads Android's answers (battery optimisation, screen lock) and opens settings pages
   only after they resolve; `ui/state/SetupGuide` (the steps, plain rules) and `SetupModel` (gathers the signals, calls
-  `HealthCheck`, on open, change and resume only); `ui/setup/SetupScreen` is Settings > "Set up Engram". D120 to D124.
+  `HealthCheck`, only while Home or the guide is on screen); `ui/setup/SetupScreen` is Settings > "Set up Engram". D120 to D124.
 - Voice notes: `:core` `voice/` holds the WAV format, Whisper's log-mel spectrogram, the tokenizer and greedy decoding behind a
   `WhisperModel` interface; `:app` `voice/` holds the recorder (`AudioRecord`), the player (`MediaDataSource` over memory), ONNX Runtime
   behind that interface and the charging job.

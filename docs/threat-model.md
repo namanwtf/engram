@@ -498,12 +498,14 @@ Alarms are armed again at boot and whenever a reminder is set, not at every star
 ## Setup and source health
 
 "Set up Engram" (D120) and the health report (D122) read Android's answers (accesses, notification permission, battery
-optimisation, screen lock, the screenshot job, whether the listener is connected) and the times of captures in the open memory. They
-store nothing in the vault and post nothing; the health line on Home is drawn only while Engram is unlocked, and it names an app (its
-label) only on the person's own screen. Forgetting changes the next report at once, because the report is computed from what is
-still there. The plain preferences gain times and flags only (D124): when the Home card was put away, the confirmed maker, whether the
-battery question was asked, and when the screenshot job last ran, was found missing and was armed (boot count). Someone who can read
-app data learns roughly when Engram last handled a screenshot, not what was in it.
+optimisation, screen lock, the screenshot job, whether the listener is connected) and the times of captures in the open memory, and
+only while Home or the guide is on screen. They post nothing; the health line on Home is drawn only while Engram is unlocked, and it
+names an app (its label) only on the person's own screen. In the vault (meta table, not exported) the report keeps per watched source
+the time of the latest capture it saw and of the person's "That's normal": after forgetting single items, the time of the latest
+capture of that app stays (a time, no content) until the source or everything is forgotten, or the source is switched off. The plain
+preferences gain times, counts and flags only (D124): when the Home card was put away, the confirmed maker, the battery answers, when
+the screenshot job last ran, was found missing and was armed, and the boot count Engram was started for. Someone who can read app data
+learns roughly when Engram last handled a screenshot, not what was in it.
 
 Two additions to the manifest, both checked in CI. REQUEST_IGNORE_BATTERY_OPTIMIZATIONS (D121) only lets Engram show Android's own
 question; it adds no network, no wake lock and no service. `<queries>` now also names 16 packages of phone makers' system apps (D123)
@@ -513,8 +515,9 @@ gets Engram's own package name and label as extras, as that page expects). A mak
 the maker's rules; Engram cannot read what is set there and relies on the person's "I changed these".
 
 The health rule can be wrong both ways: an app that is quiet for an honest reason (a holiday, a muted group) can be called
-"unusually quiet", and a source stopped right after a burst can look normal for hours. It is a hint with one tap, never a
-notification, and it never switches anything by itself.
+"unusually quiet" (one tap on "That's normal" puts that right until it keeps something again), and a source that stopped is caught only
+once a silence that long would be under a 1 % chance for it (hours for a busy app, days for a slow one). It is a hint with one tap,
+never a notification, and it never switches anything by itself.
 
 ## Not verified without a real phone (0.2.0)
 
@@ -535,7 +538,9 @@ synthetic histories of a regular app, a bursty app, a night, a weekend and a sto
 its matching). Not verified on a phone, including the owner's Honor Magic V6 on MagicOS: any maker settings page opening (every
 class name in the table is unverified), Android's battery question and whether MagicOS honours it, whether "Manage manually" keeps the
 listener and the screenshot job alive, the listener rebind after the phone stopped it, telling a dropped job from a reboot by the boot
-count, the job after an app update, the notification permission flow from the guide, and the guide's layout on both fold states.
+count, the boot broadcast arriving (or not) after a restart on MagicOS, the job after an app update, the notification permission flow
+from the guide, the lock's grace while a settings page is open, and the guide's layout on both fold states. The false-alarm rate of
+the quiet rule is measured on simulated sources only, not on real notification histories.
 
 ## What root can and cannot do
 

@@ -11,8 +11,9 @@
   switches to change and opens the right page when the phone has it, or Engram's App info when it does not. These pages have not
   been tried on real phones yet.
 - Engram now notices when a source has probably stopped: access taken away, the notification listener stopped by the phone, the
-  screenshot job dropped, or an app that is unusually quiet compared with the same hours on similar days. One quiet line on Home
-  with a one-tap fix, and every source in the guide. No notification, nothing runs on a timer, nothing is stored.
+  screenshot job dropped, a restart that did not start Engram, or an app that is unusually quiet compared with the same hours on
+  similar days (only when a silence that long would be very unlikely for it). One quiet line on Home with a one-tap fix and
+  "That's normal", and every source in the guide. No notification, and nothing runs in the background.
 
 ## 0.3.0
 
