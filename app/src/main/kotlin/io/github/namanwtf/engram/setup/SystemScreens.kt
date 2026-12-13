@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import io.github.namanwtf.engram.EngramApp
 import io.github.namanwtf.engram.core.setup.Maker
 import io.github.namanwtf.engram.core.setup.MakerPage
 import io.github.namanwtf.engram.core.setup.MakerPageKind
@@ -89,8 +90,26 @@ object SystemScreens {
         return info?.activityInfo?.exported == true
     }
 
+    /** A settings page was opened and Engram has not come back to the front since. */
+    @Volatile private var away = false
+
+    /**
+     * Starts a system or maker screen. It is a screen Engram opens itself, so leaving for it gets the lock's grace (D95), as the photo
+     * picker does; the grace ends when Engram is back in front ([returned]) or the screen could not be opened.
+     */
     private fun start(context: Context, intent: Intent): Boolean {
         if (context !is android.app.Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return try { context.startActivity(intent); true } catch (_: ActivityNotFoundException) { false } catch (_: SecurityException) { false } catch (_: IllegalArgumentException) { false }
+        val app = context.applicationContext as? EngramApp
+        app?.allowSystemScreen()
+        val ok = try { context.startActivity(intent); true } catch (_: ActivityNotFoundException) { false } catch (_: SecurityException) { false } catch (_: IllegalArgumentException) { false }
+        if (ok) away = true else if (!away) app?.systemScreenClosed()
+        return ok
+    }
+
+    /** Engram is in front again after a screen of [start]: from now on leaving counts as leaving again. */
+    fun returned(context: Context) {
+        if (!away) return
+        away = false
+        (context.applicationContext as? EngramApp)?.systemScreenClosed()
     }
 }
