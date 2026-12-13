@@ -55,6 +55,21 @@ class ImageExpiryTest {
         assertTrue(loop in ids(s))
     }
 
+    @Test fun aScreenshotThatIsAnOpenLoopIsNeverOffered() {
+        val s = ShotsFixture()
+        // part 7: a promise read from a screenshot is an open loop; "Still open" keeps it past its age, beyond the 30 days
+        val promise = s.shot(20.0, "I will send the deck")
+        val plain = s.shot(20.0, "a meme")
+        val loop = s.store.loops.list(s.now).loops.single { it.itemId == promise }
+        assertTrue(s.store.loops.stillOpen(loop.id))
+        s.f.clock += 15 * DAY
+        assertTrue(s.store.loops.list(s.now).loops.any { it.itemId == promise }, "still an open loop at 35 days")
+        assertEquals(listOf(plain), ids(s))
+        // no open loop of any kind is ever on a candidate
+        val open = s.store.loops.list(s.now).loops.map { it.itemId }.toSet()
+        assertTrue(ids(s).none { it in open })
+    }
+
     @Test fun theSettingMovesTheCutOffAndNeverOffersNothing() {
         val s = ShotsFixture()
         val forty = s.shot(40.0)
