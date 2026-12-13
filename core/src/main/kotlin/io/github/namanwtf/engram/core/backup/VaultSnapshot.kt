@@ -49,19 +49,25 @@ object SnapshotFormat {
     /** In this order at the head of every snapshot; a restore needs all four. */
     val REQUIRED = listOf(MK_REC, INBOX_PUB, INBOX_KEY, DB)
     private val BLOB = Regex("blobs/[A-Za-z0-9]{1,64}")
-    private val ENVELOPE = Regex("inbox/[A-Za-z0-9]{1,64}(\\.n)?\\.env")
     /** Left next to the database by a write that did not finish, or by a WAL not checkpointed: the database is not closed cleanly. */
     val DB_SIDE_FILES = listOf("engram.db-journal", "engram.db-wal")
+    /**
+     * Files of a change of the master key that has not finished (new words being made, D140): while one is there the vault is half
+     * way between two keys, so no snapshot is taken (the next unlock finishes the change).
+     */
+    const val ROTATION_MARKER = "vault/rotate.ok"
 
     /**
      * The allowlist: the only paths (relative to the app's files directory) a snapshot holds. Never `vault/mk.ks` (the Keystore wrap),
-     * `vault/words.sealed`, `vault/vault.ok`, the database's journal or WAL, `.tmp` files, the inbox's try counts or set-aside envelopes,
-     * preferences, models, or anything else.
+     * `vault/words.sealed`, `vault/vault.ok`, the database's journal or WAL, `.tmp` files, the files of a key change, preferences,
+     * models, or anything else. Not the inbox's envelopes either (D141): anyone with a snapshot holds `inbox.pub` and could make an
+     * envelope, so a restore would have no way to tell a real one from a planted one. A capture made while locked is filed at the next
+     * unlock and is in the backup made after it.
      */
-    fun allowed(path: String): Boolean = path in REQUIRED || BLOB.matches(path) || ENVELOPE.matches(path)
+    fun allowed(path: String): Boolean = path in REQUIRED || BLOB.matches(path)
 
-    /** The place of [path] in the order of a snapshot: the four required files, then the attachment files, then the envelopes. */
-    internal fun rank(path: String): Int = REQUIRED.indexOf(path).takeIf { it >= 0 } ?: if (path.startsWith("blobs/")) 10 else 11
+    /** The place of [path] in the order of a snapshot: the four required files, then the attachment files. */
+    internal fun rank(path: String): Int = REQUIRED.indexOf(path).takeIf { it >= 0 } ?: 10
 
     private val KEYS = listOf("engram-snapshot", "format", "schema", "created", "set", "key", "wrap")
 
@@ -136,9 +142,10 @@ class VaultSnapshot(private val root: File) {
             val f = File(root, side)
             if (f.exists() && f.length() > 0L) throw SnapshotException(SnapshotException.Reason.NOT_CLOSED, "$side is there")
         }
+        if (File(root, SnapshotFormat.ROTATION_MARKER).exists()) throw SnapshotException(SnapshotException.Reason.NOT_CLOSED, "a change of key is not finished")
         for (p in SnapshotFormat.REQUIRED) if (!File(root, p).isFile) throw SnapshotException(SnapshotException.Reason.NOT_A_VAULT, "$p is missing")
         fun listed(dir: String) = File(root, dir).list().orEmpty().sorted().map { "$dir/$it" }.filter { SnapshotFormat.allowed(it) && File(root, it).isFile }
-        return SnapshotFormat.REQUIRED + listed("blobs") + listed("inbox")
+        return SnapshotFormat.REQUIRED + listed("blobs")
     }
 
     fun write(
@@ -163,8 +170,7 @@ class VaultSnapshot(private val root: File) {
         var done = 0L
         for (p in paths) {
             val input = try { FileInputStream(File(root, p)) } catch (e: FileNotFoundException) {
-                // an envelope the inbox dropped to make room since the plan: it is simply not in this snapshot
-                if (p.startsWith("inbox/")) continue else throw SnapshotException(SnapshotException.Reason.NOT_A_VAULT, "$p is missing")
+                throw SnapshotException(SnapshotException.Reason.NOT_A_VAULT, "$p is missing")
             }
             input.use {
                 val size = input.channel.size()
@@ -393,4 +399,13 @@ object SnapshotSettle {
             items
         }
     }
+}
+
+/** The two halves of the inbox key pair belong together (D141): a restore refuses an `inbox.pub` that is not the one `inbox.key` opens. */
+object InboxKeyCheck {
+    fun matches(inboxPublic: ByteArray, inboxPrivate: ByteArray): Boolean = runCatching {
+        val probe = io.github.namanwtf.engram.core.crypto.Aead.randomBytes(32)
+        val opened = io.github.namanwtf.engram.core.crypto.SealedBox.open(inboxPrivate, inboxPublic, io.github.namanwtf.engram.core.crypto.SealedBox.seal(inboxPublic, probe))
+        java.security.MessageDigest.isEqual(opened, probe)
+    }.getOrDefault(false)
 }

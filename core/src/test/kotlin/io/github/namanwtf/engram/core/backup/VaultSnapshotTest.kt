@@ -143,11 +143,11 @@ class VaultSnapshotTest {
         assertTrue("कल सुबह दस बजे डॉक्टर से मिलना है" in texts)
         val att = store.db.query("SELECT id FROM attachments") { it.getString(0) }.single()
         assertContentEquals(photo, ByteArrayOutputStream().also { store.openAttachment(att)!!.copyTo(it) }.toByteArray())
-        // the envelope that waited in the inbox is filed with the inbox key the words reach
+        // the inbox key the words reach opens envelopes sealed to the restored inbox.pub; the envelope that waited is not in it (D141)
         val priv = Aead.open(VaultKeys(r.master.copyOf()).inbox, File(staging, "vault/inbox.key").readBytes(), inboxAad)
-        val env = SealedInbox.envelopes(File(staging, "inbox")).single()
-        assertEquals(Filed.STORED, SealedInbox.fileOne(env, priv, File(staging, "vault/inbox.pub").readBytes(), Envelope.MAX_SEALED_BYTES) { c -> store.capture(c) is CaptureResult.Stored })
-        assertTrue("kal Ravi ko call karna hai yaar" in store.db.query("SELECT text FROM items") { it.getString(0) })
+        assertTrue(InboxKeyCheck.matches(File(staging, "vault/inbox.pub").readBytes(), priv))
+        assertFalse(File(staging, "inbox").exists())
+        assertTrue(r.paths.none { it.startsWith("inbox/") })
         db.close()
     }
 
@@ -163,18 +163,16 @@ class VaultSnapshotTest {
         File(files, "engram.db-shm").writeBytes(ByteArray(0))
         File(files, "engram.db-journal").writeBytes(ByteArray(0)) // empty: a closed database in rollback mode may leave one
         v.enqueue("a notification", "01KBX00000000000000000000D.n.env")
+        File(files, "vault/rotate.ks").writeBytes(ByteArray(4)) // a key change's files, never copied (and see the marker test)
         val (_, summary) = snapshotBytes(v)
         val paths = summary.entries.map { it.path }
         val blob = File(files, "blobs").list()!!.single { !it.endsWith(".tmp") }
-        assertEquals(
-            listOf("vault/mk.rec", "vault/inbox.pub", "vault/inbox.key", "engram.db", "blobs/$blob",
-                "inbox/01KBX00000000000000000000A.env", "inbox/01KBX00000000000000000000D.n.env"),
-            paths,
-        )
+        assertEquals(listOf("vault/mk.rec", "vault/inbox.pub", "vault/inbox.key", "engram.db", "blobs/$blob"), paths)
         for (p in paths) assertTrue(SnapshotFormat.allowed(p), p)
         for (p in listOf("vault/mk.ks", "vault/words.sealed", "vault/vault.ok", "engram.db-journal", "engram.db-wal", "engram.db-shm",
             "blobs/x.tmp", "inbox/X.env.try", "inbox/X.env.failed", "inbox/X.env.tmp", "shared_prefs/engram_backup.xml", "../engram.db",
-            "blobs/../vault/mk.ks", "/engram.db", "inbox/a/b.env", "models/x", "engram.db/")) assertFalse(SnapshotFormat.allowed(p), p)
+            "blobs/../vault/mk.ks", "/engram.db", "inbox/a/b.env", "models/x", "engram.db/", "inbox/01KBX00000000000000000000A.env",
+            "inbox/X.n.env", "vault/rotate.ks", "vault/rotate.ok", "vault/rotate.rec")) assertFalse(SnapshotFormat.allowed(p), p)
     }
 
     @Test fun aSnapshotHoldsNoKeyAndNoText() {
@@ -249,7 +247,7 @@ class VaultSnapshotTest {
             "twice" to good + good[3],
             "a required part missing" to good.take(3),
             "attachments out of order" to good + ("blobs/b" to ByteArray(4)) + ("blobs/a" to ByteArray(4)),
-            "an envelope before an attachment" to good + ("inbox/A.env" to ByteArray(4)) + ("blobs/a" to ByteArray(4)),
+            "an envelope (anyone with inbox.pub can make one)" to good + ("inbox/A.env" to ByteArray(4)),
         )
         for ((what, entries) in cases) {
             assertEquals(ExportException.Reason.DAMAGED, reason { restore(craft(entries), p) }, what)
@@ -283,16 +281,17 @@ class VaultSnapshotTest {
         }
     }
 
-    @Test fun anEnvelopeDroppedDuringTheCopyIsLeftOut() {
+    @Test fun aKeyChangeThatIsNotFinishedIsNotCopied() {
         val v = locked()
-        v.enqueue("dropped to make room", "01KBX00000000000000000000B.n.env")
-        val dropped = File(files, "inbox/01KBX00000000000000000000B.n.env")
-        var n = 0
-        val out = ByteArrayOutputStream()
-        val s = VaultSnapshot(files).write(out, Schema.VERSION, set, 1L, { if (++n == 3) dropped.delete(); true })
-        assertFalse(s.entries.any { it.path.endsWith("B.n.env") })
-        assertTrue(s.entries.any { it.path.endsWith("A.env") })
-        restore(out.toByteArray(), v.phrase).master.fill(0)
+        File(files, SnapshotFormat.ROTATION_MARKER).writeText("1")
+        assertEquals(SnapshotException.Reason.NOT_CLOSED, assertFailsWith<SnapshotException> { snapshotBytes(v) }.reason)
+    }
+
+    @Test fun aSwappedInboxKeyIsFound() {
+        val v = locked()
+        val priv = Aead.open(VaultKeys(v.master.copyOf()).inbox, File(files, "vault/inbox.key").readBytes(), inboxAad)
+        assertTrue(InboxKeyCheck.matches(v.pub, priv))
+        assertFalse(InboxKeyCheck.matches(SealedBox.generateKeyPair().public.encoded, priv), "an inbox.pub someone else holds the key of")
     }
 
     @Test fun forgottenTextIsNotInALaterSnapshot() {
@@ -332,7 +331,7 @@ class VaultSnapshotTest {
         assertTrue(SnapshotFormat.isSnapshot(File(folderDir, s2.name).readBytes().copyOf(4)))
         assertFalse(SnapshotFormat.isSnapshot("ENGX".toByteArray()))
         // and "delete old backups now" reaches both kinds
-        assertEquals(2, AutoBackup.deleteBefore(folder, set, v.clock + 1000))
+        assertEquals(2, AutoBackup.deleteNamed(folder, set, AutoBackup.bases(folder, set)))
     }
 
     @Test fun aSnapshotWithANoRenameFolderIsCopiedAndCheckedAgain() {

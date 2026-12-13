@@ -1,0 +1,234 @@
+package io.github.namanwtf.engram.core.vault
+
+import io.github.namanwtf.engram.core.JdbcSqlDb
+import io.github.namanwtf.engram.core.backup.SnapshotFormat
+import io.github.namanwtf.engram.core.backup.VaultSnapshot
+import io.github.namanwtf.engram.core.crypto.Aead
+import io.github.namanwtf.engram.core.crypto.BackupWords
+import io.github.namanwtf.engram.core.crypto.CryptoException
+import io.github.namanwtf.engram.core.crypto.Recovery
+import io.github.namanwtf.engram.core.crypto.SealedBox
+import io.github.namanwtf.engram.core.crypto.VaultKeys
+import io.github.namanwtf.engram.core.db.Schema
+import io.github.namanwtf.engram.core.db.SqlDb
+import io.github.namanwtf.engram.core.export.ExportException
+import io.github.namanwtf.engram.core.inbox.Envelope
+import io.github.namanwtf.engram.core.inbox.SealedInbox
+import io.github.namanwtf.engram.core.model.CaptureSource
+import io.github.namanwtf.engram.core.model.ItemKind
+import io.github.namanwtf.engram.core.model.NewAttachment
+import io.github.namanwtf.engram.core.model.NewCapture
+import io.github.namanwtf.engram.core.store.BlobStore
+import io.github.namanwtf.engram.core.store.CaptureResult
+import io.github.namanwtf.engram.core.store.MemoryStore
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.InputStream
+import java.nio.file.Files
+import kotlin.random.Random
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * New words cut off the old ones (D140). The database here is plain SQLite with the key it would open with kept beside it, so a
+ * wrong key does not open it, as with SQLCipher on the phone (where the instrumented test opens the real thing).
+ */
+class KeyRotationTest {
+    private val tmp: File = Files.createTempDirectory("engram-rotation").toFile()
+    private val files = File(tmp, "files").apply { mkdirs() }
+    private val vault = File(files, "vault").apply { mkdirs() }
+    private val inbox = File(files, "inbox").apply { mkdirs() }
+    private val dbFile = File(files, "engram.db")
+    private val keyFile = File(tmp, "db.key") // where SQLCipher keeps it: in the file itself; here beside it, out of any snapshot
+    private val deviceKey = Aead.randomBytes(32)
+    private val photo = Random(4).nextBytes(90_000)
+    private val inboxAad = KeyRotation.INBOX_AAD
+
+    @AfterTest fun clean() { tmp.deleteRecursively() }
+
+    private class DirBlobs(private val dir: File) : BlobStore {
+        init { dir.mkdirs() }
+        override fun write(name: String, input: InputStream) { File(dir, name).outputStream().use { input.copyTo(it) } }
+        override fun read(name: String): InputStream = File(dir, name).inputStream()
+        override fun delete(name: String) { File(dir, name).delete() }
+        override fun names(): List<String> = dir.list().orEmpty().toList()
+    }
+
+    private inner class Host : RotationHost {
+        var failRekey = false
+        override fun openDb(dbKey: ByteArray): SqlDb? = if (keyFile.readBytes().contentEquals(dbKey)) JdbcSqlDb(dbFile) else null
+        override fun rekey(db: SqlDb, dbKey: ByteArray) { if (failRekey) throw IllegalStateException("crash"); KeyRotation.writeFile(keyFile, dbKey) }
+        override fun closeDb(db: SqlDb) = db.close()
+        override fun deviceWrap(master: ByteArray): ByteArray = Aead.seal(deviceKey, master)
+        override val inboxLock = Any()
+    }
+
+    private val host = Host()
+
+    /** A vault as the phone lays it out, with an item, an attachment, an envelope waiting and one set aside. Returns MK and the words. */
+    private fun vault(): Pair<ByteArray, ByteArray> {
+        val m = VaultKeys.newMasterKey(); val k = VaultKeys(m.copyOf())
+        val e = Recovery.newEntropy()
+        KeyRotation.writeFile(File(vault, "mk.ks"), Aead.seal(deviceKey, m))
+        KeyRotation.writeFile(File(vault, "mk.rec"), VaultKeys.wrapForRecovery(m, e))
+        KeyRotation.writeFile(File(vault, "words.sealed"), BackupWords.seal(k, e))
+        val pair = SealedBox.generateKeyPair()
+        KeyRotation.writeFile(File(vault, "inbox.pub"), pair.public.encoded)
+        KeyRotation.writeFile(File(vault, "inbox.key"), Aead.seal(k.inbox, pair.private.encoded, inboxAad))
+        KeyRotation.writeFile(keyFile, k.db)
+        val db = JdbcSqlDb(dbFile).also { Schema.migrate(it) }
+        val store = MemoryStore(db, VaultKeys(m.copyOf()), DirBlobs(File(files, "blobs"))).also { it.open() }
+        store.capture(NewCapture(CaptureSource.MANUAL, ItemKind.NOTE, "Asha's flat is 4B", "", 1L))
+        store.capture(NewCapture(CaptureSource.MANUAL, ItemKind.PHOTO, "", "", 2L, attachments = listOf(NewAttachment("image", "image/jpeg", photo.copyOf()))))
+        db.close()
+        envelope(pair.public.encoded, "waiting while locked", "01KBX00000000000000000000A.env")
+        envelope(pair.public.encoded, "set aside", "01KBX00000000000000000000B.env.failed")
+        return m to e
+    }
+
+    private fun envelope(pub: ByteArray, text: String, name: String) =
+        File(inbox, name).outputStream().use { Envelope.sealTo(pub, NewCapture(CaptureSource.SHARE, ItemKind.NOTE, text, "", 3L), it) }
+
+    private fun deviceMaster(): ByteArray = Aead.open(deviceKey, File(vault, "mk.ks").readBytes())
+
+    private fun snapshot(): ByteArray = ByteArrayOutputStream().also { VaultSnapshot(files).write(it, Schema.VERSION, "0a1b2c3d", 1L, { true }) }.toByteArray()
+
+    /** Everything the memory holds opens with [m]: the database, the attachment, the envelopes, and [e] are its kept words. */
+    private fun assertWhole(m: ByteArray, e: ByteArray) {
+        val k = VaultKeys(m.copyOf())
+        val db = assertNotNull(host.openDb(k.db), "the database opens with the master key")
+        try {
+            val store = MemoryStore(db, VaultKeys(m.copyOf()), DirBlobs(File(files, "blobs"))).also { it.open() }
+            assertTrue("Asha's flat is 4B" in db.query("SELECT text FROM items") { it.getString(0) })
+            val att = db.query("SELECT id FROM attachments") { it.getString(0) }.single()
+            assertContentEquals(photo, ByteArrayOutputStream().also { store.openAttachment(att)!!.copyTo(it) }.toByteArray())
+            assertEquals(0, db.query("SELECT COUNT(*) FROM meta WHERE key LIKE 'key_rotation%'") { it.getLong(0) }.single())
+        } finally { db.close() }
+        val pub = File(vault, "inbox.pub").readBytes()
+        val priv = Aead.open(k.inbox, File(vault, "inbox.key").readBytes(), inboxAad)
+        for (env in SealedInbox.envelopes(inbox, withFailed = true)) {
+            assertNotNull(env.inputStream().use { Envelope.open(priv, pub, it, env.length()) }.text, env.name)
+        }
+        assertEquals(2, SealedInbox.envelopes(inbox, withFailed = true).size, "no envelope lost")
+        assertNotNull(BackupWords.open(k, File(vault, "words.sealed").readBytes(), File(vault, "mk.rec").readBytes()))
+        assertContentEquals(m, VaultKeys.unwrapFromRecovery(File(vault, "mk.rec").readBytes(), e))
+        assertContentEquals(m, deviceMaster())
+        assertTrue(vault.list()!!.none { it.startsWith("rotate.") }, "nothing of the change is left")
+    }
+
+    @Test fun newWordsCutOffTheOldWordsAndEveryOldSnapshot() {
+        val (m1, e1) = vault()
+        val old = snapshot()
+        val e2 = Recovery.newEntropy()
+        val rotation = KeyRotation(files, host)
+        rotation.prepare(m1, e2)
+        val m2 = rotation.finish(m1)
+        assertFalse(m1.contentEquals(m2), "a new master key, not a new wrap of the old one")
+        assertWhole(m2, e2)
+        val new = snapshot()
+
+        // someone with the old words and an old snapshot: the old master key
+        val staging = File(tmp, "staging")
+        val fromOld = VaultSnapshot.restore(ByteArrayInputStream(old), e1.copyOf(), staging, Schema.VERSION)
+        assertContentEquals(m1, fromOld.master)
+        staging.deleteRecursively()
+        // ...opens nothing of the new snapshot: not its mk.rec,
+        assertEquals(ExportException.Reason.WRONG_PHRASE, assertFailsWith<ExportException> { VaultSnapshot.restore(ByteArrayInputStream(new), e1.copyOf(), staging, Schema.VERSION) }.reason)
+        // not its database, inbox key or wrapped file keys
+        val k1 = VaultKeys(m1.copyOf())
+        val parts = parts(new)
+        assertFalse(parts.getValue("engram.db").let { File(tmp, "new.db").apply { writeBytes(it) } }.let { keyFile.readBytes().contentEquals(k1.db) })
+        assertFailsWith<CryptoException> { Aead.open(k1.inbox, parts.getValue(SnapshotFormat.INBOX_KEY), inboxAad) }
+        val newDb = JdbcSqlDb(File(tmp, "new.db"))
+        val (id, wrapped) = newDb.query("SELECT id, wrapped_key FROM attachments") { it.getString(0) to it.getBlob(1) }.single()
+        newDb.close()
+        assertFailsWith<CryptoException> { Aead.open(k1.files, wrapped, id.toByteArray()) }
+        // the new words open it all
+        VaultSnapshot.restore(ByteArrayInputStream(new), e2.copyOf(), staging, Schema.VERSION).master.let { assertContentEquals(m2, it) }
+    }
+
+    /** The parts of a snapshot by path (read without any key: the bytes are the vault's own). */
+    private fun parts(snapshot: ByteArray): Map<String, ByteArray> {
+        val d = java.io.DataInputStream(ByteArrayInputStream(snapshot))
+        d.skipBytes(5); d.skipBytes(d.readUnsignedShort())
+        val out = LinkedHashMap<String, ByteArray>()
+        while (d.readUnsignedByte() == 1) {
+            val p = ByteArray(d.readUnsignedShort()).also { d.readFully(it) }.toString(Charsets.UTF_8)
+            out[p] = ByteArray(d.readLong().toInt()).also { d.readFully(it) }
+        }
+        return out
+    }
+
+    @Test fun aCrashAtAnyStepLosesNothingAndTheNextUnlockFinishes() {
+        val steps = listOf("prepared", "rewrapped", "rekeyed", "reseal:01KBX00000000000000000000A.env", "inbox", "words", "rec", "ks", "done")
+        for (step in steps) {
+            tmp.listFiles()!!.forEach { it.deleteRecursively() }
+            files.mkdirs(); vault.mkdirs(); inbox.mkdirs()
+            val (m1, e1) = vault()
+            val e2 = Recovery.newEntropy()
+            val rotation = KeyRotation(files, host)
+            rotation.beforeStep = { if (it == step) throw IllegalStateException("killed at $it") }
+            assertFailsWith<IllegalStateException>(step) { rotation.prepare(m1, e2); rotation.finish(m1) }
+
+            // no snapshot of a vault between two keys
+            if (rotation.pending()) assertFailsWith<io.github.namanwtf.engram.core.backup.SnapshotException>(step) { snapshot() }
+            // the next unlock: the master key the Keystore gives, whichever it is by now
+            val next = KeyRotation(files, host)
+            val m = next.finish(deviceMaster())
+            if (step == "prepared") {
+                assertContentEquals(m1, m, "a change that was never prepared is dropped")
+                assertWhole(m1, e1)
+            } else {
+                assertFalse(m.contentEquals(m1), step)
+                assertWhole(m, e2)
+            }
+        }
+    }
+
+    @Test fun aCrashThenARecoveryWithEitherWordsFinishes() {
+        for (step in listOf("rekeyed", "rec", "ks")) {
+            tmp.listFiles()!!.forEach { it.deleteRecursively() }
+            files.mkdirs(); vault.mkdirs(); inbox.mkdirs()
+            val (m1, e1) = vault()
+            val e2 = Recovery.newEntropy()
+            val rotation = KeyRotation(files, host)
+            rotation.beforeStep = { if (it == step) throw IllegalStateException("killed") }
+            assertFailsWith<IllegalStateException> { rotation.prepare(m1, e2); rotation.finish(m1) }
+            // the Keystore is gone: the words the person has (the old ones; the new ones once mk.rec was swapped) open mk.rec
+            val rec = File(vault, "mk.rec").readBytes()
+            val m = runCatching { VaultKeys.unwrapFromRecovery(rec, e1.copyOf()) }.getOrElse { VaultKeys.unwrapFromRecovery(rec, e2.copyOf()) }
+            val done = KeyRotation(files, host).finish(m)
+            assertWhole(done, e2)
+        }
+    }
+
+    @Test fun aFailedRekeyKeepsTheOldKeyWorkingUntilItIsFinished() {
+        val (m1, _) = vault()
+        val e2 = Recovery.newEntropy()
+        host.failRekey = true
+        val rotation = KeyRotation(files, host)
+        rotation.prepare(m1, e2)
+        assertFailsWith<IllegalStateException> { rotation.finish(m1) }
+        assertContentEquals(m1, deviceMaster(), "mk.ks still holds the old key")
+        assertTrue(rotation.pending())
+        host.failRekey = false
+        assertWhole(KeyRotation(files, host).finish(deviceMaster()), e2)
+    }
+
+    @Test fun aWrongKeyCannotFinishAChange() {
+        val (m1, _) = vault()
+        val rotation = KeyRotation(files, host)
+        rotation.prepare(m1, Recovery.newEntropy())
+        assertFailsWith<CryptoException> { rotation.finish(VaultKeys.newMasterKey()) }
+        assertTrue(rotation.pending())
+        assertNull(File(vault, "mk.ks").takeIf { !it.exists() })
+    }
+}

@@ -6,6 +6,7 @@ import io.github.namanwtf.engram.core.export.ExportFormat
 import io.github.namanwtf.engram.core.export.Exporter
 import io.github.namanwtf.engram.core.export.Phrase
 import io.github.namanwtf.engram.core.export.Restorer
+import io.github.namanwtf.engram.core.export.exportOf
 import io.github.namanwtf.engram.core.export.fixture
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewAttachment
@@ -248,12 +249,14 @@ class AutoBackupTest {
         val old = (1..3).map { f.clock += DAY; backup(f, p, keep = 5) }
         f.clock += DAY
         f.store.forgetter.forgetAll()
-        val forgotAt = f.clock
-        f.clock += 60_000
+        // what "forget everything" notes: exactly the names there now, never a time (a clock moved later must not reach new ones)
+        val noted = AutoBackup.bases(DirBackupFolder(dir), set)
+        assertEquals(3, noted.size)
+        f.clock -= 30 * DAY // the clock moved back: the backup made since carries an older time than those noted
         val since = backup(f, p, keep = 5)
         val other = BackupNames.base("0badcafe", f.clock - 9 * DAY) + BackupNames.FINAL
         File(dir, other).writeText("theirs")
-        assertEquals(3, AutoBackup.deleteBefore(DirBackupFolder(dir), set, forgotAt))
+        assertEquals(3, AutoBackup.deleteNamed(DirBackupFolder(dir), set, noted))
         assertEquals(listOf(other, since.name).sorted(), names())
         assertTrue(old.none { File(dir, it.name).exists() })
     }
@@ -271,6 +274,30 @@ class AutoBackupTest {
     }
 
     private companion object { const val DAY = 86_400_000L }
+    @Test fun aNameTheRotationCannotReadIsNotKept() {
+        val f = memory(); val p = Phrase(); val ledger = Ledger()
+        // a folder app that names the file "<name> (1).engram"
+        val odd = object : BackupFolder by DirBackupFolder(dir) {
+            override fun rename(from: String, to: String): String? {
+                val n = to.removeSuffix(BackupNames.FINAL) + " (1)" + BackupNames.FINAL
+                File(dir, from).renameTo(File(dir, n)); return n
+            }
+        }
+        assertFailsWith<IOException> { AutoBackup(odd, ledger).export(f.store, p.root, set, 3) }
+        assertEquals(emptyList(), names())
+        assertNull(ledger.writing)
+    }
+
+    @Test fun aBackupDatedFarAheadDoesNotHoldAPlaceForEver() {
+        val f = memory(); val p = Phrase()
+        val ahead = BackupNames.base(set, f.clock + 400 * DAY) + BackupNames.FINAL
+        File(dir, ahead).writeBytes(exportOf(f, p))
+        val a = backup(f, p, keep = 2)
+        f.clock += DAY
+        val b = backup(f, p, keep = 2)
+        assertEquals(listOf(a.name, b.name).sorted(), names(), "the one a year ahead went first")
+    }
+
 }
 
 class BackupHealthTest {

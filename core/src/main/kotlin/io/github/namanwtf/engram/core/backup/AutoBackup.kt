@@ -162,16 +162,25 @@ class AutoBackup(private val folder: BackupFolder, private val ledger: BackupLed
                 check(c, summary, bytes) { false }
                 c
             }
+            // a folder app that names the file otherwise (one that adds " (1)") would leave a file no rotation finds: not a backup
+            val named = BackupNames.parse(finalName)
+            if (named == null || named.partial || named.set != setId) {
+                ledger.writing = finalName
+                throw IOException("the folder named the backup $finalName")
+            }
             ledger.writing = null
             if (copy != null) runCatching { folder.delete(p) } // left behind, it is a .partial: the next run deletes it
             val (items, files, id) = done(summary, finalName)
             // 4. the new one is whole and named: now, and only now, the oldest go. A failure here costs space, not the backup.
-            val deleted = runCatching { rotate(setId, finalName, kept) }.getOrDefault(emptyList())
+            val deleted = runCatching { rotate(setId, finalName, kept, at) }.getOrDefault(emptyList())
             return BackupResult(finalName, bytes, items, files, id, kind, at, deleted)
         } catch (e: Throwable) {
             // nothing this run wrote stays under any name; older backups are as they were
-            if (ledger.writing != null) {
-                val gone = listOfNotNull(partial, copy).all { runCatching { folder.delete(it) }.getOrDefault(false) }
+            val w = ledger.writing
+            if (w != null) {
+                val present = runCatching { folder.list().map { it.name }.toSet() }.getOrNull()
+                val gone = (listOfNotNull(partial, copy) + w).distinct()
+                    .all { n -> (present != null && n !in present) || runCatching { folder.delete(n) }.getOrDefault(false) }
                 if (gone) ledger.writing = null // otherwise the next run deletes what is left
             }
             throw e
@@ -197,9 +206,12 @@ class AutoBackup(private val folder: BackupFolder, private val ledger: BackupLed
         }
     }
 
-    /** Keeps [newest] and the newest `keep - 1` other backups of [setId]; deletes the rest. Returns the names deleted. */
-    private fun rotate(setId: String, newest: String, keep: Int): List<String> {
-        val others = list(folder, setId).filter { it.name != newest }
+    /**
+     * Keeps [newest] and the newest `keep - 1` other backups of [setId]; deletes the rest. Returns the names deleted. A backup named
+     * for more than a day after [now] (made while the clock was wrong) counts as the oldest, so it cannot hold a place for ever.
+     */
+    private fun rotate(setId: String, newest: String, keep: Int, now: Long): List<String> {
+        val others = list(folder, setId, now).filter { it.name != newest }
         val old = others.drop(keep - 1)
         return old.mapNotNull { e -> e.name.takeIf { runCatching { folder.delete(it) }.getOrDefault(false) } }
     }
@@ -223,23 +235,34 @@ class AutoBackup(private val folder: BackupFolder, private val ledger: BackupLed
 
         private fun fraction(done: Long, total: Long): Float = if (total <= 0) 1f else (done.toFloat() / total).coerceIn(0f, 1f)
 
-        /** The good backups of [setId] in [folder], newest first. */
-        fun list(folder: BackupFolder, setId: String): List<BackupFolder.Entry> =
+        /** Further ahead of now than this, a backup's name is not believed (D134). */
+        const val FUTURE_SLACK_MS = 24L * 60 * 60 * 1000
+
+        /** The good backups of [setId] in [folder], newest first; one named for more than a day after [now] goes last. */
+        fun list(folder: BackupFolder, setId: String, now: Long = Long.MAX_VALUE - FUTURE_SLACK_MS): List<BackupFolder.Entry> =
             folder.list().mapNotNull { e -> BackupNames.parse(e.name)?.takeIf { !it.partial && it.set == setId }?.let { e to it } }
-                .sortedWith(compareByDescending<Pair<BackupFolder.Entry, BackupNames.Parsed>> { it.second.at }.thenByDescending { it.second.n })
+                .sortedWith(
+                    compareByDescending<Pair<BackupFolder.Entry, BackupNames.Parsed>> { if (it.second.at > now + FUTURE_SLACK_MS) Long.MIN_VALUE else it.second.at }
+                        .thenByDescending { it.second.n },
+                )
                 .map { it.first }
 
         /**
-         * "Delete old backups now" (after "forget everything", D134): deletes every backup of [setId] made before [before]
-         * (milliseconds; the time in its name, to the second), and any `.partial` of the set. Backups made since are kept. Returns how
-         * many were deleted.
+         * The backups of [setId] in [folder] now (good ones and any `.partial`), by their names without the extension: what "forget
+         * everything" notes, so "Delete old backups now" later deletes exactly these and nothing made since (D134).
          */
-        fun deleteBefore(folder: BackupFolder, setId: String, before: Long): Int {
+        fun bases(folder: BackupFolder, setId: String): Set<String> =
+            folder.list().mapNotNull { e -> BackupNames.parse(e.name)?.takeIf { it.set == setId }?.let { e.name.substringBeforeLast('.') } }.toSet()
+
+        /**
+         * "Delete old backups now" (after "forget everything", D134): deletes the backups of [setId] whose names were noted
+         * ([bases]), under either extension; nothing else. Returns how many were deleted.
+         */
+        fun deleteNamed(folder: BackupFolder, setId: String, bases: Set<String>): Int {
             var n = 0
             for (e in folder.list()) {
                 val p = BackupNames.parse(e.name) ?: continue
-                if (p.set != setId) continue
-                if (p.partial || p.at <= before) { if (folder.delete(e.name)) n++ } // to the second: one made in the same second goes too
+                if (p.set == setId && e.name.substringBeforeLast('.') in bases && folder.delete(e.name)) n++
             }
             return n
         }

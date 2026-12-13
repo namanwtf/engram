@@ -1,0 +1,215 @@
+package io.github.namanwtf.engram.core.vault
+
+import io.github.namanwtf.engram.core.crypto.Aead
+import io.github.namanwtf.engram.core.crypto.BackupWords
+import io.github.namanwtf.engram.core.crypto.CryptoException
+import io.github.namanwtf.engram.core.crypto.Hkdf
+import io.github.namanwtf.engram.core.crypto.SealedBox
+import io.github.namanwtf.engram.core.crypto.VaultKeys
+import io.github.namanwtf.engram.core.db.SqlDb
+import io.github.namanwtf.engram.core.inbox.Envelope
+import io.github.namanwtf.engram.core.inbox.SealedInbox
+import java.io.BufferedOutputStream
+import java.io.File
+import java.io.FileOutputStream
+
+/** What a change of the master key needs from the phone: the database (SQLCipher there) and the device key (the Keystore there). */
+interface RotationHost {
+    /** Opens the database file with [dbKey]; null when that key does not open it. */
+    fun openDb(dbKey: ByteArray): SqlDb?
+    /** Changes the key of the open database in place, all pages in one transaction (SQLCipher `PRAGMA rekey`). */
+    fun rekey(db: SqlDb, dbKey: ByteArray)
+    fun closeDb(db: SqlDb)
+    /** The master key wrapped by the device key (what `vault/mk.ks` holds). */
+    fun deviceWrap(master: ByteArray): ByteArray
+    /** Held while an envelope is written and while the inbox's key pair changes, so no envelope is sealed to a key on its way out. */
+    val inboxLock: Any
+}
+
+/**
+ * New backup words cut off the old ones (D140): a new master key, not only a new wrap of the old one. Every snapshot carries
+ * `mk.rec`, so if new words only wrapped the same master key again, the old words and any old snapshot would give the master key of
+ * every later snapshot. So "Make new words" (and "forget everything", which makes new words for an empty memory) changes everything
+ * the master key reaches:
+ *
+ * - the database: every attachment's wrapped file key is wrapped again under the new file key, then the database is re-keyed in place
+ *   (the attachment files themselves keep their own random keys and bytes: a file that was in an old snapshot is in it already, and a
+ *   newer one's key is only in the re-keyed database);
+ * - the inbox: a new key pair; envelopes still waiting are sealed again to the new public key;
+ * - `words.sealed`, `mk.rec` (under the new words) and `mk.ks` (under the device key).
+ *
+ * **A crash at any point loses nothing.** [prepare] writes the new keys beside the old ones (`vault/rotate.*`, never in a snapshot)
+ * and, last, `vault/rotate.ok`; from then on the change only goes forward, and [finish] picks it up wherever it stopped, at the next
+ * unlock or recovery. The new master key is kept in `rotate.back`, sealed under a key derived from the old master key, so either key
+ * finds it, without the Keystore. The old master key opens everything until the database is re-keyed, which is one transaction. While
+ * `rotate.ok` is there no snapshot is taken ([io.github.namanwtf.engram.core.backup.SnapshotFormat.ROTATION_MARKER]).
+ */
+class KeyRotation(filesDir: File, private val host: RotationHost) {
+    private val vault = File(filesDir, "vault")
+    private val inbox = File(filesDir, "inbox")
+    private fun f(name: String) = File(vault, name)
+
+    /** Test hook: called before each step, by name, so a test can stop the change there as a crash would. */
+    internal var beforeStep: (String) -> Unit = {}
+
+    /** A change was prepared and has not finished: [finish] it before the memory opens. */
+    fun pending(): Boolean = f(OK).exists()
+
+    /** Deletes the files of a change whose preparation never finished (nothing else was touched yet). */
+    fun discardUnprepared() {
+        if (pending()) return
+        for (n in FILES) { f(n).delete(); f("$n.tmp").delete() }
+    }
+
+    /**
+     * Prepares a change from [oldMaster] (the open memory's) to a new master key, for the new words [newEntropy]. Writes only new
+     * files; the old ones still open everything. The caller zeroes both arguments.
+     */
+    fun prepare(oldMaster: ByteArray, newEntropy: ByteArray) {
+        require(newEntropy.size == 32)
+        discardUnprepared()
+        check(!pending()) { "a change of key is already under way" }
+        val m2 = VaultKeys.newMasterKey()
+        val k2 = VaultKeys(m2.copyOf())
+        val back = backKey(oldMaster)
+        try {
+            write(BACK, Aead.seal(back, m2, BACK_AAD))
+            write(REC, VaultKeys.wrapForRecovery(m2, newEntropy))
+            write(WORDS, BackupWords.seal(k2, newEntropy))
+            val pair = SealedBox.generateKeyPair()
+            write(PUB, pair.public.encoded)
+            write(KEY, Aead.seal(k2.inbox, pair.private.encoded, INBOX_AAD))
+            beforeStep("prepared")
+            write(OK, "1".toByteArray()) // from here on the change only goes forward
+        } finally { m2.fill(0); k2.wipe(); back.fill(0) }
+    }
+
+    /**
+     * Finishes a prepared change, from wherever it stopped; [master] is the key the caller could open (from `mk.ks` or from
+     * `mk.rec`: the old one or, once those were swapped, the new one). Returns the new master key (the caller zeroes it). Without a
+     * prepared change, returns a copy of [master].
+     */
+    fun finish(master: ByteArray): ByteArray {
+        if (!pending()) { discardUnprepared(); return master.copyOf() }
+        // which key is [master]? the old one opens rotate.back; the new one does not
+        val back = f(BACK).takeIf { it.exists() }?.readBytes()
+        val m2: ByteArray
+        val m1: ByteArray?
+        val fromBack = back?.let { b -> backKey(master).let { k -> try { Aead.open(k, b, BACK_AAD) } catch (_: CryptoException) { null } finally { k.fill(0) } } }
+        if (fromBack != null) { m1 = master.copyOf(); m2 = fromBack } else { m1 = null; m2 = master.copyOf() }
+        val k1 = m1?.let { VaultKeys(it.copyOf()) }
+        val k2 = VaultKeys(m2.copyOf())
+        try {
+            // before anything is touched: the key taken as the new one must be the one the new words were sealed for
+            val words = (f(WORDS).takeIf { it.exists() } ?: f("words.sealed")).readBytes()
+            val rec = (f(REC).takeIf { it.exists() } ?: f("mk.rec")).readBytes()
+            BackupWords.open(k2, words, rec)?.fill(0) ?: throw CryptoException("this key does not finish the change of key")
+            rekeyDatabase(k1, k2)
+            swapInbox(k1, k2)
+            beforeStep("words")
+            if (f(WORDS).exists()) rename(WORDS, "words.sealed")
+            beforeStep("rec")
+            if (f(REC).exists()) rename(REC, "mk.rec")
+            beforeStep("ks")
+            writeFile(f("mk.ks"), host.deviceWrap(m2))
+            beforeStep("done")
+            f(BACK).delete()
+            f(OK).delete()
+            discardUnprepared()
+            return m2
+        } catch (t: Throwable) {
+            m2.fill(0)
+            throw t
+        } finally {
+            m1?.fill(0); k1?.wipe(); k2.wipe()
+        }
+    }
+
+    private fun rekeyDatabase(k1: VaultKeys?, k2: VaultKeys) {
+        val old = k1?.let { host.openDb(it.db) }
+        if (old != null) {
+            try {
+                // one transaction: every wrapped file key under the new file key, and the note that it was done
+                if (old.query("SELECT value FROM meta WHERE key = ?", listOf(META)) { it.getString(0) }.isEmpty()) {
+                    old.transaction {
+                        val rows = old.query("SELECT id, wrapped_key FROM attachments") { it.getString(0) to it.getBlob(1) }
+                        for ((id, wrapped) in rows) {
+                            val dek = try { Aead.open(k1.files, wrapped, id.toByteArray()) } catch (_: CryptoException) { continue } // unreadable before as after
+                            try { old.execute("UPDATE attachments SET wrapped_key = ? WHERE id = ?", listOf(Aead.seal(k2.files, dek, id.toByteArray()), id)) } finally { dek.fill(0) }
+                        }
+                        old.execute("INSERT INTO meta(key, value) VALUES(?, '1') ON CONFLICT(key) DO UPDATE SET value = '1'", listOf(META))
+                    }
+                }
+                beforeStep("rewrapped")
+                host.rekey(old, k2.db)
+                beforeStep("rekeyed")
+                old.execute("DELETE FROM meta WHERE key = ?", listOf(META))
+            } finally { host.closeDb(old) }
+            return
+        }
+        val db = host.openDb(k2.db) ?: throw CryptoException("neither the old nor the new key opens the database")
+        try { db.execute("DELETE FROM meta WHERE key = ?", listOf(META)) } finally { host.closeDb(db) }
+    }
+
+    private fun swapInbox(k1: VaultKeys?, k2: VaultKeys) {
+        if (!f(PUB).exists()) return // swapped already
+        val pub2 = f(PUB).readBytes()
+        val priv2 = Aead.open(k2.inbox, f(KEY).readBytes(), INBOX_AAD)
+        val pub1 = f("inbox.pub").readBytes()
+        val priv1 = k1?.let { k -> runCatching { Aead.open(k.inbox, f("inbox.key").readBytes(), INBOX_AAD) }.getOrNull() }
+        try {
+            synchronized(host.inboxLock) {
+                if (priv1 != null) {
+                    for (e in SealedInbox.envelopes(inbox, withFailed = true)) {
+                        beforeStep("reseal:${e.name}")
+                        reseal(e, priv1, pub1, priv2, pub2)
+                    }
+                }
+                beforeStep("inbox")
+                rename(KEY, "inbox.key")
+                rename(PUB, "inbox.pub")
+            }
+        } finally { priv2.fill(0); priv1?.fill(0) }
+    }
+
+    /** Seals [e] again to the new inbox key; one already sealed to it (a change that stopped half way) or one that never opened is left. */
+    private fun reseal(e: File, priv1: ByteArray, pub1: ByteArray, priv2: ByteArray, pub2: ByteArray) {
+        val already = runCatching { e.inputStream().buffered().use { Envelope.peekSource(priv2, pub2, it) } }.isSuccess
+        if (already) return
+        val c = try { e.inputStream().buffered(64 * 1024).use { Envelope.open(priv1, pub1, it, e.length()) } } catch (_: Throwable) { return }
+        val tmp = File(e.parentFile, e.name + ".tmp")
+        try {
+            FileOutputStream(tmp).use { fos -> val out = BufferedOutputStream(fos, 64 * 1024); Envelope.sealTo(pub2, c, out); out.flush(); fos.fd.sync() }
+            if (!tmp.renameTo(e)) throw java.io.IOException("could not seal ${e.name} again")
+        } finally { tmp.delete(); c.attachments.forEach { it.bytes.fill(0) } }
+    }
+
+    private fun backKey(master: ByteArray): ByteArray = Hkdf.derive(master, null, "engram/rotate-back/v1")
+
+    private fun write(name: String, bytes: ByteArray) = writeFile(f(name), bytes)
+
+    private fun rename(from: String, to: String) {
+        val a = f(from); val b = f(to)
+        if (!a.renameTo(b)) { b.delete(); if (!a.renameTo(b)) throw java.io.IOException("could not put $to in place") }
+    }
+
+    companion object {
+        const val OK = "rotate.ok"
+        const val BACK = "rotate.back"
+        const val REC = "rotate.rec"
+        const val WORDS = "rotate.words"
+        const val PUB = "rotate.pub"
+        const val KEY = "rotate.key"
+        val FILES = listOf(BACK, REC, WORDS, PUB, KEY)
+        private const val META = "key_rotation_rewrapped"
+        private val BACK_AAD = "engram/rotate-back/v1".toByteArray()
+        /** The same associated data the vault seals `inbox.key` with. */
+        val INBOX_AAD = "engram/inbox-key/v1".toByteArray()
+
+        fun writeFile(target: File, bytes: ByteArray) {
+            val tmp = File(target.parentFile, target.name + ".tmp")
+            FileOutputStream(tmp).use { it.write(bytes); it.flush(); it.fd.sync() }
+            if (!tmp.renameTo(target)) { target.delete(); check(tmp.renameTo(target)) { "could not write ${target.name}" } }
+        }
+    }
+}
