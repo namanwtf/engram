@@ -69,8 +69,7 @@ class CallsPlacesModel(private val c: AppController, private val scope: Coroutin
             // the stay that is open ends where the pause begins; nothing is kept during it
             if (source == CaptureSource.PLACES) withContext(Dispatchers.IO) { runCatching { PlacesSource.processNow(c.app, flush = true) } }
             pauses.pause(source.wire, now, until)
-            // no location request while paused: nothing wakes Engram for a fix it would drop (armed again on resume, or at the next
-            // unlock or return to Engram after the pause ended)
+            // while paused: no GPS request; "until I resume" removes the passive one too (D146, PlacesSource.requests)
             if (source == CaptureSource.PLACES) withContext(Dispatchers.IO) { runCatching { PlacesSource.arm(c.app) } }
             c.mutate { audit.log("user", "source_paused", source.wire, "", 1) }
             tick.value++

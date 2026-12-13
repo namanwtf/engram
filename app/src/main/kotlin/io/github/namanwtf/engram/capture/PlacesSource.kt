@@ -141,15 +141,16 @@ object PlacesSource {
     }
 
     /**
-     * Makes the location requests follow the copied switch, the access, the pause and the GPS choice. Called with every change, when a
-     * pause is set or ended, when the memory opens, when Engram comes to the front, and at boot. Switched off, the buffer is cleared
+     * Makes the location requests follow the copied switch, the access, the pause ([requests]) and the GPS choice. Called with every
+     * change, when a pause is set or ended, when the memory opens, when Engram comes to the front, and at boot. Switched off, the buffer is cleared
      * after the requests are removed, so a fix that was on its way is not left behind.
      */
     @SuppressLint("MissingPermission")
     fun arm(context: Context) {
         val on = AppPrefs(context).sourceOn(CaptureSource.PLACES.wire, false)
-        val paused = SourcePauses(context).pausedAt(CaptureSource.PLACES.wire, System.currentTimeMillis())
-        if (!on || paused || !hasAccess(context)) {
+        val pauseEnd = SourcePauses(context).endAt(CaptureSource.PLACES.wire, System.currentTimeMillis())
+        val want = requests(on, hasAccess(context), pauseEnd, gpsOn(context) && hasPrecise(context))
+        if (!want.passive) {
             disarm(context)
             if (!on) FixBuffer.clear(context)
             return
@@ -157,9 +158,25 @@ object PlacesSource {
         val lm = context.getSystemService(LocationManager::class.java) ?: return
         runCatching { lm.requestLocationUpdates(LocationManager.PASSIVE_PROVIDER, PASSIVE_INTERVAL_MS, PASSIVE_MIN_DISTANCE_M, intent(context, REQ_PASSIVE)) }
         val gps = intent(context, REQ_GPS)
-        if (gpsOn(context) && hasPrecise(context) && runCatching { LocationManager.GPS_PROVIDER in lm.allProviders }.getOrDefault(false)) {
+        if (want.gps && runCatching { LocationManager.GPS_PROVIDER in lm.allProviders }.getOrDefault(false)) {
             runCatching { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, GPS_INTERVAL_MS, GPS_MIN_DISTANCE_M, gps) }
         } else runCatching { lm.removeUpdates(gps) }
+    }
+
+    /** Which location requests Engram holds. */
+    data class Requests(val passive: Boolean, val gps: Boolean)
+
+    /**
+     * The requests for the switch [on], the [access], the pause that holds now (its end, [Long.MAX_VALUE] for "until I resume", null
+     * for none) and whether GPS now and then is chosen ([gps], with precise location). A timed pause keeps the throttled passive request
+     * (its fixes are dropped where they arrive, at no cost) so Places goes on by itself when the pause ends, with nothing to wake
+     * Engram; only GPS, which costs battery, is stopped. "Until I resume" stops both.
+     */
+    fun requests(on: Boolean, access: Boolean, pauseEnd: Long?, gps: Boolean): Requests = when {
+        !on || !access -> Requests(passive = false, gps = false)
+        pauseEnd == Long.MAX_VALUE -> Requests(passive = false, gps = false)
+        pauseEnd != null -> Requests(passive = true, gps = false)
+        else -> Requests(passive = true, gps = gps)
     }
 
     fun disarm(context: Context) {
@@ -227,8 +244,9 @@ object PlacesSource {
 
     /** "Delete this hour / day" of places: the fixes still waiting in that time (the memory's part is done by the store). */
     fun dropFixes(context: Context, from: Long, to: Long) {
+        val end = minOf(to, System.currentTimeMillis()) // never past now, as the store's cut: later fixes are new places
         context.engram.vault.withSealedOpener { open ->
-            for ((file, fix) in FixBuffer.readAll(context, open)) if (fix.t < to) file.delete()
+            for ((file, fix) in FixBuffer.readAll(context, open)) if (fix.t < end) file.delete()
         }
         lastKept.set(null)
     }

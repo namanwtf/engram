@@ -113,7 +113,7 @@
     <string name="places_none">No named places yet. When you spend time somewhere on two days, Engram asks you to name it.</string>
     <string name="places_battery">Passive only: Engram uses only the location other apps already asked Android for. No extra battery, no request of its own, no online location service. It may miss places where no app asked for your location.</string>
     <string name="places_gps">Use GPS now and then</string>
-    <string name="places_gps_body">Engram also asks the GPS receiver for your location at most every 15 minutes, after you moved 100 m. GPS works offline. It costs some battery: more while you move, little while you stay.</string>
+    <string name="places_gps_body">Engram also asks the GPS receiver for your location at most every 15 minutes, after you moved 100 m. Engram sends nothing for it, but when the GPS starts, the phone itself may download satellite help data. It costs some battery: more while you move, little while you stay.</string>
     <string name="places_gps_needs_precise">Needs precise location.</string>
     <string name="places_coarse_note">Approximate location only: stays are told apart by area (about 2 km).</string>
 </resources>
