@@ -26,6 +26,7 @@ import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.EventRecord
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.ItemKind
+import io.github.namanwtf.engram.core.model.LocalOnly
 import io.github.namanwtf.engram.core.model.NewCapture
 import io.github.namanwtf.engram.core.model.RecognizedText
 import io.github.namanwtf.engram.core.model.Sensitivity
@@ -84,6 +85,8 @@ class MemoryStore(
     val search = SearchEngine(this)
     val cards = CardEngine(this)
     val forgetter = Forgetter(this, keys, blobs)
+    /** Calls and places (D140 to D144). */
+    val local = LocalSources(this)
 
     /** Loads vectors into memory after unlock. Vectors from another model are recomputed lazily by [reindexVectors]. */
     fun open() = synchronized(lock) {
@@ -172,6 +175,7 @@ class MemoryStore(
                 for (p in c.people) graph.mention(itemId, "person", p, 0.9f, null, "user")
                 if (!c.sender.isNullOrBlank()) graph.mention(itemId, "person", c.sender, 0.95f, null, "sender")
                 writeSourceFacts(itemId, c)
+                local.write(itemId, c)
                 analyze(itemId)
                 audit.log(c.actor, "write", sens.wire, c.source.wire, 1)
                 metrics.bump(Metrics.QUIET)
@@ -208,6 +212,7 @@ class MemoryStore(
                 listOf(c.title, c.text, c.dueAt, sens.wire, now(), hash, itemId),
             )
             writeSourceFacts(itemId, c)
+            local.write(itemId, c)
             if (collectOrphans) graph.collectOrphans() // an attendee who left the event and is named nowhere else
             analyze(itemId)
             audit.log(c.actor, "update", sens.wire, c.source.wire, 1)
@@ -254,7 +259,9 @@ class MemoryStore(
     private fun fingerprint(c: NewCapture): String {
         val e = c.event
         val parts = listOf(c.kind.wire, c.title, c.text, c.dueAt?.toString() ?: "", c.sensitivity?.wire ?: "",
-            e?.let { listOf(it.calendarId, it.eventId, it.start, it.end, it.allDay, it.location, it.attendees.joinToString("\u0001")).joinToString("\u0002") } ?: "")
+            e?.let { listOf(it.calendarId, it.eventId, it.start, it.end, it.allDay, it.location, it.attendees.joinToString("\u0001")).joinToString("\u0002") } ?: "",
+            c.call?.let { listOf(it.number, it.name ?: "", it.type.wire, it.startedAt, it.durationS).joinToString("\u0002") } ?: "",
+            c.stay?.let { listOf(it.lat, it.lon, it.accuracyM, it.arrivedAt, it.leftAt).joinToString("\u0002") } ?: "")
         val d = MessageDigest.getInstance("SHA-256").digest(parts.joinToString("\u0000").toByteArray(Charsets.UTF_8))
         return d.joinToString("") { "%02x".format(it) }
     }
@@ -281,7 +288,8 @@ class MemoryStore(
             val item = getItemInternal(itemId) ?: return@transaction
             val ctx = ExtractionContext(item.createdAt, zone, item.direction, item.sender)
             // the text read from the item's pictures is analysed after its own text (spans index into AnalysedText.of(item))
-            val found = extractor.extract(AnalysedText.of(item), ctx)
+            // calls and stays are what their source said, not text to read (D142): no rule runs on them, no gist is made
+            val found = if (LocalOnly.isLocalOnly(item)) emptyList() else extractor.extract(AnalysedText.of(item), ctx)
             graph.replaceExtractions(item, found, extractor)
             writeGist(item)
             // the full-text row also carries what was extracted, so "asha" finds "Hi A." from a person named Asha
@@ -333,6 +341,10 @@ class MemoryStore(
      * [GistRules]. Only the rules' columns are written; the person's own title and summary are never touched.
      */
     private fun writeGist(item: Item) {
+        if (LocalOnly.isLocalOnly(item)) {
+            db.execute("UPDATE items SET auto_title = '', auto_summary = '', gist_v = ? WHERE id = ?", listOf(GistRules.VERSION, item.id))
+            return
+        }
         val ctx = ExtractionContext(item.createdAt, zone, item.direction, item.sender)
         val facts = graph.extractionsOf(item.id).filter { it.userState != UserState.REJECTED }
             .map { GistFact(it.kind, it.value, it.start, it.end, it.confidence, it.epochMs, it.attrs) }
@@ -578,13 +590,14 @@ class MemoryStore(
     }
 
     /** A page of items, newest first, not archived, filtered and cut in SQL: [offset] and [limit] are applied by the database. */
-    fun itemsPage(limit: Int, offset: Int, kinds: Set<ItemKind>?, since: Long?, allowed: Set<Sensitivity>): List<Item> = synchronized(lock) {
+    fun itemsPage(limit: Int, offset: Int, kinds: Set<ItemKind>?, since: Long?, allowed: Set<Sensitivity>, shareableOnly: Boolean = false): List<Item> = synchronized(lock) {
         if (limit <= 0 || offset < 0 || allowed.isEmpty() || (kinds != null && kinds.isEmpty())) return emptyList()
         val where = ArrayList<String>(); val args = ArrayList<Any?>()
         where += "state != 'archived'"
         where += "sensitivity IN (${allowed.joinToString(",") { "'${it.wire}'" }})"
         if (kinds != null) { where += "kind IN (${kinds.joinToString(",") { "?" }})"; kinds.forEach { args += it.wire } }
         if (since != null) { where += "created_at >= ?"; args += since }
+        if (shareableOnly) where += LocalOnly.SQL_SHAREABLE
         args += limit; args += offset
         db.query("SELECT $ITEM_COLS FROM items WHERE ${where.joinToString(" AND ")} ORDER BY created_at DESC, rid DESC LIMIT ? OFFSET ?", args) { toItem(it) }.map { withExtras(it) }
     }
@@ -729,6 +742,8 @@ class MemoryStore(
             Attachment(it.getString(0), it.getString(1), it.getString(2), it.getString(3), it.getLong(4), it.getLong(5))
         },
         recognized = recognizedInternal(i.id),
+        call = if (i.kind == ItemKind.CALL) local.callOf(i.id) else null,
+        stay = if (i.kind == ItemKind.STAY) local.stayOf(i.id) else null,
     )
 
     companion object {

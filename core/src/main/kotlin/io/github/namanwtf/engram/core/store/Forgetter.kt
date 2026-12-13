@@ -50,6 +50,9 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
                 store.consents.set(source.wire, false, "switched off when everything from it was forgotten")
                 db.execute("DELETE FROM capture_consents WHERE source LIKE ?", listOf(source.wire + ":%"))
             }
+            // the named places go with the stays; the call log is not read again before now, so the calls do not come back (D144)
+            if (source == CaptureSource.PLACES) db.execute("DELETE FROM places")
+            if (source == CaptureSource.CALL_LOG) store.local.restartCallCursor()
             if (ids.isEmpty()) store.audit.log("user", "forget", "source:${source.wire}", "source:${source.wire}", 0) // asked, even if nothing was there
         }
         compact()
@@ -93,6 +96,8 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
                     db.execute("UPDATE items SET sender = NULL WHERE id = ?", listOf(itemId))
                     db.execute("DELETE FROM cards WHERE kind = 'reply_owed' AND item_id = ?", listOf(itemId))
                 }
+                // a call keeps the name the phone gave it: it goes too, the number stays
+                store.local.dropCallNames(itemId, names)
             }
             for (cid in db.query("SELECT id FROM commitments WHERE entity_id = ?", listOf(entityId)) { it.getString(0) }) db.execute("DELETE FROM cards WHERE dedupe_key = ?", listOf("follow_up:$cid"))
             dropEntity(entityId)
@@ -116,7 +121,7 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
         val r = forgetItems(ids, "all", tombstone = false)
         db.transaction {
             db.execute("INSERT INTO forget_lock(id) VALUES(1)")
-            for (t in listOf("links", "commitments", "entity_aliases", "entities", "extractions", "recognized_text", "cards", "jobs", "transcripts", "pending_confirmations", "events", "source_tombstones")) db.execute("DELETE FROM $t")
+            for (t in listOf("links", "commitments", "entity_aliases", "entities", "extractions", "recognized_text", "cards", "jobs", "transcripts", "pending_confirmations", "events", "source_tombstones", "calls", "stays", "places")) db.execute("DELETE FROM $t")
             HealthMarks.forget(db, null)
             db.execute("DELETE FROM forget_lock")
         }
@@ -157,6 +162,8 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
                 db.execute("DELETE FROM jobs WHERE item_id = ?", listOf(id))
                 db.execute("DELETE FROM transcripts WHERE item_id = ?", listOf(id))
                 db.execute("DELETE FROM cards WHERE item_id = ?", listOf(id))
+                db.execute("DELETE FROM calls WHERE item_id = ?", listOf(id))
+                db.execute("DELETE FROM stays WHERE item_id = ?", listOf(id))
                 // a request names the item either alone ("forget") or as the last part of "card|action|item"
                 db.execute("DELETE FROM pending_confirmations WHERE payload = ? OR payload LIKE ? ESCAPE '!'", listOf(id, "%|" + id.replace("!", "!!").replace("%", "!%").replace("_", "!_")))
                 db.execute("DELETE FROM items WHERE id = ?", listOf(id))
@@ -206,6 +213,6 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
 
     companion object {
         /** Sources that read on their own: forgetting everything from one also switches it off. */
-        val SWITCHED_OFF_BY_FORGET = setOf(CaptureSource.NOTIFICATION, CaptureSource.CALENDAR)
+        val SWITCHED_OFF_BY_FORGET = setOf(CaptureSource.NOTIFICATION, CaptureSource.CALENDAR, CaptureSource.CALL_LOG, CaptureSource.PLACES)
     }
 }
