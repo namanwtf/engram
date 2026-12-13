@@ -356,7 +356,18 @@ object Schema {
 
     init { check(MIGRATIONS.size == VERSION) }
 
-    /** Brings [db] to the current version. Safe to call on every open. */
+    /**
+     * Indexes that need no schema version (D151): only `CREATE INDEX IF NOT EXISTS`, run on every open after the migrations, so a
+     * database made by an earlier build gets them at its next open. Never a table or a column (those are migrations, and the export
+     * must know them). The Day page reads each source of a day through an index on time; these are the two time columns it reads that
+     * had none: when a calendar event starts (`items.due_at`) and when a promise is due (`commitments.due_at`).
+     */
+    val INDEXES: String = """
+        CREATE INDEX IF NOT EXISTS items_due ON items(due_at) WHERE due_at IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS commitments_due ON commitments(due_at) WHERE due_at IS NOT NULL;
+    """.trimIndent()
+
+    /** Brings [db] to the current version, then makes sure of [INDEXES]. Safe to call on every open. */
     fun migrate(db: SqlDb) {
         val current = db.queryOne("PRAGMA user_version") { it.getInt(0) } ?: 0
         check(current <= VERSION) { "database is from a newer Engram (schema $current, this build knows $VERSION)" }
@@ -366,5 +377,6 @@ object Schema {
                 db.execute("PRAGMA user_version = ${v + 1}")
             }
         }
+        db.transaction { db.executeScript(INDEXES) }
     }
 }
