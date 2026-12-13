@@ -15,6 +15,8 @@ class SessionModels(val controller: AppController, val scope: CoroutineScope) {
     val backup = BackupModel(controller, scope)
     /** AI from Atom (D110): off until the person turns it on; every request is a tap. */
     val ai = AiModel(controller, scope)
+    /** "Set up Engram" and the health of the sources (D120, D122): computed when the memory opens or changes, and on return to a screen. */
+    val setup = SetupModel(controller, scope)
     /** Pictures for the lists and the item screen, decoded from the encrypted files when shown; nothing is cached on disk. */
     val pictures = PictureLoader { id, max -> item.picture(id, max) }
 }

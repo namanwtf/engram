@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Key
@@ -51,12 +52,14 @@ import io.github.namanwtf.engram.ui.privacy.LinkSection
 import io.github.namanwtf.engram.ui.privacy.LockSection
 import io.github.namanwtf.engram.ui.privacy.MetricsSection
 import io.github.namanwtf.engram.ui.privacy.ModelsSection
+import io.github.namanwtf.engram.ui.setup.SetupScreen
 import io.github.namanwtf.engram.ui.state.LockSettings
 import io.github.namanwtf.engram.ui.state.SessionModels
 import io.github.namanwtf.engram.ui.theme.Spacing
 
 /** The pages of Settings, in the order they are listed. */
 enum class SettingsPage(val titleRes: Int, val bodyRes: Int, val icon: ImageVector) {
+    SETUP(R.string.settings_setup, R.string.settings_setup_body, Icons.Outlined.Checklist),
     SOURCES(R.string.settings_sources, R.string.settings_sources_body, Icons.Outlined.Tune),
     BACKUP(R.string.settings_backup, R.string.settings_backup_body, Icons.Outlined.Key),
     MODELS(R.string.settings_models, R.string.settings_models_body, Icons.Outlined.Memory),
@@ -64,7 +67,7 @@ enum class SettingsPage(val titleRes: Int, val bodyRes: Int, val icon: ImageVect
     FORGET(R.string.settings_forget, R.string.settings_forget_body, Icons.Outlined.DeleteSweep),
 }
 
-/** Settings, reached from the gear on Home: five plain rows, each opening its page. */
+/** Settings, reached from the gear on Home: plain rows, each opening its page ("Set up Engram" first, D120). */
 @Composable
 fun SettingsList(selected: SettingsPage?, onOpen: (SettingsPage) -> Unit, onBack: (() -> Unit)?) {
     ScreenFrame(title = stringResource(R.string.settings_title), onBack = onBack) {
@@ -99,10 +102,11 @@ private fun SettingsRow(p: SettingsPage, selected: Boolean, onClick: () -> Unit)
     }
 }
 
-/** One page of Settings. */
+/** One page of Settings. [onOpenPage]: another page, opened from this one (the setup guide links to Sources, Models and Backup). */
 @Composable
-fun SettingsPageScreen(page: SettingsPage, models: SessionModels, onBack: (() -> Unit)?) {
+fun SettingsPageScreen(page: SettingsPage, models: SessionModels, onBack: (() -> Unit)?, onOpenPage: (SettingsPage) -> Unit = {}) {
     if (page == SettingsPage.BACKUP) { BackupScreen(models, onBack); return }
+    if (page == SettingsPage.SETUP) { SetupScreen(models.setup, onBack, onOpenPage); return }
     val privacy = models.privacy
     val state by privacy.state.collectAsStateWithLifecycle()
     val lock by privacy.lockSettings.collectAsStateWithLifecycle()
@@ -133,7 +137,7 @@ fun SettingsPageScreen(page: SettingsPage, models: SessionModels, onBack: (() ->
                         MetricsSection(state.metrics)
                     }
                     SettingsPage.FORGET -> ForgetSection(state, privacy)
-                    SettingsPage.BACKUP -> Unit
+                    SettingsPage.BACKUP, SettingsPage.SETUP -> Unit
                 }
             }
         }

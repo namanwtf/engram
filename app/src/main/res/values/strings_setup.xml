@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings > Set up Engram (D120) -->
+    <string name="settings_setup">Set up Engram</string>
+    <string name="settings_setup_body">Permissions, running in the background, models and backup, step by step</string>
+    <string name="setup_intro">Each step says why it helps. Do them at your pace: Engram works without the ones you skip.</string>
+    <plurals name="setup_progress">
+        <item quantity="one">%1$d of %2$d step done</item>
+        <item quantity="other">%1$d of %2$d steps done</item>
+    </plurals>
+
+    <string name="setup_status_done">Done</string>
+    <string name="setup_status_needed">Needed</string>
+    <string name="setup_status_not_possible">Not possible on this phone</string>
+    <string name="setup_status_coming">Coming</string>
+
+    <string name="setup_sources_title">Choose what Engram keeps</string>
+    <string name="setup_sources_why">Screenshots, notifications from apps you pick, your calendar: each stays off until you switch it on.</string>
+    <string name="action_open_sources">Open sources</string>
+
+    <string name="setup_source_screenshot_why">Needs photo access to notice a new screenshot.</string>
+    <string name="setup_source_notification_why">Needs notification access to keep notifications from the apps you pick.</string>
+    <string name="setup_source_calendar_why">Needs calendar access to read the calendars you choose.</string>
+    <string name="setup_source_restricted">Engram was installed from a file: Android may first ask you to allow restricted settings. Engram shows you how.</string>
+    <string name="action_allow">Allow</string>
+
+    <string name="setup_apps_title">Pick apps for notifications</string>
+    <string name="setup_apps_why">Nothing is kept until you add apps to the list.</string>
+    <string name="action_pick_apps">Pick apps</string>
+
+    <string name="setup_notify_title">Let Engram notify you</string>
+    <string name="setup_notify_why">For reminders you set, and soon a morning brief and a night review: two a day, at times you choose.</string>
+    <string name="setup_notify_explain_title">Let Engram post notifications?</string>
+    <string name="setup_notify_explain_body">Engram posts only what you ask for: a reminder you set and, in a coming version, one morning brief and one night review a day. Nothing from your memory is shown on the lock screen. Android asks next.</string>
+    <string name="setup_notify_settings_body">Android will not ask again. In the settings that open, allow notifications for Engram.</string>
+    <string name="action_allow_notifications">Allow notifications</string>
+
+    <string name="setup_battery_title">Let Engram run in the background</string>
+    <string name="setup_battery_why">So battery saving does not stop Engram while it waits for a screenshot or a notification. Engram runs no timers: it wakes only when the phone hands it something.</string>
+    <string name="setup_battery_explain_title">Let Engram run in the background?</string>
+    <string name="setup_battery_explain_body">Android will ask whether Engram may always run in the background. Engram does no work on a timer and never keeps the phone awake: it only wakes when the phone hands it a screenshot or a notification, so this costs almost no battery. You can change it back in Android\'s battery settings.</string>
+    <string name="setup_battery_list_body">Android will not show its question again. In the list that opens, find Engram and choose \"Don\'t optimise\" (some phones say \"Unrestricted\" or \"Allow\").</string>
+    <string name="setup_battery_unknown">This phone does not say whether Engram is held back.</string>
+    <string name="action_allow_background">Allow</string>
+    <string name="action_open_battery_settings">Open battery settings</string>
+
+    <string name="setup_maker_title">Your phone\'s own settings</string>
+    <string name="setup_maker_why">Some phones stop apps in the background on top of Android\'s rules. Engram cannot see these settings: tell it when you have changed them.</string>
+    <string name="setup_maker_none">This phone adds nothing to Android\'s own rules.</string>
+    <string name="setup_maker_fallback">If the page does not open, Engram opens its App info: look there for Battery or App launch.</string>
+    <string name="action_open_app_launch">Open app launch</string>
+    <string name="action_open_maker_battery">Open battery</string>
+    <string name="action_maker_done">I changed these</string>
+    <string name="action_maker_undo">Not done yet</string>
+
+    <string name="maker_honor_name">Honor (MagicOS)</string>
+    <string name="maker_honor_steps">1. Tap Open app launch (or Settings, Battery, App launch).\n2. Find Engram and switch off Manage automatically.\n3. In the window that opens, switch on Auto-launch, Secondary launch and Run in background, then OK.\n4. In Recent apps, pull Engram\'s card down to lock it, so cleaning up does not close it.</string>
+    <string name="maker_huawei_name">Huawei (EMUI)</string>
+    <string name="maker_huawei_steps">1. Tap Open app launch (or Phone Manager, App launch).\n2. Find Engram and switch off Manage automatically.\n3. Switch on Auto-launch, Secondary launch and Run in background, then OK.\n4. In Recent apps, pull Engram\'s card down to lock it.</string>
+    <string name="maker_xiaomi_name">Xiaomi, Redmi, POCO (MIUI, HyperOS)</string>
+    <string name="maker_xiaomi_steps">1. Tap Open app launch and switch Autostart on for Engram.\n2. Tap Open battery and choose No restrictions.\n3. In Recent apps, long-press Engram\'s card and tap the lock.</string>
+    <string name="maker_oppo_name">Oppo, Realme, OnePlus (ColorOS, OxygenOS)</string>
+    <string name="maker_oppo_steps">1. Tap Open app launch and allow Auto launch (or Startup manager) for Engram.\n2. Tap Open battery, or in Engram\'s App info choose Battery usage and allow background activity.\n3. In Recent apps, lock Engram\'s card.</string>
+    <string name="maker_vivo_name">Vivo, iQOO (Funtouch, OriginOS)</string>
+    <string name="maker_vivo_steps">1. Tap Open app launch and allow Engram to start in the background (Autostart).\n2. Tap Open battery and allow high background power use for Engram.\n3. In Recent apps, lock Engram\'s card.</string>
+    <string name="maker_samsung_name">Samsung (One UI)</string>
+    <string name="maker_samsung_steps">1. Tap Open battery: make sure Engram is not in Sleeping apps or Deep sleeping apps.\n2. Add Engram to Never sleeping apps.\n3. In Engram\'s App info, Battery, choose Unrestricted.</string>
+    <string name="maker_asus_name">Asus (ZenUI)</string>
+    <string name="maker_asus_steps">1. Tap Open app launch and allow Auto-start for Engram.\n2. Tap Open battery and leave Engram out of the power saver\'s clean-up.</string>
+    <string name="maker_meizu_name">Meizu (Flyme)</string>
+    <string name="maker_meizu_steps">1. Tap Open battery and allow Engram to run in the background.\n2. In Recent apps, lock Engram\'s card.</string>
+    <string name="maker_nokia_name">Nokia (HMD)</string>
+    <string name="maker_nokia_steps">1. Tap Open battery and take Engram out of the power saver\'s list.\n2. In Engram\'s App info, Battery, choose Unrestricted.</string>
+    <string name="maker_transsion_name">Tecno, Infinix, itel (HiOS, XOS)</string>
+    <string name="maker_transsion_steps">1. Tap Open app launch and allow Auto-start for Engram.\n2. In Phone Master, leave Engram out of the clean-up and the power saving list.\n3. In Recent apps, lock Engram\'s card.</string>
+
+    <string name="setup_models_title">Models for pictures and voice</string>
+    <string name="setup_models_why">To read text in screenshots and turn voice notes into text on this phone. The files are imported once.</string>
+    <string name="setup_models_some">Some are imported.</string>
+    <string name="action_open_models">Open models</string>
+
+    <string name="setup_backup_title">Automatic backup</string>
+    <string name="setup_backup_why">An encrypted copy in a folder you choose, with no network.</string>
+    <string name="setup_backup_coming">Coming in a later version. Until then, export by hand in Settings, Backup.</string>
+
+    <string name="setup_lock_title">Screen lock</string>
+    <string name="setup_lock_why">Engram opens with your screen lock. Without one, anyone holding the phone can open it.</string>
+    <string name="action_open_security">Open security settings</string>
+
+    <string name="setup_words_title">Backup words</string>
+    <string name="setup_words_why">The only way to open a backup on a new phone.</string>
+    <string name="action_show_words">Show backup words</string>
+
+    <!-- Health (D122): how the sources that keep things by themselves are doing -->
+    <string name="health_title">How the sources are doing</string>
+    <string name="health_ok">Everything that keeps things by itself looks fine.</string>
+    <string name="health_checking">Still filing what came in while Engram was locked.</string>
+    <string name="health_none">No source that keeps things by itself is on.</string>
+    <string name="health_learning">Still learning its usual rhythm</string>
+    <string name="health_nothing">Nothing kept yet</string>
+    <string name="health_normal">Working</string>
+    <string name="health_quiet">Unusually quiet</string>
+    <string name="health_rate_less">Less than one a day</string>
+    <plurals name="health_rate">
+        <item quantity="one">About %d a day</item>
+        <item quantity="other">About %d a day</item>
+    </plurals>
+    <string name="health_calendar_note">Read when Engram opens, so its quiet times are not judged.</string>
+
+    <string name="health_access_lost">%1$s: Android no longer allows it. Nothing new is kept.</string>
+    <string name="health_listener_stopped">Notifications: the phone stopped Engram\'s listener. Nothing new is kept.</string>
+    <string name="health_job_stopped">Screenshots: the phone stopped Engram\'s watcher (%1$s).</string>
+    <string name="health_job_overdue">Screenshots: one has waited since %1$s. The phone may be stopping Engram.</string>
+    <string name="health_quiet_line">%1$s: nothing since %2$s, much longer than usual.</string>
+    <string name="action_allow_again">Allow again</string>
+    <string name="action_reconnect">Reconnect</string>
+    <string name="action_check">Check</string>
+
+    <!-- Home -->
+    <string name="home_setup_title">Set up Engram</string>
+    <plurals name="home_setup_body">
+        <item quantity="one">%1$d of %2$d step done. A few minutes, at your pace.</item>
+        <item quantity="other">%1$d of %2$d steps done. A few minutes, at your pace.</item>
+    </plurals>
+    <string name="home_setup_open">Continue</string>
+    <string name="home_setup_dismiss">Not now</string>
+</resources>

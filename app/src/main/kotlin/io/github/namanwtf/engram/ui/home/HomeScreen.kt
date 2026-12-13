@@ -21,6 +21,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
@@ -64,9 +65,16 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.ai.AiError
+import io.github.namanwtf.engram.core.health.HealthFix
+import io.github.namanwtf.engram.core.health.HealthProblem
+import io.github.namanwtf.engram.core.model.CaptureSource
+import io.github.namanwtf.engram.ui.setup.ProblemRow
+import io.github.namanwtf.engram.ui.state.SetupGuide
 import io.github.namanwtf.engram.core.model.Card
 import io.github.namanwtf.engram.core.model.CardAction
 import io.github.namanwtf.engram.core.model.Entity
@@ -113,11 +121,22 @@ interface HomeActions {
     fun closeCardAi() {}
     fun aiApproval(error: AiError, provider: String?) {}
     fun copied() {}
+
+    // setup and health (D120, D122)
+    fun openSetup() {}
+    fun dismissSetup() {}
+    fun fixHealth(p: HealthProblem) {}
 }
+
+/** What Home shows of the setup guide and the health report: the quiet card ([progress] done of all) and the one line when something is wrong. */
+data class HomeSetup(val progress: Pair<Int, Int>? = null, val problem: HealthProblem? = null, val labels: Map<String, String> = emptyMap())
 
 /** Home (D102): search on top, then "For you" (what needs a look) and "Everything" (every capture, newest first). */
 @Composable
-fun HomeScreen(models: SessionModels, selectedItemId: String?, onOpenItem: (String) -> Unit, onOpenPerson: (String) -> Unit, onSettings: () -> Unit, onOpenBackup: () -> Unit) {
+fun HomeScreen(
+    models: SessionModels, selectedItemId: String?, onOpenItem: (String) -> Unit, onOpenPerson: (String) -> Unit, onSettings: () -> Unit, onOpenBackup: () -> Unit,
+    onOpenSetup: () -> Unit = {},
+) {
     val home = models.home
     val search = models.search
     val state by home.state.collectAsStateWithLifecycle()
@@ -130,6 +149,9 @@ fun HomeScreen(models: SessionModels, selectedItemId: String?, onOpenItem: (Stri
     val aiSettings by ai.settings.collectAsStateWithLifecycle()
     val asked by ai.ask.collectAsStateWithLifecycle()
     val cardAi by ai.card.collectAsStateWithLifecycle()
+    val setup by models.setup.state.collectAsStateWithLifecycle()
+    // back from Android's settings (a permission given or taken away): the line and the card look again
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { models.setup.refresh() }
     val actions = object : HomeActions {
         override fun query(q: String) { search.query = q; ai.queryChanged(q) }
         override fun tab(t: HomeTab) { home.tab.value = t }
@@ -154,8 +176,21 @@ fun HomeScreen(models: SessionModels, selectedItemId: String?, onOpenItem: (Stri
         override fun closeCardAi() = ai.clearCard()
         override fun aiApproval(error: AiError, provider: String?) = ai.openApproval(error, provider)
         override fun copied() = models.controller.message(R.string.msg_copied)
+        override fun openSetup() = onOpenSetup()
+        override fun dismissSetup() = models.setup.snoozeCard()
+        override fun fixHealth(p: HealthProblem) {
+            when (p.fix) {
+                HealthFix.SOURCE_ACCESS -> models.setup.fixAccess(CaptureSource.parse((p as? HealthProblem.AccessLost)?.source ?: p.key))
+                HealthFix.RECONNECT_LISTENER -> models.setup.reconnectListener()
+                HealthFix.BACKGROUND -> onOpenSetup() // the background step: battery saving and the maker's own settings
+            }
+        }
     }
-    HomeContent(state, tab, filter, search.query, found, backupCard, selectedItemId, actions, HomeAi(aiSettings.on, asked))
+    val homeSetup = HomeSetup(
+        progress = if (setup.cardShown) SetupGuide.progress(setup.steps) else null,
+        problem = setup.health?.headline, labels = setup.labels,
+    )
+    HomeContent(state, tab, filter, search.query, found, backupCard, selectedItemId, actions, HomeAi(aiSettings.on, asked), homeSetup)
     pending?.let { p -> ConfirmCardActionDialog(p, onConfirm = home::confirmPending, onDismiss = home::cancelPending) }
     cardAi?.let { AiCardDialog(it, actions) }
 }
@@ -172,6 +207,7 @@ fun HomeContent(
     selectedItemId: String?,
     actions: HomeActions,
     ai: HomeAi = HomeAi(),
+    setup: HomeSetup = HomeSetup(),
 ) {
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
@@ -192,7 +228,7 @@ fun HomeContent(
         when {
             searching -> SearchResults(query, found, selectedItemId, actions, ai)
             state.failed -> LoadError(actions::retry)
-            tab == HomeTab.FOR_YOU -> ForYou(state, backupCard, selectedItemId, actions, ai.on)
+            tab == HomeTab.FOR_YOU -> ForYou(state, backupCard, selectedItemId, actions, ai.on, setup)
             else -> Everything(state, filter, selectedItemId, actions)
         }
     }
@@ -242,10 +278,13 @@ private fun Heading(text: String) {
 // ---- For you ---------------------------------------------------------------------------------------------------------------
 
 @Composable
-private fun ForYou(state: HomeState, backupCard: Boolean, selectedItemId: String?, actions: HomeActions, aiOn: Boolean) {
+private fun ForYou(state: HomeState, backupCard: Boolean, selectedItemId: String?, actions: HomeActions, aiOn: Boolean, setup: HomeSetup = HomeSetup()) {
     val aiAction: ((Card) -> Unit)? = if (aiOn) actions::aiCard else null
     var laterOpen by rememberSaveable { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding, verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        // one quiet line when a source looks stopped (D122): shown here, never pushed, with the one tap that may fix it
+        setup.problem?.let { p -> item(key = "health") { ProblemRow(p, setup.labels, onFix = { actions.fixHealth(p) }) } }
+        setup.progress?.let { (done, total) -> item(key = "setup") { SetupCard(done, total, actions::openSetup, actions::dismissSetup) } }
         if (backupCard) item(key = "backup") { BackupCard(actions::openBackup, actions::dismissBackupCard) }
         if (state.loaded && state.forYouEmpty) {
             item(key = "empty") { OneLine(stringResource(if (state.empty) R.string.home_empty else R.string.home_for_you_empty)) }
@@ -270,6 +309,24 @@ private fun ForYou(state: HomeState, backupCard: Boolean, selectedItemId: String
                 }
             }
             if (laterOpen) items(state.later, key = { "later-" + it.id }) { card -> CardView(card, actions::cardAction, aiAction = aiAction) }
+        }
+    }
+}
+
+/** "Set up Engram" (D120): quiet, until nothing is needed; "Not now" puts it away for a week. */
+@Composable
+private fun SetupCard(done: Int, total: Int, onOpen: () -> Unit, onDismiss: () -> Unit) {
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(start = Spacing.m, top = Spacing.m, end = Spacing.xs), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            Icon(Icons.Outlined.Checklist, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                Text(stringResource(R.string.home_setup_title), style = MaterialTheme.typography.titleMedium)
+                Text(pluralStringResource(R.plurals.home_setup_body, total, done, total), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.home_setup_dismiss)) }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.s, vertical = Spacing.xs), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = onOpen, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.home_setup_open)) }
         }
     }
 }

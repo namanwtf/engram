@@ -33,6 +33,7 @@ fun ListContent(models: SessionModels, nav: NavState) {
             onOpenPerson = { nav.select(Detail.Person(it)) },
             onSettings = { nav.go(Dest.SETTINGS) },
             onOpenBackup = { nav.openSettings(SettingsPage.BACKUP) },
+            onOpenSetup = { nav.openSettings(SettingsPage.SETUP) },
         )
         Dest.SETTINGS -> SettingsList(
             selected = (first as? Detail.Settings)?.page,
@@ -60,7 +61,7 @@ fun DetailContent(models: SessionModels, nav: NavState, showBack: Boolean) {
                 onGone = { nav.back() },
             )
             // a Settings page always has a way back to the list (on a wide screen the list is beside it, and back still closes it)
-            is Detail.Settings -> SettingsPageScreen(top.page, models, onBack = if (showBack) back else null)
+            is Detail.Settings -> SettingsPageScreen(top.page, models, onBack = if (showBack) back else null, onOpenPage = { nav.push(Detail.Settings(it)) })
         }
     }
 }
