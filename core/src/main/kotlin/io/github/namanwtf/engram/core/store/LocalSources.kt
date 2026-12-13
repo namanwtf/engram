@@ -360,7 +360,9 @@ class LocalSources internal constructor(private val store: MemoryStore) {
      * it is forgotten, one that reaches into it is shortened to end at [from] or begin at [to], and one that spans it is cut in two. The
      * stay still open ends at [from] and no location before [to] is taken in later ([config]: the detector's, for how long a stay is).
      */
-    fun forgetBetween(source: CaptureSource, from: Long, to: Long, config: StayConfig = StayConfig.PRECISE): ForgetReport = synchronized(store.lock) {
+    fun forgetBetween(source: CaptureSource, from: Long, asked: Long, config: StayConfig = StayConfig.PRECISE): ForgetReport = synchronized(store.lock) {
+        // never past now: a range in the future would set the detector's floor there and stop Places silently until then
+        val to = minOf(asked, store.now())
         if (to <= from) return ForgetReport(0, 0)
         when (source) {
             CaptureSource.CALL_LOG -> {

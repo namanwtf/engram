@@ -324,4 +324,22 @@ class LocalSourcesTest {
         assertEquals(io.github.namanwtf.engram.core.model.CallPresentation.HIDDEN, c.presentation)
         assertTrue(f.store.local.callBacks().isEmpty(), "nobody to call back")
     }
+
+    @Test fun aRangeReachingIntoTheFutureStopsAtNow() {
+        // "delete today" at 10:00: the floor is now, not midnight, so Places goes on at once
+        val f = fixture()
+        val t0 = f.clock - 2 * h
+        val fixes = (0L..90 step 5).map { io.github.namanwtf.engram.core.places.Fix(t0 + it * 60_000, lat0, lon0, 20.0) }
+        f.store.local.takeFixes(fixes, io.github.namanwtf.engram.core.places.StayConfig.PRECISE, now = t0 + 90 * 60_000)
+        f.store.local.forgetBetween(CaptureSource.PLACES, f.clock - 3 * h, f.clock + 14 * h)
+        assertEquals(f.clock, f.store.local.detectorState().floor)
+        f.clock += 5 * 60_000
+        val next = (0L..30 step 5).map { io.github.namanwtf.engram.core.places.Fix(f.clock + it * 60_000, lat0, lon0, 20.0) }
+        f.store.local.takeFixes(next, io.github.namanwtf.engram.core.places.StayConfig.PRECISE, now = f.clock + 30 * 60_000)
+        assertEquals(f.clock, f.store.local.detectorState().open!!.firstT)
+        // a range wholly in the future deletes nothing and moves nothing
+        val before = f.store.local.detectorState()
+        assertEquals(0, f.store.local.forgetBetween(CaptureSource.PLACES, f.clock + 2 * h, f.clock + 3 * h).items)
+        assertEquals(before, f.store.local.detectorState())
+    }
 }

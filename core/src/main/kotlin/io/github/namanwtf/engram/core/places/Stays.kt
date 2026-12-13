@@ -188,25 +188,26 @@ class StayDetector(private val c: StayConfig = StayConfig.PRECISE) {
     }
 
     /**
-     * "Delete this hour or day" ([from] to [to]) as it touches the stay still open (D144): an open stay that began before [from] ends at
-     * [from] (returned, when long enough to be a stay); one that began inside goes; a fix away inside goes; and no fix before [to] is
-     * taken in later.
+     * "Delete this hour or day" ([from] to [to]; the caller never passes a [to] after now) as it touches the stay still open (D144). The
+     * part of an open stay before [from] ends at [from] (returned, when long enough to be a stay); the part inside the range goes; the
+     * part after [to], when the stay had fixes after it, stays open from [to] with the same centre and weights (the summary does not
+     * say which fixes were where, so its centre is kept as it was). A fix away inside the range goes, and no fix before [to] is taken
+     * in later.
      */
     fun cut(state: DetectorState, from: Long, to: Long): Pair<DetectedStay?, DetectorState> {
         val floor = maxOf(state.floor ?: Long.MIN_VALUE, to)
         val open = state.open
         val awayAfter = state.away?.takeIf { it.t >= to }
-        return when {
-            open == null -> null to DetectorState(null, state.away?.takeIf { it.t !in from until to }, floor)
-            open.firstT >= to -> null to DetectorState(open, awayAfter, floor) // began after the range: untouched
-            open.firstT >= from -> null to DetectorState(null, awayAfter, floor) // began inside the range: it goes
-            else -> {
-                // began before: it ends where the range begins (no later than a silence can stretch it), and nothing of it goes on
-                val end = minOf(from, open.lastT + c.maxSilentExtendMs, open.firstT + c.maxStayMs)
-                val closed = if (end - open.firstT >= c.minStayMs) DetectedStay(open.lat, open.lon, open.accuracyM, open.firstT, end, open.n) else null
-                closed to DetectorState(null, awayAfter, floor)
-            }
-        }
+        if (open == null) return null to DetectorState(null, state.away?.takeIf { it.t !in from until to }, floor)
+        if (open.firstT >= to) return null to DetectorState(open, awayAfter, floor) // began after the range: untouched
+        // what goes on after the range: the same stay, from the end of the range to its last fix
+        val after = if (open.lastT > to) open.copy(firstT = to) else null
+        val before = if (open.firstT < from) {
+            // began before: that part ends where the range begins (no later than a silence can stretch it)
+            val end = minOf(from, open.lastT + c.maxSilentExtendMs, open.firstT + c.maxStayMs)
+            if (end - open.firstT >= c.minStayMs) DetectedStay(open.lat, open.lon, open.accuracyM, open.firstT, end, open.n) else null
+        } else null
+        return before to DetectorState(after, awayAfter, floor)
     }
 
     /** Ends [cl]; [next] is the first fix of where the person went (null: the stay ends at its last fix). Keeps it if long enough. */

@@ -163,4 +163,27 @@ class StayDetectorTest {
         // a stay too short before the range is no stay
         assertEquals(null, d.cut(d.run(around(55, 90), t0 + 90 * min).state, t0 + 60 * min, t0 + 120 * min).first)
     }
+
+    @Test fun deletingAnHourInsideTheOpenStayKeepsTheTimeAfterIt() {
+        // open from 0 to 180; delete 60 to 120: 0 to 60 is kept as a stay, and 120 to 180 stays open with the same centre and weights
+        val r = d.run(around(0, 180), t0 + 180 * min)
+        val open = r.state.open!!
+        val (closed, state) = d.cut(r.state, t0 + 60 * min, t0 + 120 * min)
+        assertEquals(t0 to t0 + 60 * min, closed!!.arrivedAt to closed.leftAt)
+        val rest = state.open!!
+        assertEquals(t0 + 120 * min to open.lastT, rest.firstT to rest.lastT)
+        assertEquals(open.copy(firstT = t0 + 120 * min), rest)
+        assertEquals(t0 + 120 * min, state.floor)
+        // it goes on as before and ends as a stay from the end of the range
+        val later = d.run(state, around(185, 200) + around(230, 260, north = 3_000.0), t0 + 260 * min)
+        assertEquals(t0 + 120 * min, later.stays.single().arrivedAt)
+        assertTrue(later.stays.single().leftAt >= t0 + 200 * min)
+        // an open stay that began inside the range keeps its time after it too, and nothing before
+        val inside = d.run(around(70, 180), t0 + 180 * min).state
+        val (none, cut) = d.cut(inside, t0 + 60 * min, t0 + 120 * min)
+        assertEquals(null, none)
+        assertEquals(t0 + 120 * min to t0 + 180 * min, cut.open!!.firstT to cut.open!!.lastT)
+        // round trip of the stored form
+        assertEquals(cut, DetectorState.decode(cut.encode()))
+    }
 }
