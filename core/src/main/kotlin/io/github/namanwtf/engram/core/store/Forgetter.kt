@@ -4,6 +4,7 @@ import io.github.namanwtf.engram.core.ai.AiAudit
 import io.github.namanwtf.engram.core.ai.AiInFlight
 import io.github.namanwtf.engram.core.crypto.VaultKeys
 import io.github.namanwtf.engram.core.db.count
+import io.github.namanwtf.engram.core.health.HealthMarks
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.search.Text
 import io.github.namanwtf.engram.core.extract.EventAttrs
@@ -44,6 +45,7 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
         // before the file is compacted, so the hashes and the app or calendar names leave no page behind either
         db.transaction {
             db.execute("DELETE FROM source_tombstones WHERE source = ?", listOf(source.wire))
+            HealthMarks.forget(db, source.wire) // the times the health report kept for it
             if (source in SWITCHED_OFF_BY_FORGET) {
                 store.consents.set(source.wire, false, "switched off when everything from it was forgotten")
                 db.execute("DELETE FROM capture_consents WHERE source LIKE ?", listOf(source.wire + ":%"))
@@ -115,6 +117,7 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
         db.transaction {
             db.execute("INSERT INTO forget_lock(id) VALUES(1)")
             for (t in listOf("links", "commitments", "entity_aliases", "entities", "extractions", "recognized_text", "cards", "jobs", "transcripts", "pending_confirmations", "events", "source_tombstones")) db.execute("DELETE FROM $t")
+            HealthMarks.forget(db, null)
             db.execute("DELETE FROM forget_lock")
         }
         blobs.names().forEach { runCatching { blobs.delete(it) } }

@@ -1,5 +1,6 @@
 package io.github.namanwtf.engram.core.health
 
+import io.github.namanwtf.engram.core.db.SqlDb
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.store.CaptureConsents
 import io.github.namanwtf.engram.core.store.MemoryStore
@@ -102,9 +103,10 @@ data class HealthReport(val at: Long, val sources: List<SourceHealth>, val probl
 }
 
 /**
- * Health and quiet-source detection, on the open memory. Nothing is stored: the report is computed from the item log (capture times
- * by source, indexed by time) and the signals the app passes, each time it is asked. Nothing runs in the background: the app asks when
- * it opens or unlocks.
+ * Health and quiet-source detection, on the open memory. The report is computed from the item log (capture times by source, indexed by
+ * time) and the signals the app passes, each time it is asked. Nothing runs in the background: the app asks when it opens or unlocks.
+ * Two times per watched source are kept inside the vault ([HealthMarks]): the latest capture seen, so that forgetting the newest items is
+ * not taken for a silence, and the person's "That's normal".
  */
 class HealthCheck(private val store: MemoryStore) {
     /**
@@ -113,6 +115,10 @@ class HealthCheck(private val store: MemoryStore) {
      */
     fun report(signals: SystemSignals, now: Long = store.now()): HealthReport = synchronized(store.lock) {
         val watched = watched()
+        val db = store.db
+        HealthMarks.dropUnwatched(db, watched.map { it.key }.toSet())
+        val seen = HealthMarks.read(db, HealthMarks.SEEN)
+        val ok = HealthMarks.read(db, HealthMarks.OK)
         val from = now - QuietRules.READ_DAYS * QuietRules.DAY_MS
         val keys = watched.map { it.source }.distinct()
         val times = HashMap<String, MutableList<Long>>()
@@ -126,7 +132,20 @@ class HealthCheck(private val store: MemoryStore) {
                 times.getOrPut(key) { ArrayList() }.add(at)
             }
         }
-        build(watched, times, signals, now, store.zone)
+        val report = build(watched, times, signals.copy(seenAt = seen + signals.seenAt, quietOk = ok + signals.quietOk), now, store.zone)
+        for (s in report.sources) {
+            val last = s.rhythm.lastAt ?: continue
+            if (last > (seen[s.source.key] ?: Long.MIN_VALUE)) HealthMarks.write(db, HealthMarks.SEEN, s.source.key, last)
+        }
+        report
+    }
+
+    /**
+     * "That's normal" on a quiet line: no quiet verdict for [p]'s source until it keeps something new. Kept in the vault until then (it
+     * stops counting at the next capture), and forgotten with the source.
+     */
+    fun markNormal(p: HealthProblem.Quiet) = synchronized(store.lock) {
+        HealthMarks.write(store.db, HealthMarks.OK, p.key, p.rhythm.lastAt ?: 0L)
     }
 
     /**
@@ -197,5 +216,37 @@ class HealthCheck(private val store: MemoryStore) {
         const val JOB_GRACE_MS = 15 * 60_000L
         /** A job found missing and armed again within this time, and not run since, still counts as a sign that the phone stops Engram. */
         const val RECENT_LOSS_MS = QuietRules.DAY_MS
+    }
+}
+
+/**
+ * The times the health report keeps per watched key, in the vault's meta table (on this phone only: not in an export). Forgetting a
+ * source or everything removes them ([forget], called by the Forgetter); a source that is no longer watched loses them at the next report.
+ */
+object HealthMarks {
+    const val SEEN = "health_seen:"
+    const val OK = "health_ok:"
+    private val PREFIXES = listOf(SEEN, OK)
+
+    private fun like(prefix: String) = prefix.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
+
+    fun read(db: SqlDb, prefix: String): Map<String, Long> =
+        db.query("SELECT key, value FROM meta WHERE key LIKE ? ESCAPE '!'", listOf(like(prefix))) { it.getString(0).removePrefix(prefix) to it.getString(1) }
+            .mapNotNull { (k, v) -> v.toLongOrNull()?.let { k to it } }.toMap()
+
+    fun write(db: SqlDb, prefix: String, key: String, value: Long) {
+        db.execute("INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", listOf(prefix + key, value.toString()))
+    }
+
+    /** Removes the marks of [source] (a wire name: its own key and every "source:..." key), or of every source when null. */
+    fun forget(db: SqlDb, source: String?) {
+        for (p in PREFIXES) {
+            if (source == null) db.execute("DELETE FROM meta WHERE key LIKE ? ESCAPE '!'", listOf(like(p)))
+            else db.execute("DELETE FROM meta WHERE key = ? OR key LIKE ? ESCAPE '!'", listOf(p + source, like("$p$source:")))
+        }
+    }
+
+    internal fun dropUnwatched(db: SqlDb, watched: Set<String>) {
+        for (p in PREFIXES) for (k in read(db, p).keys) if (k !in watched) db.execute("DELETE FROM meta WHERE key = ?", listOf(p + k))
     }
 }

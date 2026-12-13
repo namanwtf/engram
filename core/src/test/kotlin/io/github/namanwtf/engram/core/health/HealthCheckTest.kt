@@ -97,10 +97,11 @@ class HealthCheckTest {
         val (f, ids) = fixture()
         assertEquals(21 * 13, HealthCheck(f.store).report(SystemSignals()).sources.first { it.source.app == "com.example.chat" }.rhythm.captures)
         f.store.forgetter.forgetItems(ids)
-        // the report is made from the items each time; nothing of the forgotten ones is kept anywhere for it
+        // the report is made from the items each time; of the forgotten ones it keeps only the time of the latest capture it saw
+        // (no content), so the source is learning again rather than "quiet"
         val after = HealthCheck(f.store).report(SystemSignals())
         val chat = after.sources.first { it.source.app == "com.example.chat" }
-        assertEquals(Rhythm.NOTHING_YET, chat.rhythm.rhythm)
+        assertEquals(Rhythm.LEARNING, chat.rhythm.rhythm)
         assertEquals(0, chat.rhythm.captures)
         assertTrue(after.ok)
         // forgetting the whole source switches it off: it is not watched at all any more
@@ -115,26 +116,44 @@ class HealthCheckTest {
         val chat = before.sources.first { it.source.app == "com.example.chat" }.rhythm
         assertEquals(Rhythm.NORMAL, chat.rhythm)
         assertEquals(f.at(2026, 12, 4, 14), chat.lastAt)
+        assertEquals(chat.lastAt, HealthMarks.read(f.store.db, HealthMarks.SEEN)["notification:com.example.chat"])
         f.store.forgetter.forgetItems(today)
-        // without the time the app noted, the forget would look like a silence since 21:00 yesterday
-        assertIs<HealthProblem.Quiet>(HealthCheck(f.store).report(SystemSignals()).headline)
-        // with it (a time only, kept by the app from the last report), it is no silence
-        val after = HealthCheck(f.store).report(SystemSignals(seenAt = mapOf("notification:com.example.chat" to chat.lastAt!!)))
+        // the report kept the time of the latest capture (a time only, in the vault): the forget is not a silence since 21:00 yesterday
+        val after = HealthCheck(f.store).report(SystemSignals())
         assertTrue(after.ok)
         assertEquals(chat.lastAt, after.sources.first { it.source.app == "com.example.chat" }.rhythm.lastAt)
+        // without that time it would have been one
+        HealthMarks.forget(f.store.db, null)
+        assertIs<HealthProblem.Quiet>(HealthCheck(f.store).report(SystemSignals()).headline)
+    }
+
+    @Test fun forgettingASourceOrEverythingRemovesTheKeptTimes() {
+        val (f, _) = fixture()
+        val q = assertIs<HealthProblem.Quiet>(HealthCheck(f.store).report(SystemSignals()).headline)
+        HealthCheck(f.store).markNormal(q)
+        f.store.forgetter.forgetItem(f.note("a typed note", createdAt = f.at(2026, 12, 4, 14)))
+        assertEquals(setOf("notification:com.example.chat"), HealthMarks.read(f.store.db, HealthMarks.SEEN).keys)
+        assertEquals(setOf("notification:com.example.chat"), HealthMarks.read(f.store.db, HealthMarks.OK).keys)
+        f.store.forgetter.forgetSource(CaptureSource.NOTIFICATION)
+        val left = f.store.db.query("SELECT key FROM meta WHERE key LIKE 'health%'") { it.getString(0) }
+        assertEquals(emptyList(), left, "nothing of the forgotten source is left, not even its key")
+        // and everything: the screenshot source's mark goes too
+        HealthMarks.write(f.store.db, HealthMarks.SEEN, "screenshot", f.at(2026, 12, 4, 10))
+        f.store.forgetter.forgetAll()
+        assertEquals(emptyList(), f.store.db.query("SELECT key FROM meta WHERE key LIKE 'health%'") { it.getString(0) })
     }
 
     @Test fun thatsNormalHoldsUntilTheNextCapture() {
         val (f, _) = fixture()
         val q = assertIs<HealthProblem.Quiet>(HealthCheck(f.store).report(SystemSignals()).headline)
-        val ok = mapOf(q.key to q.rhythm.lastAt!!)
-        assertTrue(HealthCheck(f.store).report(SystemSignals(quietOk = ok)).ok)
+        HealthCheck(f.store).markNormal(q)
+        assertTrue(HealthCheck(f.store).report(SystemSignals()).ok)
         f.clock = f.at(2026, 12, 7, 15) // still nothing, days later: the person's word still holds
-        assertTrue(HealthCheck(f.store).report(SystemSignals(quietOk = ok)).ok)
+        assertTrue(HealthCheck(f.store).report(SystemSignals()).ok)
         // something new came, then a long silence again: judged again
         f.note("monday", source = CaptureSource.NOTIFICATION, kind = ItemKind.MESSAGE, createdAt = f.at(2026, 12, 7, 9), app = "com.example.chat")
         f.clock = f.at(2026, 12, 7, 18)
-        assertIs<HealthProblem.Quiet>(HealthCheck(f.store).report(SystemSignals(quietOk = ok)).headline)
+        assertIs<HealthProblem.Quiet>(HealthCheck(f.store).report(SystemSignals()).headline)
     }
 
     @Test fun aSourceSilentForWeeksIsReported() {
