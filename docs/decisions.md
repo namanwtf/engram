@@ -1142,11 +1142,16 @@ change, to be tried again at the next unlock. The passes over the inbox's items 
 written to disk before each pass's work (so a process killed while working counts too). After 3 stopped passes (the inbox's own
 limit) the next is the last chance: an item that fails on it is deleted and the change goes on, so the memory opens by the fourth
 unlock however many items fail, a passing failure never costs a good capture, and a lasting one never keeps the memory closed. On
-that pass each item is noted on disk before its work, so one that kills the process is deleted, untried, by the pass after (each
-such item costs one more unlock). The retry the vault makes right after a failed "Make new words", only to reopen the memory, is not
+that pass each item is noted on disk before its work (a line added to `rotate.tries`, not the file written again per item); one
+noted twice, that is that killed the process on two last-chance passes, is deleted untried by the pass after (one kill could be a
+passing one, as the app swiped away, so it is tried once more; each such item costs up to two more unlocks). The retry the vault makes right after a failed "Make new words", only to reopen the memory, is not
 counted. A count that cannot be written stops the change and is never a reason to delete an item: with the storage full it is
-said as "free some space" at unlock and recovery, and the room to seal the inbox again (its size plus 4 MB) is checked at the
-start of that step too, since a change resumed at an unlock is past the re-key's check. Every deletion is counted in
+said as "free some space" at unlock and recovery. Nor is a full storage on the last chance: a write error with less room than the
+item plus 4 MB stops the change as "free some space" (`NotEnoughSpaceException`, with the error as its cause) and takes the item's
+note back (cutting `rotate.tries` shorter needs no room), so repeated full-storage stops never add up to a deletion untried. The room
+to seal the largest waiting item again plus 4 MB is checked at the start of that step too (items are sealed one at a time, each beside
+its old copy until the rename; set-aside ones are deleted, not sealed, so they need none), since a change resumed at an unlock is past
+the re-key's check. Every deletion is counted in
 `vault/key-change.dropped` (one whose file could not be deleted too), which survives a crash and is read once when the memory
 opens, for one line in the activity log ("Dropped a damaged capture"). The re-key needs free storage about the size of the
 database (its journal keeps the old pages): it is checked before
@@ -1165,7 +1170,9 @@ phone: after new words, the old words open old snapshots but not a new one, and 
 database. Also on the JVM: a crash between the two inbox renames with a capture made meanwhile, the reverse state, a damaged envelope,
 an out-of-memory error once only (the capture survives), a read error or an out-of-memory error every time (the change completes on
 the fourth unlock and the memory opens, with one failing envelope or five), the immediate retry not counted, a resumed change on a
-full disk (stopped as no space, every capture kept), and too little free space before and during the change; on the phone, a
+full disk (stopped as no space, every capture kept), a storage that fills during the last chance (stopped as no space, the capture
+kept however often), a 20 MB set-aside envelope with 15 MB free (passes), an item killed on one last chance (tried again and carried)
+or two (deleted untried), and too little free space before and during the change; on the phone, a
 lock during the drain refuses the change and the next snapshot is the old, whole memory. Rejected: re-wrapping MK only (cuts nothing off); a new vault filled by an export and import (twice the space, and slow).
 The "Make new words" warning says that backups and exports made before still open with the old words, until they are deleted; the
 Home card asking to write the words down is brought back before the change starts, so a change cut off and finished later still asks.
