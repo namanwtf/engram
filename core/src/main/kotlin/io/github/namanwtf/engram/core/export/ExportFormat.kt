@@ -94,9 +94,10 @@ object ExportFormat {
      * Schema 5 (titles and summaries, D103) came before format 1 shipped, so it is part of format 1: the person's own summary is
      * exported; the titles and summaries the rules make are made again by analysis after a restore. Schema 6 (calls and places, D145)
      * only added tables, which come after all the others ([Table.since]): a file of schema 5 is read as it is, and simply has none of
-     * them; a file of schema 5 that holds a row of one is damaged.
+     * them; a file of schema 5 that holds a row of one is damaged. Schema 7 (what matters to the
+     * person, D170) did the same: a file of schema 5 or 6 has none of its tables.
      */
-    const val FORMAT1_SCHEMA = 6
+    const val FORMAT1_SCHEMA = 7
     /** The oldest schema format 1 reads (see [FORMAT1_SCHEMA]). */
     const val FORMAT1_MIN_SCHEMA = 5
     const val MAX_HEADER = 4096
@@ -263,7 +264,13 @@ internal enum class Table(val code: Int, val sqlName: String, val cols: List<Col
         Col("radius_m", ColType.REAL), Col("state", ColType.TEXT), Col("created_at", ColType.INT), Col("updated_at", ColType.INT)), since = 6),
     /** Stays at places (schema 6, D141): the rounded centre, accuracy and times, next to their items. */
     STAYS(15, "stays", listOf(Col("item_id", ColType.TEXT), Col("lat", ColType.REAL), Col("lon", ColType.REAL), Col("accuracy_m", ColType.REAL),
-        Col("arrived_at", ColType.INT), Col("left_at", ColType.INT), Col("place_id", ColType.TEXT, true)), since = 6);
+        Col("arrived_at", ColType.INT), Col("left_at", ColType.INT), Col("place_id", ColType.TEXT, true)), since = 6),
+    /** What matters to the person (schema 7, D170): important people, goals, work and personal labels. Before the feedback, which names goals. */
+    MATTERS(16, "matters", listOf(Col("id", ColType.TEXT), Col("kind", ColType.TEXT), Col("target", ColType.TEXT), Col("name", ColType.TEXT), Col("value", ColType.TEXT),
+        Col("entity_id", ColType.TEXT, true), Col("ends_at", ColType.INT, true), Col("created_at", ColType.INT), Col("updated_at", ColType.INT)), since = 7),
+    /** The person's taps on "Not important" and "More like this" (schema 7, D173), next to their items. */
+    FEEDBACK(17, "feedback", listOf(Col("id", ColType.TEXT), Col("ts", ColType.INT), Col("signal", ColType.TEXT), Col("item_id", ColType.TEXT), Col("shown", ColType.TEXT),
+        Col("person", ColType.TEXT, true), Col("app", ColType.TEXT, true), Col("goal_id", ColType.TEXT, true), Col("off", ColType.TEXT)), since = 7);
 
     companion object {
         fun of(code: Int): Table? = entries.firstOrNull { it.code == code }

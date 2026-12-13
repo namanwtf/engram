@@ -1,23 +1,30 @@
 package io.github.namanwtf.engram.core.export
 
 import io.github.namanwtf.engram.core.Ids
+import io.github.namanwtf.engram.core.calls.CallCursor
+import io.github.namanwtf.engram.core.calls.CallRules
 import io.github.namanwtf.engram.core.crypto.CryptoException
 import io.github.namanwtf.engram.core.crypto.StreamAead
 import io.github.namanwtf.engram.core.db.count
 import io.github.namanwtf.engram.core.db.queryOne
 import io.github.namanwtf.engram.core.extract.Direction
-import io.github.namanwtf.engram.core.calls.CallCursor
-import io.github.namanwtf.engram.core.calls.CallRules
+import io.github.namanwtf.engram.core.matters.FeatureType
+import io.github.namanwtf.engram.core.matters.Label
+import io.github.namanwtf.engram.core.matters.LabelTarget
+import io.github.namanwtf.engram.core.matters.Matters
+import io.github.namanwtf.engram.core.matters.Shown
+import io.github.namanwtf.engram.core.matters.Signal
 import io.github.namanwtf.engram.core.model.CallPresentation
 import io.github.namanwtf.engram.core.model.CallType
 import io.github.namanwtf.engram.core.model.CaptureSource
-import io.github.namanwtf.engram.core.places.Geo
-import io.github.namanwtf.engram.core.places.StayConfig
-import io.github.namanwtf.engram.core.store.LocalSources
-import io.github.namanwtf.engram.core.store.PlaceLabel
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.Sensitivity
+import io.github.namanwtf.engram.core.places.Geo
+import io.github.namanwtf.engram.core.places.StayConfig
+import io.github.namanwtf.engram.core.search.Text
+import io.github.namanwtf.engram.core.store.LocalSources
 import io.github.namanwtf.engram.core.store.MemoryStore
+import io.github.namanwtf.engram.core.store.PlaceLabel
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
@@ -172,7 +179,7 @@ class Restorer(private val store: MemoryStore) {
             if (p.isEmpty()) throw damaged("empty row")
             val t = Table.of(p[0].toInt() and 0xff) ?: throw damaged("unknown table")
             if (filesStarted || t.code < lastTable) throw damaged("rows out of order")
-            // a table the file's schema did not have yet (calls and places came with schema 6)
+            // a table the file's schema did not have yet (calls and places came with schema 6, what matters with schema 7)
             if (t.since > header.schema) throw damaged("a table schema ${header.schema} does not have")
             lastTable = t.code
             val v = Fields.decode(p, 1, t.cols)
@@ -265,6 +272,31 @@ class Restorer(private val store: MemoryStore) {
                     val from = v[4] as Long; val to = v[5] as Long
                     if (from <= 0 || to < from || to - from > StayConfig.MAX_STAY_MS) throw damaged("stay times")
                     if (v[6] != null && db.count("SELECT COUNT(*) FROM places WHERE id = ?", listOf(v[6])) == 0L) throw damaged("a stay at a place that is not in the export")
+                    insert(t, v)
+                }
+                Table.MATTERS -> {
+                    id(v[0]); id(v[5], nullable = true); known(v[1], Matters.KINDS, "kind of what matters")
+                    val target = v[2] as String; val name = v[3] as String; val value = v[4] as String
+                    if (target.isEmpty() || target.length > MAX_KEY_CHARS || name.isBlank() || name.length > MemoryStore.MAX_NAME_CHARS) throw damaged("what matters: name")
+                    when (v[1]) {
+                        Matters.KIND_PERSON -> if (value != "" || v[6] != null || target != Text.normName(target)) throw damaged("an important person")
+                        Matters.KIND_GOAL -> if (target != v[0] || value != "") throw damaged("a goal")
+                        Matters.KIND_LABEL -> {
+                            known(value, LABELS, "label")
+                            val ok = (target.startsWith(LabelTarget.APP.prefix) && target.length > LabelTarget.APP.prefix.length && v[5] == null) ||
+                                (target.startsWith(LabelTarget.PERSON.prefix) && target.removePrefix(LabelTarget.PERSON.prefix).let { it.isNotEmpty() && it == Text.normName(it) })
+                            if (!ok || v[6] != null) throw damaged("a label")
+                        }
+                    }
+                    insert(t, v)
+                }
+                Table.FEEDBACK -> {
+                    id(v[0]); id(v[3]); id(v[7], nullable = true); itemExists(v[3])
+                    known(v[2], SIGNALS, "feedback"); known(v[4], Shown.ALL, "kind of thing shown"); capped(v[5], "person"); capped(v[6], "app")
+                    if ((v[5] as String?)?.let { it.isEmpty() || it != Text.normName(it) } == true) throw damaged("feedback person")
+                    if (v[7] != null && db.count("SELECT COUNT(*) FROM matters WHERE id = ? AND kind = ?", listOf(v[7], Matters.KIND_GOAL)) == 0L) throw damaged("feedback about a goal that is not in the export")
+                    val off = v[8] as String
+                    if (off.isNotEmpty() && off.split(',').any { FeatureType.parse(it) == null }) throw damaged("feedback undone")
                     insert(t, v)
                 }
             }
@@ -444,6 +476,8 @@ class Restorer(private val store: MemoryStore) {
         private val PLACE_LABELS = PlaceLabel.entries.map { it.wire }.toSet()
         private const val MAX_PLACE_RADIUS = 10_000.0
         private const val MAX_ACCURACY = 100_000.0
+        private val LABELS = Label.entries.map { it.wire }.toSet()
+        private val SIGNALS = Signal.entries.map { it.wire }.toSet()
         private const val MAX_KEY_CHARS = MemoryStore.MAX_KEY_CHARS
         private val MIME = Regex("[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*/[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*")
         private fun damaged(why: String) = ExportException(ExportException.Reason.DAMAGED, why)
