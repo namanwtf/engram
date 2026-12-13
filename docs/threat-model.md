@@ -380,6 +380,10 @@ decrypted pictures and audio inside Engram's process.
   manifest and dex scan in CI). Custom operator libraries are never registered, so a model cannot ask ORT to load native code.
 - A recogniser whose output does not fit its character list is refused rather than decoded, so a mismatched pair cannot store
   plausible-looking shifted text.
+- A screenshot whose reading failed after every try is said in the health report until the person chooses "Read again" or "Leave
+  it" (D191). "Leave it" is a mark on the job on this phone: jobs are not exported, so after a restore the screenshot is queued for
+  reading again and, if it still fails, is said once more. That costs a second "Leave it", never the picture or its text, and a
+  picture made to fail cannot stay out of the report on a new phone.
 - While a picture is being read its decrypted bytes and pixels are in memory; the encoded bytes, the pixel arrays (whole picture,
   bands and crops) and the detector input are zeroed after use, the Android bitmaps are recycled (their memory is not cleared by
   us). A reading stops between boxes when the memory locks.

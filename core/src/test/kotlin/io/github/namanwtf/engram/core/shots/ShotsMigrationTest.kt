@@ -67,4 +67,46 @@ class ShotsMigrationTest {
             db.close()
         } finally { file.delete() }
     }
+
+    /** The same from a database built by the first seven migrations themselves, as the build of schema 7 left it, not one cut back. */
+    @Test fun aDatabaseBuiltBySevenMigrationsGetsSchemaEight() {
+        val file = Files.createTempFile("engram-true-v7", ".db").toFile()
+        try {
+            val keys = VaultKeys(VaultKeys.newMasterKey())
+            val blobs = MemoryBlobStore()
+            val zone = ZoneId.of("Asia/Kolkata")
+            val t = 1_765_000_000_000L
+            val old = JdbcSqlDb(file)
+            Schema.MIGRATIONS.take(7).forEachIndexed { v, script ->
+                old.transaction { old.executeScript(script); old.execute("PRAGMA user_version = ${v + 1}") }
+            }
+            assertTrue(runCatching { old.count("SELECT COUNT(*) FROM image_expiry") }.isFailure, "really schema 7")
+            assertTrue("items_source" in old.query("SELECT name FROM sqlite_master WHERE type = 'index'") { it.getString(0) })
+            val oldStore = MemoryStore(old, keys, blobs, HashingEmbedder(), RuleExtractor, { t }, zone).also { it.open() }
+            oldStore.consents.set(CaptureSource.SCREENSHOT.wire, true)
+            val shot = (oldStore.capture(NewCapture(CaptureSource.SCREENSHOT, ItemKind.SCREENSHOT, "", "", createdAt = t,
+                attachments = listOf(NewAttachment("image", "image/png", ByteArray(5_000) { it.toByte() })))) as CaptureResult.Stored).itemId
+            val image = oldStore.getItem(shot)!!.attachments.single().id
+            check(oldStore.setImageText(shot, image, "Visa application form, page 2", 0.9f, "ocr"))
+            val other = (oldStore.capture(NewCapture(CaptureSource.SCREENSHOT, ItemKind.SCREENSHOT, "", "", createdAt = t + 1,
+                attachments = listOf(NewAttachment("image", "image/png", ByteArray(5_000) { 2 })))) as CaptureResult.Stored).itemId
+            check(oldStore.setImageText(other, oldStore.getItem(other)!!.attachments.single().id, "Order delivered", 0.9f, "ocr"))
+            oldStore.matters.addGoal("Visa application")!!
+            old.close()
+
+            val db = JdbcSqlDb(file)
+            assertEquals(null, Schema.migrate(db))
+            assertEquals(Schema.VERSION, db.queryOne("PRAGMA user_version") { it.getInt(0) })
+            val indexes = db.query("SELECT name FROM sqlite_master WHERE type = 'index'") { it.getString(0) }
+            assertTrue(indexes.containsAll(listOf("jobs_kind_state", "items_source_created", "items_due")), indexes.toString())
+            assertTrue("items_source" !in indexes, indexes.toString())
+            val store = MemoryStore(db, keys, blobs, HashingEmbedder(), RuleExtractor, { t + 40 * DAY }, zone).also { it.open() }
+            for (id in listOf(shot, other)) assertTrue(ShotPreviews(store).add(id, "image/webp", ByteArray(2_000) { 1 }))
+            // the goal of schema 7 keeps its screenshot; the other is offered and its image goes, its text stays
+            assertEquals(listOf(other), ExpiryCandidates(store).list().map { it.itemId })
+            assertEquals(listOf(other), ImageExpiry(store).remove(listOf(other)))
+            assertEquals("Order delivered", store.recognizedText(other).single().text)
+            db.close()
+        } finally { file.delete() }
+    }
 }

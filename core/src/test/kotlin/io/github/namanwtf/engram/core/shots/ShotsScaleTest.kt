@@ -55,7 +55,7 @@ class ShotsScaleTest {
                     if (pending) { waiting++; if (d >= 5 && at <= now - ScreenshotBacklog.OVERDUE_MS) late++; continue }
                     db.execute(
                         "INSERT INTO recognized_text(id, item_id, attachment_id, kind, text, confidence, model_id, created_at) VALUES(?,?,NULL,?,?,0.9,'ocr',?)",
-                        listOf(id("R"), item, MemoryStore.KIND_OCR, "Order 4471 delivered on day $d. Total Rs 1,299. Thank you for shopping.", at),
+                        listOf(id("R"), item, MemoryStore.KIND_OCR, reading(d, k), at),
                     )
                     // a date already past on every fifth, a booking on k = 1, an important person on k = 2
                     if (k % 5 == 0) db.execute(
@@ -93,6 +93,18 @@ class ShotsScaleTest {
             }
         }
         return Built(f, candidates, waiting, late)
+    }
+
+    /** What a screenshot's reading is like: 1 to 2 KB of a receipt, a chat or an article, different every day (D195). */
+    private fun reading(d: Int, k: Int): String {
+        val sb = StringBuilder()
+        val target = 1_000 + (d * 37 + k * 101) % 1_000
+        var i = 0
+        while (sb.length < target) {
+            sb.append(LINES[(d + k * 7 + i) % LINES.size].replace("#", (d * 31 + i).toString())).append(' ')
+            i++
+        }
+        return sb.toString()
     }
 
     private fun <T> best(block: () -> T): Pair<T, Long> {
@@ -134,11 +146,14 @@ class ShotsScaleTest {
         // with what matters to the person set (part 6): a goal's words are looked for in every old screenshot's text, still well bounded
         f.store.matters.addPerson("Asha Sharma")
         f.store.matters.addGoal("Visa application for the Berlin conference")
+        f.store.matters.addGoal("Learn to cook South Indian food")
         val (mattersCount, mattersCountMs) = best { ExpiryCandidates(f.store).count(now) }
         assertTrue(mattersCount <= count)
         val (mattersPage, mattersPageMs) = best { ExpiryCandidates(f.store).list(now, limit = 60) }
         assertEquals(mattersPage, ExpiryCandidates(f.store).list(now).take(60))
-        val times = mapOf("count" to countMs, "page" to pageMs, "count with goals" to mattersCountMs, "page with goals" to mattersPageMs, "backlog" to backlogMs, "queue" to queueMs, "day" to dayMs, "screenshots of a day" to shotsMs)
+        val (capped, cappedMs) = best { ExpiryCandidates(f.store).count(now, cap = 100) }
+        assertEquals(100, capped, "the night review's count stops at its cap")
+        val times = mapOf("count" to countMs, "page" to pageMs, "count with goals" to mattersCountMs, "page with goals" to mattersPageMs, "count to 100" to cappedMs, "backlog" to backlogMs, "queue" to queueMs, "day" to dayMs, "screenshots of a day" to shotsMs)
         println("two years of screenshots, best of three: $times")
         // wide margins: a laptop JVM does these in tens of milliseconds; the bound is there to catch a walk over every row
         for ((what, ms) in times) assertTrue(ms < LIMIT_MS, "$what took $ms ms")
@@ -152,7 +167,7 @@ class ShotsScaleTest {
         assertTrue(queuePlan.any { "jobs_kind_state" in it }, "the waiting jobs come from their index: $queuePlan")
         for (p in candidatePlan + backlogPlan + queuePlan) assertTrue(!Regex("^SCAN (i|j|f|fi|items|jobs)\\b").containsMatchIn(p) || "INDEX" in p, "no walk over a whole table: $p")
 
-        // the index on source alone is gone (schema 7): every lookup by source still comes from an index
+        // the index on source alone is gone (schema 8): every lookup by source still comes from an index
         val indexes = f.db.query("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'items'") { it.getString(0) }
         assertTrue("items_source" !in indexes, indexes.toString())
         val shot = CaptureSource.SCREENSHOT.wire
@@ -169,5 +184,20 @@ class ShotsScaleTest {
         }
     }
 
-    private companion object { const val LIMIT_MS = 1_500L }
+    private companion object {
+        const val LIMIT_MS = 1_500L
+
+        val LINES = listOf(
+            "Order #4471 delivered. Total Rs 1,299 paid by UPI. Thank you for shopping with us.",
+            "Rahul: are we still on for dinner tomorrow at 8? Priya said she might be late",
+            "Your OTP is never shared by our staff. Balance in account XX# is Rs 24,580.",
+            "Bhai kal meeting hai kya? mujhe slides bhejna, main #-wale deck pe kaam kar raha hoon",
+            "Weather today: 31 degrees, humid, light rain in the evening around Koramangala and HSR",
+            "Trending: the new phone launch event, # comments, reactions from across the country",
+            "Invoice INV-# for March services, due in 15 days. Please pay to the account below.",
+            "आज शाम सात बजे मिलते हैं, पार्किंग के पास। टिकट मेरे पास हैं, # नंबर गेट से आना",
+            "Step # of the recipe: heat oil, add mustard seeds, curry leaves, then the onions until golden",
+            "Battery 23%, Wi-Fi connected, # notifications, Do not disturb until 7:00 AM",
+        )
+    }
 }

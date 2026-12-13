@@ -31,11 +31,27 @@ enum class ExpiryAfter(val wire: String, val days: Int?) {
 fun interface ImageImportance {
     fun important(store: MemoryStore, itemIds: List<String>, now: Long): Set<String>
 
+    /**
+     * This importance with what it reads once (important people, goals) read now, for one count or one page that asks it about many
+     * batches of candidates. Called under the store's lock; the result is used only within that call.
+     */
+    fun prepare(store: MemoryStore, now: Long): ImageImportance = this
+
     /** What either one says matters. */
-    operator fun plus(other: ImageImportance): ImageImportance = ImageImportance { s, ids, now -> important(s, ids, now) + other.important(s, ids, now) }
+    operator fun plus(other: ImageImportance): ImageImportance = Both(this, other)
+
+    private class Both(val a: ImageImportance, val b: ImageImportance) : ImageImportance {
+        override fun important(store: MemoryStore, itemIds: List<String>, now: Long): Set<String> {
+            val first = a.important(store, itemIds, now)
+            val rest = itemIds.filter { it !in first }
+            return if (rest.isEmpty()) first else first + b.important(store, rest, now)
+        }
+
+        override fun prepare(store: MemoryStore, now: Long): ImageImportance = Both(a.prepare(store, now), b.prepare(store, now))
+    }
 
     companion object {
-        val DEFAULT: ImageImportance = MattersImportance() + PeopleImportance()
+        val DEFAULT: ImageImportance = PeopleImportance() + MattersImportance()
         val NONE: ImageImportance = ImageImportance { _, _, _ -> emptySet() }
 
         /** The items in [ids], as importance: the app's own marks (a reminder the person set on an item). */
@@ -49,8 +65,16 @@ fun interface ImageImportance {
  * the last [windowDays] days name them (someone the person deals with often). A link the person rejected does not count.
  */
 class PeopleImportance(private val minItems: Int = 10, private val windowDays: Int = 90) : ImageImportance {
-    override fun important(store: MemoryStore, itemIds: List<String>, now: Long): Set<String> {
-        if (itemIds.isEmpty()) return emptySet()
+    override fun important(store: MemoryStore, itemIds: List<String>, now: Long): Set<String> =
+        if (itemIds.isEmpty()) emptySet() else of(store, itemIds, people(store, now))
+
+    /** The people read once for a whole count or page. */
+    override fun prepare(store: MemoryStore, now: Long): ImageImportance {
+        val people = people(store, now)
+        return ImageImportance { s, ids, _ -> if (ids.isEmpty()) emptySet() else of(s, ids, people) }
+    }
+
+    private fun people(store: MemoryStore, now: Long): Set<String> {
         val db = store.db
         val people = HashSet<String>()
         db.query("SELECT id FROM entities WHERE type = 'person' AND user_state IN ('confirmed', 'corrected')") { it.getString(0) }.forEach(people::add)
@@ -60,9 +84,14 @@ class PeopleImportance(private val minItems: Int = 10, private val windowDays: I
                 "WHERE i.created_at >= ? AND l.dst_type = 'entity' AND l.rel = 'mentions' AND l.user_state != 'rejected' GROUP BY l.dst_id HAVING COUNT(DISTINCT i.id) >= ?",
             listOf(now - windowDays * ScreenshotBacklog.DAY_MS, minItems),
         ) { it.getString(0) }.forEach(people::add)
-        if (people.isEmpty()) return emptySet()
         val rejected = db.query("SELECT id FROM entities WHERE user_state = 'rejected'") { it.getString(0) }.toSet()
         people.removeAll(rejected)
+        return people
+    }
+
+    private fun of(store: MemoryStore, itemIds: List<String>, people: Set<String>): Set<String> {
+        if (people.isEmpty()) return emptySet()
+        val db = store.db
         val out = HashSet<String>()
         for (chunk in itemIds.chunked(400)) {
             db.query(
@@ -105,27 +134,48 @@ data class ImageState(val kept: Boolean, val removedAt: Long?)
  */
 class ExpiryCandidates(private val store: MemoryStore, private val importance: ImageImportance = ImageImportance.DEFAULT) {
     /** How many there are now. **The night review (program part 5) calls this**: "23 old screenshots can go", linking to the review. */
-    fun count(now: Long = store.now()): Int = synchronized(store.lock) { eligible(now, null).size }
+    fun count(now: Long = store.now()): Int = count(now, Int.MAX_VALUE)
+
+    /**
+     * How many there are now, counting no further than [cap]: the night review can say "100+ old screenshots can go" (a result equal
+     * to [cap] means at least that many) without asking about every old screenshot.
+     */
+    fun count(now: Long, cap: Int): Int = synchronized(store.lock) {
+        if (cap <= 0) return 0
+        var n = 0
+        scan(now, cap) { n++ }
+        minOf(n, cap)
+    }
 
     /**
      * Up to [limit] of them, newest first. The query stops early (a few times [limit] rows at a time, from the index on source and
      * time, then [ImageImportance] on those), and only the page shown gets its [ExpiryCandidate.words].
      */
     fun list(now: Long = store.now(), limit: Int = Int.MAX_VALUE): List<ExpiryCandidate> = synchronized(store.lock) {
-        val days = ImageExpiry.setting(store).days ?: return emptyList()
         if (limit <= 0) return emptyList()
-        val batch = if (limit > MAX_BATCH / OVER_FETCH) MAX_BATCH else maxOf(limit * OVER_FETCH, MIN_BATCH)
         val out = ArrayList<ExpiryCandidate>()
+        scan(now, limit) { out += it }
+        withWords(out.take(limit))
+    }
+
+    /**
+     * The candidates newest first, to [each], until [want] were found: read a few times [want] rows at a time (from the index on
+     * source and time), then asked of [importance], prepared once for the whole scan (its people and goals are read once).
+     */
+    private fun scan(now: Long, want: Int, each: (ExpiryCandidate) -> Unit) {
+        val days = ImageExpiry.setting(store).days ?: return
+        val batch = if (want > MAX_BATCH / OVER_FETCH) MAX_BATCH else maxOf(want * OVER_FETCH, MIN_BATCH)
+        val imp = importance.prepare(store, now)
+        var found = 0
         var offset = 0
-        while (out.size < limit) {
+        while (found < want) {
             val rows = store.db.query("$SQL $ORDER LIMIT ? OFFSET ?", args(now, days) + listOf(batch, offset)) { row(it) }
             if (rows.isEmpty()) break
-            val matters = importance.important(store, rows.map { it.itemId }, now)
-            rows.filterTo(out) { it.itemId !in matters }
+            val matters = imp.important(store, rows.map { it.itemId }, now)
+            for (r in rows) if (r.itemId !in matters && found < want) { found++; each(r) }
             if (rows.size < batch) break
             offset += batch
         }
-        withWords(out.take(limit))
     }
 
     /** The page with what names each tile: the rule-made title, else the first words read from the picture. */
@@ -160,17 +210,13 @@ class ExpiryCandidates(private val store: MemoryStore, private val importance: I
 
     /** Which of [itemIds] are candidates now (asked again just before a removal). */
     internal fun among(itemIds: Collection<String>, now: Long): List<ExpiryCandidate> = synchronized(store.lock) {
-        if (itemIds.isEmpty()) emptyList() else itemIds.distinct().chunked(400).flatMap { eligible(now, it) }
-    }
-
-    private fun eligible(now: Long, only: List<String>?): List<ExpiryCandidate> {
         val days = ImageExpiry.setting(store).days ?: return emptyList()
-        val rows = store.db.query(SQL + (if (only != null) " AND i.id IN (${only.joinToString(",") { "?" }})" else "") + " " + ORDER,
-            args(now, days) + only.orEmpty(),
-        ) { row(it) }
-        if (rows.isEmpty()) return rows
-        val matters = importance.important(store, rows.map { it.itemId }, now)
-        return rows.filter { it.itemId !in matters }
+        if (itemIds.isEmpty()) return emptyList()
+        val imp = importance.prepare(store, now)
+        itemIds.distinct().chunked(400).flatMap { only ->
+            val rows = store.db.query("$SQL AND i.id IN (${only.joinToString(",") { "?" }}) $ORDER", args(now, days) + only) { row(it) }
+            if (rows.isEmpty()) rows else imp.important(store, rows.map { it.itemId }, now).let { m -> rows.filter { it.itemId !in m } }
+        }
     }
 
     private fun row(it: io.github.namanwtf.engram.core.db.Row) = ExpiryCandidate(it.getString(0), it.getString(1), it.getString(2), it.getLong(3), it.getLong(4))

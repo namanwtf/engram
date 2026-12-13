@@ -1466,14 +1466,21 @@ text; plug in the phone while Engram is open, or Read now" (n: the late ones) af
 after every try waits for nothing, so it would pass the week unseen: the report says "n screenshots could not be read" with "Read
 again" (`ScreenshotBacklog.readAgain`: their jobs queued once more from zero tries, then read now) or "Leave it"
 (`ScreenshotBacklog.leaveFailed`: their jobs are marked `given_up`, stop counting and are not queued again with new models; "Read
-text now" on the item still reads one), so the line can always go; Settings > Screenshots says it too. A reading that failed because
+text now" on the item still reads one), so the line can always go; Settings > Screenshots says it too. "Leave it" is a mark on the
+job, and jobs are not exported: a restore queues a reading for every screenshot without one (D193), so a left screenshot is read
+again on the new phone, and if it still cannot be read it is counted once more and can be left again. That is on purpose: the mark
+says this phone's reader gave up, and another phone or a newer model may read it. A reading that failed because
 the picture file is gone ("no such picture") is not counted and not queued again: nothing could read it. The item says since when it waits. No
 notification. Besides what matters to the person (D190), the default `ImageImportance` keeps a screenshot that names a person the
 person confirmed or renamed, or someone named in at least ten different captures of the last 90 days (`PeopleImportance`; a link
 the person rejected does not count); the app adds the items with a reminder. `ImageImportance` is one function over a list of
-candidate ids, and importances add up (`a + b`), so more can join without touching the queries. What matters is read once per batch
-of candidates, and not at all while the person has no important person and no goal; over two years of screenshots with a goal set,
-the count stays near 0.2 s on the JVM (`ShotsScaleTest`).
+candidate ids, and importances add up (`a + b`), so more can join without touching the queries. What matters (the people, the goals,
+the learned weights) is read once per count or page (`ImageImportance.prepare`), and not at all while the person has no important
+person and no goal; the words of a screenshot (at most 4,000 characters) are read only while a goal runs, and a quick test passes
+over words that hold the first four letters of too few of each goal's words before the full match (a text with letters or marks that
+folding may change is always matched in full, so the answer is the same). Over two years of screenshots with 1 to 2 KB readings, an
+important person and two goals, the count takes about 0.5 s on the JVM, against 0.2 s with nothing set (`ShotsScaleTest`); the night
+review can stop counting at a cap (`count(now, cap)`, "100 or more"), a few tens of ms.
 
 **D192. A screenshot keeps a small preview.** At capture the watcher makes a preview from the bytes it has just read (`ThumbnailMaker`:
 decoded at a power-of-two sample, scaled to 256 px on the long edge, WebP at quality 60 on Android 11+, JPEG before; usually 5 to 20
@@ -1515,6 +1522,6 @@ full-text rows, facts, links and a 256-float vector (1 KB) the database grows by
 years. So after two years the memory of the screenshots is about 0.2 GB, and the images are what the setting and the review decide.
 `ShotsScaleTest` writes such a history (10,965 screenshots with text, facts, links and preview rows, beside 29,240 other items) and
 checks that the old-screenshot count, a page of candidates, the waiting list and a day's items each take well under 1.5 s on the
-JVM (tens to about 160 ms here) and come from indexes (`items_source_created`, `jobs_kind_state`, added in schema 8, and
+JVM (tens to about 200 ms here, about 500 ms for the count while goals run) and come from indexes (`items_source_created`, `jobs_kind_state`, added in schema 8, and
 `items_created`); not measured under SQLCipher on the owner's phone. A page of candidates is read a few times its size at a time (four
 times, at least 64 rows), then filtered by importance, and only the page gets the words that name its tiles.

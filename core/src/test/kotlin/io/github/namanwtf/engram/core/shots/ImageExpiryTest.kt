@@ -175,6 +175,47 @@ class ImageExpiryTest {
         assertEquals(listOf(visa, unrelated), ids(s))
     }
 
+    @Test fun theQuickWordTestNeverDropsAGoalMatch() {
+        val goals = listOf("Visa application", "Learn to cook South Indian food", "Café résumé update", "वीज़ा आवेदन", "Q1 launch 5k run", "Naya ghar dhundhna")
+        val texts = listOf(
+            "Embassy appointment confirmation for the visa application", "VISAS and APPLYING", "visa", "a meme about cats",
+            "Recipe: sambar, rasam and dosa batter, south indian cooking class", "Cafe resume", "café résumé", "Cafe\u0301 re\u0301sume\u0301",
+            "वीज़ा आवेदन की तारीख", "q1 launch plan, 5k run on Sunday", "ghar dhundhna hai", "\u212Bngstr\u00F6m units", "", "Ｖｉｓａ application",
+        )
+        for (g in goals) for (title in listOf("", "Visa", "Notes")) for (t in texts) {
+            val keys = io.github.namanwtf.engram.core.matters.GoalMatch.keywords(g)
+            val full = io.github.namanwtf.engram.core.matters.GoalMatch.score(keys, io.github.namanwtf.engram.core.matters.GoalMatch.Words(title, t)) > 0
+            if (full) assertTrue(MattersImportance.mayMatch(title, t, keys), "'$g' matches '$title' / '$t' but the quick test dropped it")
+        }
+        assertFalse(MattersImportance.mayMatch("", "a meme about cats", io.github.namanwtf.engram.core.matters.GoalMatch.keywords("Visa application")))
+    }
+
+    @Test fun aGoalIsFoundThroughAccentsCaseAndStems() {
+        val s = ShotsFixture()
+        val accents = s.shot(40.0, "Café résumé, second draft")
+        val marks = s.shot(41.0, "Cafe\u0301 re\u0301sume\u0301 notes")
+        val upper = s.shot(42.0, "YOUR VISA APPLICATIONS ARE READY")
+        val stems = s.shot(43.0, "visas applied for last week")
+        val hindi = s.shot(44.0, "वीज़ा आवेदन की तारीख")
+        val cats = s.shot(45.0, "a meme about cats")
+        assertNotNull(s.store.matters.addGoal("Cafe resume"))
+        assertNotNull(s.store.matters.addGoal("Visa application"))
+        assertNotNull(s.store.matters.addGoal("वीज़ा आवेदन"))
+        val all = listOf(accents, marks, upper, stems, hindi, cats)
+        assertEquals(setOf(accents, marks, upper, stems, hindi), MattersImportance().important(s.store, all, s.now))
+        assertEquals(listOf(cats), ids(s))
+    }
+
+    @Test fun theCountCanStopAtACap() {
+        val s = ShotsFixture()
+        repeat(5) { s.shot(40.0 + it, "words of shot $it") }
+        val c = ExpiryCandidates(s.store, ImageImportance.NONE)
+        assertEquals(5, c.count(s.now))
+        assertEquals(3, c.count(s.now, 3))
+        assertEquals(5, c.count(s.now, 100))
+        assertEquals(0, c.count(s.now, 0))
+    }
+
     @Test fun aPersonMarkedImportantByATypedNameKeepsTheirScreenshots() {
         val s = ShotsFixture()
         val ravi = s.shot(40.0, "Ravi sent the invoice")
