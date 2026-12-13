@@ -230,7 +230,7 @@ already on disk.
   buffered fix that is certainly damaged is deleted at once; any other failure on one item stops the change, to be tried again at the
   next unlock. After 3 stopped changes (counted on disk before each pass) the next is the last chance: an item that fails then is
   deleted, so the memory opens by the fourth unlock whatever the number of items. A full disk (at the start of the step, or one that
-  fills during it, on the last chance too) stops the change with "free some space" and never deletes an item. Deletions are noted in the activity log when the memory opens, even after a crash in between. The re-key needs free storage about the size of
+  fills during it, on any pass; such a stop does not count as a try) stops the change with "free some space" and never deletes an item. Deletions are noted in the activity log when the memory opens, even after a crash in between. The re-key needs free storage about the size of
   the database: it is checked before the change starts (new words are refused and the old ones keep working) and before the re-key;
   an unlock or recovery that cannot finish for want of space says "free some space" instead of failing as if the memory were damaged.
   A screen-off lock during the change still locks the memory once it opens with the new key; one that comes while the inbox is
