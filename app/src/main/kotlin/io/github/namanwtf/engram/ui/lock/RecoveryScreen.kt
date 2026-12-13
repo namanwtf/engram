@@ -54,6 +54,9 @@ fun RecoveryScreen(model: LockModel) {
             if (problem == UnlockProblem.KEY_LOST) {
                 Text(stringResource(R.string.recovery_key_lost), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error)
             }
+            if (problem == UnlockProblem.NO_SPACE) {
+                Text(stringResource(R.string.unlock_no_space), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error)
+            }
             Text(stringResource(R.string.recovery_body), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(
                 value = phrase,

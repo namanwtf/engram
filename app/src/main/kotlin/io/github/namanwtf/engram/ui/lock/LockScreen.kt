@@ -92,6 +92,7 @@ fun LockScreen(activity: FragmentActivity, controller: AppController, model: Loc
         busy = busy,
         waiting = waiting,
         failed = problem == UnlockProblem.FAILED,
+        noSpace = problem == UnlockProblem.NO_SPACE,
         authProblem = authProblem,
         onUnlock = ::ask,
         // the one case with nobody to ask: the phone has no screen lock at all. Checked again here, at the moment of the tap (D20).
@@ -111,6 +112,8 @@ fun LockContent(
     onUnlock: () -> Unit,
     onContinueWithoutLock: () -> Unit,
     onUseWords: () -> Unit,
+    /** A change of key left unfinished needs free storage before the memory can open (D139). */
+    noSpace: Boolean = false,
 ) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.l),
@@ -144,6 +147,9 @@ fun LockContent(
             }
             authProblem.messageRes()?.let {
                 Text(stringResource(it), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            }
+            if (noSpace) {
+                Text(stringResource(R.string.unlock_no_space), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
             if (failed) {
                 Text(stringResource(R.string.lock_failed), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })

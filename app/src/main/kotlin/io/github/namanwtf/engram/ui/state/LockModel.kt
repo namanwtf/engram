@@ -1,5 +1,6 @@
 package io.github.namanwtf.engram.ui.state
 
+import io.github.namanwtf.engram.core.vault.NotEnoughSpaceException
 import io.github.namanwtf.engram.vault.KeyLostException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -7,7 +8,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class UnlockProblem { NONE, KEY_LOST, FAILED }
+/** [NO_SPACE]: a change of key that must finish first (D139) needs free storage. */
+enum class UnlockProblem { NONE, KEY_LOST, FAILED, NO_SPACE }
 
 /** Why the check of who is holding the phone did not finish (a person backing out is not a problem and is not reported). */
 enum class AuthProblem { NONE, LOCKED_OUT, UNAVAILABLE, OTHER }
@@ -50,7 +52,7 @@ class LockModel(private val c: AppController) {
         _busy.value = true
         c.scope.launch {
             val result = withContext(Dispatchers.IO) {
-                try { c.vault.unlock(); UnlockProblem.NONE } catch (e: KeyLostException) { UnlockProblem.KEY_LOST } catch (e: Exception) { UnlockProblem.FAILED }
+                try { c.vault.unlock(); UnlockProblem.NONE } catch (e: KeyLostException) { UnlockProblem.KEY_LOST } catch (e: NotEnoughSpaceException) { UnlockProblem.NO_SPACE } catch (e: Exception) { UnlockProblem.FAILED }
             }
             _busy.value = false
             _problem.value = result
@@ -66,9 +68,14 @@ class LockModel(private val c: AppController) {
         if (_busy.value) return
         _busy.value = true; _recoveryWrong.value = false
         c.scope.launch {
-            val ok = withContext(Dispatchers.IO) { try { c.vault.recover(phrase) } catch (e: Exception) { false } }
+            var noSpace = false
+            val ok = withContext(Dispatchers.IO) { try { c.vault.recover(phrase) } catch (e: NotEnoughSpaceException) { noSpace = true; false } catch (e: Exception) { false } }
             _busy.value = false
-            if (ok) { _problem.value = UnlockProblem.NONE; _showRecovery.value = false } else _recoveryWrong.value = true
+            when {
+                ok -> { _problem.value = UnlockProblem.NONE; _showRecovery.value = false }
+                noSpace -> _problem.value = UnlockProblem.NO_SPACE // the words were right
+                else -> _recoveryWrong.value = true
+            }
         }
     }
 

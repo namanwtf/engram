@@ -87,7 +87,12 @@ class BackupPrefs(context: Context) : BackupLedger {
      */
     var oldBackups: Set<String>
         get() = p.getStringSet("old_backups", null)?.toSet().orEmpty()
-        set(v) { p.edit().apply { if (v.isEmpty()) remove("old_backups") else putStringSet("old_backups", v.toSet()) }.commit() }
+        set(v) { p.edit().apply { if (v.isEmpty()) { remove("old_backups"); remove("old_backups_why") } else putStringSet("old_backups", v.toSet()) }.commit() }
+
+    /** Why [oldBackups] are offered for deletion: after "forget everything", or after "Make new words" (D139). */
+    var oldBackupsWhy: OldBackups
+        get() = OldBackups.entries.firstOrNull { it.name == p.getString("old_backups_why", null) } ?: OldBackups.FORGOTTEN
+        set(v) { p.edit().putString("old_backups_why", v.name).commit() }
 
     /**
      * The schema version the database was last opened at (recorded at every unlock; this build's version when none is recorded yet),
@@ -123,4 +128,13 @@ enum class BackupFailure {
     /** The person stopped it, or Android did (charging ended). */
     STOPPED,
     FAILED,
+}
+
+/** Why the backups noted in [BackupPrefs.oldBackups] are offered for deletion. */
+enum class OldBackups {
+    /** "Forget everything": they hold what was forgotten (and open with the old words). */
+    FORGOTTEN,
+
+    /** "Make new words": they open with the old words. */
+    OLD_WORDS,
 }

@@ -61,6 +61,8 @@ class Backups(
         data object Skipped : Outcome
         /** A snapshot: Engram was open, or was opened while it copied (the copy was dropped). Not a failure: the next lock arms it. */
         data object Unlocked : Outcome
+        /** Another backup (or "Delete old backups now") was running. Not armed again by the run: the next lock arms it. */
+        data object Busy : Outcome
     }
 
     /** What part 1's health checks and Settings read: no folder, needs words, never, current or late, and the age in days. */
@@ -161,7 +163,7 @@ class Backups(
     fun runSnapshot(stop: () -> Boolean = { false }): Outcome {
         val uri = prefs.folder?.toUri() ?: return Outcome.Skipped
         if (!BackupHealth.isDue(prefs.lastGoodAt, clock())) return Outcome.Skipped
-        if (!busy.compareAndSet(false, true)) return Outcome.Skipped
+        if (!busy.compareAndSet(false, true)) return Outcome.Busy
         stopAsked = false
         val run = Run()
         try {
@@ -246,10 +248,22 @@ class Backups(
      * Settings offers to delete exactly those (never by time: a clock that moved must not reach a backup made since). Runs on the
      * calling thread (it lists the folder). Nothing is noted when the folder cannot be read.
      */
-    fun forgotEverything() {
+    fun forgotEverything() = noteOldBackups(OldBackups.FORGOTTEN)
+
+    /**
+     * "Make new words" ran (D139): the backups of this memory now in the folder still open with the old words, and hold what was in
+     * the memory then. Their names are noted, and Settings offers to delete exactly those, as after "forget everything".
+     */
+    fun newWordsMade() = noteOldBackups(OldBackups.OLD_WORDS)
+
+    private fun noteOldBackups(why: OldBackups) {
         val uri = prefs.folder?.toUri() ?: return
         val names = runCatching { AutoBackup.bases(folderOf(uri), prefs.setId) }.getOrNull() ?: return
-        prefs.oldBackups = prefs.oldBackups + names
+        if (names.isEmpty()) return
+        val had = prefs.oldBackups
+        prefs.oldBackups = had + names
+        // "forget everything" says more (they hold what was forgotten) and stays the reason once given
+        if (had.isEmpty() || why == OldBackups.FORGOTTEN) prefs.oldBackupsWhy = why
         _changed.value++
     }
 
@@ -277,7 +291,11 @@ class Backups(
      * of the phone. Never replaces a job already waiting unless [replace].
      */
     fun armDaily(replace: Boolean = false, now: Long = clock()) {
-        if (prefs.folder == null) { BackupJobService.cancelAll(context); return }
+        val uri = prefs.folder?.toUri() ?: run { BackupJobService.cancelAll(context); return }
+        // "choose the folder again" after a run could not reach it: while Android still holds the grant (a drive unplugged for a
+        // while), it is tried again behind the back-off; when the grant is gone it waits for a folder to be chosen
+        val s = prefs.schedule
+        if (s.needsFolder && runCatching { granted(uri) }.getOrDefault(false)) prefs.schedule = BackupSchedule.folderBack(s)
         val wait = BackupSchedule.armDelay(prefs.schedule, now) ?: run { BackupJobService.cancelDaily(context); return }
         runCatching { BackupJobService.scheduleDaily(context, wait, replace) }
     }
@@ -308,7 +326,7 @@ class Backups(
         fun scheduleOutcome(o: Outcome): BackupSchedule.Outcome = when (o) {
             is Outcome.Done -> BackupSchedule.Outcome.DONE
             Outcome.Skipped -> BackupSchedule.Outcome.NOT_DUE
-            Outcome.Unlocked -> BackupSchedule.Outcome.UNLOCKED
+            Outcome.Unlocked, Outcome.Busy -> BackupSchedule.Outcome.UNLOCKED
             is Outcome.Failed -> when (o.why) {
                 BackupFailure.NO_ACCESS -> BackupSchedule.Outcome.NO_ACCESS
                 BackupFailure.STOPPED -> BackupSchedule.Outcome.STOPPED

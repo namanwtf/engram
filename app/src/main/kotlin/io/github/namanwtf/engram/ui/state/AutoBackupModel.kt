@@ -47,6 +47,8 @@ data class AutoBackupView(
     val wordsKept: Boolean = true,
     /** "Forget everything" ran since the backups in the folder were made: offer to delete them. */
     val offerDeleteOld: Boolean = false,
+    /** Those backups are offered because "Make new words" ran (they open with the old words), not "forget everything". */
+    val oldAfterNewWords: Boolean = false,
     /** Busy deleting old backups. */
     val deleting: Boolean = false,
 )
@@ -77,6 +79,7 @@ class AutoBackupModel(private val c: AppController, private val scope: Coroutine
             wordsSaved = c.prefs.backupCardGone,
             wordsKept = c.vault.keepsBackupWords(),
             offerDeleteOld = p.folder != null && p.oldBackups.isNotEmpty(),
+            oldAfterNewWords = p.oldBackupsWhy == io.github.namanwtf.engram.backup.OldBackups.OLD_WORDS,
             deleting = deleting.value,
         )
     }

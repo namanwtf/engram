@@ -30,6 +30,7 @@ import io.github.namanwtf.engram.core.model.NewCapture
 import io.github.namanwtf.engram.core.store.CaptureResult
 import io.github.namanwtf.engram.core.store.MemoryStore
 import io.github.namanwtf.engram.core.vault.KeyRotation
+import io.github.namanwtf.engram.core.vault.NotEnoughSpaceException
 import io.github.namanwtf.engram.core.vault.RotationHost
 import io.github.namanwtf.engram.models.ModelPacks
 import io.github.namanwtf.engram.ocr.OcrJobService
@@ -70,7 +71,10 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     /** A change of the master key (new words, D139): crash-safe, finished at the next unlock or recovery if it was cut off. */
     private val rotation = KeyRotation(context.filesDir, object : RotationHost {
         override fun openDb(dbKey: ByteArray) = SqlCipherDb.openOrNull(dbFile, dbKey)
-        override fun rekey(db: io.github.namanwtf.engram.core.db.SqlDb, dbKey: ByteArray) = (db as SqlCipherDb).rekey(dbKey)
+        override fun rekey(db: io.github.namanwtf.engram.core.db.SqlDb, dbKey: ByteArray) {
+            // a disk that fills up part way rolls the re-key back; it is said as such, not as a damaged memory
+            try { (db as SqlCipherDb).rekey(dbKey) } catch (e: android.database.sqlite.SQLiteFullException) { throw NotEnoughSpaceException(dbFile.length() + KeyRotation.SPACE_MARGIN).initCause(e) }
+        }
         override fun closeDb(db: io.github.namanwtf.engram.core.db.SqlDb) = db.close()
         override fun deviceWrap(master: ByteArray): ByteArray = keystore.wrap(master)
         override val inboxLock: Any get() = inboxDir
@@ -376,6 +380,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     @Synchronized fun newBackupWords(): String {
         val s = session ?: throw IllegalStateException("locked")
         generation.incrementAndGet() // no snapshot of a vault between two keys
+        val before = lockCount // a screen-off lock while the keys change still applies once the memory opens again
         runCatching { drain() } // what waits in the inbox is filed first, so few envelopes need sealing again
         val m1 = s.keys.masterCopy()
         val entropy = Recovery.newEntropy()
@@ -387,9 +392,11 @@ class Vault(private val context: Context, private val clock: () -> Long = System
                 // the memory opens again with whatever key now opens it (the change finishes at the next unlock if it could not now)
                 runCatching { if (!rotation.pending()) open(VaultKeys(m1.copyOf())) else open(VaultKeys(worker.submit(Callable { rotation.finish(m1) }).get())) }
                     .onFailure { synchronized(stateLock) { _state.value = VaultState.LOCKED } }
+                if (lockCount != before) lock()
                 throw e.cause ?: e
             }
             open(VaultKeys(m2))
+            if (lockCount != before) lock() // the screen went off meanwhile: it stays locked (BackupModel then does not show the words)
             return Recovery.toPhrase(entropy)
         } finally { m1.fill(0); entropy.fill(0) }
     }
@@ -397,10 +404,11 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     /** Finishes a change of the master key that was cut off (from the old or the new [master]); returns the key to open with. */
     private fun finishRotation(master: ByteArray): ByteArray {
         if (!rotation.pending()) { rotation.discardUnprepared(); return master }
-        awaitClose()
-        val m = if (Thread.currentThread().name == WORKER_NAME) rotation.finish(master) else worker.submit(Callable { rotation.finish(master) }).get()
-        master.fill(0)
-        return m
+        try {
+            awaitClose()
+            return if (Thread.currentThread().name == WORKER_NAME) rotation.finish(master)
+            else try { worker.submit(Callable { rotation.finish(master) }).get() } catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e }
+        } finally { master.fill(0) }
     }
 
     /** After "forget everything": the words that opened the old memory go, and new ones are made for the empty one. */

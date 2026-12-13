@@ -180,8 +180,8 @@ private fun KeepRow(keep: Int, enabled: Boolean, actions: AutoBackupActions) {
 fun DeleteOldBackupsCard(view: AutoBackupView, actions: AutoBackupActions) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
         Column(Modifier.padding(Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-            Text(stringResource(R.string.autobackup_delete_old_title), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onErrorContainer)
-            Text(stringResource(R.string.autobackup_delete_old_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)
+            Text(stringResource(if (view.oldAfterNewWords) R.string.autobackup_delete_old_words_title else R.string.autobackup_delete_old_title), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onErrorContainer)
+            Text(stringResource(if (view.oldAfterNewWords) R.string.autobackup_delete_old_words_body else R.string.autobackup_delete_old_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 Button(onClick = actions::deleteOld, enabled = !view.deleting && view.running == null, modifier = Modifier.heightIn(min = Spacing.minTouch)) {
                     Text(stringResource(R.string.autobackup_delete_old))
@@ -196,7 +196,7 @@ fun DeleteOldBackupsCard(view: AutoBackupView, actions: AutoBackupActions) {
 @Composable
 fun DeleteOldBackupsOffer(model: AutoBackupModel) {
     val view by model.view.collectAsStateWithLifecycle()
-    if (!view.offerDeleteOld) return
+    if (!view.offerDeleteOld || view.oldAfterNewWords) return // after new words the offer is on the Backup page only
     val actions = object : AutoBackupActions {
         override fun deleteOld() = model.deleteOld()
         override fun keepOld() = model.keepOld()

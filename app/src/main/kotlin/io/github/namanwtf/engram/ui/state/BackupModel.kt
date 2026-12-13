@@ -2,6 +2,7 @@ package io.github.namanwtf.engram.ui.state
 
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.capture.WordsOnScreen
+import io.github.namanwtf.engram.core.vault.NotEnoughSpaceException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,8 +59,10 @@ class BackupModel(private val c: AppController, private val scope: CoroutineScop
             // a new set: the card is back until saved. Before the change, so that a change cut off by a crash (finished at the next
             // unlock, D139) still brings the card back: the new words are then only in Settings > Backup words
             c.prefs.backupCardGone = false; c.prefs.backupCardSnoozedUntil = 0
-            val r = withContext(Dispatchers.IO) { runCatching { c.vault.newBackupWords() } }
-            r.fold({ p -> show(p) }, { _view.value = BackupView.Failed })
+            val r = withContext(Dispatchers.IO) { runCatching { c.vault.newBackupWords() }.also { if (it.isSuccess) c.app.backups.newWordsMade() } }
+            // locked meanwhile (the screen went off): the words are not put on screen; Settings > Backup words shows them later
+            r.fold({ p -> if (c.vault.state.value == io.github.namanwtf.engram.vault.VaultState.UNLOCKED) show(p) else _view.value = BackupView.None }, { _view.value = BackupView.Failed })
+            if (r.exceptionOrNull() is NotEnoughSpaceException) c.message(R.string.backup_new_no_space)
             c.changed()
         }
     }
