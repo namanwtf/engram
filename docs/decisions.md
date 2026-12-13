@@ -1368,8 +1368,12 @@ text the owner typed from text another app passed on. Calendar events the owner 
 not keep the organiser, so there is no rule for them yet (**not done**). The loop closes by itself when that person writes later in
 the same thread, or a later capture from them is linked to them. The rules are version 2 (`RuleExtractor.VERSION`); once per version,
 after an unlock, the owner's own notes of the last 21 days (the only ones whose asks could still be open, so a few dozen to a few
-hundred notes, one at a time under the lock) are analysed again (`OpenLoops.reanalyzeOwnerNotes`). A new analysis keeps what the
-person corrected and does not bring back what they rejected (a test checks both).
+hundred notes, one at a time under the lock) are analysed again (`OpenLoops.reanalyzeOwnerNotes`). It stops before the next note when
+the vault locks, without marking the version done, so the next unlock starts again. A new analysis keeps what the person corrected
+and does not bring back what they rejected (a test checks both), and what it finds again keeps its id (`Graph.replaceExtractions`: an
+extraction by kind, words and place in the text, a promise by direction and words, the anchors the Restorer uses), so a follow-up or
+travel card the person dismissed or acted on stays so after any new analysis (new rules, an edit, read text; a test checks it). A
+promise whose words the new rules change is a new promise and can bring a new card.
 
 **D183. Every loop ages out; "probably done?" first, never a silent close.** Reply owed and "I asked" loops close by themselves only on
 a clear sign (D180, D182). Otherwise, after 14 days the loop shows "Probably done?" with "Still open" and Done; 7 days later (21 days in
@@ -1381,8 +1385,9 @@ snooze longer than what was left never lets a loop close unseen. Done uses state
 state `done` (reply, question, call) or the commitment's state `done`. Not a loop rejects the question extraction or the promise
 (commitment and extraction `rejected`), which is the extraction feedback of the rules (a new analysis does not bring it back), and is
 learned by "What matters" (D185). Every query of `OpenLoops.list` reads a bounded window through an index: the memories of the last 21
-days (by `items_created`, then their facts and promises by item), dated promises made in the last 366 days whose date is at most 14
-days past (a promise dated more than a year after it was made is not shown), and the memories that carry a mark (by id). Measured on
+days (by `items_created`, then their facts and promises by item), older promises whose date is at most 14 days past or still ahead
+(by the commitments' due index `commitments_due` of D151, however long ago they were made, so "the renewal papers by March 2028"
+written in 2026 stays until its date), and the memories that carry a mark (by id). Measured on
 the JVM with two years of data (40 000 memories, 8 000 questions, 5 000 promises): about 290 open loops, p95 under 90 ms, the bound in
 `LoopScaleTest` 150 ms, with query-plan checks (no table scan, never through every question).
 

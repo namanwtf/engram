@@ -25,6 +25,8 @@
 - Person pages: how often someone comes up, when you were last in touch (calls included), what is open with them both ways, and
   everything with them newest first, calls included, and a switch to mark them important to you. Move a memory to the right person with "About someone else".
 - Engram now notices questions you put to someone in your own notes ("asked Riya to send the plan", "Riya se pucha", "रिया से पूछा").
+- A card you dismissed or marked done stays that way when Engram reads the memory again (after an edit, a new reading of a picture
+  or new rules).
 - Set up Engram (Settings, and a card on Home until it is done): one list of steps, each with a one-line reason and whether it is
   done, needed or not possible on this phone. It covers your sources and their permissions, notifications, letting Engram run in
   the background, your phone maker's own settings, models, a screen lock and your backup words, and automatic backup to a
