@@ -92,6 +92,8 @@ class BriefInstrumentedTest {
         app.vault.drain() // queued behind the close: the lock's own digest is written by now
         assertEquals(VaultState.LOCKED, app.vault.state.value)
         assertNull(app.vault.session)
+        // the lock's first arming counted a morning whose time had passed as handled (a new memory posts nothing late): start afresh
+        BriefPrefs(ctx).clear()
         BriefDigests.of(ctx).write(BriefDigest(mode = BriefMode.LINES.wire, morning = part))
 
         val outcome = BriefReceiver.fire(ctx, BriefKind.MORNING, now = slot.at + 60_000L, zone = zone)

@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import io.github.namanwtf.engram.core.brief.BriefKind
 import io.github.namanwtf.engram.core.brief.BriefSchedule
+import io.github.namanwtf.engram.core.brief.BriefSettings
 import java.io.File
 import java.time.ZoneId
 
@@ -33,11 +34,17 @@ object BriefAlarms {
         if (!memoryExists(context) || !BriefNotifier.allowed(context)) { cancel(context); return }
         val prefs = BriefPrefs(context)
         val settings = prefs.settings
+        skipPassed(prefs, settings, now, zone)
         for (kind in BriefKind.entries) {
             val slot = BriefSchedule.next(kind, settings, now, zone, prefs.lastHandled(kind))
             if (slot == null) { cancel(context, kind); continue }
             runCatching { am.setWindow(AlarmManager.RTC_WAKEUP, BriefSchedule.triggerAt(slot, now), BriefSchedule.WINDOW_MS, pending(context, kind)) }
         }
+    }
+
+    /** A first arming after a slot's time (a new memory, the settings cleared): that slot counts as handled, nothing is posted late. */
+    fun skipPassed(prefs: BriefPrefs, settings: BriefSettings, now: Long, zone: ZoneId) {
+        for (kind in BriefKind.entries) BriefSchedule.passedAtFirstArm(kind, settings, now, zone, prefs.lastHandled(kind))?.let { prefs.handled(kind, it) }
     }
 
     /**

@@ -32,6 +32,12 @@ class BriefReceiver : BroadcastReceiver() {
     }
 
     companion object {
+        /** Arms the briefs on the receiver's own thread, so an arm from the app and one after a fire never race each other. */
+        fun armLater(context: Context) {
+            val app = context.applicationContext
+            worker.execute { runCatching { BriefAlarms.arm(app) } }
+        }
+
         private val REARM = setOf(Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_MY_PACKAGE_REPLACED)
         private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "engram-briefs").apply { isDaemon = true } }
 

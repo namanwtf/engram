@@ -15,10 +15,9 @@ import androidx.core.app.ActivityCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
-import io.github.namanwtf.engram.brief.BriefAlarms
+import io.github.namanwtf.engram.brief.BriefReceiver
 import io.github.namanwtf.engram.brief.BriefNotifier
 import io.github.namanwtf.engram.ui.state.PendingBrief
-import kotlinx.coroutines.Dispatchers
 import io.github.namanwtf.engram.remind.Reminders
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -151,8 +150,7 @@ class MainActivity : FragmentActivity(), EngramHost {
         applySecure(secureFor(engram.hideInScreenshots.value, showingWords.value, typingWords.value))
         model.sources.onHostResumed() // back from Android's settings: look at the access again
         // notifications may have been allowed meanwhile (or a refused brief left its alarm unarmed): arm the briefs again, off the main thread
-        val app = applicationContext
-        lifecycleScope.launch(Dispatchers.IO) { BriefAlarms.arm(app) }
+        BriefReceiver.armLater(applicationContext)
     }
 
     override fun onPause() {

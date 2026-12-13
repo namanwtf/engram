@@ -55,26 +55,35 @@ object Briefs {
      * checked under the store's lock). Android's answers (the health signals, app names, reminders) are read outside the lock.
      */
     fun compute(context: Context, store: MemoryStore, inboxWaiting: Int, budgetMs: Long = Long.MAX_VALUE / 4, current: () -> Boolean) {
-        val started = System.currentTimeMillis()
-        val prefs = BriefPrefs(context)
-        val settings = prefs.settings
+        val deadline = System.currentTimeMillis() + budgetMs.coerceAtMost(Long.MAX_VALUE / 4)
+        val pastDeadline = { System.currentTimeMillis() > deadline }
         val digests = BriefDigests.of(context)
-        if (!settings.anyOn) { digests.delete(); BriefAlarms.cancel(context); return }
-        val now = System.currentTimeMillis()
-        val zone = ZoneId.systemDefault()
-        val reminders = runCatching { Reminders.book(context).all() }.getOrDefault(emptyMap())
-        val quiet = if (settings.morningOn) quietSources(context, store, inboxWaiting, now, current) else emptyList()
-        val phrases = ResourceBriefPhrases(context.resources)
-        // written under the store's lock too: a forget (which takes that lock) can never come between making it and writing it, so a
-        // digest made before a forget is never written after it
-        synchronized(store.lock) {
-            if (!current()) return
-            // past the budget already (a slow phone, a long health check): no digest rather than an old one, and the alarms still armed
-            if (System.currentTimeMillis() - started > budgetMs) { digests.delete(); return@synchronized }
-            val digest = DigestMaker(store, feeds(context, store)).make(settings, phrases, now, zone, prefs::lastHandled, reminders, quiet, calendarsOf(store))
-            if (digest == null) digests.delete() else digests.write(digest)
+        try {
+            val prefs = BriefPrefs(context)
+            val settings = prefs.settings
+            if (!settings.anyOn) { digests.delete(); BriefAlarms.cancel(context); return }
+            val now = System.currentTimeMillis()
+            val zone = ZoneId.systemDefault()
+            BriefAlarms.skipPassed(prefs, settings, now, zone)
+            val reminders = runCatching { Reminders.book(context).all() }.getOrDefault(emptyMap())
+            val quiet = if (settings.morningOn && !pastDeadline()) quietSources(context, store, inboxWaiting, now, current) else emptyList()
+            val phrases = ResourceBriefPhrases(context.resources)
+            // written under the store's lock too: a forget (which takes that lock) can never come between making it and writing it, so a
+            // digest made before a forget is never written after it
+            synchronized(store.lock) {
+                if (!current()) return
+                // past the deadline (checked before, between and after the steps of making it): no digest rather than an old one or half
+                // of one, and the alarms still armed; the notification then says to open Engram
+                val digest = if (pastDeadline()) null else DigestMaker(store, feeds(context, store))
+                    .make(settings, phrases, now, zone, prefs::lastHandled, reminders, quiet, calendarsOf(store), pastDeadline)
+                if (digest == null || pastDeadline()) digests.delete() else digests.write(digest)
+            }
+            BriefAlarms.arm(context, now, zone)
+        } catch (e: Exception) {
+            // anything that went wrong (the Keystore refused to seal, the disk is full): no digest is better than one from before
+            runCatching { digests.delete() }
+            throw e
         }
-        BriefAlarms.arm(context, now, zone)
     }
 
     /** The sources that went quiet (D122), named as Settings names them: an app by its label, a source by its name. */
