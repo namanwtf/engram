@@ -487,8 +487,13 @@ class Vault(private val context: Context, private val clock: () -> Long = System
             val priv = Aead.open(s.keys.inbox, File(root, "inbox.key").readBytes(), INBOX_AAD)
             try { SealedInbox.purgeSource(inboxDir, priv, pub, MAX_ENVELOPE_BYTES, source) } finally { priv.fill(0) }
         }
-        // the location fixes of a stay that is still open are part of "everything from places" (D144)
-        if (source == null || source == CaptureSource.PLACES) runCatching { FixBuffer.clear(context) }
+        // the location fixes of a stay that is still open are part of "everything from places" (D144): the requests follow the switch
+        // first (a source that is off is disarmed), then the buffer is cleared, and cleared once more behind any fix still being written
+        if (source == null || source == CaptureSource.PLACES) runCatching {
+            PlacesSource.arm(context)
+            FixBuffer.clear(context)
+            PlacesSource.execute { runCatching { FixBuffer.clear(context) } }
+        }
         _inboxCount.value = countInbox()
         return deleted
     }
@@ -510,6 +515,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         (context.applicationContext as? EngramApp)?.setHideInScreenshots(true) // the settings went back to their defaults
         runCatching { NotificationAccess.setListening(context, false) } // every source is off again, the listener with it
         runCatching { PlacesSource.disarm(context); FixBuffer.clear(context); CallLogSource.observe(context, false) }
+        runCatching { PlacesSource.execute { runCatching { FixBuffer.clear(context) } } } // behind a fix that was still being written
         holdInbox = false
         _inboxCount.value = 0
         _state.value = VaultState.UNINITIALIZED

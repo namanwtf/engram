@@ -20,7 +20,7 @@
     <string name="calls_restricted_step_4">4. Come back here and tap Try again, then allow Call logs.</string>
     <string name="msg_calls_denied">Calls stay off: Engram needs call log access to read them.</string>
     <string name="places_explain_title">Let Engram know where you stay?</string>
-    <string name="places_explain_body">Engram keeps where you stayed for ten minutes or more, not the way between. It uses the location Android already has for other apps and one low-power request when you move, so it costs little battery. Next, Android asks: precise location makes stays at the right building; approximate only tells the area, about 2 km.</string>
+    <string name="places_explain_body">Engram keeps where you stayed for ten minutes or more, not the way between. It only uses location Android already found for other apps, so it costs no extra battery and never asks an online location service; it may miss places where no app asked for your location. Next, Android asks: precise location makes stays at the right building; approximate only tells the area, about 2 km.</string>
     <string name="places_background_title">One more step: allow all the time</string>
     <string name="places_background_body">A stay ends when you leave, usually while Engram is closed, so Android has to let Engram get the location in the background. On the next page choose Allow all the time. Engram still gets location only when the phone moves, and never sends it anywhere.</string>
     <string name="places_settings_title">Location access is blocked</string>
@@ -33,7 +33,9 @@
     <string name="call_missed_from">Missed call from %1$s</string>
     <string name="call_rejected_from">Declined call from %1$s</string>
     <string name="call_voicemail_from">Voicemail from %1$s</string>
-    <string name="call_hidden_number">a hidden number</string>
+    <string name="call_hidden_number">Hidden number</string>
+    <string name="call_unknown_number">Unknown number</string>
+    <string name="call_payphone">Payphone</string>
     <string name="call_incoming">Incoming</string>
     <string name="call_outgoing">Outgoing</string>
     <string name="call_missed">Missed</string>
@@ -109,6 +111,9 @@
     <string name="action_read_calls_now">Read the call log now</string>
     <string name="places_named">Named places</string>
     <string name="places_none">No named places yet. When you spend time somewhere on two days, Engram asks you to name it.</string>
-    <string name="places_battery">Battery: Engram uses the location other apps already asked Android for, and one low-power request that only answers after a move of 150 m, at most every 15 minutes. No GPS of its own, no service running.</string>
+    <string name="places_battery">Passive only: Engram uses only the location other apps already asked Android for. No extra battery, no request of its own, no online location service. It may miss places where no app asked for your location.</string>
+    <string name="places_gps">Use GPS now and then</string>
+    <string name="places_gps_body">Engram also asks the GPS receiver for your location at most every 15 minutes, after you moved 100 m. GPS works offline. It costs some battery: more while you move, little while you stay.</string>
+    <string name="places_gps_needs_precise">Needs precise location.</string>
     <string name="places_coarse_note">Approximate location only: stays are told apart by area (about 2 km).</string>
 </resources>

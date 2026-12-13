@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,13 +46,13 @@ import java.time.LocalDate
  * log now, the named places with rename and delete, and what places cost in battery.
  */
 @Composable
-fun CallsPlacesControls(source: CaptureSource, model: CallsPlacesModel) {
+fun CallsPlacesControls(source: CaptureSource, model: CallsPlacesModel, on: Boolean = true) {
     val state by model.state.collectAsStateWithLifecycle()
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     var pausing by rememberSaveable(source) { mutableStateOf(false) }
     var deleting by rememberSaveable(source) { mutableStateOf(false) }
     Text(stringResource(R.string.local_only_note), style = MaterialTheme.typography.bodySmall, color = muted)
-    val until = state.pausedUntil[source.wire]
+    val until = state.pausedUntil[source.wire]?.takeIf { on }
     if (until != null) {
         Text(
             if (until == Long.MAX_VALUE) stringResource(R.string.paused_until_resume) else stringResource(R.string.paused_until, Format.when_(LocalResources.current, until)),
@@ -58,16 +60,22 @@ fun CallsPlacesControls(source: CaptureSource, model: CallsPlacesModel) {
         )
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-        if (until == null) OutlinedButton(onClick = { pausing = true }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_pause)) }
-        else OutlinedButton(onClick = { model.resume(source) }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_resume)) }
+        if (on) {
+            if (until == null) OutlinedButton(onClick = { pausing = true }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_pause)) }
+            else OutlinedButton(onClick = { model.resume(source) }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_resume)) }
+        }
+        // offered with the source off too: what was kept can be deleted whatever the switch says
         OutlinedButton(onClick = { deleting = true }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_delete_time)) }
-        if (source == CaptureSource.CALL_LOG) {
+        if (source == CaptureSource.CALL_LOG && on) {
             OutlinedButton(onClick = { model.readCallsNow() }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_read_calls_now)) }
         }
     }
     if (source == CaptureSource.PLACES) {
-        if (!state.precise) Text(stringResource(R.string.places_coarse_note), style = MaterialTheme.typography.bodySmall, color = muted)
-        Text(stringResource(R.string.places_battery), style = MaterialTheme.typography.bodySmall, color = muted)
+        if (on) {
+            if (!state.precise) Text(stringResource(R.string.places_coarse_note), style = MaterialTheme.typography.bodySmall, color = muted)
+            Text(stringResource(R.string.places_battery), style = MaterialTheme.typography.bodySmall, color = muted)
+            GpsRow(state.gps, state.precise, model::setGps)
+        }
         NamedPlaces(state.places.filter { !it.ignored }, model)
     }
     if (pausing) PauseDialog(source, onDismiss = { pausing = false }) { model.pause(source, it); pausing = false }
@@ -90,8 +98,8 @@ private fun NamedPlaces(places: List<Place>, model: CallsPlacesModel) {
         }
     }
     places.firstOrNull { it.id == renaming }?.let { p ->
-        NameDialog(stringResource(R.string.name_place_title), p.name, withLabels = true, onDismiss = { renaming = null }) { name, label ->
-            model.renamePlace(p.id, name, if (label == PlaceLabel.OTHER) PlaceLabel.parse(p.label) else label); renaming = null
+        NameDialog(stringResource(R.string.name_place_title), p.name, withLabels = true, onDismiss = { renaming = null }, initialLabel = PlaceLabel.parse(p.label)) { name, label ->
+            model.renamePlace(p.id, name, label); renaming = null
         }
     }
     places.firstOrNull { it.id == removing }?.let { p ->
@@ -106,6 +114,22 @@ private fun NamedPlaces(places: List<Place>, model: CallsPlacesModel) {
             },
             dismissButton = { TextButton(onClick = { removing = null }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_cancel)) } },
         )
+    }
+}
+
+/** "Use GPS now and then", a row that is a switch as a whole, with its battery cost said plainly. */
+@Composable
+private fun GpsRow(on: Boolean, precise: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = on && precise, enabled = precise, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.places_gps), style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(R.string.places_gps_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!precise) Text(stringResource(R.string.places_gps_needs_precise), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
+        Switch(checked = on && precise, onCheckedChange = null, enabled = precise)
     }
 }
 

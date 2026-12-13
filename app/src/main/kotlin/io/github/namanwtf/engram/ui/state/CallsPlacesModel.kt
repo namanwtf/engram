@@ -28,6 +28,8 @@ data class CallsPlacesState(
     /** End of the pause that holds now, by source wire name ([Long.MAX_VALUE]: until resumed). */
     val pausedUntil: Map<String, Long> = emptyMap(),
     val precise: Boolean = true,
+    /** "Use GPS now and then" (D141): off means passive only. */
+    val gps: Boolean = false,
 )
 
 /** How long a pause lasts, as offered in Settings (D146). */
@@ -49,10 +51,11 @@ class CallsPlacesModel(private val c: AppController, private val scope: Coroutin
         val now = System.currentTimeMillis()
         val paused = listOf(CaptureSource.CALL_LOG, CaptureSource.PLACES).mapNotNull { s -> pauses.endAt(s.wire, now)?.let { s.wire to it } }.toMap()
         val precise = withContext(Dispatchers.IO) { PlacesSource.hasPrecise(c.app) }
+        val gps = withContext(Dispatchers.IO) { PlacesSource.gpsOn(c.app) }
         val placesOn = c.prefs.sourceOn(CaptureSource.PLACES.wire, false)
         return c.store {
-            CallsPlacesState(local.places(), if (placesOn) local.namingCandidates(max = 1).firstOrNull() else null, paused, precise)
-        } ?: CallsPlacesState(pausedUntil = paused, precise = precise)
+            CallsPlacesState(local.places(), if (placesOn) local.namingCandidates(max = 1).firstOrNull() else null, paused, precise, gps)
+        } ?: CallsPlacesState(pausedUntil = paused, precise = precise, gps = gps)
     }
 
     fun pause(source: CaptureSource, choice: PauseChoice) {
@@ -66,6 +69,9 @@ class CallsPlacesModel(private val c: AppController, private val scope: Coroutin
             // the stay that is open ends where the pause begins; nothing is kept during it
             if (source == CaptureSource.PLACES) withContext(Dispatchers.IO) { runCatching { PlacesSource.processNow(c.app, flush = true) } }
             pauses.pause(source.wire, now, until)
+            // no location request while paused: nothing wakes Engram for a fix it would drop (armed again on resume, or at the next
+            // unlock or return to Engram after the pause ended)
+            if (source == CaptureSource.PLACES) withContext(Dispatchers.IO) { runCatching { PlacesSource.arm(c.app) } }
             c.mutate { audit.log("user", "source_paused", source.wire, "", 1) }
             tick.value++
         }
@@ -74,6 +80,7 @@ class CallsPlacesModel(private val c: AppController, private val scope: Coroutin
     fun resume(source: CaptureSource) {
         scope.launch {
             pauses.resume(source.wire, System.currentTimeMillis())
+            if (source == CaptureSource.PLACES) withContext(Dispatchers.IO) { runCatching { PlacesSource.arm(c.app) } }
             c.mutate { audit.log("user", "source_resumed", source.wire, "", 1) }
             tick.value++
             if (source == CaptureSource.CALL_LOG) c.sources.readCalls()
@@ -83,8 +90,22 @@ class CallsPlacesModel(private val c: AppController, private val scope: Coroutin
     /** "Delete an hour or a day": what [source] kept from [from] to [to], and for places the fixes still waiting in that time. */
     fun deleteBetween(source: CaptureSource, from: Long, to: Long) {
         scope.launch {
-            val r = c.changeAndSay(R.string.msg_deleted_time, R.string.msg_forget_failed) { local.forgetBetween(source, from, to) }
+            // the fixes still waiting are taken in first, so the store's cut of the open stay sees all of it; then none before [to] stays
+            val config = withContext(Dispatchers.IO) {
+                if (source == CaptureSource.PLACES) runCatching { PlacesSource.processNow(c.app) }
+                PlacesSource.config(c.app)
+            }
+            val r = c.changeAndSay(R.string.msg_deleted_time, R.string.msg_forget_failed) { local.forgetBetween(source, from, to, config) }
             if (r is Outcome.Ok && source == CaptureSource.PLACES) withContext(Dispatchers.IO) { runCatching { PlacesSource.dropFixes(c.app, from, to) } }
+        }
+    }
+
+    /** "Use GPS now and then" (D141). */
+    fun setGps(on: Boolean) {
+        scope.launch {
+            withContext(Dispatchers.IO) { PlacesSource.setGps(c.app, on) }
+            c.mutate { audit.log("user", if (on) "places_gps_on" else "places_gps_off", CaptureSource.PLACES.wire, "", 1) }
+            tick.value++
         }
     }
 

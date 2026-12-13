@@ -65,7 +65,7 @@ fun ConsentSection(state: PrivacyState, model: PrivacyModel, local: CallsPlacesM
                 access[source]?.takeIf { it != AccessState.NOT_NEEDED }?.let { AccessLine(it, on, onFix = { model.fixAccess(source) }) }
                 if (source == CaptureSource.NOTIFICATION && on) NotificationApps(state, model)
                 if (source == CaptureSource.CALENDAR && on) Calendars(state, model, access[source] == AccessState.GRANTED)
-                if ((source == CaptureSource.CALL_LOG || source == CaptureSource.PLACES) && on && local != null) CallsPlacesControls(source, local)
+                if ((source == CaptureSource.CALL_LOG || source == CaptureSource.PLACES) && local != null) CallsPlacesControls(source, local, on)
             }
         }
     }

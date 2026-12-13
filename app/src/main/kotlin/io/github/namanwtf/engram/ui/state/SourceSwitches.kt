@@ -232,6 +232,8 @@ class SourceSwitches(private val c: AppController) {
         lastLocalRead = now
         readCalls()
         if (c.prefs.sourceOn(CaptureSource.PLACES.wire, false)) {
+            // a pause that has ended arms the location requests again here (at unlock, or on coming back to Engram); one that holds keeps them off
+            runCatching { PlacesSource.arm(c.app) }
             runCatching { PlacesSource.takeLastKnown(c.app) }
             PlacesSource.processAsync(c.app) { n -> if (n != null && n > 0) c.changed() }
         }
