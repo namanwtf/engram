@@ -87,6 +87,36 @@ class Tests(unittest.TestCase):
         cta.check_queries(CONFIG, self.TREE.split("    E: queries")[0] + "    E: application (line=20)\n", errors, "apk")
         self.assertTrue(errors, "no <queries> at all is also wrong")
 
+    def test_the_maker_packages_are_allowed_and_required(self):
+        table = {"makers": [{"id": "a", "intents": [{"kind": "launch", "package": "com.maker.safe", "class": "x.A"},
+                                                     {"kind": "battery", "package": "com.maker.safe", "class": "x.B"}]}]}
+        makers = cta.maker_packages(table)
+        self.assertEqual(makers, ["com.maker.safe"])
+        tree = self.TREE.replace("    E: application", """      E: package (line=16)
+        A: http://schemas.android.com/apk/res/android:name(0x01010003)="com.maker.safe" (Raw: "com.maker.safe")
+    E: application""")
+        errors = []
+        cta.check_queries(CONFIG, tree, errors, "apk", makers=makers)
+        self.assertEqual(errors, [])
+        errors = []
+        cta.check_queries(CONFIG, tree, errors, "apk")
+        self.assertTrue(errors, "a package that is in neither list is caught")
+        errors = []
+        cta.check_queries(CONFIG, self.TREE, errors, "apk", makers=makers)
+        self.assertTrue(errors, "a maker package missing from <queries> is caught")
+
+    def test_the_real_maker_table_is_in_the_source_manifest(self):
+        import json
+        import re
+        root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+        table = json.load(open(os.path.join(root, "core", "src", "main", "resources", "engram", "maker-settings.json"), encoding="utf-8"))
+        makers = cta.maker_packages(table)
+        self.assertTrue(makers)
+        manifest = open(os.path.join(root, "app", "src", "main", "AndroidManifest.xml"), encoding="utf-8").read()
+        config = json.load(open(os.path.join(root, "config", "cosmos-trust.json"), encoding="utf-8"))
+        queried = re.findall(r'<package android:name="([^"]+)"', manifest)
+        self.assertEqual(sorted(queried), sorted(set(makers) | {a["package"] for a in config["apps"]}))
+
     def test_only_a_debug_apk_may_query_the_debug_build_of_a_pinned_app(self):
         tree = self.TREE.replace("    E: application", """      E: package (line=16)
         A: http://schemas.android.com/apk/res/android:name(0x01010003)="org.x.orbit.debug" (Raw: "org.x.orbit.debug")

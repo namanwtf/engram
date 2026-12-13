@@ -20,6 +20,11 @@
     <!-- "Remind me" (D104): the only notification Engram posts, for a reminder the person set. Asked for (Android 13+) at the first
          "Remind me" tap. The alarm behind it is inexact; there is no exact-alarm permission. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- "Let Engram run in the background" (D121): lets the setup guide show Android's own one-question dialog to stop battery
+         optimisation for Engram, asked only when the person taps that step. It grants nothing by itself and adds no network, no
+         wake lock and no service; without it a phone that kills background apps stops the screenshot job and the notification
+         listener. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- Package visibility (Android 11+): the pinned Cosmos apps of config/cosmos-trust.json, so the PackageManager shows them to the
          provider when it checks who is calling (their signing certificates). Not QUERY_ALL_PACKAGES. tools/ci/check_trust_asset.py
@@ -29,6 +34,28 @@
         <package android:name="io.github.namanwtf.atom" />
         <package android:name="org.orbitmaps.app" />
         <package android:name="io.github.namanwtf.kaon" />
+    </queries>
+
+    <!-- The phone makers' own background settings pages (D123): the packages of core/src/main/resources/engram/maker-settings.json,
+         so the setup guide can check that a page exists before it opens it. Engram never reads anything from these apps.
+         tools/ci/check_trust_asset.py fails the build when this list and the table differ. -->
+    <queries>
+        <package android:name="com.hihonor.systemmanager" />
+        <package android:name="com.huawei.systemmanager" />
+        <package android:name="com.miui.securitycenter" />
+        <package android:name="com.miui.powerkeeper" />
+        <package android:name="com.coloros.safecenter" />
+        <package android:name="com.oppo.safe" />
+        <package android:name="com.oneplus.security" />
+        <package android:name="com.coloros.oppoguardelf" />
+        <package android:name="com.vivo.permissionmanager" />
+        <package android:name="com.iqoo.secure" />
+        <package android:name="com.samsung.android.lool" />
+        <package android:name="com.samsung.android.sm" />
+        <package android:name="com.asus.mobilemanager" />
+        <package android:name="com.meizu.safe" />
+        <package android:name="com.evenwell.powersaving.g3" />
+        <package android:name="com.transsion.phonemaster" />
     </queries>
 
     <!-- The notification app picker lists apps that have a launcher icon; Engram does not ask to see every installed package. -->

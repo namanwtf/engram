@@ -39,6 +39,9 @@ ALLOWED_PERMISSIONS = {
     "android.permission.HIDE_OVERLAY_WINDOWS",
     # "Remind me" (D104): the one notification Engram posts, only for a reminder the person set; asked for at their first "Remind me"
     "android.permission.POST_NOTIFICATIONS",
+    # "Let Engram run in the background" (D121): shows Android's own dialog, only from that setup step; a normal permission that
+    # grants nothing until the person says yes, and nothing here polls or holds a wake lock
+    "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
     # Android adds this for every app that uses the new permission model
     "io.github.namanwtf.engram.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
     "io.github.namanwtf.engram.debug.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",

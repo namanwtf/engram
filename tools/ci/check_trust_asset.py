@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check the Cosmos Link allowlist that is built into an Engram APK (assets/cosmos-trust.json) against config/cosmos-trust.json.
 
-Usage: check_trust_asset.py [--config FILE] [--aapt2 PATH] [--debug] APK...
+Usage: check_trust_asset.py [--config FILE] [--makers FILE] [--aapt2 PATH] [--debug] APK...
 
 Fails when:
   * the asset is missing, not valid JSON, or does not list exactly the apps of the config (same names, packages and classes, same order);
@@ -11,7 +11,9 @@ Fails when:
   * the config lists a read class without the classes below it (personal needs general, sensitive needs personal);
   * the release dex carries the debug AI provider entry's name ("atom (debug build)") or its package: a debug build may also trust the debug build of
     Atom (same debug key), a release build never;
-  * with --aapt2: the manifest's <queries> packages are not the config's packages (package visibility for the pinned callers; nothing more).
+  * with --aapt2: the manifest's <queries> packages are not the config's packages plus the packages of the maker table
+    (core/src/main/resources/engram/maker-settings.json, --makers): package visibility for the pinned callers and for the phone
+    makers' background settings pages the setup guide resolves before opening (D123); nothing more.
     A debug APK may also query the ".debug" package of a pinned app (the debug build of Atom); a release APK may not;
   * with --aapt2: the manifest has not exactly one component for the Cosmos Link action (a client expects one per package, debug
     builds included: a test-only service must use an action of its own).
@@ -79,15 +81,25 @@ def queries_of(tree):
     return out
 
 
-def check_queries(config, tree, errors, label, debug=False):
+def maker_packages(table):
+    """The packages of every page in the maker table (core/src/main/resources/engram/maker-settings.json), each once."""
+    out = []
+    for m in table.get("makers", []):
+        for i in m.get("intents", []):
+            if i["package"] not in out:
+                out.append(i["package"])
+    return out
+
+
+def check_queries(config, tree, errors, label, debug=False, makers=()):
     pinned = [a["package"] for a in config.get("apps", [])]
-    want = sorted(pinned)
+    want = sorted(set(pinned) | set(makers))
     got = queries_of(tree)
     if debug:
         got = [p for p in got if not (p.endswith(".debug") and p[: -len(".debug")] in pinned)]
     got = sorted(got)
     if got != want:
-        errors.append(f"{label}: <queries> packages {got} are not the pinned packages {want}")
+        errors.append(f"{label}: <queries> packages {got} are not the pinned and maker packages {want}")
     if "QUERY_ALL_PACKAGES" in tree:
         errors.append(f"{label}: QUERY_ALL_PACKAGES is not allowed")
 
@@ -123,7 +135,7 @@ def check_link_services(tree, errors, label):
         errors.append(f"{label}: {len(found)} components answer {LINK_ACTION} ({found}); a package must have exactly one Cosmos Link service")
 
 
-def check_apk(apk, config, aapt2, debug, errors):
+def check_apk(apk, config, aapt2, debug, errors, makers=()):
     with zipfile.ZipFile(apk) as z:
         try:
             asset = json.loads(z.read("assets/cosmos-trust.json"))
@@ -144,18 +156,20 @@ def check_apk(apk, config, aapt2, debug, errors):
                         errors.append(f"{apk}: {n} carries a debug trust entry ({marker.decode()}): DEBUG_TRUST is not compiled out")
     if aapt2:
         tree = subprocess.run([aapt2, "dump", "xmltree", "--file", "AndroidManifest.xml", apk], check=True, capture_output=True, text=True).stdout
-        check_queries(config, tree, errors, apk, debug)
+        check_queries(config, tree, errors, apk, debug, makers)
         check_link_services(tree, errors, apk)
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "config", "cosmos-trust.json"))
+    ap.add_argument("--makers", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "core", "src", "main", "resources", "engram", "maker-settings.json"))
     ap.add_argument("--aapt2")
     ap.add_argument("--debug", action="store_true", help="a debug APK: the debug dex marker is expected there")
     ap.add_argument("apks", nargs="+")
     a = ap.parse_args()
     config = json.load(open(a.config, encoding="utf-8"))
+    makers = maker_packages(json.load(open(a.makers, encoding="utf-8")))
     errors = []
     check_config(config, errors)
     for pattern in a.apks:
@@ -163,7 +177,7 @@ def main():
         if not files:
             errors.append(f"no APK matches {pattern}")
         for apk in files:
-            check_apk(apk, config, a.aapt2, a.debug, errors)
+            check_apk(apk, config, a.aapt2, a.debug, errors, makers)
     if errors:
         print("\n".join("FAIL: " + e for e in errors))
         sys.exit(1)
