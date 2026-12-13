@@ -477,4 +477,24 @@ class KeyRotationTest {
             }
         }
     }
+
+    @Test fun aDiskThatFillsDuringAnEarlyPassSaysNoSpaceAndUsesNoTry() {
+        val (m1, _) = vault()
+        val e2 = Recovery.newEntropy()
+        KeyRotation(files, host).prepare(m1, e2)
+        // room at the check, then the storage fills while the envelope is sealed again, as often as it happens
+        var free = Long.MAX_VALUE
+        repeat(KeyRotation.MAX_ITEM_TRIES + 2) {
+            free = Long.MAX_VALUE
+            val r = KeyRotation(files, host) { free }.apply { open = { _, _, _, _ -> free = 0L; throw java.io.IOException("no space left on device") } }
+            val err = assertFailsWith<NotEnoughSpaceException> { r.finish(deviceMaster()) }
+            assertTrue(err.cause is java.io.IOException, "the write error is kept as the cause")
+        }
+        assertTrue(File(inbox, "01KBX00000000000000000000A.env").exists(), "the capture is kept")
+        // none of those stops counted: three passes that fail otherwise are still needed before the last chance
+        val oom: (ByteArray, ByteArray, InputStream, Long) -> io.github.namanwtf.engram.core.model.NewCapture = { _, _, _, _ -> throw OutOfMemoryError("a busy heap") }
+        repeat(KeyRotation.MAX_ITEM_TRIES) { assertFailsWith<OutOfMemoryError> { KeyRotation(files, host).apply { open = oom }.finish(deviceMaster()) } }
+        assertTrue(File(inbox, "01KBX00000000000000000000A.env").exists(), "not deleted before its last chance")
+        assertWhole(KeyRotation(files, host).finish(deviceMaster()), e2)
+    }
 }

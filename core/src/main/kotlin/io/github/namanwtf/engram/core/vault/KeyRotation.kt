@@ -275,15 +275,19 @@ class KeyRotation(filesDir: File, private val host: RotationHost, private val fr
         if ((pass.tries.last[key] ?: 0) >= LAST_CHANCE_KILLS) { drop(); noteDropped(); return }
         if (pass.lastChance && pass.counted) persist { pass.tries.note(key) }
         val kept = try { work() } catch (t: Throwable) {
-            if (!pass.lastChance) throw t // the change stops here, and the next unlock tries again
-            // a storage that filled after the check is no reason to delete a capture: the change stops, asking for space
+            // a storage that filled after the check is no reason to delete a capture, on any pass: the change stops, and unlock and
+            // recovery say "free some space" rather than a bare failure
             val needed = item.length() + INBOX_MARGIN
             if (t is java.io.IOException && freeSpace() < needed) {
-                // and this stop is no kill: its note is taken back (cutting the file shorter needs no room), so a full storage never
-                // adds up to the deletion of an item untried
-                if (pass.lastChance && pass.counted) runCatching { pass.tries.unnote(key) }
+                // and this stop is neither a kill nor a try: the item's note and the pass's count are taken back (in place, which
+                // needs no room), so a full storage never adds up to a last chance or to the deletion of an item untried
+                if (pass.counted) {
+                    if (pass.lastChance) runCatching { pass.tries.unnote(key) }
+                    runCatching { pass.tries.uncount() }
+                }
                 throw NotEnoughSpaceException(needed).apply { initCause(t) }
             }
+            if (!pass.lastChance) throw t // the change stops here, and the next unlock tries again
             false
         }
         if (!kept) { drop(); noteDropped() }
@@ -348,7 +352,7 @@ class KeyRotation(filesDir: File, private val host: RotationHost, private val fr
         init {
             runCatching {
                 for (l in file.readLines()) when {
-                    l.startsWith("stopped=") -> stopped = l.removePrefix("stopped=").toIntOrNull() ?: 0
+                    l.startsWith("stopped=") -> stopped = l.removePrefix("stopped=").trim().toIntOrNull() ?: 0
                     l.startsWith("last=") -> l.removePrefix("last=").let { last[it] = (last[it] ?: 0) + 1 }
                 }
             }
@@ -363,6 +367,22 @@ class KeyRotation(filesDir: File, private val host: RotationHost, private val fr
             beforeNote = file.length()
             FileOutputStream(file, true).use { it.write("last=$key\n".toByteArray()); it.flush(); it.fd.sync() }
             last[key] = (last[key] ?: 0) + 1
+        }
+
+        /**
+         * Takes back this pass's count: the first line, `stopped=N`, written over in place as `stopped=N-1` padded with spaces to the
+         * same length (no new room needed on a full storage).
+         */
+        fun uncount() {
+            if (stopped <= 0) return
+            val old = "stopped=$stopped"
+            val new = "stopped=${stopped - 1}".padEnd(old.length).toByteArray()
+            java.io.RandomAccessFile(file, "rw").use { raf ->
+                val head = ByteArray(old.length).also { raf.readFully(it) }
+                check(String(head) == old) { "not the count this pass wrote" }
+                raf.seek(0); raf.write(new); raf.fd.sync()
+            }
+            stopped--
         }
 
         /** Takes back the last [note] (of [key]) by cutting the file back to its length before it. */
