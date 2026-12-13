@@ -43,6 +43,14 @@ class BriefPrefs(context: Context) : BriefLedger {
     /** Refused or failed: the date is dealt with, so the next alarm is for the next date; nothing goes to the activity log. */
     override fun handled(kind: BriefKind, date: LocalDate) = p.edit { putString("handled_${kind.wire}", date.toString()) }
 
+    /**
+     * When a brief was first armed with nothing handled yet (a new memory, or one whose settings were cleared): kept like the handled
+     * dates, through switching and retiming, and gone only with [clear].
+     */
+    fun firstArmedAt(kind: BriefKind): Long? = p.getLong("first_armed_${kind.wire}", -1L).takeIf { it >= 0 }
+
+    fun firstArmed(kind: BriefKind, at: Long) = p.edit { putLong("first_armed_${kind.wire}", at) }
+
     /** What was posted and not yet written to the activity log. */
     fun pendingAudit(): List<AuditNote> = pendingNotes().mapNotNull(AuditNote::decode)
 

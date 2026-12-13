@@ -96,11 +96,33 @@ class BriefScheduleTest {
         val at = { h: Int, m: Int -> today.atTime(h, m).atZone(zone).toInstant().toEpochMilli() }
         val s = BriefSettings()
         // a memory made at 08:00: the 07:30 morning brief counts as handled, the night one is still ahead
-        kotlin.test.assertEquals(today, BriefSchedule.passedAtFirstArm(BriefKind.MORNING, s, at(8, 0), zone, null))
-        kotlin.test.assertNull(BriefSchedule.passedAtFirstArm(BriefKind.NIGHT, s, at(8, 0), zone, null))
+        kotlin.test.assertEquals(today, BriefSchedule.passedAtFirstArm(BriefKind.MORNING, s, at(8, 0), zone, null, firstArmedAt = at(8, 0)))
+        kotlin.test.assertNull(BriefSchedule.passedAtFirstArm(BriefKind.NIGHT, s, at(8, 0), zone, null, firstArmedAt = at(8, 0)))
         kotlin.test.assertEquals(today.plusDays(1), BriefSchedule.next(BriefKind.MORNING, s, at(8, 0), zone, today)!!.date)
+        // made at 01:00: last night's review (until 03:00) is not posted either
+        kotlin.test.assertEquals(today.minusDays(1), BriefSchedule.passedAtFirstArm(BriefKind.NIGHT, s, at(1, 0), zone, null, firstArmedAt = at(1, 0)))
         // before 07:30 nothing is skipped, and once anything was handled the rule is the ordinary one (a phone off at 07:30 still gets it)
-        kotlin.test.assertNull(BriefSchedule.passedAtFirstArm(BriefKind.MORNING, s, at(7, 0), zone, null))
-        kotlin.test.assertNull(BriefSchedule.passedAtFirstArm(BriefKind.MORNING, s, at(8, 0), zone, today.minusDays(1)))
+        kotlin.test.assertNull(BriefSchedule.passedAtFirstArm(BriefKind.MORNING, s, at(7, 0), zone, null, firstArmedAt = at(7, 0)))
+        kotlin.test.assertNull(BriefSchedule.passedAtFirstArm(BriefKind.MORNING, s, at(8, 0), zone, today.minusDays(1), firstArmedAt = at(8, 0)))
+    }
+
+    @Test fun aSlotThatCameDueAfterTheFirstArmingStillFires() {
+        val zone = java.time.ZoneId.of("Asia/Kolkata")
+        val today = java.time.LocalDate.of(2026, 12, 14)
+        val at = { d: java.time.LocalDate, h: Int, m: Int -> d.atTime(h, m).atZone(zone).toInstant().toEpochMilli() }
+        val s = BriefSettings()
+        // the memory is made and the briefs first armed at 06:00, and the night review first armed then too
+        val firstArmed = at(today, 6, 0)
+        for ((kind, slotAt, late) in listOf(
+            Triple(BriefKind.MORNING, at(today, 7, 30), at(today, 7, 44)),
+            Triple(BriefKind.NIGHT, at(today, 21, 30), at(today.plusDays(1), 0, 10)),
+        )) {
+            kotlin.test.assertEquals(slotAt, BriefSchedule.next(kind, s, firstArmed, zone, null)!!.at)
+            // the phone locks (or Engram comes back to the front) a minute after the slot, before the alarm arrives: the arming again skips nothing
+            kotlin.test.assertNull(BriefSchedule.passedAtFirstArm(kind, s, slotAt + 60_000L, zone, null, firstArmed), "$kind")
+            kotlin.test.assertEquals(slotAt, BriefSchedule.next(kind, s, slotAt + 60_000L, zone, null)!!.at)
+            // and the alarm, late in its window or held back by Doze, still finds the brief due
+            kotlin.test.assertEquals(today, BriefSchedule.due(kind, s, late, zone, null)!!.date, "$kind")
+        }
     }
 }

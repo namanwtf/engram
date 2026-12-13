@@ -848,7 +848,7 @@ credential-encrypted storage and sealed under a Keystore key only Engram's own p
 can ask the Keystore to open the digest, because the key requires no authentication by design: it then reads the next two briefs' few
 lines and counts, which is what the notifications would show anyway, and the chosen calendars' ids and names; not the memory. A copy of
 the data directory without the phone's Keystore is ciphertext. Plain preferences gain (D166): the two times, the two switches, the mode,
-the date each brief was last handled, and, until the next unlock writes them to the activity log, which brief was posted when with its
+the date each brief was last handled, when each was first armed, and, until the next unlock writes them to the activity log, which brief was posted when with its
 counts (numbers only).
 
 **Tap.** Tapping the notification opens Engram, which asks for its own unlock, then shows the brief screen computed live from the open

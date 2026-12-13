@@ -42,9 +42,16 @@ object BriefAlarms {
         }
     }
 
-    /** A first arming after a slot's time (a new memory, the settings cleared): that slot counts as handled, nothing is posted late. */
+    /**
+     * The first arming with nothing handled (a new memory, the settings cleared) is noted; a slot whose time had already passed by then
+     * counts as handled, so nothing is posted late on the first day. One that came due after it still fires.
+     */
     fun skipPassed(prefs: BriefPrefs, settings: BriefSettings, now: Long, zone: ZoneId) {
-        for (kind in BriefKind.entries) BriefSchedule.passedAtFirstArm(kind, settings, now, zone, prefs.lastHandled(kind))?.let { prefs.handled(kind, it) }
+        for (kind in BriefKind.entries) {
+            if (prefs.lastHandled(kind) != null) continue
+            val first = prefs.firstArmedAt(kind) ?: now.also { prefs.firstArmed(kind, it) }
+            BriefSchedule.passedAtFirstArm(kind, settings, now, zone, null, first)?.let { prefs.handled(kind, it) }
+        }
     }
 
     /**

@@ -1563,8 +1563,11 @@ date instead of firing again at once (a refused post had re-armed the alarm for 
 is armed, and an armed alarm is cancelled, while there is no memory (the vault's `vault.ok` is absent: never made, or deleted; the
 receiver also checks it before it reads anything) or while Android does not let Engram post; Engram arms them again each time it comes
 to the front (on the receiver's own thread, so that arming and the one after a fire never race), so a permission granted later starts
-the briefs. The first arming with nothing handled yet (a new memory, or after deleting one) does not post a brief whose time has
-already passed that day: that date counts as handled. A brief posted before 06:00 (a night review that fired after midnight)
+the briefs. The first arming with nothing handled yet (a new memory, or after deleting one) is noted per brief, in plain preferences
+(kept through switching and retiming, gone only when the briefs' settings are cleared); a slot whose time had already passed at that
+first arming is not posted late: its date counts as handled. A slot that came due after it fires as usual, even when the phone locks
+or Engram comes back to the front after the slot and before its alarm arrives (late in its window, or held back by Doze): a memory
+made at 06:00 gets its 07:30 brief, one made at 08:00 starts with the night review. A brief posted before 06:00 (a night review that fired after midnight)
 is silent. So a phone that was off at 07:30 and comes on at
 13:00 gets no morning brief that day, and a phone that changes time zone gets each brief at the new local time. The alarms are armed
 again at boot (the existing boot receiver), at TIME_SET and TIMEZONE_CHANGED, at MY_PACKAGE_REPLACED (one new non-exported receiver),
