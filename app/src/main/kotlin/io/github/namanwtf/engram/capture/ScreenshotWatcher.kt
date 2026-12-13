@@ -64,11 +64,14 @@ object ScreenshotWatcher {
         if (!prefs.sourceOn(CaptureSource.SCREENSHOT.wire, false) || !hasAccess(context)) false
         else {
             val js = context.getSystemService(JobScheduler::class.java)
-            if (!force && js.getPendingJob(JOB_ID) != null) true
+            val boot = bootCount(context)
+            // the boot marks are settled first: at a restart the app's start arms the job before the boot receiver runs, and the
+            // receiver must still note that it ran even though it finds the job waiting
+            val plan = JobMarks.plan(force, afterBoot, js.getPendingJob(JOB_ID) != null, boot, prefs.bootSeen, prefs.screenshotJobBoot)
+            if (plan.bootSeen != prefs.bootSeen) prefs.bootSeen = plan.bootSeen
+            if (!plan.arm) true
             else {
-                val boot = bootCount(context)
-                if (boot != null && (afterBoot || prefs.bootSeen == -1)) prefs.bootSeen = boot
-                if (!force && !afterBoot && boot != null && boot == prefs.screenshotJobBoot) prefs.screenshotJobLostAt = System.currentTimeMillis()
+                if (plan.lost) prefs.screenshotJobLostAt = System.currentTimeMillis()
                 val info = JobInfo.Builder(JOB_ID, ComponentName(context, ScreenshotJobService::class.java))
                     .addTriggerContentUri(JobInfo.TriggerContentUri(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, JobInfo.TriggerContentUri.FLAG_NOTIFY_FOR_DESCENDANTS))
                     .setTriggerContentUpdateDelay(1500)
@@ -86,10 +89,8 @@ object ScreenshotWatcher {
     fun bootMissedSince(context: Context): Long? {
         val prefs = context.engram.prefs
         if (!prefs.sourceOn(CaptureSource.SCREENSHOT.wire, false)) return null
-        val boot = bootCount(context) ?: return null
         val up = android.os.SystemClock.elapsedRealtime()
-        if (prefs.bootSeen == -1 || boot == prefs.bootSeen || up < BOOT_GRACE_MS) return null
-        return System.currentTimeMillis() - up
+        return if (JobMarks.bootMissed(prefs.bootSeen, bootCount(context), up)) System.currentTimeMillis() - up else null
     }
 
     /** "I changed these" in the guide, or battery saving turned off: the signs seen so far are settled. */
@@ -98,8 +99,6 @@ object ScreenshotWatcher {
         prefs.screenshotJobLostAt = 0L
         bootCount(context)?.let { if (prefs.bootSeen != -1) prefs.bootSeen = it }
     }
-
-    private const val BOOT_GRACE_MS = 10 * 60_000L
 
     /** Whether Android holds the job now (for the health report). */
     fun pending(context: Context): Boolean =
@@ -203,6 +202,27 @@ class ScreenshotJobService : JobService() {
 }
 
 /** Re-arms the screenshot watcher after a restart (a content-trigger job is not kept by Android across a reboot). */
+/**
+ * The screenshot job's boot marks as plain rules (tested on the JVM). [plan]: whether [ScreenshotWatcher.schedule] arms the job, the
+ * boot count Engram now knows it was started for, and whether a missing job counts as dropped by the phone. [bootMissed]: the phone
+ * restarted [BOOT_GRACE_MS] or more ago and the boot receiver has not run for it.
+ */
+internal object JobMarks {
+    const val BOOT_GRACE_MS = 10 * 60_000L
+
+    data class Plan(val arm: Boolean, val bootSeen: Int, val lost: Boolean)
+
+    fun plan(force: Boolean, afterBoot: Boolean, pending: Boolean, boot: Int?, bootSeen: Int, jobBoot: Int): Plan {
+        val seen = if (boot != null && (afterBoot || bootSeen == -1)) boot else bootSeen
+        if (!force && pending) return Plan(arm = false, bootSeen = seen, lost = false)
+        // missing in the boot it was armed in: dropped by the phone (a force stop, a cleaner), not by a restart
+        return Plan(arm = true, bootSeen = seen, lost = !force && !afterBoot && boot != null && boot == jobBoot)
+    }
+
+    fun bootMissed(bootSeen: Int, boot: Int?, uptimeMs: Long): Boolean =
+        bootSeen != -1 && boot != null && boot != bootSeen && uptimeMs >= BOOT_GRACE_MS
+}
+
 class BootReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(context: Context, intent: android.content.Intent) {
         if (intent.action != android.content.Intent.ACTION_BOOT_COMPLETED) return
