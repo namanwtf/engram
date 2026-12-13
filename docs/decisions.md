@@ -1641,8 +1641,10 @@ and the open commitments are used; the quiet-apps check reads the last 56 days o
 measurement was 280 ms at the 95th percentile, almost all of it `Graph.entity`, which counts every link of a person to give one name;
 the briefs read names in one query instead, and the same measurement is now about 60 ms for either brief and 90 ms for the digest
 (both briefs). The digest is made at most once per unlock (after its first drain) and at the lock, not after every capture. With
-part 7's `OpenLoops.list` in place of the card stand-in, most of the time is that list (about 150 ms of it on the build machine while
-other builds ran, load 10 to 12): the morning and night p95 are about 230 to 250 ms and the digest 390 ms (its bound is 600 ms, two
-briefs). The generator never keeps a promise and its older days see the memories made after them, which gave 200 to 700 open loops a
-day; the test now marks 9 promises in 10 kept. With every promise left open the morning p95 was 280 to 420 ms, over the bound, almost
-all in `OpenLoops.list`: not verified on a phone, and worth a look in part 7's scale test.
+part 7's `OpenLoops.list` in place of the card stand-in, the test first measured 250 to 450 ms at the 95th percentile, almost all of it
+in that list; but the test measured days of the past on a database that already held the memories made after them: the list's time grew with
+the number of memories newer than the day, and it counted promises from memories not yet made. On the phone there is nothing after now, so the
+test now takes the days newest first and, before each, removes the memories made after it (with what was found in them): each day sees
+its own past only, the newest day all two years. Measured so on the build machine: morning p95 about 16 ms, night 27 ms, digest
+(both) 29 ms. A day far back has less history than a phone that has run two years; the newest day, which has all of it, is among the
+measured days. Not measured on a phone.

@@ -17,13 +17,26 @@ import kotlin.test.assertTrue
 
 /**
  * D169: two years of a plausible life (the Day page's generator: about 150 notifications, 6 stays, 8 calls, 15 screenshots, 3 events and
- * 1 promise a day, 40 people; 9 promises in 10 kept), plus the questions of the last month waiting for a reply; then the morning brief and the night review of
- * many days composed as the brief screen does (calls included) and as the digest does. 95 % of each must take under [LIMIT_MS].
+ * 1 promise a day, none of them kept, 40 people), plus the questions of the last month waiting for a reply; then the morning brief and
+ * the night review of many days, each seeing only its own past, composed as the brief screen does (calls included) and as the digest
+ * does. 95 % of each must take under [LIMIT_MS].
  * The bound is on the 95th percentile, so one pause of the build machine's JVM does not fail it. Times are printed with every run.
  */
 class BriefPerformanceTest {
     private val zone = ZoneId.of("Asia/Kolkata")
     private val last = LocalDate.of(2026, 12, 12)
+
+    /**
+     * Takes out the memories made after [t], with what was found in them: a day of the two years sees its past only, as on the phone
+     * (part 7's open loops otherwise walk every newer memory, and count promises from memories not yet made).
+     */
+    private fun forgetAfter(db: JdbcSqlDb, t: Long) {
+        val newer = "SELECT id FROM items WHERE created_at > ?"
+        for (table in listOf("attachments", "extractions", "links", "commitments", "embeddings", "cards", "calls", "stays", "recognized_text", "transcripts")) {
+            db.execute("DELETE FROM $table WHERE item_id IN ($newer)", listOf(t))
+        }
+        db.execute("DELETE FROM items WHERE created_at > ?", listOf(t))
+    }
 
     @Test fun bothBriefsOfAnyDayOfTwoYearsAreComposedFast() {
         val dir = File.createTempFile("engram-briefs", "").also { it.delete(); it.mkdirs() }
@@ -35,8 +48,6 @@ class BriefPerformanceTest {
                 // the questions of the last 30 days, waiting for a reply
                 val from = last.minusDays(30).atStartOfDay(zone).toInstant().toEpochMilli()
                 c.createStatement().use {
-                    // the generator never keeps a promise (700 open over two years, ~700 open loops a day); a person keeps most: 9 in 10 done
-                    it.executeUpdate("UPDATE commitments SET state = 'done' WHERE rowid % 10 != 0")
                     it.executeUpdate(
                         "INSERT INTO extractions(id, item_id, kind, value, span_start, span_end, confidence, extractor, created_at) " +
                             "SELECT 'q' || id, id, 'question', text, 0, length(text), 0.9, 'rules', created_at FROM items " +
@@ -52,14 +63,15 @@ class BriefPerformanceTest {
             val briefs = BriefAssembler(store, feeds)
             val maker = DigestMaker(store, feeds)
             val rnd = Random(11)
-            val days = (listOf(last) + List(MEASURED) { last.minusDays(rnd.nextLong(700)) })
+            // newest first: before each day is measured, the memories made after it are taken out ([forgetAfter])
+            val days = (listOf(last) + List(MEASURED) { last.minusDays(rnd.nextLong(700)) }).sortedDescending()
             val morning = ArrayList<Double>(); val night = ArrayList<Double>(); val digest = ArrayList<Double>()
             var lines = 0
             for ((n, d) in (List(WARM_UP) { last.minusDays(it.toLong()) } + days).withIndex()) {
                 val measured = n >= WARM_UP
+                if (measured) forgetAfter(db, d.atTime(21, 15).atZone(zone).toInstant().toEpochMilli())
                 now = d.atTime(7, 15).atZone(zone).toInstant().toEpochMilli()
                 var t0 = System.nanoTime()
-                t0 = System.nanoTime()
                 val m = briefs.assemble(BriefKind.MORNING, BriefContext(now, zone, d, includeLocal = true))
                 if (measured) morning += (System.nanoTime() - t0) / 1e6
                 now = d.atTime(21, 15).atZone(zone).toInstant().toEpochMilli()
