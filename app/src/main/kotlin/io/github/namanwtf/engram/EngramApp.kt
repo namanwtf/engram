@@ -87,9 +87,10 @@ class EngramApp : Application() {
 
     /**
      * Engram is about to open a system screen on top of itself (the file picker for an export or a restore, the screen-lock
-     * confirmation where the biometric prompt cannot be used). For at most two minutes that is not "leaving". See [LockTiming].
+     * confirmation where the biometric prompt cannot be used). For at most two minutes (or [forMs]: five for the setup guide's settings
+     * pages) that is not "leaving". See [LockTiming].
      */
-    fun allowSystemScreen() { timing.allowSystemScreen(System.currentTimeMillis()) }
+    fun allowSystemScreen(forMs: Long = LockTiming.SYSTEM_SCREEN_GRACE_MS) { timing.allowSystemScreen(System.currentTimeMillis(), forMs) }
 
     /** The system screen answered (or could not be opened): from now on leaving Engram counts as leaving again. */
     fun systemScreenClosed() { act(timing.systemScreenClosed(System.currentTimeMillis(), prefs.lockDelayMs, unlocked())) }

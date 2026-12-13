@@ -26,7 +26,7 @@ class LockTiming(private val grace: Long = SYSTEM_SCREEN_GRACE_MS) {
     private var leftDelay = 0L
     private var systemScreenUntil = 0L
 
-    fun allowSystemScreen(now: Long) { systemScreenUntil = now + grace }
+    fun allowSystemScreen(now: Long, forMs: Long = grace) { systemScreenUntil = now + forMs }
 
     /** The delay that applies if Engram is left [now]: the person's, or what is left of the grace when that is longer. */
     fun delay(now: Long, userDelay: Long): Long = if (now < systemScreenUntil) maxOf(userDelay, systemScreenUntil - now) else userDelay
@@ -63,5 +63,7 @@ class LockTiming(private val grace: Long = SYSTEM_SCREEN_GRACE_MS) {
 
     companion object {
         const val SYSTEM_SCREEN_GRACE_MS = 120_000L
+        /** The settings pages the setup guide opens (D124): a maker's app-launch dialogs take longer than a picker. */
+        const val SETTINGS_PAGE_GRACE_MS = 5 * 60_000L
     }
 }

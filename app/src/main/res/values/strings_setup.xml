@@ -36,7 +36,7 @@
     <string name="action_allow_notifications">Allow notifications</string>
 
     <string name="setup_battery_title">Let Engram run in the background</string>
-    <string name="setup_battery_why">So battery saving does not stop Engram while it waits for a screenshot or a notification. Engram runs no timers: it wakes only when the phone hands it something.</string>
+    <string name="setup_battery_why">So battery saving does not stop Engram while it waits for a screenshot or a notification. Engram runs no repeating timers: it wakes only when the phone hands it something.</string>
     <string name="setup_battery_explain_title">Let Engram run in the background?</string>
     <string name="setup_battery_explain_body">Android will ask whether Engram may always run in the background. Engram runs no repeating timers and never keeps the phone awake: it only wakes when the phone hands it a screenshot or a notification, so this costs almost no battery. You can change it back in Android\'s battery settings.</string>
     <string name="setup_battery_list_body">Android will not show its question again. In the list that opens, find Engram and choose \"Don\'t optimise\" (some phones say \"Unrestricted\" or \"Allow\").</string>
