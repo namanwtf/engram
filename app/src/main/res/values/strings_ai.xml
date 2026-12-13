@@ -2,17 +2,17 @@
 <resources>
     <!-- Settings, Privacy: AI from Atom (D110) -->
     <string name="ai_section">AI from Atom</string>
-    <string name="ai_section_body">Atom can answer questions about what you kept, draft replies and summarize. Nothing goes to Atom until you tap Ask, Draft or Summarize. Sensitive items (codes, bank, card and health details) are never sent.</string>
+    <string name="ai_section_body">Atom can answer questions about what you kept, draft replies and summarize. Nothing goes to Atom until you tap Ask, Draft or Summarize. Sensitive items (codes, bank, card and health details) are never sent, and personal things never go to a cloud model.</string>
     <string name="ai_mode_off">Off</string>
     <string name="ai_mode_on_device">Only Atom’s on-device models</string>
     <string name="ai_mode_on_device_body">The text stays on this phone.</string>
     <string name="ai_mode_cloud">Also Atom’s cloud model</string>
-    <string name="ai_mode_cloud_body">Atom may send the text to the AI company you chose in Atom.</string>
+    <string name="ai_mode_cloud_body">Only for work, and only once you confirm below that your company allows it. Everything personal still stays on this phone.</string>
     <string name="ai_cloud_confirm_title">Use Atom’s cloud model?</string>
-    <string name="ai_cloud_confirm_body">The text you send leaves the phone through Atom to the AI company you chose in Atom. Engram cannot see or control what happens to it after that. Sensitive items are never sent.</string>
+    <string name="ai_cloud_confirm_body">Work items you send may leave the phone through Atom to the AI company you chose in Atom. Engram cannot see or control what happens to them after that. Personal things are only ever asked of Atom’s on-device model, and sensitive items are never sent.</string>
     <string name="ai_cloud_confirm">Use the cloud model</string>
     <string name="ai_personal">Include personal items (notifications, messages)</string>
-    <string name="ai_personal_body">What other people wrote to you. When this is off, only your own notes, pictures and voice notes are sent.</string>
+    <string name="ai_personal_body">What other people wrote to you. Even when this is on, it is only ever asked of Atom’s on-device model. When this is off, only your own notes, pictures and voice notes are sent.</string>
     <string name="ai_status_checking">Looking for Atom…</string>
     <string name="ai_status_not_installed">Atom is not installed.</string>
     <string name="ai_status_no_ai">Atom is installed but does not offer AI to other apps yet. “Open in Atom” on an item works now.</string>

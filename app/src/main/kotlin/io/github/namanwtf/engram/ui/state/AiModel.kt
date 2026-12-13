@@ -22,6 +22,7 @@ import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.Sensitivity
+import io.github.namanwtf.engram.core.matters.WorkLabels
 import io.github.namanwtf.engram.core.store.SearchFilter
 import io.github.namanwtf.engram.link.AiClient
 import io.github.namanwtf.engram.link.AiTrust
@@ -106,7 +107,8 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
     /** What Atom said at the last "Check again" (or when AI was switched on), shown until the next one. Never stored. */
     private var lastInfo: AiInfo? = null
 
-    private fun read() = AiSettings(AiMode.parse(c.prefs.aiMode), c.prefs.aiIncludePersonal)
+    /** The labels are read from the memory with the items of each request ([run]); here they are empty. */
+    private fun read() = AiSettings(AiMode.parse(c.prefs.aiMode), c.prefs.aiIncludePersonal, workInCloud = c.prefs.aiWorkInCloud)
 
     /** Off, on-device only, or cloud allowed. The screen asks for the cloud confirmation before it calls this with [AiMode.CLOUD]. */
     /** A change of a setting stops any request that was made under the old one (it would not be sent the same way now). */
@@ -128,6 +130,18 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
         c.prefs.aiIncludePersonal = on
         _settings.value = read()
         scope.launch { c.store { audit.log("user", SETTING, "none", "include_personal=$on") } }
+    }
+
+    /**
+     * "My company allows work material in cloud AI" (D174). The screen asks for the confirmation before it calls this with true. Off, every
+     * request asks for Atom's on-device model.
+     */
+    fun setWorkInCloud(on: Boolean) {
+        if (on == _settings.value.workInCloud) return
+        cancelAll()
+        c.prefs.aiWorkInCloud = on
+        _settings.value = read()
+        scope.launch { c.store { audit.log("user", SETTING, "none", "work_in_cloud=$on") } }
     }
 
     /**
@@ -188,8 +202,10 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
         jobs.remove(into)?.cancel()
         into.value = AiRun.Working(origin, task)
         jobs[into] = scope.launch {
-            val settings = _settings.value
             val found = items() ?: run { into.value = null; return@launch } // locked or unreadable: the lock screen or nothing
+            // what the person marked as work (D174), read now; the audit reads it again under the memory's lock before anything is sent
+            val labels = if (_settings.value.workInCloud) c.store { matters.workLabels() } ?: run { into.value = null; return@launch } else WorkLabels.NONE
+            val settings = _settings.value.copy(labels = labels)
             val plan = when (val p = withContext(Dispatchers.Default) { AiFlow.plan(task, found, settings, (origin as? AiOrigin.Ask)?.question) }) {
                 is AiOutcome.Ok -> p.value
                 is AiOutcome.Err -> {

@@ -49,7 +49,7 @@ fun AiSection(model: AiModel) {
     // switched on), and the last answer is shown meanwhile
     LaunchedEffect(Unit) { model.showStatus() }
     AiSectionContent(settings, status, onMode = model::setMode, onPersonal = model::setIncludePersonal, onCheck = model::checkAgain,
-        onApproval = { s -> model.openApproval(s.error, s.provider) })
+        onApproval = { s -> model.openApproval(s.error, s.provider) }, onWorkInCloud = model::setWorkInCloud)
 }
 
 @Composable
@@ -60,8 +60,10 @@ fun AiSectionContent(
     onPersonal: (Boolean) -> Unit,
     onCheck: () -> Unit,
     onApproval: (AiStatus.Problem) -> Unit,
+    onWorkInCloud: (Boolean) -> Unit = {},
 ) {
     var confirmCloud by rememberSaveable { mutableStateOf(false) }
+    var confirmWork by rememberSaveable { mutableStateOf(false) }
     SectionHeader(stringResource(R.string.ai_section))
     Text(stringResource(R.string.ai_section_body), Modifier.padding(horizontal = Spacing.m), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Column(Modifier.padding(vertical = Spacing.xs).selectableGroup()) {
@@ -81,6 +83,20 @@ fun AiSectionContent(
         }
         Switch(checked = settings.includePersonal, onCheckedChange = null, enabled = settings.on)
     }
+    // D174: work may go to a cloud model only after the person says their company allows it; personal never does
+    val cloud = settings.mode == AiMode.CLOUD
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp)
+            .toggleable(value = settings.workInCloud, enabled = cloud, role = Role.Switch, onValueChange = { on -> if (on) confirmWork = true else onWorkInCloud(false) })
+            .padding(horizontal = Spacing.m, vertical = Spacing.s),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.ai_work), style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(R.string.ai_work_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = settings.workInCloud, onCheckedChange = null, enabled = cloud)
+    }
     StatusLines(settings, status, onCheck, onApproval)
     if (confirmCloud) {
         ConfirmDialog(
@@ -89,6 +105,15 @@ fun AiSectionContent(
             confirmLabel = stringResource(R.string.ai_cloud_confirm),
             onConfirm = { confirmCloud = false; onMode(AiMode.CLOUD) },
             onDismiss = { confirmCloud = false },
+        )
+    }
+    if (confirmWork) {
+        ConfirmDialog(
+            title = stringResource(R.string.ai_work_confirm_title),
+            text = stringResource(R.string.ai_work_confirm_body),
+            confirmLabel = stringResource(R.string.ai_work_confirm),
+            onConfirm = { confirmWork = false; onWorkInCloud(true) },
+            onDismiss = { confirmWork = false },
         )
     }
 }
