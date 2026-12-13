@@ -1,0 +1,178 @@
+package io.github.namanwtf.engram.core.health
+
+import io.github.namanwtf.engram.core.model.CaptureSource
+import io.github.namanwtf.engram.core.store.CaptureConsents
+import io.github.namanwtf.engram.core.store.MemoryStore
+import java.time.ZoneId
+
+/**
+ * A source that keeps things by itself and is switched on: [key] is its consent key ("screenshot", "notification:com.example.chat",
+ * "calendar"), [source] its [CaptureSource] wire name, [app] the package for one app's notifications. [enabledAt]: since when it is on.
+ * [judgeQuiet] is false for a source that is only read while Engram is open (the calendar), where silence says nothing about the phone.
+ */
+data class WatchedSource(val key: String, val source: String, val app: String?, val enabledAt: Long, val judgeQuiet: Boolean = true)
+
+/** What the notification listener's process knows: it is not connected now, although access is granted and the component is on. */
+data class ListenerSignal(val connected: Boolean, val accessGranted: Boolean, val sinceMs: Long? = null)
+
+/**
+ * One of Engram's JobScheduler jobs, as the app sees it. [required]: its source is on, so it should be waiting. [pending]: Android has it
+ * now. [lostAt]: the last time it was found missing and armed again (a force stop or the phone's cleaner drops jobs). [lastRunAt]: when
+ * it last ran; [workSince]: the oldest thing it should have handled by now and has not (for the screenshot watcher, a screenshot newer
+ * than its last run), null when nothing waits.
+ */
+data class JobSignal(val name: String, val source: String, val required: Boolean, val pending: Boolean, val lostAt: Long?, val lastRunAt: Long?, val workSince: Long?)
+
+/**
+ * What only Android can tell, gathered by the app outside the store's lock. [accessMissing]: sources (wire names) whose permission or
+ * special access was taken away. [inboxWaiting]: captures sealed while locked and not yet filed; while there are some, no source is
+ * called quiet (its captures may be among them).
+ */
+data class SystemSignals(
+    val accessMissing: Set<String> = emptySet(),
+    val listener: ListenerSignal? = null,
+    val jobs: List<JobSignal> = emptyList(),
+    val inboxWaiting: Int = 0,
+)
+
+/** The one tap that may fix a problem. */
+enum class HealthFix {
+    /** Ask for the source's access again (its guided permission flow). */
+    SOURCE_ACCESS,
+
+    /** Ask Android to connect the notification listener again. */
+    RECONNECT_LISTENER,
+
+    /** The setup guide's "Let Engram run in the background" step (battery and the maker's app-launch settings). */
+    BACKGROUND,
+}
+
+/** Something that looks wrong, most serious first in [HealthReport.problems]. */
+sealed interface HealthProblem {
+    val key: String
+    val fix: HealthFix
+
+    /** A switched-on source lost its access in Android's settings: nothing new is being kept from it. */
+    data class AccessLost(override val key: String, val source: String) : HealthProblem {
+        override val fix get() = HealthFix.SOURCE_ACCESS
+    }
+
+    /** Notification access is granted but the listener is not connected: probably stopped by the phone. */
+    data class ListenerStopped(override val key: String) : HealthProblem {
+        override val fix get() = HealthFix.RECONNECT_LISTENER
+    }
+
+    /** A job that should be waiting was not (dropped by the phone), or has work older than its last run. [since]: when that was seen. */
+    data class JobStopped(override val key: String, val job: String, val since: Long, val overdue: Boolean) : HealthProblem {
+        override val fix get() = HealthFix.BACKGROUND
+    }
+
+    /** Much longer silence than usual for this source at these hours. */
+    data class Quiet(override val key: String, val source: String, val app: String?, val rhythm: SourceRhythm) : HealthProblem {
+        override val fix get() = HealthFix.BACKGROUND
+    }
+}
+
+/** One watched source and how it is doing. */
+data class SourceHealth(val source: WatchedSource, val rhythm: SourceRhythm)
+
+/**
+ * The health of what Engram keeps by itself, at [at]. [problems] are ordered most serious first: a lost access, a stopped listener, a
+ * stopped job, then quiet sources. [checking]: captures were still waiting in the sealed inbox, so quiet sources were not judged.
+ */
+data class HealthReport(val at: Long, val sources: List<SourceHealth>, val problems: List<HealthProblem>, val checking: Boolean = false) {
+    val ok: Boolean get() = problems.isEmpty()
+
+    /** The one problem worth a line on Home. */
+    val headline: HealthProblem? get() = problems.firstOrNull()
+}
+
+/**
+ * Health and quiet-source detection, on the open memory. Nothing is stored: the report is computed from the item log (capture times
+ * by source, indexed by time) and the signals the app passes, each time it is asked. Nothing runs in the background: the app asks when
+ * it opens or unlocks.
+ */
+class HealthCheck(private val store: MemoryStore) {
+    /**
+     * The health report. **The morning brief (program part 5) calls this**, with the same [signals] the Setup screen gathers, and shows
+     * [HealthReport.headline] when there is one. Runs under the store's lock; [signals] must be gathered outside it (they ask Android).
+     */
+    fun report(signals: SystemSignals, now: Long = store.now()): HealthReport = synchronized(store.lock) {
+        val watched = watched()
+        val from = now - QuietRules.READ_DAYS * QuietRules.DAY_MS
+        val keys = watched.map { it.source }.distinct()
+        val times = HashMap<String, MutableList<Long>>()
+        if (keys.isNotEmpty()) {
+            // items_created is an index on created_at: the read is a range of the last weeks, not a scan of the whole memory
+            store.db.query(
+                "SELECT source, app, created_at FROM items WHERE created_at >= ? AND created_at <= ? AND source IN (${keys.joinToString(",") { "?" }})",
+                listOf<Any?>(from, now) + keys,
+            ) { Triple(it.getString(0), it.getStringOrNull(1), it.getLong(2)) }.forEach { (source, app, at) ->
+                val key = if (source == CaptureSource.NOTIFICATION.wire) "notification:$app" else source
+                times.getOrPut(key) { ArrayList() }.add(at)
+            }
+        }
+        build(watched, times, signals, now, store.zone)
+    }
+
+    /**
+     * The sources to watch: every switched-on source that keeps things by itself (its switch is off by default). Notifications are watched
+     * app by app (only while the notification switch itself is on); a source with its own sub-switches (calendars) only when at least one of them is on.
+     */
+    fun watched(): List<WatchedSource> = synchronized(store.lock) {
+        val rows = store.db.query("SELECT source, updated_at FROM capture_consents WHERE enabled = 1") { it.getString(0) to it.getLong(1) }.toMap()
+        val out = ArrayList<WatchedSource>()
+        for ((key, at) in rows) {
+            if (key.contains(':') || CaptureConsents.defaultFor(key) || key == CaptureSource.LINK.wire) continue
+            val subs = rows.filterKeys { it.startsWith("$key:") }
+            when (key) {
+                CaptureSource.NOTIFICATION.wire -> subs.forEach { (sub, subAt) ->
+                    out += WatchedSource(sub, key, sub.removePrefix("$key:"), maxOf(at, subAt))
+                }
+                else -> {
+                    val anySub = store.db.query("SELECT 1 FROM capture_consents WHERE source LIKE ? LIMIT 1", listOf("$key:%")) { 1 }.isNotEmpty()
+                    if (anySub && subs.isEmpty()) continue
+                    out += WatchedSource(key, key, null, at, judgeQuiet = key != CaptureSource.CALENDAR.wire)
+                }
+            }
+        }
+        out.sortedBy { it.key }
+    }
+
+    companion object {
+        /**
+         * The report from plain data: [times] are capture times by watched key. Pure, so the rules are tested without a database.
+         */
+        fun build(watched: List<WatchedSource>, times: Map<String, List<Long>>, signals: SystemSignals, now: Long, zone: ZoneId): HealthReport {
+            val sources = watched.map { SourceHealth(it, QuietRules.assess(times[it.key].orEmpty(), it.enabledAt, now, zone)) }
+            val problems = ArrayList<HealthProblem>()
+            val lost = watched.map { it.source }.distinct().filter { it in signals.accessMissing }
+            lost.forEach { problems += HealthProblem.AccessLost(it, it) }
+            val listenerStopped = signals.listener?.let { l -> l.accessGranted && !l.connected && CaptureSource.NOTIFICATION.wire !in lost && watched.any { it.source == CaptureSource.NOTIFICATION.wire } } == true
+            if (listenerStopped) problems += HealthProblem.ListenerStopped(CaptureSource.NOTIFICATION.wire)
+            val stoppedJobs = signals.jobs.filter { it.required && it.source !in lost }.mapNotNull { j ->
+                val overdueSince = j.workSince?.takeIf { w -> j.lastRunAt == null || w > j.lastRunAt + JOB_GRACE_MS }
+                when {
+                    !j.pending -> HealthProblem.JobStopped(j.source, j.name, j.lostAt ?: now, overdue = false)
+                    overdueSince != null && now - overdueSince > JOB_GRACE_MS -> HealthProblem.JobStopped(j.source, j.name, overdueSince, overdue = true)
+                    j.lostAt != null && now - j.lostAt < RECENT_LOSS_MS -> HealthProblem.JobStopped(j.source, j.name, j.lostAt, overdue = false)
+                    else -> null
+                }
+            }
+            problems += stoppedJobs
+            if (signals.inboxWaiting == 0) {
+                // a source already explained by a problem above is not also called quiet
+                val explained = lost.toSet() + stoppedJobs.map { it.key } + (if (listenerStopped) setOf(CaptureSource.NOTIFICATION.wire) else emptySet())
+                sources.filter { it.source.judgeQuiet && it.rhythm.rhythm == Rhythm.QUIET && it.source.source !in explained }
+                    .sortedByDescending { it.rhythm.silentMs }
+                    .forEach { problems += HealthProblem.Quiet(it.source.key, it.source.source, it.source.app, it.rhythm) }
+            }
+            return HealthReport(now, sources, problems, checking = signals.inboxWaiting > 0)
+        }
+
+        /** A job's work may wait this long before its run counts as overdue (Android batches content triggers). */
+        const val JOB_GRACE_MS = 15 * 60_000L
+        /** A job found missing and armed again within this time still counts as a sign that the phone stops Engram. */
+        const val RECENT_LOSS_MS = QuietRules.DAY_MS
+    }
+}
