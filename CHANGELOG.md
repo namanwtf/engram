@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
+
+Engram now gives you a page for each day and tells you what matters twice a day: a morning brief and a night review, pages for the people in your days with what is open between you, what matters to you, old screenshots you can clear in one tap (nothing is removed without it), and encrypted backup to a folder you choose. Calls and places are optional and off by default; they stay on this phone apart from your own encrypted export and backups, and no other Cosmos app and no AI gets them. Engram still has no internet permission, and the "Remind me" reminders you set by hand work as before.
 
 - Morning brief and night review: at most two notifications a day, at times you choose (07:30 and 21:30 to start with), each with
   its own switch in Settings > "Morning brief and night review". The morning one has today's events, what you promised for today or

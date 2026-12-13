@@ -868,14 +868,14 @@ secure window on pause), the screenshot watcher skipping a screenshot of the wor
 or at the next focus, the photo picker and its grace, the reminder alarm firing (inexact, so possibly late in Doze),
 the notification permission dialog and the tap that opens the item, and the two-pane layout on a real foldable while folding.
 
-AI via Atom (unreleased): the client was tested on the JVM (templates, packing, answer checks, audit) and the instrumented tests
+AI via Atom (0.3.0; the personal and work rule, 0.4.0): the client was tested on the JVM (templates, packing, answer checks, audit) and the instrumented tests
 against a fake provider in the debug build (bind, certificate check, call, unbind, a wrong key refused, the deadline) were compiled
 but not run here (no emulator; the e2e workflow runs them). Not verified: binding a real Atom (it has no AI role yet), package visibility of
 Atom on Android 11+, the share to Atom's share screen, answers from a real model in Hindi or Hinglish, how long real on-device
 models take, and the cloud path. The personal and work rule (D174) is tested on the JVM (the plan, the request's `privacy`, the
 re-check at the audit row); that a real Atom honours `on_device_only` is not verified.
 
-Morning brief and night review (unreleased): the digest's composition, caps and modes, the forget cascade on the digest, the scheduling
+Morning brief and night review (0.4.0): the digest's composition, caps and modes, the forget cascade on the digest, the scheduling
 rules (time zones, clock changes, skipping late briefs, one a day) and the fire-time decisions were tested on the JVM; the sealed file
 was tested with a JVM AES-GCM key standing in for the Keystore; a JVM test reads the receiver's files to keep them away from the
 memory. Five instrumented tests (the notification's public version names nothing; a due brief is posted from the digest under the real
@@ -888,13 +888,13 @@ time-change and update broadcasts arriving, how the lock screen, a watch and a p
 read at 07:30, the Brief screen and its settings with TalkBack and on both fold states, the time picker, and whether the briefs are
 worth reading after two weeks of real days.
 
-What matters to the person (unreleased): the ranking, its reasons, goal matching in English, Hinglish and Hindi, feedback with its
+What matters to the person (0.4.0): the ranking, its reasons, goal matching in English, Hinglish and Hindi, feedback with its
 bounds and Undo, the forget cascade and the export round trip are tested on the JVM with synthetic items. Not verified on a phone:
 the "What matters to me" screen, the date picker and the segmented buttons with TalkBack, the For you menu and its Undo message, the
 layout on both fold states, how the ranking feels on months of real captures, and goal matching by meaning (no sentence model is
 loaded, so only words are matched).
 
-Setup guide and source health (unreleased): the rules were tested on the JVM (the guide's steps and card, the quiet rule with
+Setup guide and source health (0.4.0): the rules were tested on the JVM (the guide's steps and card, the quiet rule with
 synthetic histories of a regular app, a bursty app, a night, a weekend and a stopped listener, the problem order, the maker table and
 its matching). Not verified on a phone, including the owner's Honor Magic V6 on MagicOS: any maker settings page opening (every
 class name in the table is unverified), Android's battery question and whether MagicOS honours it, whether "Manage manually" keeps the
@@ -904,14 +904,14 @@ from the guide, the lock's five-minute grace while a settings page the guide ope
 D95: while it lasts, someone who picks up the unlocked phone in a maker's settings can switch back to an open Engram), and the guide's layout on both fold states. The false-alarm rate of
 the quiet rule is measured on simulated sources only, not on real notification histories.
 
-Day page (unreleased): the assembly was tested on the JVM (order, groups, the header, time zones and the 23- and 25-hour days,
+Day page (0.4.0): the assembly was tested on the JVM (order, groups, the header, time zones and the 23- and 25-hour days,
 empty days, a day of only stays, the filter by person, that the corrections and the day note go through the store, every query
 through an index) and timed on a synthetic two years with sqlite-jdbc. Not verified on a phone: the timings with SQLCipher on the
 owner's Honor Magic V6 (the 150 ms bound was measured only on the build machine), the swipe between days next to the vertical
 scroll, the date picker, the page beside a memory on the unfolded screen and alone when folded, TalkBack on the timeline, and app
 names of notifications on Android 11+ (package visibility; the package name shows when the label cannot be read).
 
-Screenshots (unreleased): the rules, queries, export and forget were tested on the JVM, and a two-year synthetic history (10,965
+Screenshots (0.4.0): the rules, queries, export and forget were tested on the JVM, and a two-year synthetic history (10,965
 screenshots beside 29,240 other items) keeps the old-screenshot count, the waiting list and a day's items far inside a second there.
 The preview maker and the preview job have instrumented tests that were compiled but not run here (no emulator). Not verified on a
 phone: the size and look of real previews (WebP on Android 11+, JPEG before), how long making a preview adds to a screenshot capture,

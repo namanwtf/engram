@@ -60,15 +60,15 @@ What could be verified (links are the sources; nothing else is claimed):
 
 ## Status
 
-| Area | State |
+Released as signed APKs on [GitHub Releases](https://github.com/namanwtf/engram/releases). Everything below is tested on the JVM
+and, where it needs Android, by instrumented tests on the CI emulators (API 29 and 34); none of it has been tried on a real phone yet.
+
+| Area | Release |
 | --- | --- |
-| Repository, CI (build, tests, lint, manifest check that forbids network access, guards), Cosmos Link spec | in the repository |
-| Crypto formats, encrypted store schema, event log, search, graph, cards, forget (JVM-tested) | being merged in small pull requests |
-| Simpler app (0.2.0, unreleased): one-screen first run, backup words in Settings, Home with For you and Everything, titles and summaries, reminders, screenshot switch; JVM-tested and drawn as JVM screenshots, not yet tried on a phone | in the repository |
-| Encrypted export and restore with the backup words ([format](docs/export-format.md)): format, streaming export, read-back check and restore JVM-tested; the screens (Settings > Backup, first run) are built and not yet tried on a phone | in the repository |
-| Automatic encrypted backup into a picked folder (D130 to D139): a nightly snapshot of the locked vault's ciphertext (no key) and "Back up now" exports; writing, read-back check, the allowlist, an unlock during the copy, rotation, recovery after a killed run, forget and restore with the words, the daily schedule and its back-off, and the change of master key that new words make (with a crash at every step) JVM-tested; instrumented tests on SQLCipher written (they run on the CI emulator); the job, the folder picker and the Backup page are built and not yet tried on a phone | in the repository |
-| AI from Atom (off by default; Ask, Draft reply, Summarize, Open in Atom; [protocol](spec/cosmos-link-v1-ai.md)): client JVM-tested; Atom does not offer the AI role yet, so only Open in Atom works end to end | in the repository |
-| Android vault, SQLCipher, capture sources, screens, Cosmos Link provider, release workflow | planned, in order |
+| Encrypted store (SQLCipher, Keystore, recovery words), typed notes, share sheet, tile and screenshots, understanding by rules, search, cards, forget, Cosmos Link v1 | 0.1.0 |
+| Simpler app: one-screen first run, Home with For you and Everything, titles and summaries, reminders; notifications, calendar and voice notes as sources, text read from pictures, model import; encrypted export and restore ([format](docs/export-format.md)) | 0.2.0 |
+| AI from Atom, off by default ([protocol](spec/cosmos-link-v1-ai.md)); Atom does not offer the AI role yet, so only Open in Atom works end to end | 0.3.0 |
+| Setup and source health; automatic encrypted backup to a folder; calls and places (off by default, kept out of Cosmos Link and the AI); Day page; what matters to you; people and open loops; screenshots with previews, and clearing old ones only on your tap; morning brief and night review | 0.4.0 |
 
 See [docs/decisions.md](docs/decisions.md), [docs/threat-model.md](docs/threat-model.md) (the design the code is held to) and
 [docs/architecture.md](docs/architecture.md). Builds are made on GitHub Actions only.
