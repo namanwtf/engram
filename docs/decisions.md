@@ -1445,7 +1445,7 @@ item, so the review does not ask about the same pictures every night. `ImageExpi
 transaction (a promise found meanwhile keeps it, and so does a missing preview). The review makes the missing previews of would-be
 candidates when it opens, in the foreground and bounded (48, a few seconds; `ShotPreviewWork.forReview`); a screenshot whose picture
 cannot be decoded at all never gets one, so it keeps its image. Each tile tells TalkBack its day, its rule-made title or first words
-read from it, and when its preview cannot be shown. The removal is audited (`image_removed`, a count).
+read from it, and when its preview cannot be shown; such a tile starts unselected. The removal is audited (`image_removed`, a count).
 
 **D191. Every screenshot is read within a week; five days of waiting is said, and nothing else is.** The reading itself stays as it
 was (D70: the OCR job, 4204, while charging and Engram is open; or "Read now"), behind the shared model lock with speech (D81): "Read
@@ -1454,12 +1454,16 @@ days first, newest first (what the person may look for now), then the backlog, l
 while new screenshots keep arriving (`ScreenshotBacklog.order`, from an index on the job queue). `ScreenshotBacklog.backlog(now)`
 (how many wait, how many were taken five or more days ago, since when, and how many failed) is the function the morning brief and
 night review of part 5 call. The week runs from when the screenshot was taken, not from when its job was queued (a screenshot kept
-late, or restored, is not given a fresh week). From five days on, the health report adds "n screenshots have waited 5 days for their
+late, or restored, is not given a fresh week). So screenshots restored from an export, or caught up after the phone stopped the
+watcher for days, show as overdue at once, all of them: that is true (they have not been read for that long), and "Read now" or a
+night on the charger clears it. From five days on, the health report adds "n screenshots have waited 5 days for their
 text; plug in the phone while Engram is open, or Read now" (n: the late ones) after the problems of the sources themselves (with
 "Open Models" instead when no reading model is in, or when the app did not say whether one is). A screenshot whose reading failed
 after every try waits for nothing, so it would pass the week unseen: the report says "n screenshots could not be read" with "Read
-again" (`ScreenshotBacklog.readAgain`: their jobs queued once more from zero tries, then read now), and Settings > Screenshots says
-it too. The item says since when it waits. No
+again" (`ScreenshotBacklog.readAgain`: their jobs queued once more from zero tries, then read now) or "Leave it"
+(`ScreenshotBacklog.leaveFailed`: their jobs are marked `given_up`, stop counting and are not queued again with new models; "Read
+text now" on the item still reads one), so the line can always go; Settings > Screenshots says it too. A reading that failed because
+the picture file is gone ("no such picture") is not counted and not queued again: nothing could read it. The item says since when it waits. No
 notification. The default `ImageImportance` until part 6's ranker plugs in: a screenshot matters when it names a person the person
 confirmed or renamed, or someone named in at least ten different captures of the last 90 days (a link the person rejected does not
 count); the app adds the items with a reminder. `ImageImportance` is one function over a list of candidate ids, and importances add
@@ -1477,19 +1481,20 @@ again and again. Running out of memory, an error, a failed compression or read, 
 the preview instead of decoding the full picture. Forget removes the preview with the rest; exports carry it (D193). Cosmos Link
 serves it under the same grant as its item.
 
-**D193. A removal keeps the item, its text, facts, links and preview; schema 7 records it, and export format 1 carries it.** On
+**D193. A removal keeps the item, its text, facts, links and preview; schema 8 records it, and export format 1 carries it.** On
 removal the image's attachment row (with its wrapped key) and its OCR job go in one transaction, the readings stay (their
-`attachment_id` is cleared, so the export stays consistent), and the file is deleted after the commit. The file's own key goes with its row; until SQLite checkpoints its write-ahead log the
-old page may still hold the wrapped key, and the flash may hold the file's encrypted bytes until it reuses the blocks, so "deleted"
-means unreadable through Engram, not wiped from the chip. The item shows "Image removed
-on <date>; text kept" with its preview. Where that is recorded needed a schema change: `meta` is not exported and the event log is
-append-only (and drives the health report's last-capture times), but the removal date and the "keep" choice must survive an export.
-Schema 7 adds `image_expiry(item_id, state 'keep' | 'removed', at)`, forgotten with its item, and two indexes (D195), and drops the
-index on `items(source)` alone, which `items_source_created` now serves (each query by source was checked to still use an index). Export format
-1 now holds schemas 5 to 7: table 16 `image_expiry` and the file kind `thumb` exist only in a schema 7 file (an earlier file holding
-either is damaged), an older build refuses a schema 7 file as newer, and a restore checks that a `removed` image did not come back
-with its item, that states and previews belong to screenshots, and that a preview is small (docs/export-format.md). Schema 6 is calls and places (D140); 7 was the next free
-version when this merged.
+`attachment_id` is cleared, so the export stays consistent), and the file is deleted after the commit. The file's own key goes with
+its row; until SQLite checkpoints its write-ahead log the old page may still hold the wrapped key, and the flash may hold the file's
+encrypted bytes until it reuses the blocks, so "deleted" means unreadable through Engram, not wiped from the chip. The item shows
+"Image removed on <date>; text kept" with its preview. Where that is recorded needed a schema change: `meta` is not exported and the
+event log is append-only (and drives the health report's last-capture times), but the removal date and the "keep" choice must
+survive an export. Schema 8 adds `image_expiry(item_id, state 'keep' | 'removed', at)`, forgotten with its item, and two indexes
+(D195), and drops the index on `items(source)` alone, which `items_source_created` now serves (each query by source was checked to
+still use an index). Export format 1 now holds schemas 5 to 8: table 18 `image_expiry` and the file kind `thumb` exist only in a
+schema 8 file (an earlier file holding either is damaged), an older build refuses a schema 8 file as newer, and a restore checks that
+a `removed` image did not come back with its item, that states and previews belong to screenshots, and that a preview is small
+(docs/export-format.md). Schema 6 is calls and places (D140) and 7 what matters to the person (D170); 8 was the next free version
+when this merged.
 
 **D194. Only the watcher's screenshots are ever offered.** Pictures the person shared into Engram, added in the capture sheet or
 received any other way are not candidates, whatever their age: the person chose to keep that picture, while a screenshot is taken in
@@ -1504,5 +1509,6 @@ full-text rows, facts, links and a 256-float vector (1 KB) the database grows by
 years. So after two years the memory of the screenshots is about 0.2 GB, and the images are what the setting and the review decide.
 `ShotsScaleTest` writes such a history (10,965 screenshots with text, facts, links and preview rows, beside 29,240 other items) and
 checks that the old-screenshot count, a page of candidates, the waiting list and a day's items each take well under 1.5 s on the
-JVM (tens to about 160 ms here) and come from indexes (`items_source_created`, `jobs_kind_state`, added in schema 7, and
-`items_created`); not measured under SQLCipher on the owner's phone.
+JVM (tens to about 160 ms here) and come from indexes (`items_source_created`, `jobs_kind_state`, added in schema 8, and
+`items_created`); not measured under SQLCipher on the owner's phone. A page of candidates is read a few times its size at a time (four
+times, at least 64 rows), then filtered by importance, and only the page gets the words that name its tiles.

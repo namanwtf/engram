@@ -108,7 +108,7 @@ place. `LocalOnly` keeps both out of Cosmos Link and the AI role (D142). Pauses 
 `auto_summary`, `gist_v` made by the rules and the person's own `summary` since schema 5),
 `source_tombstones` (schema 2), `transcripts` (schema 3: the origin of a voice note's text), `calls`, `places`, `stays` (schema 6), `attachments`, `extractions`, `entities`, `entity_aliases`, `links`, `commitments`,
 `embeddings`, `items_fts`, `cards`, `audit`, `capture_consents`, `link_consents`, `metrics`, `jobs`, `meta`, `image_expiry`
-(schema 7: a screenshot's full image kept on purpose or removed, D190, D193). Every derived row
+(schema 8: a screenshot's full image kept on purpose or removed, D190, D193). Every derived row
 points back to the event or item it came from (`provenance`) with a `confidence` and a `user_state`
 (`auto | confirmed | corrected | rejected`), so a correction survives re-extraction and a rejected fact stays rejected.
 
