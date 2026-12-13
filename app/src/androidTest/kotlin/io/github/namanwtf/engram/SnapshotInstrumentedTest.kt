@@ -241,5 +241,27 @@ class SnapshotInstrumentedTest {
         n.endRestore()
         assertArrayEquals(photo, n.session!!.store.readAttachment(n.session!!.store.getItem(id)!!.attachments.single().id))
     }
-}
 
+    @Test fun aLockWhileNewWordsAreBeingMadeChangesNothingAndTheNextSnapshotIsWhole() {
+        val a = Vault(ctx)
+        a.create()
+        val words = a.backupWords()!!
+        val id = note(a, "the gate code is 2290")
+        val mkKs = File(ctx.filesDir, "vault/mk.ks").readBytes()
+        // the screen goes off while the inbox is drained, before the key changes: its close wipes the session's keys
+        a.afterDrain = { a.lock() }
+        val e = runCatching { a.newBackupWords() }.exceptionOrNull()
+        a.afterDrain = {}
+        assertTrue("refused, not prepared under a wiped key: $e", e is IllegalStateException)
+        assertEquals(VaultState.LOCKED, a.state.value)
+        assertArrayEquals("the key did not change", mkKs, File(ctx.filesDir, "vault/mk.ks").readBytes())
+        assertTrue("no key change started", File(ctx.filesDir, "vault").list()!!.none { it.startsWith("rotate.") })
+        // the nightly copy then is of the old, whole memory, and opens with the old words
+        val snap = File(dir, (backups(a).runSnapshot() as Backups.Outcome.Done).name)
+        a.destroy()
+        val n = Vault(ctx)
+        snap.inputStream().buffered().use { n.restoreSnapshot(it, Recovery.fromPhrase(words)!!) }
+        n.endRestore()
+        assertEquals("the gate code is 2290", n.session!!.store.getItem(id)!!.text)
+    }
+}
