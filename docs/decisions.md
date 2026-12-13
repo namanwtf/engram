@@ -1327,58 +1327,92 @@ Numbered from D180, the block of part 7 of the "basic Engram" program.
 notification of its own; the morning and evening notifications of part 5 may count them through `OpenLoops.list(now, filter)`, which
 gives the loops in order with a count per side and a short English line per loop, `OpenLoop.describe(now)`). "I owe": a reply owed
 (an incoming message, notification or screenshot with a question to the owner, confidence 0.6 or more), the owner's own promise, and
-a missed call not returned. "Owed to me": their promise, and a question the owner asked them (D182). Every loop carries the memory it
-came from, a plain reason ("Riya asked you this 2 days ago and you have not replied") and its source and day. Actions: Done, Not a
-loop, Snooze to a day (tomorrow, in 3 days, next week or a date picked; it comes back at 06:00 that day), and for an owed reply whose
-memory names an app, "Open the app": the app's own launch intent, explicit and resolved before it is used (no package visible, no
-launch screen: "That app is not on this phone"). Nothing is sent or typed for the owner. The open loops screen has two tabs, grouped
-by person in the order of D185; it is reached from a quiet row on Home (For you, when anything is open; and at the top of the
-People filter) and every person page shows the loops with that person. The core code is `core/people/` (`OpenLoops`, `People`,
-`CallMatch`); the screens are `ui/people/OpenLoopsScreen`, `LoopViews`, `PersonDetailScreen`. The "important" switch of the
-person header belongs to part 6 and is not shown while part 6 is not on main.
+a missed call not returned. "Owed to me": their promise, and a question the owner asked them (D182). A question that opens with
+someone else's name and a comma ("Riya, are you coming tonight?" from Mom in the family chat) is no reply owed: when that name is a
+person Engram knows who did not send it, or when the conversation's name is not the sender's (a group). The owner's own name is not
+known, so in a one-to-one chat Engram cannot tell from a group (a chat known only by an app's conversation id), "Naman, are you
+coming?" may be missed; a question is never moved the other way. Every loop carries the memory it came from, a plain reason ("Riya
+asked you this 2 days ago and you have not replied"), its source and day, and the "What matters" reason when there is one ("From
+Riya (important to you)", D185). Actions: Done, Not a loop, Snooze to a day (tomorrow, in 3 days, next week or a date picked; it comes
+back at 06:00 that day), and for an owed reply whose memory names an app, "Open the app": the app's own launch intent, explicit and
+resolved before it is used; when there is none, "That app is not on this phone, or cannot be opened from here". Nothing is sent or
+typed for the owner. The open loops screen has two tabs, grouped by person in the order of D185; it is reached from a quiet row on
+Home (For you, when anything is open; and at the top of the People filter) and every person page shows the loops with that person.
+The person header has the "important" switch of "What matters" (part 6). The core code is `core/people/` (`OpenLoops`, `People`,
+`CallMatch`, `MattersRanker`); the screens are `ui/people/OpenLoopsScreen`, `LoopViews`, `PersonDetailScreen`.
 
 **D181. Missed calls as loops, and how they close.** A missed call within the last 7 days (the window of D140's call backs) that the
-owner has not returned is a loop "Call back <name>" with the number of missed calls and the last one's time. It closes by itself when
-`CallRules.callBacks` sees an outgoing call to the same number afterwards, or when a later outgoing or answered call has the same name
-as the phone showed (a second number of the same contact). Done marks the call item done; Not a loop does the same (a call is a fact,
-there is nothing to reject). The call is joined to a person at read time only: by its name (the person's name or an alias, never a
-bare first name), else by its number when every named call with that number (its last 10 digits, at least 7) is that person's.
-Calls never enter the graph (D142). A missed-call loop is local-only: `OpenLoop.localOnly` is set, it has no card, it is never in
-`cards.list` for other apps, nothing in Cosmos Link or AI reads loops at all, and a test (`OpenLoopsTest`) checks a linked app's
-`cards.list` and the shareable card list with a missed call open.
+owner has not returned is a loop "Call back <name>" with the number of missed calls and the last one's time; 7 days after the last
+missed call it is gone, returned or not (the call stays in the memory). It closes by itself when `CallRules.callBacks` sees an
+outgoing call to the same number afterwards, or when a later outgoing or answered call has the same name as the phone showed (a second
+number of the same contact). Done marks the call item done; Not a loop does the same (a call is a fact, there is nothing to reject).
+Its id names the newest missed call from that number, so a new missed call is a new loop, and a snooze on the older one does not hide
+it. The call is joined to a person at read time only: by its name (the person's name or an alias, never a bare first name, because
+the phone wrote it and "Asha" on a call is not "Asha Sharma"), else by its number when every named call with that number (its last 10
+digits, at least 7) is that person's. An ask (D182) is matched by a unique first name too, because the owner wrote it. Calls never
+enter the graph (D142). A missed-call loop is local-only: `OpenLoop.localOnly` is set, it has no card, it is never in `cards.list` for
+other apps, nothing in Cosmos Link or AI reads loops, and it is never given to the "What matters" ranking or its learning (D185).
+`LoopFilter.includeLocal` is false by default, so anything that does not ask (the brief notifications of part 5) never gets one;
+Engram's own screens ask for them. Tests in `OpenLoopsTest` and `LoopRulesTest` check a linked app's `cards.list`, the shareable card
+list, the default filter and the ranking with a missed call open.
 
 **D182. "I asked" only in text the owner wrote.** A question the owner put to someone ("asked Riya to send the plan", "Riya se pucha
 ki...", "रिया से पूछा...", "Arjun, can you share the deck?") is kept with `askedOf=them` and `to=<name>` by `AskRules`, which runs
 only when the capture is owner-written (`OwnerWritten`: a typed note, the Quick Settings tile or a voice note, never an incoming
-capture). A capitalised name is enough; a lowercase one is used only when it is already a known person. Shares are left out on purpose:
-the share sheet cannot tell text the owner typed from text another app passed on. Calendar events the owner organised are not
-covered: the calendar source does not keep the organiser, so there is no rule for them yet (**not done**). The loop closes by itself
-when that person writes later in the same thread, or a later capture from them is linked to them.
+capture). "Asked <Name>" with a capitalised name is sure (0.75); a name in lower case or Devanagari, and every "<Name>, ...?", is
+unsure (0.55) and makes a loop only when the name is a person Engram already knows, because a capitalised word before a comma is as
+often "Sorry," or "Thanks,". Interjections and politeness in English, Hinglish and Hindi ("Sorry", "Thanks", "Wait", "Ok", "Hey",
+"Please", "Listen", "Arre", "Acha", "Haan", "Yaar", "अरे", ...) and assistants ("asked Google", "Alexa") are never names. Each ask of a
+note is its own loop (its id holds a hash of the name and the question). Shares are left out on purpose: the share sheet cannot tell
+text the owner typed from text another app passed on. Calendar events the owner organised are not covered: the calendar source does
+not keep the organiser, so there is no rule for them yet (**not done**). The loop closes by itself when that person writes later in
+the same thread, or a later capture from them is linked to them. The rules are version 2 (`RuleExtractor.VERSION`); once per version,
+after an unlock, the owner's own notes of the last 21 days (the only ones whose asks could still be open, so a few dozen to a few
+hundred notes, one at a time under the lock) are analysed again (`OpenLoops.reanalyzeOwnerNotes`). A new analysis keeps what the
+person corrected and does not bring back what they rejected (a test checks both).
 
-**D183. "Probably done?", never a silent close.** Reply owed and "I asked" loops close by themselves only on a clear sign (D180, D182).
-Otherwise, after 14 days the loop shows "Probably done?" with "Still open" and Done; 7 days later (21 days in all) it is no longer
-shown. "Still open" restarts the clock from that day. Promises never close by themselves: an undated promise shows "Probably done?"
-after 14 days, a dated one 7 days past its due day, and stays until the owner taps. Done uses states that already exist and are
-exported: the item's state `done` (reply, question, call) or the commitment's state `done`. Not a loop rejects the question
-extraction or the promise (commitment and extraction `rejected`), which is the extraction feedback of the rules (a re-analysis does
-not bring it back); part 6 can listen to `OpenLoops.onVerdict` for its own feedback.
+**D183. Every loop ages out; "probably done?" first, never a silent close.** Reply owed and "I asked" loops close by themselves only on
+a clear sign (D180, D182). Otherwise, after 14 days the loop shows "Probably done?" with "Still open" and Done; 7 days later (21 days in
+all) it is no longer shown. Promises have no sign that closes them, so they age out too: one with no date is "probably done?" 14 days
+after it was made and gone 7 days later; one with a date is "probably done?" 7 days after the date and gone 7 days later. "Still open"
+restarts the clock from the tap: 14 days to "probably done?" (for a dated promise, the later of its date plus 7 days and the tap plus
+14 days), then 7 more. A snooze hides the loop until its day; when it ends, the clock restarts from that day as for "Still open", so a
+snooze longer than what was left never lets a loop close unseen. Done uses states that already exist and are exported: the item's
+state `done` (reply, question, call) or the commitment's state `done`. Not a loop rejects the question extraction or the promise
+(commitment and extraction `rejected`), which is the extraction feedback of the rules (a new analysis does not bring it back), and is
+learned by "What matters" (D185). Every query of `OpenLoops.list` reads a bounded window through an index: the memories of the last 21
+days (by `items_created`, then their facts and promises by item), dated promises made in the last 366 days whose date is at most 14
+days past (a promise dated more than a year after it was made is not shown), and the memories that carry a mark (by id). Measured on
+the JVM with two years of data (40 000 memories, 8 000 questions, 5 000 promises): about 290 open loops, p95 under 90 ms, the bound in
+`LoopScaleTest` 150 ms, with query-plan checks (no table scan, never through every question).
 
 **D184. The person page and its timeline.** The header gives the name, other spellings, how many memories and calls, how many in
-the last 30 days and the day of the last contact (calls included). "Recent" is every memory linked to the person and every call
-joined to them (D181), newest first, 30 at a time with a keyset cursor (time, id) and "Show more". Measured on the JVM with 20 000
-items, 4 000 mentions and 10 000 calls: 38 ms a page and 43 ms for the header, so no index and no schema change. Fixing a person keeps
-provenance: rename keeps the old name as an alias; merge moves links and aliases; "About someone else" on a memory (split) moves that
-memory's mention to another person (found or created, confirmed), marks the old link rejected, adds the new one as corrected with
-`how=user:split` and the old extraction id, moves that memory's promises, and survives a re-analysis; Not a person and Forget reuse the
-existing graph and forget paths. Each is audited (`person_renamed`, `person_merged`, `person_split`, `person_rejected`) with no
-names in the audit.
+the last 30 days, the day of the last contact (calls included) and the "important" switch (D180). "Recent" is every memory linked to
+the person and every call joined to them (D181), newest first, 30 at a time with a keyset cursor (time, id) and "Show more". Measured
+on the JVM with 20 000 items, 4 000 mentions and 10 000 calls: 38 ms a page and 43 ms for the header, so no index and no schema change.
+Fixing a person keeps provenance: rename keeps the old name as an alias; merge moves links and aliases, and when one of them had the
+memory only as a link the person rejected (a split) while the other has it, the person's own link wins, so a merge after a split keeps
+the memory; "About someone else" on a memory (split) moves that memory's mention to another person (found or created, confirmed),
+marks the old link rejected, adds the new one as corrected with `how=user:split` (`user:split:sender` when the mention moved was the
+sender, so a reply owed follows the sender and never a person the memory only mentions) and the old link's confidence and extraction
+id (a sender's link has none; a later analysis replaces the rules' extraction and the corrected link stays), moves that memory's
+promises, and survives a new analysis; Not a person and Forget reuse the existing graph and forget paths, and forgetting a person
+takes their name off their calls with or without their memories. Each is audited (`person_renamed`, `person_merged`, `person_split`,
+`person_rejected`) with no names in the audit.
 
-**D185. Order: due date and age, with one hook.** Loops are ordered by `DueAndAge`: "probably done" last, then by due time (an undated
-loop counts as due 2 days after it began), then age. Groups follow their first loop. `OpenLoops.ranker` (a `LoopRanker`) is the only
-place to change that; part 6's ranker is not on main yet, so it is not used (when it lands, it is set there and nothing else changes).
+**D185. Order: "What matters", with due date and age underneath.** The store sets `OpenLoops.ranker` to `MattersRanker`: each loop that
+is not local-only is scored by part 6's `Ranker` like anything on For you (an important person it is from or about, a goal, what the
+taps taught, the loop's age and date) and carries its reasons. A local-only loop (a missed call) is never given to the ranking or its
+learning, so no caller's name or number reaches them; it is placed by its age alone, scored with the ranking's constants for a reply
+owed of that age. Loops that are probably done go last; equal scores keep the plain order, `DueAndAge` (due time, an undated loop
+counting as due 2 days after it began, then age). "Not a loop" is recorded as a "Not important" tap on that memory (as a reply owed, a
+promise or a follow-up), never for a missed call; `OpenLoops.onVerdict` stays as a hook for anything else.
 
 **D186. Loop marks in meta, not exported.** A snooze (`loop:<id>` = `snooze:<until>`) and a "Still open" (`keep:<at>`) are times in the
-vault's meta table, which is not exported (ExportSchemaGuardTest lists it). A restore therefore brings back loops that were snoozed or
-kept, as if neither had been tapped; Done and Not a loop do come back (D183). Marks are forgotten with their items (a loop id holds
-its item id), with the person whose promises they were, and with everything. Loop ids hold item ids and a hash of a promise's text,
-never the text.
+vault's meta table, which is not exported (ExportSchemaGuardTest lists it). They are tidied when loops are read: a snooze that ended
+becomes a "Still open" at its end, and a "Still open" older than 21 days (which no longer changes anything) goes. A restore therefore
+brings loops back as if neither had been tapped: a snoozed loop shows again, and a loop kept open past its age by "Still open" is
+gone after a restore if it is older than 21 days (a promise: past its own age-out); Done and Not a loop do come back (D183). Marks are
+forgotten with their items (a loop id holds its item id), with the person whose promises they were, and with everything. Loop ids
+hold item ids and a hash of a promise's or an ask's text, never the text. The meta row `ask_rules_v` holds the version of the rules
+the owner's recent notes were last analysed with (D182).

@@ -152,7 +152,7 @@ target form, the feedback's item and goal in the file). Source keys and consent 
 came with schema 2, transcripts with 3, read text with 4, the person's own summary (`items.summary`) with 5; tables 9 to 11, the last three columns of `items` and the last two of `capture_consents`
 were added to format 1 before it shipped, so format 1 has them all. The codes are in ascending order of the body.
 A test walks every table and column of a migrated database and fails unless each is exported or on a list of what is left out on
-purpose (the schema version and the vault's other meta rows, among them the snooze and still-open marks of open loops (D186), vectors, the full-text tables, jobs, the audit log, approvals and requests of other apps, counters, the
+purpose (the schema version and the vault's other meta rows, among them the snooze and still-open marks of open loops (D186: after a restore a snoozed loop shows again and a loop kept open past its age is gone), vectors, the full-text tables, jobs, the audit log, approvals and requests of other apps, counters, the
 forget lock, `items.rid`, the title and summary the rules make (`auto_title`, `auto_summary`, `gist_v`: made again by analysis), where and under which key a file is stored, and the parts of a card that are made again), so a migration
 cannot drop data from exports without anyone deciding it. A new schema that stores more needs a new format.
 

@@ -43,7 +43,8 @@
   - `day/` the Day page (D150 to D154): `DayAssembler` reads one day with one indexed query per source and assembles it (pure,
     tested on the JVM, with a two-year timing test); `Day`, `DayEntry`, `DaySummary`, `DayPhrases` (the header's words).
   - `people/` open loops and person pages (D180 to D186): `OpenLoops` (the loop rules, `list(now, filter)` for screens and the
-    brief, Done, Not a loop, Snooze, Still open, the `ranker` hook), `People` (a person's header, the keyset-paged timeline of
+    brief, Done, Not a loop, Snooze, Still open, the `ranker` hook), `MattersRanker` (orders loops with `matters/Ranker` and its reasons; never
+    given a missed call, D185), `People` (a person's header, the keyset-paged timeline of
     memories and calls, rename, merge, split, not a person), `CallMatch` (joins calls to people at read time; calls stay out of the
     graph), `OwnerWritten` (which captures the owner wrote).
   - `setup/` `MakerSettings`, the maker table of background settings pages (`resources/engram/maker-settings.json`, D123).
