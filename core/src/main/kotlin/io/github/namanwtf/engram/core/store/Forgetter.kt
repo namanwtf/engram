@@ -79,9 +79,14 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
         if (withItems) {
             val r = forgetItems(items, "entity")
             db.transaction {
+                // their name goes from their calls too, as without the items (D142: calls are not in the graph, so found by name)
+                val calls = store.local.dropCallNames(names)
+                store.loops.forgetPromiseMarksOf(entityId)
                 if (db.count("SELECT COUNT(*) FROM entities WHERE id = ?", listOf(entityId)) > 0) dropEntity(entityId)
                 store.matters.forgetPerson(entityId, names) // important, labelled, and every tap about them
+                for (itemId in calls) store.refreshFts(itemId)
             }
+            compact() // the names taken off calls leave no page behind
             return r
         }
         db.transaction {

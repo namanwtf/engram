@@ -78,7 +78,9 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
     /**
      * "This memory is about someone else" (a wrong merge, or a first name that went to the wrong person): the mention of [entityId] by
      * [itemId] moves to the person called [name] (found, or made for it). The old link is kept, rejected, so analysing the item again does
-     * not bring it back, and the new one keeps where the mention came from (its extraction) with `how = user:split`. Promises of that
+     * not bring it back, and the new one is marked `how = user:split` (`user:split:sender` when the mention moved was the sender, so a reply
+ * owed follows the sender and never a person the memory only mentions), with the old link's confidence and extraction id (none for a
+ * sender; a later analysis replaces that extraction, and the correction stays). Promises of that
      * memory to or from the old person follow. When [name] was an alias of the old person, it stops being one. Returns the person the
      * mention went to, or null when there was nothing to move.
      */
@@ -87,10 +89,14 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
         if (norm.isEmpty()) return null
         val from = db.queryOne("SELECT type, norm FROM entities WHERE id = ?", listOf(entityId)) { it.getString(0) to it.getString(1) } ?: return null
         if (from.second == norm) return null
-        val old = db.query(
-            "SELECT id, confidence, extraction_id FROM links WHERE src_type = 'item' AND src_id = ? AND rel = 'mentions' AND dst_type = 'entity' AND dst_id = ? AND user_state != 'rejected'",
+        val olds = db.query(
+            "SELECT id, confidence, extraction_id, how FROM links WHERE src_type = 'item' AND src_id = ? AND rel = 'mentions' AND dst_type = 'entity' AND dst_id = ? AND user_state != 'rejected'",
             listOf(itemId, entityId),
-        ) { Triple(it.getString(0), it.getDouble(1), it.getStringOrNull(2)) }.firstOrNull() ?: return null
+        ) { listOf(it.getString(0), it.getDouble(1), it.getStringOrNull(2), it.getString(3)) }
+        val oldRow = olds.firstOrNull() ?: return null
+        val old = Triple(oldRow[0] as String, oldRow[1] as Double, oldRow[2] as String?)
+        // the sender moved stays the sender (a reply owed follows them); any other mention moved is only a mention
+        val how = if (oldRow[3] == "sender" || oldRow[3] == HOW_SPLIT_SENDER) HOW_SPLIT_SENDER else HOW_SPLIT
         db.execute("DELETE FROM entity_aliases WHERE entity_id = ? AND alias_norm = ?", listOf(entityId, norm))
         val target = (find(from.first, name, firstName = false)?.takeIf { it != entityId }) ?: run {
             db.queryOne("SELECT id FROM entities WHERE type = ? AND norm = ?", listOf(from.first, norm)) { it.getString(0) }
@@ -101,10 +107,12 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
         val existing = db.queryOne(
             "SELECT id FROM links WHERE src_type = 'item' AND src_id = ? AND rel = 'mentions' AND dst_type = 'entity' AND dst_id = ?", listOf(itemId, target),
         ) { it.getString(0) }
-        if (existing != null) db.execute("UPDATE links SET user_state = 'corrected' WHERE id = ?", listOf(existing))
-        else db.execute(
+        if (existing != null) {
+            db.execute("UPDATE links SET user_state = 'corrected' WHERE id = ?", listOf(existing))
+            if (how == HOW_SPLIT_SENDER) db.execute("UPDATE links SET how = ? WHERE id = ? AND how != 'sender'", listOf(how, existing))
+        } else db.execute(
             "INSERT INTO links(id, src_type, src_id, rel, dst_type, dst_id, confidence, item_id, extraction_id, how, created_at, user_state) VALUES(?,?,?,?,?,?,?,?,?,?,?,'corrected')",
-            listOf(Ids.new(now()), "item", itemId, "mentions", "entity", target, old.second, itemId, old.third, HOW_SPLIT, now()),
+            listOf(Ids.new(now()), "item", itemId, "mentions", "entity", target, old.second, itemId, old.third, how, now()),
         )
         db.execute("UPDATE commitments SET entity_id = ?, user_state = 'corrected' WHERE item_id = ? AND entity_id = ?", listOf(target, itemId, entityId))
         return target
@@ -191,6 +199,12 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
     fun mergeEntities(keep: String, drop: String) {
         if (keep == drop) return
         val dropNorm = db.queryOne("SELECT norm FROM entities WHERE id = ?", listOf(drop)) { it.getString(0) }
+        // a memory moved from one to the other (a split) and back by this merge: the link the person made wins over the one they rejected
+        db.execute(
+            "DELETE FROM links WHERE dst_type = 'entity' AND dst_id = ? AND user_state = 'rejected' AND EXISTS (SELECT 1 FROM links d WHERE d.src_type = links.src_type " +
+                "AND d.src_id = links.src_id AND d.rel = links.rel AND d.dst_type = 'entity' AND d.dst_id = ? AND d.user_state != 'rejected')",
+            listOf(keep, drop),
+        )
         db.execute("DELETE FROM links WHERE dst_type = 'entity' AND dst_id = ? AND EXISTS (SELECT 1 FROM links k WHERE k.src_type = links.src_type AND k.src_id = links.src_id AND k.rel = links.rel AND k.dst_type = 'entity' AND k.dst_id = ?)", listOf(drop, keep))
         db.execute("UPDATE links SET dst_id = ? WHERE dst_type = 'entity' AND dst_id = ?", listOf(keep, drop))
         db.execute("UPDATE commitments SET entity_id = ? WHERE entity_id = ?", listOf(keep, drop))
@@ -302,6 +316,8 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
     companion object {
         /** The `how` of a link the person moved to another person ([splitMention]). */
         const val HOW_SPLIT = "user:split"
+        /** A split of the memory's sender (D184): the person it moved to is now who sent it. */
+        const val HOW_SPLIT_SENDER = "user:split:sender"
     }
 
     private fun attrs(s: String): Map<String, String> = try {
