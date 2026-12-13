@@ -9,6 +9,7 @@ import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.remember
+import io.github.namanwtf.engram.core.ai.AiMode
 import io.github.namanwtf.engram.core.matters.Signal
 import io.github.namanwtf.engram.ui.state.RankKey
 import io.github.namanwtf.engram.ui.state.Ranked
@@ -124,7 +125,7 @@ interface HomeActions {
     fun lock()
 
     // AI from Atom (D115): every one of these is a tap; the screenshot tests leave them as no-ops
-    fun ask(question: String) {}
+    fun ask(question: String, work: Boolean = false) {}
     fun stopAi() {}
     fun stopCardAi() {}
     fun closeAsk() {}
@@ -186,7 +187,7 @@ fun HomeScreen(
         override fun dismissBackupCard() = home.dismissBackupCard()
         override fun settings() = onSettings()
         override fun lock() = models.privacy.lockNow()
-        override fun ask(question: String) = ai.ask(question)
+        override fun ask(question: String, work: Boolean) = ai.ask(question, work)
         override fun stopAi() = ai.cancelAsk()
         override fun stopCardAi() = ai.cancelCard()
         override fun closeAsk() = ai.clearAsk()
@@ -214,7 +215,7 @@ fun HomeScreen(
         progress = if (setup.cardShown) SetupGuide.progress(setup.steps) else null,
         problem = setup.health?.headline, labels = setup.labels,
     )
-    HomeContent(state, tab, filter, search.query, found, backupCard, selectedItemId, actions, HomeAi(aiSettings.on, asked), homeSetup)
+    HomeContent(state, tab, filter, search.query, found, backupCard, selectedItemId, actions, HomeAi(aiSettings.on, asked, workQuestion = aiSettings.mode == AiMode.CLOUD && aiSettings.workInCloud), homeSetup)
     pending?.let { p -> ConfirmCardActionDialog(p, onConfirm = home::confirmPending, onDismiss = home::cancelPending) }
     cardAi?.let { AiCardDialog(it, actions) }
 }
@@ -566,8 +567,20 @@ private fun SearchResults(query: String, found: SearchState, selectedItemId: Str
         if (!settled || found.phase == SearchPhase.LOADING) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = Spacing.m))
         // Ask (D115): only when the person turned AI from Atom on, and only on this tap
         if (ai.on && ai.ask !is AiRun.Working) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.m, vertical = Spacing.xs), horizontalArrangement = Arrangement.End) {
-                FilledTonalButton(onClick = { actions.ask(query) }, modifier = Modifier.heightIn(min = Spacing.minTouch)) {
+            // D174: a typed question is personal and stays on the phone unless the person marks this one question as work; off each time
+            var work by remember(query) { mutableStateOf(false) }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = Spacing.m, vertical = Spacing.xs),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.End), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (ai.workQuestion) {
+                    FilterChip(
+                        selected = work, onClick = { work = !work },
+                        label = { Text(stringResource(R.string.ai_ask_work)) },
+                        modifier = Modifier.heightIn(min = Spacing.minTouch),
+                    )
+                }
+                FilledTonalButton(onClick = { actions.ask(query, work); work = false }, modifier = Modifier.heightIn(min = Spacing.minTouch)) {
                     Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                     Text(stringResource(R.string.ai_ask), Modifier.padding(start = Spacing.s))
                 }

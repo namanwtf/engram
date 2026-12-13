@@ -58,7 +58,8 @@ sealed interface AiStatus {
 
 /** Where an AI result is shown: under the search field (Ask) or over a card. */
 sealed interface AiOrigin {
-    data class Ask(val question: String) : AiOrigin
+    /** [work]: the person marked this one question as work (D174); a typed question is personal otherwise and stays on the phone. */
+    data class Ask(val question: String, val work: Boolean = false) : AiOrigin
     data class FromCard(val cardId: String) : AiOrigin
 }
 
@@ -182,10 +183,11 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
     // ---- requests ---------------------------------------------------------------------------------------------------------
 
     /** Ask: Engram's own search finds the items, the best allowed ones go to Atom with the question. */
-    fun ask(question: String) {
+    fun ask(question: String, work: Boolean = false) {
         val q = question.trim()
         if (q.isEmpty() || !_settings.value.on) return
-        val origin = AiOrigin.Ask(q)
+        // only a question marked work, with the company switch on, may go to the cloud; otherwise it is personal (D174)
+        val origin = AiOrigin.Ask(q, work && _settings.value.workInCloud)
         run(origin, AiTask.ANSWER, _ask) {
             c.store { search.search(q, SEARCH_POOL, 0, SearchFilter()).map { it.item } }
         }
@@ -206,7 +208,7 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
             // what the person marked as work (D174), read now; the audit reads it again under the memory's lock before anything is sent
             val labels = if (_settings.value.workInCloud) c.store { matters.workLabels() } ?: run { into.value = null; return@launch } else WorkLabels.NONE
             val settings = _settings.value.copy(labels = labels)
-            val plan = when (val p = withContext(Dispatchers.Default) { AiFlow.plan(task, found, settings, (origin as? AiOrigin.Ask)?.question) }) {
+            val plan = when (val p = withContext(Dispatchers.Default) { AiFlow.plan(task, found, settings, (origin as? AiOrigin.Ask)?.question, questionIsWork = (origin as? AiOrigin.Ask)?.work == true) }) {
                 is AiOutcome.Ok -> p.value
                 is AiOutcome.Err -> {
                     val held = found.any { it.sensitivity != Sensitivity.SENSITIVE && AiEligibility.isPersonal(it) } && !settings.includePersonal

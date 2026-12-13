@@ -45,8 +45,11 @@ import io.github.namanwtf.engram.ui.state.AiOrigin
 import io.github.namanwtf.engram.ui.state.AiRun
 import io.github.namanwtf.engram.ui.theme.Spacing
 
-/** What Home shows of AI from Atom: whether Ask is offered (the setting is on) and the Ask result. */
-data class HomeAi(val on: Boolean = false, val ask: AiRun? = null)
+/**
+ * What Home shows of AI from Atom: whether Ask is offered (the setting is on) and the Ask result. [workQuestion]: the cloud is chosen and
+ * the company allows work there, so Ask offers "Work question" (D174).
+ */
+data class HomeAi(val on: Boolean = false, val ask: AiRun? = null, val workQuestion: Boolean = false)
 
 /** The words for what went wrong; [personalHeld]: what matched was someone else's message and that switch is off. */
 @StringRes

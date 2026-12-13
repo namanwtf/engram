@@ -7,7 +7,6 @@ import io.github.namanwtf.engram.core.matters.Candidate
 import io.github.namanwtf.engram.core.matters.Candidates
 import io.github.namanwtf.engram.core.matters.Due
 import io.github.namanwtf.engram.core.matters.Ranker
-import io.github.namanwtf.engram.core.matters.ReasonKind
 import io.github.namanwtf.engram.core.matters.Score
 import io.github.namanwtf.engram.core.matters.Shown
 import io.github.namanwtf.engram.core.matters.Signal
@@ -117,7 +116,7 @@ class HomeModel(private val c: AppController, private val scope: CoroutineScope)
                 .sortedByDescending { it.third.value }
             for ((card, cand, score) in all) ranked[RankKey.card(card)] = Ranked(cand, score)
             // in front: what the engine put there unless taps lowered it, and what the ranking raised (an important person, a goal)
-            val front = all.filter { (card, _, s) -> (card.priority >= LATER_BELOW && s.reasons.none { it.kind == ReasonKind.SHOWN_LESS }) || s.value >= RAISE_AT }.map { it.first }
+            val front = all.filter { (card, _, s) -> (card.priority >= LATER_BELOW && !s.demoted) || s.value >= RAISE_AT }.map { it.first }
             val cardItems = listed.map { it.sourceRef }.toSet() // the item a card is about (a trip card already says its date)
             val cardPromises = listed.map { it.id }.filter { it.startsWith("follow_up:") }.map { it.removePrefix("follow_up:") }.toSet()
             // dates written in what was kept (and due dates), from today to two weeks on, soonest first; one line per item
