@@ -137,7 +137,9 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
         val files = ArrayList<String>()
         db.transaction {
             db.execute("INSERT INTO forget_lock(id) VALUES(1)")
+            val captured = ArrayList<HealthMarks.Captured>()
             for (id in ids) {
+                db.query("SELECT source, app, created_at FROM items WHERE id = ?", listOf(id)) { HealthMarks.Captured(it.getString(0), it.getStringOrNull(1), it.getLong(2)) }.firstOrNull()?.let(captured::add)
                 if (tombstone) {
                     db.query("SELECT source, source_key FROM items WHERE id = ? AND source_key IS NOT NULL", listOf(id)) { it.getString(0) to it.getString(1) }.firstOrNull()?.let { (src, key) ->
                         db.execute("INSERT OR IGNORE INTO source_tombstones(source, key_hash, created_at) VALUES(?,?,?)", listOf(src, MemoryStore.keyHash(key), store.now()))
@@ -160,6 +162,8 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
                 db.execute("DELETE FROM items WHERE id = ?", listOf(id))
             }
             store.graph.collectOrphans()
+            // the health report's "latest capture seen" must not keep the time of what was just forgotten, nor read the forget as a silence
+            HealthMarks.forgotten(db, captured, store.now())
             // AI audit rows name the items they sent; ids are ULIDs (they carry the creation time), so they go with the item
             AiAudit.scrub(store.audit, ids)
             // and a request about to hand one of them to Atom does not

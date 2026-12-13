@@ -118,13 +118,43 @@ class HealthCheckTest {
         assertEquals(f.at(2026, 12, 4, 14), chat.lastAt)
         assertEquals(chat.lastAt, HealthMarks.read(f.store.db, HealthMarks.SEEN)["notification:com.example.chat"])
         f.store.forgetter.forgetItems(today)
-        // the report kept the time of the latest capture (a time only, in the vault): the forget is not a silence since 21:00 yesterday
+        // the forget is not a silence since 21:00 yesterday, and the time of the forgotten capture is not kept: the mark is the forget's
         val after = HealthCheck(f.store).report(SystemSignals())
         assertTrue(after.ok)
-        assertEquals(chat.lastAt, after.sources.first { it.source.app == "com.example.chat" }.rhythm.lastAt)
+        assertEquals(f.clock, HealthMarks.read(f.store.db, HealthMarks.SEEN)["notification:com.example.chat"])
+        assertEquals(f.clock, after.sources.first { it.source.app == "com.example.chat" }.rhythm.lastAt)
         // without that time it would have been one
         HealthMarks.forget(f.store.db, null)
         assertIs<HealthProblem.Quiet>(HealthCheck(f.store).report(SystemSignals()).headline)
+    }
+
+    @Test fun aCaptureForgottenBeforeAnyReportIsNotASilenceEither() {
+        val (f, _) = fixture()
+        // no report has run: a notification comes at 14:00 and is forgotten at 15:00
+        val id = f.note("today", source = CaptureSource.NOTIFICATION, kind = ItemKind.MESSAGE, createdAt = f.at(2026, 12, 4, 14), app = "com.example.chat")
+        f.store.forgetter.forgetItem(id)
+        assertEquals(f.clock, HealthMarks.read(f.store.db, HealthMarks.SEEN)["notification:com.example.chat"])
+        assertTrue(HealthCheck(f.store).report(SystemSignals()).ok)
+        // forgetting an older capture, while newer ones of the app stay, changes nothing
+        f.clock = f.at(2026, 12, 4, 16)
+        val old = f.store.db.query("SELECT id FROM items WHERE app = 'com.example.chat' ORDER BY created_at LIMIT 1") { it.getString(0) }.single()
+        f.store.forgetter.forgetItem(old)
+        assertEquals(f.at(2026, 12, 4, 15), HealthMarks.read(f.store.db, HealthMarks.SEEN)["notification:com.example.chat"])
+        // and a typed note is no watched source: no mark for it
+        f.store.forgetter.forgetItem(f.note("a typed note"))
+        assertEquals(setOf("notification:com.example.chat"), HealthMarks.read(f.store.db, HealthMarks.SEEN).keys)
+    }
+
+    @Test fun aSourceSilentForWeeksComesAfterOneThatStoppedLately() {
+        val now = 100 * day
+        val w = listOf(
+            WatchedSource("notification:com.example.old", "notification", "com.example.old", 0),
+            WatchedSource("notification:com.example.chat", "notification", "com.example.chat", 60 * day),
+        )
+        val chat = (60 until 99).flatMap { d -> (9..21).map { h -> d * day + h * hour } }
+        val r = HealthCheck.build(w, mapOf("notification:com.example.chat" to chat), SystemSignals(), now + 15 * hour, java.time.ZoneOffset.UTC)
+        assertEquals(listOf("notification:com.example.chat", "notification:com.example.old"), r.problems.map { it.key })
+        assertEquals(Rhythm.SILENT_LONG, (r.problems[1] as HealthProblem.Quiet).rhythm.rhythm)
     }
 
     @Test fun forgettingASourceOrEverythingRemovesTheKeptTimes() {

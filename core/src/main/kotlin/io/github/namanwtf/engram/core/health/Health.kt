@@ -1,6 +1,7 @@
 package io.github.namanwtf.engram.core.health
 
 import io.github.namanwtf.engram.core.db.SqlDb
+import io.github.namanwtf.engram.core.db.count
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.store.CaptureConsents
 import io.github.namanwtf.engram.core.store.MemoryStore
@@ -156,7 +157,7 @@ class HealthCheck(private val store: MemoryStore) {
         val rows = store.db.query("SELECT source, updated_at FROM capture_consents WHERE enabled = 1") { it.getString(0) to it.getLong(1) }.toMap()
         val out = ArrayList<WatchedSource>()
         for ((key, at) in rows) {
-            if (key.contains(':') || CaptureConsents.defaultFor(key) || key == CaptureSource.LINK.wire) continue
+            if (key.contains(':') || !HealthMarks.watchable(key)) continue
             val subs = rows.filterKeys { it.startsWith("$key:") }
             when (key) {
                 CaptureSource.NOTIFICATION.wire -> subs.forEach { (sub, subAt) ->
@@ -206,7 +207,8 @@ class HealthCheck(private val store: MemoryStore) {
                 sources.filter { it.source.judgeQuiet && (it.rhythm.rhythm == Rhythm.QUIET || it.rhythm.rhythm == Rhythm.SILENT_LONG) }
                     .filter { it.source.source !in explained && it.source.source !in accounted }
                     .filter { s -> signals.quietOk[s.source.key]?.let { ok -> ok < (s.rhythm.lastAt ?: 0L) } ?: true }
-                    .sortedByDescending { it.rhythm.silentMs }
+                    // a source silent for weeks (maybe never used) is less likely news than one that stopped lately
+                    .sortedWith(compareBy<SourceHealth> { it.rhythm.rhythm == Rhythm.SILENT_LONG }.thenByDescending { it.rhythm.silentMs })
                     .forEach { problems += HealthProblem.Quiet(it.source.key, it.source.source, it.source.app, it.rhythm) }
             }
             return HealthReport(now, sources, problems, checking = signals.inboxWaiting > 0)
@@ -245,6 +247,33 @@ object HealthMarks {
             else db.execute("DELETE FROM meta WHERE key = ? OR key LIKE ? ESCAPE '!'", listOf(p + source, like("$p$source:")))
         }
     }
+
+    /** A capture that is being forgotten: its source, its app (notifications) and when it was made. */
+    data class Captured(val source: String, val app: String?, val at: Long)
+
+    /** The watched key a capture counts for. */
+    fun keyOf(source: String, app: String?): String = if (source == CaptureSource.NOTIFICATION.wire && app != null) "$source:$app" else source
+
+    /**
+     * Called by the Forgetter in its transaction, once [forgotten] are gone from the items: for each source key (of a source the report
+     * watches) whose newest capture was among them, the "latest capture seen" becomes [now], the time of the forget. So the exact time
+     * of a forgotten capture is not kept, and forgetting the newest items, even ones no report has seen yet, is not read as a silence.
+     */
+    fun forgotten(db: SqlDb, forgotten: List<Captured>, now: Long) {
+        for ((key, items) in forgotten.filter { watchable(it.source) }.groupBy { keyOf(it.source, it.app) }) {
+            val newestGone = items.maxOf { it.at }
+            val c = items.first()
+            val newer = if (c.source == CaptureSource.NOTIFICATION.wire && c.app != null) {
+                db.count("SELECT COUNT(*) FROM items WHERE source = ? AND app = ? AND created_at >= ?", listOf(c.source, c.app, newestGone))
+            } else {
+                db.count("SELECT COUNT(*) FROM items WHERE source = ? AND created_at >= ?", listOf(c.source, newestGone))
+            }
+            if (newer == 0L) write(db, SEEN, key, now)
+        }
+    }
+
+    /** A source the report can watch: one that keeps things by itself (off by default), not a linked app. */
+    internal fun watchable(source: String) = !CaptureConsents.defaultFor(source) && source != CaptureSource.LINK.wire
 
     internal fun dropUnwatched(db: SqlDb, watched: Set<String>) {
         for (p in PREFIXES) for (k in read(db, p).keys) if (k !in watched) db.execute("DELETE FROM meta WHERE key = ?", listOf(p + k))
