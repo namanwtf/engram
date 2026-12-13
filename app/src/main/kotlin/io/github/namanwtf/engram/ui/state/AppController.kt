@@ -16,6 +16,7 @@ import io.github.namanwtf.engram.core.export.RestorePhase
 import io.github.namanwtf.engram.core.export.Restorer
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.store.MemoryStore
+import io.github.namanwtf.engram.core.backup.SnapshotFormat
 import io.github.namanwtf.engram.vault.Vault
 import io.github.namanwtf.engram.vault.VaultState
 import kotlinx.coroutines.CancellationException
@@ -195,7 +196,15 @@ class AppOnboarding(private val c: AppController) : OnboardingBackend {
         val size = fileSize(uri)?.takeIf { it > 0 }
         try {
             val raw = c.app.contentResolver.openInputStream(uri) ?: return@withContext RestoreError.UNREADABLE
-            CountingInput(BufferedInputStream(raw, 1 shl 16)).use { input ->
+            val buffered = BufferedInputStream(raw, 1 shl 16)
+            // an automatic backup made while locked is a vault snapshot (snapshot format 1), anything else is read as an export
+            val head = ByteArray(4)
+            buffered.mark(head.size)
+            var got = 0
+            while (got < head.size) { val n = buffered.read(head, got, head.size - got); if (n < 0) break; got += n }
+            buffered.reset()
+            if (got == head.size && SnapshotFormat.isSnapshot(head)) return@withContext restoreSnapshot(CountingInput(buffered), size, phrase, progress, cancelled)
+            CountingInput(buffered).use { input ->
                 // the phrase is checked against the file before anything is made on this phone
                 val header = ExportFormat.readHeader(input)
                 val key = header.unlock(phrase)
@@ -257,6 +266,32 @@ class AppOnboarding(private val c: AppController) : OnboardingBackend {
         } catch (e: Exception) {
             RestoreError.FAILED
         }
+    }
+
+    /**
+     * A vault snapshot (D131): the words open its recovery wrap, the vault's own files are put in place and open with the master key
+     * it gives; the envelopes that waited are filed and then every source is off and no other app is approved, as after an export.
+     */
+    private fun restoreSnapshot(input: CountingInput, size: Long?, phrase: String, progress: (RestoreProgress) -> Unit, cancelled: () -> Boolean): RestoreError? {
+        val entropy = Recovery.fromPhrase(phrase) ?: run { input.close(); return RestoreError.BAD_PHRASE }
+        input.use {
+            var shown = -1
+            try {
+                c.vault.restoreSnapshot(input, entropy, progress = { _ ->
+                    val f = size?.let { input.count.toFloat() / it }
+                    val pct = ((f ?: 0f) * 100).toInt()
+                    if (pct != shown) { shown = pct; progress(RestoreProgress(false, f?.coerceIn(0f, 1f))) }
+                }, cancelled = cancelled)
+            } catch (e: Throwable) {
+                runCatching { c.prefs.clear() } // the vault itself was deleted by the failed restore
+                throw e
+            } finally { entropy.fill(0) }
+        }
+        // the words were just typed in full and opened the snapshot: they count as checked
+        c.prefs.phraseConfirmed = true; c.prefs.backupCardGone = true
+        c.vault.endRestore()
+        c.changed()
+        return null
     }
 
     override fun takeRestoreRequest(): Boolean = c.restoreRequested.also { c.restoreRequested = false }

@@ -10,6 +10,10 @@ import io.github.namanwtf.engram.capture.NotificationAccess
 import io.github.namanwtf.engram.capture.PlacesSource
 import io.github.namanwtf.engram.capture.ScreenshotWatcher
 import io.github.namanwtf.engram.core.Ids
+import io.github.namanwtf.engram.core.backup.SnapshotFormat
+import io.github.namanwtf.engram.core.backup.SnapshotSettle
+import io.github.namanwtf.engram.core.backup.VaultSnapshot
+import io.github.namanwtf.engram.core.export.ExportException
 import io.github.namanwtf.engram.core.crypto.Aead
 import io.github.namanwtf.engram.core.crypto.CryptoException
 import io.github.namanwtf.engram.core.crypto.Recovery
@@ -33,9 +37,12 @@ import java.io.BufferedOutputStream
 import io.github.namanwtf.engram.remind.Reminders
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
+import java.io.InputStream
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
+import java.util.concurrent.atomic.AtomicLong
 
 enum class VaultState { UNINITIALIZED, LOCKED, UNLOCKED }
 
@@ -54,6 +61,8 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     private val inboxDir = File(context.filesDir, "inbox").apply { mkdirs() }
     private val dbFile = File(context.filesDir, "engram.db")
     private val blobDir = File(context.filesDir, "blobs")
+    /** Where a vault snapshot is read into before anything of it is put in place ([restoreSnapshot]); never in a snapshot. */
+    private val staging = File(context.filesDir, "restore.staging")
     private val keystore = KeystoreWrapper()
     private val words = BackupWordsFile(root)
     /** One thread for the inbox and for closing a locked session, so the two never overlap and a close always runs after the work it interrupted. */
@@ -73,6 +82,13 @@ class Vault(private val context: Context, private val clock: () -> Long = System
 
     /** The close of the last session that was locked, queued on [worker]. Anything that opens or deletes the files waits for it. */
     @Volatile private var closing: Future<*>? = null
+
+    /**
+     * Bumped by [unlock], [recover], [create], [createForRestore], [restoreSnapshot] and [destroy] **before** they touch a file. A
+     * vault snapshot copies the files only while it stays the same ([stillLocked]); it is checked after every read, so a copy that
+     * overlaps any of them is dropped. Nothing here ever waits for a snapshot: the copy notices and stops (D132).
+     */
+    private val generation = AtomicLong()
 
     private val _inboxCount = MutableStateFlow(countInbox())
     /** Envelopes waiting to be opened (shown while locked: "3 things are waiting"). */
@@ -144,6 +160,8 @@ class Vault(private val context: Context, private val clock: () -> Long = System
 
     private fun createWith(entropy: ByteArray) {
         check(_state.value == VaultState.UNINITIALIZED) { "vault exists" }
+        generation.incrementAndGet()
+        staging.deleteRecursively()
         // an earlier attempt that died half-way left files but no vault.ok: start clean
         listOf(root, inboxDir, blobDir).forEach { d -> d.listFiles()?.forEach { it.delete() } }
         listOf("engram.db", "engram.db-journal", "engram.db-wal", "engram.db-shm").forEach { File(context.filesDir, it).delete() }
@@ -177,6 +195,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     @Synchronized fun unlock() {
         if (_state.value == VaultState.UNLOCKED) return
         check(_state.value == VaultState.LOCKED) { "no vault" }
+        generation.incrementAndGet() // first: a snapshot being copied stops at its next read
         val before = lockCount
         val master = try { keystore.unwrap(File(root, "mk.ks").readBytes()) } catch (e: Exception) { throw KeyLostException(e) }
         open(VaultKeys(master))
@@ -186,6 +205,7 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     /** Opens the vault with the recovery phrase (a new phone, a reset Keystore) and re-wraps the master key with a fresh device key. */
     @Synchronized fun recover(phrase: String): Boolean {
         val entropy = Recovery.fromPhrase(phrase) ?: return false
+        generation.incrementAndGet()
         val before = lockCount
         val keys = try { // every way out zeroes the entropy, a wrong phrase included
             val rec = File(root, "mk.rec").takeIf { it.exists() }?.readBytes() ?: return false
@@ -203,6 +223,116 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         open(keys)
         if (lockCount != before) lock() // a lock was asked for while this was opening (screen off): it still applies
         return true
+    }
+
+    // ---- vault snapshots (automatic backup, D131 and D132) -----------------------------------------------------------------
+
+    /**
+     * For a vault snapshot: waits until the last session is closed (its database file closed, its keys zeroed) and returns the
+     * generation the copy must keep ([stillLocked]); null when the vault is open, not set up, or was opened meanwhile. Never takes the
+     * Vault's monitor, so an unlock is never kept waiting by it. Call off the main thread.
+     */
+    fun lockedGeneration(): Long? {
+        if (_state.value != VaultState.LOCKED) return null
+        val g = generation.get()
+        awaitClose()
+        if (session != null || _state.value != VaultState.LOCKED || !File(root, "vault.ok").exists()) return null
+        return g.takeIf { generation.get() == it }
+    }
+
+    /** True while nothing has opened, recovered, restored or deleted the vault since [lockedGeneration] returned [g]. */
+    fun stillLocked(g: Long): Boolean = generation.get() == g && session == null && _state.value == VaultState.LOCKED
+
+    /**
+     * Restores a vault snapshot (snapshot format 1) onto this phone with the backup words alone ([entropy], zeroed when done), into a
+     * new vault: the words open the snapshot's `mk.rec` before anything is written ([ExportException.Reason.WRONG_PHRASE] otherwise),
+     * every part is read into a staging directory and checked against the trailer, then:
+     *
+     * 1. the master key is wrapped by a new device key (`mk.ks`); every other file is put in place as it was (the snapshot's `mk.rec`
+     *    stays, so the same words keep opening it), and the words are kept sealed inside it (D100);
+     * 2. the database opens (SQLCipher under the key from the master key: a wrong or changed file does not open), migrations run, and
+     *    it must pass `PRAGMA quick_check` and have every attachment file it names;
+     * 3. the envelopes that waited in the snapshot's inbox are filed, through the same path as every capture, with the switches as
+     *    they were when they were captured;
+     * 4. every capture source is set off and no other app stays approved (D93, [SnapshotSettle]);
+     * 5. `vault.ok` is written and the memory opens, unlocked, with the inbox held until [endRestore].
+     *
+     * Any failure deletes everything (as [destroy]) and throws [ExportException] (DAMAGED when the restored memory does not open);
+     * nothing of a bad snapshot stays. Returns the snapshot's header.
+     */
+    @Synchronized fun restoreSnapshot(input: InputStream, entropy: ByteArray, progress: (Long) -> Unit = {}, cancelled: () -> Boolean = { false }): SnapshotFormat.Header {
+        check(_state.value == VaultState.UNINITIALIZED) { "vault exists" }
+        generation.incrementAndGet()
+        holdInbox = true
+        var restored: io.github.namanwtf.engram.core.backup.RestoredSnapshot? = null
+        var keys: VaultKeys? = null
+        try {
+            // nothing on this phone is touched until the words have opened the snapshot and every part of it has been read and checked
+            restored = VaultSnapshot.restore(input, entropy.copyOf(), staging, Schema.VERSION, progress, cancelled)
+            listOf(root, inboxDir, blobDir).forEach { d -> d.listFiles()?.forEach { it.delete() } }
+            listOf("engram.db", "engram.db-journal", "engram.db-wal", "engram.db-shm").forEach { File(context.filesDir, it).delete() }
+            keystore.delete()
+            keystore.ensureKey()
+            writeAtomic(File(root, "mk.ks"), keystore.wrap(restored.master))
+            for (path in restored.paths) {
+                val to = File(context.filesDir, path)
+                to.parentFile?.mkdirs()
+                if (!File(staging, path).renameTo(to)) throw ExportException(ExportException.Reason.NO_ROOM, "could not put $path in place")
+            }
+            val k = VaultKeys(restored.master.copyOf()).also { keys = it }
+            words.write(k, entropy)
+            settleRestored(k, restored.header)
+            writeAtomic(File(root, "vault.ok"), "1".toByteArray()) // last: its presence means every file above is complete
+            keys = null
+            open(k)
+            return restored.header
+        } catch (e: Throwable) {
+            keys?.wipe()
+            closeNow(detach(emit = false))
+            _state.value = VaultState.UNINITIALIZED
+            listOf(root, inboxDir, blobDir).forEach { d -> d.listFiles()?.forEach { it.delete() } }
+            listOf("engram.db", "engram.db-journal", "engram.db-wal", "engram.db-shm").forEach { File(context.filesDir, it).delete() }
+            runCatching { keystore.delete() }
+            holdInbox = false
+            _inboxCount.value = countInbox()
+            throw when (e) {
+                is ExportException -> e
+                is IOException -> ExportException(ExportException.Reason.NO_ROOM, "the restored memory could not be written", e)
+                else -> ExportException(ExportException.Reason.DAMAGED, "the restored memory did not open", e)
+            }
+        } finally {
+            staging.deleteRecursively()
+            restored?.master?.fill(0)
+            entropy.fill(0)
+        }
+    }
+
+    /** Steps 2 to 4 of [restoreSnapshot], on a database opened only for them (the switches are copied out only once they are off). */
+    private fun settleRestored(keys: VaultKeys, header: SnapshotFormat.Header) {
+        val db = SqlCipherDb.open(dbFile, keys.db)
+        try {
+            Schema.migrate(db)
+            val check = db.query("PRAGMA quick_check") { it.getString(0) }
+            if (check != listOf("ok")) throw ExportException(ExportException.Reason.DAMAGED, "the restored database is damaged")
+            val missing = db.query("SELECT blob_name FROM attachments") { it.getString(0) }.count { !File(blobDir, it).isFile }
+            if (missing > 0) throw ExportException(ExportException.Reason.DAMAGED, "$missing attachment files are missing")
+            val store = MemoryStore(db, keys, FileBlobStore(blobDir))
+            store.open()
+            try {
+                val pub = File(root, "inbox.pub").readBytes()
+                val priv = Aead.open(keys.inbox, File(root, "inbox.key").readBytes(), INBOX_AAD)
+                try {
+                    for (f in SealedInbox.envelopes(inboxDir)) {
+                        when (SealedInbox.fileOne(f, priv, pub, MAX_ENVELOPE_BYTES) { c -> synchronized(store.lock) { store.capture(c) is CaptureResult.Stored } }) {
+                            Filed.REJECTED -> runCatching { store.audit.log("engram", "inbox_rejected", "none", "an envelope could not be opened and was deleted") }
+                            Filed.SET_ASIDE -> runCatching { store.audit.log("engram", "inbox_set_aside", "none", "an envelope failed three times and was set aside") }
+                            else -> Unit
+                        }
+                    }
+                } finally { priv.fill(0) }
+                SnapshotSettle.settle(store, header)
+            } finally { runCatching { store.close() } }
+        } finally { runCatching { db.close() } }
     }
 
     // ---- the backup words (D100) ------------------------------------------------------------------------------------------
@@ -277,6 +407,12 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     private fun closeSession(s: Session) {
         // an envelope that is being stored finishes first (it holds the store lock); then nothing can touch the database again
         synchronized(s.store.lock) {
+            // a forget whose compaction could not finish (or one put off for the charger, while charging) is finished before the
+            // file is left closed, so a vault snapshot taken while locked copies a file without its traces (D134). secure_delete is
+            // on for every connection (SqlCipherDb.open); the journal is a rollback journal, deleted at each commit, and there is no
+            // WAL, so the checkpoint is a safeguard: the closed database is the one file engram.db and nothing beside it.
+            runCatching { s.store.forgetter.compactIfNeeded(includeDue = charging()) }
+            runCatching { s.db.execute("PRAGMA wal_checkpoint(TRUNCATE)") }
             runCatching { s.store.close() }
             runCatching { s.db.close() }
             s.keys.wipe()
@@ -286,8 +422,9 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     /** Waits until the last locked session has been closed, so the database file is never open twice. */
     private fun awaitClose() {
         var interrupted = false
+        val c = synchronized(stateLock) { closing } // set in the same critical section that takes the session away
         while (true) {
-            try { closing?.get(); break } catch (_: InterruptedException) { interrupted = true } catch (_: Exception) { break }
+            try { c?.get(); break } catch (_: InterruptedException) { interrupted = true } catch (_: Exception) { break }
         }
         if (interrupted) Thread.currentThread().interrupt()
     }
@@ -508,8 +645,10 @@ class Vault(private val context: Context, private val clock: () -> Long = System
 
     /** Deletes everything (the vault, the database, files, the inbox and the imported models) and the device key. Used by "delete the vault". */
     @Synchronized fun destroy() {
+        generation.incrementAndGet()
         closeNow(detach(emit = false)) // no LOCKED state on the way: the screens go from the open memory straight to the first screen
         File(root, "vault.ok").delete() // first: from here on the vault no longer counts as existing, whatever happens next
+        staging.deleteRecursively()
         listOf(root, inboxDir, blobDir).forEach { d -> d.listFiles()?.forEach { it.delete() } }
         listOf("engram.db", "engram.db-journal", "engram.db-wal", "engram.db-shm").forEach { File(context.filesDir, it).delete() }
         runCatching { keystore.delete() } // a failing Keystore must not leave the vault half-destroyed on screen
