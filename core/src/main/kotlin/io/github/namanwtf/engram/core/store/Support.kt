@@ -184,17 +184,22 @@ class CaptureConsents(private val db: SqlDb, private val now: () -> Long) {
 
 /** Three counters per day, kept on the phone, shown on the Privacy screen. Nothing is sent anywhere. */
 class Metrics(private val db: SqlDb, private val now: () -> Long) {
+    /** The day a [bump] made now is counted on (UTC), as written in the table: an Undo keeps it, to take back that very day's count. */
+    fun today(): String = Instant.ofEpochMilli(now()).atZone(ZoneOffset.UTC).toLocalDate().toString()
+
     fun bump(key: String, by: Int = 1) {
-        val day = Instant.ofEpochMilli(now()).atZone(ZoneOffset.UTC).toLocalDate().toString()
+        val day = today()
         db.execute(
             "INSERT INTO metrics(day, key, n) VALUES(?,?,?) ON CONFLICT(day, key) DO UPDATE SET n = n + excluded.n",
             listOf(day, key, by),
         )
     }
 
-    /** Takes back one [bump] of today (the Undo right after a tap): the count goes down by one, and a row that reaches 0 is removed, as if never made. */
-    fun unbump(key: String) {
-        val day = Instant.ofEpochMilli(now()).atZone(ZoneOffset.UTC).toLocalDate().toString()
+    /**
+     * Takes back one [bump] made on [day] (the Undo right after a tap, which may come just after midnight): the count goes down by one,
+     * and a row that reaches 0 is removed, as if never made.
+     */
+    fun unbump(key: String, day: String) {
         db.execute("UPDATE metrics SET n = n - 1 WHERE day = ? AND key = ? AND n > 0", listOf(day, key))
         db.execute("DELETE FROM metrics WHERE day = ? AND key = ? AND n <= 0", listOf(day, key))
     }

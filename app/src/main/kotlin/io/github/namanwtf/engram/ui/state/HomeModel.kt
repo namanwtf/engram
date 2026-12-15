@@ -204,9 +204,12 @@ class HomeModel(private val c: AppController, private val scope: CoroutineScope)
     /** Ticks off a promise from "For you". */
     /** The circle of a promise on Home: done, with Undo on the message right after (D202). */
     fun promiseDone(p: PromiseEntry) {
+        // a second tap while the first is still being written is ignored
+        if (!inFlight.add("promise:" + p.commitment.id)) return
         scope.launch {
-            when (val o = c.change { cards.promiseDone(p.commitment.id) }) {
-                is Outcome.Ok -> offerUndo(o.value)
+            val o = try { c.change { cards.promiseDone(p.commitment.id) } } finally { inFlight.remove("promise:" + p.commitment.id) }
+            when (o) {
+                is Outcome.Ok -> o.value?.let { offerUndo(it) }
                 is Outcome.Failed -> c.message(R.string.msg_action_failed)
                 Outcome.Locked -> Unit
             }
@@ -260,9 +263,19 @@ class HomeModel(private val c: AppController, private val scope: CoroutineScope)
 
     fun cancelPending() = gate.cancel()
 
+    /** The circles being written now ("card:" or "promise:" and its id): a second tap on one of them is ignored. */
+    private val inFlight: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+
     private fun perform(card: Card, action: CardAction, confirmed: Boolean) {
+        val key = "card:" + card.id
+        if (action.id == "done" && !inFlight.add(key)) return
         scope.launch {
-            when (val r = c.change { if (confirmed) cards.actAsUser(card.id, action.id) else cards.act(card.id, action.id) }) {
+            val outcome = try {
+                c.change { if (confirmed) cards.actAsUser(card.id, action.id) else cards.act(card.id, action.id) }
+            } finally {
+                if (action.id == "done") inFlight.remove(key)
+            }
+            when (val r = outcome) {
                 is Outcome.Ok -> when (val result = r.value) {
                     is ActResult.Done -> afterDone(card, result)
                     is ActResult.NeedsConfirmation -> gate.ask(card, action)

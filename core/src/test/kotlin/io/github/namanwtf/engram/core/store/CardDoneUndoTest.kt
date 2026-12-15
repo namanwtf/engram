@@ -11,6 +11,7 @@ import io.github.namanwtf.engram.core.model.ItemKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -85,11 +86,56 @@ class CardDoneUndoTest {
         val undo = f.store.cards.promiseDone(promise.id)
         assertEquals("done", f.store.graph.commitments(false, id).single().state)
         assertTrue(f.store.cards.list().isEmpty(), "the refresh resolved the follow-up card of a done promise")
-        f.store.cards.undoDone(undo)
+        f.store.cards.undoDone(assertNotNull(undo))
 
         assertEquals(before, snapshot())
         assertEquals(card.id, f.store.cards.list().single().id, "the follow-up card is open again")
         assertEquals(0, f.store.metrics.total(Metrics.CARD_ACTED), "a promise's circle never counted as a card acted on")
+    }
+
+    @Test fun aDoubleTapOnTheCircleChangesNothingMoreAndTheFirstUndoStillPutsEverythingBack() {
+        val f = fixture()
+        f.note("Hi. Can you send the deck?", direction = Direction.INCOMING, sender = "Asha", kind = ItemKind.MESSAGE)
+        val card = f.store.cards.list().single()
+        val before = snapshot()
+
+        val first = f.store.cards.act(card.id, "done") as ActResult.Done
+        val second = f.store.cards.act(card.id, "done") as ActResult.Done
+        assertNull(second.undo, "the second tap did nothing, so it has nothing to undo")
+        assertEquals(1, f.store.metrics.total(Metrics.CARD_ACTED), "counted once")
+
+        f.store.cards.undoDone(first.undo!!)
+        assertEquals(before, snapshot())
+        assertEquals(0, f.store.metrics.total(Metrics.CARD_ACTED))
+        assertEquals(card.id, f.store.cards.list().single().id)
+    }
+
+    @Test fun aDoubleTapOnAPromiseIsTheSame() {
+        val f = fixture()
+        val id = f.note("I will send the deck to Asha tomorrow")
+        f.store.cards.list()
+        val promise = f.store.graph.commitments(false, id).single()
+        val before = snapshot()
+
+        val first = assertNotNull(f.store.cards.promiseDone(promise.id))
+        assertNull(f.store.cards.promiseDone(promise.id), "already done: nothing changes, no Undo")
+        f.store.cards.list()
+        f.store.cards.undoDone(first)
+        assertEquals(before, snapshot())
+    }
+
+    @Test fun theUndoTakesBackTheCountOfTheDayTheTapWasCountedOn() {
+        val f = fixture()
+        f.note("Hi. Can you send the deck?", direction = Direction.INCOMING, sender = "Asha", kind = ItemKind.MESSAGE)
+        val card = f.store.cards.list().single()
+        // a tap a minute before midnight (UTC), its Undo a minute after
+        val midnight = f.clock / day * day
+        f.clock = midnight + day - 60_000L
+        val done = f.store.cards.act(card.id, "done") as ActResult.Done
+        f.clock = midnight + day + 60_000L
+        f.store.cards.undoDone(done.undo!!)
+        assertEquals(0, f.store.metrics.total(Metrics.CARD_ACTED))
+        assertEquals(0L, f.db.count("SELECT COUNT(*) FROM metrics WHERE key = '${Metrics.CARD_ACTED}'"), "no row left behind on either day")
     }
 
     @Test fun undoDoesNotOverwriteWhatChangedMeanwhile() {
