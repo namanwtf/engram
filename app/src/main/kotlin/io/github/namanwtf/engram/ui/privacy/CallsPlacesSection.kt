@@ -1,157 +1,168 @@
 package io.github.namanwtf.engram.ui.privacy
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.store.Place
+import io.github.namanwtf.engram.ui.common.ArrowRow
+import io.github.namanwtf.engram.ui.common.CalmConfirmDialog
+import io.github.namanwtf.engram.ui.common.CalmDialog
+import io.github.namanwtf.engram.ui.common.DialogButtons
+import io.github.namanwtf.engram.ui.common.DialogText
 import io.github.namanwtf.engram.ui.common.Format
+import io.github.namanwtf.engram.ui.common.LargeTitlePage
+import io.github.namanwtf.engram.ui.common.NoteRow
+import io.github.namanwtf.engram.ui.common.PlainRow
+import io.github.namanwtf.engram.ui.common.RowMenuEntry
+import io.github.namanwtf.engram.ui.common.RowMoreMenu
+import io.github.namanwtf.engram.ui.common.SettingsGroup
+import io.github.namanwtf.engram.ui.common.SwitchRow
+import io.github.namanwtf.engram.ui.common.TextRow
 import io.github.namanwtf.engram.ui.common.labelRes
 import io.github.namanwtf.engram.ui.item.NameDialog
 import io.github.namanwtf.engram.ui.state.CallsPlacesModel
+import io.github.namanwtf.engram.ui.state.CallsPlacesState
 import io.github.namanwtf.engram.ui.state.PauseChoice
-import io.github.namanwtf.engram.ui.theme.Spacing
+import io.github.namanwtf.engram.ui.state.PrivacyModel
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.time.LocalDate
 
+/** Calls and places, from the models: whether each source is on comes from Privacy, the rest from [local]. */
+@Composable
+fun CallsPlacesScreen(local: CallsPlacesModel, privacy: PrivacyModel, onBack: (() -> Unit)?) {
+    val state by local.state.collectAsStateWithLifecycle()
+    val consents by privacy.state.collectAsStateWithLifecycle()
+    val actions = remember(local) { local.actions() }
+    CallsPlacesPage(
+        state, callsOn = consents.consents[CaptureSource.CALL_LOG] == true, placesOn = consents.consents[CaptureSource.PLACES] == true,
+        actions = actions, onBack = onBack,
+    )
+}
+
 /**
- * Under the Calls and Places switches (D144, D146): that they stay on the phone, pause with an end, delete an hour or a day, read the call
- * log now, the named places with rename and delete, and what places cost in battery.
+ * Calls and places (D144, D146): that they stay on this phone; for each, pause with an end (or resume), delete an hour or a day, and
+ * read the call log now; for places what they cost in battery, "Use GPS now and then", and the named places with rename and delete.
+ * Deleting is offered with a source off too: what was kept can be deleted whatever the switch says.
  */
 @Composable
-fun CallsPlacesControls(source: CaptureSource, model: CallsPlacesModel, on: Boolean = true) {
-    val state by model.state.collectAsStateWithLifecycle()
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    var pausing by rememberSaveable(source) { mutableStateOf(false) }
-    var deleting by rememberSaveable(source) { mutableStateOf(false) }
-    Text(stringResource(R.string.local_only_note), style = MaterialTheme.typography.bodySmall, color = muted)
-    val until = state.pausedUntil[source.wire]?.takeIf { on }
-    if (until != null) {
-        Text(
-            if (until == Long.MAX_VALUE) stringResource(R.string.paused_until_resume) else stringResource(R.string.paused_until, Format.when_(LocalResources.current, until)),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
-        )
-    }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-        if (on) {
-            if (until == null) OutlinedButton(onClick = { pausing = true }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_pause)) }
-            else OutlinedButton(onClick = { model.resume(source) }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_resume)) }
+fun CallsPlacesPage(state: CallsPlacesState, callsOn: Boolean, placesOn: Boolean, actions: CallsPlacesActions, onBack: (() -> Unit)?) {
+    var pausing by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleting by rememberSaveable { mutableStateOf<String?>(null) }
+    LargeTitlePage(title = stringResource(R.string.settings_calls_places), onBack = onBack) {
+        item(key = "calls") {
+            SourceGroup(CaptureSource.CALL_LOG, callsOn, state, actions, onPause = { pausing = it.wire }, onDelete = { deleting = it.wire }, first = true)
         }
-        // offered with the source off too: what was kept can be deleted whatever the switch says
-        OutlinedButton(onClick = { deleting = true }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_delete_time)) }
-        if (source == CaptureSource.CALL_LOG && on) {
-            OutlinedButton(onClick = { model.readCallsNow() }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_read_calls_now)) }
+        item(key = "places") {
+            SourceGroup(CaptureSource.PLACES, placesOn, state, actions, onPause = { pausing = it.wire }, onDelete = { deleting = it.wire }) {
+                if (placesOn) {
+                    SwitchRow(
+                        title = stringResource(R.string.places_gps), checked = state.gps && state.precise, onCheckedChange = actions::setGps,
+                        enabled = state.precise, summary = stringResource(R.string.places_gps_body),
+                        warning = if (!state.precise) stringResource(R.string.places_gps_needs_precise) else null,
+                    )
+                    if (!state.precise) NoteRow(stringResource(R.string.places_coarse_note))
+                    NoteRow(stringResource(R.string.places_battery))
+                }
+            }
         }
+        item(key = "named") { NamedPlaces(state.places.filter { !it.ignored }, actions) }
+        item(key = "foot") { io.github.namanwtf.engram.ui.common.Footnote(stringResource(R.string.local_only_note)) }
     }
-    if (source == CaptureSource.PLACES) {
-        if (on) {
-            if (!state.precise) Text(stringResource(R.string.places_coarse_note), style = MaterialTheme.typography.bodySmall, color = muted)
-            Text(stringResource(R.string.places_battery), style = MaterialTheme.typography.bodySmall, color = muted)
-            GpsRow(state.gps, state.precise, model::setGps)
-        }
-        NamedPlaces(state.places.filter { !it.ignored }, model)
+    val sources = listOf(CaptureSource.CALL_LOG, CaptureSource.PLACES)
+    sources.firstOrNull { it.wire == pausing }?.let { s -> PauseDialog(s, onDismiss = { pausing = null }) { actions.pause(s, it); pausing = null } }
+    sources.firstOrNull { it.wire == deleting }?.let { s ->
+        DeleteTimeDialog(s, onDismiss = { deleting = null }) { from, to -> actions.deleteBetween(s, from, to); deleting = null }
     }
-    if (pausing) PauseDialog(source, onDismiss = { pausing = false }) { model.pause(source, it); pausing = false }
-    if (deleting) DeleteTimeDialog(source, onDismiss = { deleting = false }) { from, to -> model.deleteBetween(source, from, to); deleting = false }
 }
 
 @Composable
-private fun NamedPlaces(places: List<Place>, model: CallsPlacesModel) {
+private fun SourceGroup(
+    source: CaptureSource,
+    on: Boolean,
+    state: CallsPlacesState,
+    actions: CallsPlacesActions,
+    onPause: (CaptureSource) -> Unit,
+    onDelete: (CaptureSource) -> Unit,
+    first: Boolean = false,
+    extra: @Composable () -> Unit = {},
+) {
+    SettingsGroup(title = stringResource(source.labelRes()), first = first) {
+        if (!on) NoteRow(stringResource(R.string.calls_places_off))
+        val until = state.pausedUntil[source.wire]?.takeIf { on }
+        if (until != null) {
+            TextRow(
+                if (until == Long.MAX_VALUE) stringResource(R.string.paused_until_resume) else stringResource(R.string.paused_until, Format.when_(LocalResources.current, until)),
+                color = MiuixTheme.colorScheme.error, small = true, live = true,
+            )
+        }
+        if (on) {
+            if (until == null) ArrowRow(title = stringResource(R.string.action_pause), onClick = { onPause(source) })
+            else ArrowRow(title = stringResource(R.string.action_resume), onClick = { actions.resume(source) })
+        }
+        ArrowRow(title = stringResource(R.string.action_delete_time), onClick = { onDelete(source) })
+        if (source == CaptureSource.CALL_LOG && on) ArrowRow(title = stringResource(R.string.action_read_calls_now), onClick = actions::readCallsNow)
+        extra()
+    }
+}
+
+@Composable
+private fun NamedPlaces(places: List<Place>, actions: CallsPlacesActions) {
     var renaming by rememberSaveable { mutableStateOf<String?>(null) }
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
-    Text(stringResource(R.string.places_named), Modifier.padding(top = Spacing.xs), style = MaterialTheme.typography.titleSmall)
-    if (places.isEmpty()) Text(stringResource(R.string.places_none), style = MaterialTheme.typography.bodyMedium)
-    for (p in places) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(p.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            TextButton(onClick = { renaming = p.id }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_rename_place)) }
-            TextButton(onClick = { removing = p.id }, modifier = Modifier.heightIn(min = Spacing.minTouch)) {
-                Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
+    SettingsGroup(title = stringResource(R.string.places_named)) {
+        if (places.isEmpty()) TextRow(stringResource(R.string.places_none), small = true, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+        for (p in places) {
+            PlainRow(onClick = null, modifier = Modifier.heightIn(min = 56.dp)) {
+                Text(p.name, Modifier.weight(1f), fontSize = 17.sp, color = MiuixTheme.colorScheme.onSurface)
+                RowMoreMenu(
+                    description = stringResource(R.string.ui_more_for, p.name),
+                    entries = listOf(
+                        RowMenuEntry(stringResource(R.string.action_rename_place), Icons.Outlined.Edit) { renaming = p.id },
+                        RowMenuEntry(stringResource(R.string.action_delete_place), Icons.Outlined.Delete, destructive = true) { removing = p.id },
+                    ),
+                )
             }
         }
     }
     places.firstOrNull { it.id == renaming }?.let { p ->
         NameDialog(stringResource(R.string.name_place_title), p.name, withLabels = true, onDismiss = { renaming = null }) { name, label ->
-            model.renamePlace(p.id, name, label); renaming = null
+            actions.renamePlace(p.id, name, label); renaming = null
         }
     }
     places.firstOrNull { it.id == removing }?.let { p ->
-        AlertDialog(
-            onDismissRequest = { removing = null },
-            title = { Text(stringResource(R.string.delete_place_title, p.name)) },
-            text = { Text(stringResource(R.string.delete_place_body)) },
-            confirmButton = {
-                TextButton(onClick = { model.deletePlace(p.id); removing = null }, modifier = Modifier.heightIn(min = Spacing.minTouch)) {
-                    Text(stringResource(R.string.action_delete_place), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = { TextButton(onClick = { removing = null }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_cancel)) } },
+        CalmConfirmDialog(
+            title = stringResource(R.string.delete_place_title, p.name), text = stringResource(R.string.delete_place_body),
+            confirmLabel = stringResource(R.string.action_delete_place), destructive = true,
+            onConfirm = { actions.deletePlace(p.id); removing = null }, onDismiss = { removing = null },
         )
-    }
-}
-
-/** "Use GPS now and then", a row that is a switch as a whole, with its battery cost said plainly. */
-@Composable
-private fun GpsRow(on: Boolean, precise: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = on && precise, enabled = precise, role = Role.Switch, onValueChange = onChange),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m),
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.places_gps), style = MaterialTheme.typography.bodyLarge)
-            Text(stringResource(R.string.places_gps_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (!precise) Text(stringResource(R.string.places_gps_needs_precise), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        }
-        Switch(checked = on && precise, onCheckedChange = null, enabled = precise)
     }
 }
 
 @Composable
 private fun PauseDialog(source: CaptureSource, onDismiss: () -> Unit, onPick: (PauseChoice) -> Unit) {
     val choices = listOf(PauseChoice.HOUR to R.string.pause_hour, PauseChoice.TOMORROW to R.string.pause_tomorrow, PauseChoice.UNTIL_RESUMED to R.string.pause_until_resume)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.pause_title, stringResource(source.labelRes()))) },
-        text = {
-            Column {
-                for ((choice, res) in choices) {
-                    Text(
-                        stringResource(res),
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { onPick(choice) }.padding(vertical = Spacing.m),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_cancel)) } },
-    )
+    CalmDialog(title = stringResource(R.string.pause_title, stringResource(source.labelRes())), onDismiss = onDismiss) {
+        for ((choice, res) in choices) ArrowRow(title = stringResource(res), onClick = { onPick(choice) })
+        DialogButtons(confirmLabel = stringResource(R.string.action_cancel), onConfirm = onDismiss, onCancel = null)
+    }
 }
 
 /** Pick a day of the last 30, then the whole day or one hour of it, then confirm. Nothing after now is offered or deleted (D144). */
@@ -172,62 +183,40 @@ private fun DeleteTimeDialog(source: CaptureSource, onDismiss: () -> Unit, onDel
         else day.atStartOfDay(zone).plusHours(h.toLong()).toInstant().toEpochMilli().let { it to it + 3_600_000L }
         return from to minOf(to, now) // the whole of today is up to now
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.delete_time_title, sourceName)) },
-        text = {
-            when {
-                day == null -> Column {
-                    Text(stringResource(R.string.delete_time_pick_day), style = MaterialTheme.typography.bodyMedium)
-                    val today = LocalDate.now(Format.clock)
-                    LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                        items((0L until 30L).map { today.minusDays(it) }, key = { it.toEpochDay() }) { d ->
-                            Text(
-                                Format.dayHeading(resources, d),
-                                Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { dayEpoch = d.toEpochDay() }.padding(vertical = Spacing.m),
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                        }
+    CalmDialog(title = stringResource(R.string.delete_time_title, sourceName), onDismiss = onDismiss) {
+        when {
+            day == null -> {
+                DialogText(stringResource(R.string.delete_time_pick_day))
+                val today = LocalDate.now(Format.clock)
+                LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                    items((0L until 30L).map { today.minusDays(it) }, key = { it.toEpochDay() }) { d ->
+                        ArrowRow(title = Format.dayHeading(resources, d), onClick = { dayEpoch = d.toEpochDay() })
                     }
                 }
-                !confirming -> Column {
-                    Text(stringResource(R.string.delete_time_pick_hour), style = MaterialTheme.typography.bodyMedium)
-                    LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                        item {
-                            Text(
-                                stringResource(R.string.delete_time_whole_day),
-                                Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { hour = null; confirming = true }.padding(vertical = Spacing.m),
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                        }
-                        val hours = (0 until 24).filter { day.atStartOfDay(zone).plusHours(it.toLong()).toInstant().toEpochMilli() < now }
-                        items(hours, key = { it }) { h ->
-                            val start = day.atStartOfDay(zone).plusHours(h.toLong()).toInstant().toEpochMilli()
-                            Text(
-                                stringResource(R.string.time_range, Format.time(start), Format.time(start + 3_600_000L)),
-                                Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { hour = h; confirming = true }.padding(vertical = Spacing.m),
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                        }
+                DialogButtons(confirmLabel = stringResource(R.string.action_cancel), onConfirm = onDismiss, onCancel = null)
+            }
+            !confirming -> {
+                DialogText(stringResource(R.string.delete_time_pick_hour))
+                LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                    item { ArrowRow(title = stringResource(R.string.delete_time_whole_day), onClick = { hour = null; confirming = true }) }
+                    val hours = (0 until 24).filter { day.atStartOfDay(zone).plusHours(it.toLong()).toInstant().toEpochMilli() < now }
+                    items(hours, key = { it }) { h ->
+                        val start = day.atStartOfDay(zone).plusHours(h.toLong()).toInstant().toEpochMilli()
+                        ArrowRow(title = stringResource(R.string.time_range, Format.time(start), Format.time(start + 3_600_000L)), onClick = { hour = h; confirming = true })
                     }
                 }
-                else -> {
-                    val (from, to) = range()
-                    val dayText = Format.dayHeading(resources, day)
-                    Text(
-                        if (hour == null) stringResource(R.string.delete_time_confirm_day, sourceName, dayText)
-                        else stringResource(R.string.delete_time_confirm_hour, sourceName, dayText, stringResource(R.string.time_range, Format.time(from), Format.time(to))),
-                    )
-                }
+                DialogButtons(confirmLabel = stringResource(R.string.action_cancel), onConfirm = onDismiss, onCancel = null)
             }
-        },
-        confirmButton = {
-            if (day != null && confirming) {
-                TextButton(onClick = { val (from, to) = range(); onDelete(from, to) }, modifier = Modifier.heightIn(min = Spacing.minTouch)) {
-                    Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
-                }
+            else -> {
+                val (from, to) = range()
+                val dayText = Format.dayHeading(resources, day)
+                DialogText(
+                    if (hour == null) stringResource(R.string.delete_time_confirm_day, sourceName, dayText)
+                    else stringResource(R.string.delete_time_confirm_hour, sourceName, dayText, stringResource(R.string.time_range, Format.time(from), Format.time(to))),
+                    color = MiuixTheme.colorScheme.onSurface,
+                )
+                DialogButtons(confirmLabel = stringResource(R.string.action_delete), onConfirm = { val (f, t) = range(); onDelete(f, t) }, onCancel = onDismiss, destructive = true)
             }
-        },
-        dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_cancel)) } },
-    )
+        }
+    }
 }

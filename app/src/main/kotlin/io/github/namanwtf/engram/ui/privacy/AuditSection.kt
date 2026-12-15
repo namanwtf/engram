@@ -1,14 +1,8 @@
 package io.github.namanwtf.engram.ui.privacy
 
-import io.github.namanwtf.engram.ui.state.AiModel
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -18,46 +12,55 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.ai.AiAudit
 import io.github.namanwtf.engram.core.link.DataClass
 import io.github.namanwtf.engram.core.model.AuditEntry
 import io.github.namanwtf.engram.core.store.AuditAction
+import io.github.namanwtf.engram.ui.common.ArrowRow
 import io.github.namanwtf.engram.ui.common.Format
-import io.github.namanwtf.engram.ui.common.SectionHeader
+import io.github.namanwtf.engram.ui.common.LargeTitlePage
+import io.github.namanwtf.engram.ui.common.SettingsGroup
+import io.github.namanwtf.engram.ui.common.TextRow
 import io.github.namanwtf.engram.ui.common.labelRes
+import io.github.namanwtf.engram.ui.settings.loadFailedItem
+import io.github.namanwtf.engram.ui.state.AiModel
 import io.github.namanwtf.engram.ui.state.PrivacyState
-import io.github.namanwtf.engram.ui.theme.Spacing
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** Which apps read, and the log of what was added, read, refused or forgotten. The log never holds the content itself. */
+/** Activity log: which apps read, and what was added, read, refused or forgotten. The log never holds the content itself. */
 @Composable
-fun AuditSection(state: PrivacyState) {
+fun ActivityPage(state: PrivacyState, onRetry: () -> Unit, onBack: (() -> Unit)?) {
     var shown by rememberSaveable { mutableIntStateOf(PAGE) }
-
-    SectionHeader(stringResource(R.string.audit_callers))
-    if (state.callers.isEmpty()) {
-        Text(stringResource(R.string.audit_callers_none), Modifier.padding(horizontal = Spacing.m), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    } else {
-        for (c in state.callers) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.m, vertical = Spacing.xs).semantics(mergeDescendants = true) {}) {
-                Text(c.actor, style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    pluralStringResource(R.plurals.audit_reads, c.reads, c.reads, c.items),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+    LargeTitlePage(title = stringResource(R.string.audit_log), onBack = onBack) {
+        loadFailedItem(state.failed, onRetry)
+        item(key = "callers") {
+            SettingsGroup(title = stringResource(R.string.audit_callers), first = true) {
+                if (state.callers.isEmpty()) TextRow(stringResource(R.string.audit_callers_none))
+                for (c in state.callers) {
+                    LogRow(c.actor, listOf(pluralStringResource(R.plurals.audit_reads, c.reads, c.reads, c.items)))
+                }
+            }
+        }
+        item(key = "log") {
+            SettingsGroup(title = stringResource(R.string.audit_log), footer = stringResource(R.string.ui_only_on_phone)) {
+                if (state.audit.isEmpty()) TextRow(stringResource(R.string.audit_none))
+                for (e in state.audit.take(shown)) AuditRow(e)
+                if (state.audit.size > shown) ArrowRow(title = stringResource(R.string.audit_more), onClick = { shown += PAGE })
             }
         }
     }
+}
 
-    SectionHeader(stringResource(R.string.audit_log))
-    if (state.audit.isEmpty()) {
-        Text(stringResource(R.string.audit_none), Modifier.padding(horizontal = Spacing.m), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-        for (e in state.audit.take(shown)) AuditRow(e)
-    }
-    if (state.audit.size > shown) {
-        TextButton(onClick = { shown += PAGE }, Modifier.padding(horizontal = Spacing.s).heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.audit_more)) }
+/** One row of the log: [title] over grey [lines], one TalkBack node. */
+@Composable
+private fun LogRow(title: String, lines: List<String>) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).semantics(mergeDescendants = true) {}) {
+        Text(title, fontSize = 16.sp, color = MiuixTheme.colorScheme.onSurface)
+        for (l in lines) Text(l, fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
     }
 }
 
@@ -72,26 +75,27 @@ private fun AuditRow(e: AuditEntry) {
     }
     val known = auditActionRes(e.action)
     val action = if (known != null) stringResource(known) else e.action.replace('_', ' ')
-    Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.m).semantics(mergeDescendants = true) {}) {
-        Text("$actor · $action", style = MaterialTheme.typography.bodyMedium)
-        val line = buildList {
-            add(Format.dateTime(e.ts))
-            auditDataClass(e.dataClass)?.let { add(it) }
-            if (e.n > 0) add(pluralStringResource(R.plurals.audit_items, e.n, e.n))
-            add(stringResource(if (e.allowed) R.string.audit_allowed else R.string.audit_refused))
-        }.joinToString(" · ")
-        Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (e.action == AuditAction.AI_GENERATE) AiAuditLine(e)
-        if (e.action == AiModel.SETTING) AiSettingLine(e.detail)
+    val lines = buildList {
+        add(
+            buildList {
+                add(Format.dateTime(e.ts))
+                auditDataClass(e.dataClass)?.let { add(it) }
+                if (e.n > 0) add(pluralStringResource(R.plurals.audit_items, e.n, e.n))
+                add(stringResource(if (e.allowed) R.string.audit_allowed else R.string.audit_refused))
+            }.joinToString(" · "),
+        )
+        if (e.action == AuditAction.AI_GENERATE) aiAuditLine(e)?.let { add(it) }
+        if (e.action == AiModel.SETTING) aiSettingLine(e.detail)?.let { add(it) }
         // the stored detail is English text of the engine: shown only for actions this screen does not know by name
-        if (known == null && e.detail.isNotBlank()) Text(e.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (known == null && e.detail.isNotBlank()) add(e.detail)
     }
+    LogRow("$actor · $action", lines)
 }
 
 /** An AI request (D113): the task, how much was sent, where it ran and how it ended. The item ids stay in the log, not on screen. */
 @Composable
-private fun AiAuditLine(e: AuditEntry) {
-    val a = AiAudit.parse(e.detail) ?: return
+private fun aiAuditLine(e: AuditEntry): String? {
+    val a = AiAudit.parse(e.detail) ?: return null
     val parts = buildList {
         when (a.task) {
             "answer" -> add(stringResource(R.string.audit_ai_task_answer))
@@ -112,21 +116,21 @@ private fun AiAuditLine(e: AuditEntry) {
             },
         )
     }
-    Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    return parts.joinToString(" · ")
 }
 
 /** A change of the AI settings: the value it was changed to. */
 @Composable
-private fun AiSettingLine(detail: String) {
+private fun aiSettingLine(detail: String): String? {
     val res = when (detail) {
         "mode=off" -> R.string.audit_ai_setting_off
         "mode=on_device" -> R.string.audit_ai_setting_on_device
         "mode=cloud" -> R.string.audit_ai_setting_cloud
         "include_personal=true" -> R.string.audit_ai_setting_personal_on
         "include_personal=false" -> R.string.audit_ai_setting_personal_off
-        else -> return
+        else -> return null
     }
-    Text(stringResource(res), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    return stringResource(res)
 }
 
 @androidx.annotation.StringRes

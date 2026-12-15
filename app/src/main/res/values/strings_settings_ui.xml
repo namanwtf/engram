@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings and its pages in the HyperOS look (D220 to D229): group titles, short lines and the words of the shared rows. -->
+<resources>
+    <string name="ui_learn_more">Learn more</string>
+    <string name="ui_typed_confirm_field">Type the words to confirm</string>
+    <string name="ui_about">About</string>
+    <string name="ui_about_source">About %1$s</string>
+    <string name="ui_only_on_phone">Only on this phone.</string>
+
+    <string name="settings_group_you">You</string>
+    <string name="settings_group_keeps">What Engram keeps</string>
+    <string name="settings_group_safety">Safety</string>
+    <string name="settings_group_advanced">Advanced</string>
+    <string name="settings_calls_places">Calls and places</string>
+    <string name="settings_lock">Lock</string>
+
+    <string name="ai_personal_short">Only ever asked of the on-device model.</string>
+    <string name="ai_work_short">Work only. Personal things never go to the cloud.</string>
+    <string name="ui_more_for">More for %1$s</string>
+    <string name="calls_places_off">Off. Switch it on in Sources.</string>
+</resources>

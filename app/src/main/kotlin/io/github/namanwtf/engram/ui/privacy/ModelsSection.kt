@@ -2,42 +2,34 @@ package io.github.namanwtf.engram.ui.privacy
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.models.ModelInventory
@@ -50,68 +42,108 @@ import io.github.namanwtf.engram.core.voice.SpeechModelState
 import io.github.namanwtf.engram.core.voice.SpeechModels
 import io.github.namanwtf.engram.models.ModelPacks
 import io.github.namanwtf.engram.ui.LocalEngramHost
+import io.github.namanwtf.engram.ui.common.CalmConfirmDialog
+import io.github.namanwtf.engram.ui.common.CalmDialog
+import io.github.namanwtf.engram.ui.common.CalmTextField
+import io.github.namanwtf.engram.ui.common.DialogButtons
+import io.github.namanwtf.engram.ui.common.DialogText
+import io.github.namanwtf.engram.ui.common.Footnote
 import io.github.namanwtf.engram.ui.common.Format
-import io.github.namanwtf.engram.ui.common.SectionHeader
+import io.github.namanwtf.engram.ui.common.GroupCard
+import io.github.namanwtf.engram.ui.common.GroupTitle
+import io.github.namanwtf.engram.ui.common.LargeTitlePage
+import io.github.namanwtf.engram.ui.common.RowButtons
+import io.github.namanwtf.engram.ui.common.SettingsGroup
+import io.github.namanwtf.engram.ui.common.SmallButton
+import io.github.namanwtf.engram.ui.common.SwitchRow
+import io.github.namanwtf.engram.ui.common.TextRow
 import io.github.namanwtf.engram.ui.common.memoryText
 import io.github.namanwtf.engram.ui.common.sizeText
 import io.github.namanwtf.engram.ui.state.ImportStep
 import io.github.namanwtf.engram.ui.state.ModelRow
 import io.github.namanwtf.engram.ui.state.ModelsModel
+import io.github.namanwtf.engram.ui.state.ModelsState
 import io.github.namanwtf.engram.ui.state.SpeechCardState
-import io.github.namanwtf.engram.ui.theme.Spacing
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** What is installed, its size, licence and hash, how it was accepted, and the buttons to import or remove it. */
+/** What the Models page can ask for; nothing by default. */
+interface ModelsActions {
+    fun pick(id: String) {}
+    fun remove(id: String) {}
+    fun removeSpeechModel(modelId: String) {}
+    fun setAlsoHindi(on: Boolean) {}
+    fun confirm(typed: String) {}
+    fun cancel() {}
+    fun dismiss() {}
+}
+
+/** Models, from the model: reads what is installed again each time it is shown. */
 @Composable
-fun ModelsSection(model: ModelsModel) {
+fun ModelsScreen(model: ModelsModel, onBack: (() -> Unit)?) {
     LaunchedEffect(Unit) { model.refresh() }
     val state by model.state.collectAsStateWithLifecycle()
     val step by model.step.collectAsStateWithLifecycle()
     val host = LocalEngramHost.current
+    val actions = remember(model, host) {
+        object : ModelsActions {
+            override fun pick(id: String) = host.pickModelFile(id)
+            override fun remove(id: String) = model.remove(id)
+            override fun removeSpeechModel(modelId: String) = model.removeSpeechModel(modelId)
+            override fun setAlsoHindi(on: Boolean) = model.setAlsoHindi(on)
+            override fun confirm(typed: String) = model.confirm(typed)
+            override fun cancel() = model.cancel()
+            override fun dismiss() = model.dismiss()
+        }
+    }
+    ModelsContent(state, step, actions, onBack)
+}
 
-    SectionHeader(stringResource(R.string.models_title))
-    Column(Modifier.padding(horizontal = Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-        Text(stringResource(R.string.models_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        when (val o = state.ocr) {
-            is ModelPacks.OcrAvailability.Ready -> {
-                val names = o.scripts.map { scriptName(it) }
-                Text(stringResource(R.string.models_ocr_ready, names.joinToString(", ")), style = MaterialTheme.typography.bodyMedium)
-                if (o.unusable.isNotEmpty()) {
-                    val off = o.unusable.map { scriptName(it) }
-                    Text(stringResource(R.string.models_ocr_unusable, off.joinToString(", ")), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+/**
+ * Models: what reads text in pictures can do now, then one card per file with its size, licence and hash, how it was accepted, and
+ * Import or Remove; then the speech models, one card each. A file without a pin is accepted only after its hash is compared and its
+ * first characters typed.
+ */
+@Composable
+fun ModelsContent(state: ModelsState, step: ImportStep, actions: ModelsActions, onBack: (() -> Unit)?) {
+    val colors = MiuixTheme.colorScheme
+    LargeTitlePage(title = stringResource(R.string.models_title), onBack = onBack) {
+        item(key = "status") {
+            SettingsGroup(first = true, footer = stringResource(R.string.models_body)) {
+                when (val o = state.ocr) {
+                    is ModelPacks.OcrAvailability.Ready -> {
+                        val names = o.scripts.map { scriptName(it) }
+                        TextRow(stringResource(R.string.models_ocr_ready, names.joinToString(", ")))
+                        if (o.unusable.isNotEmpty()) {
+                            val off = o.unusable.map { scriptName(it) }
+                            TextRow(stringResource(R.string.models_ocr_unusable, off.joinToString(", ")), color = colors.error)
+                        }
+                    }
+                    is ModelPacks.OcrAvailability.Mismatch -> {
+                        val names = o.scripts.map { scriptName(it) }
+                        TextRow(stringResource(R.string.models_ocr_mismatch, names.joinToString(", ")), color = colors.error)
+                    }
+                    is ModelPacks.OcrAvailability.Broken -> TextRow(
+                        stringResource(R.string.models_ocr_broken, o.ids.joinToString(", ") { id -> state.rows.firstOrNull { it.spec.id == id }?.spec?.fileName ?: id }),
+                        color = colors.error,
+                    )
+                    is ModelPacks.OcrAvailability.DeviceTooSmall -> TextRow(
+                        stringResource(R.string.models_ocr_too_small, memoryText(o.needRamMb.toLong()), androidVersion(o.needSdk), memoryText(o.haveRamMb)), color = colors.error,
+                    )
+                    is ModelPacks.OcrAvailability.NeedsModels -> TextRow(stringResource(R.string.models_ocr_missing))
+                    null -> Unit
+                }
+                if (state.loaded && !state.devanagariPhone) {
+                    SwitchRow(
+                        title = stringResource(R.string.models_also_hindi), checked = state.alsoHindi, onCheckedChange = actions::setAlsoHindi,
+                        summary = stringResource(R.string.models_also_hindi_body),
+                    )
+                }
+                (step as? ImportStep.Checking)?.let {
+                    TextRow(stringResource(R.string.models_checking, roleName(it.spec)), live = true)
+                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
                 }
             }
-            is ModelPacks.OcrAvailability.Mismatch -> {
-                val names = o.scripts.map { scriptName(it) }
-                Text(stringResource(R.string.models_ocr_mismatch, names.joinToString(", ")), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-            }
-            is ModelPacks.OcrAvailability.Broken -> Text(
-                stringResource(R.string.models_ocr_broken, o.ids.joinToString(", ") { id -> state.rows.firstOrNull { it.spec.id == id }?.spec?.fileName ?: id }),
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
-            )
-            is ModelPacks.OcrAvailability.DeviceTooSmall -> Text(
-                stringResource(R.string.models_ocr_too_small, memoryText(o.needRamMb.toLong()), androidVersion(o.needSdk), memoryText(o.haveRamMb)),
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
-            )
-            is ModelPacks.OcrAvailability.NeedsModels -> Text(stringResource(R.string.models_ocr_missing), style = MaterialTheme.typography.bodyMedium)
-            null -> Unit
-        }
-        if (state.loaded && !state.devanagariPhone) {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = Spacing.minTouch)
-                    .toggleable(value = state.alsoHindi, role = Role.Switch, onValueChange = model::setAlsoHindi),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.m),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.models_also_hindi), style = MaterialTheme.typography.bodyLarge)
-                    Text(stringResource(R.string.models_also_hindi_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Switch(checked = state.alsoHindi, onCheckedChange = null)
-            }
-        }
-        (step as? ImportStep.Checking)?.let {
-            Text(stringResource(R.string.models_checking, roleName(it.spec)), style = MaterialTheme.typography.bodyMedium)
-            LinearProgressIndicator(Modifier.fillMaxWidth())
         }
         // files the runtime refused, or a recogniser and dictionary that do not fit, are "installed" yet must be importable again
         val ocrReimport: Set<String> = when (val o = state.ocr) {
@@ -120,46 +152,49 @@ fun ModelsSection(model: ModelsModel) {
             is ModelPacks.OcrAvailability.Ready -> o.unusable.flatMap { listOf(ModelPacks.recognizerId(it), ModelPacks.dictionaryId(it)) }.toSet()
             else -> emptySet()
         }
-        for (row in state.rows) ModelCard(row, busy = step !is ImportStep.Idle, reimport = row.spec.id in ocrReimport, onImport = { host.pickModelFile(row.spec.id) }, onRemove = { model.remove(row.spec.id) })
-
+        val busy = step !is ImportStep.Idle
+        for (row in state.rows) {
+            item(key = "file-${row.spec.id}") {
+                SettingsGroup {
+                    ModelFile(row, roleName(row.spec), showNeeds = true, busy = busy, reimport = row.spec.id in ocrReimport,
+                        onImport = { actions.pick(row.spec.id) }, onRemove = { actions.remove(row.spec.id) })
+                }
+            }
+        }
         if (state.speech.isNotEmpty()) {
-            Text(stringResource(R.string.models_speech_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = Spacing.m))
-            Text(stringResource(R.string.models_speech_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             // the best model that is ready and fits is the one used; a lesser one that is also ready says so
             val used = state.speech.firstOrNull { it.fits && it.state is SpeechModelState.Ready }?.modelId
-            for (card in state.speech) {
-                SpeechCard(
-                    card, usedOther = used != null && used != card.modelId, busy = step !is ImportStep.Idle,
-                    onImport = { id -> host.pickModelFile(id) }, onRemove = { id -> model.remove(id) }, onRemoveAll = { model.removeSpeechModel(card.modelId) },
-                )
+            state.speech.forEachIndexed { i, card ->
+                item(key = "speech-${card.modelId}") {
+                    Column {
+                        if (i == 0) {
+                            GroupTitle(stringResource(R.string.models_speech_title))
+                            Footnote(stringResource(R.string.models_speech_body), Modifier.padding(bottom = 8.dp))
+                        }
+                        SpeechCard(
+                            card, usedOther = used != null && used != card.modelId, busy = busy,
+                            onImport = { id -> actions.pick(id) }, onRemove = { id -> actions.remove(id) }, onRemoveAll = { actions.removeSpeechModel(card.modelId) },
+                        )
+                    }
+                }
             }
         }
     }
 
-    when (val s = step) {
-        is ImportStep.Confirm -> ConfirmHashDialog(s, model)
-        is ImportStep.Rejected -> AlertDialog(
-            onDismissRequest = model::dismiss,
-            title = { Text(stringResource(R.string.models_rejected_title)) },
-            text = { SelectionContainer { Text(rejection(s)) } },
-            confirmButton = { TextButton(onClick = model::dismiss, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_close)) } },
-        )
-        else -> Unit
-    }
-}
-
-@Composable
-private fun ModelCard(row: ModelRow, busy: Boolean, reimport: Boolean, onImport: () -> Unit, onRemove: () -> Unit) {
-    OutlinedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            ModelFile(row, roleName(row.spec), showNeeds = true, busy = busy, reimport = reimport, onImport = onImport, onRemove = onRemove)
+    when (step) {
+        is ImportStep.Confirm -> ConfirmHashDialog(step, actions)
+        is ImportStep.Rejected -> CalmDialog(title = stringResource(R.string.models_rejected_title), onDismiss = actions::dismiss) {
+            SelectionContainer { DialogText(rejection(step)) }
+            DialogButtons(confirmLabel = stringResource(R.string.action_close), onConfirm = actions::dismiss, onCancel = null)
         }
+        else -> Unit
     }
 }
 
 /** One speech model: what its files add up to, its memory need, each file with Import and Remove, and Remove for all of them. */
 @Composable
 private fun SpeechCard(card: SpeechCardState, usedOther: Boolean, busy: Boolean, onImport: (String) -> Unit, onRemove: (String) -> Unit, onRemoveAll: () -> Unit) {
+    val colors = MiuixTheme.colorScheme
     val name = speechModelName(card.modelId)
     val fileNames = { ids: List<String> -> ids.joinToString(", ") { id -> card.rows.firstOrNull { it.spec.id == id }?.spec?.fileName ?: id } }
     val problem = card.state is SpeechModelState.Damaged || card.state is SpeechModelState.Mismatch || (card.state is SpeechModelState.Ready && !card.fits)
@@ -178,136 +213,119 @@ private fun SpeechCard(card: SpeechCardState, usedOther: Boolean, busy: Boolean,
             if (st.pinChanged.isNotEmpty()) pluralStringResource(R.plurals.models_speech_pin_changed, st.pinChanged.size, fileNames(st.pinChanged))
             else stringResource(R.string.models_speech_mismatch)
     }
-    // every file is installed and sound by itself, yet together they are refused: each must be importable again (activate replaces)
     var confirmRemove by rememberSaveable(card.modelId) { mutableStateOf(false) }
     if (confirmRemove) {
-        AlertDialog(
-            onDismissRequest = { confirmRemove = false },
-            title = { Text(stringResource(R.string.models_speech_remove_title, name)) },
-            text = { Text(stringResource(R.string.models_speech_remove_body)) },
-            confirmButton = {
-                TextButton(onClick = { confirmRemove = false; onRemoveAll() }, modifier = Modifier.heightIn(min = Spacing.minTouch)) {
-                    Text(stringResource(R.string.action_remove), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = { TextButton(onClick = { confirmRemove = false }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_cancel)) } },
+        CalmConfirmDialog(
+            title = stringResource(R.string.models_speech_remove_title, name), text = stringResource(R.string.models_speech_remove_body),
+            confirmLabel = stringResource(R.string.action_remove), destructive = true,
+            onConfirm = { confirmRemove = false; onRemoveAll() }, onDismiss = { confirmRemove = false },
         )
     }
+    // every file is installed and sound by itself, yet together they are refused: each must be importable again (activate replaces)
     val reimport = (card.state is SpeechModelState.Mismatch && card.state.pinChanged.isEmpty()) ||
         (card.state is SpeechModelState.Damaged && card.state.unopenable)
-    OutlinedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            Text(name, style = MaterialTheme.typography.titleSmall)
+    GroupCard {
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp).semantics(mergeDescendants = true) {}) {
+            Text(name, fontSize = 17.sp, fontWeight = FontWeight.Medium, color = colors.onSurface, modifier = Modifier.semantics { heading() })
             card.rows.firstOrNull()?.let { r ->
-                Text(stringResource(R.string.models_needs, r.spec.licence, memoryText(card.minRamMb)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.models_needs, r.spec.licence, memoryText(card.minRamMb)), fontSize = 14.sp, color = colors.onSurfaceVariantSummary)
             }
-            Text(status, style = MaterialTheme.typography.bodyMedium, color = if (problem) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-            if (card.rows.any { it.status != ModelStatus.NotInstalled }) {
-                val removeAll = stringResource(R.string.models_speech_remove_all_cd, name)
-                TextButton(onClick = { confirmRemove = true }, enabled = !busy, modifier = Modifier.heightIn(min = Spacing.minTouch).semantics { contentDescription = removeAll }) {
-                    Text(stringResource(R.string.models_speech_remove_all), color = MaterialTheme.colorScheme.error)
-                }
-            }
-            for (row in card.rows) {
-                HorizontalDivider(Modifier.padding(vertical = Spacing.xs))
-                ModelFile(
-                    row, speechRoleName(row.spec), showNeeds = false, busy = busy, reimport = reimport,
-                    onImport = { onImport(row.spec.id) }, onRemove = { onRemove(row.spec.id) }, label = roleName(row.spec),
+            Text(status, fontSize = 15.sp, color = if (problem) colors.error else colors.onSurface)
+        }
+        if (card.rows.any { it.status != ModelStatus.NotInstalled }) {
+            RowButtons(Modifier.padding(top = 8.dp)) {
+                SmallButton(
+                    stringResource(R.string.models_speech_remove_all), onClick = { confirmRemove = true }, enabled = !busy, destructive = true,
+                    description = stringResource(R.string.models_speech_remove_all_cd, name),
                 )
             }
+        }
+        for (row in card.rows) {
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.dividerLine)
+            ModelFile(
+                row, speechRoleName(row.spec), showNeeds = false, busy = busy, reimport = reimport,
+                onImport = { onImport(row.spec.id) }, onRemove = { onRemove(row.spec.id) }, label = roleName(row.spec),
+            )
         }
     }
 }
 
 /**
- * The lines and buttons of one imported file. [name] is shown; [label] names it for the buttons' content descriptions (the full name,
- * "Whisper tiny: Encoder", where the visible title is short).
+ * The lines and buttons of one imported file, inside a card. [name] is shown; [label] names it for the buttons' content descriptions
+ * (the full name, "Whisper tiny: Encoder", where the visible title is short).
  */
 @Composable
 private fun ModelFile(row: ModelRow, name: String, showNeeds: Boolean, busy: Boolean, reimport: Boolean, onImport: () -> Unit, onRemove: () -> Unit, label: String = name) {
+    val colors = MiuixTheme.colorScheme
     val spec = row.spec
-    Text(name, style = MaterialTheme.typography.titleSmall)
-    if (showNeeds) Text(stringResource(R.string.models_needs, spec.licence, memoryText(spec.minRamMb.toLong())), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     val record = when (val st = row.status) {
         is ModelStatus.Ready -> st.record
         is ModelStatus.PinChanged -> st.record
         is ModelStatus.Damaged -> st.record
         ModelStatus.NotInstalled -> null
     }
-    SelectionContainer {
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            if (record == null) {
-                Text(stringResource(R.string.models_not_installed, spec.fileName), style = MaterialTheme.typography.bodyMedium)
-                Text(stringResource(R.string.models_where, spec.publisherPage), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                Text(stringResource(R.string.models_installed_size, sizeText(record.size)), style = MaterialTheme.typography.bodyMedium)
-                Text(stringResource(R.string.models_sha, record.sha256), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
-                Text(
-                    if (Trust.parse(record.trust) == Trust.PINNED) stringResource(R.string.models_trust_pinned)
-                    else stringResource(R.string.models_trust_confirmed, Format.dateTime(record.installedAt)),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(name, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = colors.onSurface)
+        if (showNeeds) Text(stringResource(R.string.models_needs, spec.licence, memoryText(spec.minRamMb.toLong())), fontSize = 14.sp, color = colors.onSurfaceVariantSummary)
+        SelectionContainer {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (record == null) {
+                    Text(stringResource(R.string.models_not_installed, spec.fileName), fontSize = 15.sp, color = colors.onSurface)
+                    Text(stringResource(R.string.models_where, spec.publisherPage), fontSize = 14.sp, color = colors.onSurfaceVariantSummary)
+                } else {
+                    Text(stringResource(R.string.models_installed_size, sizeText(record.size)), fontSize = 15.sp, color = colors.onSurface)
+                    Text(stringResource(R.string.models_sha, record.sha256), fontSize = 13.sp, fontFamily = FontFamily.Monospace, color = colors.onSurfaceVariantSummary)
+                    Text(
+                        if (Trust.parse(record.trust) == Trust.PINNED) stringResource(R.string.models_trust_pinned)
+                        else stringResource(R.string.models_trust_confirmed, Format.dateTime(record.installedAt)),
+                        fontSize = 14.sp, color = colors.onSurfaceVariantSummary,
+                    )
+                }
             }
         }
-    }
-    when (row.status) {
-        is ModelStatus.PinChanged -> Text(stringResource(R.string.models_pin_changed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        is ModelStatus.Damaged -> Text(stringResource(R.string.models_damaged), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        else -> Unit
-    }
-    if (!row.fits) Text(stringResource(R.string.models_unfit), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-        val importLabel = stringResource(R.string.models_import_cd, label)
-        if ((row.status !is ModelStatus.Ready || reimport) && row.fits) {
-            OutlinedButton(onClick = onImport, enabled = !busy, modifier = Modifier.heightIn(min = Spacing.minTouch).semantics { contentDescription = importLabel }) {
-                Text(stringResource(R.string.models_import))
-            }
+        when (row.status) {
+            is ModelStatus.PinChanged -> Text(stringResource(R.string.models_pin_changed), fontSize = 14.sp, color = colors.error)
+            is ModelStatus.Damaged -> Text(stringResource(R.string.models_damaged), fontSize = 14.sp, color = colors.error)
+            else -> Unit
         }
-        if (record != null) {
-            val removeLabel = stringResource(R.string.models_remove_cd, label)
-            TextButton(onClick = onRemove, enabled = !busy, modifier = Modifier.heightIn(min = Spacing.minTouch).semantics { contentDescription = removeLabel }) {
-                Text(stringResource(R.string.action_remove), color = MaterialTheme.colorScheme.error)
+        if (!row.fits) Text(stringResource(R.string.models_unfit), fontSize = 14.sp, color = colors.error)
+    }
+    val canImport = (row.status !is ModelStatus.Ready || reimport) && row.fits
+    if (canImport || record != null) {
+        RowButtons {
+            if (canImport) SmallButton(stringResource(R.string.models_import), onClick = onImport, enabled = !busy, description = stringResource(R.string.models_import_cd, label))
+            if (record != null) {
+                SmallButton(stringResource(R.string.action_remove), onClick = onRemove, enabled = !busy, destructive = true, description = stringResource(R.string.models_remove_cd, label))
             }
         }
     }
 }
 
 @Composable
-private fun ConfirmHashDialog(s: ImportStep.Confirm, model: ModelsModel) {
+private fun ConfirmHashDialog(s: ImportStep.Confirm, actions: ModelsActions) {
     var typed by rememberSaveable(s.staged.sha256) { mutableStateOf("") }
     val ready = typed.trim().length == ModelInventory.CONFIRM_CHARS
-    AlertDialog(
-        onDismissRequest = {}, // only Cancel or Accept: a tap outside must not throw away a long import
-        title = { Text(stringResource(R.string.models_confirm_title)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                Text(roleName(s.staged.spec), style = MaterialTheme.typography.titleSmall)
-                Text(stringResource(R.string.models_confirm_body))
-                SelectionContainer {
-                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                        Text(stringResource(R.string.models_sha, s.staged.sha256), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium)
-                        Text(stringResource(R.string.models_confirm_size, sizeText(s.staged.size)), style = MaterialTheme.typography.bodySmall)
-                        Text(stringResource(R.string.models_confirm_page, s.staged.spec.publisherPage), style = MaterialTheme.typography.bodySmall)
-                    }
+    // only Cancel or Accept: a tap outside must not throw away a long import
+    CalmDialog(title = stringResource(R.string.models_confirm_title), onDismiss = {}) {
+        Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(roleName(s.staged.spec), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
+            DialogText(stringResource(R.string.models_confirm_body))
+            SelectionContainer {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(stringResource(R.string.models_sha, s.staged.sha256), fontFamily = FontFamily.Monospace, fontSize = 15.sp, color = MiuixTheme.colorScheme.onSurface)
+                    Text(stringResource(R.string.models_confirm_size, sizeText(s.staged.size)), fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                    Text(stringResource(R.string.models_confirm_page, s.staged.spec.publisherPage), fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 }
-                OutlinedTextField(
-                    value = typed,
-                    onValueChange = { typed = it.take(ModelInventory.CONFIRM_CHARS + 2) },
-                    label = { Text(stringResource(R.string.models_confirm_field)) },
-                    singleLine = true,
-                    isError = s.wrongTries > 0,
-                    supportingText = if (s.wrongTries > 0) ({ Text(stringResource(R.string.models_confirm_wrong)) }) else null,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
-                    modifier = Modifier.fillMaxWidth(),
-                )
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { model.confirm(typed) }, enabled = ready, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.models_confirm_accept)) }
-        },
-        dismissButton = { TextButton(onClick = model::cancel, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_cancel)) } },
-    )
+            CalmTextField(
+                value = typed, onValueChange = { typed = it.take(ModelInventory.CONFIRM_CHARS + 2) },
+                label = stringResource(R.string.models_confirm_field), singleLine = true, onCard = false,
+                error = if (s.wrongTries > 0) stringResource(R.string.models_confirm_wrong) else null,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
+            )
+        }
+        DialogButtons(confirmLabel = stringResource(R.string.models_confirm_accept), onConfirm = { actions.confirm(typed) }, onCancel = actions::cancel, confirmEnabled = ready)
+    }
 }
 
 @Composable

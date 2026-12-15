@@ -1,175 +1,173 @@
 package io.github.namanwtf.engram.ui.privacy
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Place
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.unit.sp
 import io.github.namanwtf.engram.R
-import io.github.namanwtf.engram.capture.AccessState
-import io.github.namanwtf.engram.capture.SourceAccess
 import io.github.namanwtf.engram.core.model.CaptureSource
+import io.github.namanwtf.engram.capture.AccessState
+import io.github.namanwtf.engram.ui.common.ArrowRow
+import io.github.namanwtf.engram.ui.common.CalmDialog
+import io.github.namanwtf.engram.ui.common.DialogButtons
+import io.github.namanwtf.engram.ui.common.DialogText
 import io.github.namanwtf.engram.ui.common.Format
-import io.github.namanwtf.engram.ui.common.SectionHeader
+import io.github.namanwtf.engram.ui.common.InfoDialog
+import io.github.namanwtf.engram.ui.common.LargeTitlePage
+import io.github.namanwtf.engram.ui.common.NoteRow
+import io.github.namanwtf.engram.ui.common.PlainRow
+import io.github.namanwtf.engram.ui.common.SettingsGroup
+import io.github.namanwtf.engram.ui.common.SwitchRow
+import io.github.namanwtf.engram.ui.common.TextRow
 import io.github.namanwtf.engram.ui.common.ToggleableSources
-import io.github.namanwtf.engram.ui.state.CallsPlacesModel
+import io.github.namanwtf.engram.ui.common.icon
+import io.github.namanwtf.engram.ui.common.labelRes
+import io.github.namanwtf.engram.ui.common.shortRes
+import io.github.namanwtf.engram.ui.common.whyRes
+import io.github.namanwtf.engram.ui.settings.loadFailedItem
 import io.github.namanwtf.engram.ui.state.LaunchableApp
-import io.github.namanwtf.engram.ui.state.PrivacyModel
 import io.github.namanwtf.engram.ui.state.PrivacyState
-import io.github.namanwtf.engram.ui.theme.Spacing
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * One switch per way of adding things that exists, with what Android allows it, when it last kept something, and for notifications and
- * the calendar the apps and calendars it may read. Turning off stops new things; it does not delete what is there (Forget does).
+ * Sources (D222): one card of switches, one per way of adding things, each with one plain line, when it last kept something, and an
+ * About button for the longer reason. A source that is on but no longer allowed by Android says so in red, with Fix. Under it, the
+ * apps whose notifications are kept and the calendars that are read, each a switch; and a row to Calls and places. Turning off stops
+ * new things; it does not delete what is there (Forget does). [access]: what Android allows each source now.
  */
 @Composable
-fun ConsentSection(state: PrivacyState, model: PrivacyModel, local: CallsPlacesModel? = null) {
-    val context = LocalContext.current
-    // access can be taken away in Android's settings at any time: look again each time the screen comes back
-    var access by remember { mutableStateOf(ToggleableSources.associateWith { SourceAccess.state(context, it) }) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { access = ToggleableSources.associateWith { SourceAccess.state(context, it) } }
-
-    SectionHeader(stringResource(R.string.privacy_sources))
-    Text(stringResource(R.string.privacy_sources_body), Modifier.padding(horizontal = Spacing.m), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Column(Modifier.padding(horizontal = Spacing.m)) {
-        for (source in ToggleableSources) {
-            val on = state.consents[source] ?: false
-            SourceSwitch(source = source, checked = on, onChange = { model.setConsent(source, it) })
-            Column(Modifier.padding(start = 40.dp, bottom = Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                LastKept(state.lastCaptured[source.wire])
-                access[source]?.takeIf { it != AccessState.NOT_NEEDED }?.let { AccessLine(it, on, onFix = { model.fixAccess(source) }) }
-                if (source == CaptureSource.NOTIFICATION && on) NotificationApps(state, model)
-                if (source == CaptureSource.CALENDAR && on) Calendars(state, model, access[source] == AccessState.GRANTED)
-                if ((source == CaptureSource.CALL_LOG || source == CaptureSource.PLACES) && local != null) CallsPlacesControls(source, local, on)
+fun SourcesPage(
+    state: PrivacyState,
+    access: Map<CaptureSource, AccessState>,
+    actions: PrivacyActions,
+    onBack: (() -> Unit)?,
+    onOpenCallsPlaces: () -> Unit,
+) {
+    var about by rememberSaveable { mutableStateOf<String?>(null) }
+    LargeTitlePage(title = stringResource(R.string.settings_sources), onBack = onBack) {
+        loadFailedItem(state.failed, actions::retry)
+        item(key = "sources") {
+            SettingsGroup(title = stringResource(R.string.privacy_sources), footer = stringResource(R.string.privacy_sources_body), first = true) {
+                for (source in ToggleableSources) {
+                    val on = state.consents[source] ?: false
+                    val a = access[source] ?: AccessState.NOT_NEEDED
+                    val at = state.lastCaptured[source.wire]
+                    val label = stringResource(source.labelRes())
+                    SwitchRow(
+                        title = label,
+                        checked = on,
+                        onCheckedChange = { actions.setConsent(source, it) },
+                        summary = stringResource(source.shortRes()) + "\n" +
+                            (if (at == null) stringResource(R.string.last_kept_never) else stringResource(R.string.last_kept, Format.ago(at))),
+                        icon = source.icon(),
+                        info = { about = source.wire },
+                        infoDescription = stringResource(R.string.ui_about_source, label),
+                    )
+                    if (a != AccessState.NOT_NEEDED && a != AccessState.GRANTED) AccessRow(a, on) { actions.fixAccess(source) }
+                }
+            }
+        }
+        if (state.consents[CaptureSource.NOTIFICATION] == true) item(key = "notification-apps") { NotificationApps(state, actions) }
+        if (state.consents[CaptureSource.CALENDAR] == true) {
+            item(key = "calendars") { Calendars(state, actions, access[CaptureSource.CALENDAR] == AccessState.GRANTED) }
+        }
+        item(key = "calls-places") {
+            SettingsGroup {
+                ArrowRow(
+                    title = stringResource(R.string.settings_calls_places), summary = stringResource(R.string.local_only_note),
+                    icon = Icons.Outlined.Place, onClick = onOpenCallsPlaces,
+                )
             }
         }
     }
-    val picker by model.launchable.collectAsStateWithLifecycle()
-    picker?.let { apps -> AppPicker(apps, state, model) }
-}
-
-@Composable
-private fun LastKept(at: Long?) {
-    Text(
-        if (at == null) stringResource(R.string.last_kept_never) else stringResource(R.string.last_kept, Format.ago(at)),
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
-
-@Composable
-private fun AccessLine(state: AccessState, on: Boolean, onFix: () -> Unit) {
-    val text = when {
-        state == AccessState.GRANTED -> stringResource(R.string.access_granted)
-        on -> stringResource(R.string.access_lost) + " " + stringResource(if (state == AccessState.NEEDS_RESTRICTED_SETTINGS) R.string.access_needs_restricted else R.string.access_needs_permission)
-        state == AccessState.NEEDS_RESTRICTED_SETTINGS -> stringResource(R.string.access_needs_restricted)
-        else -> stringResource(R.string.access_needs_permission)
+    ToggleableSources.firstOrNull { it.wire == about }?.let { s ->
+        InfoDialog(title = stringResource(s.labelRes()), body = stringResource(s.whyRes()), onDismiss = { about = null })
     }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-        Text(
-            text, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
-            color = if (on && state != AccessState.GRANTED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (state != AccessState.GRANTED) TextButton(onClick = onFix, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_fix)) }
+}
+
+/** What Android allows a source that needs a system access, when it does not allow it: red when the source is on (nothing new is kept). */
+@Composable
+private fun AccessRow(state: AccessState, on: Boolean, onFix: () -> Unit) {
+    val restricted = state == AccessState.NEEDS_RESTRICTED_SETTINGS
+    val text = (if (on) stringResource(R.string.access_lost) + " " else "") +
+        stringResource(if (restricted) R.string.access_needs_restricted else R.string.access_needs_permission)
+    val fix = stringResource(R.string.action_fix)
+    PlainRow(onClick = onFix, onClickLabel = fix, modifier = Modifier.heightIn(min = 48.dp)) {
+        Text(text, Modifier.weight(1f), fontSize = 14.sp, color = if (on) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.onSurfaceVariantSummary)
+        Spacer(Modifier.width(12.dp))
+        Text(fix, fontSize = 15.sp, color = MiuixTheme.colorScheme.primary)
     }
 }
 
 /** The apps whose notifications are kept. An app stays in the list after it is switched off, so it can be switched on again. */
 @Composable
-private fun NotificationApps(state: PrivacyState, model: PrivacyModel) {
-    Text(stringResource(R.string.privacy_notification_apps), Modifier.padding(top = Spacing.xs), style = MaterialTheme.typography.titleSmall)
-    Text(stringResource(R.string.notif_apps_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    if (state.notificationApps.isEmpty()) Text(stringResource(R.string.notif_apps_none), style = MaterialTheme.typography.bodyMedium)
-    for (app in state.notificationApps) {
-        ChoiceRow(
-            title = app.label, subtitle = app.pkg.takeIf { it != app.label }, checked = app.enabled,
-            lastKept = state.lastCaptured["notification:${app.pkg}"], onChange = { model.setNotificationApp(app.pkg, it) },
-        )
+private fun NotificationApps(state: PrivacyState, actions: PrivacyActions) {
+    SettingsGroup(title = stringResource(R.string.privacy_notification_apps), footer = stringResource(R.string.notif_apps_hint)) {
+        if (state.notificationApps.isEmpty()) NoteRow(stringResource(R.string.notif_apps_none))
+        for (app in state.notificationApps) {
+            val at = state.lastCaptured["notification:${app.pkg}"]
+            SwitchRow(
+                title = app.label, checked = app.enabled, onCheckedChange = { actions.setNotificationApp(app.pkg, it) },
+                summary = listOfNotNull(app.pkg.takeIf { it != app.label }, at?.let { stringResource(R.string.last_kept, Format.ago(it)) }).joinToString("\n").ifEmpty { null },
+            )
+        }
+        if (state.droppedNotifications > 0) {
+            val n = state.droppedNotifications.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            NoteRow(pluralStringResource(R.plurals.notif_dropped, n, n))
+        }
+        ArrowRow(title = stringResource(R.string.action_add_apps), icon = Icons.Outlined.Add, onClick = actions::openAppPicker)
     }
-    if (state.droppedNotifications > 0) {
-        val n = state.droppedNotifications.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        Text(pluralStringResource(R.plurals.notif_dropped, n, n), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    OutlinedButton(onClick = model::openAppPicker, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_add_apps)) }
 }
 
 @Composable
-private fun Calendars(state: PrivacyState, model: PrivacyModel, hasAccess: Boolean) {
-    Text(stringResource(R.string.privacy_calendars), Modifier.padding(top = Spacing.xs), style = MaterialTheme.typography.titleSmall)
-    when {
-        !hasAccess -> Text(stringResource(R.string.calendar_no_access), style = MaterialTheme.typography.bodyMedium)
-        state.calendars.isEmpty() -> Text(stringResource(R.string.calendar_none), style = MaterialTheme.typography.bodyMedium)
-        else -> {
-            Text(stringResource(R.string.calendar_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            for (cal in state.calendars) {
-                ChoiceRow(
-                    title = cal.name.ifBlank { cal.account }, subtitle = cal.account.takeIf { it.isNotBlank() && it != cal.name }, checked = cal.enabled,
-                    lastKept = state.lastCaptured["calendar:${cal.id}"], onChange = { model.setCalendar(cal.id, it) },
-                    note = if (cal.needsChoosing) stringResource(R.string.calendar_needs_choosing) else null,
-                )
+private fun Calendars(state: PrivacyState, actions: PrivacyActions, hasAccess: Boolean) {
+    SettingsGroup(title = stringResource(R.string.privacy_calendars), footer = if (hasAccess && state.calendars.isNotEmpty()) stringResource(R.string.calendar_hint) else null) {
+        when {
+            !hasAccess -> TextRow(stringResource(R.string.calendar_no_access))
+            state.calendars.isEmpty() -> TextRow(stringResource(R.string.calendar_none))
+            else -> {
+                for (cal in state.calendars) {
+                    val at = state.lastCaptured["calendar:${cal.id}"]
+                    SwitchRow(
+                        title = cal.name.ifBlank { cal.account }, checked = cal.enabled, onCheckedChange = { actions.setCalendar(cal.id, it) },
+                        summary = listOfNotNull(
+                            cal.account.takeIf { it.isNotBlank() && it != cal.name }, at?.let { stringResource(R.string.last_kept, Format.ago(it)) },
+                        ).joinToString("\n").ifEmpty { null },
+                        warning = if (cal.needsChoosing) stringResource(R.string.calendar_needs_choosing) else null,
+                    )
+                }
+                ArrowRow(title = stringResource(R.string.action_read_calendar_now), onClick = actions::readCalendarNow)
             }
-            OutlinedButton(onClick = model::readCalendarNow, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_read_calendar_now)) }
         }
-    }
-}
-
-/** A row that is a switch as a whole (easy to hit, one item for a screen reader). */
-@Composable
-private fun ChoiceRow(title: String, subtitle: String?, checked: Boolean, lastKept: Long?, onChange: (Boolean) -> Unit, note: String? = null) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.m),
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (lastKept != null) Text(stringResource(R.string.last_kept, Format.ago(lastKept)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        }
-        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
 /** Picks apps to keep notifications from, among the apps that have a launcher icon. */
 @Composable
-private fun AppPicker(apps: List<LaunchableApp>, state: PrivacyState, model: PrivacyModel) {
+fun AppPicker(apps: List<LaunchableApp>, state: PrivacyState, actions: PrivacyActions, onClose: () -> Unit) {
     val on = state.notificationApps.filter { it.enabled }.map { it.pkg }.toSet()
-    AlertDialog(
-        onDismissRequest = model::closeAppPicker,
-        title = { Text(stringResource(R.string.notif_picker_title)) },
-        text = {
-            if (apps.isEmpty()) Text(stringResource(R.string.notif_picker_empty))
-            else LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                items(apps, key = { it.pkg }) { app ->
-                    ChoiceRow(title = app.label, subtitle = app.pkg, checked = app.pkg in on, lastKept = null, onChange = { model.setNotificationApp(app.pkg, it) })
-                }
+    CalmDialog(title = stringResource(R.string.notif_picker_title), onDismiss = onClose) {
+        if (apps.isEmpty()) DialogText(stringResource(R.string.notif_picker_empty))
+        else LazyColumn(Modifier.heightIn(max = 420.dp)) {
+            items(apps, key = { it.pkg }) { app ->
+                SwitchRow(title = app.label, summary = app.pkg, checked = app.pkg in on, onCheckedChange = { actions.setNotificationApp(app.pkg, it) })
             }
-        },
-        confirmButton = { TextButton(onClick = model::closeAppPicker, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_done)) } },
-    )
+        }
+        DialogButtons(confirmLabel = stringResource(R.string.action_done), onConfirm = onClose, onCancel = null)
+    }
 }

@@ -2,80 +2,82 @@ package io.github.namanwtf.engram.ui.privacy
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
 import io.github.namanwtf.engram.R
-import io.github.namanwtf.engram.core.link.DataClass
 import io.github.namanwtf.engram.core.link.Confirmations
+import io.github.namanwtf.engram.core.link.DataClass
 import io.github.namanwtf.engram.ui.common.HardenDialogWindow
-import io.github.namanwtf.engram.ui.common.SectionHeader
+import io.github.namanwtf.engram.ui.common.LargeTitlePage
+import io.github.namanwtf.engram.ui.common.NoteRow
+import io.github.namanwtf.engram.ui.common.RowButtons
 import io.github.namanwtf.engram.ui.common.SecureDialog
-import io.github.namanwtf.engram.ui.state.PrivacyModel
+import io.github.namanwtf.engram.ui.common.SettingsGroup
+import io.github.namanwtf.engram.ui.common.SmallButton
+import io.github.namanwtf.engram.ui.common.SwitchRow
+import io.github.namanwtf.engram.ui.common.TextRow
+import io.github.namanwtf.engram.ui.settings.loadFailedItem
 import io.github.namanwtf.engram.ui.state.PrivacyState
 import io.github.namanwtf.engram.ui.theme.Spacing
 
-/** Other apps the user allowed (each can be turned off), and what apps asked to do that is waiting for the user's tap. */
+/**
+ * Other apps (D222): what apps asked to do that waits for the person's tap, then each app the person allowed, with a switch per kind of
+ * access (each can be turned off). A request runs only after a second, deliberate tap: the dialog shows what will happen, in words
+ * Engram wrote, and is kept out of screenshots.
+ */
 @Composable
-fun LinkSection(state: PrivacyState, model: PrivacyModel) {
-    // a request runs only after a second, deliberate tap: the dialog shows what will happen, in words Engram wrote
-    var asking by remember { mutableStateOf<String?>(null) }
+fun LinkPage(state: PrivacyState, actions: PrivacyActions, onBack: (() -> Unit)?) {
+    var asking by rememberSaveable { mutableStateOf<String?>(null) }
     state.pending.firstOrNull { it.id == asking }?.let { p ->
-        ConfirmRequestDialog(p, onConfirm = { asking = null; model.confirm(p.id) }, onCancel = { asking = null })
+        ConfirmRequestDialog(p, onConfirm = { asking = null; actions.confirm(p.id) }, onCancel = { asking = null })
     }
-    if (state.pending.isNotEmpty()) {
-        SectionHeader(stringResource(R.string.privacy_pending))
-        Text(stringResource(R.string.privacy_pending_body), Modifier.padding(horizontal = Spacing.m), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Column(Modifier.padding(horizontal = Spacing.m, vertical = Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
-            for (p in state.pending) {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    // the summary is built from the item or card by Engram, never from the asking app
-                    Text(p.summary, style = MaterialTheme.typography.bodyLarge)
-                    Text(stringResource(R.string.privacy_pending_from, p.caller), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                        Button(onClick = { asking = p.id }) { Text(stringResource(R.string.privacy_pending_confirm)) }
-                        OutlinedButton(onClick = { model.reject(p.id) }) { Text(stringResource(R.string.privacy_pending_reject)) }
+    LargeTitlePage(title = stringResource(R.string.privacy_apps), onBack = onBack) {
+        loadFailedItem(state.failed, actions::retry)
+        if (state.pending.isNotEmpty()) {
+            item(key = "pending") {
+                SettingsGroup(title = stringResource(R.string.privacy_pending), footer = stringResource(R.string.privacy_pending_body), first = true) {
+                    for (p in state.pending) {
+                        // the summary is built from the item or card by Engram, never from the asking app
+                        TextRow(p.summary)
+                        NoteRow(stringResource(R.string.privacy_pending_from, p.caller))
+                        RowButtons {
+                            SmallButton(stringResource(R.string.privacy_pending_confirm), onClick = { asking = p.id }, primary = true)
+                            SmallButton(stringResource(R.string.privacy_pending_reject), onClick = { actions.reject(p.id) })
+                        }
                     }
                 }
             }
         }
-    }
-    SectionHeader(stringResource(R.string.privacy_apps))
-    Text(stringResource(R.string.privacy_apps_body), Modifier.padding(horizontal = Spacing.m), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Column(Modifier.padding(horizontal = Spacing.m, vertical = Spacing.s)) {
-        if (state.linkApps.isEmpty()) Text(stringResource(R.string.privacy_apps_none), style = MaterialTheme.typography.bodyMedium)
-        for (app in state.linkApps) {
-            Text(app.packageName, Modifier.padding(top = Spacing.s), style = MaterialTheme.typography.titleSmall)
-            for (c in app.classes) {
-                val label = stringResource(classLabel(c.dataClass))
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = c.enabled, role = Role.Switch, onValueChange = { model.setLinkClass(app.packageName, c.dataClass, it) }),
-                    verticalAlignment = Alignment.CenterVertically,
+        if (state.linkApps.isEmpty()) {
+            item(key = "none") {
+                SettingsGroup(first = state.pending.isEmpty(), footer = stringResource(R.string.privacy_apps_body)) {
+                    TextRow(stringResource(R.string.privacy_apps_none))
+                }
+            }
+        }
+        state.linkApps.forEachIndexed { i, app ->
+            item(key = "app-${app.packageName}") {
+                SettingsGroup(
+                    title = app.packageName, first = i == 0 && state.pending.isEmpty(),
+                    footer = if (i == state.linkApps.lastIndex) stringResource(R.string.privacy_apps_body) else null,
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(label, style = MaterialTheme.typography.bodyMedium)
-                        if (!c.enabled) Text(stringResource(R.string.privacy_app_off), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    for (c in app.classes) {
+                        SwitchRow(
+                            title = stringResource(classLabel(c.dataClass)), checked = c.enabled,
+                            onCheckedChange = { actions.setLinkClass(app.packageName, c.dataClass, it) },
+                            summary = if (!c.enabled) stringResource(R.string.privacy_app_off) else null,
+                        )
                     }
-                    Switch(checked = c.enabled, onCheckedChange = null, modifier = Modifier.padding(start = Spacing.s))
                 }
             }
         }
