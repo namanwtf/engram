@@ -53,8 +53,6 @@
     <string name="edit_summary_label">Summary</string>
     <string name="state_open">Open</string>
     <string name="state_closed">Closed</string>
-    <string name="action_more">More</string>
-    <string name="action_less">Less</string>
     <string name="action_add_to_calendar">Add to calendar</string>
     <string name="action_remind">Remind me</string>
     <string name="action_open_link">Open link</string>

@@ -57,7 +57,6 @@
         <item quantity="one">%d old screenshot can go</item>
         <item quantity="other">%d old screenshots can go</item>
     </plurals>
-    <string name="shots_review_open">Review</string>
 
     <!-- the review (D190) -->
     <string name="shots_review_title">Old screenshots you may not need</string>

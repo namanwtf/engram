@@ -42,8 +42,6 @@
     <string name="matters_labels_people_remove">Stop marking %1$s as personal</string>
     <string name="matters_label_work">Work</string>
     <string name="matters_label_personal">Personal</string>
-    <string name="matters_label_work_for">Work: %1$s</string>
-    <string name="matters_label_personal_for">Personal: %1$s</string>
 
     <string name="matters_learned">What your taps taught</string>
     <string name="matters_learned_body">From “Not important” and “More like this” on For you. Each tap moves things a little, never much; one tap alone never shows a whole kind of thing less. Undo takes it back.</string>

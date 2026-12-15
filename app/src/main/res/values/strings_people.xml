@@ -58,7 +58,6 @@
     <string name="loop_open_source">Open the memory</string>
 
     <!-- actions on a loop -->
-    <string name="loop_done">Done</string>
     <string name="loop_not_a_loop">Not a loop</string>
     <string name="loop_snooze">Snooze</string>
     <string name="loop_still_open">Still open</string>

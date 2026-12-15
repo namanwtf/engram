@@ -272,7 +272,6 @@
     </plurals>
     <string name="audit_allowed">allowed</string>
     <string name="audit_refused">refused</string>
-    <string name="lock_section">Locking</string>
     <string name="lock_delay_title">Lock after leaving Engram</string>
     <string name="lock_delay_now">Right away</string>
     <string name="lock_delay_1m">After 1 minute</string>
@@ -280,7 +279,6 @@
     <string name="lock_delay_15m">After 15 minutes</string>
     <string name="lock_screen_off">Lock when the screen turns off</string>
     <string name="lock_now">Lock now</string>
-    <string name="forget_section">Forget</string>
     <string name="forget_body">To forget one memory or one person, open it and choose Forget. Here you can forget a whole source or everything.</string>
     <string name="forget_source">Forget everything from a source</string>
     <string name="forget_source_title">Forget everything from %1$s?</string>

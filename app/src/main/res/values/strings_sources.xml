@@ -23,7 +23,6 @@
     <string name="msg_calendar_denied">Calendar stays off: Engram needs calendar access to read it.</string>
 
     <!-- Settings > Sources -->
-    <string name="access_granted">Android allows this.</string>
     <string name="access_needs_permission">Android does not allow this yet.</string>
     <string name="access_needs_restricted">Android blocks this as a restricted setting.</string>
     <string name="access_lost">This is on, but Android does not allow it now, so nothing new is kept.</string>
