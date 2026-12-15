@@ -1689,24 +1689,35 @@ drawn in the style of Xiaomi's HyperOS with miuix (`top.yukonga.miuix.kmp:miuix-
 prerelease; Apache-2.0; minSdk 24). It is built with Kotlin 2.4.20 and Compose 1.12, which match this build (Kotlin 2.4.21, the Compose
 BOM 2026.12.00); nothing in Kotlin, AGP or Compose was upgraded for it. Its Compose Multiplatform dependencies resolve to the AndroidX
 artifacts the app already pins. It brings `miuix-core`, `miuix-squircle`, `miuix-shader`, Poko's annotations and materialkolor's
-`material-color-utilities` (for miuix's wallpaper colours, which Engram does not use); every one is Apache-2.0 or MIT, listed in
-`docs/licenses.md`. None declares a permission, provider, service or receiver, and the manifest check passes on both APKs.
+`material-color-utilities` (for miuix's wallpaper colours, which Engram does not use; MIT, a port of Google's Apache-2.0 code); every
+one is Apache-2.0 or MIT, listed in `docs/licenses.md`. Two resolved versions move: `androidx.navigationevent` goes from 1.1.0 to 1.1.2
+(miuix asks for the newer patch), and `org.jetbrains.compose.material3:material3-window-size-class` comes in at `1.12.0-alpha03`, a
+prerelease (the alias JetBrains publishes; its code resolves to the AndroidX window-size-class the app already pins). None declares a permission, provider, service or receiver, and the manifest check passes on both APKs.
 `miuix-preference` (HyperOS settings rows) is not added yet: part 1 has no settings rows; the part that rebuilds Settings adds it, with
 the same check. Only the system font is used: no font of Nothing's, no logo, icon or illustration of theirs, none of their words.
 
 **D201. One palette, the same on every phone.** A soft grey page (#F2F2F2; dark: black), white cards (dark: #1C1C1E) with about
-20 dp corners (miuix draws them as squircles), no outlines and no shadows. One accent, the miuix blue #3482FF, for switches,
-checkboxes, links, the chosen segment and the one primary button of a screen; secondary buttons are miuix's grey ones. Red only for
-an error and for forgetting. No wallpaper (Monet) colours any more: Engram looked different on every phone, and its screenshots could
+20 dp corners (miuix draws them as squircles), no outlines and no shadows. One accent for switches, checkboxes, links, the chosen
+filter and the one primary button of a screen; secondary buttons are miuix's grey ones. Red only for an error and for forgetting. No wallpaper (Monet) colours any more: Engram looked different on every phone, and its screenshots could
 not show what a person would see. `EngramTheme` provides `MiuixTheme` with these colours (and the content colour miuix leaves unset)
 over a Material 3 `MaterialTheme` mapped to the same look, so the screens not rebuilt yet already sit in the family: the page is
 `background`, every surface a card, sheet, menu or dialog is drawn on is white (`surface`, all `surfaceContainer*` but the highest),
 outlines are faint, secondary and tertiary are quiet greys and slate blues (no purple, no pink), there is no tonal tint, the shapes
 are 8, 12, 20, 24 and 28 dp, and the type scale takes miuix's sizes (titles 32, 24, 20, 17; body 16 and 14; notes 13 and 11) with no
 fixed line height and no extra letter spacing, so Devanagari is never clipped. The title bar of `ScreenFrame` takes the page colour.
-The quick-capture sheet uses the same theme. White text on #3482FF is 3.6:1: enough for a button's shape (3:1) but under the 4.5:1 of
-small text, so the chosen segment of Home's switch is black text on white with the accent icon, and the accent fill is kept for big,
-medium-weight button labels only. Not checked on a phone: how HyperOS and MagicOS system fonts set these sizes.
+The quick-capture sheet uses the same theme.
+
+Every text colour passes 4.5:1, worked out with the WCAG formula. miuix's own blue #3482FF does not: white on it is 3.6:1, and as text
+it is 3.3:1 on the page and 3.2:1 on the pale blue of a chosen filter (#EAF2FF); its red #E94634 is 3.5:1 on the page. Our 15 to 17 sp
+button labels are not "large text" (18 sp, or 14 sp bold), so 3:1 is not enough for them. So in light mode the accent is a deeper
+blue of the same family, #2563EB: white on it 5.2:1, on the page 4.6:1, on a card 5.2:1, on #EAF2FF 4.6:1 (the chosen filter's text
+and the soft badges use it too). In dark mode no blue can carry white text and also be read as text on black, so the accent is a
+lighter blue, #5C9DFF (7.7:1 on black, 6.3:1 on a card), and what is written on it is dark navy #06204A (5.9:1): the primary buttons
+and the "+" are light blue with dark words, in miuix and in Material alike. Errors are #C62828 in light (5.0:1 on the page, 5.6:1 on a
+card) and #FF6B5E in dark (7.5:1 on black, 6.1:1 on a card). The grey second lines are miuix's 60 % black (5.5:1 on the page, 5.3:1
+on the switch's track) and 50 % white in dark (5.2:1 on a card). The chosen segment of Home's switch is black (dark: white) text on a
+white (dark: #4A4A4D) pill, with its icon in the accent where the switch is wide enough for icon and name (on a phone's bar only the
+name fits). Not checked on a phone: how HyperOS and MagicOS system fonts set these sizes.
 
 **D202. Home: a headline, sections, a grid and a floating bar.** For you starts with today's date and three round buttons (the Day page
 of today, the brief of now, Lock now: what the title bar had), then a sentence that counts what is waiting, the counts in bold ("You
@@ -1714,19 +1725,37 @@ have 1 reply owed, 1 thing to do and 2 things coming up.", plurals from resource
 nothing, "Nothing kept yet." with the old line about sharing when the memory is empty). Then the gentle prompts (D203), the open-loops
 row, and the sections under small uppercase letter-spaced labels: TODAY (dates found for today and promises due today or late), NEEDS
 YOU (reply-owed and follow-up cards, then the other promises) as task rows inside one white card, and COMING UP (trips and dates found
-in what was kept) as wide cards in a horizontal row, each with its facts as pills, a picture when there is one, and its two buttons
-("Dismiss" grey beside "Add to calendar" in the accent). A task row's circle is its "I replied" or "Done" (the same action the button
-was, said to TalkBack as "I replied: Riya asked about Friday"); a tap on its words opens what it is about (the card's "Open"); its
-"more" button (named "More options for ...", as the feedback button was) shows why it is there (the ranking's line and the card's own
-sentence, D170) and holds everything else: "Draft a reply", "Tomorrow", "Dismiss", AI from Atom, "Not important", "More like this".
+in what was kept) as wide cards in a horizontal row, all as tall as the tallest, each with its facts as pills and a picture when there
+is one; a trip has its two buttons ("Dismiss" grey beside "Add to calendar" in the accent), a date opens what it was found in. The
+headline counts exactly those rows: the replies owed and the things to do are the rows of TODAY and NEEDS YOU (a date found for today
+is a thing to do), the things coming up are the cards of COMING UP, and what waits behind "N more for later" is not counted (a unit
+test holds the counts to the sections). A task row's circle is its "I replied" or "Done" (the same action the button
+was, said to TalkBack as "I replied: Riya asked about Friday"); a tap on its words opens what it is about (the card's "Open"); under
+its title is the card's own line (the question asked, when it is due), never replaced by the ranking's; its "more" button (named
+"More options for ...", as the feedback button was) shows why it is there (the ranking's line and the card's own sentence, D170) and
+holds everything else: "Draft a reply", "Tomorrow", "Dismiss", AI from Atom, "Not important", "More like this".
 Cards below the priority line stay behind "N more for later". Everything is a two-column staggered grid of capture tiles
 (`LazyVerticalStaggeredGrid`) grouped by day under the same labels, each day's label opening that day (D153), with the filters as pills
 above. Search is no longer a field at the top: the floating bar at the bottom holds a round "me" button (a person glyph, never a photo;
 it opens Settings), the For you | Everything switch, a round search button that opens the field over the top (back or its close button
-closes it), and a round accent "+" that opens the capture sheet; the big "Add" button of the shell is gone. Where the bar is narrow (the list pane when unfolded) the switch shows the
+closes it; with nothing typed it says in one line what search finds), and a round accent "+" that opens the capture sheet; the big
+"Add" button of the shell is gone. Each part of the switch is a tab whose touch area is the bar's whole height (52 dp, 48 in a narrow
+pane); only the white pill drawn in it is inset. At a large font size (130 % and up) the switch has a row of its own above the round
+buttons, and the buttons of a card stack instead of sitting side by side, so no word is cut; the lists leave room for the taller bar.
+The bar sits on the solid page colour with a 24 dp fade above it, so nothing shows through around its buttons, and a message (with
+its Undo) appears above the bar, not over it. Where the bar is narrow (the list pane when unfolded) the switch shows the
 unchosen side as its icon only, still named for TalkBack. Content scrolls under the bar and leaves room for it at its end. The unfolded two-pane layout is unchanged: Home is the list pane, with its own bar; what is open
-beside it is ringed in the accent. Every action Home had is still there and named for TalkBack; nothing in the models changed. The
-circle does not offer Undo: done had no Undo before and adding one is a change of behaviour for a later part.
+beside it is marked in the accent (a ring round a trip, a date or a tile; a pale blue task row). Every action Home had is still there and named for TalkBack.
+
+One behaviour is new, on purpose: Undo after the circle. The circle sits right beside the words that open a thing, and "I replied" on
+a reply also marks its message done, so a slip costs more than a tap. After a circle, "Marked as done" shows for a few seconds with
+Undo (the snackbar's long duration), as "Not important" already does (D173). The Undo puts back exactly what the tap changed and
+nothing else: the card's state, when it was acted on and its snooze; the promise's state; the owed message's state; and the day's
+"acted" count, which goes back down (a row that reaches 0 is removed), so the Privacy screen's statistics show the tap as never made.
+For a promise's circle, the follow-up card made from the same promise, which the next refresh resolves, comes back too. It only puts
+back what is still as "done" left it, so nothing changed meanwhile is overwritten. `CardEngine.undoDone` does it, from the
+`DoneUndo` that "done" now returns (`CardEngine.promiseDone` for a promise; Cosmos Link callers ignore it), and a unit test checks the
+round trip row by row (`CardDoneUndoTest`). The Undo is offered in Engram only, never to another app.
 
 **D203. Tone: fewer words, no alarms.** The prompts (save your backup words, set up Engram, what matters to you) are suggestion cards: a
 title, one line, a grey "Not now" beside the one thing to do, a soft blue icon; never a warning colour or a bordered alert. No "Why you
@@ -1743,9 +1772,14 @@ shared for other full pages. The words typed to recover and the restore step kee
 `QuietTextButton`, and `BlockDefaults` for their sizes. Each is drawn with miuix, keeps 48 dp targets and TalkBack labels, and says in
 its KDoc what it is for, so the later parts rebuild the item page, the capture sheet, Settings, open loops, people, the Day page, briefs,
 what matters and setup from them rather than drawing each screen anew. Material components stay where miuix has none yet (menus, the
-search field, date pickers).
+search field, date pickers). Everything in them that can be tapped is at least 48 dp in both directions (the circle, the "more"
+button, the switch's parts, card buttons, a tappable pill through `minimumInteractiveComponentSize`); the round bar buttons are 52 dp,
+48 in a narrow pane. A row of a card (`TaskRow`) is at least 60 dp high; its words are a 48 dp
+target of their own. `MainButton` tells TalkBack its words and "Working" while its spinner shows.
 
 **D206. The screenshots show the new look.** The JVM screenshots in `docs/screens` are drawn again with the new theme (light and dark,
 phone and unfolded). The made-up reply card in the screenshot data now carries the card engine's own actions ("Open", "Draft a reply",
-"I replied", "Tomorrow", "Dismiss"), so the pictures show what a phone shows. The pictures come from Robolectric's
+"I replied", "Tomorrow", "Dismiss"), and every made-up thing on For you has a ranking, as in the app, so the pictures show what a phone
+shows. Home is also drawn at the largest font size (200 %, phone, `home-font-200-*` and `home-everything-font-200-*`), so the bar and
+the cards are seen not to cut words. The pictures come from Robolectric's
 software drawing, so the exact corner curve, the font and the shadows on a real phone have not been checked against them.

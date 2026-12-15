@@ -10,12 +10,15 @@ day. It looks the same on every phone, and nothing it does has changed.
 - Home starts with one sentence that counts what is waiting, like "You have 1 reply owed, 1 thing to do and 2 things coming up",
   and then Today, Needs you and Coming up. Things to do are rows with a circle: tap the circle for "I replied" or "Done", tap the
   words to open it, and tap the three dots for "Tomorrow", "Dismiss", "Draft a reply", AI, "Not important" and why it is shown.
-  Trips and dates are wide cards with "Add to calendar" and "Dismiss" side by side.
+  Trips are wide cards with "Add to calendar" and "Dismiss" side by side; dates found in what you kept are wide cards that open it.
+- New: after you tap a circle, "Marked as done" shows for a few seconds with Undo, which puts everything back as it was.
 - Everything is now a grid of pictures and notes, by day. Tap a day's name to open that day.
 - A bar at the bottom: your Settings on the left, For you and Everything in the middle, then Search and a big "+" to add a note, a
   voice note or a picture. Today's date, Days, Today's brief and Lock now are at the top of Home.
 - "Save your backup words", "Set up Engram" and "What matters to you?" are gentle suggestions with "Not now" beside them.
 - The lock screen and the first screen are calmer: a big title, one line, one blue button.
+- Easier to read: every word and button passes the usual contrast check (4.5 to 1), so the blue is a little deeper in light mode
+  and lighter in dark mode, and red is darker. At a large font size the bar and the buttons make room instead of cutting words.
 - Other screens take the new colours and corners now; they get the new layout in the next updates.
 
 ## 0.4.0
