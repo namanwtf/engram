@@ -709,6 +709,8 @@ With "Hide Engram in screenshots and recent apps" on (the default, D101), the ma
 the recents picture show whatever Engram shows: that is the person's choice, and the switch says so. Whatever the switch says, the
 approval of another app (LinkApprovalActivity) and every field where the backup words are typed stay secure; the Backup screen allows
 screenshots while the words are shown (D100), and the screenshot watcher never files one taken then (see "Backup words").
+The capture sheet and the dialogs of the content pages are miuix windows (D212, D217), made with the default secure policy, so they
+take `FLAG_SECURE` from the activity as Material's sheet and dialogs did; this was read in miuix's code, not seen on a phone.
 
 Engram posts three kinds of notification, no more: a reminder the person set on an item (D104), and the morning brief and the night
 review (D160 to D169; see "Morning brief and night review" below). A reminder is posted only because the person asked for it. Its text is the same for every reminder

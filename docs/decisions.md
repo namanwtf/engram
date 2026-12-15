@@ -1786,3 +1786,87 @@ phone and unfolded). The made-up reply card in the screenshot data now carries t
 shows. Home is also drawn at the largest font size (200 %, phone, `home-font-200-*` and `home-everything-font-200-*`), so the bar and
 the cards are seen not to cut words. The pictures come from Robolectric's
 software drawing, so the exact corner curve, the font and the shadows on a real phone have not been checked against them.
+
+## 2026-12-15 (the miuix look, UI redesign part 2)
+
+Part 2 moves the content pages to the building blocks of part 1 (D205): the item page, the capture sheet, search results, the Day
+page, the brief and the AI views on Home. Nothing they do changes; only where things sit and what draws them.
+
+**D210. Page blocks, in `ui/common/PageBlocks.kt` and `CaptureRow.kt`.** What two or more content pages need, each with its KDoc, 48 dp
+targets and TalkBack names: `LargeTitlePage` (miuix's large title on the grey page, folding into the bar as the content scrolls, a
+back arrow, round actions) and `SmallTitlePage` (the small bar of a page that opens one thing); `PageIconButton` (a round 48 dp icon
+button); `CardRow` (a 56 dp row of a white card: an icon in a soft round badge, words, a grey line, a chevron; red words for what
+forgets, the accent for a link); `FoldRow` (a row that folds something away, its state read by TalkBack); `RowDivider`; `CalmDialog`,
+`DialogButton` and `CalmConfirmDialog` (miuix's `WindowDialog` with grey buttons, the accent for the way forward, red words for what
+deletes, stacked at a large font size); `CalmTextField` (miuix's text field, the label inside or floating above); `PageHeadline`;
+`SoftBadge`; `LinkPill` (a pill in the accent that leads somewhere); `extractionIcon`; `Modifier.cardSlice` (a row of a white card
+drawn row by row in a lazy list, so long lists stay lazy); `CalmSearchField`; and `CaptureRow` (one capture as a row: its picture or
+its kind's icon, title, one line, where it came from and when), which replaces Home's `FeedRow` and is used by search and the Day page.
+They live in new files so the other part of the redesign, done at the same time, does not collide with them. In part 1's
+`Blocks.kt` one thing changed, backwards compatible: `CardButtonSpec` takes `enabled` (default true), for Ask's "Saved".
+
+**D211. The item page: one capture, picture first.** The item page has the small bar (the kind as its title, a back arrow), then the
+picture with round corners, the title and summary large, and the facts as pills: where it came from, when (a link pill that opens
+that day when the page knows how), and up to six facts found in it, each with its kind's icon. A voice note's player, a call's or
+stay's details and a note's text sit in one white card; the text read from a picture in another. What can be done with it is one
+card of rows: the quick actions (Add to calendar, Remind me with its choices in a menu, or the reminder set, which cancels; Open
+link), Share, Edit, and "Open in Atom" (it was in the "more" menu; the bar at the bottom is gone, so it is a row now). "Why Engram
+noticed this" folds the details away (privacy, the facts to confirm or take out, promises, links, attachments): every one of them is
+still there, a tap away, opened at once when the page is opened for it. "Forget this" is a red row of its own card, with the same
+confirmation. The dialogs (edit, forget, name a call or a place, correct a transcript, delete a place) are `CalmDialog`s with the same
+words and the same checks.
+
+**D212. The capture sheet is miuix's bottom sheet.** "Keep something" is a `WindowBottomSheet`: the title in the middle, X on the left
+to cancel and a Save pill on the right (no buttons at the foot), three tiles to choose a note, a voice note or a picture (the chosen
+one pale blue, a tab to TalkBack), then a large text field (20 sp, five lines) for a note, the recorder for a voice note (an 80 dp
+round microphone; while recording a grey box with a red dot, the time and the level, "Discard" grey with red words and "Stop and
+save" in the accent) and the picture with a "Choose another" pill over it. While recording, the sheet cannot be swiped or tapped
+away and the X is hidden, as before; leaving the screen still stops and keeps the recording. The quick-capture activity uses the same
+header, Save pill and field. The sheet and the dialogs are their own Android windows, made with the default secure policy, so they
+take `FLAG_SECURE` from the activity when "Hide Engram in screenshots" is on, as Material's sheet and dialogs did (checked in miuix's
+code; not seen on a phone).
+
+**D213. Search results are calm rows in a white card.** The search field is a round white field on the grey page with its close
+button; the results are `CaptureRow`s in one white card under "Best matches", each saying the day and the time (a search reaches back
+over many days), with the matched words as its line; "Show more results" is a white button. Ask (D115) is a small accent pill at the
+right, with "Work question" as a pill beside it when it is offered (D174), off for each question, as before.
+
+**D214. The Day page: a timeline of white cards.** The large title is the day ("Today", "Yesterday", a date), with the note and "more"
+buttons. Under it a bar moves a day back or forward, with the date in a white pill that opens the date picker (Material's, kept; the
+whole date, or the short one in a narrow pane or at a large font size), and the swipe still turns the day. The day's sentence is the
+headline; its people are pills that filter it, with the line that says so and "Show everyone" and "Open" as accent text. Then the
+timeline: a label for each clock hour in which something begins (all-day meetings under "All day"), the entries of the hour as rows
+of one white card (their kind's icon, the words, a grey line and small pills for the time, how long a stay was and where a meeting
+is), and a time not known or spent moving as a quiet grey line between the cards, not a card. A missed call is red. A captured thing
+is a `CaptureRow` with its picture. An app's notifications are one row that opens into them, in the same card. Every row keeps its
+"more" menu (Material's menu, D205). The dialogs (a note, "Not part of my day", delete an hour) are `CalmDialog`s with the same words;
+delete an hour lists its hours as rows that turn pale blue with a check when chosen (radio buttons to TalkBack) and its two
+checkboxes are miuix's.
+
+**D215. The brief: a headline and sections, like For you.** The large title (Morning brief or Night review) with the switch to the
+other one and the brief's settings as round buttons. A headline counts what needs the person: the morning how many things are due
+(reminders, promises, open loops, what someone promised them) and, in grey, how many events; the night how many things started today
+and how many events tomorrow. It is never silent (D164): with nothing due it says "Nothing due today", with nothing to confirm
+"Nothing to confirm today". Then each section is a label over a white card of lines (the line, and why it is there, in grey); a line's
+corrections are small accent pills under it, each still read by TalkBack with the line it is for; "N more open loops" and "Open today"
+are the last rows of their cards. `BriefContent` is the screen without its model, for the screenshots.
+
+**D216. The AI views on Home.** The Ask answer is a white card: a small accent heading, the question in grey, the answer as plain
+selectable text, who answered and where, the items it used as pills that open them, and Copy, Close and Save as buttons ("Saved",
+not tappable, once saved). A draft or summary for a card is a `CalmDialog` with Close and Copy (Stop while it works). Nothing in them
+sends anything, and an answer is still kept only when the person taps Save.
+
+**D217. Dialogs move to miuix, with the same confirmations.** Every dialog of these pages is a miuix `WindowDialog` (through
+`CalmDialog`); each asks what it asked before, with the same words, and a destructive action is still a second tap. Material stays for
+the date and time pickers and the menus (D205). A miuix dialog is dismissed by back or a tap outside, as Material's were.
+
+**D218. Screenshots of the content pages.** New pictures in `docs/screens` (`ContentScreensTest`): the Day page (phone; unfolded beside
+an item opened from it), filtered to one person, empty, and at the largest font size (200 %); the morning brief (phone and unfolded),
+the night review, and a morning with nothing due; search results (phone; unfolded beside the item opened) and with an Ask answer;
+and recording a voice note in the sheet. The item and capture pictures are drawn again. The capture sheet is drawn as miuix draws it
+(white, round top corners, 24 dp at the sides), on its own, without the dimmed page behind.
+
+**D219. Not checked on a phone.** How miuix's sheet and dialogs behave with the keyboard and the gesture bar on HyperOS, MagicOS and
+other skins, back gestures and predictive back on them, `FLAG_SECURE` on those windows while the switch changes with one open, the
+large title folding on a real scroll, and TalkBack reading the new rows in order. The JVM pictures use Robolectric's software
+drawing; contrast was worked out from the colours (D201), not measured on a display.

@@ -19,6 +19,18 @@ day. It looks the same on every phone, and nothing it does has changed.
 - The lock screen and the first screen are calmer: a big title, one line, one blue button.
 - Easier to read: every word and button passes the usual contrast check (4.5 to 1), so the blue is a little deeper in light mode
   and lighter in dark mode, and red is darker. At a large font size the bar and the buttons make room instead of cutting words.
+- A thing you kept opens like a single page: its picture first, the title large, when and where it came from as small pills (tap
+  the date to open that day), then one card of what you can do (Add to calendar, Remind me, Share, Edit, Open in Atom). "Why
+  Engram noticed this" folds the details away, and "Forget this" sits on its own at the end.
+- Adding something is a sheet with a big text field: choose Note, Voice or Picture at the top, then Save at the top right. Recording
+  shows a red dot and the time, with "Discard" and "Stop and save" side by side.
+- Search results are calm rows in one white card, with the day and the time of each.
+- The Day page is a timeline of white cards under the hours, with small pills for the time, how long you stayed and where a meeting
+  is. A missed call is red; time spent moving is a quiet line between the cards.
+- The morning brief and the night review start with one sentence that counts what needs you (or says "Nothing due today"), then
+  each part in its own card. "Done", "Not a loop" and "Tomorrow" are small pills under each line.
+- The AI answer is a white card with Copy, Close and Save; drafts for a card open in the new dialog.
+- Dialogs have the new look too: the same questions, grey buttons, blue for the way forward and red words for what deletes.
 - Other screens take the new colours and corners now; they get the new layout in the next updates.
 
 ## 0.4.0

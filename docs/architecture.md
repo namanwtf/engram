@@ -166,23 +166,23 @@ prepared-while-quiet are kept per day and shown in Settings > Privacy.
  first run: "Start" ──► Vault.create() (backup words kept sealed, D100) ──► Home        "Restore from a backup" ──► restore screen
  Home ─┬─ search field (both tabs)
        ├─ For you: health line (when a source looks stopped), setup card (until done or "Not now"), backup card (until saved or dismissed), open loops row, cards, dates found in captures, open promises
-       ├─ Everything: chips, every capture by day (FeedRow: picture or kind icon, title, summary, source, time); a day heading opens that day; People: open loops row, people
+       ├─ Everything: chips, every capture by day (capture tiles); search results as `CaptureRow`s (picture or kind icon, title, line, source, date and time); a day heading opens that day; People: open loops row, people
        │    open loops ──► tabs I owe | Owed to me, grouped by person ──► Done | Not a loop | Snooze | Still open | Open the app
        │    person ──► header (counts, last contact) | Open with <name> | Recent (memories and calls, paged) ──► Rename | Merge | About someone else | Not a person | Forget
        ├─ Today's brief (sun) ──► Brief: the morning brief until 16:00, then the night review; each line: why, its source, Done | Not a loop | Not important | Tomorrow
        ├─ Days ──► Day page (today): ◄ date ► (and swipe, date picker) | header sentence | people chips (filter) | notes | timeline
        └─ Add ──► capture sheet: Note | Voice | Picture (+ optional note in the same item)
- Item: picture or voice, title, summary, text ──► Add to calendar | Remind me | Open link ──► "Why Engram noticed this" (folded)
-       bottom bar: Share | Edit (title, summary, text) | Forget; its date line opens its day
+ Item: picture or voice, title, summary, pills (source, date ──► its day, facts), text ──► Add to calendar | Remind me | Open link
+       | Share | Edit (title, summary, text) | Open in Atom ──► "Why Engram noticed this" (folded) ──► Forget
  Day: stays, "moving"/"not known" gaps, meetings, calls, notifications by app and hour, captures, promises, reminders, things due
-       row menus: name the place | change who a call was with | Edit | Not part of my day; top bar: Add a note | Delete an hour of places and calls
+       under hour labels, in white cards; row menus: name the place | change who a call was with | Edit | Not part of my day; top bar: Add a note | Delete an hour of places and calls
  Settings (gear): Set up Engram (steps, source health) | What matters to me | Morning brief and night review (switches, times, lines or counts) | Sources | Screenshots (reading, old images ──► Old screenshots you may not need) | Backup (words, export, restore while empty) | Models | Privacy (screenshot switch, lock, log, other apps) | Forget
 ```
 
 `NavState` keeps a destination (Home or Settings) and a stack of opened things (item, person, open loops, Settings page, day, brief), ids, dates and a brief's kind only,
 saved with the Activity. An open day takes the list's place on a wide screen, with what is opened from it beside it (D153). `MainShell` shows the list and the opened thing side by side when the window is not compact (`WindowSizeClass`), else one at
 a time. The screens are split into a stateful wrapper and a stateless part (`HomeContent`, `ItemDetailContent`, `CaptureSheetContent`,
-`BackupContent`, `FirstRunContent`, `LockContent`, `OpenLoopsContent`, `PersonBody`), which the JVM screenshot tests draw (docs/screens).
+`DayContent`, `BriefContent`, `VoiceRecordContent`, `BackupContent`, `FirstRunContent`, `LockContent`, `OpenLoopsContent`, `PersonBody`), which the JVM screenshot tests draw (docs/screens).
 
 ## Autonomy ladder
 
