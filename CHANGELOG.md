@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 Engram has a new, calmer look: the style of Xiaomi's HyperOS (drawn with the miuix library), laid out like a quiet home of your
-day. It looks the same on every phone, and nothing it does has changed.
+day. Almost every screen is redrawn, from Home to Settings and the restore pages. Switches, confirmations and the phrases you type before
+forgetting work as before; the one new action is Undo after you tick something done. Engram still has no internet permission.
 
 - A soft grey page with white cards, round corners and one blue for what you can tap first. Red is only for something that went
   wrong and for forgetting. Wallpaper colours are no longer used, so Engram looks the same on every phone.
@@ -42,7 +43,7 @@ day. It looks the same on every phone, and nothing it does has changed.
 - Open loops: each one is a row with a circle to tick it done, grouped under the person's initial, with the reasons and the snoozes
   behind the three dots. A person's page has their name as the title and the facts (memories, calls, last in touch) as small pills.
 - Restoring from an export and typing your backup words are calm pages, like the lock screen, with one field for the 17 words.
-- Other screens take the new colours and corners now; they get the new layout in the next updates.
+- The card that asks you to name a place you often visit keeps its older look for now.
 
 ## 0.4.0
 
