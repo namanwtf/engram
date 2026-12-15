@@ -447,12 +447,13 @@ fun SegmentedPill(options: List<Pair<String, ImageVector?>>, selected: Int, onSe
 /**
  * A calm full page with nothing else on it (the lock screen, the first run): [top] sits about a fifth of the way down (a round
  * [badge] icon, a big title, a short line), [bottom] at the foot of the screen (one primary button, a text button for the other
- * choice). On a wide screen the column stays [Spacing.readableWidth] wide at most, in the middle; when it does not fit, it scrolls.
+ * choice); [badgeWarning] draws the badge in red on pale red, for a page that turns something away. On a wide screen the column stays [Spacing.readableWidth] wide at most, in the middle; when it does not fit, it scrolls.
  */
 @Composable
 fun CalmPage(
     modifier: Modifier = Modifier,
     badge: ImageVector? = null,
+    badgeWarning: Boolean = false,
     top: @Composable ColumnScope.() -> Unit,
     bottom: @Composable ColumnScope.() -> Unit,
 ) {
@@ -465,8 +466,9 @@ fun CalmPage(
         ) {
             Column(Modifier.fillMaxWidth().padding(top = height * 0.14f), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 if (badge != null) {
-                    Box(Modifier.size(64.dp).clip(CircleShape).background(MiuixTheme.colorScheme.tertiaryContainer), contentAlignment = Alignment.Center) {
-                        Icon(badge, contentDescription = null, tint = MiuixTheme.colorScheme.onTertiaryContainer, modifier = Modifier.size(32.dp))
+                    val colors = MiuixTheme.colorScheme
+                    Box(Modifier.size(64.dp).clip(CircleShape).background(if (badgeWarning) colors.errorContainer else colors.tertiaryContainer), contentAlignment = Alignment.Center) {
+                        Icon(badge, contentDescription = null, tint = if (badgeWarning) colors.error else colors.onTertiaryContainer, modifier = Modifier.size(32.dp))
                     }
                 }
                 top()

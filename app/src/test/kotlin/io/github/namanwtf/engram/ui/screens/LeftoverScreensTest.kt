@@ -11,11 +11,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
@@ -73,17 +70,21 @@ class LeftoverScreensTest(private val device: ScreensTest.Device, private val da
 
     private fun shoot(name: String, devices: List<ScreensTest.Device> = phone, fontScale: Float = 1f, content: @Composable () -> Unit) {
         if (device !in devices) return
-        rule.setContent {
-            val density = LocalDensity.current
-            EngramTheme(dark = dark) {
-                CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale * fontScale)) {
+        // the font size is set on the whole configuration, not only on the page's LocalDensity, so that a dialog's own window
+        // (miuix's WindowDialog) is drawn at it too; it is set back afterwards for the next picture
+        if (fontScale != 1f) RuntimeEnvironment.setFontScale(fontScale)
+        try {
+            rule.setContent {
+                EngramTheme(dark = dark) {
                     Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface).statusBarsPadding()) { content() }
                 }
             }
+            rule.waitForIdle()
+            val file = File(dir, "$name-${device.name.lowercase()}-${if (dark) "dark" else "light"}.png")
+            captureScreenRoboImage(file.path, roborazziOptions = options)
+        } finally {
+            if (fontScale != 1f) RuntimeEnvironment.setFontScale(1f)
         }
-        rule.waitForIdle()
-        val file = File(dir, "$name-${device.name.lowercase()}-${if (dark) "dark" else "light"}.png")
-        captureScreenRoboImage(file.path, roborazziOptions = options)
     }
 
     // ---- Home ---------------------------------------------------------------------------------------------------------------

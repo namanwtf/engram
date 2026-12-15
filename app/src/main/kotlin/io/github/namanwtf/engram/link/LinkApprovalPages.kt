@@ -47,6 +47,7 @@ internal fun LinkUnknownPage(onClose: () -> Unit) {
 internal fun LinkNotRealPage(pkg: String, onClose: () -> Unit) {
     CalmPage(
         badge = Icons.Outlined.GppBad,
+        badgeWarning = true,
         top = {
             Text(
                 stringResource(R.string.link_not_real_title), fontSize = 32.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.error,

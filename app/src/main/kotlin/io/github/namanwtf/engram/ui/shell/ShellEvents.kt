@@ -102,7 +102,7 @@ fun DraftDialog(initial: String, onShown: (Int) -> Unit, onDismiss: () -> Unit) 
         ),
     ) {
         DialogText(stringResource(R.string.draft_hint))
-        CalmTextField(text, { text = it }, label = stringResource(R.string.draft_field), minLines = 3)
+        CalmTextField(text, { text = it }, label = stringResource(R.string.draft_field), minLines = 3, floatingLabel = true)
     }
 }
 

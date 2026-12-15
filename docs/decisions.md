@@ -2000,8 +2000,8 @@ and the numbered steps are in the darker text colour so they read as steps. The 
 `SourcePromptDialog(prompt, …)`; `SourcePromptDialogs` still reads the step from `SourceSwitches` and hands over the same calls.
 
 **D242. The reply draft is a calm dialog.** The hint, then the draft in a `CalmTextField` (three lines at least; it scrolls inside the
-dialog), then Share in blue, Copy and Close, stacked as every dialog with three buttons is. The field is named "Your message" for
-TalkBack while it is empty (a new string). Copy still marks the clip as sensitive. As before it is not a secure dialog of its own: it
+dialog), then Share in blue, Copy and Close, stacked as every dialog with three buttons is. The field starts filled in, so its name,
+"Your message" (a new string), stays small above the words, as in the other filled-in fields, and TalkBack reads it. Copy still marks the clip as sensitive. As before it is not a secure dialog of its own: it
 takes `FLAG_SECURE` from the main screen when "Hide Engram in screenshots" is on, like every miuix dialog (D217).
 
 **D243. A card's action that leaves Engram is confirmed in a calm dialog.** `ConfirmCardActionDialog` uses `CalmConfirmDialog`
@@ -2017,13 +2017,15 @@ as before. Only what it draws moved, into stateless pages in `link/LinkApprovalP
 question as the big title; the app's name (one line, as before), its package and every signer's whole digest in a white card; what it
 asks for (and the warning for sensitive items, in red) in a second card; then Allow in blue, Not now in grey and "Don't allow" as
 text. Locked: the line asking to unlock, Unlock in blue and Not now; a failed unlock is said in red above them, read out by TalkBack.
-The impersonator page has a crossed shield and its title in red; the page for an unknown caller has one line and Close. Two small
+The impersonator page has a crossed shield in red on pale red (`CalmPage(badgeWarning = true)`) and its title in red; the page for an unknown caller has one line and Close. Two small
 changes in how it draws: the digest's lines are no longer cut to one line each, so at a large font a line wraps between groups of
 four and the whole digest is still shown; and the page keeps clear of the status and navigation bars (the app targets Android 16,
 which draws every activity edge to edge).
 
 **D245. Dialogs are in the pictures.** `LeftoverScreensTest` takes a dialog with its window over the page
-(`captureScreenRoboImage`), as a phone shows it; the pages above are drawn light and dark, the long ones also at 200 %.
+(`captureScreenRoboImage`), as a phone shows it; the pages above are drawn light and dark, the long ones also at 200 %. The
+200 % is set on the whole configuration (`RuntimeEnvironment.setFontScale`), not only on the page's density, so it reaches the
+dialog's own window too (at 200 % the restricted-settings steps scroll inside the dialog, with its three buttons in full view).
 
 Kept as they are, on purpose: the dialogs that show or ask for the backup words and the one that confirms another app's request in
 Settings (secure dialogs, D100, D224), Android's date and time pickers, the menus, and the Undo snackbar.
