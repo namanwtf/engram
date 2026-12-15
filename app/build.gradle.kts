@@ -179,6 +179,8 @@ dependencies {
     implementation(libs.compose.ui.tooling.preview)
     // miuix: the HyperOS components and theme Home, lock and first run are drawn with (docs/decisions.md D200)
     implementation(libs.miuix.ui)
+    // its settings rows (ArrowPreference, the dropdowns): Settings and its pages (D220)
+    implementation(libs.miuix.preference)
     debugImplementation(libs.compose.ui.tooling)
 
     testImplementation(libs.kotlin.test.junit)
