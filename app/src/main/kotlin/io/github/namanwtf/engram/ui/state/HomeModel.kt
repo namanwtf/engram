@@ -20,6 +20,7 @@ import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewCapture
 import io.github.namanwtf.engram.core.store.ActResult
+import io.github.namanwtf.engram.core.store.DoneUndo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -201,7 +202,23 @@ class HomeModel(private val c: AppController, private val scope: CoroutineScope)
     }
 
     /** Ticks off a promise from "For you". */
-    fun promiseDone(p: PromiseEntry) { scope.launch { c.changeAndSay(R.string.msg_item_updated, R.string.msg_action_failed) { graph.setCommitmentState(p.commitment.id, "done") } } }
+    /** The circle of a promise on Home: done, with Undo on the message right after (D202). */
+    fun promiseDone(p: PromiseEntry) {
+        scope.launch {
+            when (val o = c.change { cards.promiseDone(p.commitment.id) }) {
+                is Outcome.Ok -> offerUndo(o.value)
+                is Outcome.Failed -> c.message(R.string.msg_action_failed)
+                Outcome.Locked -> Unit
+            }
+        }
+    }
+
+    /** "Marked as done", with Undo for a few seconds: the Undo puts back exactly what the tap changed ([DoneUndo]). */
+    private fun offerUndo(undo: DoneUndo) {
+        c.emit(UiEvent.Undoable(R.string.msg_marked_done) {
+            scope.launch { c.changeAndSay(R.string.msg_done_undone, R.string.msg_action_failed) { cards.undoDone(undo) } }
+        })
+    }
 
     /** "Save your backup words" (D100): gone for good after "I saved them"; "Not now" puts it away for [BACKUP_CARD_SNOOZE_MS]. */
     val backupCard: StateFlow<Boolean> = c.version.map { cardShown() }.stateIn(scope, SharingStarted.Eagerly, cardShown())
@@ -258,6 +275,7 @@ class HomeModel(private val c: AppController, private val scope: CoroutineScope)
     }
 
     private suspend fun afterDone(card: Card, r: ActResult.Done) {
+        r.undo?.let { offerUndo(it) }
         r.text?.let { c.draft.value = it }
         val link = r.deepLink ?: return
         when {

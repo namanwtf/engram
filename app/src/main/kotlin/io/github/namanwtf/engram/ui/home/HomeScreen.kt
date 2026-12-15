@@ -6,13 +6,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -58,6 +63,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -103,7 +109,7 @@ import io.github.namanwtf.engram.ui.common.AttachmentPicture
 import io.github.namanwtf.engram.ui.common.BarButton
 import io.github.namanwtf.engram.ui.common.BlockDefaults
 import io.github.namanwtf.engram.ui.common.CaptureTile
-import io.github.namanwtf.engram.ui.common.CardButton
+import io.github.namanwtf.engram.ui.common.CardButtonSpec
 import io.github.namanwtf.engram.ui.common.EventCard
 import io.github.namanwtf.engram.ui.common.FloatingBottomBar
 import io.github.namanwtf.engram.ui.common.Format
@@ -117,6 +123,7 @@ import io.github.namanwtf.engram.ui.common.SuggestionCard
 import io.github.namanwtf.engram.ui.common.TaskRow
 import io.github.namanwtf.engram.ui.common.displayTitle
 import io.github.namanwtf.engram.ui.common.icon
+import io.github.namanwtf.engram.ui.common.largeFont
 import io.github.namanwtf.engram.ui.common.initialOf
 import io.github.namanwtf.engram.ui.common.labelRes
 import io.github.namanwtf.engram.ui.common.previewId
@@ -312,8 +319,9 @@ fun HomeContent(
                 else -> Everything(state, filter, selectedItemId, actions)
             }
         }
-        FloatingBottomBar(Modifier.align(Alignment.BottomCenter)) {
-            BarButton(Icons.Outlined.Person, stringResource(R.string.settings_title), actions::settings, size = barSize)
+        // at a large font size the switch has a row of its own above the round buttons, so its words are never cut
+        val tall = largeFont()
+        val switch = @Composable { m: Modifier ->
             SegmentedPill(
                 options = listOf(
                     stringResource(R.string.home_tab_for_you) to Icons.Outlined.AutoAwesome,
@@ -321,9 +329,13 @@ fun HomeContent(
                 ),
                 selected = tab.ordinal,
                 onSelect = { i -> if (searching) closeSearch(); actions.tab(HomeTab.entries[i]) },
-                modifier = Modifier.weight(1f),
+                modifier = m,
                 height = barSize,
             )
+        }
+        FloatingBottomBar(Modifier.align(Alignment.BottomCenter), top = if (tall) ({ switch(Modifier.fillMaxWidth()) }) else null) {
+            BarButton(Icons.Outlined.Person, stringResource(R.string.settings_title), actions::settings, size = barSize)
+            if (tall) Box(Modifier.weight(1f)) else switch(Modifier.weight(1f))
             BarButton(Icons.Outlined.Search, stringResource(R.string.home_search_open), { searchOpen = true }, size = barSize)
             BarButton(Icons.Outlined.Add, stringResource(R.string.capture_open), actions::add, primary = true, size = barSize)
         }
@@ -355,7 +367,9 @@ private fun SearchField(query: String, onQuery: (String) -> Unit, onClose: () ->
 }
 
 private val pageMargin = BlockDefaults.PageMargin
-private val listPadding = PaddingValues(top = Spacing.xs, bottom = BlockDefaults.BarClearance)
+/** Room at the end of a list for the floating bar: taller at a large font size, where the switch has a row of its own. */
+@Composable
+private fun barClearance() = if (largeFont()) BlockDefaults.BarClearanceTall else BlockDefaults.BarClearance
 
 @Composable
 private fun OneLine(text: String) {
@@ -374,7 +388,7 @@ private fun HomeHeader(actions: HomeActions, inset: androidx.compose.ui.unit.Dp 
     val today = LocalDate.now(Format.clock)
     Row(Modifier.fillMaxWidth().padding(start = inset + 4.dp, end = inset, top = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
         MiuixText(
-            DateTimeFormatter.ofPattern("EEEE, d MMMM", LocalConfiguration.current.locales[0]).format(today), fontSize = 14.sp,
+            headerDate(today, LocalConfiguration.current.locales[0]), fontSize = 14.sp,
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.weight(1f),
         )
         HeaderButton(Icons.Outlined.Today, stringResource(R.string.home_days)) { actions.openDay(today) }
@@ -383,6 +397,10 @@ private fun HomeHeader(actions: HomeActions, inset: androidx.compose.ui.unit.Dp 
     }
 }
 
+/** "Friday, 11 December" in the phone's language and its own order of weekday, day and month ("Freitag, 11. Dezember", "शुक्रवार, 11 दिसंबर"). */
+private fun headerDate(day: LocalDate, locale: java.util.Locale): String =
+    DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM"), locale).format(day)
+
 @Composable
 private fun HeaderButton(icon: ImageVector, description: String, onClick: () -> Unit) {
     IconButton(onClick = onClick) { Icon(icon, contentDescription = description, tint = MiuixTheme.colorScheme.onSurfaceSecondary, modifier = Modifier.size(22.dp)) }
@@ -390,9 +408,12 @@ private fun HeaderButton(icon: ImageVector, description: String, onClick: () -> 
 
 // ---- For you ---------------------------------------------------------------------------------------------------------------
 
-/** What For you shows, sorted into its sections (D202). */
-private class ForYouParts(state: HomeState) {
-    private val today = LocalDate.now(Format.clock)
+/**
+ * What For you shows, sorted into its sections (D202), and the counts of its headline. Every row of TODAY, NEEDS YOU and COMING UP is
+ * counted once, in the fragment of the section it is in: [replies] and [todo] are the rows of TODAY and NEEDS YOU, [coming] the cards of
+ * COMING UP. What waits behind "N more for later" is not counted.
+ */
+internal class ForYouParts(state: HomeState, today: LocalDate = LocalDate.now(Format.clock)) {
     /** Events and bookings: a trip card, or a date found in something kept. */
     val travel = state.cards.filter { it.kind == CardKind.TRAVEL }
     /** Things to answer or do: every other card. */
@@ -403,9 +424,14 @@ private class ForYouParts(state: HomeState) {
     val promisesToday = state.promises.filter { p -> p.commitment.dueAt?.let { Format.day(it) <= today } == true }
     val promisesLater = state.promises - promisesToday.toSet()
 
+    /** The rows of each section, as drawn. */
+    val todayRows = datesToday.size + promisesToday.size
+    val needsRows = tasks.size + promisesLater.size
+    val comingRows = travel.size + datesLater.size
+
     val replies = tasks.count { it.kind == CardKind.REPLY_OWED }
-    val todo = tasks.size - replies + state.promises.size
-    val coming = travel.size + state.dates.size
+    val todo = todayRows + needsRows - replies
+    val coming = comingRows
 }
 
 @Composable
@@ -418,7 +444,7 @@ private fun ForYou(state: HomeState, backupCard: Boolean, selectedItemId: String
     val loops = LocalLoopsEntry.current
     val parts = ForYouParts(state)
     val pad = Modifier.padding(horizontal = pageMargin)
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding, verticalArrangement = Arrangement.spacedBy(BlockDefaults.Gap)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = Spacing.xs, bottom = barClearance()), verticalArrangement = Arrangement.spacedBy(BlockDefaults.Gap)) {
         item(key = "header") { HomeHeader(actions) }
         if (state.loaded) item(key = "headline") { Headline(state, parts, pad) }
         // one quiet line when a source looks stopped (D122): shown here, never pushed, with the one tap that may fix it
@@ -475,25 +501,33 @@ private fun ForYou(state: HomeState, backupCard: Boolean, selectedItemId: String
             item(key = "needs-h") { SectionLabel(stringResource(R.string.home_needs_you), pad) }
             item(key = "needs") {
                 GroupCard(pad) {
-                    for (c in parts.tasks) CardTaskRow(c, state.ranked[RankKey.card(c)], actions, aiAction)
+                    for (c in parts.tasks) CardTaskRow(c, state.ranked[RankKey.card(c)], selectedItemId, actions, aiAction)
                     for (p in parts.promisesLater) PromiseTaskRow(p, state.ranked[RankKey.promise(p)], p.item?.id == selectedItemId, actions)
                 }
             }
         }
-        val events = parts.travel.size + parts.datesLater.size
-        if (events > 0) {
+        if (parts.comingRows > 0) {
             item(key = "coming-h") { SectionLabel(stringResource(R.string.home_coming_up), pad) }
             item(key = "coming") {
-                if (events == 1) {
+                if (parts.comingRows == 1) {
                     Box(pad) {
-                        parts.travel.firstOrNull()?.let { TravelCard(it, state.ranked[RankKey.card(it)], actions, aiAction) }
+                        parts.travel.firstOrNull()?.let { TravelCard(it, state.ranked[RankKey.card(it)], it.sourceRef == selectedItemId, actions, aiAction) }
                         parts.datesLater.firstOrNull()?.let { DateCard(it, state.ranked[RankKey.date(it)], it.item.id == selectedItemId, actions) }
                     }
                 } else {
-                    LazyRow(contentPadding = PaddingValues(horizontal = pageMargin), horizontalArrangement = Arrangement.spacedBy(BlockDefaults.Gap)) {
-                        items(parts.travel, key = { "travel-" + it.id }) { c -> TravelCard(c, state.ranked[RankKey.card(c)], actions, aiAction, Modifier.fillParentMaxWidth(0.86f)) }
-                        items(parts.datesLater, key = { "date-" + it.item.id }) { d ->
-                            DateCard(d, state.ranked[RankKey.date(d)], d.item.id == selectedItemId, actions, Modifier.fillParentMaxWidth(0.86f))
+                    // a row the person swipes through, the cards all as tall as the tallest, so their buttons line up
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val width = maxWidth * 0.86f
+                        Row(
+                            Modifier.horizontalScroll(rememberScrollState()).height(IntrinsicSize.Min).padding(horizontal = pageMargin),
+                            horizontalArrangement = Arrangement.spacedBy(BlockDefaults.Gap),
+                        ) {
+                            for (c in parts.travel) key("travel-" + c.id) {
+                                TravelCard(c, state.ranked[RankKey.card(c)], c.sourceRef == selectedItemId, actions, aiAction, Modifier.width(width), fillHeight = true)
+                            }
+                            for (d in parts.datesLater) key("date-" + d.item.id) {
+                                DateCard(d, state.ranked[RankKey.date(d)], d.item.id == selectedItemId, actions, Modifier.width(width), fillHeight = true)
+                            }
                         }
                     }
                 }
@@ -512,7 +546,7 @@ private fun ForYou(state: HomeState, backupCard: Boolean, selectedItemId: String
                 }
             }
             if (laterOpen) item(key = "later") {
-                GroupCard(pad) { for (c in state.later) CardTaskRow(c, state.ranked[RankKey.card(c)], actions, aiAction) }
+                GroupCard(pad) { for (c in state.later) CardTaskRow(c, state.ranked[RankKey.card(c)], selectedItemId, actions, aiAction) }
             }
         }
     }
@@ -608,7 +642,7 @@ private fun aiEntry(card: Card, aiAction: ((Card) -> Unit)?): MenuEntry? {
  * the words opens what it is about, and everything else ("Draft a reply", "Tomorrow", "Dismiss", AI, feedback) is in its "more" menu.
  */
 @Composable
-private fun CardTaskRow(card: Card, ranked: Ranked?, actions: HomeActions, aiAction: ((Card) -> Unit)?) {
+private fun CardTaskRow(card: Card, ranked: Ranked?, selectedItemId: String?, actions: HomeActions, aiAction: ((Card) -> Unit)?) {
     val why = Why.line(LocalResources.current, ranked?.score)
     val done = card.actions.firstOrNull { it.id == "done" }
     val open = card.actions.firstOrNull { it.id == "open" }
@@ -617,12 +651,13 @@ private fun CardTaskRow(card: Card, ranked: Ranked?, actions: HomeActions, aiAct
     val entries = rest + listOfNotNull(aiEntry(card, aiAction)) + feedbackEntries(ranked, actions)
     TaskRow(
         title = card.title,
-        line = why ?: card.subtitle.ifBlank { null },
+        // the card's own line (the question asked, when it is due); why the ranking put it here is in its "more" menu
+        line = card.subtitle.ifBlank { null },
         onCheck = done?.let { d -> { actions.cardAction(card, d) } },
         checkDescription = doneLabel?.let { stringResource(R.string.task_check, it, card.title) },
         onClick = open?.let { o -> { actions.cardAction(card, o) } },
         onClickLabel = open?.let { actionLabel(it) },
-        leading = { Icon(card.kind.icon(), contentDescription = null, tint = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.size(22.dp)) },
+        selected = card.sourceRef == selectedItemId,
         trailing = { MoreMenu(card.title, entries, why = why, reason = card.reason) },
     )
 }
@@ -636,12 +671,13 @@ private fun PromiseTaskRow(p: PromiseEntry, ranked: Ranked?, selected: Boolean, 
     val said = p.item?.createdAt
     TaskRow(
         title = title,
-        line = why ?: said?.let { stringResource(R.string.home_promise_reason, Format.dayHeading(resources, Format.day(it))) },
+        line = said?.let { stringResource(R.string.home_promise_reason, Format.dayHeading(resources, Format.day(it))) },
         onCheck = { actions.promiseDone(p) },
         checkDescription = stringResource(R.string.task_check, stringResource(R.string.action_done), title),
         onClick = p.item?.let { item -> { actions.openItem(item.id) } },
+        onClickLabel = stringResource(R.string.card_action_open),
         selected = selected,
-        trailing = if (ranked != null) ({ MoreMenu(p.commitment.what, feedbackEntries(ranked, actions)) }) else null,
+        trailing = if (ranked != null) ({ MoreMenu(p.commitment.what, feedbackEntries(ranked, actions), why = why) }) else null,
     )
 }
 
@@ -652,17 +688,23 @@ private fun DateTaskRow(d: DateEntry, ranked: Ranked?, selected: Boolean, action
     val title = d.item.displayTitle().ifEmpty { stringResource(R.string.item_title) }
     TaskRow(
         title = title,
-        line = Why.line(resources, ranked?.score) ?: Format.time(d.at),
+        line = Format.time(d.at),
         onClick = { actions.openItem(d.item.id) },
+        onClickLabel = stringResource(R.string.card_action_open),
         selected = selected,
         leading = { Icon(Icons.Outlined.CalendarMonth, contentDescription = null, tint = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.size(22.dp)) },
-        trailing = if (ranked != null) ({ MoreMenu(title, feedbackEntries(ranked, actions)) }) else null,
+        trailing = if (ranked != null) ({ MoreMenu(title, feedbackEntries(ranked, actions), why = Why.line(resources, ranked.score)) }) else null,
     )
 }
 
-/** A trip as a wide card: its facts as pills, "Add to calendar" beside "Dismiss", the rest in its "more" menu. */
+/**
+ * A trip as a wide card: its facts as pills, "Add to calendar" beside "Dismiss", the rest (and why it is shown) in its "more" menu.
+ * [selected]: what it is about is open beside the list (an accent ring).
+ */
 @Composable
-private fun TravelCard(card: Card, ranked: Ranked?, actions: HomeActions, aiAction: ((Card) -> Unit)?, modifier: Modifier = Modifier) {
+private fun TravelCard(
+    card: Card, ranked: Ranked?, selected: Boolean, actions: HomeActions, aiAction: ((Card) -> Unit)?, modifier: Modifier = Modifier, fillHeight: Boolean = false,
+) {
     val why = Why.line(LocalResources.current, ranked?.score)
     val open = card.actions.firstOrNull { it.id == "open" }
     val buttons = card.actions.filter { it != open }.sortedBy { if (it.id == "dismiss" || it.id == "snooze") 0 else 1 }.take(2)
@@ -672,19 +714,19 @@ private fun TravelCard(card: Card, ranked: Ranked?, actions: HomeActions, aiActi
     EventCard(
         title = card.title,
         modifier = modifier,
+        selected = selected,
         pills = { facts.forEachIndexed { i, f -> PillChip(f, icon = if (i == 0) card.kind.icon() else null) } },
-        note = why,
         onClick = open?.let { o -> { actions.cardAction(card, o) } },
+        onClickLabel = open?.let { actionLabel(it) },
         menu = { MoreMenu(card.title, more, why = why, reason = card.reason) },
-        actions = if (buttons.isEmpty()) null else ({
-            for (a in buttons) CardButton(actionLabel(a), { actions.cardAction(card, a) }, primary = a.id != "dismiss" && a.id != "snooze")
-        }),
+        buttons = buttons.map { a -> CardButtonSpec(actionLabel(a), { actions.cardAction(card, a) }, primary = a.id != "dismiss" && a.id != "snooze") },
+        fillHeight = fillHeight,
     )
 }
 
 /** A date found in something kept, coming up: a wide card with when and where it came from, and its picture when it has one. */
 @Composable
-private fun DateCard(d: DateEntry, ranked: Ranked?, selected: Boolean, actions: HomeActions, modifier: Modifier = Modifier) {
+private fun DateCard(d: DateEntry, ranked: Ranked?, selected: Boolean, actions: HomeActions, modifier: Modifier = Modifier, fillHeight: Boolean = false) {
     val resources = LocalResources.current
     val why = Why.line(resources, ranked?.score)
     val title = d.item.displayTitle().ifEmpty { stringResource(R.string.item_title) }
@@ -698,9 +740,11 @@ private fun DateCard(d: DateEntry, ranked: Ranked?, selected: Boolean, actions: 
             PillChip(stringResource(d.item.source.labelRes()), icon = d.item.source.icon())
         },
         picture = picture?.let { id -> { AttachmentPicture(id, maxPx = 320, contentDescription = null, modifier = Modifier.fillMaxSize()) } },
-        note = why ?: stringResource(R.string.home_date_reason, Format.dayHeading(resources, Format.day(d.savedAt))),
+        note = stringResource(R.string.home_date_reason, Format.dayHeading(resources, Format.day(d.savedAt))),
         onClick = { actions.openItem(d.item.id) },
-        menu = if (ranked != null) ({ MoreMenu(title, feedbackEntries(ranked, actions)) }) else null,
+        onClickLabel = stringResource(R.string.card_action_open),
+        menu = if (ranked != null) ({ MoreMenu(title, feedbackEntries(ranked, actions), why = why) }) else null,
+        fillHeight = fillHeight,
     )
 }
 
@@ -715,7 +759,7 @@ private fun Everything(state: HomeState, filter: FeedFilter, selectedItemId: Str
     LazyVerticalStaggeredGrid(
         columns = StaggeredGridCells.Fixed(2),
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = pageMargin, end = pageMargin, top = Spacing.xs, bottom = BlockDefaults.BarClearance),
+        contentPadding = PaddingValues(start = pageMargin, end = pageMargin, top = Spacing.xs, bottom = barClearance()),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalItemSpacing = 10.dp,
     ) {
@@ -780,7 +824,8 @@ private fun PersonRow(p: Entity, onClick: () -> Unit) {
 @Composable
 private fun SearchResults(query: String, found: SearchState, selectedItemId: String?, actions: HomeActions, ai: HomeAi) {
     val settled = found.key?.query == query.trim()
-    if (query.isBlank()) return
+    // opened with nothing typed yet: one calm line of what search finds
+    if (query.isBlank()) return OneLine(stringResource(R.string.home_search_start))
     Column(Modifier.fillMaxSize()) {
         if (!settled || found.phase == SearchPhase.LOADING) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = Spacing.m))
         // Ask (D115): only when the person turned AI from Atom on, and only on this tap
@@ -808,7 +853,7 @@ private fun SearchResults(query: String, found: SearchState, selectedItemId: Str
             found.phase == SearchPhase.FAILED && settled -> LoadError(actions::retry)
             found.phase == SearchPhase.DONE && settled && found.hits.isEmpty() && ai.ask == null -> OneLine(stringResource(R.string.search_nothing, query.trim()))
             else -> LazyColumn(
-                Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Spacing.m, end = Spacing.m, top = Spacing.s, bottom = BlockDefaults.BarClearance),
+                Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Spacing.m, end = Spacing.m, top = Spacing.s, bottom = barClearance()),
                 verticalArrangement = Arrangement.spacedBy(Spacing.s),
             ) {
                 ai.ask?.let { run -> item(key = "ask") { AskPanel(run, actions) } }

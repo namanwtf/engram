@@ -36,7 +36,9 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.ui.capture.CaptureSheet
+import io.github.namanwtf.engram.ui.common.BlockDefaults
 import io.github.namanwtf.engram.ui.common.LocalPictureLoader
+import io.github.namanwtf.engram.ui.common.largeFont
 import io.github.namanwtf.engram.ui.state.SessionModels
 import io.github.namanwtf.engram.ui.theme.Spacing
 
@@ -81,7 +83,20 @@ fun MainShell(models: SessionModels) {
         keptDays -= gone
     }
     CompositionLocalProvider(LocalPictureLoader provides models.pictures, LocalDayStates provides dayStates) {
-        Scaffold(contentWindowInsets = WindowInsets(0), snackbarHost = { SnackbarHost(snackbar) }) { padding ->
+        Scaffold(
+            contentWindowInsets = WindowInsets(0),
+            snackbarHost = {
+                // where Home's list shows, the message (and its Undo) sits above Home's floating bar, not over it (D202)
+                BoxWithConstraints {
+                    val overBar = nav.top == null || isTwoPane(maxWidth, maxHeight)
+                    val lift = if (largeFont()) BlockDefaults.BarClearanceTall else BlockDefaults.BarClearance
+                    SnackbarHost(
+                        snackbar,
+                        if (overBar) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)).padding(bottom = lift - 16.dp) else Modifier,
+                    )
+                }
+            },
+        ) { padding ->
             BoxWithConstraints(
                 Modifier.fillMaxSize().padding(padding).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
             ) {

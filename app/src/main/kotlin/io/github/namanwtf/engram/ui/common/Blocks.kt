@@ -13,12 +13,15 @@ import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -31,25 +34,30 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.ui.theme.LocalDarkTheme
 import io.github.namanwtf.engram.ui.theme.Spacing
 import top.yukonga.miuix.kmp.basic.Button
@@ -79,7 +87,20 @@ object BlockDefaults {
 
     /** How far a list must leave room at its end for [FloatingBottomBar] to sit over it without covering the last row. */
     val BarClearance: Dp = 104.dp
+
+    /** The same, for the taller bar of a large font size, where the switch has a row of its own above the round buttons. */
+    val BarClearanceTall: Dp = 164.dp
+
+    /** The fade from the content into the bar's solid page colour, above the bar's buttons. */
+    val BarFade: Dp = 24.dp
+
+    /** From this font scale on, a pair of buttons is stacked rather than side by side, and Home's bar gives its switch a row of its own. */
+    const val LargeFontScale: Float = 1.3f
 }
+
+/** Whether the person chose a large font size (at least [BlockDefaults.LargeFontScale]): some rows then stack instead of squeezing. */
+@Composable
+fun largeFont(): Boolean = LocalDensity.current.fontScale >= BlockDefaults.LargeFontScale
 
 /**
  * A small UPPERCASE, letter-spaced, grey label over a group of things ("NEEDS YOU", "TODAY"). With [onOpen] it shows a chevron on the
@@ -178,24 +199,18 @@ fun SuggestionCard(
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = onDismiss,
-                modifier = Modifier.weight(1f).heightIn(min = Spacing.minTouch).let { m -> if (dismissDescription != null) m.semantics { contentDescription = dismissDescription } else m },
-                cornerRadius = 24.dp,
-            ) { Text(dismissLabel, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            Button(
-                onClick = onAction, modifier = Modifier.weight(1f).heightIn(min = Spacing.minTouch), cornerRadius = 24.dp,
-                colors = ButtonDefaults.buttonColorsPrimary(),
-            ) { Text(actionLabel, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MiuixTheme.colorScheme.onPrimary) }
-        }
+        CardButtons(
+            listOf(CardButtonSpec(dismissLabel, onDismiss, description = dismissDescription), CardButtonSpec(actionLabel, onAction, primary = true)),
+            Modifier.padding(12.dp),
+        )
     }
 }
 
 /**
  * One thing to do, as a row inside a [GroupCard]: a circle on the left (a tap on it is [onCheck], said as [checkDescription], e.g. "I
  * replied: Riya asked about Friday"), the [title] and a small grey [line] (when, or why), and [trailing] (a "more" button). A tap on the
- * words is [onClick] (open what it is about). Without [onCheck] the circle is left out and [leading] (an icon) takes its place.
+ * words is [onClick] (open what it is about). Without [onCheck] the circle is left out and [leading] (an icon) takes its place. The circle and the
+ * words are each at least 48 dp high.
  */
 @Composable
 fun TaskRow(
@@ -248,9 +263,11 @@ private fun CheckCircle(onCheck: () -> Unit, description: String?) {
 
 /**
  * A wide white card for something with a time and a place (a booking, an event): the [title] on the left over its
- * [PillChip]s ([pills], wrapped in rows), a [picture] on the right when there is one, and [actions] (two buttons side by side) at the bottom. Meant for a
- * horizontal row; the caller sets its width. A tap on the words is [onClick]; [note] is one small grey line under the pills (why it
- * is shown), [menu] a "more" button at the top right, [selected] an accent ring (open beside the list).
+ * [PillChip]s ([pills], wrapped in rows), a [picture] on the right when there is one, and [buttons] (two side by side, stacked at a
+ * large font size) at the bottom. Meant for a horizontal row; the caller sets its width, and with [fillHeight] the card takes the
+ * row's height (its buttons stay at the bottom), so the cards of a row are all as tall. A tap on the words is [onClick], said to
+ * TalkBack as [onClickLabel]; [note] is one small grey line under the pills, [menu] a "more" button at the top right, [selected] an
+ * accent ring (open beside the list).
  */
 @Composable
 fun EventCard(
@@ -261,12 +278,14 @@ fun EventCard(
     picture: (@Composable () -> Unit)? = null,
     note: String? = null,
     onClick: (() -> Unit)? = null,
+    onClickLabel: String? = null,
     menu: (@Composable () -> Unit)? = null,
-    actions: (@Composable RowScope.() -> Unit)? = null,
+    buttons: List<CardButtonSpec> = emptyList(),
+    fillHeight: Boolean = false,
 ) {
-    GroupCard(modifier, selected = selected) {
+    GroupCard(if (fillHeight) modifier.fillMaxHeight() else modifier, selected = selected) {
         Row(Modifier.padding(start = 16.dp, top = 12.dp, end = if (menu != null) 0.dp else 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            val tap = if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier
+            val tap = if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = onClickLabel, onClick = onClick) else Modifier
             Column(Modifier.weight(1f).then(tap).semantics(mergeDescendants = true) {}.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(title, fontSize = 18.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = pills)
@@ -275,41 +294,66 @@ fun EventCard(
             if (picture != null) Box(Modifier.size(width = 104.dp, height = 128.dp).clip(RoundedCornerShape(14.dp))) { picture() }
             menu?.invoke()
         }
-        if (actions != null) Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), content = actions)
-        else Box(Modifier.height(12.dp))
+        if (fillHeight) Spacer(Modifier.weight(1f))
+        if (buttons.isNotEmpty()) CardButtons(buttons, Modifier.padding(12.dp)) else Box(Modifier.height(12.dp))
     }
 }
 
-/** A grey or accent miuix button for the action rows of [SuggestionCard] and [EventCard], 48 dp high and as wide as its share. */
+/** One button of a [SuggestionCard] or an [EventCard]: grey, or the accent when [primary]; [description] replaces [label] for TalkBack. */
+class CardButtonSpec(val label: String, val onClick: () -> Unit, val primary: Boolean = false, val description: String? = null)
+
+/**
+ * The buttons of a card: side by side, each as wide as its share, at least 48 dp high, the label on up to two lines. At a large font
+ * size ([largeFont]) they are stacked, full width, the accent one first, so no label is cut.
+ */
 @Composable
-fun RowScope.CardButton(label: String, onClick: () -> Unit, primary: Boolean = false, description: String? = null) {
+fun CardButtons(buttons: List<CardButtonSpec>, modifier: Modifier = Modifier) {
+    if (largeFont()) {
+        Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (b in buttons.sortedByDescending { it.primary }) CardButton(b, Modifier.fillMaxWidth())
+        }
+    } else {
+        Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (b in buttons) CardButton(b, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun CardButton(b: CardButtonSpec, modifier: Modifier) {
     Button(
-        onClick = onClick,
-        modifier = Modifier.weight(1f).heightIn(min = Spacing.minTouch).let { m -> if (description != null) m.semantics { contentDescription = description } else m },
+        onClick = b.onClick,
+        modifier = modifier.heightIn(min = Spacing.minTouch).let { m -> if (b.description != null) m.semantics { contentDescription = b.description } else m },
         cornerRadius = 24.dp,
-        colors = if (primary) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
+        colors = if (b.primary) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
     ) {
         Text(
-            label, fontSize = 15.sp, fontWeight = if (primary) FontWeight.Medium else null, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            color = if (primary) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSecondaryVariant,
+            b.label, fontSize = 15.sp, fontWeight = if (b.primary) FontWeight.Medium else null, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center, color = if (b.primary) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSecondaryVariant,
         )
     }
 }
 
 /**
- * The bar that floats at the bottom of Home over the content (D202): round buttons and a pill switch, with the page fading in behind
- * it so rows that scroll under it stay quiet. The list under it leaves [BlockDefaults.BarClearance] free at its end.
+ * The bar that floats at the bottom of Home over the content (D202): round buttons and a pill switch on the solid page colour, with a
+ * short fade ([BlockDefaults.BarFade]) above it, so nothing that scrolls under it shows through around the buttons. [top], when given,
+ * is a row of its own above the buttons (the switch, at a large font size). The list under it leaves [BlockDefaults.BarClearance]
+ * ([BlockDefaults.BarClearanceTall] with [top]) free at its end.
  */
 @Composable
-fun FloatingBottomBar(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+fun FloatingBottomBar(modifier: Modifier = Modifier, top: (@Composable () -> Unit)? = null, content: @Composable RowScope.() -> Unit) {
     val page = MiuixTheme.colorScheme.surface
-    Box(modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(page.copy(alpha = 0f), page.copy(alpha = 0.85f), page)))) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 20.dp, bottom = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            content = content,
-        )
+    Column(modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().height(BlockDefaults.BarFade).background(Brush.verticalGradient(listOf(page.copy(alpha = 0f), page))))
+        Column(Modifier.fillMaxWidth().background(page).padding(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            top?.invoke()
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                content = content,
+            )
+        }
     }
 }
 
@@ -327,43 +371,53 @@ fun BarButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit
 }
 
 /**
- * The pill switch of [FloatingBottomBar] ("For you" | "Everything"): the chosen part is a white pill with its icon in the accent colour
- * and its name; the others are grey on the grey track. When the track is too narrow for every name (a narrow pane), the parts not chosen
- * show only their icon, and TalkBack still hears their names. Each part is a tab to TalkBack. [height]: 52 dp, or 48 on a narrow pane.
+ * The pill switch of [FloatingBottomBar] ("For you" | "Everything"): the chosen part is a white pill (dark: a lighter grey) with its
+ * name in black, and its icon in the accent colour where there is room for both; the others are grey on the grey track. When the track
+ * is too narrow for every name (a narrow pane, a large font size), the parts not chosen show only their icon, and TalkBack still hears
+ * their names. Each part is a tab to TalkBack, and its touch area is the whole height of the bar ([height]: 52 dp, or 48 on a narrow
+ * pane), never less than 48 dp; only the white pill drawn in it is inset.
  */
 @Composable
 fun SegmentedPill(options: List<Pair<String, ImageVector?>>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, height: Dp = 52.dp) {
     val dark = LocalDarkTheme.current
     val colors = MiuixTheme.colorScheme
-    val track = if (dark) Color(0xFF1C1C1E) else Color(0xFFE3E3E3)
-    val chosen = if (dark) Color(0xFF3A3A3C) else Color.White
-    BoxWithConstraints(modifier.height(height).clip(CircleShape).background(track).padding(4.dp)) {
-        val roomy = maxWidth / options.size >= 88.dp
-        val iconWithName = if (roomy) maxWidth / options.size >= 116.dp else maxWidth - (height * (options.size - 1)) >= 120.dp
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+    // the track reads as a control on the page: #E3E3E3 on #F2F2F2, #2C2C2E on black
+    val track = if (dark) Color(0xFF2C2C2E) else Color(0xFFE3E3E3)
+    val chosen = if (dark) Color(0xFF4A4A4D) else Color.White
+    val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val target = height.coerceAtLeast(Spacing.minTouch)
+    BoxWithConstraints(modifier.height(target).clip(CircleShape).background(track)) {
+        val roomy = maxWidth / options.size >= 88.dp * scale
+        val iconOnly = target + 4.dp
+        val iconWithName = if (roomy) maxWidth / options.size >= 116.dp * scale else maxWidth - (iconOnly * (options.size - 1)) >= 120.dp * scale
+        Row(Modifier.fillMaxSize()) {
             options.forEachIndexed { i, (label, icon) ->
                 val on = i == selected
                 val named = on || roomy
                 val tint = if (on) colors.primary else colors.onSurfaceVariantSummary
-                Row(
-                    (if (named) Modifier.weight(1f) else Modifier.size(width = height + 4.dp, height = height - 8.dp))
-                        .height(height - 8.dp).clip(CircleShape).background(if (on) chosen else Color.Transparent)
+                Box(
+                    (if (named) Modifier.weight(1f) else Modifier.width(iconOnly)).fillMaxHeight().clip(CircleShape)
                         .selectable(selected = on, role = Role.Tab, onClick = { onSelect(i) })
                         .semantics(mergeDescendants = true) { if (!named) contentDescription = label }
-                        .padding(horizontal = if (named) 8.dp else 0.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
+                        .padding(4.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    if (icon != null && (iconWithName || !named)) {
-                        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
-                        if (named) Box(Modifier.size(6.dp))
-                    }
-                    if (named) {
-                        Text(
-                            label, maxLines = 1, color = if (on) colors.onSurface else colors.onSurfaceVariantSummary,
-                            fontWeight = if (on) FontWeight.Medium else null,
-                            autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 15.sp),
-                        )
+                    Row(
+                        Modifier.fillMaxSize().clip(CircleShape).background(if (on) chosen else Color.Transparent).padding(horizontal = if (named) 8.dp else 0.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (icon != null && (iconWithName || !named)) {
+                            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+                            if (named) Box(Modifier.size(6.dp))
+                        }
+                        if (named) {
+                            Text(
+                                label, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (on) colors.onSurface else colors.onSurfaceVariantSummary,
+                                fontWeight = if (on) FontWeight.Medium else null,
+                                autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 15.sp),
+                            )
+                        }
                     }
                 }
             }
@@ -421,8 +475,11 @@ fun CalmText(text: String, color: Color = MiuixTheme.colorScheme.onSurfaceVarian
  */
 @Composable
 fun MainButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, busy: Boolean = false, primary: Boolean = true) {
+    val working = stringResource(R.string.common_working)
     Button(
-        onClick = onClick, enabled = enabled && !busy, modifier = modifier.fillMaxWidth().heightIn(min = 52.dp), cornerRadius = 26.dp,
+        onClick = onClick, enabled = enabled && !busy, cornerRadius = 26.dp,
+        // while busy the spinner stands in for the words: TalkBack still hears what the button is, and that it is working
+        modifier = modifier.fillMaxWidth().heightIn(min = 52.dp).semantics { if (busy) { contentDescription = label; stateDescription = working } },
         colors = if (primary) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
     ) {
         if (busy) InfiniteProgressIndicator(color = if (primary) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSecondaryVariant, size = 20.dp)

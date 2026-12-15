@@ -23,4 +23,13 @@
     <string name="task_check">%1$s: %2$s</string>
     <string name="home_search_open">Search</string>
     <string name="home_search_close">Close search</string>
+    <!-- search opened with nothing typed yet -->
+    <string name="home_search_start">Type a word, a name or a place to find it in what you kept.</string>
+
+    <!-- the circle of a task row was tapped: the snackbar, with Undo for a few seconds (D202) -->
+    <string name="msg_marked_done">Marked as done</string>
+    <string name="msg_done_undone">Put back</string>
+
+    <!-- TalkBack, on a main button while it works (its words are replaced by a spinner) -->
+    <string name="common_working">Working</string>
 </resources>

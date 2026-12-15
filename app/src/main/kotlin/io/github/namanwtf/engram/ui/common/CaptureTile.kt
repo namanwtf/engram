@@ -49,7 +49,9 @@ fun CaptureTile(item: Item, onClick: () -> Unit, modifier: Modifier = Modifier, 
             if (picture != null) {
                 AttachmentPicture(
                     picture, maxPx = 480, contentDescription = null,
-                    modifier = Modifier.fillMaxWidth().aspectRatio(if (item.kind == ItemKind.SCREENSHOT) 0.8f else 1.1f).clip(shape),
+                    // edge to edge: only the tile's own top corners round it
+                    modifier = Modifier.fillMaxWidth().aspectRatio(if (item.kind == ItemKind.SCREENSHOT) 0.8f else 1.1f)
+                        .clip(RoundedCornerShape(topStart = BlockDefaults.TileRadius, topEnd = BlockDefaults.TileRadius)),
                 )
             }
             Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

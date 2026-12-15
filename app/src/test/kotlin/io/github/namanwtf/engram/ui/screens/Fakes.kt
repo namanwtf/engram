@@ -22,8 +22,10 @@ import io.github.namanwtf.engram.core.model.Link
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.model.StoredExtraction
 import io.github.namanwtf.engram.core.model.UserState
+import io.github.namanwtf.engram.core.matters.Candidate
 import io.github.namanwtf.engram.core.matters.Reason
 import io.github.namanwtf.engram.core.matters.ReasonKind
+import io.github.namanwtf.engram.core.matters.Score
 import io.github.namanwtf.engram.core.people.LoopGroup
 import io.github.namanwtf.engram.core.people.LoopKind
 import io.github.namanwtf.engram.core.people.OpenLoop
@@ -37,6 +39,8 @@ import io.github.namanwtf.engram.ui.state.LinkView
 import io.github.namanwtf.engram.ui.state.NotifyPrompt
 import io.github.namanwtf.engram.ui.state.DateEntry
 import io.github.namanwtf.engram.ui.state.PromiseEntry
+import io.github.namanwtf.engram.ui.state.RankKey
+import io.github.namanwtf.engram.ui.state.Ranked
 import io.github.namanwtf.engram.voice.TranscribeProgress
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -101,7 +105,7 @@ object Fakes {
 
     val replyCard = Card(
         "c-reply", CardKind.REPLY_OWED, "Riya asked about Friday", "\"Are we still on for Friday dinner?\"",
-        "She asked a question two days ago and you have not answered.", "item:i-shot", 80, Sensitivity.PERSONAL, null,
+        "She asked a question two days ago and you have not answered.", "i-shot", 80, Sensitivity.PERSONAL, null,
         listOf(
             CardAction("open", "Open", false), CardAction("draft", "Draft a reply", false), CardAction("done", "I replied", false),
             CardAction("snooze", "Tomorrow", false), CardAction("dismiss", "Dismiss", false),
@@ -109,7 +113,7 @@ object Fakes {
     )
     val travelCard = Card(
         "c-travel", CardKind.TRAVEL, "Flight to Delhi on Monday", "6E 2134 · 9:40 · PNR ABX12K",
-        "A booking you shared is three days away.", "item:i-flight", 70, Sensitivity.PERSONAL, null,
+        "A booking you shared is three days away.", "i-flight", 70, Sensitivity.PERSONAL, null,
         listOf(CardAction("open", "Open", false), CardAction("add_to_calendar", "Add to calendar", true), CardAction("dismiss", "Dismiss", false)),
     )
     val cards = listOf(replyCard, travelCard)
@@ -117,6 +121,21 @@ object Fakes {
     val promises = listOf(
         PromiseEntry(Commitment("k1", promise.id, "mine", "e-riya", "send the deck", today + 6 * DAY + 18 * HOUR, "open", 0.9f, UserState.AUTO), promise, "Riya"),
     )
+
+    /**
+     * The ranking of each thing on For you, as the app always has one (D170): its why line goes in the row's "more" menu, and the row
+     * keeps its own line (the question asked, when it is due).
+     */
+    val ranked: Map<String, Ranked> = mapOf(
+        RankKey.card(replyCard) to ranked(screenshot, Reason(ReasonKind.FROM_PERSON, "Riya"), Reason(ReasonKind.REPLY_OWED, at = screenshot.createdAt)),
+        RankKey.card(travelCard) to ranked(flight, Reason(ReasonKind.COMING_UP, at = today + 3 * DAY + 9 * HOUR)),
+        RankKey.date(dates[0]) to ranked(hindi, Reason(ReasonKind.COMING_UP, at = today + DAY + 10 * HOUR)),
+        RankKey.promise(promises[0]) to ranked(promise, Reason(ReasonKind.ABOUT_PERSON, "Riya"), Reason(ReasonKind.PROMISED, at = promise.createdAt)),
+    )
+
+    private fun ranked(item: Item, vararg why: Reason) =
+        Ranked(Candidate("fake", item.id, item.title, createdAt = item.createdAt), Score(1.0, why.toList()))
+
     val people = listOf(
         Entity("e-riya", EntityType.PERSON, "Riya", emptyList(), UserState.AUTO, 4),
         Entity("e-arjun", EntityType.PERSON, "Arjun Mehta", emptyList(), UserState.AUTO, 2),

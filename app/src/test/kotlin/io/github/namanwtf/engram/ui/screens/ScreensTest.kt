@@ -57,6 +57,8 @@ import io.github.namanwtf.engram.core.model.TranscriptInfo
 import io.github.namanwtf.engram.core.model.UserState
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.theme.EngramTheme
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -92,12 +94,14 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
 
     private val dir = File(System.getProperty("engram.screens") ?: "build/screens")
 
-    private fun shoot(name: String, devices: List<Device> = Device.entries, content: @Composable (twoPane: Boolean) -> Unit) {
+    /** [fontScale]: the phone's font size, 1 the default (2 is the largest Android offers, 200 %). */
+    private fun shoot(name: String, devices: List<Device> = Device.entries, fontScale: Float = 1f, content: @Composable (twoPane: Boolean) -> Unit) {
         if (device !in devices) return
         run {
             rule.setContent {
+                val density = LocalDensity.current
                 EngramTheme(dark = dark) {
-                    CompositionLocalProvider(LocalPictureLoader provides Fakes.pictures) {
+                    CompositionLocalProvider(LocalPictureLoader provides Fakes.pictures, LocalDensity provides Density(density.density, density.fontScale * fontScale)) {
                         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                             Box(Modifier.statusBarsPadding()) { content(device == Device.UNFOLDED) }
                         }
@@ -131,7 +135,7 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
 
     private val full = HomeState(
         loaded = true, cards = Fakes.cards, dates = Fakes.dates, promises = Fakes.promises, feed = Fakes.feed, feedEnd = true,
-        filters = FeedFilter.entries.toList(), people = Fakes.people,
+        filters = FeedFilter.entries.toList(), people = Fakes.people, ranked = Fakes.ranked,
     )
 
     @Composable
@@ -165,6 +169,13 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
 
     // unfolded with nothing opened yet: the second pane says so (item-picture-unfolded shows it with a picture open)
     @Test fun homeEverything() = shoot("home-everything") { two -> Home(full, HomeTab.EVERYTHING, backupCard = false, twoPane = two) }
+
+    // the largest font size (200 %): the bar's switch gets a row of its own and the buttons of a card stack, so no word is cut
+    @Test fun homeLargeFont() = shoot("home-font-200", devices = listOf(Device.PHONE), fontScale = 2f) { Home(full, HomeTab.FOR_YOU, backupCard = true, twoPane = false) }
+
+    @Test fun homeEverythingLargeFont() = shoot("home-everything-font-200", devices = listOf(Device.PHONE), fontScale = 2f) {
+        Home(full, HomeTab.EVERYTHING, backupCard = false, twoPane = false)
+    }
 
     @Test fun homeEmpty() = shoot("home-empty") { two -> Home(HomeState(loaded = true, empty = true), HomeTab.FOR_YOU, backupCard = false, twoPane = two) }
 
