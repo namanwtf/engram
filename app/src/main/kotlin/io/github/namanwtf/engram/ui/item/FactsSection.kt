@@ -5,18 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.automirrored.outlined.Undo
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,17 +16,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.model.AnalysedText
 import io.github.namanwtf.engram.core.model.StoredExtraction
 import io.github.namanwtf.engram.core.model.UserState
 import io.github.namanwtf.engram.ui.common.Format
-import io.github.namanwtf.engram.ui.common.SectionHeader
+import io.github.namanwtf.engram.ui.common.QuietTextButton
 import io.github.namanwtf.engram.ui.common.extractionKindRes
 import io.github.namanwtf.engram.ui.common.labelRes
 import io.github.namanwtf.engram.ui.state.ItemDetail
 import io.github.namanwtf.engram.ui.state.ItemActions
-import io.github.namanwtf.engram.ui.theme.Spacing
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** The text Engram analysed: title, body and the text read from its pictures, joined as core's `analyze` reads it. */
 private fun analysed(d: ItemDetail): String = AnalysedText.of(d.item)
@@ -56,57 +49,41 @@ fun FactsSection(d: ItemDetail, model: ItemActions) {
     var showRemoved by rememberSaveable { mutableStateOf(false) }
     if (live.isEmpty() && removed.isEmpty()) return
 
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-        SectionHeader(stringResource(R.string.facts_title))
-        if (live.isEmpty()) Text(stringResource(R.string.facts_none), Modifier.padding(horizontal = Spacing.m), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        for (e in live) FactCard(d, e, model, Modifier.padding(horizontal = Spacing.m))
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        WhyHeading(stringResource(R.string.facts_title))
+        if (live.isEmpty()) Text(stringResource(R.string.facts_none), fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(horizontal = 16.dp))
+        for (e in live) FactCard(d, e, model)
         if (removed.isNotEmpty()) {
-            TextButton(onClick = { showRemoved = !showRemoved }, Modifier.padding(horizontal = Spacing.s)) {
-                Text(if (showRemoved) stringResource(R.string.facts_hide_removed) else pluralStringResource(R.plurals.facts_show_removed, removed.size, removed.size))
-            }
-            if (showRemoved) for (e in removed) RemovedFact(e, model, Modifier.padding(horizontal = Spacing.m))
+            QuietTextButton(
+                if (showRemoved) stringResource(R.string.facts_hide_removed) else pluralStringResource(R.plurals.facts_show_removed, removed.size, removed.size),
+                onClick = { showRemoved = !showRemoved }, modifier = Modifier.padding(horizontal = 4.dp),
+            )
+            if (showRemoved) for (e in removed) RemovedFact(e, model)
         }
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun FactCard(d: ItemDetail, e: StoredExtraction, model: ItemActions, modifier: Modifier) {
+private fun FactCard(d: ItemDetail, e: StoredExtraction, model: ItemActions) {
     val kindName = extractionKindRes(e.kind)?.let { stringResource(it) } ?: e.kind
     val entityLink = d.links.firstOrNull { it.link.extractionId == e.id && it.targetEntityId != null }
     var renaming by remember { mutableStateOf(false) }
     val quoted = quote(d, e)
+    val muted = MiuixTheme.colorScheme.onSurfaceVariantSummary
 
-    OutlinedCard(modifier.fillMaxWidth()) {
-        Column(Modifier.padding(Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalAlignment = Alignment.CenterVertically) {
-                Text(kindName, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                Text(
-                    stringResource(R.string.facts_sure, Format.percent(e.confidence)),
-                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(stringResource(e.userState.labelRes()), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Text(e.value, style = MaterialTheme.typography.titleMedium)
-            e.epochMs?.let { Text(Format.dateTime(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            Text(
-                if (quoted != null) stringResource(R.string.facts_why_quote, quoted) else stringResource(R.string.facts_why_plain),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                if (e.userState == UserState.AUTO || e.userState == UserState.CORRECTED) {
-                    TextButton(onClick = { model.confirmExtraction(e) }, Modifier.heightIn(min = Spacing.minTouch)) {
-                        Icon(Icons.Outlined.Check, contentDescription = null); Text(stringResource(R.string.action_confirm), Modifier.padding(start = Spacing.xs))
-                    }
-                }
-                if (entityLink != null) {
-                    TextButton(onClick = { renaming = true }, Modifier.heightIn(min = Spacing.minTouch)) {
-                        Icon(Icons.Outlined.Edit, contentDescription = null); Text(stringResource(R.string.facts_correct_name), Modifier.padding(start = Spacing.xs))
-                    }
-                }
-                TextButton(onClick = { model.rejectExtraction(e, d.links, d.commitments) }, Modifier.heightIn(min = Spacing.minTouch)) {
-                    Icon(Icons.Outlined.Close, contentDescription = null); Text(stringResource(R.string.facts_wrong), Modifier.padding(start = Spacing.xs))
-                }
-            }
+    SoftBox {
+        Text(
+            listOf(kindName, stringResource(R.string.facts_sure, Format.percent(e.confidence)), stringResource(e.userState.labelRes())).joinToString(" · "),
+            fontSize = 13.sp, color = muted,
+        )
+        Text(e.value, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        e.epochMs?.let { Text(Format.dateTime(it), fontSize = 14.sp, color = muted) }
+        Text(if (quoted != null) stringResource(R.string.facts_why_quote, quoted) else stringResource(R.string.facts_why_plain), fontSize = 13.sp, color = muted)
+        FlowRow {
+            if (e.userState == UserState.AUTO || e.userState == UserState.CORRECTED) QuietTextButton(stringResource(R.string.action_confirm), onClick = { model.confirmExtraction(e) })
+            if (entityLink != null) QuietTextButton(stringResource(R.string.facts_correct_name), onClick = { renaming = true })
+            QuietTextButton(stringResource(R.string.facts_wrong), onClick = { model.rejectExtraction(e, d.links, d.commitments) })
         }
     }
     if (renaming && entityLink?.targetEntityId != null) {
@@ -121,12 +98,10 @@ private fun FactCard(d: ItemDetail, e: StoredExtraction, model: ItemActions, mod
 }
 
 @Composable
-private fun RemovedFact(e: StoredExtraction, model: ItemActions, modifier: Modifier) {
+private fun RemovedFact(e: StoredExtraction, model: ItemActions) {
     val kindName = extractionKindRes(e.kind)?.let { stringResource(it) } ?: e.kind
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.fact_line, kindName, e.value), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        TextButton(onClick = { model.restoreExtraction(e) }, Modifier.heightIn(min = Spacing.minTouch)) {
-            Icon(Icons.AutoMirrored.Outlined.Undo, contentDescription = null); Text(stringResource(R.string.action_undo), Modifier.padding(start = Spacing.xs))
-        }
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.fact_line, kindName, e.value), Modifier.weight(1f), fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+        QuietTextButton(stringResource(R.string.action_undo), onClick = { model.restoreExtraction(e) })
     }
 }
