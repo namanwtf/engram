@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+The last places that kept their older look in 0.5.0 now have the calm look too. What they do has not changed: the same buttons,
+the same answers, the same words.
+
+- The card that asks you to name a place you often visit looks like the other suggestions on Home: tap Home, Work or Gym, or
+  "Name this place" to type a name, or "Don't ask about this place".
+- The explanations shown when you switch on a source (why Engram asks, what to do when Android refused or blocked the setting) are
+  calm dialogs. When Android blocked a restricted setting, "Open App info", "Try again" and "Cancel" are three buttons, in the order
+  you need them.
+- The reply draft opens in a calm dialog with a soft text field, and Share, Copy and Close.
+- The question before a card's action leaves Engram (such as Add to calendar) is a calm dialog with Cancel and Continue.
+- The screen where another app asks for access is a calm page: the app's name, package and signing certificate in a white card,
+  what it asks for in another, then Allow, Not now and Don't allow. It is protected exactly as before (hidden from screenshots,
+  no taps through another window on top, the asking app named by Android). At a large font the certificate now wraps instead of
+  being cut, so you always see all of it.
+- Kept as they are on purpose: the dialogs that show or ask for your backup words and the one that confirms another app's request
+  (hidden from screenshots), Android's date and time pickers, the menus, and Undo.
+
 ## 0.5.0
 
 Engram has a new, calmer look: the style of Xiaomi's HyperOS (drawn with the miuix library), laid out like a quiet home of your
