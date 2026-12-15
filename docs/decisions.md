@@ -1980,3 +1980,54 @@ lands at 6" under "Riya" and "Dr. Rao called" under "Dr" stay whole (the straigh
 
 **D233. The hours of "Delete an hour" are one group.** Their rows are in a `selectableGroup`, so TalkBack reads them as one set of
 radio buttons. The unused string `item_more` is removed.
+
+## 2026-12-15 (the miuix look, the last places)
+
+Part 4 of the redesign: the places that still had the Material look after 0.5.0 are drawn with the calm blocks of parts 1 to 3.
+What each one does is unchanged: the same buttons, the same results, the same words (one new string, the draft field's name).
+
+**D240. "Name this place?" is a suggestion card.** `NamePlaceCard` is drawn like `SuggestionCard`: a white `GroupCard`, the
+question and why in the same sizes, the place icon in a soft round badge on the right, then Home, Work and Gym as grey pills, and
+the grey "Don't ask about this place" beside the blue "Name this place" (stacked at a large font, the blue one first). A tap on a
+pill names the place at once, so it is a button to TalkBack, not a tab: `PillChip` takes `action = true` for that (a filter pill is
+still a tab with a selected state). "Name this place" opens the same calm name dialog as before.
+
+**D241. The questions before a source is switched on are calm dialogs.** Why (Not now, Continue), refused (Cancel, Try again),
+refused for good (Cancel, Open settings) and blocked by restricted settings are `CalmDialog`s with the same words and the same
+results; a tap outside or Back is still "dismiss". The restricted-settings step had a tonal "Open App info" button inside its text;
+it is now the first of three stacked buttons (Open App info in blue, then Try again, then Cancel), in the order the steps are taken,
+and the numbered steps are in the darker text colour so they read as steps. The dialog is drawn by a stateless
+`SourcePromptDialog(prompt, …)`; `SourcePromptDialogs` still reads the step from `SourceSwitches` and hands over the same calls.
+
+**D242. The reply draft is a calm dialog.** The hint, then the draft in a `CalmTextField` (three lines at least; it scrolls inside the
+dialog), then Share in blue, Copy and Close, stacked as every dialog with three buttons is. The field is named "Your message" for
+TalkBack while it is empty (a new string). Copy still marks the clip as sensitive. As before it is not a secure dialog of its own: it
+takes `FLAG_SECURE` from the main screen when "Hide Engram in screenshots" is on, like every miuix dialog (D217).
+
+**D243. A card's action that leaves Engram is confirmed in a calm dialog.** `ConfirmCardActionDialog` uses `CalmConfirmDialog`
+(Cancel, Continue in blue) with the same title and text. The old `ConfirmDialog`, `TypedConfirmDialog` (replaced by
+`CalmTypedConfirmDialog`, D224) and `ScreenFrame` had no other use and are removed. `SectionHeader`, `SpacerM` and `LabelValue` in
+`Components.kt` are unused too; they are left for a later clean-up, as they were not part of this change.
+
+**D244. The page where another app asks for access has the calm look, and nothing else changed.** `LinkApprovalActivity` still sets
+`FLAG_SECURE` before anything is drawn, hides overlay windows on Android 12+, filters touches while another window is on top, takes
+the caller from `getCallingPackage()` and its certificates from the package manager, turns away an app with a pinned app's name but
+not its key, finishes at once with no screen for an app already refused, keeps nothing in saved state, and answers and logs exactly
+as before. Only what it draws moved, into stateless pages in `link/LinkApprovalPages.kt`: a `CalmPage` with a shield badge and the
+question as the big title; the app's name (one line, as before), its package and every signer's whole digest in a white card; what it
+asks for (and the warning for sensitive items, in red) in a second card; then Allow in blue, Not now in grey and "Don't allow" as
+text. Locked: the line asking to unlock, Unlock in blue and Not now; a failed unlock is said in red above them, read out by TalkBack.
+The impersonator page has a crossed shield and its title in red; the page for an unknown caller has one line and Close. Two small
+changes in how it draws: the digest's lines are no longer cut to one line each, so at a large font a line wraps between groups of
+four and the whole digest is still shown; and the page keeps clear of the status and navigation bars (the app targets Android 16,
+which draws every activity edge to edge).
+
+**D245. Dialogs are in the pictures.** `LeftoverScreensTest` takes a dialog with its window over the page
+(`captureScreenRoboImage`), as a phone shows it; the pages above are drawn light and dark, the long ones also at 200 %.
+
+Kept as they are, on purpose: the dialogs that show or ask for the backup words and the one that confirms another app's request in
+Settings (secure dialogs, D100, D224), Android's date and time pickers, the menus, and the Undo snackbar.
+
+What is not checked without a phone: the dialogs over the keyboard while the draft is edited, the approval page reached from a real
+second app (the instrumented test checks the caller rule, not the look), the insets on a phone with a cut-out, and TalkBack on the
+pills and the stacked buttons.

@@ -432,7 +432,8 @@ database pages it is ciphertext under the master key, which is why the master ke
   until the user confirms.
 - The approval screen another app can open (`LinkApprovalActivity`) takes the caller from `getCallingPackage()` (never from extras),
   sets `filterTouchesWhenObscured` and hides overlay windows on Android 12+, so a window drawn on top cannot tap for the user. A
-  malicious accessibility service is out of scope (see above).
+  malicious accessibility service is out of scope (see above). Its calm look (D244) changed only what it draws: these checks, its
+  `FLAG_SECURE` and its answers are the same code as before, and the certificate digest is now never cut, even at a large font.
 - Sensitive items are not returned to any app unless the user approved the `sensitive` class for that app, and never over a
   call made while Engram is locked. One rule decides every read (search, get, forget, open, cards): the exact class for the item's
   sensitivity must be granted; approving a read class also approves the ones below it, and turning one off turns off those above it.
@@ -710,7 +711,9 @@ the recents picture show whatever Engram shows: that is the person's choice, and
 approval of another app (LinkApprovalActivity) and every field where the backup words are typed stay secure; the Backup screen allows
 screenshots while the words are shown (D100), and the screenshot watcher never files one taken then (see "Backup words").
 The capture sheet and the dialogs of the content pages are miuix windows (D212, D217), made with the default secure policy, so they
-take `FLAG_SECURE` from the activity as Material's sheet and dialogs did; this was read in miuix's code, not seen on a phone.
+take `FLAG_SECURE` from the activity as Material's sheet and dialogs did; this was read in miuix's code, not seen on a phone. The same
+holds for the dialogs redrawn last (D241 to D243): the questions before a source is switched on, the reply draft and the
+confirmation of a card's action.
 
 Engram posts three kinds of notification, no more: a reminder the person set on an item (D104), and the morning brief and the night
 review (D160 to D169; see "Morning brief and night review" below). A reminder is posted only because the person asked for it. Its text is the same for every reminder
