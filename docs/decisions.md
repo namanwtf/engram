@@ -1870,3 +1870,20 @@ and recording a voice note in the sheet. The item and capture pictures are drawn
 other skins, back gestures and predictive back on them, `FLAG_SECURE` on those windows while the switch changes with one open, the
 large title folding on a real scroll, and TalkBack reading the new rows in order. The JVM pictures use Robolectric's software
 drawing; contrast was worked out from the colours (D201), not measured on a display.
+
+## 2026-12-15 (the miuix look, polish after review)
+
+Small fixes from an independent review of part 2. Numbered from D230, after part 3's D220 to D229.
+
+**D230. A card button that cannot be tapped stays readable.** miuix draws a disabled button pale with the primary's white or navy words
+on it (about 1.4:1). A `CardButton` that is not enabled ("Saved" on the Ask answer, which tells the state) is now the grey of a secondary
+button with the grey of a second line on it: 60 % black on #EDEDED is 5.5:1 in light, 50 % white on #2C2C2E is 4.7:1 in dark.
+
+**D231. A section label wraps instead of being cut.** `SectionLabel` takes up to three lines, so at 200 % "YOUR NOTES ABOUT THIS DAY"
+is read whole; the chevron of a label that opens a list stays centred beside it.
+
+**D232. A capture row does not say its title twice.** `CaptureRow` leaves out its grey line when that line is the title again or
+starts with it (case and spaces at the ends do not count), as a search snippet often does; `secondLine` is unit-tested.
+
+**D233. The hours of "Delete an hour" are one group.** Their rows are in a `selectableGroup`, so TalkBack reads them as one set of
+radio buttons. The unused string `item_more` is removed.
