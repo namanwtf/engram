@@ -22,10 +22,25 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 sealed interface ActResult {
-    data class Done(val status: String = "done", val deepLink: String? = null, val text: String? = null) : ActResult
+    /** [undo]: for "done", what it changed, for the Undo right after it ([CardEngine.undoDone]); null for every other action. */
+    data class Done(val status: String = "done", val deepLink: String? = null, val text: String? = null, val undo: DoneUndo? = null) : ActResult
     data class NeedsConfirmation(val requestId: String) : ActResult
     data class Failed(val reason: String) : ActResult
 }
+
+/**
+ * What a "done" changed (the circle of a card or of a promise on Home, D202), so that the Undo right after it puts back exactly that
+ * ([CardEngine.undoDone]): each card's state, when it was acted on and its snooze; the promise's state; the owed message's state; and
+ * whether the day's "acted" count went up. Kept in memory only, for the few seconds the Undo is offered.
+ */
+class DoneUndo internal constructor(
+    internal val cards: List<CardBefore>,
+    internal val commitment: Pair<String, String>?,
+    internal val item: Pair<String, String>?,
+    internal val counted: Boolean,
+)
+
+internal data class CardBefore(val id: String, val state: String, val actedAt: Long?, val snoozeUntil: Long?)
 
 @Serializable
 private data class StoredAction(val id: String, val label: String, val needsConfirm: Boolean)
@@ -138,7 +153,11 @@ class CardEngine(private val store: MemoryStore) {
         when (actionId) {
             "open" -> ActResult.Done(deepLink = "engram://item/${row[1]}")
             "draft" -> ActResult.Done(text = draft(cardId))
-            "done" -> { setState(cardId, "acted"); store.metrics.bump(Metrics.CARD_ACTED); markReplied(cardId); ActResult.Done() }
+            "done" -> {
+                val undo = beforeDone(cardId)
+                setState(cardId, "acted"); store.metrics.bump(Metrics.CARD_ACTED); markReplied(cardId)
+                ActResult.Done(undo = undo)
+            }
             "dismiss" -> { setState(cardId, "dismissed"); store.metrics.bump(Metrics.CARD_DISMISSED); ActResult.Done() }
             "snooze" -> { db.execute("UPDATE cards SET state = 'snoozed', snooze_until = ? WHERE id = ?", listOf(store.now() + 86_400_000L, cardId)); ActResult.Done() }
             "add_to_calendar" -> { store.metrics.bump(Metrics.CARD_ACTED); ActResult.Done(deepLink = "engram://calendar-insert/${row[1]}") }
@@ -153,6 +172,47 @@ class CardEngine(private val store: MemoryStore) {
         val r = db.query("SELECT kind, item_id FROM cards WHERE id = ?", listOf(cardId)) { it.getString(0) to it.getString(1) }.firstOrNull() ?: return
         if (r.first == "follow_up") db.execute("UPDATE commitments SET state = 'done' WHERE id = ? AND state = 'open'", listOf(cardId.removePrefix("follow_up:")))
         if (r.first == "reply_owed") db.execute("UPDATE items SET state = 'done' WHERE id = ?", listOf(r.second))
+    }
+
+    /** What "done" on [cardId] is about to change: the card, and the promise or the owed message behind it ([markReplied]). */
+    private fun beforeDone(cardId: String): DoneUndo {
+        val r = db.query("SELECT kind, item_id FROM cards WHERE id = ?", listOf(cardId)) { it.getString(0) to it.getString(1) }.firstOrNull()
+        val commitment = if (r?.first == "follow_up") commitmentBefore(cardId.removePrefix("follow_up:")) else null
+        val item = if (r?.first == "reply_owed") db.query("SELECT state FROM items WHERE id = ?", listOf(r.second)) { it.getString(0) }.firstOrNull()?.let { r.second to it } else null
+        return DoneUndo(cardsBefore(cardId), commitment, item, counted = true)
+    }
+
+    private fun cardsBefore(vararg ids: String): List<CardBefore> = ids.flatMap { id ->
+        db.query("SELECT state, acted_at, snooze_until FROM cards WHERE id = ?", listOf(id)) { CardBefore(id, it.getString(0), it.getLongOrNull(1), it.getLongOrNull(2)) }
+    }
+
+    private fun commitmentBefore(id: String): Pair<String, String>? =
+        db.query("SELECT state FROM commitments WHERE id = ?", listOf(id)) { it.getString(0) }.firstOrNull()?.let { id to it }
+
+    /**
+     * "Done" on a promise of the person's (its circle on Home): the promise is marked done, as before. The follow-up card made from it,
+     * if any, is resolved by the next [refresh]; the returned [DoneUndo] puts both back.
+     */
+    fun promiseDone(commitmentId: String): DoneUndo = synchronized(store.lock) {
+        val undo = DoneUndo(cardsBefore("follow_up:$commitmentId"), commitmentBefore(commitmentId), item = null, counted = false)
+        store.graph.setCommitmentState(commitmentId, "done")
+        undo
+    }
+
+    /**
+     * The Undo right after a "done" ([act] on "done", or [promiseDone]): puts back what [u] says it changed, and only where it is still
+     * as "done" left it (a card acted on or resolved since, a promise or a message still done), so nothing done meanwhile is overwritten.
+     * The day's "acted" count goes back down, so the local statistics show the tap as never made.
+     */
+    fun undoDone(u: DoneUndo) = synchronized(store.lock) {
+        db.transaction {
+            for (c in u.cards) {
+                db.execute("UPDATE cards SET state = ?, acted_at = ?, snooze_until = ? WHERE id = ? AND state IN ('acted', 'resolved')", listOf(c.state, c.actedAt, c.snoozeUntil, c.id))
+            }
+            u.commitment?.let { (id, state) -> if (state != "done") db.execute("UPDATE commitments SET state = ? WHERE id = ? AND state = 'done'", listOf(state, id)) }
+            u.item?.let { (id, state) -> if (state != "done") db.execute("UPDATE items SET state = ? WHERE id = ? AND state = 'done'", listOf(state, id)) }
+            if (u.counted) store.metrics.unbump(Metrics.CARD_ACTED)
+        }
     }
 
     /** A starting point for a message, never sent by Engram: the user edits it and sends it from the app they choose. */

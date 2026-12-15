@@ -192,6 +192,13 @@ class Metrics(private val db: SqlDb, private val now: () -> Long) {
         )
     }
 
+    /** Takes back one [bump] of today (the Undo right after a tap): the count goes down by one, and a row that reaches 0 is removed, as if never made. */
+    fun unbump(key: String) {
+        val day = Instant.ofEpochMilli(now()).atZone(ZoneOffset.UTC).toLocalDate().toString()
+        db.execute("UPDATE metrics SET n = n - 1 WHERE day = ? AND key = ? AND n > 0", listOf(day, key))
+        db.execute("DELETE FROM metrics WHERE day = ? AND key = ? AND n <= 0", listOf(day, key))
+    }
+
     fun total(key: String, sinceDay: String? = null): Long =
         db.count("SELECT COALESCE(SUM(n),0) FROM metrics WHERE key = ?" + (if (sinceDay != null) " AND day >= ?" else ""), if (sinceDay != null) listOf(key, sinceDay) else listOf(key))
 
