@@ -5,8 +5,6 @@
     <string name="capture_source_off">This capture source is switched off in Engram</string>
     <string name="capture_failed">Could not save this</string>
     <string name="quick_title">Quick note</string>
-    <string name="cancel">Cancel</string>
-    <string name="save">Save</string>
     <string name="tile_label">Engram note</string>
     <string name="share_label">Save to Engram</string>
 </resources>

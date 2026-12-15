@@ -19,28 +19,19 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.model.CaptureSource
@@ -49,7 +40,11 @@ import io.github.namanwtf.engram.core.model.NewCapture
 import io.github.namanwtf.engram.engram
 import io.github.namanwtf.engram.core.voice.RecorderState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.namanwtf.engram.ui.capture.NoteField
+import io.github.namanwtf.engram.ui.capture.SaveButton
+import io.github.namanwtf.engram.ui.capture.SheetHeader
 import io.github.namanwtf.engram.ui.capture.VoiceRecordRow
+import androidx.compose.foundation.layout.fillMaxWidth
 import io.github.namanwtf.engram.voice.MicSource
 import io.github.namanwtf.engram.voice.VoiceNotes
 
@@ -80,7 +75,7 @@ class QuickCaptureActivity : ComponentActivity() {
         val voice = voiceModel.voice(this, actor = source.wire)
         setContent {
             CaptureTheme {
-                Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
                     QuickCaptureSheet(
                         onSave = { text ->
                             Capturer.toast(this, Capturer.submit(this, NewCapture(source, ItemKind.NOTE, text, createdAt = Capturer.now(), actor = source.wire)))
@@ -150,20 +145,15 @@ private fun QuickCaptureSheet(onSave: (String) -> Unit, onCancel: () -> Unit, re
     var text by remember { mutableStateOf("") } // not saved: nothing typed here goes into the system's saved state
     val focus = remember { FocusRequester() }
     androidx.compose.runtime.LaunchedEffect(Unit) { focus.requestFocus() }
-    Column(Modifier.imePadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.quick_title), style = MaterialTheme.typography.titleMedium)
-        OutlinedTextField(
-            value = text, onValueChange = { text = it },
-            modifier = Modifier.fillMaxWidth().focusRequester(focus),
-            placeholder = { Text(stringResource(R.string.quick_hint)) },
-            minLines = 3, maxLines = 8,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+    // the same look as the capture sheet in the app (D212): close, the title and "Save" on top, a large field to write in
+    Column(Modifier.imePadding().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        // while recording, the recording ends only with "Stop and save" or "Discard" (leaving the screen stops and keeps it)
+        SheetHeader(
+            title = stringResource(R.string.quick_title),
+            onCancel = if (recording) null else onCancel,
+            save = { SaveButton(onSave = { if (text.isNotBlank()) onSave(text.trim()) }, enabled = text.isNotBlank() && !recording) },
         )
+        NoteField(text, { text = it }, R.string.quick_hint, minLines = 3, large = true, modifier = Modifier.focusRequester(focus))
         voice()
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            // while recording, the recording ends only with "Stop and save" or "Discard" (leaving the screen stops and keeps it)
-            TextButton(onClick = onCancel, enabled = !recording) { Text(stringResource(R.string.cancel)) }
-            Button(onClick = { if (text.isNotBlank()) onSave(text.trim()) }, enabled = text.isNotBlank() && !recording) { Text(stringResource(R.string.save)) }
-        }
     }
 }
