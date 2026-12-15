@@ -23,8 +23,22 @@ import top.yukonga.miuix.kmp.theme.lightColorScheme as miuixLight
  * accent blue for what can be switched, checked or pressed first, and red only for errors and for forgetting. No wallpaper colours.
  */
 object EngramColors {
-    /** The accent: switches, checkboxes, links, the selected segment and the one primary button of a screen. */
-    val Accent = Color(0xFF3482FF)
+    /**
+     * The accent in light mode: switches, checkboxes, links, the chosen filter and the one primary button of a screen. A deeper shade
+     * of miuix's #3482FF, so that both white text on it (5.2:1) and it as text on the page (4.6:1) and on a card (5.2:1) pass 4.5:1.
+     */
+    val Accent = Color(0xFF2563EB)
+
+    /**
+     * The accent in dark mode: a lighter blue, read on black (7.7:1) and on a card (6.3:1); what is written on it is dark navy
+     * ([OnAccentDark], 5.9:1), as white on any blue light enough to read on black is under 4.5:1.
+     */
+    val AccentDark = Color(0xFF5C9DFF)
+    val OnAccentDark = Color(0xFF06204A)
+
+    /** Errors and forgetting: 5.0:1 on the light page, 6.1:1 on a dark card. */
+    val ErrorLight = Color(0xFFC62828)
+    val ErrorDark = Color(0xFFFF6B5E)
 
     val PageLight = Color(0xFFF2F2F2)
     val CardLight = Color(0xFFFFFFFF)
@@ -35,6 +49,8 @@ object EngramColors {
 private val MiuixLight: Colors = miuixLight(
     primary = EngramColors.Accent,
     primaryVariant = EngramColors.Accent,
+    onTertiaryContainer = EngramColors.Accent,
+    error = EngramColors.ErrorLight,
     surface = EngramColors.PageLight,
     surfaceContainer = EngramColors.CardLight,
     surfaceVariant = EngramColors.CardLight,
@@ -43,8 +59,10 @@ private val MiuixLight: Colors = miuixLight(
 )
 
 private val MiuixDark: Colors = miuixDark(
-    primary = EngramColors.Accent,
-    primaryVariant = EngramColors.Accent,
+    primary = EngramColors.AccentDark,
+    onPrimary = EngramColors.OnAccentDark,
+    primaryVariant = EngramColors.AccentDark,
+    error = EngramColors.ErrorDark,
     onTertiaryContainer = Color(0xFF7FB0FF),
     surface = EngramColors.PageDark,
     surfaceContainer = EngramColors.CardDark,
@@ -83,7 +101,7 @@ private val LightColors: ColorScheme = lightColorScheme(
     surfaceTint = EngramColors.CardLight,
     inverseSurface = Color(0xFF2B2B2B),
     inverseOnSurface = Color(0xFFF2F2F2),
-    error = Color(0xFFD93A2B),
+    error = EngramColors.ErrorLight,
     onError = Color.White,
     errorContainer = Color(0xFFFDEDEB),
     onErrorContainer = Color(0xFF5C0F08),
@@ -100,8 +118,8 @@ private val LightColors: ColorScheme = lightColorScheme(
 )
 
 private val DarkColors: ColorScheme = darkColorScheme(
-    primary = EngramColors.Accent,
-    onPrimary = Color.White,
+    primary = EngramColors.AccentDark,
+    onPrimary = EngramColors.OnAccentDark,
     primaryContainer = Color(0xFF17305A),
     onPrimaryContainer = Color(0xFFD3E3FF),
     inversePrimary = Color(0xFF1F5FC8),
@@ -122,7 +140,7 @@ private val DarkColors: ColorScheme = darkColorScheme(
     surfaceTint = EngramColors.CardDark,
     inverseSurface = Color(0xFFE6E6E6),
     inverseOnSurface = Color(0xFF1C1C1E),
-    error = Color(0xFFFF6B5E),
+    error = EngramColors.ErrorDark,
     onError = Color(0xFF3B0904),
     errorContainer = Color(0xFF3A1310),
     onErrorContainer = Color(0xFFFFDAD5),
