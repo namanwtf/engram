@@ -1,10 +1,10 @@
 package io.github.namanwtf.engram.ui.privacy
 
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Place
@@ -19,21 +19,21 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.namanwtf.engram.R
-import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.capture.AccessState
+import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.ui.common.ArrowRow
 import io.github.namanwtf.engram.ui.common.CalmDialog
-import io.github.namanwtf.engram.ui.common.DialogButtons
 import io.github.namanwtf.engram.ui.common.DialogText
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.InfoDialog
-import io.github.namanwtf.engram.ui.common.LargeTitlePage
+import io.github.namanwtf.engram.ui.common.LazyTitlePage
 import io.github.namanwtf.engram.ui.common.NoteRow
 import io.github.namanwtf.engram.ui.common.PlainRow
 import io.github.namanwtf.engram.ui.common.SettingsGroup
 import io.github.namanwtf.engram.ui.common.SwitchRow
 import io.github.namanwtf.engram.ui.common.TextRow
 import io.github.namanwtf.engram.ui.common.ToggleableSources
+import io.github.namanwtf.engram.ui.common.dialogButtons
 import io.github.namanwtf.engram.ui.common.icon
 import io.github.namanwtf.engram.ui.common.labelRes
 import io.github.namanwtf.engram.ui.common.shortRes
@@ -59,7 +59,7 @@ fun SourcesPage(
     onOpenCallsPlaces: () -> Unit,
 ) {
     var about by rememberSaveable { mutableStateOf<String?>(null) }
-    LargeTitlePage(title = stringResource(R.string.settings_sources), onBack = onBack) {
+    LazyTitlePage(title = stringResource(R.string.settings_sources), onBack = onBack) {
         loadFailedItem(state.failed, actions::retry)
         item(key = "sources") {
             SettingsGroup(title = stringResource(R.string.privacy_sources), footer = stringResource(R.string.privacy_sources_body), first = true) {
@@ -161,13 +161,12 @@ private fun Calendars(state: PrivacyState, actions: PrivacyActions, hasAccess: B
 @Composable
 fun AppPicker(apps: List<LaunchableApp>, state: PrivacyState, actions: PrivacyActions, onClose: () -> Unit) {
     val on = state.notificationApps.filter { it.enabled }.map { it.pkg }.toSet()
-    CalmDialog(title = stringResource(R.string.notif_picker_title), onDismiss = onClose) {
+    CalmDialog(title = stringResource(R.string.notif_picker_title), onDismiss = onClose, buttons = dialogButtons(confirmLabel = stringResource(R.string.action_done), onConfirm = onClose, onCancel = null)) {
         if (apps.isEmpty()) DialogText(stringResource(R.string.notif_picker_empty))
         else LazyColumn(Modifier.heightIn(max = 420.dp)) {
             items(apps, key = { it.pkg }) { app ->
                 SwitchRow(title = app.label, summary = app.pkg, checked = app.pkg in on, onCheckedChange = { actions.setNotificationApp(app.pkg, it) })
             }
         }
-        DialogButtons(confirmLabel = stringResource(R.string.action_done), onConfirm = onClose, onCancel = null)
     }
 }

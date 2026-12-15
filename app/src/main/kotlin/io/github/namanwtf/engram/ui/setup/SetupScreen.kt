@@ -24,7 +24,6 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Icon
-import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,17 +58,17 @@ import io.github.namanwtf.engram.engram
 import io.github.namanwtf.engram.setup.SystemScreens
 import io.github.namanwtf.engram.ui.LocalEngramHost
 import io.github.namanwtf.engram.ui.common.CalmDialog
-import io.github.namanwtf.engram.ui.common.DialogButtons
 import io.github.namanwtf.engram.ui.common.DialogText
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.GroupCard
 import io.github.namanwtf.engram.ui.common.GroupTitle
-import io.github.namanwtf.engram.ui.common.LargeTitlePage
+import io.github.namanwtf.engram.ui.common.LazyTitlePage
 import io.github.namanwtf.engram.ui.common.NoteRow
 import io.github.namanwtf.engram.ui.common.RowButtons
 import io.github.namanwtf.engram.ui.common.SettingsGroup
 import io.github.namanwtf.engram.ui.common.SmallButton
 import io.github.namanwtf.engram.ui.common.TextRow
+import io.github.namanwtf.engram.ui.common.dialogButtons
 import io.github.namanwtf.engram.ui.common.labelRes
 import io.github.namanwtf.engram.ui.settings.SettingsPage
 import io.github.namanwtf.engram.ui.state.SetupGuide
@@ -79,6 +78,7 @@ import io.github.namanwtf.engram.ui.state.SetupStep
 import io.github.namanwtf.engram.ui.state.StepId
 import io.github.namanwtf.engram.ui.state.StepStatus
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -182,14 +182,14 @@ interface StepActions {
  */
 @Composable
 fun SetupContent(state: SetupState, actions: StepActions, onBack: (() -> Unit)? = null) {
-    LargeTitlePage(title = stringResource(R.string.settings_setup), onBack = onBack) {
+    LazyTitlePage(title = stringResource(R.string.settings_setup), onBack = onBack) {
         if (!state.loaded) {
             item(key = "loading") {
                 SettingsGroup(first = true, footer = stringResource(R.string.setup_intro)) {
                     LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
                 }
             }
-            return@LargeTitlePage
+            return@LazyTitlePage
         }
         val (done, total) = SetupGuide.progress(state.steps)
         item(key = "steps") {
@@ -398,8 +398,7 @@ private fun SourceRow(s: SourceHealth, labels: Map<String, String>) {
 /** A short question before Android is asked, or before its settings open. */
 @Composable
 private fun AskDialog(title: Int, body: Int, confirm: Int = R.string.action_continue, onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    CalmDialog(title = stringResource(title), onDismiss = onDismiss) {
+    CalmDialog(title = stringResource(title), onDismiss = onDismiss, buttons = dialogButtons(confirmLabel = stringResource(confirm), onConfirm = onConfirm, onCancel = onDismiss, cancelLabel = stringResource(R.string.action_not_now))) {
         Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) { DialogText(stringResource(body)) }
-        DialogButtons(confirmLabel = stringResource(confirm), onConfirm = onConfirm, onCancel = onDismiss, cancelLabel = stringResource(R.string.action_not_now))
     }
 }

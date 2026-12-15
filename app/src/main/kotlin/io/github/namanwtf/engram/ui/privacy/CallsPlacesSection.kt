@@ -24,11 +24,10 @@ import io.github.namanwtf.engram.core.store.Place
 import io.github.namanwtf.engram.ui.common.ArrowRow
 import io.github.namanwtf.engram.ui.common.CalmConfirmDialog
 import io.github.namanwtf.engram.ui.common.CalmDialog
-import io.github.namanwtf.engram.ui.common.DialogButtons
 import io.github.namanwtf.engram.ui.common.DialogText
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.InfoDialog
-import io.github.namanwtf.engram.ui.common.LargeTitlePage
+import io.github.namanwtf.engram.ui.common.LazyTitlePage
 import io.github.namanwtf.engram.ui.common.NoteRow
 import io.github.namanwtf.engram.ui.common.PlainRow
 import io.github.namanwtf.engram.ui.common.RowMenuEntry
@@ -36,15 +35,16 @@ import io.github.namanwtf.engram.ui.common.RowMoreMenu
 import io.github.namanwtf.engram.ui.common.SettingsGroup
 import io.github.namanwtf.engram.ui.common.SwitchRow
 import io.github.namanwtf.engram.ui.common.TextRow
+import io.github.namanwtf.engram.ui.common.dialogButtons
 import io.github.namanwtf.engram.ui.common.labelRes
 import io.github.namanwtf.engram.ui.item.NameDialog
 import io.github.namanwtf.engram.ui.state.CallsPlacesModel
 import io.github.namanwtf.engram.ui.state.CallsPlacesState
 import io.github.namanwtf.engram.ui.state.PauseChoice
 import io.github.namanwtf.engram.ui.state.PrivacyModel
+import java.time.LocalDate
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import java.time.LocalDate
 
 /** Calls and places, from the models: whether each source is on comes from Privacy, the rest from [local]. */
 @Composable
@@ -67,7 +67,7 @@ fun CallsPlacesScreen(local: CallsPlacesModel, privacy: PrivacyModel, onBack: ((
 fun CallsPlacesPage(state: CallsPlacesState, callsOn: Boolean, placesOn: Boolean, actions: CallsPlacesActions, onBack: (() -> Unit)?) {
     var pausing by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
-    LargeTitlePage(title = stringResource(R.string.settings_calls_places), onBack = onBack) {
+    LazyTitlePage(title = stringResource(R.string.settings_calls_places), onBack = onBack) {
         item(key = "calls") {
             SourceGroup(CaptureSource.CALL_LOG, callsOn, state, actions, onPause = { pausing = it.wire }, onDelete = { deleting = it.wire }, first = true)
         }
@@ -163,9 +163,8 @@ private fun NamedPlaces(places: List<Place>, actions: CallsPlacesActions) {
 @Composable
 private fun PauseDialog(source: CaptureSource, onDismiss: () -> Unit, onPick: (PauseChoice) -> Unit) {
     val choices = listOf(PauseChoice.HOUR to R.string.pause_hour, PauseChoice.TOMORROW to R.string.pause_tomorrow, PauseChoice.UNTIL_RESUMED to R.string.pause_until_resume)
-    CalmDialog(title = stringResource(R.string.pause_title, stringResource(source.labelRes())), onDismiss = onDismiss) {
+    CalmDialog(title = stringResource(R.string.pause_title, stringResource(source.labelRes())), onDismiss = onDismiss, buttons = dialogButtons(confirmLabel = stringResource(R.string.action_cancel), onConfirm = onDismiss, onCancel = null)) {
         for ((choice, res) in choices) ArrowRow(title = stringResource(res), onClick = { onPick(choice) })
-        DialogButtons(confirmLabel = stringResource(R.string.action_cancel), onConfirm = onDismiss, onCancel = null)
     }
 }
 
@@ -187,7 +186,10 @@ private fun DeleteTimeDialog(source: CaptureSource, onDismiss: () -> Unit, onDel
         else day.atStartOfDay(zone).plusHours(h.toLong()).toInstant().toEpochMilli().let { it to it + 3_600_000L }
         return from to minOf(to, now) // the whole of today is up to now
     }
-    CalmDialog(title = stringResource(R.string.delete_time_title, sourceName), onDismiss = onDismiss) {
+    val buttons = if (day != null && confirming) {
+        dialogButtons(confirmLabel = stringResource(R.string.action_delete), onConfirm = { val (f, t) = range(); onDelete(f, t) }, onCancel = onDismiss, destructive = true)
+    } else dialogButtons(confirmLabel = stringResource(R.string.action_cancel), onConfirm = onDismiss, onCancel = null)
+    CalmDialog(title = stringResource(R.string.delete_time_title, sourceName), onDismiss = onDismiss, buttons = buttons) {
         when {
             day == null -> {
                 DialogText(stringResource(R.string.delete_time_pick_day))
@@ -197,7 +199,6 @@ private fun DeleteTimeDialog(source: CaptureSource, onDismiss: () -> Unit, onDel
                         ArrowRow(title = Format.dayHeading(resources, d), onClick = { dayEpoch = d.toEpochDay() })
                     }
                 }
-                DialogButtons(confirmLabel = stringResource(R.string.action_cancel), onConfirm = onDismiss, onCancel = null)
             }
             !confirming -> {
                 DialogText(stringResource(R.string.delete_time_pick_hour))
@@ -209,7 +210,6 @@ private fun DeleteTimeDialog(source: CaptureSource, onDismiss: () -> Unit, onDel
                         ArrowRow(title = stringResource(R.string.time_range, Format.time(start), Format.time(start + 3_600_000L)), onClick = { hour = h; confirming = true })
                     }
                 }
-                DialogButtons(confirmLabel = stringResource(R.string.action_cancel), onConfirm = onDismiss, onCancel = null)
             }
             else -> {
                 val (from, to) = range()
@@ -219,7 +219,6 @@ private fun DeleteTimeDialog(source: CaptureSource, onDismiss: () -> Unit, onDel
                     else stringResource(R.string.delete_time_confirm_hour, sourceName, dayText, stringResource(R.string.time_range, Format.time(from), Format.time(to))),
                     color = MiuixTheme.colorScheme.onSurface,
                 )
-                DialogButtons(confirmLabel = stringResource(R.string.action_delete), onConfirm = { val (f, t) = range(); onDelete(f, t) }, onCancel = onDismiss, destructive = true)
             }
         }
     }

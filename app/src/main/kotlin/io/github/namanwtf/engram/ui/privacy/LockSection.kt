@@ -9,7 +9,7 @@ import androidx.compose.ui.res.stringResource
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.ui.common.ArrowRow
 import io.github.namanwtf.engram.ui.common.ChoiceRow
-import io.github.namanwtf.engram.ui.common.LargeTitlePage
+import io.github.namanwtf.engram.ui.common.LazyTitlePage
 import io.github.namanwtf.engram.ui.common.SettingsGroup
 import io.github.namanwtf.engram.ui.common.SwitchRow
 import io.github.namanwtf.engram.ui.state.LockSettings
@@ -24,7 +24,7 @@ private val Delays = listOf(
 /** Lock: when Engram closes itself after it is left, whether it also locks when the screen turns off, and "Lock now". */
 @Composable
 fun LockPage(lock: LockSettings, actions: PrivacyActions, onBack: (() -> Unit)?) {
-    LargeTitlePage(title = stringResource(R.string.settings_lock), onBack = onBack) {
+    LazyTitlePage(title = stringResource(R.string.settings_lock), onBack = onBack) {
         item(key = "delay") {
             SettingsGroup(title = stringResource(R.string.lock_delay_title), first = true, modifier = Modifier.selectableGroup()) {
                 for ((ms, label) in Delays) ChoiceRow(title = stringResource(label), selected = lock.delayMs == ms, onClick = { actions.setLockDelay(ms) })

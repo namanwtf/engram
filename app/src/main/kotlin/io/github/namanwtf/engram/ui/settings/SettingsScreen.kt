@@ -22,7 +22,7 @@ import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.ui.brief.BriefSettingsScreen
 import io.github.namanwtf.engram.ui.common.ArrowRow
 import io.github.namanwtf.engram.ui.common.Footnote
-import io.github.namanwtf.engram.ui.common.LargeTitlePage
+import io.github.namanwtf.engram.ui.common.LazyTitlePage
 import io.github.namanwtf.engram.ui.common.SettingsGroup
 import io.github.namanwtf.engram.ui.common.TextRow
 import io.github.namanwtf.engram.ui.matters.MattersScreen
@@ -72,7 +72,7 @@ internal val SettingsGroups: List<Pair<Int?, List<SettingsPage>>> = listOf(
  */
 @Composable
 fun SettingsList(selected: SettingsPage?, onOpen: (SettingsPage) -> Unit, onBack: (() -> Unit)?) {
-    LargeTitlePage(title = stringResource(R.string.settings_title), onBack = onBack) {
+    LazyTitlePage(title = stringResource(R.string.settings_title), onBack = onBack) {
         SettingsGroups.forEachIndexed { i, (title, pages) ->
             item(key = "group-$i") {
                 SettingsGroup(title = title?.let { stringResource(it) }, first = i == 0) {

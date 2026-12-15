@@ -25,7 +25,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.ui.common.Footnote
 import io.github.namanwtf.engram.ui.common.GroupCard
-import io.github.namanwtf.engram.ui.common.LargeTitlePage
+import io.github.namanwtf.engram.ui.common.LazyTitlePage
 import io.github.namanwtf.engram.ui.common.Monogram
 import io.github.namanwtf.engram.ui.common.SegmentedPill
 import io.github.namanwtf.engram.ui.settings.loadFailedItem
@@ -53,7 +53,7 @@ fun OpenLoopsContent(
     state: LoopsState, actions: LoopActions, onBack: (() -> Unit)?, onOpenItem: (String) -> Unit, onOpenPerson: (String) -> Unit, onRetry: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    LargeTitlePage(title = stringResource(R.string.loops_title), onBack = onBack) {
+    LazyTitlePage(title = stringResource(R.string.loops_title), onBack = onBack) {
         item(key = "tabs") {
             SegmentedPill(
                 options = listOf(stringResource(R.string.loops_i_owe_n, state.iOweCount) to null, stringResource(R.string.loops_owed_to_me_n, state.owedCount) to null),
@@ -61,7 +61,7 @@ fun OpenLoopsContent(
             )
         }
         loadFailedItem(state.failed, onRetry)
-        if (state.failed || !state.loaded) return@LargeTitlePage
+        if (state.failed || !state.loaded) return@LazyTitlePage
         val groups = if (tab == 0) state.iOwe else state.owedToMe
         if (groups.isEmpty()) item(key = "empty-$tab") {
             Footnote(stringResource(if (tab == 0) R.string.loops_none_i_owe else R.string.loops_none_owed), Modifier.padding(top = Spacing.l), center = true)

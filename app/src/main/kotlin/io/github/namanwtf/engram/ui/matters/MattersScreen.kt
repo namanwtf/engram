@@ -48,17 +48,17 @@ import io.github.namanwtf.engram.core.model.Entity
 import io.github.namanwtf.engram.ui.common.ArrowRow
 import io.github.namanwtf.engram.ui.common.CalmDialog
 import io.github.namanwtf.engram.ui.common.CalmTextField
-import io.github.namanwtf.engram.ui.common.DialogButtons
 import io.github.namanwtf.engram.ui.common.DialogText
 import io.github.namanwtf.engram.ui.common.DropdownRow
 import io.github.namanwtf.engram.ui.common.Footnote
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.GroupTitle
-import io.github.namanwtf.engram.ui.common.LargeTitlePage
+import io.github.namanwtf.engram.ui.common.LazyTitlePage
 import io.github.namanwtf.engram.ui.common.Monogram
 import io.github.namanwtf.engram.ui.common.NoteRow
 import io.github.namanwtf.engram.ui.common.SettingsGroup
 import io.github.namanwtf.engram.ui.common.SmallButton
+import io.github.namanwtf.engram.ui.common.dialogButtons
 import io.github.namanwtf.engram.ui.settings.loadFailedItem
 import io.github.namanwtf.engram.ui.state.EffectRow
 import io.github.namanwtf.engram.ui.state.MattersModel
@@ -123,9 +123,9 @@ private sealed interface Open {
 fun MattersContent(state: MattersState, actions: MattersActions, onBack: (() -> Unit)?) {
     var open by rememberSaveable(stateSaver = openSaver) { mutableStateOf<Open?>(null) }
     val colors = MiuixTheme.colorScheme
-    LargeTitlePage(title = stringResource(R.string.settings_matters), onBack = onBack) {
+    LazyTitlePage(title = stringResource(R.string.settings_matters), onBack = onBack) {
         loadFailedItem(state.failed, actions::retry)
-        if (state.failed) return@LargeTitlePage
+        if (state.failed) return@LazyTitlePage
         item(key = "intro") { Footnote(stringResource(R.string.matters_intro), Modifier.padding(bottom = 4.dp)) }
         item(key = "people") {
             SettingsGroup(title = stringResource(R.string.matters_people), footer = stringResource(R.string.matters_people_body)) {
@@ -285,8 +285,11 @@ private fun PersonPicker(title: String, known: List<Entity>, onDismiss: () -> Un
     var typed by rememberSaveable { mutableStateOf("") }
     val q = typed.trim()
     val shown = (if (q.isEmpty()) known else known.filter { it.name.contains(q, ignoreCase = true) }).take(PICKER_ROWS)
-    CalmDialog(title = title, onDismiss = onDismiss) {
-        CalmTextField(typed, { typed = it.take(Matters.MAX_NAME_CHARS) }, label = stringResource(R.string.matters_person_name), singleLine = true, onCard = false)
+    CalmDialog(title = title, onDismiss = onDismiss, buttons = dialogButtons(
+            confirmLabel = if (q.isEmpty()) stringResource(R.string.matters_people_add) else stringResource(R.string.matters_person_add_typed, q),
+            onConfirm = { onPick(q, null) }, onCancel = onDismiss, confirmEnabled = q.isNotEmpty(),
+        )) {
+        CalmTextField(typed, { typed = it.take(Matters.MAX_NAME_CHARS) }, label = stringResource(R.string.matters_person_name), singleLine = true)
         if (shown.isNotEmpty()) {
             GroupTitle(stringResource(R.string.matters_person_known))
             LazyColumn(Modifier.heightIn(max = 280.dp)) {
@@ -295,10 +298,6 @@ private fun PersonPicker(title: String, known: List<Entity>, onDismiss: () -> Un
         } else if (q.isNotEmpty()) {
             DialogText(stringResource(R.string.matters_person_none_known))
         }
-        DialogButtons(
-            confirmLabel = if (q.isEmpty()) stringResource(R.string.matters_people_add) else stringResource(R.string.matters_person_add_typed, q),
-            onConfirm = { onPick(q, null) }, onCancel = onDismiss, confirmEnabled = q.isNotEmpty(),
-        )
     }
 }
 
@@ -310,8 +309,8 @@ private fun GoalDialog(goal: Goal?, onDismiss: () -> Unit, onSave: (String, Long
     var text by rememberSaveable { mutableStateOf(goal?.text.orEmpty()) }
     var endsAt by rememberSaveable { mutableStateOf(goal?.endsAt) }
     var picking by rememberSaveable { mutableStateOf(false) }
-    CalmDialog(title = stringResource(if (goal == null) R.string.matters_goal_add_title else R.string.matters_goal_edit_title), onDismiss = onDismiss) {
-        CalmTextField(text, { text = it.take(Matters.MAX_GOAL_CHARS) }, label = stringResource(R.string.matters_goal_text), singleLine = true, onCard = false)
+    CalmDialog(title = stringResource(if (goal == null) R.string.matters_goal_add_title else R.string.matters_goal_edit_title), onDismiss = onDismiss, buttons = dialogButtons(confirmLabel = stringResource(R.string.action_save), onConfirm = { onSave(text, endsAt) }, onCancel = onDismiss, confirmEnabled = text.isNotBlank())) {
+        CalmTextField(text, { text = it.take(Matters.MAX_GOAL_CHARS) }, label = stringResource(R.string.matters_goal_text), singleLine = true)
         Row(verticalAlignment = Alignment.CenterVertically) {
             ArrowRow(
                 title = endsAt?.let { stringResource(R.string.matters_goal_end_label, Format.dayHeading(resources, Format.day(it))) } ?: stringResource(R.string.matters_goal_pick_end),
@@ -322,7 +321,6 @@ private fun GoalDialog(goal: Goal?, onDismiss: () -> Unit, onSave: (String, Long
             }
         }
         if (endsAt == null) DialogText(stringResource(R.string.matters_goal_no_end))
-        DialogButtons(confirmLabel = stringResource(R.string.action_save), onConfirm = { onSave(text, endsAt) }, onCancel = onDismiss, confirmEnabled = text.isNotBlank())
     }
     if (picking) {
         // the picker speaks in UTC midnights; the goal ends at the end of that day here

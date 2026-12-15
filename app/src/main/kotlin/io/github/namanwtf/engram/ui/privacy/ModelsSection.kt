@@ -10,7 +10,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,18 +44,18 @@ import io.github.namanwtf.engram.ui.LocalEngramHost
 import io.github.namanwtf.engram.ui.common.CalmConfirmDialog
 import io.github.namanwtf.engram.ui.common.CalmDialog
 import io.github.namanwtf.engram.ui.common.CalmTextField
-import io.github.namanwtf.engram.ui.common.DialogButtons
 import io.github.namanwtf.engram.ui.common.DialogText
 import io.github.namanwtf.engram.ui.common.Footnote
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.GroupCard
 import io.github.namanwtf.engram.ui.common.GroupTitle
-import io.github.namanwtf.engram.ui.common.LargeTitlePage
+import io.github.namanwtf.engram.ui.common.LazyTitlePage
 import io.github.namanwtf.engram.ui.common.RowButtons
 import io.github.namanwtf.engram.ui.common.SettingsGroup
 import io.github.namanwtf.engram.ui.common.SmallButton
 import io.github.namanwtf.engram.ui.common.SwitchRow
 import io.github.namanwtf.engram.ui.common.TextRow
+import io.github.namanwtf.engram.ui.common.dialogButtons
 import io.github.namanwtf.engram.ui.common.memoryText
 import io.github.namanwtf.engram.ui.common.sizeText
 import io.github.namanwtf.engram.ui.state.ImportStep
@@ -64,6 +63,7 @@ import io.github.namanwtf.engram.ui.state.ModelRow
 import io.github.namanwtf.engram.ui.state.ModelsModel
 import io.github.namanwtf.engram.ui.state.ModelsState
 import io.github.namanwtf.engram.ui.state.SpeechCardState
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -107,7 +107,7 @@ fun ModelsScreen(model: ModelsModel, onBack: (() -> Unit)?) {
 @Composable
 fun ModelsContent(state: ModelsState, step: ImportStep, actions: ModelsActions, onBack: (() -> Unit)?) {
     val colors = MiuixTheme.colorScheme
-    LargeTitlePage(title = stringResource(R.string.models_title), onBack = onBack) {
+    LazyTitlePage(title = stringResource(R.string.models_title), onBack = onBack) {
         item(key = "status") {
             SettingsGroup(first = true, footer = stringResource(R.string.models_body)) {
                 when (val o = state.ocr) {
@@ -183,9 +183,8 @@ fun ModelsContent(state: ModelsState, step: ImportStep, actions: ModelsActions, 
 
     when (step) {
         is ImportStep.Confirm -> ConfirmHashDialog(step, actions)
-        is ImportStep.Rejected -> CalmDialog(title = stringResource(R.string.models_rejected_title), onDismiss = actions::dismiss) {
+        is ImportStep.Rejected -> CalmDialog(title = stringResource(R.string.models_rejected_title), onDismiss = actions::dismiss, buttons = dialogButtons(confirmLabel = stringResource(R.string.action_close), onConfirm = actions::dismiss, onCancel = null)) {
             SelectionContainer { DialogText(rejection(step)) }
-            DialogButtons(confirmLabel = stringResource(R.string.action_close), onConfirm = actions::dismiss, onCancel = null)
         }
         else -> Unit
     }
@@ -306,7 +305,7 @@ private fun ConfirmHashDialog(s: ImportStep.Confirm, actions: ModelsActions) {
     var typed by rememberSaveable(s.staged.sha256) { mutableStateOf("") }
     val ready = typed.trim().length == ModelInventory.CONFIRM_CHARS
     // only Cancel or Accept: a tap outside must not throw away a long import
-    CalmDialog(title = stringResource(R.string.models_confirm_title), onDismiss = {}) {
+    CalmDialog(title = stringResource(R.string.models_confirm_title), onDismiss = {}, buttons = dialogButtons(confirmLabel = stringResource(R.string.models_confirm_accept), onConfirm = { actions.confirm(typed) }, onCancel = actions::cancel, confirmEnabled = ready)) {
         Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(roleName(s.staged.spec), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
             DialogText(stringResource(R.string.models_confirm_body))
@@ -319,12 +318,11 @@ private fun ConfirmHashDialog(s: ImportStep.Confirm, actions: ModelsActions) {
             }
             CalmTextField(
                 value = typed, onValueChange = { typed = it.take(ModelInventory.CONFIRM_CHARS + 2) },
-                label = stringResource(R.string.models_confirm_field), singleLine = true, onCard = false,
+                label = stringResource(R.string.models_confirm_field), singleLine = true,
                 error = if (s.wrongTries > 0) stringResource(R.string.models_confirm_wrong) else null,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
             )
         }
-        DialogButtons(confirmLabel = stringResource(R.string.models_confirm_accept), onConfirm = { actions.confirm(typed) }, onCancel = actions::cancel, confirmEnabled = ready)
     }
 }
 

@@ -18,7 +18,7 @@ import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.link.Confirmations
 import io.github.namanwtf.engram.core.link.DataClass
 import io.github.namanwtf.engram.ui.common.HardenDialogWindow
-import io.github.namanwtf.engram.ui.common.LargeTitlePage
+import io.github.namanwtf.engram.ui.common.LazyTitlePage
 import io.github.namanwtf.engram.ui.common.NoteRow
 import io.github.namanwtf.engram.ui.common.RowButtons
 import io.github.namanwtf.engram.ui.common.SecureDialog
@@ -41,7 +41,7 @@ fun LinkPage(state: PrivacyState, actions: PrivacyActions, onBack: (() -> Unit)?
     state.pending.firstOrNull { it.id == asking }?.let { p ->
         ConfirmRequestDialog(p, onConfirm = { asking = null; actions.confirm(p.id) }, onCancel = { asking = null })
     }
-    LargeTitlePage(title = stringResource(R.string.privacy_apps), onBack = onBack) {
+    LazyTitlePage(title = stringResource(R.string.privacy_apps), onBack = onBack) {
         loadFailedItem(state.failed, actions::retry)
         if (state.pending.isNotEmpty()) {
             item(key = "pending") {

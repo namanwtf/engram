@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.SettingsBackupRestore
@@ -108,10 +109,14 @@ fun RestoreContent(
                 )
             }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                CalmTextField(
-                    value = phrase, onValueChange = onPhrase, label = stringResource(R.string.recovery_field), enabled = !r.running,
-                    minLines = 3, words = true, error = if (phraseError) stringResource(r.error!!.messageRes()) else null,
-                )
+                // a white card around the grey field, so it stands out on the grey page
+                GroupCard {
+                    CalmTextField(
+                        value = phrase, onValueChange = onPhrase, label = stringResource(R.string.recovery_field), enabled = !r.running,
+                        minLines = 3, words = true, error = if (phraseError) stringResource(r.error!!.messageRes()) else null,
+                        modifier = Modifier.padding(12.dp),
+                    )
+                }
                 Footnote(stringResource(R.string.restore_sources_off))
             }
         },

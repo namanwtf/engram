@@ -14,7 +14,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.capture.SourceAccess
 import io.github.namanwtf.engram.ui.common.Footnote
-import io.github.namanwtf.engram.ui.common.LargeTitlePage
+import io.github.namanwtf.engram.ui.common.LazyTitlePage
 import io.github.namanwtf.engram.ui.common.SettingsGroup
 import io.github.namanwtf.engram.ui.common.SwitchRow
 import io.github.namanwtf.engram.ui.common.ToggleableSources
@@ -58,7 +58,7 @@ fun PrivacyPages(page: SettingsPage, models: SessionModels, onBack: (() -> Unit)
  */
 @Composable
 fun PrivacyPage(state: PrivacyState, lock: LockSettings, actions: PrivacyActions, onBack: (() -> Unit)?, ai: @Composable () -> Unit) {
-    LargeTitlePage(title = stringResource(R.string.settings_privacy), onBack = onBack) {
+    LazyTitlePage(title = stringResource(R.string.settings_privacy), onBack = onBack) {
         loadFailedItem(state.failed, actions::retry)
         item(key = "screens") {
             SettingsGroup(first = true) {

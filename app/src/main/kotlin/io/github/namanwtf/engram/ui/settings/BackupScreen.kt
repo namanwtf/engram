@@ -45,15 +45,15 @@ import io.github.namanwtf.engram.engram
 import io.github.namanwtf.engram.ui.LocalEngramHost
 import io.github.namanwtf.engram.ui.common.ArrowRow
 import io.github.namanwtf.engram.ui.common.CalmDialog
-import io.github.namanwtf.engram.ui.common.DialogButtons
 import io.github.namanwtf.engram.ui.common.DialogText
-import io.github.namanwtf.engram.ui.common.LargeTitlePage
+import io.github.namanwtf.engram.ui.common.LazyTitlePage
 import io.github.namanwtf.engram.ui.common.MainButton
 import io.github.namanwtf.engram.ui.common.NoteRow
 import io.github.namanwtf.engram.ui.common.SecureDialog
 import io.github.namanwtf.engram.ui.common.SensitiveClip
 import io.github.namanwtf.engram.ui.common.SettingsGroup
 import io.github.namanwtf.engram.ui.common.TextRow
+import io.github.namanwtf.engram.ui.common.dialogButtons
 import io.github.namanwtf.engram.ui.common.largeFont
 import io.github.namanwtf.engram.ui.lock.AuthAvailability
 import io.github.namanwtf.engram.ui.lock.AuthOutcome
@@ -174,7 +174,7 @@ fun BackupContent(
 ) {
     var copied by remember { mutableStateOf(false) }
     val colors = MiuixTheme.colorScheme
-    LargeTitlePage(title = stringResource(R.string.settings_backup), onBack = onBack) {
+    LazyTitlePage(title = stringResource(R.string.settings_backup), onBack = onBack) {
         item(key = "words") {
             SettingsGroup(title = stringResource(R.string.backup_words_section), first = true) {
                 TextRow(stringResource(R.string.backup_what))
@@ -240,11 +240,10 @@ private fun InCard(content: @Composable ColumnScope.() -> Unit) {
 /** "Make new words": the old words stop working, so this is said before anything is made. */
 @Composable
 private fun ConfirmNewDialog(actions: BackupActions) {
-    CalmDialog(title = stringResource(R.string.backup_new_title), onDismiss = actions::cancelNew) {
+    CalmDialog(title = stringResource(R.string.backup_new_title), onDismiss = actions::cancelNew, buttons = dialogButtons(confirmLabel = stringResource(R.string.backup_make), onConfirm = actions::confirmNew, onCancel = actions::cancelNew)) {
         DialogText(stringResource(R.string.backup_new_body))
         // automatic backup (D139): new words change the master key, so they cut off the old words for everything made from now on
         DialogText(stringResource(R.string.autobackup_new_words_note))
-        DialogButtons(confirmLabel = stringResource(R.string.backup_make), onConfirm = actions::confirmNew, onCancel = actions::cancelNew)
     }
 }
 

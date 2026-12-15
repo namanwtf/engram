@@ -17,10 +17,10 @@ import io.github.namanwtf.engram.ui.common.ArrowRow
 import io.github.namanwtf.engram.ui.common.CalmConfirmDialog
 import io.github.namanwtf.engram.ui.common.CalmDialog
 import io.github.namanwtf.engram.ui.common.CalmTypedConfirmDialog
-import io.github.namanwtf.engram.ui.common.DialogButtons
-import io.github.namanwtf.engram.ui.common.LargeTitlePage
+import io.github.namanwtf.engram.ui.common.LazyTitlePage
 import io.github.namanwtf.engram.ui.common.SettingsGroup
 import io.github.namanwtf.engram.ui.common.TextRow
+import io.github.namanwtf.engram.ui.common.dialogButtons
 import io.github.namanwtf.engram.ui.common.icon
 import io.github.namanwtf.engram.ui.common.labelRes
 import io.github.namanwtf.engram.ui.settings.loadFailedItem
@@ -45,7 +45,7 @@ fun ForgetPage(state: PrivacyState, actions: PrivacyActions, onBack: (() -> Unit
     var source by rememberSaveable { mutableStateOf<String?>(null) }
     val current = ForgetDialog.valueOf(dialog)
 
-    LargeTitlePage(title = stringResource(R.string.settings_forget), onBack = onBack) {
+    LazyTitlePage(title = stringResource(R.string.settings_forget), onBack = onBack) {
         loadFailedItem(state.failed, actions::retry)
         if (state.compactionPending) {
             item(key = "compaction") {
@@ -107,12 +107,11 @@ fun ForgetPage(state: PrivacyState, actions: PrivacyActions, onBack: (() -> Unit
 
 @Composable
 private fun SourcePicker(onPick: (CaptureSource) -> Unit, onDismiss: () -> Unit) {
-    CalmDialog(title = stringResource(R.string.forget_source), onDismiss = onDismiss) {
+    CalmDialog(title = stringResource(R.string.forget_source), onDismiss = onDismiss, buttons = dialogButtons(confirmLabel = stringResource(R.string.action_cancel), onConfirm = onDismiss, onCancel = null)) {
         LazyColumn(Modifier.heightIn(max = 420.dp)) {
             items(ForgettableSources, key = { it.wire }) { s ->
                 ArrowRow(title = stringResource(s.labelRes()), icon = s.icon(), onClick = { onPick(s) })
             }
         }
-        DialogButtons(confirmLabel = stringResource(R.string.action_cancel), onConfirm = onDismiss, onCancel = null)
     }
 }

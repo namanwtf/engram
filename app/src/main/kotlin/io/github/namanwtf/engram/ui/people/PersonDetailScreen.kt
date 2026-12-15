@@ -6,8 +6,8 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -38,13 +38,12 @@ import io.github.namanwtf.engram.ui.common.ArrowRow
 import io.github.namanwtf.engram.ui.common.CalmConfirmDialog
 import io.github.namanwtf.engram.ui.common.CalmDialog
 import io.github.namanwtf.engram.ui.common.ChoiceRow
-import io.github.namanwtf.engram.ui.common.DialogButtons
 import io.github.namanwtf.engram.ui.common.DialogText
 import io.github.namanwtf.engram.ui.common.Footnote
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.GroupCard
 import io.github.namanwtf.engram.ui.common.GroupTitle
-import io.github.namanwtf.engram.ui.common.LargeTitlePage
+import io.github.namanwtf.engram.ui.common.LazyTitlePage
 import io.github.namanwtf.engram.ui.common.Monogram
 import io.github.namanwtf.engram.ui.common.NoteRow
 import io.github.namanwtf.engram.ui.common.PillChip
@@ -55,6 +54,7 @@ import io.github.namanwtf.engram.ui.common.SettingsGroup
 import io.github.namanwtf.engram.ui.common.SwitchRow
 import io.github.namanwtf.engram.ui.common.TaskRow
 import io.github.namanwtf.engram.ui.common.TextRow
+import io.github.namanwtf.engram.ui.common.dialogButtons
 import io.github.namanwtf.engram.ui.common.headline
 import io.github.namanwtf.engram.ui.common.icon
 import io.github.namanwtf.engram.ui.common.labelRes
@@ -125,7 +125,7 @@ fun PersonContent(
     now: Long = Format.clock.millis(),
 ) {
     val d = (load as? PersonLoad.Ready)?.detail
-    LargeTitlePage(
+    LazyTitlePage(
         title = d?.person?.name ?: stringResource(R.string.person_title),
         onBack = onBack,
         actions = { if (d != null) RowMoreMenu(stringResource(R.string.person_more), menu) },
@@ -270,7 +270,11 @@ private fun MergeDialog(d: PersonDetail, model: PeopleModel, onGone: () -> Unit,
     val people by model.state.collectAsStateWithLifecycle()
     val others = people.people.filter { it.id != d.person.id }
     var target by remember { mutableStateOf<String?>(null) }
-    CalmDialog(stringResource(R.string.person_merge_title, d.person.name), close) {
+    CalmDialog(stringResource(R.string.person_merge_title, d.person.name), close, buttons = dialogButtons(
+            confirmLabel = stringResource(R.string.person_merge_confirm),
+            onConfirm = { val t = target; if (t != null) { close(); model.merge(keep = t, drop = d.person.id, then = onGone) } },
+            onCancel = close, confirmEnabled = target != null,
+        )) {
         if (others.isEmpty()) DialogText(stringResource(R.string.person_merge_none))
         else {
             DialogText(stringResource(R.string.person_merge_body))
@@ -280,18 +284,13 @@ private fun MergeDialog(d: PersonDetail, model: PeopleModel, onGone: () -> Unit,
                 }
             }
         }
-        DialogButtons(
-            confirmLabel = stringResource(R.string.person_merge_confirm),
-            onConfirm = { val t = target; if (t != null) { close(); model.merge(keep = t, drop = d.person.id, then = onGone) } },
-            onCancel = close, confirmEnabled = target != null,
-        )
     }
 }
 
 @Composable
 private fun ForgetPersonDialog(d: PersonDetail, model: PeopleModel, onGone: () -> Unit, close: () -> Unit) {
     var withItems by remember { mutableStateOf(false) }
-    CalmDialog(stringResource(R.string.person_forget_title, d.person.name), close) {
+    CalmDialog(stringResource(R.string.person_forget_title, d.person.name), close, buttons = dialogButtons(stringResource(R.string.action_forget), onConfirm = { close(); model.forget(d.person.id, withItems, onGone) }, onCancel = close, destructive = true)) {
         DialogText(stringResource(R.string.person_forget_body))
         GroupCard(Modifier.padding(vertical = 4.dp)) {
             SwitchRow(
@@ -299,6 +298,5 @@ private fun ForgetPersonDialog(d: PersonDetail, model: PeopleModel, onGone: () -
                 checked = withItems, onCheckedChange = { withItems = it },
             )
         }
-        DialogButtons(stringResource(R.string.action_forget), onConfirm = { close(); model.forget(d.person.id, withItems, onGone) }, onCancel = close, destructive = true)
     }
 }

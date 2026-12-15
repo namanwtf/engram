@@ -29,7 +29,7 @@ import io.github.namanwtf.engram.core.brief.BriefSettings
 import io.github.namanwtf.engram.setup.SystemScreens
 import io.github.namanwtf.engram.ui.common.ArrowRow
 import io.github.namanwtf.engram.ui.common.ChoiceRow
-import io.github.namanwtf.engram.ui.common.LargeTitlePage
+import io.github.namanwtf.engram.ui.common.LazyTitlePage
 import io.github.namanwtf.engram.ui.common.SettingsGroup
 import io.github.namanwtf.engram.ui.common.SwitchRow
 import io.github.namanwtf.engram.ui.common.TextRow
@@ -66,7 +66,7 @@ fun BriefSettingsContent(
     val context = LocalContext.current
     var picking by rememberSaveable { mutableStateOf<BriefKind?>(null) }
     var moved by rememberSaveable { mutableStateOf<Int?>(null) }
-    LargeTitlePage(title = stringResource(R.string.settings_briefs), onBack = onBack) {
+    LazyTitlePage(title = stringResource(R.string.settings_briefs), onBack = onBack) {
         if (!canPost && s.anyOn) {
             item(key = "blocked") {
                 SettingsGroup(first = true) {

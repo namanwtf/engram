@@ -2,6 +2,7 @@ package io.github.namanwtf.engram.ui.common
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,29 +22,32 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Business
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ConfirmationNumber
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.Business
-import androidx.compose.material.icons.outlined.ConfirmationNumber
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -60,6 +64,7 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.basic.TextFieldDefaults
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowDialog
@@ -292,7 +297,8 @@ fun CalmConfirmDialog(
 /**
  * A miuix text field in the calm look: a soft grey box with round corners and the [label] inside it until something is typed
  * ([floatingLabel]: the label stays, small, above the words, for a field that starts filled in). [large]: the 20 sp words of a note
- * being written (the capture sheet).
+ * being written (the capture sheet). [error]: a line in red under the field, read out by TalkBack, and a red edge. [words]: backup
+ * words are typed here, so the keyboard is a password one (no suggestions, no learning, no capitals).
  */
 @Composable
 fun CalmTextField(
@@ -306,14 +312,33 @@ fun CalmTextField(
     large: Boolean = false,
     floatingLabel: Boolean = false,
     keyboardOptions: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default,
+    error: String? = null,
+    enabled: Boolean = true,
+    words: Boolean = false,
 ) {
-    TextField(
-        value = value, onValueChange = onValueChange, label = label, useLabelAsPlaceholder = !floatingLabel,
-        singleLine = singleLine, minLines = minLines, maxLines = maxLines, keyboardOptions = keyboardOptions,
-        cornerRadius = 16.dp,
-        textStyle = if (large) MiuixTheme.textStyles.title4.copy(fontSize = 20.sp, color = MiuixTheme.colorScheme.onSurface) else MiuixTheme.textStyles.main.copy(color = MiuixTheme.colorScheme.onSurface),
-        modifier = modifier.fillMaxWidth().heightIn(min = Spacing.minTouch),
-    )
+    val colors = MiuixTheme.colorScheme
+    val field = @Composable { m: Modifier ->
+        TextField(
+            value = value, onValueChange = onValueChange, label = label, useLabelAsPlaceholder = !floatingLabel, enabled = enabled,
+            singleLine = singleLine, minLines = minLines, maxLines = maxLines, cornerRadius = 16.dp,
+            // the label is the field's name until something is typed: in the readable grey (4.5:1, D201), not miuix's lighter one
+            colors = TextFieldDefaults.textFieldColors(labelColor = colors.onSurfaceVariantSummary),
+            keyboardOptions = if (words) {
+                androidx.compose.foundation.text.KeyboardOptions(
+                    capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.None, autoCorrectEnabled = false,
+                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Password,
+                )
+            } else keyboardOptions,
+            textStyle = if (large) MiuixTheme.textStyles.title4.copy(fontSize = 20.sp, color = colors.onSurface) else MiuixTheme.textStyles.main.copy(color = colors.onSurface),
+            modifier = m.fillMaxWidth().heightIn(min = Spacing.minTouch)
+                .then(if (error != null) Modifier.border(1.dp, colors.error, RoundedCornerShape(16.dp)).semantics { error(error) } else Modifier),
+        )
+    }
+    if (error == null) field(modifier)
+    else Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        field(Modifier)
+        Text(error, fontSize = 14.sp, color = colors.error, modifier = Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Polite })
+    }
 }
 
 /** A big friendly sentence at the top of a page (like Home's headline): 26 sp, a heading to TalkBack. */
@@ -347,7 +372,6 @@ fun LinkPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, i
         Text(text, color = colors.onTertiaryContainer, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
-
 
 /** The icon of a kind of fact Engram finds ("date", "person", "place", ...), for its pill; null for a kind with none. */
 fun extractionIcon(kind: String): ImageVector? = when (kind) {

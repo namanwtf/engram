@@ -21,7 +21,7 @@ import io.github.namanwtf.engram.core.model.AuditEntry
 import io.github.namanwtf.engram.core.store.AuditAction
 import io.github.namanwtf.engram.ui.common.ArrowRow
 import io.github.namanwtf.engram.ui.common.Format
-import io.github.namanwtf.engram.ui.common.LargeTitlePage
+import io.github.namanwtf.engram.ui.common.LazyTitlePage
 import io.github.namanwtf.engram.ui.common.SettingsGroup
 import io.github.namanwtf.engram.ui.common.TextRow
 import io.github.namanwtf.engram.ui.common.labelRes
@@ -35,7 +35,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Composable
 fun ActivityPage(state: PrivacyState, onRetry: () -> Unit, onBack: (() -> Unit)?) {
     var shown by rememberSaveable { mutableIntStateOf(PAGE) }
-    LargeTitlePage(title = stringResource(R.string.audit_log), onBack = onBack) {
+    LazyTitlePage(title = stringResource(R.string.audit_log), onBack = onBack) {
         loadFailedItem(state.failed, onRetry)
         item(key = "callers") {
             SettingsGroup(title = stringResource(R.string.audit_callers), first = true) {

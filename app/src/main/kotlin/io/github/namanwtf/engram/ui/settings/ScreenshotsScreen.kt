@@ -56,7 +56,7 @@ import io.github.namanwtf.engram.ui.common.BlockDefaults
 import io.github.namanwtf.engram.ui.common.ChoiceRow
 import io.github.namanwtf.engram.ui.common.Footnote
 import io.github.namanwtf.engram.ui.common.Format
-import io.github.namanwtf.engram.ui.common.LargeTitlePage
+import io.github.namanwtf.engram.ui.common.LazyTitlePage
 import io.github.namanwtf.engram.ui.common.LocalPictureLoader
 import io.github.namanwtf.engram.ui.common.MainButton
 import io.github.namanwtf.engram.ui.common.NoteRow
@@ -103,7 +103,7 @@ fun ScreenshotsScreen(model: ShotsModel, onBack: (() -> Unit)?, onOpenReview: ()
 @Composable
 fun ScreenshotsContent(state: ShotsState, reading: Boolean, actions: ShotsActions, onBack: (() -> Unit)?, onOpenReview: () -> Unit) {
     val colors = MiuixTheme.colorScheme
-    LargeTitlePage(title = stringResource(R.string.settings_screenshots), onBack = onBack) {
+    LazyTitlePage(title = stringResource(R.string.settings_screenshots), onBack = onBack) {
         item(key = "reading") {
             val b = state.backlog
             SettingsGroup(title = stringResource(R.string.shots_reading_title), first = true) {
@@ -184,7 +184,7 @@ fun OldScreenshotsContent(review: ReviewState, removing: Boolean, preparing: Boo
         // as many 96 dp tiles as fit the readable width, 8 dp apart
         val width = minOf(maxWidth, Spacing.readableWidth) - BlockDefaults.PageMargin * 2
         val columns = ((width + 8.dp) / (96.dp + 8.dp)).toInt().coerceAtLeast(2)
-        LargeTitlePage(
+        LazyTitlePage(
             title = stringResource(R.string.shots_review_title), onBack = onBack,
             bottomBar = if (items.isEmpty()) null else ({
                 Row(
