@@ -2,7 +2,8 @@
 
 Pictures of the main screens, drawn on the computer (no phone, no emulator) by JVM screenshot tests in
 `app/src/test/kotlin/io/github/namanwtf/engram/ui/screens/ScreensTest.kt`, for the content pages `ContentScreensTest.kt` beside it, and
-for Settings' pages and the word-entry pages `SettingsScreensTest.kt`. Each screen is drawn light and dark, on a phone
+for Settings' pages and the word-entry pages `SettingsScreensTest.kt`, and for the last pages and dialogs redrawn in the calm look
+(the place card, the source questions, the reply draft, a card's confirmation, another app's request) `LeftoverScreensTest.kt`. Each screen is drawn light and dark, on a phone
 (`phone`) and on an unfolded foldable (`unfolded`, two panes). The capture choice sheet, the booking item and the 0.1.0 backup page are
 phone only, and so are those drawn at the largest font size (200 %) and those marked so below. Settings' pages are drawn on a phone;
 Sources, Privacy and Set up Engram are also drawn unfolded, beside the Settings list (the two panes of a wide screen). The clock is fixed (Friday 11 December 2026, India time), so "Today" and every date in the pictures stay the same.
@@ -50,6 +51,18 @@ Sources, Privacy and Set up Engram are also drawn unfolded, beside the Settings 
 | Settings, Models (nothing imported) | `settings-models-*` |
 | Restore from an export (first run, phone only) | `restore-*` |
 | Backup words: the phone's key is gone (phone only) | `recovery-*` |
+| Home: "Name this place?" under another suggestion, and at 200 % (phone only) | `home-name-place-*`, `home-name-place-font-200-*` |
+| A card's action that leaves Engram, waiting for a tap (phone only) | `home-card-confirm-*` |
+| A reply draft to edit, copy or share (phone only) | `home-draft-*` |
+| Switching a source on: why, refused, refused for good, blocked by restricted settings (phone only) | `source-explain-*`, `source-denied-*`, `source-settings-*`, `source-restricted-*` |
+| Restricted settings for the call log at the largest font size (200 %, phone only) | `source-restricted-font-200-*` |
+| Another app asks to use the memory; unfolded, the column in the middle | `link-approval-*` |
+| The same, locked, after an unlock that failed (phone only) | `link-approval-locked-*` |
+| The same for sensitive items, and at 200 % (phone only) | `link-approval-sensitive-*`, `link-approval-font-200-*` |
+| An app with a suite app's name but not its key; a caller that could not be told (phone only) | `link-not-real-*`, `link-unknown-*` |
+
+A dialog is taken with its window over the page (Roborazzi's `captureScreenRoboImage`), so the page behind it is dimmed as on a phone.
+The page of another app's request is taken at its first screen; at 200 % its buttons are further down, where it scrolls.
 
 The words, items and people in the pictures are made up in the tests (`Fakes.kt`, `DayFakes` in `ContentScreensTest.kt`, and `SettingsFakes.kt`); they are not from a real memory.
 
