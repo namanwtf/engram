@@ -65,16 +65,19 @@ fun AiSectionContent(
     var confirmWork by rememberSaveable { mutableStateOf(false) }
     var about by rememberSaveable { mutableStateOf<Int?>(null) }
     Column {
-        SettingsGroup(title = stringResource(R.string.ai_section), modifier = Modifier.selectableGroup()) {
-            ChoiceRow(stringResource(R.string.ai_mode_off), settings.mode == AiMode.OFF, onClick = { onMode(AiMode.OFF) })
-            ChoiceRow(
-                stringResource(R.string.ai_mode_on_device), settings.mode == AiMode.ON_DEVICE, onClick = { onMode(AiMode.ON_DEVICE) },
-                summary = stringResource(R.string.ai_mode_on_device_body),
-            )
-            ChoiceRow(
-                stringResource(R.string.ai_mode_cloud), settings.mode == AiMode.CLOUD, onClick = { if (settings.mode != AiMode.CLOUD) confirmCloud = true },
-                summary = stringResource(R.string.ai_mode_cloud_body),
-            )
+        SettingsGroup(title = stringResource(R.string.ai_section)) {
+            // only the three choices are one radio group to TalkBack; "Learn more" under them is a plain row
+            Column(Modifier.selectableGroup()) {
+                ChoiceRow(stringResource(R.string.ai_mode_off), settings.mode == AiMode.OFF, onClick = { onMode(AiMode.OFF) })
+                ChoiceRow(
+                    stringResource(R.string.ai_mode_on_device), settings.mode == AiMode.ON_DEVICE, onClick = { onMode(AiMode.ON_DEVICE) },
+                    summary = stringResource(R.string.ai_mode_on_device_body),
+                )
+                ChoiceRow(
+                    stringResource(R.string.ai_mode_cloud), settings.mode == AiMode.CLOUD, onClick = { if (settings.mode != AiMode.CLOUD) confirmCloud = true },
+                    summary = stringResource(R.string.ai_mode_cloud_body),
+                )
+            }
             LearnMoreRow(title = stringResource(R.string.ai_section), body = stringResource(R.string.ai_section_body))
         }
         // D174: work may go to a cloud model only after the person says their company allows it; personal never does
