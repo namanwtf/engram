@@ -29,7 +29,8 @@ import io.github.namanwtf.engram.ui.item.ItemDetailContent
 import io.github.namanwtf.engram.ui.state.AuthProblem
 import io.github.namanwtf.engram.ui.lock.LockContent
 import io.github.namanwtf.engram.ui.people.OpenLoopsContent
-import io.github.namanwtf.engram.ui.people.PersonBody
+import io.github.namanwtf.engram.ui.people.PersonContent
+import io.github.namanwtf.engram.ui.state.PersonLoad
 import io.github.namanwtf.engram.ui.common.ScreenFrame
 import io.github.namanwtf.engram.ui.onboarding.FirstRunContent
 import io.github.namanwtf.engram.ui.settings.BackupActions
@@ -224,9 +225,7 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
     }
 
     @Test fun person() = shoot("person") {
-        ScreenFrame(title = "Riya", onBack = {}) {
-            PersonBody(Fakes.riyaPage, FakeLoopActions(), onOpenItem = {}, selectedItemId = null, onSplit = { _, _ -> }, onMore = {}, onImportant = {})
-        }
+        PersonContent(PersonLoad.Ready(Fakes.riyaPage), FakeLoopActions(), onBack = {}, onOpenItem = {}, selectedItemId = null, onSplit = { _, _ -> }, onMore = {}, onImportant = {})
     }
 
     @Test fun settings() = shoot("settings") { two ->
