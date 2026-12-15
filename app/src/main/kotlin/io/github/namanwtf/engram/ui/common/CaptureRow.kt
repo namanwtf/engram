@@ -88,12 +88,25 @@ fun CaptureRow(
 }
 
 /**
- * The grey line under a row's [title], or "" when it would only say the title again: the same words, or words that start with the
- * title (a search snippet "Riya asked about Friday dinner" under "Riya asked about Friday"). Case and spaces at the ends do not count.
+ * The grey line under a row's [title], without what only says the title again (case and spaces at the ends do not count):
+ * - the same words as the title: no line;
+ * - words that start with the title and go on: only the rest, without the ":", ",", "-", "–" or "—" that joined them ("Riya's birthday
+ *   next week: get the book she mentioned" under "Riya's birthday next week" is "get the book she mentioned"), and no line when
+ *   nothing but such marks is left. The title must end at a word's end: "Riyadh trip booked" under "Riya" stays whole;
+ * - a snippet cut short with "…" whose words are the start of the title: no line.
  */
 internal fun secondLine(title: String, line: String): String {
     val t = title.trim()
     val l = line.trim()
     if (t.isEmpty()) return l
-    return if (l.startsWith(t, ignoreCase = true)) "" else l
+    if (l.equals(t, ignoreCase = true)) return ""
+    if (l.endsWith('…')) {
+        val cut = l.dropLast(1).trim()
+        if (cut.isNotEmpty() && t.startsWith(cut, ignoreCase = true)) return ""
+    }
+    if (l.startsWith(t, ignoreCase = true) && !l[t.length].isLetterOrDigit()) {
+        val rest = l.substring(t.length).trimStart { it in ":,-–—" || it.isWhitespace() }
+        return if (rest.any { it.isLetterOrDigit() }) rest else ""
+    }
+    return l
 }
