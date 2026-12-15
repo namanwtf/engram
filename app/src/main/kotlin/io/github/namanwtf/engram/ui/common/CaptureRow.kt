@@ -92,7 +92,8 @@ fun CaptureRow(
  * - the same words as the title: no line;
  * - words that start with the title and go on: only the rest, without the ":", ",", "-", "–" or "—" that joined them ("Riya's birthday
  *   next week: get the book she mentioned" under "Riya's birthday next week" is "get the book she mentioned"), and no line when
- *   nothing but such marks is left. The title must end at a word's end: "Riyadh trip booked" under "Riya" stays whole;
+ *   nothing but such marks is left. The title must end at a word's end: "Riyadh trip booked" under "Riya" stays whole, and so do
+ *   "Riya's flight lands at 6" under "Riya" and "Dr. Rao called" under "Dr" (an apostrophe or a full stop goes on with the word);
  * - a snippet cut short with "…" whose words are the start of the title: no line.
  */
 internal fun secondLine(title: String, line: String): String {
@@ -104,9 +105,12 @@ internal fun secondLine(title: String, line: String): String {
         val cut = l.dropLast(1).trim()
         if (cut.isNotEmpty() && t.startsWith(cut, ignoreCase = true)) return ""
     }
-    if (l.startsWith(t, ignoreCase = true) && !l[t.length].isLetterOrDigit()) {
+    if (l.startsWith(t, ignoreCase = true) && !l[t.length].continuesWord()) {
         val rest = l.substring(t.length).trimStart { it in ":,-–—" || it.isWhitespace() }
         return if (rest.any { it.isLetterOrDigit() }) rest else ""
     }
     return l
 }
+
+/** A letter, a digit, an apostrophe or a full stop goes on with the word before it ("Riya's", "Dr. Rao"), so the title did not end there. */
+private fun Char.continuesWord(): Boolean = isLetterOrDigit() || this in "'’."

@@ -1975,6 +1975,8 @@ on, only the rest is shown, without the ":", ",", "-", "–" or "—" that joine
 mentioned" under "Riya's birthday next week" shows "get the book she mentioned"); nothing but such marks left is no line. The title
 counts only when it ends at a word's end, so "Riyadh trip booked" under "Riya" and "Payment due Friday" under "Pay" stay whole. A
 snippet cut short with "…" whose words are the start of the title is left out. `secondLine` is unit-tested, a case each.
+An apostrophe or a full stop right after the title goes on with the word, so it is not a word's end either: "Riya's flight
+lands at 6" under "Riya" and "Dr. Rao called" under "Dr" stay whole (the straight and the curly apostrophe alike), each with a test.
 
 **D233. The hours of "Delete an hour" are one group.** Their rows are in a `selectableGroup`, so TalkBack reads them as one set of
 radio buttons. The unused string `item_more` is removed.

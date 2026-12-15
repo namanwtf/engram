@@ -29,6 +29,17 @@ class SecondLineTest {
         assertEquals("Pay2 card", secondLine("Pay", "Pay2 card"))
     }
 
+    @Test fun anApostropheGoesOnWithTheWord() {
+        assertEquals("Riya's flight lands at 6", secondLine("Riya", "Riya's flight lands at 6"))
+        assertEquals("Riya’s flight lands at 6", secondLine("Riya", "Riya’s flight lands at 6"))
+    }
+
+    @Test fun aFullStopGoesOnWithTheWord() {
+        assertEquals("Dr. Rao called", secondLine("Dr", "Dr. Rao called"))
+        // a title that ends with its own full stop still ends at a word's end
+        assertEquals("Rao called", secondLine("Dr.", "Dr. Rao called"))
+    }
+
     @Test fun aSnippetCutShortInsideTheTitleIsDropped() {
         assertEquals("", secondLine("Riya asked about Friday", "Riya asked about…"))
         assertEquals("", secondLine("Riya asked about Friday", " riya ASKED … "))
