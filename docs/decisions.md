@@ -1903,6 +1903,9 @@ night review), What Engram keeps (Sources, Screenshots, Calls and places), Safet
 apps, Activity log); Forget is alone at the bottom in red, and "Nothing leaves this phone" closes the list. Calls and places, Lock,
 Other apps and the Activity log were parts of the Sources and Privacy pages; they are pages of their own now, so each page is short.
 `SettingsPage` gains `CALLS_PLACES`, `LOCK`, `LINK` and `ACTIVITY`; a page is saved by name, as before, so a saved stack still opens.
+On Other apps, which request's confirmation is open (`asking`, the request's id only) is now kept with `rememberSaveable`
+rather than `remember`: after a rotation or the process being recreated the same confirmation comes back, and it still needs the
+second tap (Confirm in that dialog) before anything is allowed; a request that is gone by then opens nothing.
 
 **D224. Calm dialogs; the word dialogs stay secure.** Confirmations (forget a source, forget everything, delete the vault, a model's
 fingerprint, pause or delete calls and places, merge or forget a person, set up steps) use part 2's `CalmDialog` and
