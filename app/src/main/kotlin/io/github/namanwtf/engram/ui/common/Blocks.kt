@@ -299,8 +299,11 @@ fun EventCard(
     }
 }
 
-/** One button of a [SuggestionCard] or an [EventCard]: grey, or the accent when [primary]; [description] replaces [label] for TalkBack. */
-class CardButtonSpec(val label: String, val onClick: () -> Unit, val primary: Boolean = false, val description: String? = null)
+/**
+ * One button of a [SuggestionCard] or an [EventCard]: grey, or the accent when [primary]; [description] replaces [label] for TalkBack.
+ * [enabled] false: shown but not tappable ("Saved").
+ */
+class CardButtonSpec(val label: String, val onClick: () -> Unit, val primary: Boolean = false, val description: String? = null, val enabled: Boolean = true)
 
 /**
  * The buttons of a card: side by side, each as wide as its share, at least 48 dp high, the label on up to two lines. At a large font
@@ -323,6 +326,7 @@ fun CardButtons(buttons: List<CardButtonSpec>, modifier: Modifier = Modifier) {
 private fun CardButton(b: CardButtonSpec, modifier: Modifier) {
     Button(
         onClick = b.onClick,
+        enabled = b.enabled,
         modifier = modifier.heightIn(min = Spacing.minTouch).let { m -> if (b.description != null) m.semantics { contentDescription = b.description } else m },
         cornerRadius = 24.dp,
         colors = if (b.primary) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),

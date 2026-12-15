@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The content pages in the miuix look (D210 to D219): search, the Day page, the brief. -->
+<resources>
+    <string name="search_results_label">Best matches</string>
+    <!-- the headline of the Brief screen (D215); "Nothing due today" and "Nothing to confirm today" stand in when the count is 0 -->
+    <plurals name="brief_headline_due">
+        <item quantity="one">%d thing needs you today.</item>
+        <item quantity="other">%d things need you today.</item>
+    </plurals>
+    <plurals name="brief_headline_events">
+        <item quantity="one">%d event in your calendar.</item>
+        <item quantity="other">%d events in your calendar.</item>
+    </plurals>
+    <plurals name="brief_headline_confirm">
+        <item quantity="one">%d thing started today: is it right?</item>
+        <item quantity="other">%d things started today: are they right?</item>
+    </plurals>
+    <plurals name="brief_headline_tomorrow">
+        <item quantity="one">%d event tomorrow.</item>
+        <item quantity="other">%d events tomorrow.</item>
+    </plurals>
+</resources>
