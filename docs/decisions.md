@@ -1751,7 +1751,10 @@ One behaviour is new, on purpose: Undo after the circle. The circle sits right b
 a reply also marks its message done, so a slip costs more than a tap. After a circle, "Marked as done" shows for a few seconds with
 Undo (the snackbar's long duration), as "Not important" already does (D173). The Undo puts back exactly what the tap changed and
 nothing else: the card's state, when it was acted on and its snooze; the promise's state; the owed message's state; and the day's
-"acted" count, which goes back down (a row that reaches 0 is removed), so the Privacy screen's statistics show the tap as never made.
+"acted" count of the day it was counted on (even when the Undo comes just after midnight), which goes back down (a row that reaches 0
+is removed), so the Privacy screen's statistics show the tap as never made. A second "done" on a card that is no longer open or
+snoozed, or on a promise that is no longer open, changes nothing and offers no Undo, so a double tap cannot leave the first tap's Undo
+with nothing to put back; Home also ignores a second tap on a circle while the first is still being written.
 For a promise's circle, the follow-up card made from the same promise, which the next refresh resolves, comes back too. It only puts
 back what is still as "done" left it, so nothing changed meanwhile is overwritten. `CardEngine.undoDone` does it, from the
 `DoneUndo` that "done" now returns (`CardEngine.promiseDone` for a promise; Cosmos Link callers ignore it), and a unit test checks the
