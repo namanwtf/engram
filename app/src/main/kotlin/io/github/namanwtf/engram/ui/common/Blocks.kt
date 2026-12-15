@@ -105,7 +105,8 @@ fun largeFont(): Boolean = LocalDensity.current.fontScale >= BlockDefaults.Large
 /**
  * A small UPPERCASE, letter-spaced, grey label over a group of things ("NEEDS YOU", "TODAY"). With [onOpen] it shows a chevron on the
  * right and the whole line opens the full list ([openLabel] is what TalkBack says the tap does). TalkBack hears [text] as written, not
- * spelled out in capitals, and knows it as a heading.
+ * spelled out in capitals, and knows it as a heading. At a large font size a long label wraps (up to three lines) rather than being
+ * cut; the chevron stays centred beside it.
  */
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier, onOpen: (() -> Unit)? = null, openLabel: String? = null) {
@@ -118,7 +119,7 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier, onOpen: (() -> Uni
     ) {
         Text(
             text.uppercase(LocalConfiguration.current.locales[0]), modifier = Modifier.weight(1f), fontSize = 12.sp, fontWeight = FontWeight.Medium,
-            letterSpacing = 0.1.em, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            letterSpacing = 0.1.em, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 3, overflow = TextOverflow.Ellipsis,
         )
         if (onOpen != null) {
             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.size(20.dp))
@@ -324,16 +325,27 @@ fun CardButtons(buttons: List<CardButtonSpec>, modifier: Modifier = Modifier) {
 
 @Composable
 private fun CardButton(b: CardButtonSpec, modifier: Modifier) {
+    val colors = MiuixTheme.colorScheme
     Button(
         onClick = b.onClick,
         enabled = b.enabled,
         modifier = modifier.heightIn(min = Spacing.minTouch).let { m -> if (b.description != null) m.semantics { contentDescription = b.description } else m },
         cornerRadius = 24.dp,
-        colors = if (b.primary) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
+        // a button that cannot be tapped ("Saved") is grey with grey words that can still be read (D230): 5.5:1 in light, 4.7:1 in dark
+        colors = when {
+            !b.enabled -> ButtonDefaults.buttonColors(color = colors.secondaryVariant, disabledColor = colors.secondaryVariant)
+            b.primary -> ButtonDefaults.buttonColorsPrimary()
+            else -> ButtonDefaults.buttonColors()
+        },
     ) {
         Text(
             b.label, fontSize = 15.sp, fontWeight = if (b.primary) FontWeight.Medium else null, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center, color = if (b.primary) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSecondaryVariant,
+            textAlign = TextAlign.Center,
+            color = when {
+                !b.enabled -> colors.onSurfaceVariantSummary
+                b.primary -> colors.onPrimary
+                else -> colors.onSecondaryVariant
+            },
         )
     }
 }
