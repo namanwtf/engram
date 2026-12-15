@@ -331,7 +331,7 @@ private fun CardButton(b: CardButtonSpec, modifier: Modifier) {
         enabled = b.enabled,
         modifier = modifier.heightIn(min = Spacing.minTouch).let { m -> if (b.description != null) m.semantics { contentDescription = b.description } else m },
         cornerRadius = 24.dp,
-        // a button that cannot be tapped ("Saved") is grey with grey words that can still be read (D230): 5.5:1 in light, 4.7:1 in dark
+        // a button that cannot be tapped ("Saved") is grey with grey words that can still be read (D230): 5.45:1 in light, 4.71:1 in dark
         colors = when {
             !b.enabled -> ButtonDefaults.buttonColors(color = colors.secondaryVariant, disabledColor = colors.secondaryVariant)
             b.primary -> ButtonDefaults.buttonColorsPrimary()
@@ -496,12 +496,18 @@ fun MainButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier
         onClick = onClick, enabled = enabled && !busy, cornerRadius = 26.dp,
         // while busy the spinner stands in for the words: TalkBack still hears what the button is, and that it is working
         modifier = modifier.fillMaxWidth().heightIn(min = 52.dp).semantics { if (busy) { contentDescription = label; stateDescription = working } },
-        colors = if (primary) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
+        // not yet tappable (Restore, "Open my memory" before the words are in): grey with grey words that can still be read (D230),
+        // 5.45:1 in light, 4.71:1 in dark; busy keeps its colour, with the spinner in place of the words
+        colors = when {
+            !enabled -> ButtonDefaults.buttonColors(color = MiuixTheme.colorScheme.secondaryVariant, disabledColor = MiuixTheme.colorScheme.secondaryVariant)
+            primary -> ButtonDefaults.buttonColorsPrimary()
+            else -> ButtonDefaults.buttonColors()
+        },
     ) {
         if (busy) InfiniteProgressIndicator(color = if (primary) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSecondaryVariant, size = 20.dp)
         else Text(
             label, fontSize = 17.sp, fontWeight = FontWeight.Medium,
-            color = if (!enabled) MiuixTheme.colorScheme.disabledOnPrimaryButton else if (primary) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSecondaryVariant,
+            color = if (!enabled) MiuixTheme.colorScheme.onSurfaceVariantSummary else if (primary) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSecondaryVariant,
         )
     }
 }

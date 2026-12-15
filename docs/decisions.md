@@ -1877,13 +1877,20 @@ Small fixes from an independent review of part 2. Numbered from D230, after part
 
 **D230. A card button that cannot be tapped stays readable.** miuix draws a disabled button pale with the primary's white or navy words
 on it (about 1.4:1). A `CardButton` that is not enabled ("Saved" on the Ask answer, which tells the state) is now the grey of a secondary
-button with the grey of a second line on it: 60 % black on #EDEDED is 5.5:1 in light, 50 % white on #2C2C2E is 4.7:1 in dark.
+button with the grey of a second line on it. Exactly, by the WCAG formula with the grey as drawn: 60 % black on #EDEDED is #5F5F5F,
+5.45:1, in light; 50 % white on #2C2C2E is #969696, 4.71:1, in dark. `MainButton` gets the same when it is not enabled (Restore, "Open my
+memory" before the words are typed), where miuix's pale blue was 1.43:1 in light (white on #C2D9FF) and 2.4:1 in dark (#677893 on
+#253E64); while busy it keeps its colour, with the spinner in place of the words.
 
 **D231. A section label wraps instead of being cut.** `SectionLabel` takes up to three lines, so at 200 % "YOUR NOTES ABOUT THIS DAY"
 is read whole; the chevron of a label that opens a list stays centred beside it.
 
-**D232. A capture row does not say its title twice.** `CaptureRow` leaves out its grey line when that line is the title again or
-starts with it (case and spaces at the ends do not count), as a search snippet often does; `secondLine` is unit-tested.
+**D232. A capture row does not say its title twice, and keeps what its line adds.** `CaptureRow`'s grey line, often a search
+snippet, is left out when it is the title again (case and spaces at the ends do not count). When it starts with the title and goes
+on, only the rest is shown, without the ":", ",", "-", "–" or "—" that joined them ("Riya's birthday next week: get the book she
+mentioned" under "Riya's birthday next week" shows "get the book she mentioned"); nothing but such marks left is no line. The title
+counts only when it ends at a word's end, so "Riyadh trip booked" under "Riya" and "Payment due Friday" under "Pay" stay whole. A
+snippet cut short with "…" whose words are the start of the title is left out. `secondLine` is unit-tested, a case each.
 
 **D233. The hours of "Delete an hour" are one group.** Their rows are in a `selectableGroup`, so TalkBack reads them as one set of
 radio buttons. The unused string `item_more` is removed.

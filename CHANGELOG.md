@@ -32,7 +32,7 @@ day. It looks the same on every phone, and nothing it does has changed.
 - The AI answer is a white card with Copy, Close and Save; drafts for a card open in the new dialog.
 - Dialogs have the new look too: the same questions, grey buttons, blue for the way forward and red words for what deletes.
 - Easier to read: "Saved" on an AI answer is grey and readable, a section heading wraps at a large font size instead of being cut,
-  and a search result no longer repeats its title on the line under it.
+  and a search result no longer repeats its title on the line under it (only what it adds is shown).
 - Other screens take the new colours and corners now; they get the new layout in the next updates.
 
 ## 0.4.0
