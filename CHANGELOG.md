@@ -3,7 +3,7 @@
 ## 0.5.1
 
 The last places that kept their older look in 0.5.0 now have the calm look too. What they do has not changed: the same buttons,
-the same answers, the same words.
+the same answers, the same words (only the draft's text field has a new name, "Your message").
 
 - The card that asks you to name a place you often visit looks like the other suggestions on Home: tap Home, Work or Gym, or
   "Name this place" to type a name, or "Don't ask about this place".
@@ -16,8 +16,8 @@ the same answers, the same words.
   what it asks for in another, then Allow, Not now and Don't allow. It is protected exactly as before (hidden from screenshots,
   no taps through another window on top, the asking app named by Android). At a large font the certificate now wraps instead of
   being cut, so you always see all of it.
-- Kept as they are on purpose: the dialogs that show or ask for your backup words and the one that confirms another app's request
-  (hidden from screenshots), Android's date and time pickers, the menus, and Undo.
+- Kept as they are on purpose: the dialogs that show or ask for your backup words and the one in Settings that confirms another
+  app's request (hidden from screenshots), Android's date and time pickers, the menus, and Undo.
 
 ## 0.5.0
 
