@@ -2,6 +2,7 @@ package io.github.namanwtf.engram
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.namanwtf.engram.core.models.ActivateResult
@@ -133,6 +134,8 @@ class ModelsInstrumentedTest {
     }
 
     @Test fun aLargePictureIsDecodedAtMostAtTheDetectorsSize() {
+        // The pixels are read into one 12 MB array on the Java heap; log the limit this process really runs with (D250).
+        Log.i("ModelsTest", "app heap limit ${Runtime.getRuntime().maxMemory() / 1_048_576} MB")
         val bmp = Bitmap.createBitmap(4000, 3000, Bitmap.Config.ARGB_8888)
         bmp.eraseColor(Color.WHITE)
         val jpeg = ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()

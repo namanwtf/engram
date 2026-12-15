@@ -2036,8 +2036,12 @@ pills and the stacked buttons.
 
 ## 2026-12-15 (emulator heap)
 
-**D250. The instrumented tests run with a 512 MB app heap.** The API 29 emulator image gave each app a 16 MB heap, far below any
-phone Engram is for (the owner's phone allows hundreds of megabytes). `ModelsInstrumentedTest.aLargePictureIsDecodedAtMostAtTheDetectorsSize`
-decodes a picture at the detector's 2000-pixel cap, one 12 MB bitmap, and twice failed with OutOfMemoryError depending on what
-earlier tests had left on the heap. The emulator now gets `heap-size: 512M`. The decoding cap is unchanged, and the test still checks
-it; only the emulator's heap is made closer to a real phone.
+**D250. The test emulators give apps a phone-sized heap.** On the API 29 emulator image `dalvik.vm.heapsize` (576m, from the
+emulator) is set only after zygote has started, so apps ran with ART's default 16 MB growth limit; the API 34 image gives 192 MB.
+`ModelsInstrumentedTest.aLargePictureIsDecodedAtMostAtTheDetectorsSize` decodes a picture at the detector's 2000-pixel cap and reads
+its pixels into one 12 MB array on the Java heap, which twice ran out of memory there. No phone Engram supports has so little: the
+compatibility rules require at least 32 to 48 MB even for the smallest screens, more on denser ones. The emulator runner's
+`heap-size` input does not help (it writes `hw.heapSize`, which the image ignores). So before the tests, on images older than
+API 31, `tools/ci/emulator_heap.sh` sets `dalvik.vm.heapgrowthlimit` 192m and `dalvik.vm.heapsize` 512m and restarts zygote, then
+waits for the package manager to answer again. The test still runs on both images, logs `Runtime.maxMemory()` so the limit is
+visible in the log, and the decoding cap is unchanged.
