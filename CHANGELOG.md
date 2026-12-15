@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+Engram has a new, calmer look: the style of Xiaomi's HyperOS (drawn with the miuix library), laid out like a quiet home of your
+day. It looks the same on every phone, and nothing it does has changed.
+
+- A soft grey page with white cards, round corners and one blue for what you can tap first. Red is only for something that went
+  wrong and for forgetting. Wallpaper colours are no longer used, so Engram looks the same on every phone.
+- Home starts with one sentence that counts what is waiting, like "You have 1 reply owed, 1 thing to do and 2 things coming up",
+  and then Today, Needs you and Coming up. Things to do are rows with a circle: tap the circle for "I replied" or "Done", tap the
+  words to open it, and tap the three dots for "Tomorrow", "Dismiss", "Draft a reply", AI, "Not important" and why it is shown.
+  Trips and dates are wide cards with "Add to calendar" and "Dismiss" side by side.
+- Everything is now a grid of pictures and notes, by day. Tap a day's name to open that day.
+- A bar at the bottom: your Settings on the left, For you and Everything in the middle, then Search and a big "+" to add a note, a
+  voice note or a picture. Today's date, Days, Today's brief and Lock now are at the top of Home.
+- "Save your backup words", "Set up Engram" and "What matters to you?" are gentle suggestions with "Not now" beside them.
+- The lock screen and the first screen are calmer: a big title, one line, one blue button.
+- Other screens take the new colours and corners now; they get the new layout in the next updates.
+
 ## 0.4.0
 
 Engram now gives you a page for each day and tells you what matters twice a day: a morning brief and a night review, pages for the people in your days with what is open between you, what matters to you, old screenshots you can clear in one tap (nothing is removed without it), and encrypted backup to a folder you choose. Calls and places are optional and off by default; they stay on this phone apart from your own encrypted export and backups, and no other Cosmos app and no AI gets them. Engram still has no internet permission, and the "Remind me" reminders you set by hand work as before.

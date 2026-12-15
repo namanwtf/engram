@@ -1677,3 +1677,75 @@ it, so each day sees its own past only, as a phone that ran two years does. The 
 extractor writes them, so reply loops are listed (the test checks it). Measured so on the build machine, with part 8's screenshot counts
 in, in wall time: morning p95 about 48 ms, night 65 ms, digest (both) 86 ms; in CPU time: medians 18, 22 and 34 ms, p95 28, 41 and
 55 ms. Not measured on a phone.
+
+## 2026-12-15 (the miuix look, UI redesign part 1)
+
+Numbered from D200, the block of the UI redesign. Part 1 is the foundation (library, theme, shared building blocks), Home, the lock
+screen and the first run; parts 2 and 3 move the other screens to the same building blocks.
+
+**D200. miuix 0.9.4 draws the new look.** The owner found the stock Material 3 screens "horrible and scary": a purple-blue palette,
+dense grey text, outlined cards and warning-style copy. The new look is the calm, picture-first layout of Nothing's Essential Space,
+drawn in the style of Xiaomi's HyperOS with miuix (`top.yukonga.miuix.kmp:miuix-ui` 0.9.4, the newest release that is not a
+prerelease; Apache-2.0; minSdk 24). It is built with Kotlin 2.4.20 and Compose 1.12, which match this build (Kotlin 2.4.21, the Compose
+BOM 2026.12.00); nothing in Kotlin, AGP or Compose was upgraded for it. Its Compose Multiplatform dependencies resolve to the AndroidX
+artifacts the app already pins. It brings `miuix-core`, `miuix-squircle`, `miuix-shader`, Poko's annotations and materialkolor's
+`material-color-utilities` (for miuix's wallpaper colours, which Engram does not use); every one is Apache-2.0 or MIT, listed in
+`docs/licenses.md`. None declares a permission, provider, service or receiver, and the manifest check passes on both APKs.
+`miuix-preference` (HyperOS settings rows) is not added yet: part 1 has no settings rows; the part that rebuilds Settings adds it, with
+the same check. Only the system font is used: no font of Nothing's, no logo, icon or illustration of theirs, none of their words.
+
+**D201. One palette, the same on every phone.** A soft grey page (#F2F2F2; dark: black), white cards (dark: #1C1C1E) with about
+20 dp corners (miuix draws them as squircles), no outlines and no shadows. One accent, the miuix blue #3482FF, for switches,
+checkboxes, links, the chosen segment and the one primary button of a screen; secondary buttons are miuix's grey ones. Red only for
+an error and for forgetting. No wallpaper (Monet) colours any more: Engram looked different on every phone, and its screenshots could
+not show what a person would see. `EngramTheme` provides `MiuixTheme` with these colours (and the content colour miuix leaves unset)
+over a Material 3 `MaterialTheme` mapped to the same look, so the screens not rebuilt yet already sit in the family: the page is
+`background`, every surface a card, sheet, menu or dialog is drawn on is white (`surface`, all `surfaceContainer*` but the highest),
+outlines are faint, secondary and tertiary are quiet greys and slate blues (no purple, no pink), there is no tonal tint, the shapes
+are 8, 12, 20, 24 and 28 dp, and the type scale takes miuix's sizes (titles 32, 24, 20, 17; body 16 and 14; notes 13 and 11) with no
+fixed line height and no extra letter spacing, so Devanagari is never clipped. The title bar of `ScreenFrame` takes the page colour.
+The quick-capture sheet uses the same theme. White text on #3482FF is 3.6:1: enough for a button's shape (3:1) but under the 4.5:1 of
+small text, so the chosen segment of Home's switch is black text on white with the accent icon, and the accent fill is kept for big,
+medium-weight button labels only. Not checked on a phone: how HyperOS and MagicOS system fonts set these sizes.
+
+**D202. Home: a headline, sections, a grid and a floating bar.** For you starts with today's date and three round buttons (the Day page
+of today, the brief of now, Lock now: what the title bar had), then a sentence that counts what is waiting, the counts in bold ("You
+have 1 reply owed, 1 thing to do and 2 things coming up.", plurals from resources; "Nothing needs you right now." when there is
+nothing, "Nothing kept yet." with the old line about sharing when the memory is empty). Then the gentle prompts (D203), the open-loops
+row, and the sections under small uppercase letter-spaced labels: TODAY (dates found for today and promises due today or late), NEEDS
+YOU (reply-owed and follow-up cards, then the other promises) as task rows inside one white card, and COMING UP (trips and dates found
+in what was kept) as wide cards in a horizontal row, each with its facts as pills, a picture when there is one, and its two buttons
+("Dismiss" grey beside "Add to calendar" in the accent). A task row's circle is its "I replied" or "Done" (the same action the button
+was, said to TalkBack as "I replied: Riya asked about Friday"); a tap on its words opens what it is about (the card's "Open"); its
+"more" button (named "More options for ...", as the feedback button was) shows why it is there (the ranking's line and the card's own
+sentence, D170) and holds everything else: "Draft a reply", "Tomorrow", "Dismiss", AI from Atom, "Not important", "More like this".
+Cards below the priority line stay behind "N more for later". Everything is a two-column staggered grid of capture tiles
+(`LazyVerticalStaggeredGrid`) grouped by day under the same labels, each day's label opening that day (D153), with the filters as pills
+above. Search is no longer a field at the top: the floating bar at the bottom holds a round "me" button (a person glyph, never a photo;
+it opens Settings), the For you | Everything switch, a round search button that opens the field over the top (back or its close button
+closes it), and a round accent "+" that opens the capture sheet; the big "Add" button of the shell is gone. Where the bar is narrow (the list pane when unfolded) the switch shows the
+unchosen side as its icon only, still named for TalkBack. Content scrolls under the bar and leaves room for it at its end. The unfolded two-pane layout is unchanged: Home is the list pane, with its own bar; what is open
+beside it is ringed in the accent. Every action Home had is still there and named for TalkBack; nothing in the models changed. The
+circle does not offer Undo: done had no Undo before and adding one is a change of behaviour for a later part.
+
+**D203. Tone: fewer words, no alarms.** The prompts (save your backup words, set up Engram, what matters to you) are suggestion cards: a
+title, one line, a grey "Not now" beside the one thing to do, a soft blue icon; never a warning colour or a bordered alert. No "Why you
+are seeing this" block on the list: the reason moved behind each row's "more" button, word for word. Red stays for real errors. What is
+sensitive, forgotten or only on this phone is still said wherever it was said; part 1 removes no safety text.
+
+**D204. Lock and first run: a calm page.** A big title, a short line, and at the foot one accent miuix button ("Unlock", "Start") with
+the other choice as plain accent text ("Use my backup words", "Restore from a backup"); the no-screen-lock way in stays a grey button,
+so it never looks like the way forward (D20). A problem is said in red and read out by TalkBack. The building block (`CalmPage`) is
+shared for other full pages. The words typed to recover and the restore step keep their layout and take the new theme.
+
+**D205. Shared building blocks, in `ui/common`.** `SectionLabel`, `GroupCard`, `PillChip`, `SuggestionCard`, `TaskRow`, `EventCard`,
+`CaptureTile`, `FloatingBottomBar` with `BarButton` and `SegmentedPill`, `CalmPage` with `CalmTitle`, `CalmText`, `MainButton` and
+`QuietTextButton`, and `BlockDefaults` for their sizes. Each is drawn with miuix, keeps 48 dp targets and TalkBack labels, and says in
+its KDoc what it is for, so the later parts rebuild the item page, the capture sheet, Settings, open loops, people, the Day page, briefs,
+what matters and setup from them rather than drawing each screen anew. Material components stay where miuix has none yet (menus, the
+search field, date pickers).
+
+**D206. The screenshots show the new look.** The JVM screenshots in `docs/screens` are drawn again with the new theme (light and dark,
+phone and unfolded). The made-up reply card in the screenshot data now carries the card engine's own actions ("Open", "Draft a reply",
+"I replied", "Tomorrow", "Dismiss"), so the pictures show what a phone shows. The pictures come from Robolectric's
+software drawing, so the exact corner curve, the font and the shadows on a real phone have not been checked against them.
