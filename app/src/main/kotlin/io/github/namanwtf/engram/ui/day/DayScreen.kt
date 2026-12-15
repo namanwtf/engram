@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -703,7 +704,8 @@ private fun DeleteHourDialog(day: Day?, onDismiss: () -> Unit, onDelete: (from: 
         ),
     ) {
         val colors = MiuixTheme.colorScheme
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.secondaryVariant)) {
+        // one choice of many: TalkBack hears the hours as one group of radio buttons
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.secondaryVariant).selectableGroup()) {
             for (h in hours) {
                 val chosen = h.from == picked
                 Row(

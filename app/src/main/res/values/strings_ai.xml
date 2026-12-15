@@ -67,7 +67,6 @@
 
     <!-- item screen -->
     <string name="ai_open_in_atom">Open in Atom</string>
-    <string name="item_more">More</string>
     <string name="ai_open_in_atom_note">This sends the item’s text to Atom. Atom may use a cloud model, depending on Atom’s own settings. Engram cannot see what happens after that.</string>
     <string name="ai_open_in_atom_failed">Atom could not be opened.</string>
     <string name="ai_open_atom_failed">Atom could not be opened.</string>
