@@ -70,6 +70,7 @@ and, where it needs Android, by instrumented tests on the CI emulators (API 29 a
 | AI from Atom, off by default ([protocol](spec/cosmos-link-v1-ai.md)); Atom does not offer the AI role yet, so only Open in Atom works end to end | 0.3.0 |
 | Setup and source health; automatic encrypted backup to a folder; calls and places (off by default, kept out of Cosmos Link and the AI); Day page; what matters to you; people and open loops; screenshots with previews, and clearing old ones only on your tap; morning brief and night review | 0.4.0 |
 | A calmer look in the HyperOS style (miuix): Home with one counting sentence, rows with a circle to tick and Undo, a grid of everything, calm item, Day, search, brief, Settings, people and restore pages | 0.5.0 |
+| The last older screens in the calm look: naming a place, source explanations, the reply draft, card confirmations and the page where another app asks for access | 0.5.1 |
 
 See [docs/decisions.md](docs/decisions.md), [docs/threat-model.md](docs/threat-model.md) (the design the code is held to) and
 [docs/architecture.md](docs/architecture.md). Builds are made on GitHub Actions only.

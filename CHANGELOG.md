@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.1
 
 The last places that kept their older look in 0.5.0 now have the calm look too. What they do has not changed: the same buttons,
 the same answers, the same words.
