@@ -18,4 +18,5 @@
     <string name="ai_work_short">Work only. Personal things never go to the cloud.</string>
     <string name="ui_more_for">More for %1$s</string>
     <string name="calls_places_off">Off. Switch it on in Sources.</string>
+    <string name="loop_done_for">Done: %1$s</string>
 </resources>
