@@ -70,6 +70,9 @@ jobs:
           target: ${{ matrix.target }}
           profile: pixel_6
           ram-size: 3072M
+          # The API 29 image gives an app only 16 MB of heap by default, far less than any phone Engram targets (D250);
+          # decoding a 2000-pixel picture (12 MB) then fails with OutOfMemoryError depending on what earlier tests left behind.
+          heap-size: 512M
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           script: |

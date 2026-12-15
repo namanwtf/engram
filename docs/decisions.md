@@ -2033,3 +2033,11 @@ Settings (secure dialogs, D100, D224), Android's date and time pickers, the menu
 What is not checked without a phone: the dialogs over the keyboard while the draft is edited, the approval page reached from a real
 second app (the instrumented test checks the caller rule, not the look), the insets on a phone with a cut-out, and TalkBack on the
 pills and the stacked buttons.
+
+## 2026-12-15 (emulator heap)
+
+**D250. The instrumented tests run with a 512 MB app heap.** The API 29 emulator image gave each app a 16 MB heap, far below any
+phone Engram is for (the owner's phone allows hundreds of megabytes). `ModelsInstrumentedTest.aLargePictureIsDecodedAtMostAtTheDetectorsSize`
+decodes a picture at the detector's 2000-pixel cap, one 12 MB bitmap, and twice failed with OutOfMemoryError depending on what
+earlier tests had left on the heap. The emulator now gets `heap-size: 512M`. The decoding cap is unchanged, and the test still checks
+it; only the emulator's heap is made closer to a real phone.
