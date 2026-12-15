@@ -50,7 +50,7 @@ fun CaptureRow(
     // a call or a stay is said from what was kept, in the phone's language (D140, D141)
     val local = localTitle(item)
     val title = local ?: item.displayTitle().ifEmpty { kind }
-    val summary = supporting ?: if (local != null) "" else item.displaySummary()
+    val summary = secondLine(title, supporting ?: if (local != null) "" else item.displaySummary())
     Row(
         modifier.fillMaxWidth().background(if (selected) colors.tertiaryContainer else Color.Transparent),
         verticalAlignment = Alignment.CenterVertically,
@@ -85,4 +85,15 @@ fun CaptureRow(
         }
         trailing?.invoke()
     }
+}
+
+/**
+ * The grey line under a row's [title], or "" when it would only say the title again: the same words, or words that start with the
+ * title (a search snippet "Riya asked about Friday dinner" under "Riya asked about Friday"). Case and spaces at the ends do not count.
+ */
+internal fun secondLine(title: String, line: String): String {
+    val t = title.trim()
+    val l = line.trim()
+    if (t.isEmpty()) return l
+    return if (l.startsWith(t, ignoreCase = true)) "" else l
 }
