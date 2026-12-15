@@ -2,7 +2,6 @@
 <!-- Screenshots: reading their text within a week, and old images the person may not need (D190 to D195). -->
 <resources>
     <string name="settings_screenshots">Screenshots</string>
-    <string name="settings_screenshots_body">Reading their text, and old images you may not need</string>
 
     <!-- health line and the item screen (D191) -->
     <plurals name="health_text_waiting">

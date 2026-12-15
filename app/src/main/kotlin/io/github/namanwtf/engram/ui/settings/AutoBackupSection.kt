@@ -12,7 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Remove
-import androidx.compose.material3.LinearProgressIndicator
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -109,7 +109,7 @@ fun AutoBackupContent(view: AutoBackupView, actions: AutoBackupActions) {
                     val pct = (running.fraction * 100).toInt()
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
                         Text(stringResource(if (running.checking) R.string.autobackup_checking else R.string.autobackup_writing, pct), fontSize = 16.sp, color = colors.onSurface)
-                        LinearProgressIndicator(progress = { running.fraction }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+                        LinearProgressIndicator(progress = running.fraction, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
                         Text(stringResource(R.string.autobackup_keep_open), fontSize = 14.sp, color = colors.onSurfaceVariantSummary)
                     }
                     ArrowRow(title = stringResource(R.string.action_cancel), onClick = actions::cancel)

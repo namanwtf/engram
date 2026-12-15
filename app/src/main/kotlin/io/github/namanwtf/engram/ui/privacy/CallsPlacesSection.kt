@@ -27,6 +27,7 @@ import io.github.namanwtf.engram.ui.common.CalmDialog
 import io.github.namanwtf.engram.ui.common.DialogButtons
 import io.github.namanwtf.engram.ui.common.DialogText
 import io.github.namanwtf.engram.ui.common.Format
+import io.github.namanwtf.engram.ui.common.InfoDialog
 import io.github.namanwtf.engram.ui.common.LargeTitlePage
 import io.github.namanwtf.engram.ui.common.NoteRow
 import io.github.namanwtf.engram.ui.common.PlainRow
@@ -73,9 +74,12 @@ fun CallsPlacesPage(state: CallsPlacesState, callsOn: Boolean, placesOn: Boolean
         item(key = "places") {
             SourceGroup(CaptureSource.PLACES, placesOn, state, actions, onPause = { pausing = it.wire }, onDelete = { deleting = it.wire }) {
                 if (placesOn) {
+                    var gpsInfo by rememberSaveable { mutableStateOf(false) }
+                    if (gpsInfo) InfoDialog(stringResource(R.string.places_gps), stringResource(R.string.places_gps_body)) { gpsInfo = false }
                     SwitchRow(
                         title = stringResource(R.string.places_gps), checked = state.gps && state.precise, onCheckedChange = actions::setGps,
-                        enabled = state.precise, summary = stringResource(R.string.places_gps_body),
+                        enabled = state.precise, summary = stringResource(R.string.places_gps_short),
+                        info = { gpsInfo = true }, infoDescription = stringResource(R.string.ui_about_source, stringResource(R.string.places_gps)),
                         warning = if (!state.precise) stringResource(R.string.places_gps_needs_precise) else null,
                     )
                     if (!state.precise) NoteRow(stringResource(R.string.places_coarse_note))

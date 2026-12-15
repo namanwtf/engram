@@ -78,8 +78,8 @@
     <!-- sources, short lines -->
     <string name="source_share_short">Things you share to Engram</string>
     <string name="source_tile_short">One tap from Quick Settings</string>
-    <string name="source_voice_short">Voice notes you record</string>
-    <string name="source_camera_short">Pictures you add</string>
+    <string name="source_voice_short">Recorded only between your two taps</string>
+    <string name="source_camera_short">Only the pictures you choose with Add</string>
     <string name="source_screenshot_short">New screenshots on this phone</string>
     <string name="source_notification_short">Notifications from apps you pick</string>
     <string name="source_calendar_short">Calendars you choose, read only</string>
@@ -87,15 +87,10 @@
     <!-- Settings -->
     <string name="settings_title">Settings</string>
     <string name="settings_sources">Sources</string>
-    <string name="settings_sources_body">What Engram may keep</string>
     <string name="settings_backup">Backup</string>
-    <string name="settings_backup_body">Backup words, export and restore</string>
     <string name="settings_models">Models</string>
-    <string name="settings_models_body">Reading pictures and voice, on this phone</string>
     <string name="settings_privacy">Privacy</string>
-    <string name="settings_privacy_body">Screenshots, lock, activity log, other apps</string>
     <string name="settings_forget">Forget</string>
-    <string name="settings_forget_body">Remove a source or everything</string>
     <string name="privacy_hide_screens">Hide Engram in screenshots and recent apps</string>
     <string name="privacy_hide_screens_body">When on, screenshots and screen recordings of Engram come out blank, and the recent apps view shows no picture of it.</string>
 

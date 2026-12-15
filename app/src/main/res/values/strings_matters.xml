@@ -2,7 +2,6 @@
 <resources>
     <!-- Settings: What matters to me (D170 to D174) -->
     <string name="settings_matters">What matters to me</string>
-    <string name="settings_matters_body">People, goals, and what is work</string>
     <string name="matters_intro">Engram uses this to choose what For you shows first, and to say why. It stays on this phone, inside the locked memory.</string>
 
     <string name="matters_people">Important people</string>

@@ -2,7 +2,6 @@
 <resources>
     <!-- Settings > Set up Engram (D120) -->
     <string name="settings_setup">Set up Engram</string>
-    <string name="settings_setup_body">Permissions, running in the background, models and backup, step by step</string>
     <string name="setup_intro">Each step says why it helps. Do them at your pace: Engram works without the ones you skip.</string>
     <plurals name="setup_progress">
         <item quantity="one">%1$d of %2$d step done</item>

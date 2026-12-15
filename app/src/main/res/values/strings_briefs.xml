@@ -161,7 +161,6 @@
 
     <!-- Settings -->
     <string name="settings_briefs">Morning brief and night review</string>
-    <string name="settings_briefs_body">Two notifications a day at most, at times you choose</string>
     <string name="brief_settings_intro">Engram works these out while it is open and keeps only what the notification needs, sealed on this phone. It never opens your memory to post them.</string>
     <string name="brief_settings_morning">Morning brief</string>
     <string name="brief_settings_morning_body">Today\'s events, what is due, open loops</string>

@@ -19,4 +19,5 @@
     <string name="ui_more_for">More for %1$s</string>
     <string name="calls_places_off">Off. Switch it on in Sources.</string>
     <string name="loop_done_for">Done: %1$s</string>
+    <string name="places_gps_short">Now and then, after you have moved. Off: only the location other apps asked for.</string>
 </resources>

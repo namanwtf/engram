@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.LinearProgressIndicator
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text as M3Text
 import androidx.compose.material3.TextButton
@@ -130,7 +130,7 @@ fun ExportContent(
                 is ExportStage.Writing -> {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
                         Text(stringResource(if (s.checking) R.string.export_checking else R.string.export_writing, (s.fraction * 100).toInt()), fontSize = 16.sp, color = colors.onSurface)
-                        LinearProgressIndicator(progress = { s.fraction }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+                        LinearProgressIndicator(progress = s.fraction, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
                         Text(stringResource(R.string.export_keep_open), fontSize = 14.sp, color = colors.onSurfaceVariantSummary)
                     }
                     ArrowRow(title = stringResource(R.string.action_cancel), onClick = onCancel)

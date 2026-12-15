@@ -28,7 +28,7 @@
     <string name="link_unlock_prompt_subtitle">An app is asking to use your memory</string>
 
     <string name="privacy_apps">Other apps</string>
-    <string name="privacy_apps_body">Apps that can read or add to your memory on this phone. Nothing leaves the phone. Every use is in the log below.</string>
+    <string name="privacy_apps_body">Apps that can read or add to your memory on this phone. Nothing leaves the phone. Every use is in Settings, Activity log.</string>
     <string name="privacy_apps_none">No app has been allowed.</string>
     <string name="privacy_pending">Waiting for your tap</string>
     <string name="privacy_pending_body">An app asked for these. Nothing happens unless you confirm.</string>
