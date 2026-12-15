@@ -144,6 +144,7 @@
     <string name="confirm_calendar_body">Engram will open your calendar app with the details of \"%1$s\". Nothing is added until you save it there.</string>
     <string name="confirm_generic_body">Do this for \"%1$s\"?</string>
     <string name="draft_title">Draft</string>
+    <string name="draft_field">Your message</string>
     <string name="draft_hint">Edit it here, then send it from the app you choose. Engram never sends anything.</string>
 
     <!-- timeline -->

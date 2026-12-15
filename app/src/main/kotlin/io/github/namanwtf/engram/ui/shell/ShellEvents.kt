@@ -8,17 +8,9 @@ import android.content.Intent
 import android.os.Build
 import android.os.PersistableBundle
 import android.provider.CalendarContract
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,16 +18,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
+import io.github.namanwtf.engram.ui.common.CalmDialog
+import io.github.namanwtf.engram.ui.common.CalmTextField
+import io.github.namanwtf.engram.ui.common.DialogButton
+import io.github.namanwtf.engram.ui.common.DialogText
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.link.AiClient
 import io.github.namanwtf.engram.ui.state.SessionModels
 import io.github.namanwtf.engram.ui.state.UiEvent
-import io.github.namanwtf.engram.ui.theme.Spacing
 import kotlinx.coroutines.launch
 
 /** Reacts to the one-off events: a short message, a jump to a memory, handing a calendar entry to the calendar app. */
@@ -98,25 +91,19 @@ private fun openUrl(context: Context, url: String, models: SessionModels) {
 fun DraftDialog(initial: String, onShown: (Int) -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     var text by remember(initial) { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.draft_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                Text(stringResource(R.string.draft_hint), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
-                OutlinedTextField(text, { text = it }, minLines = 3, modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp))
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { share(context, text, onShown) }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_share)) }
-        },
-        dismissButton = {
-            Column {
-                TextButton(onClick = { copy(context, text); onShown(R.string.msg_copied) }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_copy)) }
-                TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_close)) }
-            }
-        },
-    )
+    CalmDialog(
+        title = stringResource(R.string.draft_title),
+        onDismiss = onDismiss,
+        buttons = listOf(
+            // three buttons are stacked, the accent one first: Share, Copy, Close
+            DialogButton(stringResource(R.string.action_copy), { copy(context, text); onShown(R.string.msg_copied) }),
+            DialogButton(stringResource(R.string.action_close), onDismiss),
+            DialogButton(stringResource(R.string.action_share), { share(context, text, onShown) }, primary = true),
+        ),
+    ) {
+        DialogText(stringResource(R.string.draft_hint))
+        CalmTextField(text, { text = it }, label = stringResource(R.string.draft_field), minLines = 3)
+    }
 }
 
 internal fun copy(context: Context, text: String) {
