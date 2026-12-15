@@ -1883,11 +1883,12 @@ artifact), and its manifest declares nothing but its package and minSdk 24, so t
 dropdown row (`WindowDropdownPreference`); the arrow, switch and choice rows are drawn on miuix's `BasicComponent` in `ui/common`
 (D222), because miuix's own switch row puts the switch beside the row as a second TalkBack target.
 
-**D221. One page shape for Settings: a large title that folds into the bar.** `LargeTitlePage` (`ui/common/SettingsBlocks.kt`): a grey
-page, a back arrow, the page's name in 32 sp at the top of the list, and the same name in the bar once the list has scrolled. The list
-is lazy and stays at a readable width in the middle of a wide window. It is drawn by Engram rather than with miuix's `TopAppBar`,
-whose large and small titles are both in the tree, so TalkBack read the name twice; here the small title is hidden from TalkBack while
-the large one shows. Every Settings page, Set up Engram, What matters, open loops and a person's page use it.
+**D221. One page shape for Settings: the shared large title over a lazy list.** Every Settings page, Set up Engram, What matters,
+open loops and a person's page are a `LazyTitlePage` (`ui/common/SettingsBlocks.kt`): part 2's `LargeTitlePage` (D210; miuix's large
+title on the grey page, folding into the bar as the content scrolls, a back arrow, round actions) with a lazy list of grouped cards
+inside it, kept at a readable width in the middle of a wide window, and an optional bar at the foot (the buttons of a review). There is
+one large-title page in the app; Settings only adds the list. (Before part 2 was merged this part drew its own title; it was folded
+into part 2's when both met.)
 
 **D222. Rows in white cards, with small grey titles.** A page is groups: a small grey title (a heading to TalkBack, in the grey that
 passes 4.5:1), a white card of rows, an optional short grey line under it. The rows are `ArrowRow` (opens something: an icon in a soft
@@ -1904,11 +1905,15 @@ Other apps and the Activity log were parts of the Sources and Privacy pages; the
 `SettingsPage` gains `CALLS_PLACES`, `LOCK`, `LINK` and `ACTIVITY`; a page is saved by name, as before, so a saved stack still opens.
 
 **D224. Calm dialogs; the word dialogs stay secure.** Confirmations (forget a source, forget everything, delete the vault, a model's
-fingerprint, pause or delete calls and places, merge or forget a person, set up steps) are miuix dialogs (`CalmDialog`,
-`CalmConfirmDialog`, `CalmTypedConfirmDialog`): at the bottom of a phone, in the middle of a wide screen, the same title, the same
-words and the same typed phrase (matched as before: spaces around it and letter case aside). The dialogs where backup words are shown or
-typed (type your words, the export phrase) and the request of another app keep Material's dialog: miuix's window cannot be made secure
-or hardened against overlays, and those must be. Date and time pickers stay Material (miuix has none).
+fingerprint, pause or delete calls and places, merge or forget a person, set up steps) use part 2's `CalmDialog` and
+`CalmConfirmDialog` (D210): at the bottom of a phone, in the middle of a wide screen, the same title, the same words. Settings adds
+`dialogButtons` (the usual Cancel and confirm, red words when it forgets), `InfoDialog` (a reason with Close) and
+`CalmTypedConfirmDialog` (the button works only once the phrase is typed, matched as before: spaces around it and letter case aside).
+Part 2's `CalmTextField` gains three optional parameters, `error` (a red line under it, read out, and a red edge), `enabled` and
+`words` (the password keyboard of backup words: no suggestions, no learning, no capitals), and its label is drawn in the readable grey
+(4.5:1, D201) instead of miuix's lighter one, which measured about 2:1 on its box. The dialogs where backup words are shown or typed
+(type your words, the export phrase) and the request of another app keep Material's dialog: miuix's window cannot be made secure or
+hardened against overlays, and those must be. Date and time pickers stay Material (miuix has none).
 
 **D225. Long reasons behind "Learn more"; safety lines stay.** Where a page explained itself in a paragraph, the paragraph moved
 behind a "Learn more" row or an "About" button beside the switch (AI from Atom's modes, why each source is asked for, using GPS now
