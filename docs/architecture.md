@@ -176,13 +176,22 @@ prepared-while-quiet are kept per day and shown in Settings > Privacy.
        | Share | Edit (title, summary, text) | Open in Atom ──► "Why Engram noticed this" (folded) ──► Forget
  Day: stays, "moving"/"not known" gaps, meetings, calls, notifications by app and hour, captures, promises, reminders, things due
        under hour labels, in white cards; row menus: name the place | change who a call was with | Edit | Not part of my day; top bar: Add a note | Delete an hour of places and calls
- Settings (gear): Set up Engram (steps, source health) | What matters to me | Morning brief and night review (switches, times, lines or counts) | Sources | Screenshots (reading, old images ──► Old screenshots you may not need) | Backup (words, export, restore while empty) | Models | Privacy (screenshot switch, lock, log, other apps) | Forget
+ Settings (gear): Set up Engram (steps, source health)
+   You: What matters to me | Morning brief and night review (switches, times, lines or counts)
+   What Engram keeps: Sources | Screenshots (reading, old images ──► Old screenshots you may not need) | Calls and places
+   Safety: Backup (words, export, restore while empty) | Privacy (screenshot switch, AI, numbers) | Lock
+   Advanced: Models | Other apps | Activity log;  Forget (red, last)
 ```
 
 `NavState` keeps a destination (Home or Settings) and a stack of opened things (item, person, open loops, Settings page, day, brief), ids, dates and a brief's kind only,
 saved with the Activity. An open day takes the list's place on a wide screen, with what is opened from it beside it (D153). `MainShell` shows the list and the opened thing side by side when the window is not compact (`WindowSizeClass`), else one at
 a time. The screens are split into a stateful wrapper and a stateless part (`HomeContent`, `ItemDetailContent`, `CaptureSheetContent`,
-`DayContent`, `BriefContent`, `VoiceRecordContent`, `BackupContent`, `FirstRunContent`, `LockContent`, `OpenLoopsContent`, `PersonBody`), which the JVM screenshot tests draw (docs/screens).
+`DayContent`, `BriefContent`, `VoiceRecordContent`, `BackupContent`, `FirstRunContent`, `LockContent`, `OpenLoopsContent`, `PersonContent`,
+`RestoreContent`, `RecoveryContent`, and each Settings page: `SourcesPage`, `PrivacyPage`, `LockPage`, `LinkPage`, `ActivityPage`, `ForgetPage`,
+`CallsPlacesPage`, `ScreenshotsContent`, `BriefSettingsContent`, `SetupContent`, `MattersContent`, `ModelsContent`), which the JVM screenshot
+tests draw (docs/screens). The Settings pages are built from `ui/common/SettingsBlocks.kt` (`SettingsPage`'s list page, `SettingsGroup`,
+the rows, D220 to D224) and `ui/common/PageBlocks.kt` (the calm dialogs, D210); a Settings page's actions are an interface with no-op
+defaults (`PrivacyActions`, `CallsPlacesActions`, `ShotsActions`, ...).
 
 ## Autonomy ladder
 

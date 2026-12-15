@@ -33,6 +33,15 @@ day. It looks the same on every phone, and nothing it does has changed.
 - Dialogs have the new look too: the same questions, grey buttons, blue for the way forward and red words for what deletes.
 - Easier to read: "Saved" on an AI answer is grey and readable, a section heading wraps at a large font size instead of being cut,
   and a search result no longer repeats its title on the line under it (only what it adds is shown).
+- Settings is a list in four groups: You, What Engram keeps, Safety and Advanced, with Set up Engram at the top and Forget in red
+  at the bottom. Calls and places, Lock, Other apps and the Activity log are pages of their own now, so each page is short.
+- Every Settings page has a large title that moves into the bar as you scroll, and its settings are rows in white cards: a switch
+  row is one switch for TalkBack, and the longer reason behind a setting opens from "Learn more" or the small "i" beside it.
+- Confirmations open as calm dialogs at the bottom of the screen, with the same questions and the same phrase to type before
+  anything is forgotten. The dialogs where backup words are shown or typed stay as they were, hidden from screenshots.
+- Open loops: each one is a row with a circle to tick it done, grouped under the person's initial, with the reasons and the snoozes
+  behind the three dots. A person's page has their name as the title and the facts (memories, calls, last in touch) as small pills.
+- Restoring from an export and typing your backup words are calm pages, like the lock screen, with one field for the 17 words.
 - Other screens take the new colours and corners now; they get the new layout in the next updates.
 
 ## 0.4.0

@@ -1871,6 +1871,82 @@ other skins, back gestures and predictive back on them, `FLAG_SECURE` on those w
 large title folding on a real scroll, and TalkBack reading the new rows in order. The JVM pictures use Robolectric's software
 drawing; contrast was worked out from the colours (D201), not measured on a display.
 
+## 2026-12-15 (settings in the miuix look, UI redesign part 3)
+
+Part 3 of the redesign moves Settings and every page under it, Privacy, Set up Engram, What matters, open loops, a person's page and
+the two pages where backup words are typed (restore, recovery) to the HyperOS look of D200 to D206. Nothing they do has changed: the
+same switches, the same questions before anything is forgotten, the same typed phrases, the same secure windows while words are typed.
+
+**D220. miuix-preference 0.9.4 for the settings rows.** `top.yukonga.miuix.kmp:miuix-preference` 0.9.4, the same project and release
+as `miuix-ui` (D200); Apache-2.0 (its POM). It moves no resolved version (the dependency report gains only it and its Android
+artifact), and its manifest declares nothing but its package and minSdk 24, so the manifest check passes on both APKs. Engram uses its
+dropdown row (`WindowDropdownPreference`); the arrow, switch and choice rows are drawn on miuix's `BasicComponent` in `ui/common`
+(D222), because miuix's own switch row puts the switch beside the row as a second TalkBack target.
+
+**D221. One page shape for Settings: a large title that folds into the bar.** `LargeTitlePage` (`ui/common/SettingsBlocks.kt`): a grey
+page, a back arrow, the page's name in 32 sp at the top of the list, and the same name in the bar once the list has scrolled. The list
+is lazy and stays at a readable width in the middle of a wide window. It is drawn by Engram rather than with miuix's `TopAppBar`,
+whose large and small titles are both in the tree, so TalkBack read the name twice; here the small title is hidden from TalkBack while
+the large one shows. Every Settings page, Set up Engram, What matters, open loops and a person's page use it.
+
+**D222. Rows in white cards, with small grey titles.** A page is groups: a small grey title (a heading to TalkBack, in the grey that
+passes 4.5:1), a white card of rows, an optional short grey line under it. The rows are `ArrowRow` (opens something: an icon in a soft
+blue circle, a title, an optional summary or value, a chevron; red words for forgetting), `SwitchRow` (the whole row is one switch to
+TalkBack; an optional 48 dp "About" button before the switch opens the longer reason), `ChoiceRow` (one of a few, a radio button to
+TalkBack, a blue check), `DropdownRow` (a short choice whose value is drawn in the readable grey, not miuix's lighter one), and
+`TextRow`, `NoteRow`, `ValueRow` for what cannot be tapped. Small buttons inside a card (`SmallButton`, `RowButtons`) wrap to the next
+line at a large font size instead of cutting words. They are shared in `ui/common` with KDoc because every page here uses them.
+
+**D223. Settings in four groups, Forget last.** The list starts with Set up Engram, then You (What matters to me, Morning brief and
+night review), What Engram keeps (Sources, Screenshots, Calls and places), Safety (Backup, Privacy, Lock) and Advanced (Models, Other
+apps, Activity log); Forget is alone at the bottom in red, and "Nothing leaves this phone" closes the list. Calls and places, Lock,
+Other apps and the Activity log were parts of the Sources and Privacy pages; they are pages of their own now, so each page is short.
+`SettingsPage` gains `CALLS_PLACES`, `LOCK`, `LINK` and `ACTIVITY`; a page is saved by name, as before, so a saved stack still opens.
+
+**D224. Calm dialogs; the word dialogs stay secure.** Confirmations (forget a source, forget everything, delete the vault, a model's
+fingerprint, pause or delete calls and places, merge or forget a person, set up steps) are miuix dialogs (`CalmDialog`,
+`CalmConfirmDialog`, `CalmTypedConfirmDialog`): at the bottom of a phone, in the middle of a wide screen, the same title, the same
+words and the same typed phrase (matched as before: spaces around it and letter case aside). The dialogs where backup words are shown or
+typed (type your words, the export phrase) and the request of another app keep Material's dialog: miuix's window cannot be made secure
+or hardened against overlays, and those must be. Date and time pickers stay Material (miuix has none).
+
+**D225. Long reasons behind "Learn more"; safety lines stay.** Where a page explained itself in a paragraph, the paragraph moved
+behind a "Learn more" row or an "About" button beside the switch (AI from Atom's modes, why each source is asked for, using GPS now
+and then, the restore's notes on models and calendars), word for word. What a person must see before deciding stays on the page,
+short: a source's one-line summary and when it last kept something, "Passive only", that every source starts off after a restore,
+that the backup words open a copy of the memory, that nothing is removed until you confirm. Two summaries on Sources that only
+repeated the source's name now say what is kept ("Only the pictures you choose with Add", "Recorded only between your two taps"), and
+Other apps points to the Activity log by name, since it is no longer below.
+
+**D226. Backup, automatic backup and export as cards.** The backup words sit in one card: what they are, the one warning on a soft blue
+callout, the words in a grid of three columns (numbered, monospace), and Copy and "I saved them" side by side (stacked at a large font
+size). Automatic backup, export and restore are groups under it, with their status lines and buttons in the cards. The screen stays
+secure while the words are shown (D106).
+
+**D227. Morning brief and night review.** Two switches with their times as rows ("Time: 7:30 AM", the allowed window under it), the
+note that the brief never opens the memory, then "Show a few lines" or "Counts only" as two choice rows with the lock-screen line
+under them. The time picker is Material's.
+
+**D228. Set up Engram and What matters.** Set up Engram is one card of steps (a soft round status icon, the step, why, its status in
+words and one action on the right), then how each source is doing. `ProblemRow` (the health line, also on Home) is a white card with
+small buttons; its parameters did not change. What matters to me is cards: important people with their monograms and a remove button,
+goals with edit and remove, Work or Personal as a dropdown per app and per person, what your taps taught with Undo, and what "Not
+important" hid, each with Undo.
+
+**D229. Open loops, a person, and the word pages.** An open loop is a row like Home's "Needs you" (D202): a circle to tick it done (said
+to TalkBack as "Done: <what>"), the words to open where it came from, and a "more" button with why it is open, where it came from,
+"Still open", "Open the app", the snoozes, a date and "Not a loop". The open loops page groups them under each person's monogram and
+name, in white cards, with I owe and Owed to me as a pill switch. A person's page has their name as the large title, their monogram
+and the facts as pills (memories, calls, the last 30 days, last in touch), "Important to you" as a switch, "You owe them" and "They owe
+you" as cards of the same rows, and their memories in a card with "Show more"; rename, merge, "This is not a person" and Forget (red)
+are behind the "more" button at the top. Restore from an export and Backup words (recovery) are calm pages like the lock screen (D204):
+a soft icon, a big title, one paragraph, one white field for the 17 words (no suggestions, no capitals, no learning), one blue
+button. Both keep the window secure while words are typed (D106), and keep the words only in memory, never in saved state.
+
+What is not checked without a phone: the miuix dialogs' position and the keyboard over them, TalkBack reading the rows on a real
+device, the dropdown's popup, the fold of a foldable between the two panes, and the
+pictures' fonts, which come from Robolectric's software drawing.
+
 ## 2026-12-15 (the miuix look, polish after review)
 
 Small fixes from an independent review of part 2. Numbered from D230, after part 3's D220 to D229.

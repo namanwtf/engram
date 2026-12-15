@@ -1,9 +1,11 @@
 # Screens
 
 Pictures of the main screens, drawn on the computer (no phone, no emulator) by JVM screenshot tests in
-`app/src/test/kotlin/io/github/namanwtf/engram/ui/screens/ScreensTest.kt` and, for the content pages, `ContentScreensTest.kt` beside it. Each screen is drawn light and dark, on a phone
+`app/src/test/kotlin/io/github/namanwtf/engram/ui/screens/ScreensTest.kt`, for the content pages `ContentScreensTest.kt` beside it, and
+for Settings' pages and the word-entry pages `SettingsScreensTest.kt`. Each screen is drawn light and dark, on a phone
 (`phone`) and on an unfolded foldable (`unfolded`, two panes). The capture choice sheet, the booking item and the 0.1.0 backup page are
-phone only, and so are those drawn at the largest font size (200 %) and those marked so below. The clock is fixed (Friday 11 December 2026, India time), so "Today" and every date in the pictures stay the same.
+phone only, and so are those drawn at the largest font size (200 %) and those marked so below. Settings' pages are drawn on a phone;
+Sources, Privacy and Set up Engram are also drawn unfolded, beside the Settings list (the two panes of a wide screen). The clock is fixed (Friday 11 December 2026, India time), so "Today" and every date in the pictures stay the same.
 
 | Screen | Files |
 |---|---|
@@ -33,8 +35,23 @@ phone only, and so are those drawn at the largest font size (200 %) and those ma
 | Settings, Backup: the backup words shown | `backup-words-*` |
 | Settings, Backup for a memory set up with 0.1.0 (phone only) | `backup-from-0.1.0-*` |
 | Lock | `lock-*` |
+| Settings, Sources (one notification source lost its access) | `settings-sources-*` |
+| Settings, Sources at the largest font size (200 %, phone only) | `settings-sources-font-200-*` |
+| Settings, Privacy: hide in screenshots, AI from Atom | `settings-privacy-*` |
+| Settings, Lock | `settings-lock-*` |
+| Settings, Other apps: a request waiting, one app's switches | `settings-other-apps-*` |
+| Settings, Activity log | `settings-activity-*` |
+| Settings, Forget | `settings-forget-*` |
+| Settings, Calls and places (places paused) | `settings-calls-places-*` |
+| Settings, Screenshots | `settings-screenshots-*` |
+| Settings, Morning brief and night review | `settings-briefs-*` |
+| Settings, Set up Engram | `settings-setup-*` |
+| Settings, What matters to me | `settings-matters-*` |
+| Settings, Models (nothing imported) | `settings-models-*` |
+| Restore from an export (first run, phone only) | `restore-*` |
+| Backup words: the phone's key is gone (phone only) | `recovery-*` |
 
-The words, items and people in the pictures are made up in the tests (`Fakes.kt`, and `DayFakes` in `ContentScreensTest.kt`); they are not from a real memory.
+The words, items and people in the pictures are made up in the tests (`Fakes.kt`, `DayFakes` in `ContentScreensTest.kt`, and `SettingsFakes.kt`); they are not from a real memory.
 
 ## Making them again
 

@@ -17,6 +17,7 @@ Only OSI-approved licences. Checked 2026-12-12 against each project's own licenc
 | Whisper tiny / base, multilingual (OpenAI), as ONNX exports (encoder, merged decoder) with their `tokenizer.json` and `generation_config.json` | speech to text (imported by the user; pin-table entries `speech-whisper-*`) | MIT (OpenAI's release of the code and weights); the label of each onnx-community repository is to be checked before it is pinned, see `docs/models.md` |
 | multilingual-e5-small | optional sentence embeddings (not in this version, D75) | MIT |
 | miuix 0.9.4 (`top.yukonga.miuix.kmp:miuix-ui`, with its own `miuix-core`, `miuix-squircle` and `miuix-shader`) | the HyperOS look: theme, cards, buttons, text, squircle corners (D200) | Apache-2.0 (checked in each package's POM, 2026-12-15) |
+| miuix-preference 0.9.4 (`top.yukonga.miuix.kmp:miuix-preference`, same project and release as miuix-ui) | the HyperOS settings rows: the dropdown row of Settings (D220) | Apache-2.0 (checked in the package's POM, 2026-12-15) |
 | material-color-utilities 5.0.1 (`com.materialkolor:material-color-utilities`, pulled in by miuix for its optional wallpaper colours, which Engram does not use) | not used by Engram's code; in the APK unless the shrinker drops it | MIT (checked in the package's POM); a Kotlin port of Google's material-color-utilities, which is Apache-2.0 |
 | Poko annotations 0.23.1 (`dev.drewhamilton.poko:poko-annotations`, pulled in by miuix) | compile-time annotations | Apache-2.0 (checked in the package's POM) |
 | JetBrains Compose Multiplatform 1.12.0 Android artifacts (`org.jetbrains.compose.*`, `org.jetbrains.androidx.lifecycle`, `org.jetbrains.androidx.savedstate`, pulled in by miuix) | thin Android aliases of the AndroidX Compose and lifecycle libraries above; Gradle resolves the real code to the AndroidX versions the app already pins | Apache-2.0 (checked in the packages' POMs) |
@@ -29,7 +30,8 @@ miuix moves two resolved versions: `androidx.navigationevent` from 1.1.0 to 1.1.
 AndroidX window-size-class already pinned (D200).
 
 miuix adds no permission, provider, service or receiver: its manifests declare none, and the manifest check of CI
-(`tools/ci/manifest_check.py`) passes on the debug and release APKs with it (D200).
+(`tools/ci/manifest_check.py`) passes on the debug and release APKs with it (D200). `miuix-preference` declares nothing either (its
+manifest has only its package name and minSdk 24) and moves no resolved version (D220).
 
 AI from Atom (D110) adds no library and no model: the client uses the Android SDK and the kotlinx.serialization already listed, and
 the models are Atom's.
