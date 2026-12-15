@@ -38,12 +38,15 @@ forgetting work as before; the one new action is Undo after you tick something d
   at the bottom. Calls and places, Lock, Other apps and the Activity log are pages of their own now, so each page is short.
 - Every Settings page has a large title that moves into the bar as you scroll, and its settings are rows in white cards: a switch
   row is one switch for TalkBack, and the longer reason behind a setting opens from "Learn more" or the small "i" beside it.
-- Confirmations open as calm dialogs at the bottom of the screen, with the same questions and the same phrase to type before
-  anything is forgotten. The dialogs where backup words are shown or typed stay as they were, hidden from screenshots.
+- Confirmations in Settings, on a thing you kept, on the Day page and on a person's page open as calm dialogs (at the bottom of
+  the screen on a phone), with the same questions and the same phrase to type before anything is forgotten. The dialogs that show
+  or ask for your backup words, and the one that confirms another app's request, stay as they were, hidden from screenshots.
 - Open loops: each one is a row with a circle to tick it done, grouped under the person's initial, with the reasons and the snoozes
   behind the three dots. A person's page has their name as the title and the facts (memories, calls, last in touch) as small pills.
 - Restoring from an export and typing your backup words are calm pages, like the lock screen, with one field for the 17 words.
-- The card that asks you to name a place you often visit keeps its older look for now.
+- A few places keep their older look for now: the card that asks you to name a place you often visit, the explanations shown
+  when you switch on a source, the reply draft, the question before a card's action leaves Engram (such as Add to calendar), and
+  the screen where another app asks for access. Date and time pickers and menus are Android's own.
 
 ## 0.4.0
 
