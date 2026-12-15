@@ -97,7 +97,7 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
         if (device !in devices) return
         run {
             rule.setContent {
-                EngramTheme(dark = dark, dynamic = false) {
+                EngramTheme(dark = dark) {
                     CompositionLocalProvider(LocalPictureLoader provides Fakes.pictures) {
                         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                             Box(Modifier.statusBarsPadding()) { content(device == Device.UNFOLDED) }
