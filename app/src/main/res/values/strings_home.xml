@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home in the miuix look (D202, D203): the headline of For you, with the numbers in bold. Each count is said in full ("2 replies owed"). -->
+    <plurals name="home_count_replies">
+        <item quantity="one">%d reply owed</item>
+        <item quantity="other">%d replies owed</item>
+    </plurals>
+    <plurals name="home_count_todo">
+        <item quantity="one">%d thing to do</item>
+        <item quantity="other">%d things to do</item>
+    </plurals>
+    <plurals name="home_count_coming">
+        <item quantity="one">%d thing coming up</item>
+        <item quantity="other">%d things coming up</item>
+    </plurals>
+    <string name="home_headline_1">You have %1$s.</string>
+    <string name="home_headline_2">You have %1$s and %2$s.</string>
+    <string name="home_headline_3">You have %1$s, %2$s and %3$s.</string>
+    <!-- the memory holds nothing yet: the headline, with home_empty under it -->
+    <string name="home_headline_empty">Nothing kept yet.</string>
+
+    <!-- the circle of a task row, to TalkBack: "I replied: Riya asked about Friday" -->
+    <string name="task_check">%1$s: %2$s</string>
+    <string name="home_search_open">Search</string>
+    <string name="home_search_close">Close search</string>
+</resources>

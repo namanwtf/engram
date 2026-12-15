@@ -13,14 +13,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
@@ -37,11 +32,9 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.ui.capture.CaptureSheet
 import io.github.namanwtf.engram.ui.common.LocalPictureLoader
 import io.github.namanwtf.engram.ui.state.SessionModels
@@ -93,21 +86,22 @@ fun MainShell(models: SessionModels) {
                 Modifier.fillMaxSize().padding(padding).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
             ) {
                 val twoPane = isTwoPane(maxWidth, maxHeight)
-                val fab: (@Composable () -> Unit)? = if (nav.dest == Dest.HOME && !showCapture) ({ AddButton { showCapture = true } }) else null
+                // "Add" is in Home's own floating bar (D202)
+                val add = { showCapture = true }
                 val top = nav.top
                 when {
                     // an open day takes the list's place; what was opened from it (or what it was opened from) is beside it (D153)
                     twoPane -> TwoPaneLayout(
-                        list = { ListContent(models, nav) },
+                        list = { ListContent(models, nav, onAdd = add) },
                         detail = {
                             val shown = if (nav.day != null) nav.besideDay else top
                             val back = if (nav.day != null) nav.besideDayCloses else nav.stack.size > 1
                             if (shown == null) DetailPlaceholder(nav.dest, day = nav.day != null) else DetailContent(models, nav, shown, showBack = back)
                         },
-                        fab = fab,
+                        fab = null,
                     )
                     top != null -> DetailContent(models, nav, top, showBack = true)
-                    else -> SinglePaneLayout(list = { ListContent(models, nav) }, fab = fab)
+                    else -> SinglePaneLayout(list = { ListContent(models, nav, onAdd = add) }, fab = null)
                 }
             }
         }
@@ -117,16 +111,7 @@ fun MainShell(models: SessionModels) {
     draft?.let { text -> DraftDialog(text, onShown = controller::message, onDismiss = { controller.draft.value = null }) }
 }
 
-/** The big "Add" button at the bottom of Home. */
-@Composable
-fun AddButton(onClick: () -> Unit) {
-    ExtendedFloatingActionButton(
-        onClick = onClick,
-        icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-        text = { Text(stringResource(R.string.capture_open)) },
-    )
-}
-
+/** One pane: the list, and [fab] (if any) floating at its bottom end. */
 @Composable
 fun SinglePaneLayout(list: @Composable () -> Unit, fab: (@Composable () -> Unit)?) {
     Box(Modifier.fillMaxSize()) {

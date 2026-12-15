@@ -38,7 +38,6 @@ import io.github.namanwtf.engram.ui.privacy.ExportContent
 import io.github.namanwtf.engram.ui.state.ExportStage
 import io.github.namanwtf.engram.ui.settings.SettingsList
 import io.github.namanwtf.engram.ui.settings.SettingsPage
-import io.github.namanwtf.engram.ui.shell.AddButton
 import io.github.namanwtf.engram.ui.shell.DetailPlaceholder
 import io.github.namanwtf.engram.ui.shell.Dest
 import io.github.namanwtf.engram.ui.shell.SinglePaneLayout
@@ -140,9 +139,9 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
         val list = @Composable {
             HomeContent(state, tab, FeedFilter.ALL, "", SearchState(), backupCard, open?.item?.id, noHome)
         }
-        val fab = @Composable { AddButton {} }
-        if (twoPane) TwoPaneLayout(list, detail = { if (open == null) DetailPlaceholder(Dest.HOME) else Item(open) }, fab = fab)
-        else SinglePaneLayout(list, fab)
+        // "Add" is in Home's own floating bar (D202)
+        if (twoPane) TwoPaneLayout(list, detail = { if (open == null) DetailPlaceholder(Dest.HOME) else Item(open) }, fab = null)
+        else SinglePaneLayout(list, fab = null)
     }
 
     @Composable

@@ -102,12 +102,15 @@ object Fakes {
     val replyCard = Card(
         "c-reply", CardKind.REPLY_OWED, "Riya asked about Friday", "\"Are we still on for Friday dinner?\"",
         "She asked a question two days ago and you have not answered.", "item:i-shot", 80, Sensitivity.PERSONAL, null,
-        listOf(CardAction("replied", "I replied", false), CardAction("snooze", "Later", false)),
+        listOf(
+            CardAction("open", "Open", false), CardAction("draft", "Draft a reply", false), CardAction("done", "I replied", false),
+            CardAction("snooze", "Tomorrow", false), CardAction("dismiss", "Dismiss", false),
+        ),
     )
     val travelCard = Card(
         "c-travel", CardKind.TRAVEL, "Flight to Delhi on Monday", "6E 2134 · 9:40 · PNR ABX12K",
         "A booking you shared is three days away.", "item:i-flight", 70, Sensitivity.PERSONAL, null,
-        listOf(CardAction("add_to_calendar", "Add to calendar", false), CardAction("dismiss", "Dismiss", false)),
+        listOf(CardAction("open", "Open", false), CardAction("add_to_calendar", "Add to calendar", true), CardAction("dismiss", "Dismiss", false)),
     )
     val cards = listOf(replyCard, travelCard)
     val dates = listOf(DateEntry(hindi, today + DAY + 10 * HOUR, hindi.createdAt))

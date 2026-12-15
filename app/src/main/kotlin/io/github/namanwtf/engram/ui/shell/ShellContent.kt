@@ -33,9 +33,9 @@ import io.github.namanwtf.engram.ui.settings.SettingsPageScreen
 import io.github.namanwtf.engram.ui.state.SessionModels
 import io.github.namanwtf.engram.ui.theme.Spacing
 
-/** The list side: Home, or the list of Settings pages. The highlighted row is the one that was picked. */
+/** The list side: Home, or the list of Settings pages. The highlighted row is the one that was picked. [onAdd]: Home's "Add". */
 @Composable
-fun ListContent(models: SessionModels, nav: NavState) = CompositionLocalProvider(
+fun ListContent(models: SessionModels, nav: NavState, onAdd: () -> Unit = {}) = CompositionLocalProvider(
     LocalCallsPlaces provides models.local,
     LocalLoopsEntry provides LoopsEntry(models.loops) { nav.select(Detail.Loops) },
 ) {
@@ -59,6 +59,7 @@ fun ListContent(models: SessionModels, nav: NavState) = CompositionLocalProvider
             onOpenDay = { nav.openDay(it) },
             onOpenPage = { nav.openSettings(it) },
             onOpenBrief = { nav.openBrief() },
+            onAdd = onAdd,
         )
         Dest.SETTINGS -> SettingsList(
             selected = (first as? Detail.Settings)?.page,
