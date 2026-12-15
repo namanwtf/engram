@@ -1,9 +1,9 @@
 # Screens
 
 Pictures of the main screens, drawn on the computer (no phone, no emulator) by JVM screenshot tests in
-`app/src/test/kotlin/io/github/namanwtf/engram/ui/screens/ScreensTest.kt`. Each screen is drawn light and dark, on a phone
+`app/src/test/kotlin/io/github/namanwtf/engram/ui/screens/ScreensTest.kt` and, for the content pages, `ContentScreensTest.kt` beside it. Each screen is drawn light and dark, on a phone
 (`phone`) and on an unfolded foldable (`unfolded`, two panes). The capture choice sheet, the booking item and the 0.1.0 backup page are
-phone only, and so are the two drawn at the largest font size (200 %). The clock is fixed (Friday 11 December 2026, India time), so "Today" and every date in the pictures stay the same.
+phone only, and so are those drawn at the largest font size (200 %) and those marked so below. The clock is fixed (Friday 11 December 2026, India time), so "Today" and every date in the pictures stay the same.
 
 | Screen | Files |
 |---|---|
@@ -17,6 +17,16 @@ phone only, and so are the two drawn at the largest font size (200 %). The clock
 | An item with a picture | `item-picture-*` |
 | An item with a voice note | `item-voice-*` |
 | A booking with its one-tap actions | `item-booking-*` |
+| Add: recording a voice note (phone only) | `capture-voice-*` |
+| Search results; unfolded, beside the item opened | `search-*` |
+| Search with an Ask answer (phone only) | `search-ask-*` |
+| The Day page; unfolded, beside an item opened from it | `day-*` |
+| The Day page filtered to one person (phone only) | `day-person-*` |
+| A day with nothing kept (phone only) | `day-empty-*` |
+| The Day page at the largest font size (200 %, phone only) | `day-font-200-*` |
+| The morning brief | `brief-morning-*` |
+| The night review (phone only) | `brief-night-*` |
+| A morning with nothing due: the headline says so (phone only) | `brief-nothing-due-*` |
 | Open loops: what you owe, grouped by person | `loops-*` |
 | A person: header, what is open with them, recent | `person-*` |
 | Settings | `settings-*` |
@@ -24,13 +34,14 @@ phone only, and so are the two drawn at the largest font size (200 %). The clock
 | Settings, Backup for a memory set up with 0.1.0 (phone only) | `backup-from-0.1.0-*` |
 | Lock | `lock-*` |
 
-The words, items and people in the pictures are made up in the test (`Fakes.kt`); they are not from a real memory.
+The words, items and people in the pictures are made up in the tests (`Fakes.kt`, and `DayFakes` in `ContentScreensTest.kt`); they are not from a real memory.
 
 ## Making them again
 
 ```
 export ANDROID_HOME=/opt/android-sdk
 ./gradlew --no-daemon :app:testDebugUnitTest -Pscreenshots --tests '*ScreensTest*'
+# '*ScreensTest*' runs ContentScreensTest too
 ```
 
 The files are written here, replacing the old ones. Keep each under 300 KB (`ls -l docs/screens`).

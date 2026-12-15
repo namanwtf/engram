@@ -57,6 +57,7 @@ import io.github.namanwtf.engram.core.model.TranscriptInfo
 import io.github.namanwtf.engram.core.model.UserState
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.theme.EngramTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import org.junit.Rule
@@ -181,8 +182,9 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
 
     @Test fun captureSheet() = shoot("capture") {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), tonalElevation = 1.dp, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                Column(Modifier.padding(top = 24.dp)) {
+            // drawn as the miuix sheet draws it: the white of a card, round top corners, 24 dp at the sides
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), color = MiuixTheme.colorScheme.background) {
+                Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp)) {
                     CaptureSheetContent(
                         mode = CaptureMode.PICTURE, text = "Receipt for the new chair, keep for the warranty", onText = {},
                         picture = Fakes.picture(1), pictureFailed = false, saving = false, recording = false,
@@ -195,8 +197,9 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
 
     @Test fun captureChoose() = shoot("capture-choose", devices = listOf(Device.PHONE)) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                Column(Modifier.padding(top = 24.dp)) {
+            // drawn as the miuix sheet draws it: the white of a card, round top corners, 24 dp at the sides
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), color = MiuixTheme.colorScheme.background) {
+                Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp)) {
                     CaptureSheetContent(
                         mode = CaptureMode.CHOOSE, text = "", onText = {}, picture = null, pictureFailed = false, saving = false, recording = false,
                         onChoose = {}, onPickAgain = {}, onSave = {}, onCancel = {}, voiceRow = {},
