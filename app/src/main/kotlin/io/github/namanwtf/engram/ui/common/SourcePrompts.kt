@@ -1,20 +1,8 @@
 package io.github.namanwtf.engram.ui.common
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
@@ -22,8 +10,9 @@ import io.github.namanwtf.engram.capture.SourceAccess
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.ui.LocalEngramHost
 import io.github.namanwtf.engram.ui.state.FlowStep
+import io.github.namanwtf.engram.ui.state.SourcePrompt
 import io.github.namanwtf.engram.ui.state.SourceSwitches
-import io.github.namanwtf.engram.ui.theme.Spacing
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** The words of each step, per source. */
 private data class PromptText(@StringRes val title: Int, @StringRes val body: Int)
@@ -56,64 +45,62 @@ fun SourcePromptDialogs(switches: SourceSwitches) {
     val host = LocalEngramHost.current
     val p = prompt ?: return
     val source = p.source
-    val cancel = @Composable { TextButton(onClick = switches::dismissPrompt, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_cancel)) } }
+    SourcePromptDialog(
+        p,
+        onDismiss = switches::dismissPrompt,
+        onContinue = { host.onNeedsPermission(source) },
+        onOpenAppDetails = { host.perform(source, switches.openAppDetails(source)) },
+        onRetry = { host.perform(source, switches.retry(source)) },
+    )
+}
+
+/** One step of [SourcePromptDialogs], drawn from [p] alone (and so in the screenshots). Every way out but a button is [onDismiss]. */
+@Composable
+internal fun SourcePromptDialog(p: SourcePrompt, onDismiss: () -> Unit, onContinue: () -> Unit, onOpenAppDetails: () -> Unit, onRetry: () -> Unit) {
+    val source = p.source
+    val cancel = DialogButton(stringResource(R.string.action_cancel), onDismiss)
+    val tryAgain = DialogButton(stringResource(R.string.action_try_again), onRetry, primary = true)
     when (p.step) {
         FlowStep.EXPLAIN -> {
             val t = explainText(source, p.stage)
-            AlertDialog(
-                onDismissRequest = switches::dismissPrompt,
-                title = { Text(stringResource(t.title)) },
-                text = { Text(stringResource(t.body), Modifier.verticalScroll(rememberScrollState())) },
-                confirmButton = {
-                    TextButton(onClick = { host.onNeedsPermission(source) }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_continue)) }
-                },
-                dismissButton = { TextButton(onClick = switches::dismissPrompt, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_not_now)) } },
-            )
+            CalmDialog(
+                title = stringResource(t.title),
+                onDismiss = onDismiss,
+                buttons = listOf(
+                    DialogButton(stringResource(R.string.action_not_now), onDismiss),
+                    DialogButton(stringResource(R.string.action_continue), onContinue, primary = true),
+                ),
+            ) { DialogText(stringResource(t.body)) }
         }
         FlowStep.PERMANENTLY_DENIED -> {
             val t = settingsText(source)
-            AlertDialog(
-                onDismissRequest = switches::dismissPrompt,
-                title = { Text(stringResource(t.title)) },
-                text = { Text(stringResource(t.body), Modifier.verticalScroll(rememberScrollState())) },
-                confirmButton = {
-                    TextButton(onClick = { host.perform(source, switches.openAppDetails(source)) }, modifier = Modifier.heightIn(min = Spacing.minTouch)) {
-                        Text(stringResource(R.string.action_open_settings))
-                    }
-                },
-                dismissButton = cancel,
-            )
+            CalmDialog(
+                title = stringResource(t.title),
+                onDismiss = onDismiss,
+                buttons = listOf(cancel, DialogButton(stringResource(R.string.action_open_settings), onOpenAppDetails, primary = true)),
+            ) { DialogText(stringResource(t.body)) }
         }
-        FlowStep.DENIED -> AlertDialog(
-            onDismissRequest = switches::dismissPrompt,
-            title = { Text(stringResource(R.string.notif_denied_title)) },
-            text = { Text(stringResource(R.string.notif_denied_body)) },
-            confirmButton = {
-                TextButton(onClick = { host.perform(source, switches.retry(source)) }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_try_again)) }
-            },
-            dismissButton = cancel,
-        )
-        FlowStep.NEEDS_RESTRICTED_SETTINGS -> AlertDialog(
-            onDismissRequest = switches::dismissPrompt,
-            title = { Text(stringResource(R.string.restricted_title)) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                    val calls = source == CaptureSource.CALL_LOG
-                    Text(stringResource(if (calls) R.string.calls_restricted_body else R.string.restricted_body))
-                    for (step in listOf(R.string.restricted_step_1, R.string.restricted_step_2, R.string.restricted_step_3, if (calls) R.string.calls_restricted_step_4 else R.string.restricted_step_4)) {
-                        Text(stringResource(step), style = MaterialTheme.typography.bodyMedium)
-                    }
-                    FilledTonalButton(
-                        onClick = { host.perform(source, switches.openAppDetails(source)) },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.minTouch),
-                    ) { Text(stringResource(R.string.action_open_app_info)) }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { host.perform(source, switches.retry(source)) }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_try_again)) }
-            },
-            dismissButton = cancel,
-        )
+        FlowStep.DENIED -> CalmDialog(
+            title = stringResource(R.string.notif_denied_title),
+            onDismiss = onDismiss,
+            buttons = listOf(cancel, tryAgain),
+        ) { DialogText(stringResource(R.string.notif_denied_body)) }
+        FlowStep.NEEDS_RESTRICTED_SETTINGS -> CalmDialog(
+            title = stringResource(R.string.restricted_title),
+            onDismiss = onDismiss,
+            // "Open app info" is the step to take first, "Try again" the one after it: stacked in that order, then Cancel
+            buttons = listOf(
+                DialogButton(stringResource(R.string.action_open_app_info), onOpenAppDetails, primary = true),
+                DialogButton(stringResource(R.string.action_try_again), onRetry),
+                cancel,
+            ),
+        ) {
+            val calls = source == CaptureSource.CALL_LOG
+            DialogText(stringResource(if (calls) R.string.calls_restricted_body else R.string.restricted_body))
+            for (step in listOf(R.string.restricted_step_1, R.string.restricted_step_2, R.string.restricted_step_3, if (calls) R.string.calls_restricted_step_4 else R.string.restricted_step_4)) {
+                DialogText(stringResource(step), color = MiuixTheme.colorScheme.onSurface)
+            }
+        }
         FlowStep.REQUESTING, FlowStep.GRANTED -> Unit
     }
 }
