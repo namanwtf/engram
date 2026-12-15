@@ -3,7 +3,7 @@
 Pictures of the main screens, drawn on the computer (no phone, no emulator) by JVM screenshot tests in
 `app/src/test/kotlin/io/github/namanwtf/engram/ui/screens/ScreensTest.kt`. Each screen is drawn light and dark, on a phone
 (`phone`) and on an unfolded foldable (`unfolded`, two panes). The capture choice sheet, the booking item and the 0.1.0 backup page are
-phone only. The clock is fixed (Friday 11 December 2026, India time), so "Today" and every date in the pictures stay the same.
+phone only, and so are the two drawn at the largest font size (200 %). The clock is fixed (Friday 11 December 2026, India time), so "Today" and every date in the pictures stay the same.
 
 | Screen | Files |
 |---|---|
@@ -11,6 +11,7 @@ phone only. The clock is fixed (Friday 11 December 2026, India time), so "Today"
 | Home, For you | `home-*` |
 | Home, Everything | `home-everything-*` |
 | Home with nothing yet | `home-empty-*` |
+| Home, For you and Everything, at the largest font size (200 %, phone only) | `home-font-200-*`, `home-everything-font-200-*` |
 | Add: a note | `capture-*` |
 | Add: choose note, voice or picture | `capture-choose-*` |
 | An item with a picture | `item-picture-*` |
