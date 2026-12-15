@@ -140,7 +140,8 @@ fun GroupCard(modifier: Modifier = Modifier, selected: Boolean = false, content:
 /**
  * A small grey pill with an optional icon: a fact on a card ("Tomorrow, 10:00", a place, a site), or, with [onClick], a filter. A
  * filter that is on ([selected]) turns the accent colour; a pill that can be tapped keeps a 48 dp target around its 32 dp look.
- * [onPage]: the pill sits on the grey page rather than on a white card, so it is drawn white.
+ * [onPage]: the pill sits on the grey page rather than on a white card, so it is drawn white. [action]: a tap does something at once
+ * ("Home" names a place) rather than turning a filter on, so TalkBack hears a button, not a tab.
  */
 @Composable
 fun PillChip(
@@ -150,6 +151,7 @@ fun PillChip(
     selected: Boolean = false,
     onPage: Boolean = false,
     onClick: (() -> Unit)? = null,
+    action: Boolean = false,
 ) {
     val colors = MiuixTheme.colorScheme
     val container = when {
@@ -159,7 +161,8 @@ fun PillChip(
     }
     val content = if (selected) colors.onTertiaryContainer else colors.onSecondaryVariant
     val tap = if (onClick != null) {
-        Modifier.minimumInteractiveComponentSize().clip(CircleShape).selectable(selected = selected, role = Role.Tab, onClick = onClick)
+        Modifier.minimumInteractiveComponentSize().clip(CircleShape)
+            .then(if (action) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier.selectable(selected = selected, role = Role.Tab, onClick = onClick))
     } else Modifier
     Row(
         modifier.then(tap).clip(CircleShape).background(container).heightIn(min = 32.dp).padding(start = if (icon != null) 10.dp else 12.dp, end = 12.dp),
