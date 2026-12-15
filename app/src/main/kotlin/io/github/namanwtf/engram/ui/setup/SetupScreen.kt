@@ -3,32 +3,28 @@ package io.github.namanwtf.engram.ui.setup
 import android.Manifest
 import android.app.Activity
 import android.os.Build
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,14 +32,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.app.ActivityCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -59,10 +58,18 @@ import io.github.namanwtf.engram.core.setup.MakerPageKind
 import io.github.namanwtf.engram.engram
 import io.github.namanwtf.engram.setup.SystemScreens
 import io.github.namanwtf.engram.ui.LocalEngramHost
+import io.github.namanwtf.engram.ui.common.CalmDialog
+import io.github.namanwtf.engram.ui.common.DialogButtons
+import io.github.namanwtf.engram.ui.common.DialogText
 import io.github.namanwtf.engram.ui.common.Format
-import io.github.namanwtf.engram.ui.common.ReadableBox
-import io.github.namanwtf.engram.ui.common.ScreenFrame
-import io.github.namanwtf.engram.ui.common.SectionHeader
+import io.github.namanwtf.engram.ui.common.GroupCard
+import io.github.namanwtf.engram.ui.common.GroupTitle
+import io.github.namanwtf.engram.ui.common.LargeTitlePage
+import io.github.namanwtf.engram.ui.common.NoteRow
+import io.github.namanwtf.engram.ui.common.RowButtons
+import io.github.namanwtf.engram.ui.common.SettingsGroup
+import io.github.namanwtf.engram.ui.common.SmallButton
+import io.github.namanwtf.engram.ui.common.TextRow
 import io.github.namanwtf.engram.ui.common.labelRes
 import io.github.namanwtf.engram.ui.settings.SettingsPage
 import io.github.namanwtf.engram.ui.state.SetupGuide
@@ -71,7 +78,9 @@ import io.github.namanwtf.engram.ui.state.SetupState
 import io.github.namanwtf.engram.ui.state.SetupStep
 import io.github.namanwtf.engram.ui.state.StepId
 import io.github.namanwtf.engram.ui.state.StepStatus
-import io.github.namanwtf.engram.ui.theme.Spacing
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** The question on screen before Android is asked: why (then Android's own request), or where to go when it will not ask again. */
 private enum class SetupDialog { NOTIFY_EXPLAIN, NOTIFY_SETTINGS, BATTERY_EXPLAIN, BATTERY_LIST }
@@ -133,11 +142,7 @@ fun SetupScreen(model: SetupModel, onBack: (() -> Unit)?, onOpenPage: (SettingsP
         override fun leave(p: HealthProblem.TextFailed) = model.leaveFailedScreenshots()
     }
 
-    ScreenFrame(title = stringResource(R.string.settings_setup), onBack = onBack) {
-        ReadableBox {
-            SetupContent(state, actions)
-        }
-    }
+    SetupContent(state, actions, onBack)
 
     when (dialog) {
         SetupDialog.NOTIFY_EXPLAIN -> AskDialog(R.string.setup_notify_explain_title, R.string.setup_notify_explain_body, onDismiss = { dialog = null }) {
@@ -171,64 +176,85 @@ interface StepActions {
     fun leave(p: HealthProblem.TextFailed) {}
 }
 
-/** The guide without Android: the steps, then the health of the sources. */
+/**
+ * The guide without Android (D228): how many steps are done, one card of steps (each a row with its status, its reason and the one
+ * thing to do), then how the sources are doing.
+ */
 @Composable
-fun SetupContent(state: SetupState, actions: StepActions) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.m, vertical = Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-        Text(stringResource(R.string.setup_intro), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (!state.loaded) { LinearProgressIndicator(Modifier.fillMaxWidth()); return@Column }
+fun SetupContent(state: SetupState, actions: StepActions, onBack: (() -> Unit)? = null) {
+    LargeTitlePage(title = stringResource(R.string.settings_setup), onBack = onBack) {
+        if (!state.loaded) {
+            item(key = "loading") {
+                SettingsGroup(first = true, footer = stringResource(R.string.setup_intro)) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
+                }
+            }
+            return@LargeTitlePage
+        }
         val (done, total) = SetupGuide.progress(state.steps)
-        Text(pluralStringResource(R.plurals.setup_progress, total, done, total), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-        for (s in state.steps) StepRow(s, state, actions)
-        state.health?.let { HealthSection(it, state.labels, actions) }
+        item(key = "steps") {
+            SettingsGroup(title = pluralStringResource(R.plurals.setup_progress, total, done, total), first = true, footer = stringResource(R.string.setup_intro)) {
+                for (s in state.steps) StepRow(s, state, actions)
+            }
+        }
+        state.health?.let { h -> healthItems(h, state.labels, actions) }
     }
 }
 
 @Composable
 private fun StepRow(s: SetupStep, state: SetupState, actions: StepActions) {
+    val colors = MiuixTheme.colorScheme
     val (title, why) = stepText(s, state)
-    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(start = Spacing.m, end = Spacing.m, top = 12.dp, bottom = Spacing.xs)) {
-            Row(Modifier.semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(Spacing.m), verticalAlignment = Alignment.Top) {
-                val (icon, tint) = statusIcon(s.status)
-                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.padding(top = 2.dp).size(24.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(title, style = MaterialTheme.typography.titleMedium)
-                    Text(why, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    extraLine(s, state)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    Text(stringResource(statusRes(s.status)), style = MaterialTheme.typography.labelLarge, color = tint)
-                }
-            }
-            if (s.id == StepId.MAKER && state.makerId != null) MakerPart(s, state, actions)
-            else actionRes(s)?.let { res ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = { actions.step(s) }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(res)) }
-                }
-            }
+    val action = if (s.id == StepId.MAKER && state.makerId != null) null else actionRes(s)?.let { stringResource(it) }
+    val status = stringResource(statusRes(s.status))
+    val done = s.status == StepStatus.DONE
+    Column {
+        BasicComponent(
+            modifier = Modifier.semantics(mergeDescendants = true) {}.let { m ->
+                if (action != null) m.clickable(role = Role.Button, onClickLabel = action) { actions.step(s) } else m
+            },
+            startAction = { StatusIcon(s.status) },
+            endActions = {
+                if (action != null) Text(action, fontSize = 15.sp, color = colors.primary, textAlign = TextAlign.End, modifier = Modifier.widthIn(max = 140.dp))
+            },
+        ) {
+            Text(title, fontSize = 17.sp, fontWeight = FontWeight.Medium, color = colors.onSurface)
+            Text(why, fontSize = 14.sp, color = colors.onSurfaceVariantSummary)
+            extraLine(s, state)?.let { Text(it, fontSize = 14.sp, color = colors.onSurfaceVariantSummary) }
+            Text(status, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (done) colors.primary else colors.onSurfaceVariantSummary)
         }
+        if (s.id == StepId.MAKER && state.makerId != null) MakerPart(s, state, actions)
+    }
+}
+
+/** The round mark of a step: a check when done, a dot of the accent when it is needed, grey otherwise. */
+@Composable
+private fun StatusIcon(s: StepStatus) {
+    val colors = MiuixTheme.colorScheme
+    val (icon, tint) = when (s) {
+        StepStatus.DONE -> Icons.Outlined.CheckCircle to colors.primary
+        StepStatus.NEEDED -> Icons.Outlined.ErrorOutline to colors.primary
+        StepStatus.NOT_POSSIBLE -> Icons.Outlined.Block to colors.onSurfaceVariantSummary
+        StepStatus.COMING -> Icons.Outlined.Schedule to colors.onSurfaceVariantSummary
+    }
+    Box(Modifier.padding(end = 12.dp).size(36.dp).clip(CircleShape).background(colors.tertiaryContainer), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
     }
 }
 
 /** The maker's own steps, its pages (those that resolve on this phone, else App info) and "I changed these". */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun MakerPart(s: SetupStep, state: SetupState, actions: StepActions) {
     val words = state.makerId?.let { MakerText.of(it) }
-    if (words != null) Text(stringResource(words.second), Modifier.padding(start = 40.dp, top = Spacing.xs), style = MaterialTheme.typography.bodyMedium)
-    if (state.makerPages.isEmpty()) Text(stringResource(R.string.setup_maker_fallback), Modifier.padding(start = 40.dp, top = Spacing.xs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    FlowRow(Modifier.fillMaxWidth().padding(start = 40.dp, top = Spacing.xs), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+    if (words != null) TextRow(stringResource(words.second), small = true)
+    if (state.makerPages.isEmpty()) NoteRow(stringResource(R.string.setup_maker_fallback))
+    RowButtons {
         val launch = MakerPageKind.LAUNCH in state.makerPages
         val battery = MakerPageKind.BATTERY in state.makerPages
-        if (launch || !battery) OutlinedButton(onClick = { actions.makerPage(MakerPageKind.LAUNCH) }, modifier = Modifier.heightIn(min = Spacing.minTouch)) {
-            Text(stringResource(if (launch) R.string.action_open_app_launch else R.string.action_open_app_info))
-        }
-        if (battery) OutlinedButton(onClick = { actions.makerPage(MakerPageKind.BATTERY) }, modifier = Modifier.heightIn(min = Spacing.minTouch)) {
-            Text(stringResource(R.string.action_open_maker_battery))
-        }
+        if (launch || !battery) SmallButton(stringResource(if (launch) R.string.action_open_app_launch else R.string.action_open_app_info), onClick = { actions.makerPage(MakerPageKind.LAUNCH) })
+        if (battery) SmallButton(stringResource(R.string.action_open_maker_battery), onClick = { actions.makerPage(MakerPageKind.BATTERY) })
         val done = s.status == StepStatus.DONE
-        TextButton(onClick = { actions.makerDone(!done) }, modifier = Modifier.heightIn(min = Spacing.minTouch)) {
-            Text(stringResource(if (done) R.string.action_maker_undo else R.string.action_maker_done))
-        }
+        SmallButton(stringResource(if (done) R.string.action_maker_undo else R.string.action_maker_done), onClick = { actions.makerDone(!done) }, primary = !done)
     }
 }
 
@@ -289,27 +315,30 @@ private fun statusRes(s: StepStatus): Int = when (s) {
     StepStatus.COMING -> R.string.setup_status_coming
 }
 
-@Composable
-private fun statusIcon(s: StepStatus): Pair<ImageVector, androidx.compose.ui.graphics.Color> = when (s) {
-    StepStatus.DONE -> Icons.Outlined.CheckCircle to MaterialTheme.colorScheme.primary
-    StepStatus.NEEDED -> Icons.Outlined.ErrorOutline to MaterialTheme.colorScheme.tertiary
-    StepStatus.NOT_POSSIBLE -> Icons.Outlined.Block to MaterialTheme.colorScheme.onSurfaceVariant
-    StepStatus.COMING -> Icons.Outlined.Schedule to MaterialTheme.colorScheme.onSurfaceVariant
-}
-
 // ---- health ------------------------------------------------------------------------------------------------------------------
 
-@Composable
-private fun HealthSection(report: HealthReport, labels: Map<String, String>, actions: StepActions) {
-    SectionHeader(stringResource(R.string.health_title), Modifier.padding(top = Spacing.m).semantics { heading() })
-    when {
-        report.sources.isEmpty() -> Text(stringResource(R.string.health_none), style = MaterialTheme.typography.bodyMedium)
-        report.checking -> Text(stringResource(R.string.health_checking), style = MaterialTheme.typography.bodyMedium)
-        report.ok -> Text(stringResource(R.string.health_ok), style = MaterialTheme.typography.bodyMedium)
+/** How the sources are doing (D122): what needs a tap first, each in its own card, then one card with every source's rhythm. */
+private fun LazyListScope.healthItems(report: HealthReport, labels: Map<String, String>, actions: StepActions) {
+    item(key = "health-title") { GroupTitle(stringResource(R.string.health_title)) }
+    for (p in report.problems) {
+        item(key = "problem-${p.key}-${p.fix}") {
+            ProblemRow(
+                p, labels, onFix = { actions.fix(p) }, modifier = Modifier.padding(bottom = 12.dp),
+                onNormal = (p as? HealthProblem.Quiet)?.let { q -> { actions.normal(q) } },
+                onLeave = (p as? HealthProblem.TextFailed)?.let { f -> { actions.leave(f) } },
+            )
+        }
     }
-    for (p in report.problems) ProblemRow(p, labels, onFix = { actions.fix(p) }, onNormal = (p as? HealthProblem.Quiet)?.let { q -> { actions.normal(q) } },
-        onLeave = (p as? HealthProblem.TextFailed)?.let { f -> { actions.leave(f) } })
-    for (s in report.sources) SourceRow(s, labels)
+    item(key = "health-sources") {
+        GroupCard {
+            when {
+                report.sources.isEmpty() -> TextRow(stringResource(R.string.health_none))
+                report.checking -> TextRow(stringResource(R.string.health_checking), live = true)
+                report.ok -> TextRow(stringResource(R.string.health_ok))
+            }
+            for (s in report.sources) SourceRow(s, labels)
+        }
+    }
 }
 
 /**
@@ -327,22 +356,17 @@ fun ProblemRow(
     val fixDescription = stringResource(R.string.action_fix_for, fix, subject)
     val normalDescription = stringResource(R.string.action_thats_normal_for, subject)
     val leaveDescription = stringResource(R.string.shots_leave_it_for, subject)
-    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = modifier.fillMaxWidth()) {
-        Column(Modifier.padding(start = Spacing.m, end = Spacing.xs, top = Spacing.s, bottom = Spacing.xs)) {
-            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.padding(top = 2.dp).size(20.dp))
-                Text(problemText(p, labels), Modifier.weight(1f).padding(end = Spacing.s), style = MaterialTheme.typography.bodyMedium)
-            }
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.End)) {
-                if (onNormal != null) TextButton(onClick = onNormal, modifier = Modifier.heightIn(min = Spacing.minTouch).semantics { contentDescription = normalDescription }) {
-                    Text(stringResource(R.string.action_thats_normal))
-                }
-                // screenshots that could not be read: the person may give up on them, and the line goes (D191)
-                if (onLeave != null) TextButton(onClick = onLeave, modifier = Modifier.heightIn(min = Spacing.minTouch).semantics { contentDescription = leaveDescription }) {
-                    Text(stringResource(R.string.shots_leave_it))
-                }
-                FilledTonalButton(onClick = onFix, modifier = Modifier.heightIn(min = Spacing.minTouch).semantics { contentDescription = fixDescription }) { Text(fix) }
-            }
+    val colors = MiuixTheme.colorScheme
+    GroupCard(modifier) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 10.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = colors.primary, modifier = Modifier.padding(top = 2.dp).size(20.dp))
+            Text(problemText(p, labels), Modifier.weight(1f), fontSize = 16.sp, color = colors.onSurface)
+        }
+        RowButtons {
+            SmallButton(fix, onClick = onFix, primary = true, description = fixDescription)
+            if (onNormal != null) SmallButton(stringResource(R.string.action_thats_normal), onClick = onNormal, description = normalDescription)
+            // screenshots that could not be read: the person may give up on them, and the line goes (D191)
+            if (onLeave != null) SmallButton(stringResource(R.string.shots_leave_it), onClick = onLeave, description = leaveDescription)
         }
     }
 }
@@ -363,21 +387,19 @@ private fun SourceRow(s: SourceHealth, labels: Map<String, String>) {
         else -> r.perDay.toInt().let { pluralStringResource(R.plurals.health_rate, it, it) }
     }
     val last = r.lastAt?.let { stringResource(R.string.last_kept, Format.ago(it)) }
-    Column(Modifier.fillMaxWidth().padding(vertical = Spacing.xs).semantics(mergeDescendants = true) {}) {
-        Text(sourceName(s.source.source, s.source.app, labels), style = MaterialTheme.typography.bodyLarge)
-        Text(listOfNotNull(state, rate, last).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (!s.source.judgeQuiet) Text(stringResource(R.string.health_calendar_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val colors = MiuixTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).semantics(mergeDescendants = true) {}) {
+        Text(sourceName(s.source.source, s.source.app, labels), fontSize = 16.sp, color = colors.onSurface)
+        Text(listOfNotNull(state, rate, last).joinToString(" · "), fontSize = 14.sp, color = colors.onSurfaceVariantSummary)
+        if (!s.source.judgeQuiet) Text(stringResource(R.string.health_calendar_note), fontSize = 14.sp, color = colors.onSurfaceVariantSummary)
     }
 }
 
 /** A short question before Android is asked, or before its settings open. */
 @Composable
 private fun AskDialog(title: Int, body: Int, confirm: Int = R.string.action_continue, onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(title)) },
-        text = { Text(stringResource(body), Modifier.verticalScroll(rememberScrollState())) },
-        confirmButton = { TextButton(onClick = onConfirm, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(confirm)) } },
-        dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_not_now)) } },
-    )
+    CalmDialog(title = stringResource(title), onDismiss = onDismiss) {
+        Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) { DialogText(stringResource(body)) }
+        DialogButtons(confirmLabel = stringResource(confirm), onConfirm = onConfirm, onCancel = onDismiss, cancelLabel = stringResource(R.string.action_not_now))
+    }
 }
