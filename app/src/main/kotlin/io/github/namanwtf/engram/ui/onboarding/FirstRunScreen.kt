@@ -2,13 +2,6 @@ package io.github.namanwtf.engram.ui.onboarding
 
 import android.app.KeyguardManager
 import android.content.Context
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.runtime.Composable
@@ -16,11 +9,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,7 +22,6 @@ import io.github.namanwtf.engram.ui.common.CalmTitle
 import io.github.namanwtf.engram.ui.common.MainButton
 import io.github.namanwtf.engram.ui.common.QuietTextButton
 import io.github.namanwtf.engram.ui.state.OnboardingModel
-import io.github.namanwtf.engram.ui.theme.Spacing
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** The whole first run (D100): a title, one line and "Start". */
@@ -74,13 +64,6 @@ fun FirstRunContent(busy: Boolean, failed: Boolean, noScreenLock: Boolean, onSta
     )
 }
 
-/** The restore screen of the first run, laid out like it: one readable column. */
+/** The restore screen of the first run, laid out like it: a calm page. */
 @Composable
-private fun RestoreScreen(model: OnboardingModel) {
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.xl),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Column(Modifier.widthIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(Spacing.m)) { RestoreStep(model) }
-    }
-}
+private fun RestoreScreen(model: OnboardingModel) = RestoreStep(model)

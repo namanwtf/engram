@@ -5,43 +5,41 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.outlined.SettingsBackupRestore
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.engram
+import io.github.namanwtf.engram.ui.common.ArrowRow
+import io.github.namanwtf.engram.ui.common.CalmPage
+import io.github.namanwtf.engram.ui.common.CalmText
+import io.github.namanwtf.engram.ui.common.CalmTextField
+import io.github.namanwtf.engram.ui.common.CalmTitle
+import io.github.namanwtf.engram.ui.common.Footnote
+import io.github.namanwtf.engram.ui.common.GroupCard
+import io.github.namanwtf.engram.ui.common.LearnMoreRow
+import io.github.namanwtf.engram.ui.common.MainButton
+import io.github.namanwtf.engram.ui.common.QuietTextButton
 import io.github.namanwtf.engram.ui.common.SecureWhileTypingWords
 import io.github.namanwtf.engram.ui.state.OnboardingModel
 import io.github.namanwtf.engram.ui.state.RestoreError
-import io.github.namanwtf.engram.ui.theme.Spacing
+import io.github.namanwtf.engram.ui.state.RestoreState
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * Restore an export into a new, empty memory: choose the file with the system picker (no storage permission), type its phrase, and
@@ -59,71 +57,86 @@ fun RestoreStep(model: OnboardingModel) {
     // the words are typed here: blank in screenshots and recents whatever the setting (D106)
     SecureWhileTypingWords()
 
-    Text(stringResource(R.string.restore_title), style = MaterialTheme.typography.headlineMedium)
-    Text(stringResource(R.string.restore_body), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(stringResource(R.string.restore_sources_off), style = MaterialTheme.typography.bodyMedium)
-    Text(stringResource(R.string.export_models_note), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(stringResource(R.string.restore_calendar_note), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-    OutlinedButton(
-        onClick = {
+    RestoreContent(
+        r = r, phrase = phrase, onPhrase = { phrase = it },
+        onChoose = {
             app.allowSystemScreen()
             // a phone with no document picker (some stripped-down builds) gets a sentence, not a crash
             if (runCatching { picker.launch(arrayOf("*/*")) }.isFailure) { app.systemScreenClosed(); model.pickerUnavailable() }
         },
-        enabled = !r.running,
-        modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.minTouch),
-    ) { Text(stringResource(if (r.file == null) R.string.restore_choose else R.string.restore_choose_other)) }
-    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Outlined.Description, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(
-            when {
-                r.file == null -> stringResource(R.string.restore_no_file)
-                r.fileName != null -> stringResource(R.string.restore_file, r.fileName!!)
-                else -> stringResource(R.string.restore_file_unnamed)
-            },
-            style = MaterialTheme.typography.bodyMedium,
-        )
-    }
-
-    OutlinedTextField(
-        value = phrase,
-        onValueChange = { phrase = it },
-        label = { Text(stringResource(R.string.recovery_field)) },
-        enabled = !r.running,
-        isError = r.error == RestoreError.BAD_PHRASE || r.error == RestoreError.WRONG_PHRASE,
-        minLines = 3,
-        // a password-type keyboard does not learn or suggest the words
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
-        modifier = Modifier.fillMaxWidth(),
+        onStart = { model.startRestore(phrase) },
+        onCancel = model::cancelRestore,
+        onBack = model::closeRestore,
     )
+}
 
-    r.error?.let { e ->
-        Text(
-            stringResource(e.messageRes()),
-            color = if (e == RestoreError.CANCELLED) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        )
-    }
-
-    if (r.running) {
-        val p = r.progress
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.s), modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
-            Text(stringResource(if (p?.rebuilding == true) R.string.restore_phase_rebuild else R.string.restore_phase_read), style = MaterialTheme.typography.bodyMedium)
-            val f = p?.fraction
-            if (f != null) LinearProgressIndicator(progress = { f }, modifier = Modifier.fillMaxWidth()) else LinearProgressIndicator(Modifier.fillMaxWidth())
-            Text(stringResource(R.string.restore_keep_open), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        OutlinedButton(onClick = model::cancelRestore, modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_cancel)) }
-    } else {
-        Button(
-            onClick = { model.startRestore(phrase) },
-            enabled = r.file != null && phrase.isNotBlank(),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-        ) { Text(stringResource(R.string.restore_start)) }
-        TextButton(onClick = model::closeRestore, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_back)) }
-    }
+/**
+ * The restore page in the calm look of the first run (D229): what it does in one paragraph, the file and the words in one white card,
+ * the line that every source starts off, and what else to know behind "Learn more". At the foot: what went wrong, the progress, and
+ * one button.
+ */
+@Composable
+fun RestoreContent(
+    r: RestoreState,
+    phrase: String,
+    onPhrase: (String) -> Unit,
+    onChoose: () -> Unit,
+    onStart: () -> Unit,
+    onCancel: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val colors = MiuixTheme.colorScheme
+    val phraseError = r.error == RestoreError.BAD_PHRASE || r.error == RestoreError.WRONG_PHRASE
+    CalmPage(
+        badge = Icons.Outlined.SettingsBackupRestore,
+        top = {
+            CalmTitle(stringResource(R.string.restore_title))
+            CalmText(stringResource(R.string.restore_body))
+            GroupCard {
+                ArrowRow(
+                    title = stringResource(if (r.file == null) R.string.restore_choose else R.string.restore_choose_other),
+                    onClick = onChoose, icon = Icons.Outlined.Description, enabled = !r.running,
+                    summary = when {
+                        r.file == null -> stringResource(R.string.restore_no_file)
+                        r.fileName != null -> stringResource(R.string.restore_file, r.fileName)
+                        else -> stringResource(R.string.restore_file_unnamed)
+                    },
+                )
+                LearnMoreRow(
+                    title = stringResource(R.string.restore_title),
+                    body = stringResource(R.string.export_models_note) + "\n\n" + stringResource(R.string.restore_calendar_note),
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                CalmTextField(
+                    value = phrase, onValueChange = onPhrase, label = stringResource(R.string.recovery_field), enabled = !r.running,
+                    minLines = 3, words = true, error = if (phraseError) stringResource(r.error!!.messageRes()) else null,
+                )
+                Footnote(stringResource(R.string.restore_sources_off))
+            }
+        },
+        bottom = {
+            val e = r.error
+            if (e != null && !phraseError) {
+                CalmText(stringResource(e.messageRes()), color = if (e == RestoreError.CANCELLED) colors.onSurfaceVariantSummary else colors.error, live = true)
+            }
+            if (r.running) {
+                val p = r.progress
+                Column(
+                    Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    CalmText(stringResource(if (p?.rebuilding == true) R.string.restore_phase_rebuild else R.string.restore_phase_read), color = colors.onSurface)
+                    LinearProgressIndicator(Modifier.fillMaxWidth(), progress = p?.fraction)
+                    Footnote(stringResource(R.string.restore_keep_open))
+                }
+                MainButton(stringResource(R.string.action_cancel), onCancel, primary = false)
+            } else {
+                MainButton(stringResource(R.string.restore_start), onStart, enabled = r.file != null && phrase.isNotBlank())
+                QuietTextButton(stringResource(R.string.action_back), onBack)
+            }
+        },
+    )
 }
 
 private fun RestoreError.messageRes(): Int = when (this) {
