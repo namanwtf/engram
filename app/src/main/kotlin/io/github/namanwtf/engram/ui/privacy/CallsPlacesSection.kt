@@ -114,7 +114,8 @@ private fun SourceGroup(
         if (until != null) {
             TextRow(
                 if (until == Long.MAX_VALUE) stringResource(R.string.paused_until_resume) else stringResource(R.string.paused_until, Format.when_(LocalResources.current, until)),
-                color = MiuixTheme.colorScheme.error, small = true, live = true,
+                // the person chose the pause: said in the readable grey, not as an error
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary, small = true, live = true,
             )
         }
         if (on) {
