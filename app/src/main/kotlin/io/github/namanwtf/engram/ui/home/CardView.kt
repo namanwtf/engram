@@ -12,7 +12,7 @@ import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.model.Card
 import io.github.namanwtf.engram.core.model.CardAction
 import io.github.namanwtf.engram.core.model.CardKind
-import io.github.namanwtf.engram.ui.common.ConfirmDialog
+import io.github.namanwtf.engram.ui.common.CalmConfirmDialog
 import io.github.namanwtf.engram.ui.state.PendingCardAction
 
 internal fun CardKind.icon(): ImageVector = when (this) {
@@ -39,7 +39,7 @@ internal fun actionLabel(a: CardAction): String = when (a.id) {
 @Composable
 fun ConfirmCardActionDialog(p: PendingCardAction, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val calendar = p.action.id == "add_to_calendar"
-    ConfirmDialog(
+    CalmConfirmDialog(
         title = if (calendar) stringResource(R.string.confirm_calendar_title) else actionLabel(p.action),
         text = if (calendar) stringResource(R.string.confirm_calendar_body, p.card.title) else stringResource(R.string.confirm_generic_body, p.card.title),
         confirmLabel = stringResource(R.string.action_continue),

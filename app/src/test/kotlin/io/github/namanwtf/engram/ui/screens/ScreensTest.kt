@@ -31,7 +31,6 @@ import io.github.namanwtf.engram.ui.lock.LockContent
 import io.github.namanwtf.engram.ui.people.OpenLoopsContent
 import io.github.namanwtf.engram.ui.people.PersonContent
 import io.github.namanwtf.engram.ui.state.PersonLoad
-import io.github.namanwtf.engram.ui.common.ScreenFrame
 import io.github.namanwtf.engram.ui.onboarding.FirstRunContent
 import io.github.namanwtf.engram.ui.settings.BackupActions
 import io.github.namanwtf.engram.ui.settings.BackupContent
