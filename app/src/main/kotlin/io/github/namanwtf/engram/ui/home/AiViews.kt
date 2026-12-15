@@ -6,44 +6,48 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.ai.AiError
 import io.github.namanwtf.engram.core.ai.AiErrorKind
 import io.github.namanwtf.engram.core.ai.AiTask
 import io.github.namanwtf.engram.core.ai.AiWhere
 import io.github.namanwtf.engram.core.model.Item
+import io.github.namanwtf.engram.ui.common.CalmDialog
+import io.github.namanwtf.engram.ui.common.CardButtonSpec
+import io.github.namanwtf.engram.ui.common.CardButtons
+import io.github.namanwtf.engram.ui.common.DialogButton
+import io.github.namanwtf.engram.ui.common.GroupCard
+import io.github.namanwtf.engram.ui.common.LinkPill
 import io.github.namanwtf.engram.ui.common.displayTitle
 import io.github.namanwtf.engram.ui.shell.copy
 import io.github.namanwtf.engram.ui.state.AiOrigin
 import io.github.namanwtf.engram.ui.state.AiRun
 import io.github.namanwtf.engram.ui.theme.Spacing
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * What Home shows of AI from Atom: whether Ask is offered (the setting is on) and the Ask result. [workQuestion]: the cloud is chosen and
@@ -83,60 +87,61 @@ fun answeredBy(run: AiRun.Done): String {
 }
 
 /**
- * The Ask result under the search field. The answer is plain text (selectable, never a link that opens by itself), the items it cites
- * are chips that open them, and nothing is kept unless the person taps Save.
+ * The Ask result under the search field, as a white card: a small accent heading, the question, the answer as plain text (selectable,
+ * never a link that opens by itself), the items it cites as pills that open them, and its buttons. Nothing is kept unless the person
+ * taps Save.
  */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun AskPanel(run: AiRun, actions: HomeActions) {
+fun AskPanel(run: AiRun, actions: HomeActions, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    OutlinedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+    val colors = MiuixTheme.colorScheme
+    GroupCard(modifier) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Text(stringResource(R.string.ai_answer_title), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = colors.primary, modifier = Modifier.size(18.dp))
+                Text(
+                    stringResource(R.string.ai_answer_title), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = colors.primary,
+                    modifier = Modifier.semantics { heading() },
+                )
             }
             (run.origin as? AiOrigin.Ask)?.let {
-                Text(stringResource(R.string.ai_you_asked, it.question), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.ai_you_asked, it.question), fontSize = 13.sp, color = colors.onSurfaceVariantSummary, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             AiRunBody(run, actions)
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.xs, Alignment.End)) {
-                when (run) {
-                    is AiRun.Working -> TextButton(onClick = actions::stopAi, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.ai_stop)) }
-                    is AiRun.Done -> {
-                        TextButton(onClick = { copy(context, run.answer.text); actions.copied() }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_copy)) }
-                        TextButton(onClick = actions::saveAsk, enabled = !run.saved, modifier = Modifier.heightIn(min = Spacing.minTouch)) {
-                            Text(stringResource(if (run.saved) R.string.ai_saved else R.string.action_save))
-                        }
-                        TextButton(onClick = actions::closeAsk, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_close)) }
-                    }
-                    is AiRun.Failed -> TextButton(onClick = actions::closeAsk, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_close)) }
-                }
-            }
         }
+        val buttons = when (run) {
+            is AiRun.Working -> listOf(CardButtonSpec(stringResource(R.string.ai_stop), actions::stopAi))
+            is AiRun.Done -> listOf(
+                CardButtonSpec(stringResource(R.string.action_copy), { copy(context, run.answer.text); actions.copied() }),
+                CardButtonSpec(stringResource(R.string.action_close), actions::closeAsk),
+                CardButtonSpec(stringResource(if (run.saved) R.string.ai_saved else R.string.action_save), actions::saveAsk, primary = true, enabled = !run.saved),
+            )
+            is AiRun.Failed -> listOf(CardButtonSpec(stringResource(R.string.action_close), actions::closeAsk))
+        }
+        CardButtons(buttons, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
     }
 }
 
 /** The part of a result both the Ask panel and the card dialog show: progress, the text with its sources, or what went wrong. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun AiRunBody(run: AiRun, actions: HomeActions) {
+    val colors = MiuixTheme.colorScheme
     when (run) {
         is AiRun.Working -> {
             val label = stringResource(if (run.task == AiTask.ANSWER) R.string.ai_asking else R.string.ai_writing)
-            Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(label, fontSize = 15.sp, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            LinearProgressIndicator(progress = null, modifier = Modifier.fillMaxWidth())
         }
         is AiRun.Done -> {
             // text only: no markup is read, no link is made clickable, nothing in it is acted on
-            SelectionContainer { Text(run.answer.text, style = MaterialTheme.typography.bodyLarge) }
-            Text(answeredBy(run), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SelectionContainer { Text(run.answer.text, fontSize = 17.sp) }
+            Text(answeredBy(run), fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
             if (run.sources.isNotEmpty()) SourceChips(run.sources, actions::openItem)
         }
         is AiRun.Failed -> {
-            Text(stringResource(aiErrorRes(run.error, run.personalHeld)), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            Text(stringResource(aiErrorRes(run.error, run.personalHeld)), fontSize = 15.sp, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             if (run.error.kind == AiErrorKind.APPROVAL_REQUIRED && run.error.approveAction != null) {
-                TextButton(onClick = { actions.aiApproval(run.error, run.provider) }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.ai_open_atom)) }
+                LinkPill(stringResource(R.string.ai_open_atom), onClick = { actions.aiApproval(run.error, run.provider) })
             }
         }
     }
@@ -145,44 +150,39 @@ private fun AiRunBody(run: AiRun, actions: HomeActions) {
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun SourceChips(sources: List<Item>, onOpenItem: (String) -> Unit) {
-    Text(stringResource(R.string.ai_sources), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(stringResource(R.string.ai_sources), fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         for (item in sources) {
             val title = item.displayTitle().ifBlank { stringResource(R.string.item_title) }
             val cd = stringResource(R.string.ai_source_cd, title)
-            AssistChip(
-                onClick = { onOpenItem(item.id) },
-                label = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp)) },
-                modifier = Modifier.heightIn(min = Spacing.minTouch).semantics { contentDescription = cd },
+            LinkPill(
+                title, onClick = { onOpenItem(item.id) }, icon = Icons.Outlined.Description,
+                modifier = Modifier.widthIn(max = 240.dp).semantics { contentDescription = cd },
             )
         }
     }
 }
 
-/** A draft or summary for a card. Copy and Close only: nothing here sends. */
+/** A draft or summary for a card, as a miuix dialog. Copy and Close only: nothing here sends. */
 @Composable
 fun AiCardDialog(run: AiRun, actions: HomeActions) {
     val context = LocalContext.current
-    AlertDialog(
-        onDismissRequest = if (run is AiRun.Working) actions::stopCardAi else actions::closeCardAi,
-        title = { Text(stringResource(if (run.task == AiTask.DRAFT_REPLY) R.string.ai_draft_title else R.string.ai_summary_title)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                if (run.task == AiTask.DRAFT_REPLY && run is AiRun.Done) {
-                    Text(stringResource(R.string.ai_draft_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                AiRunBody(run, actions)
-            }
-        },
-        confirmButton = {
-            when (run) {
-                is AiRun.Working -> TextButton(onClick = actions::stopCardAi, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.ai_stop)) }
-                is AiRun.Done -> TextButton(onClick = { copy(context, run.answer.text); actions.copied() }, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_copy)) }
-                is AiRun.Failed -> Unit
-            }
-        },
-        dismissButton = {
-            if (run !is AiRun.Working) TextButton(onClick = actions::closeCardAi, modifier = Modifier.heightIn(min = Spacing.minTouch)) { Text(stringResource(R.string.action_close)) }
-        },
-    )
+    val buttons = when (run) {
+        is AiRun.Working -> listOf(DialogButton(stringResource(R.string.ai_stop), actions::stopCardAi))
+        is AiRun.Done -> listOf(
+            DialogButton(stringResource(R.string.action_close), actions::closeCardAi),
+            DialogButton(stringResource(R.string.action_copy), { copy(context, run.answer.text); actions.copied() }, primary = true),
+        )
+        is AiRun.Failed -> listOf(DialogButton(stringResource(R.string.action_close), actions::closeCardAi))
+    }
+    CalmDialog(
+        title = stringResource(if (run.task == AiTask.DRAFT_REPLY) R.string.ai_draft_title else R.string.ai_summary_title),
+        onDismiss = if (run is AiRun.Working) actions::stopCardAi else actions::closeCardAi,
+        buttons = buttons,
+    ) {
+        if (run.task == AiTask.DRAFT_REPLY && run is AiRun.Done) {
+            Text(stringResource(R.string.ai_draft_hint), fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+        }
+        AiRunBody(run, actions)
+    }
 }

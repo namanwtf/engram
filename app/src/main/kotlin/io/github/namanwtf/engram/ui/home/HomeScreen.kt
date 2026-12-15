@@ -26,14 +26,11 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Checklist
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -50,16 +47,11 @@ import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -72,11 +64,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -86,7 +74,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -94,6 +81,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
+import androidx.compose.foundation.lazy.itemsIndexed
+import io.github.namanwtf.engram.ui.common.cardSlice
+import io.github.namanwtf.engram.ui.common.RowDivider
+import io.github.namanwtf.engram.ui.common.LinkPill
+import io.github.namanwtf.engram.ui.common.CaptureRow
+import io.github.namanwtf.engram.ui.common.CalmSearchField
 import io.github.namanwtf.engram.core.ai.AiError
 import io.github.namanwtf.engram.core.ai.AiMode
 import io.github.namanwtf.engram.core.health.HealthFix
@@ -147,6 +140,7 @@ import io.github.namanwtf.engram.ui.theme.Spacing
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator as MiuixProgress
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -344,25 +338,10 @@ fun HomeContent(
 
 @Composable
 private fun SearchField(query: String, onQuery: (String) -> Unit, onClose: () -> Unit) {
-    val focus = LocalFocusManager.current
-    val requester = remember { FocusRequester() }
     // opened from the bar with nothing typed: the keyboard comes up at once
-    LaunchedEffect(Unit) { if (query.isEmpty()) runCatching { requester.requestFocus() } }
-    TextField(
-        value = query,
-        onValueChange = onQuery,
-        placeholder = { Text(stringResource(R.string.search_hint)) },
-        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-        trailingIcon = { IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.home_search_close)) } },
-        singleLine = true,
-        shape = RoundedCornerShape(28.dp),
-        colors = TextFieldDefaults.colors(
-            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surface, focusedContainerColor = MaterialTheme.colorScheme.surface,
-        ),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.m, vertical = Spacing.s).heightIn(min = 56.dp).focusRequester(requester),
+    CalmSearchField(
+        query, onQuery, placeholder = stringResource(R.string.search_hint), closeLabel = stringResource(R.string.home_search_close),
+        onClose = onClose, focusNow = query.isEmpty(), modifier = Modifier.padding(horizontal = pageMargin, vertical = Spacing.s),
     )
 }
 
@@ -826,44 +805,50 @@ private fun SearchResults(query: String, found: SearchState, selectedItemId: Str
     val settled = found.key?.query == query.trim()
     // opened with nothing typed yet: one calm line of what search finds
     if (query.isBlank()) return OneLine(stringResource(R.string.home_search_start))
+    val colors = MiuixTheme.colorScheme
     Column(Modifier.fillMaxSize()) {
-        if (!settled || found.phase == SearchPhase.LOADING) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = Spacing.m))
+        if (!settled || found.phase == SearchPhase.LOADING) {
+            MiuixProgress(progress = null, modifier = Modifier.fillMaxWidth().padding(horizontal = pageMargin + 8.dp, vertical = 4.dp))
+        }
         // Ask (D115): only when the person turned AI from Atom on, and only on this tap
         if (ai.on && ai.ask !is AiRun.Working) {
             // D174: a typed question is personal and stays on the phone unless the person marks this one question as work; off each time
             var work by remember(query) { mutableStateOf(false) }
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = Spacing.m, vertical = Spacing.xs),
+                Modifier.fillMaxWidth().padding(horizontal = pageMargin, vertical = Spacing.xs),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.End), verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (ai.workQuestion) {
-                    FilterChip(
-                        selected = work, onClick = { work = !work },
-                        label = { Text(stringResource(R.string.ai_ask_work)) },
-                        modifier = Modifier.heightIn(min = Spacing.minTouch),
-                    )
-                }
-                FilledTonalButton(onClick = { actions.ask(query, work); work = false }, modifier = Modifier.heightIn(min = Spacing.minTouch)) {
-                    Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text(stringResource(R.string.ai_ask), Modifier.padding(start = Spacing.s))
-                }
+                if (ai.workQuestion) PillChip(stringResource(R.string.ai_ask_work), selected = work, onPage = true, onClick = { work = !work })
+                LinkPill(stringResource(R.string.ai_ask), onClick = { actions.ask(query, work); work = false }, icon = Icons.Outlined.AutoAwesome)
             }
         }
         when {
             found.phase == SearchPhase.FAILED && settled -> LoadError(actions::retry)
             found.phase == SearchPhase.DONE && settled && found.hits.isEmpty() && ai.ask == null -> OneLine(stringResource(R.string.search_nothing, query.trim()))
             else -> LazyColumn(
-                Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Spacing.m, end = Spacing.m, top = Spacing.s, bottom = barClearance()),
-                verticalArrangement = Arrangement.spacedBy(Spacing.s),
+                Modifier.fillMaxSize(), contentPadding = PaddingValues(start = pageMargin, end = pageMargin, top = Spacing.s, bottom = barClearance()),
             ) {
-                ai.ask?.let { run -> item(key = "ask") { AskPanel(run, actions) } }
-                items(found.hits, key = { it.item.id }) { hit: SearchHit ->
-                    FeedRow(hit.item, onClick = { actions.openItem(hit.item.id) }, selected = hit.item.id == selectedItemId, supporting = hit.snippet.replace("[", "").replace("]", "").ifBlank { null })
+                ai.ask?.let { run -> item(key = "ask") { AskPanel(run, actions, Modifier.padding(bottom = BlockDefaults.Gap)) } }
+                if (found.hits.isNotEmpty()) item(key = "found") {
+                    SectionLabel(stringResource(R.string.search_results_label))
+                }
+                val count = found.hits.size
+                itemsIndexed(found.hits, key = { _, hit -> hit.item.id }) { i, hit: SearchHit ->
+                    Column(Modifier.cardSlice(i, count, colors.surfaceContainer)) {
+                        if (i > 0) RowDivider(start = 74.dp)
+                        CaptureRow(
+                            hit.item, onClick = { actions.openItem(hit.item.id) }, selected = hit.item.id == selectedItemId,
+                            supporting = hit.snippet.replace("[", "").replace("]", "").ifBlank { null }, withDate = true,
+                        )
+                    }
                 }
                 if (found.canLoadMore) item(key = "more") {
-                    androidx.compose.material3.OutlinedButton(onClick = actions::searchMore, enabled = !found.loadingMore, modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.minTouch)) {
-                        Text(stringResource(R.string.search_more))
-                    }
+                    MiuixButton(
+                        onClick = actions::searchMore, enabled = !found.loadingMore, cornerRadius = 24.dp,
+                        // white on the grey page, as a card is
+                        colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(color = colors.surfaceContainer),
+                        modifier = Modifier.fillMaxWidth().padding(top = BlockDefaults.Gap).heightIn(min = Spacing.minTouch),
+                    ) { MiuixText(stringResource(R.string.search_more), fontSize = 15.sp) }
                 }
             }
         }
