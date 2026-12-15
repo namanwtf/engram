@@ -177,6 +177,8 @@ dependencies {
     implementation(libs.compose.material3.window.size)
     implementation(libs.compose.material.icons.extended)
     implementation(libs.compose.ui.tooling.preview)
+    // miuix: the HyperOS components and theme Home, lock and first run are drawn with (docs/decisions.md D200)
+    implementation(libs.miuix.ui)
     debugImplementation(libs.compose.ui.tooling)
 
     testImplementation(libs.kotlin.test.junit)

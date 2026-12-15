@@ -1,6 +1,7 @@
 # Third-party licences
 
-Only OSI-approved licences. Checked 2026-12-12 against each project's own licence file or package metadata.
+Only OSI-approved licences. Checked 2026-12-12 against each project's own licence file or package metadata (miuix and what it brings,
+2026-12-15).
 
 | Component | Use | Licence |
 | --- | --- | --- |
@@ -15,9 +16,16 @@ Only OSI-approved licences. Checked 2026-12-12 against each project's own licenc
 | PaddleOCR character lists `en_dict.txt`, `devanagari_dict.txt` | OCR, imported by the user | Apache-2.0 |
 | Whisper tiny / base, multilingual (OpenAI), as ONNX exports (encoder, merged decoder) with their `tokenizer.json` and `generation_config.json` | speech to text (imported by the user; pin-table entries `speech-whisper-*`) | MIT (OpenAI's release of the code and weights); the label of each onnx-community repository is to be checked before it is pinned, see `docs/models.md` |
 | multilingual-e5-small | optional sentence embeddings (not in this version, D75) | MIT |
+| miuix 0.9.4 (`top.yukonga.miuix.kmp:miuix-ui`, with its own `miuix-core`, `miuix-squircle` and `miuix-shader`) | the HyperOS look: theme, cards, buttons, text, squircle corners (D200) | Apache-2.0 (checked in each package's POM, 2026-12-15) |
+| material-color-utilities 5.0.1 (`com.materialkolor:material-color-utilities`, pulled in by miuix for its optional wallpaper colours, which Engram does not use) | not used by Engram's code; in the APK unless the shrinker drops it | MIT (checked in the package's POM) |
+| Poko annotations 0.23.1 (`dev.drewhamilton.poko:poko-annotations`, pulled in by miuix) | compile-time annotations | Apache-2.0 (checked in the package's POM) |
+| JetBrains Compose Multiplatform 1.12.0 Android artifacts (`org.jetbrains.compose.*`, `org.jetbrains.androidx.lifecycle`, `org.jetbrains.androidx.savedstate`, pulled in by miuix) | thin Android aliases of the AndroidX Compose and lifecycle libraries above; Gradle resolves the real code to the AndroidX versions the app already pins | Apache-2.0 (checked in the packages' POMs) |
 | sqlite-jdbc | JVM tests only | Apache-2.0 |
 | Robolectric 4.17 (`org.robolectric:robolectric`, with its native graphics runtime) | JVM screenshot tests only (`-Pscreenshots`, D105); not in the app | MIT (checked in the package's POM) |
 | Roborazzi 1.81.0 (`io.github.takahirom.roborazzi:roborazzi`, `roborazzi-compose`) | JVM screenshot tests only (D105); not in the app | Apache-2.0 (checked in the package's POM) |
+
+miuix adds no permission, provider, service or receiver: its manifests declare none, and the manifest check of CI
+(`tools/ci/manifest_check.py`) passes on the debug and release APKs with it (D200).
 
 AI from Atom (D110) adds no library and no model: the client uses the Android SDK and the kotlinx.serialization already listed, and
 the models are Atom's.

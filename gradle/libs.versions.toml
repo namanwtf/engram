@@ -20,6 +20,8 @@ exifinterface = "1.4.2"
 # JVM screenshot tests of the screens (docs/screens/): Robolectric (MIT) draws them, Roborazzi (Apache-2.0) saves the PNGs
 robolectric = "4.17"
 roborazzi = "1.81.0"
+# the HyperOS look (docs/decisions.md D200): Apache-2.0, no permissions, providers, services or receivers in its manifests
+miuix = "0.9.4"
 
 [libraries]
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
@@ -42,6 +44,7 @@ onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android"
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 roborazzi = { module = "io.github.takahirom.roborazzi:roborazzi", version.ref = "roborazzi" }
 roborazzi-compose = { module = "io.github.takahirom.roborazzi:roborazzi-compose", version.ref = "roborazzi" }
+miuix-ui = { module = "top.yukonga.miuix.kmp:miuix-ui", version.ref = "miuix" }
 androidx-exifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "exifinterface" }
 
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
