@@ -184,12 +184,12 @@ class ContentScreensTest(private val device: ScreensTest.Device, private val dar
         else SinglePaneLayout(list, fab = null)
     }
 
-    /** Ask (D115) on: the answer as plain text in a white card above the results, its sources as pills. */
+    /** Ask (D115) on: the answer as plain text in a white card above the results, its sources as pills; saved, so "Saved" cannot be tapped (D230). */
     @Test fun searchAsk() = shoot("search-ask", devices = phone) {
         val ask = AiRun.Done(
             AiOrigin.Ask("when is dinner with Riya"), AiTask.ANSWER,
             AiAnswer("Friday evening. Riya asked on Wednesday whether you are still on for Friday dinner; you have not replied yet.", "Gemma", AiWhere.ON_DEVICE, listOf(Fakes.screenshot.id)),
-            sources = listOf(Fakes.screenshot), provider = "atom",
+            sources = listOf(Fakes.screenshot), provider = "atom", saved = true,
         )
         HomeContent(
             HomeState(loaded = true), HomeTab.FOR_YOU, FeedFilter.ALL, "when is dinner with Riya",
