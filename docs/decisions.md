@@ -629,8 +629,8 @@ everything also makes new words (an export made before still opens only with the
 Cost: anyone who has the unlocked phone and passes its screen lock can read the words; before, nobody could, the person included
 (threat model).
 
-**D101. "Hide Engram in screenshots and recent apps", on by default.** (Superseded by D261: off by default.) A switch in Settings
-> Privacy sets FLAG_SECURE on the main screen and the quick-capture sheet, live. It is on for a new install and after the vault is
+**D101. "Hide Engram in screenshots and recent apps", on by default.** (Superseded by D261: off by default.) A switch in
+Settings > Privacy sets FLAG_SECURE on the main screen and the quick-capture sheet, live. It is on for a new install and after the vault is
 deleted. Off, screenshots and the recents picture show Engram. Some screens stay secure whatever the switch says: the approval of
 another app (LinkApprovalActivity and its dialogs, against tapjacking and screen capture by the app asking), and every field where
 the backup words are typed (restore, recovery, the export of a memory without kept words). The Backup screen is the one exception
@@ -2072,7 +2072,7 @@ Not checked without a phone: a real cut-out, landscape on a phone, the gesture b
 of Engram to share feedback, and a blank picture helps no one. The value is written only when the switch is used, so a new install
 and an install that never touched the switch now read off; a choice the person made, on or off, is kept (`AppPrefs.hideFrom`, with
 tests). On, it works as before: the main screen and the quick note set `FLAG_SECURE` live. Unchanged whatever it says: the dialogs
-where the backup words are typed (keeping a 0.1.0 memory's words, the export phrase), the Link request dialog and every field where
-the words are typed stay secure, and so does the approval page of another app; the Backup page still allows screenshots while it
-shows the words (D100). The switch's line now says it is off unless turned on. What changes for privacy: with it off, the recents preview and any screen
-capture show Engram's screens, memories included (docs/threat-model.md, "Screens").
+where the backup words are typed (keeping a 0.1.0 memory's words, the export phrase), the Link request dialog and every field
+where the words are typed stay secure, and so does the approval page of another app; the Backup page still allows screenshots
+while it shows the words (D100). The switch's line now says it is off unless turned on. What changes for privacy: with it off, the
+recents preview and any screen capture show Engram's screens, memories included (docs/threat-model.md, "Screens").
