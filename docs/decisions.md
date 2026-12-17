@@ -629,7 +629,7 @@ everything also makes new words (an export made before still opens only with the
 Cost: anyone who has the unlocked phone and passes its screen lock can read the words; before, nobody could, the person included
 (threat model).
 
-**D101. "Hide Engram in screenshots and recent apps", on by default.** A switch in Settings > Privacy sets FLAG_SECURE on the main
+**D101. "Hide Engram in screenshots and recent apps", on by default.** (Superseded by D261: off by default.) A switch in Settings > Privacy sets FLAG_SECURE on the main
 screen and the quick-capture sheet, live. It is on for a new install and after the vault is deleted. Off, screenshots and the recents
 picture show Engram. Some screens stay secure whatever the switch says: the approval of another app (LinkApprovalActivity and its
 dialogs, against tapjacking and screen capture by the app asking), and every field where the backup words are typed (restore,
@@ -2047,3 +2047,30 @@ restarts zygote, then waits for a new system server whose package manager answer
 the emulator's own after-boot step can miss during the restart. It fails the job if adb is not root or the properties did not
 take. The test still runs on both images, logs `Runtime.maxMemory()` so the limit is visible in the log, and the decoding cap is
 unchanged.
+
+## 2026-12-17 (the status bar, and screenshots of Engram)
+
+From the owner's use on a phone: the top of the pages clashed with the status bar, and a screenshot of Engram came out blank, so
+feedback could not be shown.
+
+**D260. One frame keeps every screen clear of the system bars.** The main window is drawn edge to edge (`enableEdgeToEdge`, and
+Android 15 and later do so for every app that targets them), but only the shell left room at the bottom and the sides, so Home's
+date row and buttons, the Day page and the item page drew under the status bar. `AppFrame` (ui/common) now pads the whole window by
+the safe drawing insets once, at the root: the status bar and a camera cut-out at the top, the navigation or gesture bar at the
+bottom, the bars and a cut-out at the sides in landscape, and the keyboard while it is open. The grey page still runs under the bars.
+It covers Home, every page (the miuix top bars see the insets as used, so nothing is padded twice), both panes of a wide screen, the
+lock screen, the first run, restore and recovery. The shell's own padding is gone. The quick note's sheet keeps its colour under the
+status bar and its content below it. Unchanged: the approval page of another app (it already pads by the same insets), the capture
+sheet and the dialogs (miuix windows that place themselves).
+The pictures could not show this: Robolectric gives no insets. `PhoneFrame` (in the screenshot tests) hands every picture a 32 dp
+status bar and a 48 dp navigation bar as window insets, draws the page in `AppFrame` as the app does, and marks each bar with a thin
+pink band; every picture is drawn again with them. A dialog's own window gets no bars in the pictures.
+Not checked without a phone: a real cut-out, landscape on a phone, the gesture bar's height, and the keyboard pushing a page up.
+
+**D261. "Hide Engram in screenshots and recent apps" is off by default (supersedes D101's default).** The person takes screenshots
+of Engram to share feedback, and a blank picture helps no one. The value is written only when the switch is used, so a new install
+and an install that never touched the switch now read off; a choice the person made, on or off, is kept (`AppPrefs.hideFrom`, with
+tests). On, it works as before: the main screen and the quick note set `FLAG_SECURE` live. Unchanged whatever it says: the dialogs
+that show or ask for the backup words or the export phrase and the Link dialogs stay secure, and so does the approval page of another
+app. The switch's line now says it is off unless turned on. What changes for privacy: with it off, the recents preview and any screen
+capture show Engram's screens, memories included (docs/threat-model.md, "Screens").

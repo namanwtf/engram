@@ -23,8 +23,10 @@ document is written before the code it constrains. If the code and this text dis
 
 1. **A thief or finder of a locked phone.** Disk is encrypted by Android; Engram adds its own layer so that unlocking the
    phone's screen is not enough to read memories without Engram's own unlock.
-2. **Someone who borrows the unlocked phone.** App lock (biometric or device PIN), auto-lock, no content in the recents
-   preview, `FLAG_SECURE` on screens that show memory.
+2. **Someone who borrows the unlocked phone.** App lock (biometric or device PIN), auto-lock, and, when the person turns on
+   "Hide Engram in screenshots and recent apps" (off by default since D261), no content in the recents preview and `FLAG_SECURE`
+   on screens that show memory. With it off, the recents preview shows the last screen Engram drew (the lock screen, once Engram
+   has locked).
 3. **Another app on the phone.** No exported component serves data without a check of the caller's UID, package and
    signing certificate (Cosmos Link), and nothing at all is world-readable. No clipboard reads in the background.
 4. **A copy of the app's data directory** (a backup, a forensic image of a powered-off phone, `adb` on a device with
@@ -705,9 +707,11 @@ battery cost (expected to be near zero; not measured).
 
 ## Screens
 
-With "Hide Engram in screenshots and recent apps" on (the default, D101), the main screen and the quick-capture sheet set
-`FLAG_SECURE`, which blanks screenshots, screen recording and the recents thumbnail. With it off, screenshots, screen recordings and
-the recents picture show whatever Engram shows: that is the person's choice, and the switch says so. Whatever the switch says, the
+"Hide Engram in screenshots and recent apps" is off by default (D261, which replaces D101's "on", so the person can take a
+screenshot of Engram to share). Off, screenshots, screen recordings and the recents thumbnail show whatever Engram shows, memories
+included: another app that records the screen with the person's consent, a screenshot synced to a cloud, or someone glancing at the
+recent apps sees them. Turned on, the main screen and the quick-capture sheet set `FLAG_SECURE`, which blanks all three. That is the
+person's choice, and the switch says both. A choice made before D261, on or off, is kept. Whatever the switch says, the
 approval of another app (LinkApprovalActivity) and every field where the backup words are typed stay secure; the Backup screen allows
 screenshots while the words are shown (D100), and the screenshot watcher never files one taken then (see "Backup words").
 The capture sheet and the dialogs of the content pages are miuix windows (D212, D217), made with the default secure policy, so they
