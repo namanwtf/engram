@@ -6,7 +6,9 @@ for Settings' pages and the word-entry pages `SettingsScreensTest.kt`, and for t
 (the place card, the source questions, the reply draft, a card's confirmation, another app's request) `LeftoverScreensTest.kt`. Each screen is drawn light and dark, on a phone
 (`phone`) and on an unfolded foldable (`unfolded`, two panes). The capture choice sheet, the booking item and the 0.1.0 backup page are
 phone only, and so are those drawn at the largest font size (200 %) and those marked so below. Settings' pages are drawn on a phone;
-Sources, Privacy and Set up Engram are also drawn unfolded, beside the Settings list (the two panes of a wide screen). The clock is fixed (Friday 11 December 2026, India time), so "Today" and every date in the pictures stay the same.
+Sources, Privacy and Set up Engram are also drawn unfolded, beside the Settings list (the two panes of a wide screen). Each picture has a phone's bars around it (`PhoneFrame.kt`, D260): a 32 dp status bar at the top and a
+48 dp navigation bar at the bottom, handed to the page as window insets as a phone does, and marked by a thin pink band; nothing of
+the page should show under a band. The clock is fixed (Friday 11 December 2026, India time), so "Today" and every date in the pictures stay the same.
 
 | Screen | Files |
 |---|---|

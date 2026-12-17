@@ -1,13 +1,9 @@
 package io.github.namanwtf.engram.ui.screens
 
 import android.app.Application
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.runtime.Composable
@@ -41,7 +37,6 @@ import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.io.File
 import java.time.LocalDate
 
@@ -76,7 +71,7 @@ class LeftoverScreensTest(private val device: ScreensTest.Device, private val da
         try {
             rule.setContent {
                 EngramTheme(dark = dark) {
-                    Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface).statusBarsPadding()) { content() }
+                    PhoneFrame { content() }
                 }
             }
             rule.waitForIdle()

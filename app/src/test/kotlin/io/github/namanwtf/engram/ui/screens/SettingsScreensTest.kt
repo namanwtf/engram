@@ -1,14 +1,8 @@
 package io.github.namanwtf.engram.ui.screens
 
 import android.app.Application
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
@@ -85,9 +79,7 @@ class SettingsScreensTest(private val device: ScreensTest.Device, private val da
             val density = LocalDensity.current
             EngramTheme(dark = dark) {
                 CompositionLocalProvider(LocalPictureLoader provides Fakes.pictures, LocalDensity provides Density(density.density, density.fontScale * fontScale)) {
-                    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                        Box(Modifier.statusBarsPadding()) { content(device == ScreensTest.Device.UNFOLDED) }
-                    }
+                    PhoneFrame { content(device == ScreensTest.Device.UNFOLDED) }
                 }
             }
         }
