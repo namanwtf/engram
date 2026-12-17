@@ -18,4 +18,21 @@ class PrefsMirrorTest {
         assertEquals(setOf("src_notification:com.chat", "src_notification:com.bank"), remove)
         assertEquals(emptySet(), put)
     }
+
+    // D261: hiding Engram in screenshots is off unless the person turned it on
+
+    @Test fun hidingIsOffForANewInstall() {
+        assertEquals(false, AppPrefs.HIDE_DEFAULT)
+        assertEquals(false, AppPrefs.hideFrom(null))
+    }
+
+    @Test fun anInstallThatNeverUsedTheSwitchFollowsTheNewDefault() {
+        // the value was only ever written by the switch, so nothing stored means the person never chose: off now, as for a new install
+        assertEquals(false, AppPrefs.hideFrom(stored = null))
+    }
+
+    @Test fun aChoiceThePersonMadeIsKept() {
+        assertEquals(true, AppPrefs.hideFrom(stored = true))
+        assertEquals(false, AppPrefs.hideFrom(stored = false))
+    }
 }

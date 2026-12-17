@@ -42,10 +42,14 @@ class AppPrefs(context: Context) {
         get() = p.getString("words_shown", "").orEmpty()
         set(v) { p.edit().putString("words_shown", v).apply() }
 
-    /** Hide Engram in screenshots and in the recent apps screen (FLAG_SECURE). On unless the person switches it off (D101). */
+    /**
+     * Hide Engram in screenshots and in the recent apps screen (FLAG_SECURE). Off unless the person switches it on (D261, which
+     * supersedes D101's "on"). The value is written only when the switch is used, so an install that never touched it reads the new
+     * default, and a choice the person made, on or off, is kept.
+     */
     var hideInScreenshots: Boolean
-        get() = p.getBoolean("hide_in_screenshots", true)
-        set(v) { p.edit().putBoolean("hide_in_screenshots", v).apply() }
+        get() = hideFrom(if (p.contains(KEY_HIDE)) p.getBoolean(KEY_HIDE, HIDE_DEFAULT) else null)
+        set(v) { p.edit().putBoolean(KEY_HIDE, v).apply() }
 
     /** The last MediaStore row of a screenshot that was looked at, so the watcher only reads new ones. */
     var lastScreenshotId: Long
@@ -194,6 +198,14 @@ class AppPrefs(context: Context) {
     fun clear() { p.edit().clear().apply() }
 
     companion object {
+        private const val KEY_HIDE = "hide_in_screenshots"
+
+        /** "Hide Engram in screenshots and recent apps" for a person who never used the switch: off (D261). */
+        const val HIDE_DEFAULT = false
+
+        /** The switch from what is stored: the person's own choice when there is one (null: never used), else [HIDE_DEFAULT]. */
+        fun hideFrom(stored: Boolean?): Boolean = stored ?: HIDE_DEFAULT
+
         /** The stored keys to remove and the keys to set (to true) so the flags under [prefix] are exactly [enabled]. */
         fun scopedPlan(stored: Set<String>, prefix: String, enabled: Set<String>): Pair<Set<String>, Set<String>> {
             val wanted = enabled.filter { it.startsWith(prefix) }.map { "src_$it" }.toSet()

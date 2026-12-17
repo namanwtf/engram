@@ -41,7 +41,7 @@ class EngramApp : Application() {
     /** When the lock falls (main thread only). */
     private val timing = LockTiming()
 
-    private val _hideInScreenshots = MutableStateFlow(true)
+    private val _hideInScreenshots = MutableStateFlow(AppPrefs.HIDE_DEFAULT) // read from the preferences in onCreate
     /** Settings > Privacy, "Hide Engram in screenshots and recent apps" (D101). Followed live by the main screen and the quick note. */
     val hideInScreenshots: StateFlow<Boolean> = _hideInScreenshots
 

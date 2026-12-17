@@ -85,7 +85,7 @@ object SettingsFakes {
         }
     }
 
-    val lock = LockSettings(delayMs = 60_000, lockOnScreenOff = true, hideInScreenshots = true)
+    val lock = LockSettings(delayMs = 60_000, lockOnScreenOff = true, hideInScreenshots = false)
 
     val aiSettings = AiSettings(mode = AiMode.OFF)
 

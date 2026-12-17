@@ -1,6 +1,7 @@
 package io.github.namanwtf.engram.ui.state
 
 import android.content.Intent
+import io.github.namanwtf.engram.AppPrefs
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.link.Confirmations
 import io.github.namanwtf.engram.core.link.DataClass
@@ -73,7 +74,7 @@ data class PrivacyState(
 )
 
 /** The lock options kept in plain preferences. */
-data class LockSettings(val delayMs: Long, val lockOnScreenOff: Boolean, val hideInScreenshots: Boolean = true)
+data class LockSettings(val delayMs: Long, val lockOnScreenOff: Boolean, val hideInScreenshots: Boolean = AppPrefs.HIDE_DEFAULT)
 
 class PrivacyModel(private val c: AppController, private val scope: CoroutineScope) {
 
