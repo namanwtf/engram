@@ -6,8 +6,8 @@
   (and below a camera cut-out), while the grey page still fills the screen. The quick note's sheet does the same.
 - "Hide Engram in screenshots and recent apps" (Settings, Privacy) is now off by default, so you can take a screenshot of Engram to
   share. If you never changed it, it is now off; if you turned it on or off yourself, it stays as you set it. Turn it on to blank
-  screenshots and the recent apps picture again. The backup words and the screen where another app asks for access stay hidden
-  from screenshots whatever it says.
+  screenshots and the recent apps picture again. Typing your backup words and the screen where another app asks for access stay
+  hidden from screenshots whatever it says; Settings, Backup still lets you take a screenshot while it shows your words, as before.
 
 ## 0.5.1
 
