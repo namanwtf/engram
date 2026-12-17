@@ -5,14 +5,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -90,15 +86,13 @@ fun MainShell(models: SessionModels) {
                 BoxWithConstraints {
                     val overBar = nav.top == null || isTwoPane(maxWidth, maxHeight)
                     val lift = if (largeFont()) BlockDefaults.BarClearanceTall else BlockDefaults.BarClearance
-                    SnackbarHost(
-                        snackbar,
-                        if (overBar) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)).padding(bottom = lift - 16.dp) else Modifier,
-                    )
+                    // the navigation bar is already left clear by the frame around the whole app (AppFrame, D260)
+                    SnackbarHost(snackbar, if (overBar) Modifier.padding(bottom = lift - 16.dp) else Modifier)
                 }
             },
         ) { padding ->
             BoxWithConstraints(
-                Modifier.fillMaxSize().padding(padding).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
+                Modifier.fillMaxSize().padding(padding),
             ) {
                 val twoPane = isTwoPane(maxWidth, maxHeight)
                 // "Add" is in Home's own floating bar (D202)

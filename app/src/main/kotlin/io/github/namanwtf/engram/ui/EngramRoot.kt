@@ -4,8 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -13,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.namanwtf.engram.ui.common.AppFrame
 import io.github.namanwtf.engram.ui.common.SourcePromptDialogs
 import io.github.namanwtf.engram.ui.lock.LockScreen
 import io.github.namanwtf.engram.ui.lock.RecoveryScreen
@@ -50,7 +49,7 @@ fun EngramRoot(activity: FragmentActivity, host: EngramHost) {
 
     EngramTheme {
         CompositionLocalProvider(LocalEngramHost provides host) {
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            AppFrame {
                 Crossfade(screen, label = "root") { s ->
                     when (s) {
                         Screen.ONBOARDING -> FirstRunScreen(vm.onboarding)
