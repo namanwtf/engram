@@ -25,8 +25,7 @@ document is written before the code it constrains. If the code and this text dis
    phone's screen is not enough to read memories without Engram's own unlock.
 2. **Someone who borrows the unlocked phone.** App lock (biometric or device PIN), auto-lock, and, when the person turns on
    "Hide Engram in screenshots and recent apps" (off by default since D261), no content in the recents preview and `FLAG_SECURE`
-   on screens that show memory. With it off, the recents preview shows the last screen Engram drew (the lock screen, once Engram
-   has locked).
+   on screens that show memory. With it off, the recents preview shows the screen Engram was on when it was left.
 3. **Another app on the phone.** No exported component serves data without a check of the caller's UID, package and
    signing certificate (Cosmos Link), and nothing at all is world-readable. No clipboard reads in the background.
 4. **A copy of the app's data directory** (a backup, a forensic image of a powered-off phone, `adb` on a device with
