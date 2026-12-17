@@ -18,8 +18,14 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -75,18 +81,21 @@ class QuickCaptureActivity : ComponentActivity() {
         val voice = voiceModel.voice(this, actor = source.wire)
         setContent {
             CaptureTheme {
+                // the sheet's colour runs under the status bar; what is on it stays clear of the bar and a cut-out (D260)
                 Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
-                    QuickCaptureSheet(
-                        onSave = { text ->
-                            Capturer.toast(this, Capturer.submit(this, NewCapture(source, ItemKind.NOTE, text, createdAt = Capturer.now(), actor = source.wire)))
-                            finish()
-                        },
-                        onCancel = { finish() },
-                        recording = voice.state.collectAsStateWithLifecycle().value is RecorderState.Recording,
-                        voice = {
-                            VoiceRecordRow(voice, onAskPermission = ::askMicrophone, onOpenSettings = ::openAppSettings)
-                        },
-                    )
+                    Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+                        QuickCaptureSheet(
+                            onSave = { text ->
+                                Capturer.toast(this@QuickCaptureActivity, Capturer.submit(this@QuickCaptureActivity, NewCapture(source, ItemKind.NOTE, text, createdAt = Capturer.now(), actor = source.wire)))
+                                finish()
+                            },
+                            onCancel = { finish() },
+                            recording = voice.state.collectAsStateWithLifecycle().value is RecorderState.Recording,
+                            voice = {
+                                VoiceRecordRow(voice, onAskPermission = ::askMicrophone, onOpenSettings = ::openAppSettings)
+                            },
+                        )
+                    }
                 }
             }
         }
