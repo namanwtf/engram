@@ -36,7 +36,7 @@ the page should show under a band. The clock is fixed (Friday 11 December 2026, 
 | A morning with nothing due: the headline says so (phone only) | `brief-nothing-due-*` |
 | Open loops: what you owe, grouped by person | `loops-*` |
 | A person: header, what is open with them, recent | `person-*` |
-| Settings: eight rows in three groups under the monogram | `settings-*` |
+| Settings: nine rows in three groups under the monogram | `settings-*` |
 | Settings, Backup: the backup words shown | `backup-words-*` |
 | Settings, Backup for a memory set up with 0.1.0 (phone only) | `backup-from-0.1.0-*` |
 | Lock | `lock-*` |

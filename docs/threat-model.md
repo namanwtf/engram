@@ -941,7 +941,9 @@ layout on both fold states, how the ranking feels on months of real captures, an
 loaded, so only words are matched).
 
 Extras (D300 to D304): the decision at the first opening, the switches, the briefs' alarm side while off, What matters while off and
-the pages that close are tested on the JVM and in Robolectric. Not verified on a phone: the update from 0.5.x on the owner's Honor
+the pages that close are tested on the JVM and in Robolectric. The decision on the phone's own store and What matters coming back
+after a restore from an export have device tests (`ExtrasInstrumentedTest`), which run in CI's emulator, not on the owner's phone.
+Not verified on a phone: the update from 0.5.x on the owner's Honor
 Magic V6 (an alarm already armed by 0.5.x is cancelled at the first opening, or by the receiver when it comes; not seen on MagicOS),
 the Extras and Privacy and lock pages with TalkBack and on both fold states, and a brief notification tapped after the extra was
 turned off.

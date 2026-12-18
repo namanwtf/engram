@@ -2290,17 +2290,35 @@ Turning an extra on or off later is a row too (actor `user`, detail `briefs=on`)
 at app start (as the plan had it) because it needs the store for the counts and the audit rows; until then `Extras.briefsOn` applies
 the same rule to the saved keys, so an alarm that comes before the first opening does what the decision will. The flag
 `extras_decided` makes it run once; Forget everything clears the preferences, so a memory made afresh decides again (and, being
-empty, turns both off). Tested in `ExtrasTest`.
+empty, turns both off). Tested in `ExtrasTest`, and on the phone's own store in `ExtrasInstrumentedTest` (the first run writes both
+preferences and two rows and tells the store; a second run adds nothing and changes nothing).
+A restore from an export opens the new memory empty before the rows come in, so the first run there turns What matters off. Once
+the `Restorer` has finished, `ExtrasMigration.afterRestore` counts again: when the export held a row of `matters` or `feedback`, What
+matters is turned on, with its own row (`matters=on;was=used`); it never turns anything off and leaves the briefs alone (their
+settings are not in an export). A snapshot brings its preferences back with it and needs none of this. The Extras page reads the
+switches again whenever the memory changes, so it shows what the restore decided. A row of `extra_set` (and of the AI settings) has
+no "Allowed" or "Refused" in the activity log: a setting that was changed was not a request (`showsOutcome`, tested).
 
-**D303. Settings: eight rows, and "Privacy and lock" (supersedes D274's menu).** The list is a monogram header ("Engram", only on this
-phone), Set up Engram while unfinished, then CAPTURE: What Engram keeps, Screenshots, Calls and places (kept as a row, by the owner's
-decision); AI: Models; SAFETY: Backup, Privacy and lock, Extras; and Forget everything in red: eight rows, and nine once Quick capture
-joins CAPTURE (plan PR 5). Lock, Other apps, Activity log, What matters and the briefs are no longer rows of the list. Privacy (renamed "Privacy and lock") opens with one group: "Lock Engram now",
-Lock (the delay and lock on screen off), Other apps (only once an app was let in, asked, or read: `hasOtherApps`), and the Activity
+**D303. Settings: nine rows, and "Privacy and lock" (supersedes D274's menu).** The list is a monogram header ("Engram", only on this
+phone), Set up Engram while unfinished, then CAPTURE: Sources, Screenshots, Calls and places (kept as a row, by the owner's
+decision); AI: Models; SAFETY: Backup, Privacy and lock, Extras; and Forget everything in red: nine rows counted as the thirteen were
+(Set up and Forget everything included), and ten once Quick capture joins CAPTURE (plan PR 5). Lock, Other apps, Activity log, What matters and the briefs are no longer rows of the list. Privacy (renamed "Privacy and lock") opens with one group: "Lock Engram now" (an action, so a row without
+the arrow, `ActionRow`),
+Lock (the delay and lock on screen off), Other apps (only once an app was let in, asked, or read: `hasOtherApps`; its line says "Apps you let read your
+memory, and any still asking"), and the Activity
 log; then the page as it was (hide in screenshots, AI from Atom, the counts, the key). The temporary ⋮ menu in Settings' title bar
 goes, and with it its string. Models and AI stay as they are for now (owner's decision).
 
 **D304. The pages of an extra that is off are never shown.** `NavGate(briefs, matters)` says which pages the extras allow. A tapped
 brief notification or a page link from one (`pendingBrief`, `pendingPage`) to a page that is not allowed opens Home with nothing open;
 a place restored from saved state, or one left open when the extra is turned off, loses those pages (`NavState.drop`: what they were
-opened from stays, so turning What matters off from its own row leaves Extras open). Tested in `NavStateTest`.
+opened from stays, so turning What matters off from its own row leaves Extras open). The drop happens while the shell is composed,
+before anything reads the stack, not in an effect after it, so such a page is never drawn, not even for one frame. Tested in
+`NavStateTest`.
+
+**D305. Forget everything leaves "Hide Engram in screenshots" unwritten.** `Vault.destroy` clears the preferences and then set the
+switch to on through `setHideInScreenshots(true)`, which wrote it: a memory made afresh had screenshots hidden as if the person had
+chosen it, against the default (off, D261), and the written value then counted as the person's own choice. Now it only puts the
+switch on screen back to `AppPrefs.HIDE_DEFAULT` (`EngramApp.resetHideInScreenshots`) and writes nothing. Tested on the phone in
+`VaultInstrumentedTest` (after a destroy the key is absent and screenshots are allowed). This came before the extras; it is its own
+change.
