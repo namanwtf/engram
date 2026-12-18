@@ -269,7 +269,19 @@ data class Commitment(
      * until the day is over (D315). Read from the fact the commitment came from; nothing new is stored.
      */
     val dueDayOnly: Boolean = false,
+    /** Whose words it is (D351): the rules', Atom's, or the person's (written by hand, or edited). */
+    val origin: CommitmentOrigin = CommitmentOrigin.RULES,
 )
+
+/**
+ * Who wrote a commitment (D351). [PERSON]: written by hand on a capture's page (then also [UserState.KEPT]) or edited by the person;
+ * [ATOM]: written by Atom's on-device model; [RULES]: found by Engram's rules. A row's origin only moves to [PERSON].
+ */
+enum class CommitmentOrigin(val wire: String) {
+    RULES("rules"), ATOM("atom"), PERSON("person");
+
+    companion object { fun parse(s: String?): CommitmentOrigin = entries.firstOrNull { it.wire == s } ?: RULES }
+}
 
 data class StoredExtraction(
     val id: String, val itemId: String, val kind: String, val value: String, val start: Int, val end: Int,

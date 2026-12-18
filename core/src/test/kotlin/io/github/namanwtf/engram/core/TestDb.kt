@@ -98,8 +98,16 @@ class JdbcSqlDb(file: File? = null) : SqlDb {
     companion object {
         fun migrated(file: File? = null) = JdbcSqlDb(file).also { Schema.migrate(it) }
 
-        /** Takes a database of the current schema back to schema 7: without the screenshot image states and their indexes. */
+        /** Takes a database of the current schema back to schema 9: without the digests and the origin of commitments. */
+        fun JdbcSqlDb.dropSchemaTen() {
+            for (t in listOf("commitments_origin_insert", "commitments_origin_update")) execute("DROP TRIGGER $t")
+            execute("DROP TABLE digests")
+            execute("ALTER TABLE commitments DROP COLUMN origin")
+        }
+
+        /** Takes a database of the current schema back to schema 7: without the screenshot image states and their indexes, nor schema 10's. */
         fun JdbcSqlDb.dropSchemaEight() {
+            dropSchemaTen()
             execute("DROP TABLE image_expiry")
             for (i in listOf("jobs_kind_state", "items_source_created")) execute("DROP INDEX $i")
             execute("CREATE INDEX items_source ON items(source)")
