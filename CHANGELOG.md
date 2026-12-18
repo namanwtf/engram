@@ -8,6 +8,9 @@
 - "Add a note" or "Add voice" while a pill is already open keeps what you wrote or recorded in it first, for the screenshot it was
   for (or as a note of its own), then opens a fresh pill for the new screenshot. The screenshot's picture in the pill comes back as
   soon as you unlock.
+- The Everything tab is now Captures. Tiles at the top count your Screenshots, Pictures, Voice, Notes and Shared captures, with the
+  newest picture on each. Tap one to see only those; tap it again to see everything. Notifications are under Shared, and the
+  People filter is gone. A day's name no longer opens the Day page.
 - "+" opens a capture pill at the bottom of the screen, as in Essential Space: type a note, tap the microphone to record, or tap
   "Picture" above it to add one from your gallery, then ✓. The same pill opens from the Quick Settings tile, on the lock screen too.
 - Press and hold "+" (or the microphone in the pill) to record a voice note; let go to save it. Tapping the microphone still starts
@@ -22,7 +25,7 @@
   - Your eight newest captures, with "See all".
 - Long-press an event card for Add to calendar, Dismiss and why it is shown.
 - "N old screenshots you may not need" shows a few of them and opens the review. Nothing is removed until you choose.
-- "See all" under the captures always opens every capture, also after you picked a chip such as People on the Everything tab.
+- "See all" under the captures always opens every capture, also after you picked a tile such as Screenshots on the Captures tab.
 - "Not now" on a card of Home never hides it for longer than it said, even when the phone's clock is moved back.
 - The date row and its buttons are gone from the top of Home. "Lock Engram now" is in Settings, Privacy and lock.
   A day still opens from a capture's date.

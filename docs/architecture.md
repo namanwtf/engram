@@ -10,7 +10,7 @@
                                                                                  ├─► graph (entities, links, commitments)  provenance + confidence
                                                                                  ├─► indexes (FTS5, vectors)
                                                                                  └─► cards (reply_owed, follow_up, travel)
- UI (Home: For you / Everything, Item, Settings)  ◄────────── MemoryStore ────────┘
+ UI (Home: For you / Captures, Item, Settings)    ◄────────── MemoryStore ────────┘
  Cosmos Link provider  ◄────────── same MemoryStore, behind trust + consent + audit
  AI client (on a tap) ──► Atom's AI provider role (bound for one request, checked by package + certificate, audited)
 ```
@@ -173,7 +173,7 @@ prepared-while-quiet are kept per day and shown in Settings > Privacy.
  first run: "Start" ──► Vault.create() (backup words kept sealed, D100) ──► Home        "Restore from a backup" ──► restore screen
  Home ─┬─ search field (both tabs)
        ├─ For you: health line (when a source looks stopped), setup card (until done or "Not now"), backup card (until saved or dismissed), open loops row, cards, dates found in captures, open promises
-       ├─ Everything: chips, every capture by day (capture tiles); search results as `CaptureRow`s (picture or kind icon, title, line, source, date and time); a day heading opens that day; People: open loops row, people
+       ├─ Captures: kind tiles (Screenshots, Pictures, Voice, Notes, Shared: a count and the newest picture or a glyph; a tap filters, a second tap shows all, D330), every capture by day (capture tiles); search results as `CaptureRow`s (picture or kind icon, title, line, source, date and time)
        │    open loops ──► tabs I owe | Owed to me, grouped by person ──► Done | Not a loop | Snooze | Still open | Open the app
        │    person ──► header (counts, last contact) | Open with <name> | Recent (memories and calls, paged) ──► Rename | Merge | About someone else | Not a person | Forget
        ├─ Today's brief (sun) ──► Brief: the morning brief until 16:00, then the night review; each line: why, its source, Done | Not a loop | Not important | Tomorrow
