@@ -21,6 +21,7 @@ the page should show under a band. The clock is fixed (Friday 11 December 2026, 
 | Add: the capture pill over Home, a note with "Picture" above it | `capture-pill-*` |
 | Add: the pill with a picture and its words (phone only) | `capture-pill-picture-*` |
 | Add: recording while "+" is held (phone only) | `capture-pill-recording-*` |
+| After a screenshot: "Add a note" opens the pill with that screenshot on the left (phone only) | `capture-pill-screenshot-*` |
 | An item with a picture | `item-picture-*` |
 | An item with a voice note | `item-voice-*` |
 | A booking with its one-tap actions | `item-booking-*` |
@@ -51,7 +52,7 @@ the page should show under a band. The clock is fixed (Friday 11 December 2026, 
 | Settings, Activity log | `settings-activity-*` |
 | Settings, Forget | `settings-forget-*` |
 | Settings, Calls and places (places paused) | `settings-calls-places-*` |
-| Settings, Screenshots | `settings-screenshots-*` |
+| Settings, Screenshots, with "Offer a note after a screenshot" first | `settings-screenshots-*` |
 | Settings, Morning brief and night review | `settings-briefs-*` |
 | Settings, Set up Engram | `settings-setup-*` |
 | Settings, What matters to me | `settings-matters-*` |
