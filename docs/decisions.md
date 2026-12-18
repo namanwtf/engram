@@ -2173,7 +2173,7 @@ same `promiseDone` and `undoDone` as Home (D202); on a ticked-off one it opens i
 direction "mine", sure (1.0), and the new user state `kept`, so the rules never remove it when the text is read again (until the plan's
 origin column comes). A hand-written to-do is a commitment like any other: it is on Home's list of the person's promises, gets a
 follow-up card after two days like an undated promise, is forgotten with its capture, and goes into a backup and comes back from it
-(the restore accepts `kept` on a commitment and nowhere else). "Remind me" on a to-do sets the capture's reminder (one per capture,
+(the restore accepts `kept` on a commitment and nowhere else, from schema 9 on, D285). "Remind me" on a to-do sets the capture's reminder (one per capture,
 D104), whose notification opens this page. What others said they would do is not the person's to do: it moved under "Why Engram
 noticed this", with Done, Reopen and "Not a promise" as before.
 
@@ -2188,3 +2188,19 @@ rejected (`PromiseFixes.notAPromise`, as Open loops and the briefs do), so it do
 first words read; open, each reading is copyable with its source, how sure the reader was and when, then "Read text now" or "Read
 again". When pictures cannot be read on this phone (no models, too little memory, a mismatch, a broken model) and nothing was read,
 the fold is not shown at all; Settings, Models still says why. Five days of waiting is still said (D191).
+
+**D284. A call or a stay has no to-dos; what the person wrote is never removed by reading again.** TO-DOS and "+ Add a to-do" are not
+shown on a call or a stay (`LocalOnly`, D142): those stay out of tasks, as they stay out of Link and the AI. Reading a call or a stay
+again (its full-text row, its gist, the gist backfill, an edit, a forget) still clears what the rules made for it, but no longer a
+commitment the person wrote (`user_state = 'kept'`): the page offers none there, yet nothing a person wrote is deleted but by them.
+"Hand-written" is decided by `user_state = 'kept'` everywhere, deleting included, not by a missing fact (`extraction_id` NULL): a
+found to-do whose fact went away is still the rules' one, so deleting it drops it as "not a to-do". On the page, the circle of a
+ticked-off to-do is said as "Not done yet: <words>", which is what it does. Tests: `TodosTest` (core), `TodoSectionShownTest` (app).
+
+**D285. Schema 9: the user state `kept` on a commitment.** No table or column changes; the migration's one statement changes nothing.
+The schema moves to 9 (and format 1 now holds schemas 5 to 9) so that an older Engram, which reads `kept` as damage, refuses a backup
+or an export that may hold one as made by a newer Engram, as it does any later schema, instead of calling it damaged. This build still
+reads files of schemas 5 to 8 as before; one of them that holds a `kept` commitment is damaged, since no Engram wrote one there. The
+automatic backup (a snapshot of the locked vault) carries the schema too, so an older build refuses it in the same way. Cost: a backup
+made by this build cannot be restored by 0.5.2 or earlier (the CHANGELOG says so). Test:
+`ExportReviewRulesTest.aHandWrittenToDoCameWithSchemaNine`.
