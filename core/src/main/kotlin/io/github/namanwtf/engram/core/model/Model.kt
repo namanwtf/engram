@@ -235,8 +235,12 @@ enum class EntityType(val wire: String) {
 }
 
 /** How sure we are about a derived fact, and what the user did about it. A corrected or rejected fact is never silently undone by re-extraction. */
+/**
+ * Who decided a row. [KEPT] is only on a commitment: a to-do the person wrote by hand on a capture's page (D281), with no fact behind
+ * it, which the rules never write over or remove.
+ */
 enum class UserState(val wire: String) {
-    AUTO("auto"), CONFIRMED("confirmed"), CORRECTED("corrected"), REJECTED("rejected");
+    AUTO("auto"), CONFIRMED("confirmed"), CORRECTED("corrected"), REJECTED("rejected"), KEPT("kept");
 
     companion object { fun parse(s: String?): UserState = entries.firstOrNull { it.wire == s } ?: AUTO }
 }

@@ -219,7 +219,7 @@ class Restorer(private val store: MemoryStore) {
                     if (!(v[11] == "auto" && (v[9] as String).startsWith("extractor:"))) { id(v[0]); id(v[2]); id(v[5]); id(v[7], nullable = true); id(v[8], nullable = true); insert(t, v) }
                 }
                 Table.COMMITMENTS -> {
-                    userState(v[10])
+                    if (v[10] !in COMMITMENT_USER_STATES) throw damaged("user state")
                     if (v[10] != "auto" || v[7] != "open") { id(v[0]); id(v[1]); id(v[2], nullable = true); id(v[4], nullable = true); insert(t, v) }
                 }
                 Table.CONSENTS -> {
@@ -490,6 +490,8 @@ class Restorer(private val store: MemoryStore) {
         private const val MAX_FILE_BYTES = 4L shl 30
         private val ID = Regex("[0-9A-Za-z]{1,64}")
         private val USER_STATES = setOf("auto", "confirmed", "corrected", "rejected")
+        /** A commitment may also be a to-do the person wrote by hand (D281). */
+        private val COMMITMENT_USER_STATES = USER_STATES + "kept"
         private val CARD_STATES = setOf("open", "snoozed", "dismissed", "acted", "resolved", "expired")
         private val ITEM_KINDS = ItemKind.entries.map { it.wire }.toSet()
         private val SENSITIVITIES = Sensitivity.entries.map { it.wire }.toSet()

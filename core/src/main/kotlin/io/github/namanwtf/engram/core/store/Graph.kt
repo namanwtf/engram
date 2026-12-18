@@ -314,8 +314,12 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
         } else item.sender?.let { resolve("person", it) }
         val direction = if (mine) "mine" else "theirs"
         val what = e.attrs[PromiseAttrs.WHAT] ?: e.value
-        // a promise the person already judged (moved to another person, said is not one) is not made a second time beside it
-        if (db.count("SELECT COUNT(*) FROM commitments WHERE item_id = ? AND direction = ? AND what = ? AND user_state != 'auto'", listOf(item.id, direction, what)) > 0) return
+        // a promise the person already judged (moved to another person, said is not one, put in their own words: D282) is not made a
+        // second time beside it; a fact found again keeps its id, so a reworded one is known by the fact it came from
+        if (db.count(
+                "SELECT COUNT(*) FROM commitments WHERE item_id = ? AND user_state != 'auto' AND ((direction = ? AND what = ?) OR extraction_id = ?)",
+                listOf(item.id, direction, what, extractionId),
+            ) > 0) return
         db.execute(
             "INSERT INTO commitments(id, item_id, extraction_id, direction, entity_id, what, due_at, confidence, created_at) VALUES(?,?,?,?,?,?,?,?,?)",
             listOf(old["$direction\n$what"]?.removeFirstOrNull() ?: Ids.new(now()), item.id, extractionId, direction, entityId, what, e.attrs[PromiseAttrs.DUE]?.toLongOrNull(), e.confidence.toDouble(), now()),
