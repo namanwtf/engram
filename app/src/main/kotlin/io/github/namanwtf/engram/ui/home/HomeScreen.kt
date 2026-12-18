@@ -747,7 +747,7 @@ private fun CardTaskRow(card: Card, ranked: Ranked?, selectedItemId: String?, ac
 
 /**
  * A promise of the person's as a task row: the circle is "Done"; a tap on the words opens where it was said. Its grey line is when it is
- * due ("By Thu, 17 Dec, 18:00"), or else when it was said.
+ * due ("By Thu, 17 Dec, 18:00"), or else when it was said, or added by hand ([PromiseLine], D286).
  */
 @Composable
 private fun PromiseTaskRow(p: PromiseEntry, ranked: Ranked?, selected: Boolean, actions: HomeActions) {
@@ -757,11 +757,14 @@ private fun PromiseTaskRow(p: PromiseEntry, ranked: Ranked?, selected: Boolean, 
     val title = sentenceStart(
         if (p.toName != null) stringResource(R.string.home_promise_to, p.commitment.what, p.toName) else stringResource(R.string.home_promise, p.commitment.what),
     )
-    val said = p.item?.createdAt
     TaskRow(
         title = title,
-        line = p.commitment.dueAt?.let { stringResource(R.string.home_task_due, Format.when_(resources, it)) }
-            ?: said?.let { stringResource(R.string.home_promise_reason, Format.dayHeading(resources, Format.day(it))) },
+        line = when (val l = PromiseLine.of(p)) {
+            is PromiseLine.Due -> stringResource(R.string.home_task_due, Format.when_(resources, l.at))
+            is PromiseLine.Added -> stringResource(R.string.home_todo_added, Format.dayHeading(resources, Format.day(l.at)))
+            is PromiseLine.Said -> stringResource(R.string.home_promise_reason, Format.dayHeading(resources, Format.day(l.at)))
+            null -> null
+        },
         onCheck = { actions.promiseDone(p) },
         checkDescription = stringResource(R.string.task_check, stringResource(R.string.action_done), title),
         onClick = p.item?.let { item -> { actions.openItem(item.id) } },

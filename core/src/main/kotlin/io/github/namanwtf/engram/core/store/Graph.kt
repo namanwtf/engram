@@ -250,9 +250,9 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
         if (openOnly) where += "state = 'open' AND user_state != 'rejected'"
         if (itemId != null) { where += "item_id = ?"; args += itemId }
         return db.query(
-            "SELECT id, item_id, direction, entity_id, what, due_at, state, confidence, user_state FROM commitments ${if (where.isEmpty()) "" else "WHERE " + where.joinToString(" AND ")} ORDER BY COALESCE(due_at, 9223372036854775807), created_at",
+            "SELECT id, item_id, direction, entity_id, what, due_at, state, confidence, user_state, created_at FROM commitments ${if (where.isEmpty()) "" else "WHERE " + where.joinToString(" AND ")} ORDER BY COALESCE(due_at, 9223372036854775807), created_at",
             args,
-        ) { Commitment(it.getString(0), it.getString(1), it.getString(2), it.getStringOrNull(3), it.getString(4), it.getLongOrNull(5), it.getString(6), it.getDouble(7).toFloat(), UserState.parse(it.getString(8))) }
+        ) { Commitment(it.getString(0), it.getString(1), it.getString(2), it.getStringOrNull(3), it.getString(4), it.getLongOrNull(5), it.getString(6), it.getDouble(7).toFloat(), UserState.parse(it.getString(8)), it.getLong(9)) }
     }
 
     /**

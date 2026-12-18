@@ -256,6 +256,8 @@ data class Link(
 data class Commitment(
     val id: String, val itemId: String, val direction: String, val entityId: String?, val what: String,
     val dueAt: Long?, val state: String, val confidence: Float, val userState: UserState,
+    /** When it was written down: found in the text, or added by hand on the capture's page (D286). Null where it was not read. */
+    val createdAt: Long? = null,
 )
 
 data class StoredExtraction(

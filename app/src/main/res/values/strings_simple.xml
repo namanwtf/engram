@@ -11,6 +11,8 @@
     <string name="home_promise">%1$s</string>
     <string name="home_promise_to">%1$s, for %2$s</string>
     <string name="home_promise_reason">You said it %1$s</string>
+    <!-- a to-do the person wrote by hand on a capture's page, under its row on Home: "Added Tue, 15 Dec" (D286) -->
+    <string name="home_todo_added">Added %1$s</string>
     <string name="home_show_more">Show more</string>
     <string name="search_nothing">Nothing found.</string>
     <string name="msg_no_link_app">No app on this phone opens that link</string>

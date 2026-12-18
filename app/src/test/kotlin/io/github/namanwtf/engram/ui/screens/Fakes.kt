@@ -128,6 +128,8 @@ object Fakes {
     val dates = listOf(DateEntry(hindi, today + DAY + 10 * HOUR, hindi.createdAt))
     val promises = listOf(
         PromiseEntry(Commitment("k1", promise.id, "mine", "e-riya", "send the deck", today + 6 * DAY + 18 * HOUR, "open", 0.9f, UserState.AUTO), promise, "Riya"),
+        // written by hand on the capture's page (D281): "Added <day>" under it (D286)
+        PromiseEntry(Commitment("k2", promise.id, "mine", null, "add the January numbers first", null, "open", 1f, UserState.KEPT, today - DAY + 21 * HOUR), promise, null),
     )
 
     /**

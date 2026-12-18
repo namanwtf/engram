@@ -22,7 +22,7 @@ class ForYouPartsTest {
 
     @Test fun theScreenshotDataCountsWhatIsShown() {
         val p = ForYouParts(HomeState(loaded = true, cards = Fakes.cards, dates = Fakes.dates, promises = Fakes.promises, ranked = Fakes.ranked))
-        assertEquals(2, p.tasks.size, "the reply owed and the promise")
+        assertEquals(3, p.tasks.size, "the reply owed, the promise and the hand-written to-do")
         assertEquals(2, p.events, "the trip and tomorrow's date")
         assertEquals(listOf(Fakes.travelCard), p.travel)
         assertEquals(0, p.moreTasks)
@@ -33,7 +33,7 @@ class ForYouPartsTest {
         val dateLater = DateEntry(Fakes.flight, Fakes.today + 2 * day, Fakes.flight.createdAt)
         val p = ForYouParts(HomeState(loaded = true, cards = Fakes.cards, dates = listOf(dateToday, dateLater), promises = Fakes.promises))
         assertEquals(3, p.events, "the trip and both dates")
-        assertEquals(2, p.tasks.size)
+        assertEquals(3, p.tasks.size)
     }
 
     @Test fun tasksWithADueTimeComeFirstSoonestFirst() {
