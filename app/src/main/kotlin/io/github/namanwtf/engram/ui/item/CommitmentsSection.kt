@@ -41,7 +41,7 @@ private fun CommitmentCard(c: Commitment, model: ItemActions) {
         Text(stringResource(R.string.commitment_theirs), fontSize = 13.sp, color = muted)
         Text(c.what, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         val sub = buildList {
-            c.dueAt?.let { add(stringResource(R.string.commitment_due, Format.dateTime(it))) }
+            c.dueAt?.let { add(stringResource(R.string.commitment_due, Format.dueFull(it, c.dueDayOnly))) }
             add(stringResource(if (done) R.string.commitment_state_done else R.string.commitment_state_open))
             add(stringResource(R.string.facts_sure, Format.percent(c.confidence)))
         }.joinToString(" · ")

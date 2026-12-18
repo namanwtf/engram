@@ -4,9 +4,11 @@ import io.github.namanwtf.engram.core.brief.PromiseFixes
 import io.github.namanwtf.engram.core.db.count
 import io.github.namanwtf.engram.core.db.queryOne
 import io.github.namanwtf.engram.core.extract.Direction
+import io.github.namanwtf.engram.core.model.CardKind
 import io.github.namanwtf.engram.core.model.UserState
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -90,6 +92,30 @@ class RuleTodosTest {
         assertEquals(f.at(2026, 12, 16, 9, 40), t.dueAt)
         assertEquals("booking", f.factKind(t.id))
         assertTrue(f.todos(f.note("Your electricity bill of Rs. 900 was due on 2 Dec 2026.")).isEmpty(), "a day already over")
+    }
+
+    @Test fun aDueThatNamesADayIsKnownAsOneAndATimedOneIsNot() {
+        val f = StoreFixture()
+        assertTrue(f.todos(f.note(bill)).single().dueDayOnly, "a bill's day")
+        val flight = f.note("Your IndiGo flight 6E 2134 from Bengaluru to Delhi departs Fri 18 Dec at 09:40. Booking code ABX12K.")
+        assertFalse(f.todos(flight).single().dueDayOnly, "web check-in has its time")
+        val tomorrow = f.note("I'll send the deck to Riya tomorrow", direction = Direction.OUTGOING)
+        assertTrue(f.todos(tomorrow).single().dueDayOnly, "a promise said with a day")
+        val atFive = f.note("I'll send the deck to Riya tomorrow at 5pm", direction = Direction.OUTGOING)
+        assertFalse(f.todos(atFive).single().dueDayOnly, "a promise said with a time")
+        val byHand = f.note("Note")
+        Todos.add(f.store, byHand, "Call the plumber")
+        assertFalse(f.todos(byHand).single().dueDayOnly)
+    }
+
+    @Test fun aDueOnADayIsNotOverdueUntilThatDayIsOver() {
+        val f = StoreFixture()
+        val item = f.note("Your electricity bill of Rs. 1,240 is due on 12 Dec. Pay by 12 Dec to avoid late fee.")
+        assertEquals(1, f.todos(item).size)
+        f.clock = f.at(2026, 12, 12, 15)
+        assertEquals("due today", f.store.cards.list().single { it.kind == CardKind.FOLLOW_UP }.subtitle)
+        f.clock = f.at(2026, 12, 13, 9)
+        assertEquals("was due yesterday", f.store.cards.list().single { it.kind == CardKind.FOLLOW_UP }.subtitle)
     }
 
     @Test fun aCallGetsNone() {

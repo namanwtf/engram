@@ -63,7 +63,8 @@ fun loopReason(loop: OpenLoop, now: Long): String {
     }
     val due = loop.dueAt?.let { d ->
         val day = Format.dayHeading(resources, Format.day(d))
-        if (d < now) stringResource(R.string.loop_was_due, day) else stringResource(R.string.loop_due, day)
+        // by the day, as the line shows only the day: a due on today's date is not "was due" yet (D315)
+        if (Format.day(d).isBefore(Format.day(now))) stringResource(R.string.loop_was_due, day) else stringResource(R.string.loop_due, day)
     }
     return if (due == null) base else stringResource(R.string.loop_reason_due, base, due)
 }

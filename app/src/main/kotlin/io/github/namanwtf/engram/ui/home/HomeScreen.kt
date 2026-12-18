@@ -764,7 +764,7 @@ private fun PromiseTaskRow(p: PromiseEntry, ranked: Ranked?, selected: Boolean, 
     TaskRow(
         title = title,
         line = when (val l = PromiseLine.of(p)) {
-            is PromiseLine.Due -> stringResource(R.string.home_task_due, Format.when_(resources, l.at))
+            is PromiseLine.Due -> stringResource(R.string.home_task_due, Format.due(resources, l.at, l.dayOnly))
             is PromiseLine.Added -> stringResource(R.string.home_todo_added, Format.dayHeading(resources, Format.day(l.at)))
             is PromiseLine.Said -> stringResource(R.string.home_promise_reason, Format.dayHeading(resources, Format.day(l.at)))
             null -> null

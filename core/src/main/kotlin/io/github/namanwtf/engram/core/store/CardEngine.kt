@@ -275,16 +275,18 @@ class CardEngine(private val store: MemoryStore) {
     private fun followUps(now: Long): List<Card> {
         val out = ArrayList<Card>()
         val rows = db.query(
-            "SELECT c.id, c.item_id, c.direction, c.what, c.due_at, c.confidence, i.created_at, i.sensitivity, e.name FROM commitments c JOIN items i ON i.id = c.item_id LEFT JOIN entities e ON e.id = c.entity_id " +
+            "SELECT c.id, c.item_id, c.direction, c.what, c.due_at, c.confidence, i.created_at, i.sensitivity, e.name, ${DueDay.DAY_ONLY} FROM commitments c JOIN items i ON i.id = c.item_id LEFT JOIN entities e ON e.id = c.entity_id ${DueDay.JOIN} " +
                 "WHERE c.state = 'open' AND c.user_state != 'rejected' AND i.state != 'archived' AND c.confidence >= 0.5",
-        ) { arrayOf<Any?>(it.getString(0), it.getString(1), it.getString(2), it.getString(3), it.getLongOrNull(4), it.getDouble(5), it.getLong(6), it.getString(7), it.getStringOrNull(8)) }
+        ) { arrayOf<Any?>(it.getString(0), it.getString(1), it.getString(2), it.getString(3), it.getLongOrNull(4), it.getDouble(5), it.getLong(6), it.getString(7), it.getStringOrNull(8), it.getInt(9) == 1) }
         for (r in rows) {
             val cid = r[0] as String; val itemId = r[1] as String; val mine = r[2] == "mine"; val what = r[3] as String
             val due = r[4] as Long?; val created = r[6] as Long; val who = r[8] as String?
             val soonMs = 3L * 86_400_000L
             val show = if (due != null) due - now <= soonMs else now - created >= 2L * 86_400_000L
             if (!show) continue
-            val overdue = due != null && due < now
+            // a due that names only a day is due until that day is over (D315), not from its midnight
+            val dueEnd = if (due != null && r[9] == true) Instant.ofEpochMilli(due).atZone(store.zone).toLocalDate().plusDays(1).atStartOfDay(store.zone).toInstant().toEpochMilli() else due
+            val overdue = dueEnd != null && dueEnd <= now
             val title = if (mine) (if (who != null) "Follow up with $who" else "Follow up: $what".take(60)) else (if (who != null) "Check in with $who" else "Waiting on a promise")
             val sub = when {
                 due == null -> "noted ${ago(now - created)}"

@@ -649,10 +649,12 @@ private fun PromiseRow(e: DayEntry.Promise, actions: RowActions) {
     }
     val line = listOfNotNull(
         if (e.made) stringResource(R.string.daypage_promise_made) else null,
-        c.dueAt?.let { if (e.due || e.made) stringResource(R.string.daypage_promise_due, Format.dateTime(it)) else null },
+        c.dueAt?.let { if (e.due || e.made) stringResource(R.string.daypage_promise_due, Format.dueFull(it, c.dueDayOnly)) else null },
         if (c.state == "done") stringResource(R.string.daypage_promise_done) else null,
     ).joinToString(" · ")
-    TimelineRow(Icons.Outlined.Handshake, title, line, listOf(Format.time(e.start) to null), selected = false) { actions.open(c.itemId) }
+    // a promise due on this day with no time has no time pill (D315): its place is the day's start, not "00:00"
+    val pills = if (!e.made && c.dueDayOnly) emptyList() else listOf(Format.time(e.start) to null)
+    TimelineRow(Icons.Outlined.Handshake, title, line, pills, selected = false) { actions.open(c.itemId) }
 }
 
 @Composable

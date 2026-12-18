@@ -247,12 +247,13 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
 
     fun commitments(openOnly: Boolean = true, itemId: String? = null): List<Commitment> {
         val where = ArrayList<String>(); val args = ArrayList<Any?>()
-        if (openOnly) where += "state = 'open' AND user_state != 'rejected'"
-        if (itemId != null) { where += "item_id = ?"; args += itemId }
+        if (openOnly) where += "c.state = 'open' AND c.user_state != 'rejected'"
+        if (itemId != null) { where += "c.item_id = ?"; args += itemId }
         return db.query(
-            "SELECT id, item_id, direction, entity_id, what, due_at, state, confidence, user_state, created_at FROM commitments ${if (where.isEmpty()) "" else "WHERE " + where.joinToString(" AND ")} ORDER BY COALESCE(due_at, 9223372036854775807), created_at",
+            "SELECT c.id, c.item_id, c.direction, c.entity_id, c.what, c.due_at, c.state, c.confidence, c.user_state, c.created_at, ${DueDay.DAY_ONLY} " +
+                "FROM commitments c ${DueDay.JOIN} ${if (where.isEmpty()) "" else "WHERE " + where.joinToString(" AND ")} ORDER BY COALESCE(c.due_at, 9223372036854775807), c.created_at",
             args,
-        ) { Commitment(it.getString(0), it.getString(1), it.getString(2), it.getStringOrNull(3), it.getString(4), it.getLongOrNull(5), it.getString(6), it.getDouble(7).toFloat(), UserState.parse(it.getString(8)), it.getLong(9)) }
+        ) { Commitment(it.getString(0), it.getString(1), it.getString(2), it.getStringOrNull(3), it.getString(4), it.getLongOrNull(5), it.getString(6), it.getDouble(7).toFloat(), UserState.parse(it.getString(8)), it.getLong(9), it.getInt(10) == 1) }
     }
 
     /**
@@ -368,3 +369,14 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
 
 /** A to-do the rules found that is not a promise (D314), to be stored as a commitment of the person's own, tied to [extractionId]. */
 data class RuleTodo(val what: String, val dueAt: Long?, val confidence: Float, val extractionId: String)
+
+/**
+ * Whether a commitment's due names a day and no time (D315), from the fact it came from: a promise whose due was said as a day
+ * ("tomorrow", "by Friday"), or a deadline's date said as a day ("due on 18 Dec"). Such a due is the day's local midnight. In SQL, over a
+ * commitment `c` joined with [JOIN]; the facts' attributes are stored as compact JSON (`{"precision":"day"}`).
+ */
+internal object DueDay {
+    const val JOIN = "LEFT JOIN extractions x ON x.id = c.extraction_id"
+    const val DAY_ONLY = "(CASE WHEN c.due_at IS NOT NULL AND ((x.kind = 'promise' AND x.attrs LIKE '%\"duePrecision\":\"day\"%') " +
+        "OR (x.kind = 'date' AND x.attrs LIKE '%\"precision\":\"day\"%')) THEN 1 ELSE 0 END)"
+}

@@ -187,11 +187,14 @@ object Fakes {
     )
 
     /**
-     * The to-dos of the message about the deck (D281): the promise the rules found in it (with its date), one the person wrote by hand,
-     * one ticked off, and what Riya said she would do (under "Why Engram noticed this", not a to-do).
+     * The to-dos of the message about the deck (D281): the promise the rules found in it (with its date), one found with a day only
+     * (D315), one the person wrote by hand, one ticked off, and what Riya said she would do (under "Why Engram noticed this", not a
+     * to-do).
      */
     val promiseTodos = listOf(
         Commitment("k1", promise.id, "mine", "e-riya", "Send the deck to Riya", today + 6 * DAY + 18 * HOUR, "open", 0.9f, UserState.AUTO),
+        // due on a day with no time (D315): the line says the day alone
+        Commitment("k5", promise.id, "mine", null, "Book the meeting room", today + 5 * DAY, "open", 0.8f, UserState.AUTO, dueDayOnly = true),
         Commitment("k2", promise.id, "mine", null, "Add the January numbers first", null, "open", 1f, UserState.KEPT),
         Commitment("k3", promise.id, "mine", null, "Ask Asha for the new logo", null, "done", 1f, UserState.KEPT),
         Commitment("k4", promise.id, "theirs", "e-riya", "share the client list", null, "open", 0.8f, UserState.AUTO),

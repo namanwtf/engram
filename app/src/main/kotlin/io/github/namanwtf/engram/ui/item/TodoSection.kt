@@ -95,7 +95,7 @@ private fun TodoRow(t: Commitment, actions: ItemActions, onEdit: () -> Unit, onR
     }
     TaskRow(
         title = t.what,
-        line = t.dueAt?.let { stringResource(R.string.commitment_due, Format.dateTime(it)) },
+        line = t.dueAt?.let { stringResource(R.string.commitment_due, Format.dueFull(it, t.dueDayOnly)) },
         checked = done,
         onCheck = { if (done) actions.reopenTodo(t) else actions.tickTodo(t) },
         // ticked, the circle opens it again: TalkBack says so, not "Done"
