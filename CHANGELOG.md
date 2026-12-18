@@ -18,8 +18,8 @@
 - "N old screenshots you may not need" shows a few of them and opens the review. Nothing is removed until you choose.
 - "See all" under the captures always opens every capture, also after you picked a chip such as People on the Everything tab.
 - "Not now" on a card of Home never hides it for longer than it said, even when the phone's clock is moved back.
-- The date row and its buttons are gone from the top of Home. "Lock Engram now" is in the menu at the top of Settings.
-  The morning brief still opens from its notification, and a day still opens from a capture's date.
+- The date row and its buttons are gone from the top of Home. "Lock Engram now" is in Settings, Privacy and lock.
+  A day still opens from a capture's date.
 - A memory's page reads more like Essential Space: the picture, the title and its pills, then a Summary card, your To-dos, your
   note (or the text, or the voice note), one row of buttons that apply (Add to calendar, Remind me, Open link), and, folded away,
   Text from image and Why Engram noticed this. Share, Edit, Open in Atom, Keep this image and Forget this are in the ⋮ menu at the
@@ -33,6 +33,13 @@
   was made by a newer Engram (it would otherwise call a backup with your own to-dos damaged). Older backups restore as before.
 - "Text from image" no longer talks about the reading models; when this phone cannot read pictures and nothing was read, it is not
   shown.
+- Settings is shorter: eight rows instead of thirteen, in the groups Capture, AI and Safety, under Engram's monogram.
+  - "Privacy and lock" has Lock Engram now, the lock's settings, Other apps (once an app has asked) and the Activity log.
+  - A new Extras page has the morning brief and night review, and What matters to me, one switch each. Both are off for a new
+    memory. Off, an extra has no screen, alarm, notification or effect, and keeps what it knows until you forget everything.
+  - If you saved the briefs' settings with one of them on, the briefs stay on. If you set something in What matters or tapped
+    "Not important" or "More like this", it stays on. Otherwise they are off after the update. The activity log says which and why.
+  - A brief's notification tapped while the briefs are off opens Home.
 
 ## 0.5.2
 

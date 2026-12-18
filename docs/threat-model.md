@@ -439,7 +439,8 @@ Forgetting the notification or the calendar source also switches it off and remo
 nothing returns on its own. What matters to the person (D170 to D173) follows a forget: the taps of "Not important" and "More like
 this" on a forgotten item are deleted with it; a forgotten person leaves the important list and the labels, and every tap that learned
 about them is deleted; a forgotten source drops the labels of apps nothing is kept from any more; "forget everything" empties both
-tables (tests in `MattersStoreTest`). The audit log records *that* a forget happened (not its content). **A forget does not reach an export file** made before it: Engram
+tables (tests in `MattersStoreTest`). Turning the extra "What matters to me" off (D301) forgets nothing: it stops counting and
+showing, and what it knows stays in the memory, exports and backups until a forget. The audit log records *that* a forget happened (not its content). **A forget does not reach an export file** made before it: Engram
 handed that file over and cannot find it again. Settings, Backup says so next to the export button; old exports are the person's to
 delete (D96). Tests
 (`ForgetTest`) prove that after a forget the text appears nowhere in the database file, in the FTS tables, in the vector
@@ -820,7 +821,9 @@ about the screenshots. With "Hide Engram in screenshots" off (D261), a screensho
 ## Morning brief and night review
 
 Two scheduled notifications a day (D160): the morning brief (default 07:30) and the night review (default 21:30), each one switch and
-one time picker in Settings. They fire when the phone is locked and Engram's memory is closed: at 07:30 the vault has no key in memory,
+one time picker in Settings. Both sit behind the extra "Morning brief and night review" (D300), off for a new memory: while it is off
+nothing is armed, an alarm that still comes posts nothing, and the digest file is deleted. The extra is a plain preference
+(`extra_briefs` in `engram_prefs`, a boolean, no content), so reading it keeps the alarm side away from the memory. They fire when the phone is locked and Engram's memory is closed: at 07:30 the vault has no key in memory,
 and the database cannot be read without the owner's unlock. Nothing at fire time may open it, or ask for it to be opened.
 
 **The brief digest (D161).** What a notification will say is worked out while the memory is open, and kept in one small sealed file:
@@ -863,8 +866,8 @@ whose title the sensitivity rules mark sensitive, is shown as its time and "Priv
 a night part made before the start of its own date: its counts and lines are not shown, only the live events and
 "Open Engram for today's brief". If the morning brief cannot fire by 12:00 (phone off, alarm late) it is skipped, the night review
 by 03:00; at most one of each a day (the date of the last one handled is kept in plain preferences: posted, or refused by Android,
-or failed, so a refused post is not retried until the next date). Nothing is armed while there is no memory (`vault.ok` absent) or
-Android does not let Engram post, and the receiver checks for the memory before it reads anything; deleting the vault leaves the
+or failed, so a refused post is not retried until the next date). Nothing is armed while there is no memory (`vault.ok` absent), while
+the extra is off, or while Android does not let Engram post, and the receiver checks for the memory before it reads anything; deleting the vault leaves the
 briefs disarmed. The receiver works on one background thread (`goAsync`) and always finishes; a brief posted before 06:00 is silent.
 
 **What leaves Engram's screen (D162).** Notification text is not private to Engram: Android may mirror it to a watch or a computer,
@@ -936,6 +939,12 @@ bounds and Undo, the forget cascade and the export round trip are tested on the 
 the "What matters to me" screen, the date picker and the segmented buttons with TalkBack, the For you menu and its Undo message, the
 layout on both fold states, how the ranking feels on months of real captures, and goal matching by meaning (no sentence model is
 loaded, so only words are matched).
+
+Extras (D300 to D304): the decision at the first opening, the switches, the briefs' alarm side while off, What matters while off and
+the pages that close are tested on the JVM and in Robolectric. Not verified on a phone: the update from 0.5.x on the owner's Honor
+Magic V6 (an alarm already armed by 0.5.x is cancelled at the first opening, or by the receiver when it comes; not seen on MagicOS),
+the Extras and Privacy and lock pages with TalkBack and on both fold states, and a brief notification tapped after the extra was
+turned off.
 
 Setup guide and source health (0.4.0): the rules were tested on the JVM (the guide's steps and card, the quiet rule with
 synthetic histories of a regular app, a bursty app, a night, a weekend and a stopped listener, the problem order, the maker table and

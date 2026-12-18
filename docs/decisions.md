@@ -2126,7 +2126,7 @@ Not checked without a phone: how long that scan takes on a large vault.
 **D274. Nothing above the headline: Lock goes to Settings' menu.** The date row and its three buttons (Days, the brief, Lock now)
 are gone from both tabs of Home. "Lock Engram now" is in the menu of Settings' title bar for now, until a "Privacy and lock" page
 (plan PR 4). The brief still opens from its notification. The Day page opens from a capture's date pill and from a day's heading in
-Everything, until it goes (plan PR 14).
+Everything, until it goes (plan PR 14). (The menu is gone: "Lock Engram now" is in Privacy and lock, D303.)
 
 **D275. TASKS: one card, five rows, then "N more".** The rows are the cards that ask something of the person (a reply owed, a
 follow-up) and their open promises, merged. Those with a due time come first, soonest first ("By Thu, 17 Dec, 18:00" in grey); the
@@ -2257,3 +2257,50 @@ the picture; with nothing picked it closes. A picture is kept as a photo you add
 (`manual`, actor `shortcut`). Nothing runs until one is tapped: no service, no polling, no wake lock. To check on the phone: both
 tiles in MagicOS's panel and on the lock screen, the shortcuts and pinning them, and the photo picker from the lock screen (Android
 should ask to unlock first).
+
+## 2026-12-18 (Settings and Extras)
+
+**D300. Extras: the morning brief and the night review are one switch, off for a new memory.** Settings has an Extras page
+(`ExtrasScreen`) with one switch per extra and a line of what it does; while one is on, a row under it opens its own settings. The
+first is "Morning brief and night review" (preference `extra_briefs`). While it is off the briefs have no screen, no alarm and no
+notification: `BriefAlarms.arm` cancels instead of arming, `BriefReceiver.fire` cancels and posts nothing, `Briefs.compute` deletes
+the digest, turning it off takes a brief already on screen away, and a notification or a restored place that leads to the brief opens
+Home (D304). Turned on, the briefs come back with the settings they had (the times and what they show are kept in their own
+preferences) and are armed at once. The switch is read from plain preferences only (`Extras.briefsOn`), so the alarm side still never
+reaches the memory (D163; `BriefReceiverTest` checks `Extras.kt` too). Tested in `ExtrasTest` (no alarm armed and nothing posted while
+off, with a memory and the notification permission granted, so only the switch stops them).
+
+**D301. What matters to me is the second extra, off for a new memory.** Preference `extra_matters`, told to the store as
+`Matters.enabled` at each opening and when the switch moves. While it is off, What matters has no effect anywhere: `context()` is
+the plain context (no people, goals, labels or learned weights), so For you, the loops and the screenshots' importance are ranked by
+due time and age alone; `workLabels()` is empty, so nothing counts as work for the AI; `record()` keeps no tap. Nothing of it is
+shown: no "What matters to you?" card, no "Not important" or "More like this" on For you, no "Not important" on a brief's line
+(`BriefAssembler` drops the fix), no "Important" switch on a person's page, and its page in Settings is only behind the Extras row.
+What it knows is kept (in the memory, exports and backups) and counts again as soon as it is turned on; Forget everything removes it.
+Tested in `MattersOffTest` and `BriefCorrectionsTest`.
+
+**D302. The extras are decided once, from what was used.** At a memory's first opening by this version (create, unlock or restore:
+`Vault.open`, after the briefs' audit flush, `ExtrasMigration.run`), before anything is shown: the briefs stay on only if the person
+saved the briefs' settings with at least one of them on (`BriefPrefs` writes `morning_on`/`night_on` only when the person saves; a
+phone that only ever had the defaults has neither key, and its briefs go off); What matters stays on only if there is a row in
+`matters` (a person, goal or label set) or in `feedback` (a tap). A new memory has neither, so both are off. Each decision is one row
+of the activity log, actor `engram`, action `extra_set`, data class `none`, detail like `briefs=off;was=unused` (which extra, on or
+off, and whether it was in use; no content), shown as "Morning brief and night review: off" and "Off, as it was not used before".
+Turning an extra on or off later is a row too (actor `user`, detail `briefs=on`). Nothing is deleted. It runs at the opening and not
+at app start (as the plan had it) because it needs the store for the counts and the audit rows; until then `Extras.briefsOn` applies
+the same rule to the saved keys, so an alarm that comes before the first opening does what the decision will. The flag
+`extras_decided` makes it run once; Forget everything clears the preferences, so a memory made afresh decides again (and, being
+empty, turns both off). Tested in `ExtrasTest`.
+
+**D303. Settings: eight rows, and "Privacy and lock" (supersedes D274's menu).** The list is a monogram header ("Engram", only on this
+phone), Set up Engram while unfinished, then CAPTURE: What Engram keeps, Screenshots, Calls and places (kept as a row, by the owner's
+decision); AI: Models; SAFETY: Backup, Privacy and lock, Extras; and Forget everything in red: eight rows, and nine once Quick capture
+joins CAPTURE (plan PR 5). Lock, Other apps, Activity log, What matters and the briefs are no longer rows of the list. Privacy (renamed "Privacy and lock") opens with one group: "Lock Engram now",
+Lock (the delay and lock on screen off), Other apps (only once an app was let in, asked, or read: `hasOtherApps`), and the Activity
+log; then the page as it was (hide in screenshots, AI from Atom, the counts, the key). The temporary ⋮ menu in Settings' title bar
+goes, and with it its string. Models and AI stay as they are for now (owner's decision).
+
+**D304. The pages of an extra that is off are never shown.** `NavGate(briefs, matters)` says which pages the extras allow. A tapped
+brief notification or a page link from one (`pendingBrief`, `pendingPage`) to a page that is not allowed opens Home with nothing open;
+a place restored from saved state, or one left open when the extra is turned off, loses those pages (`NavState.drop`: what they were
+opened from stays, so turning What matters off from its own row leaves Extras open). Tested in `NavStateTest`.

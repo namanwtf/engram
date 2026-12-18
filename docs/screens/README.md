@@ -36,13 +36,16 @@ the page should show under a band. The clock is fixed (Friday 11 December 2026, 
 | A morning with nothing due: the headline says so (phone only) | `brief-nothing-due-*` |
 | Open loops: what you owe, grouped by person | `loops-*` |
 | A person: header, what is open with them, recent | `person-*` |
-| Settings | `settings-*` |
+| Settings: eight rows in three groups under the monogram | `settings-*` |
 | Settings, Backup: the backup words shown | `backup-words-*` |
 | Settings, Backup for a memory set up with 0.1.0 (phone only) | `backup-from-0.1.0-*` |
 | Lock | `lock-*` |
 | Settings, Sources (one notification source lost its access) | `settings-sources-*` |
 | Settings, Sources at the largest font size (200 %, phone only) | `settings-sources-font-200-*` |
-| Settings, Privacy: hide in screenshots, AI from Atom | `settings-privacy-*` |
+| Settings, Privacy and lock: lock now, lock, other apps, activity log, hide in screenshots, AI from Atom | `settings-privacy-*` |
+| Settings, Privacy and lock before any other app asked (no Other apps row; phone only) | `settings-privacy-no-apps-*` |
+| Settings, Extras: both off (a new memory) | `settings-extras-*` |
+| Settings, Extras: both on, with their settings rows (phone only) | `settings-extras-on-*` |
 | Settings, Lock | `settings-lock-*` |
 | Settings, Other apps: a request waiting, one app's switches | `settings-other-apps-*` |
 | Settings, Activity log | `settings-activity-*` |
