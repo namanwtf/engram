@@ -2356,7 +2356,7 @@ cascade with blobs and waits, a picture not joined, a changed note not joined, t
 screenshot job has sealed a new screenshot, `ShotFollowUp` posts one notification on its own channel, "After a screenshot": high
 importance so it peeks, no sound, no vibration, no light, no badge, `setTimeoutAfter(20 s)`, local only (never on a watch). It says
 "Screenshot kept" and nothing else (no picture, no text from it), with "Add a note" and "Add voice"; a tap on it is "Add a note".
-It is `VISIBILITY_PRIVATE` (on the notification and its channel) with a public version that says the same two words and has no
+It is `VISIBILITY_PRIVATE` (on the notification; Android ignores an app's lock-screen value for a channel, so the channel's is only asked for) with a public version that says the same two words and has no
 actions, so the lock screen shows nothing more. It is posted only while the screenshots source is on, the switch "Offer a note after
 a screenshot" (Settings > Screenshots, `AppPrefs.shotFollowUp`, on unless switched off) is on, and Android lets Engram post (the
 permission, the app's notifications and this channel); only for the newest screenshot of a run, and only within a minute of it being

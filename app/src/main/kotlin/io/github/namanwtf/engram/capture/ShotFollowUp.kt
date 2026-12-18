@@ -84,6 +84,7 @@ object ShotFollowUp {
             enableVibration(false)
             enableLights(false)
             setShowBadge(false)
+            // Asked for, but Android keeps this for the system and the person; the notification's own visibility is what counts.
             lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
         })
     }

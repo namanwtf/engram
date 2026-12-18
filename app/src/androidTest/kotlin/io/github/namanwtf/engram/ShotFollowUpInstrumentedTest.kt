@@ -97,7 +97,9 @@ class ShotFollowUpInstrumentedTest {
         assertEquals(NotificationManager.IMPORTANCE_HIGH, ch.importance)
         assertNull("no sound", ch.sound)
         assertTrue("no vibration", !ch.shouldVibrate())
-        assertEquals(Notification.VISIBILITY_PRIVATE, ch.lockscreenVisibility)
+        // The channel's own lock-screen visibility is the system's to set: Android ignores an app's value when the channel is
+        // created (API 34 reports VISIBILITY_NO_OVERRIDE), so the guarantee is the notification's VISIBILITY_PRIVATE and its
+        // public version, asserted above.
         // the screenshot itself waits in the sealed inbox, with its key
         assertEquals(1, app.vault.pendingInbox.value)
     }

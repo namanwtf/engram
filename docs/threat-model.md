@@ -354,8 +354,9 @@ Settings tiles (Note, Record) and `ShortcutActivity` open it, with an explicit i
 ## After a screenshot: the notification and the note for it (D320 to D322)
 
 - **The notification shows nothing of the screenshot.** It says "Screenshot kept", with "Add a note" and "Add voice"; no picture, no
-  text read from it, no app name. It is `VISIBILITY_PRIVATE` with a public version of the same two words and no actions, and its
-  channel's lock-screen visibility is private too, so a locked phone shows at most "Screenshot kept". It goes by itself after 20
+  text read from it, no app name. It is `VISIBILITY_PRIVATE` with a public version of the same two words and no actions, so a locked phone
+  shows at most "Screenshot kept". (Engram also asks for a private channel, but Android leaves a channel's lock-screen setting to
+  the system and the person and ignores the app's value; the notification's own visibility is what holds.) It goes by itself after 20
   seconds and is never sent to a watch. Its existence says that a screenshot was just kept: that is the point, and only while the
   person has the screenshots source and the switch on.
 - **Its actions are immutable and explicit.** Each is a `PendingIntent.getActivity` with `FLAG_IMMUTABLE` on an explicit intent to
