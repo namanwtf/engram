@@ -8,10 +8,16 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.namanwtf.engram.capture.ScreenshotWatcher
+import io.github.namanwtf.engram.capture.QuickCaptureActivity
+import io.github.namanwtf.engram.capture.QuickMode
 import io.github.namanwtf.engram.capture.ShotFollowUp
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -19,6 +25,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -35,6 +42,8 @@ class ShotFollowUpInstrumentedTest {
     private val app get() = ctx.applicationContext as EngramApp
     private val nm get() = ctx.getSystemService(NotificationManager::class.java)
     private val rows = ArrayList<Uri>()
+
+    @get:Rule val compose = createEmptyComposeRule()
 
     @Before fun setUp() {
         app.vault.destroy(); app.vault.create(); app.vault.lock()
@@ -103,5 +112,26 @@ class ShotFollowUpInstrumentedTest {
         takeScreenshot()
         assertEquals(0, ScreenshotWatcher.scan(ctx))
         assertNull(offer())
+    }
+
+    @Test fun anOfferTappedWhileAPillIsOpenReusesItAndKeepsItsWords() {
+        // D322: "Add a note" on a newer offer must not clear away a pill that holds words not yet saved
+        val monitor = inst.addMonitor(QuickCaptureActivity::class.java.name, null, false)
+        ctx.startActivity(QuickCaptureActivity.forScreenshot(ctx, QuickMode.NOTE, "shot:01JAAAAAAAAAAAAAAAAAAAAAAA", -1L))
+        val pill = inst.waitForMonitorWithTimeout(monitor, 10_000)
+        assertNotNull(pill)
+        try {
+            compose.onNode(hasSetTextAction()).performTextInput("Words not saved yet")
+            ctx.startActivity(QuickCaptureActivity.forScreenshot(ctx, QuickMode.NOTE, "shot:01JBBBBBBBBBBBBBBBBBBBBBBB", -1L))
+            inst.waitForIdleSync()
+            Thread.sleep(500)
+            assertTrue("the same pill is still open", !pill.isFinishing && !pill.isDestroyed)
+            compose.onNode(hasText("Words not saved yet")).assertExists()
+            // the open pill took the newer screenshot (onNewIntent), with the words it held
+            assertEquals("shot:01JBBBBBBBBBBBBBBBBBBBBBBB", pill.intent.getStringExtra(QuickCaptureActivity.EXTRA_ATTACH))
+        } finally {
+            pill.finish()
+            inst.removeMonitor(monitor)
+        }
     }
 }

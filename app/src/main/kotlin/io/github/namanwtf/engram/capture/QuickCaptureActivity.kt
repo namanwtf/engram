@@ -92,13 +92,7 @@ class QuickCaptureActivity : ComponentActivity() {
             else -> FROM_SHORTCUT
         }
         val voice = model.voice(this, actor)
-        if (attachTo != null) {
-            ShotFollowUp.cancel(this) // the offer was taken
-            model.attachTo = attachTo
-            voice.attachTo = attachTo
-            val locked = getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked ?: true
-            if (savedInstanceState == null && !locked) model.loadShot(intent.getLongExtra(EXTRA_SHOT, -1L))
-        }
+        if (attachTo != null) adopt(attachTo, intent.getLongExtra(EXTRA_SHOT, -1L))
         // the keyboard comes up only for a note; recording or picking, it would cover the page for nothing
         window.setSoftInputMode(
             WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
@@ -143,7 +137,63 @@ class QuickCaptureActivity : ComponentActivity() {
         }
     }
 
+    /** The pill is for this screenshot (D320, D322): what is kept joins it. Its picture shows from [onStart], only while unlocked. */
+    private fun adopt(attachTo: String, mediaId: Long) {
+        ShotFollowUp.cancel(this) // the offer was taken
+        model.attachTo = attachTo
+        model.voice(this).attachTo = attachTo
+        model.shotMediaId = mediaId
+    }
+
+    /**
+     * "Add a note" or "Add voice" while a pill is already open (D322): the same pill is used, so nothing typed or recorded in it is
+     * thrown away; from now on it is for that screenshot, and its picture shows. A pill holding a picture of its own stays as it is (a
+     * photo is not a note for a screenshot).
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val attachTo = intent.getStringExtra(EXTRA_ATTACH)?.takeIf(::isShotKey) ?: return
+        if (model.picture != null) return
+        setIntent(intent)
+        adopt(attachTo, intent.getLongExtra(EXTRA_SHOT, -1L))
+        model.hideShot()
+        showShotIfUnlocked()
+        val voice = model.voice(this)
+        if (QuickMode.parse(intent.getStringExtra(EXTRA_MODE)) == QuickMode.RECORD && !voice.recorder.isRecording && !voice.saving.value) voice.toggle()
+    }
+
+    /** Drops the screenshot's picture as soon as the screen goes off, so it is never on screen over the lock screen (D322). */
+    private val screenOff = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_SCREEN_OFF) model.hideShot()
+        }
+    }
+    private var listening = false
+
+    override fun onStart() {
+        super.onStart()
+        if (model.attachTo != null && !listening) {
+            androidx.core.content.ContextCompat.registerReceiver(this, screenOff, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+            listening = true
+        }
+        showShotIfUnlocked()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        showShotIfUnlocked()
+    }
+
+    /** The screenshot's picture while the phone is unlocked; none over the lock screen (the words typed stay, as in any pill). */
+    private fun showShotIfUnlocked() {
+        if (model.attachTo == null) return
+        val locked = getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked ?: true
+        if (locked) model.hideShot() else model.showShot()
+    }
+
     override fun onStop() {
+        if (listening) { runCatching { unregisterReceiver(screenOff) }; listening = false }
+        model.hideShot()
         super.onStop()
         // leaving the pill (home, the screen turning off, another app) ends the recording and keeps it
         if (!isChangingConfigurations) model.voice(this).stopAndSave()
@@ -206,7 +256,8 @@ class QuickCaptureActivity : ComponentActivity() {
         /** For the notification after a screenshot (D320): the pill for that screenshot, a note or a voice note. */
         fun forScreenshot(context: Context, mode: QuickMode, shotKey: String, mediaId: Long): Intent =
             intent(context, mode, CaptureSource.MANUAL).putExtra(EXTRA_ATTACH, shotKey).putExtra(EXTRA_SHOT, mediaId)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                // a pill already open is reused (onNewIntent), never cleared away with what it holds
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
 }
 
@@ -226,6 +277,8 @@ class QuickCaptureModel(application: Application) : AndroidViewModel(application
     var attachTo: String? = null
     var shot by mutableStateOf<ImageBitmap?>(null)
         private set
+    /** The screenshot's row in the media database, or -1; its picture is read again after it was hidden. */
+    var shotMediaId = -1L
     private var pictureMime = "image/jpeg"
 
     fun voice(context: Context, actor: String = CaptureSource.TILE.wire): VoiceNotes = notes ?: run {
@@ -251,9 +304,16 @@ class QuickCaptureModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /** Takes the screenshot's picture off the pill (the screen went off, or the phone is locked); [showShot] reads it again. */
+    fun hideShot() { shotGeneration++; shot = null }
+
+    private var shotGeneration = 0
+
     /** The screenshot's small picture, read from the media database (the screenshots source has photo access). Nothing when it fails. */
-    fun loadShot(mediaId: Long) {
-        if (mediaId < 0) return
+    fun showShot() {
+        val mediaId = shotMediaId
+        if (mediaId < 0 || shot != null) return
+        val generation = ++shotGeneration
         val app = getApplication<Application>()
         app.engram.appScope.launch {
             val bmp = withContext(Dispatchers.IO) {
@@ -263,7 +323,7 @@ class QuickCaptureModel(application: Application) : AndroidViewModel(application
                     else app.contentResolver.openInputStream(uri)?.use { readLimited(it, MAX_PICTURE_BYTES) }?.let { decodePicture(it, SHOT_PX) }
                 }.getOrNull()
             }
-            shot = bmp
+            if (generation == shotGeneration) shot = bmp // not when it was hidden meanwhile
         }
     }
 
