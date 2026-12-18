@@ -433,13 +433,22 @@ fun FloatingBottomBar(modifier: Modifier = Modifier, top: (@Composable () -> Uni
     }
 }
 
-/** A round button of [FloatingBottomBar] (52 dp; 48 on a narrow pane): white (dark: the card colour), or the accent colour for the one main action ("Add"). */
+/**
+ * A round button of [FloatingBottomBar] (52 dp; 48 on a narrow pane): white (dark: the card colour), or the accent colour for the one
+ * main action ("Add"). With [onHold], pressing and holding it is [onHold] (true) until the finger comes off (false), as "+" records a
+ * voice note while held (D291); a tap is still [onClick], and is what TalkBack's double tap does.
+ */
 @Composable
-fun BarButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false, size: Dp = 52.dp) {
+fun BarButton(
+    icon: ImageVector, contentDescription: String, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false, size: Dp = 52.dp,
+    onHold: ((pressed: Boolean) -> Unit)? = null,
+) {
     val colors = MiuixTheme.colorScheme
+    val press = if (onHold == null) Modifier.clickable(role = Role.Button, onClick = onClick)
+    else Modifier.tapOrHold(contentDescription, onTap = onClick, onHoldStart = { onHold(true) }, onHoldEnd = { onHold(false) })
     Box(
         modifier.size(size).clip(CircleShape).background(if (primary) colors.primary else colors.surfaceContainer)
-            .clickable(role = Role.Button, onClick = onClick).semantics { this.contentDescription = contentDescription },
+            .then(press).semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, tint = if (primary) colors.onPrimary else colors.onSurfaceContainer, modifier = Modifier.size(24.dp))
