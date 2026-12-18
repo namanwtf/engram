@@ -14,6 +14,15 @@
 - "Not now" on a card of Home never hides it for longer than it said, even when the phone's clock is moved back.
 - The date row and its buttons are gone from the top of Home. "Lock Engram now" is in the menu at the top of Settings.
   The morning brief still opens from its notification, and a day still opens from a capture's date.
+- A memory's page reads more like Essential Space: the picture, the title and its pills, then a Summary card, your To-dos, your
+  note (or the text, or the voice note), one row of buttons that apply (Add to calendar, Remind me, Open link), and, folded away,
+  Text from image and Why Engram noticed this. Share, Edit, Open in Atom, Keep this image and Forget this are in the ⋮ menu at the
+  top; Forget still asks first.
+- To-dos on every memory: tap the circle to tick one off (with Undo), tap its words to change them, and use ⋯ to set a reminder or
+  delete it. "+ Add a to-do" writes your own; it shows on Home with your other promises, stays when Engram reads the text again, is
+  forgotten with the memory and comes back from a backup. What someone else said they would do is now under Why Engram noticed this.
+- "Text from image" no longer talks about the reading models; when this phone cannot read pictures and nothing was read, it is not
+  shown.
 
 ## 0.5.2
 

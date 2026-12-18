@@ -4,7 +4,7 @@ Pictures of the main screens, drawn on the computer (no phone, no emulator) by J
 `app/src/test/kotlin/io/github/namanwtf/engram/ui/screens/ScreensTest.kt`, for the content pages `ContentScreensTest.kt` beside it, and
 for Settings' pages and the word-entry pages `SettingsScreensTest.kt`, and for the last pages and dialogs redrawn in the calm look
 (the place card, the source questions, the reply draft, a card's confirmation, another app's request) `LeftoverScreensTest.kt`. Each screen is drawn light and dark, on a phone
-(`phone`) and on an unfolded foldable (`unfolded`, two panes). The capture choice sheet, the booking item and the 0.1.0 backup page are
+(`phone`) and on an unfolded foldable (`unfolded`, two panes). The capture choice sheet, the booking item, an item's to-dos and the 0.1.0 backup page are
 phone only, and so are those drawn at the largest font size (200 %) and those marked so below. Settings' pages are drawn on a phone;
 Sources, Privacy and Set up Engram are also drawn unfolded, beside the Settings list (the two panes of a wide screen). Each picture has a phone's bars around it (`PhoneFrame.kt`, D260): a 32 dp status bar at the top and a
 48 dp navigation bar at the bottom, handed to the page as window insets as a phone does, and marked by a thin pink band; nothing of
@@ -23,6 +23,7 @@ the page should show under a band. The clock is fixed (Friday 11 December 2026, 
 | An item with a picture | `item-picture-*` |
 | An item with a voice note | `item-voice-*` |
 | A booking with its one-tap actions | `item-booking-*` |
+| An item's to-dos: one found with its date, one written by hand, one ticked off (phone only) | `item-todos-*` |
 | Add: recording a voice note (phone only) | `capture-voice-*` |
 | Search results; unfolded, beside the item opened | `search-*` |
 | Search with an Ask answer (phone only) | `search-ask-*` |

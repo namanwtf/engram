@@ -2145,3 +2145,46 @@ backup words (30 days), old screenshots (14 days), What matters (30 days). It us
 a clock moved back (by hand, or a phone that lost the time and came back on a date in the past) could hide a card for months. Now a
 snooze also ends when it would last longer from now than its own length (`snoozeHolds`: `now < until` and `until - now <= length`;
 tested for each card and for a clock moved back). Nothing is stored differently, and "I saved them" on the backup card still holds.
+
+## 2026-12-18 (a capture's page, closer to Essential Space)
+
+From the owner's use on a phone and the plan for bringing Engram closer to Essential Space (its section 1.4 and PR 3): a capture's
+page should read top to bottom as the capture, what it is about and what to do about it, with the rest out of the way.
+
+**D280. A capture's page: picture, title, Summary, To-dos, the note, action pills, then two folds; the rest in ⋮ (supersedes D211's
+order).** From the top: the picture large with round corners ("Image removed on <date>" under it once a screenshot's image went), the
+title at 24 sp (the person's own, else the rules'), and where it came from, when (the date still opens its day, D153) and what was
+found as pills; SUMMARY, a white card with the person's own summary or else the rules' one (not for a call or a stay, D142); TO-DOS
+(D281); the capture itself, under "Your note" when it is the person's own words or voice and under "Text" when someone else wrote it
+(a shared page, a message, a calendar entry), a call or a stay in its own card; one row of accent-outlined pills for the actions that
+apply ("Add to calendar" when a time was found, "Remind me" or the reminder set, which a tap cancels, "Open link"); then folded "Text
+from image" (D283) and "Why Engram noticed this" (what was found, others' promises, links, files, privacy). "Share", "Edit", "Open in
+Atom" (only where D116 allows it), "Keep this image" (a watcher's screenshot whose image is still there, D190) and "Forget this" (red)
+are in the ⋮ menu of the top bar. Every confirmation stays: Forget asks first, the one-time note before Open in Atom, the notification
+permission before a reminder. "Keep this image" was a switch under the picture; from the menu it now says in a message what it did.
+The summary card keeps room for the on-phone summary to come: a small "✦ Atom · on this phone" under it and a "Summarising…" line;
+nothing sets either yet and the page asks Atom for nothing (a later change, under the owner's on-device-only answer).
+
+**D281. A capture's to-dos are its commitments of the person's own; others' promises go under Why.** TO-DOS lists the commitments of
+the capture whose direction is "mine" and that were not said not to be one: open ones first, then the ticked-off ones, each with the
+task row of Home (one shared row, `TaskRow`, which gained an optional ticked state). The circle ticks one off with Undo, through the
+same `promiseDone` and `undoDone` as Home (D202); on a ticked-off one it opens it again. A tap on the words gives new words; its ⋯ has
+"Remind me" (open ones) and "Delete". "+ Add a to-do" writes one by hand: a commitment with no fact behind it (`extraction_id` NULL),
+direction "mine", sure (1.0), and the new user state `kept`, so the rules never remove it when the text is read again (until the plan's
+origin column comes). A hand-written to-do is a commitment like any other: it is on Home's list of the person's promises, gets a
+follow-up card after two days like an undated promise, is forgotten with its capture, and goes into a backup and comes back from it
+(the restore accepts `kept` on a commitment and nowhere else). "Remind me" on a to-do sets the capture's reminder (one per capture,
+D104), whose notification opens this page. What others said they would do is not the person's to do: it moved under "Why Engram
+noticed this", with Done, Reopen and "Not a promise" as before.
+
+**D282. New words for a to-do, and deleting one.** New words on a found to-do make it the person's (`corrected`); the rules then neither
+write over it nor add the old words back beside it: a promise is not made again when a commitment the person decided on already has
+the same words or comes from the same fact (a fact found again keeps its id). A hand-written one stays `kept`. Deleting asks first.
+A hand-written one is deleted outright, with the follow-up card made from it. A found one is "not a to-do": dropped and its fact
+rejected (`PromiseFixes.notAPromise`, as Open loops and the briefs do), so it does not come back. Tests: `TodosTest` (core), and
+`ItemTodosTest` (app) for what the page lists where.
+
+**D283. "Text from image" is folded and says nothing about the reading models.** It is a white card folded to one row that shows the
+first words read; open, each reading is copyable with its source, how sure the reader was and when, then "Read text now" or "Read
+again". When pictures cannot be read on this phone (no models, too little memory, a mismatch, a broken model) and nothing was read,
+the fold is not shown at all; Settings, Models still says why. Five days of waiting is still said (D191).

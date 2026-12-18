@@ -28,7 +28,8 @@
   - `vault/KeyRotation` new backup words make a new master key (D139): file keys wrapped again, database re-keyed, new inbox key
     pair, new `mk.rec`/`mk.ks`/kept words; crash-safe, finished at the next unlock or recovery.
   - `db/` `SqlDb` interface, schema and migrations.
-  - `store/` `MemoryStore`: capture, event log, items, graph, corrections, forget, audit, metrics.
+  - `store/` `MemoryStore`: capture, event log, items, graph, corrections, forget, audit, metrics; `Todos`, the to-dos of a capture's
+    page (add by hand, new words, delete, open again; D281, D282).
   - `extract/` rules (dates in English/Hindi/Hinglish, promises, questions, bookings, people, amounts) and `GistRules`, the title and
     one-line summary of every capture (D103).
   - `search/` tokenizer, hashing embedder, vector index, hybrid ranking (full text + vectors + recency + graph).

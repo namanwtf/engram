@@ -392,7 +392,7 @@ decrypted pictures and audio inside Engram's process.
 ## Forget
 
 Forgetting an item (or a person, or a whole source) deletes, in one transaction, the event-log entry content, the item, its
-extractions, graph links that exist only because of it, commitments, cards, embeddings, full-text rows, text read from its pictures and the attachment
+extractions, graph links that exist only because of it, commitments (the to-dos written by hand on its page too, D281), cards, embeddings, full-text rows, text read from its pictures and the attachment
 rows with their keys (a screenshot's small preview is one of them, and its kept-or-removed row goes too); then deletes the files; then runs `VACUUM` and the FTS5 `optimize` so no page keeps the old text. The
 in-memory vector index and every cache is purged. Captures that were made while locked and are still waiting in the sealed inbox are part of what is forgotten: "forget
 everything" deletes every pending envelope, and "forget a source" opens each pending envelope with the inbox key (the source is
