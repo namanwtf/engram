@@ -67,8 +67,62 @@ class SecretCodesTest {
         assertTrue(digest("Use code SAVE20. Valid till 20 Dec 11:00.").todos.isEmpty(), "a time of day")
     }
 
-    @Test fun aDayFarAheadIsNoToDo() {
-        assertTrue(digest("Pay Rs 500 by 20 Nov 2027.", Direction.SELF).todos.isEmpty())
+    @Test fun aDayFarAheadIsNoToDoUnlessItsYearIsSaid() {
+        // 10 Dec with no year, read on 12 Dec, is next year's: 363 days ahead, more often a year read wrong than meant
+        assertTrue(digest("Pay Rs 500 by 10 Dec.", Direction.SELF).todos.isEmpty())
+        // a year said is meant
+        assertEquals(listOf("Pay ₹500"), digest("Pay Rs 500 by 20 Nov 2027.", Direction.SELF).todos.map { it.text })
         assertEquals(listOf("Pay ₹500"), digest("Pay Rs 500 by 20 Dec 2026.", Direction.SELF).todos.map { it.text })
+    }
+
+    /** Codes written in groups, or on a line of their own, with the words on another line (review of D317). */
+    private val grouped = mapOf(
+        "Your WhatsApp code: 482-913\nDon't share this code with others" to "482-913",
+        "Your Amazon code is 123-456. Don't share it." to "123-456",
+        "Your verification code is 123 456" to "123 456",
+        "Your one time code:\n482913\nDo not share this with anyone." to "482913",
+        "Use code K9F2XQ to sign in. Expires at 10:15 am." to "K9F2XQ",
+        "Aapka OTP hai\n4829-1305\nkisi ko mat batao" to "4829-1305",
+        "आपका कोड 482 913 है। इसे किसी से शेयर न करें।" to "482 913",
+    )
+
+    @Test fun aCodeInGroupsOrOnItsOwnLineIsStillSecret() {
+        for ((text, code) in grouped) {
+            val d = digest(text)
+            assertEquals(Sensitivity.SENSITIVE, SensitivityRules.classify(text), text)
+            assertTrue(d.todos.isEmpty(), "$text -> ${d.todos}")
+            assertFalse(code in d.title, "$text -> title ${d.title}")
+            assertTrue(d.summary.none { code in it }, "$text -> summary ${d.summary}")
+        }
+    }
+
+    @Test fun aYearIsNotACode() {
+        val text = "Don't share the photos from trip 2024 yet"
+        assertEquals(Sensitivity.PERSONAL, SensitivityRules.classify(text))
+        assertFalse(digest(text).title == GistRules.SECRET_TITLE, digest(text).title)
+        assertEquals(Sensitivity.PERSONAL, SensitivityRules.classify("Never share it with anyone, the 2025 budget is a draft"))
+    }
+
+    @Test fun aShopSayingDoNotShareItsCodeIsStillACoupon() {
+        val text = "Use code FLAT500 to get 10% off. Valid till 20 Dec. Don't share this code with others."
+        val d = digest(text)
+        assertEquals(Sensitivity.PERSONAL, SensitivityRules.classify(text))
+        assertEquals(listOf("Use code FLAT500"), d.todos.map { it.text })
+        assertFalse(d.title == GistRules.SECRET_TITLE, d.title)
+        assertEquals(Sensitivity.PERSONAL, SensitivityRules.classify("Get 20% cashback with promo SAVE20. Never share this code."))
+        // with a strong word, the shop's words do not make it a coupon
+        assertEquals(Sensitivity.SENSITIVE, SensitivityRules.classify("Use code 482913 as your OTP. Don't share it."))
+    }
+
+    @Test fun aSecurityDepositOrAnAddressBlocksNoToDo() {
+        val deposit = digest("Security deposit of Rs 20,000 is due by 20 Dec.", Direction.SELF)
+        assertTrue(deposit.todos.isNotEmpty(), deposit.toString())
+        assertEquals(Sensitivity.PERSONAL, SensitivityRules.classify("Security deposit of Rs 20,000 is due by 20 Dec."), "deposit")
+        val address = "Deliver to 12 MG Road, Bengaluru, PIN 560001. Pay Rs 500 by 20 Dec."
+        assertEquals(listOf("Pay ₹500"), digest(address, Direction.SELF).todos.map { it.text })
+        // (the word PIN alone still marks the capture sensitive, as before D317: the safe side)
+        // a security code or PIN is still one
+        assertEquals(Sensitivity.SENSITIVE, SensitivityRules.classify("Your security PIN is 4821"))
+        assertEquals(Sensitivity.SENSITIVE, SensitivityRules.classify("Card PIN 4821, valid till 20 Dec"))
     }
 }

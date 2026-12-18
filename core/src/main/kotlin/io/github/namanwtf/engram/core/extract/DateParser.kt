@@ -62,9 +62,6 @@ data class DateHit(
  *  - Digits may be Devanagari everywhere ("१५ दिसंबर २०२६", "५ बजे").
  */
 object DateParser {
-    /** How far back a year-less date said with "was" (or "था") may lie and still be this year's (about three months). */
-    internal const val NEAR_PAST_DAYS = 92L
-
     fun parse(text: String, ctx: ExtractionContext): List<DateHit> =
         try {
             Deadline.scope { Run(text, ctx).hits() }
@@ -375,9 +372,10 @@ private class Run(private val text: String, private val ctx: ExtractionContext) 
 
     /**
      * Year-less dates: this year, or next year when this year's day is already behind us. In a past-tense phrase
-     * ("paid on 5 Dec") it is the other way round: the most recent such day, this year or last. A day of this year that is
-     * at most [DateParser.NEAR_PAST_DAYS] behind us stays this year's when the phrase says "was", "had", "expired" or "overdue" (or "था",
-     * "थी", "tha", "thi") just before or after it, even beside a future word: "was due on 2 Dec" read on 11 Dec is the 2 Dec just gone, not next year's.
+     * ("paid on 5 Dec") it is the other way round: the most recent such day, this year or last. A day of this year that is behind
+     * us, however far, stays this year's when the phrase says "was", "had", "expired" or "overdue" (or "था", "थी", "tha", "thi") just
+     * before or after it, even beside a future word: "was due on 2 Dec" read on 11 Dec is the 2 Dec just gone, and "was due on 5 Sep"
+     * the 5 Sep gone, never next year's.
      */
     private fun absolute(day: Int, month: Int, year: Int?, at: Int, end: Int): LocalDate? {
         if (year != null) return ymd(year, month, day)
@@ -387,7 +385,7 @@ private class Run(private val text: String, private val ctx: ExtractionContext) 
             return ymd(today.year - 1, month, day) ?: thisYear
         }
         if (thisYear != null && !thisYear.isBefore(today)) return thisYear
-        if (thisYear != null && !thisYear.isBefore(today.minusDays(DateParser.NEAR_PAST_DAYS)) && pastMarkerNear(at, end)) return thisYear
+        if (thisYear != null && pastMarkerNear(at, end)) return thisYear
         return ymd(today.year + 1, month, day) ?: thisYear
     }
 

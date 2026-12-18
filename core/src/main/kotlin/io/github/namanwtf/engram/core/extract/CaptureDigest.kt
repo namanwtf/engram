@@ -85,21 +85,26 @@ object CaptureDigestRules {
         val sure = facts.filter { it.confidence >= MIN_CONFIDENCE && it.start >= 0 && it.end <= t.length && it.start <= it.end }
         // a one-time, login or security code (D317): no line, title or to-do holds it
         val secret = SecretWords.hasSecretCode(t)
+        // a text that speaks of one: no line holding a code-like token is shown, wherever the words are
+        val secretText = secret || SecretWords.speaksOfSecret(t)
         val made = Deadline.scope {
             try {
                 val masked = Masking.mask(t)
                 val sentences = Sentences.split(masked)
-                val deadlines = DeadlineRules.find(t, masked, sentences, sure).filter { usable(it, ctx) }
+                val deadlines = DeadlineRules.find(t, masked, sentences, sure).filter { usable(it, ctx, t) }
                 // what is still ahead names the capture and makes to-dos; one already over is only said
                 val today = startOfDay(ctx.nowMs, ctx)
                 val ahead = deadlines.filter { it.dueAt >= today }
+                // nor does its date: a bill that was due names the capture by its first line, not by a day gone ("was due on · Wed 2 Dec")
+                val gone = deadlines.filter { it.dueAt < today }.mapNotNull { it.date }.toSet()
+                val titleFacts = if (gone.isEmpty()) sure else sure.filter { it !in gone }
                 val ownWords = ownWordsEnd(t)
                 // a deadline in the person's own words names the capture when no booking, promise or question does
                 val deadlineTitle = ahead.firstOrNull { it.start < ownWords }?.let { d ->
                     GistRules.joinWhen(todoText(d, hindi), GistRules.formatWhen(d.dueAt, d.dayOnly, ctx, hindi))
                 }
-                val title = GistRules.titleOf(t, sure, ctx, ownTitle, hindi, deadlineTitle, secret)
-                val summary = summaryOf(t, sure, deadlines, ctx, hindi, title, ownTitle, secret)
+                val title = GistRules.titleOf(t, titleFacts, ctx, ownTitle, hindi, deadlineTitle, secret, secretText)
+                val summary = summaryOf(t, sure, deadlines, ctx, hindi, title, ownTitle, secret, secretText)
                 val todos = todosOf(t, masked, sure, ahead, ctx, hindi, ownWords)
                 CaptureDigest(title, summary, todos)
             } catch (e: DeadlineExceeded) {
@@ -109,22 +114,31 @@ object CaptureDigestRules {
         }
         if (made != null) return made
         // out of time: the title and the first lines, made after the deadline's scope (they are cheap), and no to-dos
-        val title = GistRules.titleOf(t, sure, ctx, ownTitle, hindi, secret = secret)
-        return CaptureDigest(title, fallbackLines(t, title, ownTitle, secret), emptyList())
+        val title = GistRules.titleOf(t, sure, ctx, ownTitle, hindi, secret = secret, secretText = secretText)
+        return CaptureDigest(title, fallbackLines(t, title, ownTitle, secret, secretText), emptyList())
     }
 
-    /** How far ahead a deadline named by a day alone may be: further, it is more often a year read wrong than meant. */
+    /** How far ahead a deadline named by a day with no year may be: further, it is more often a year read wrong than meant. */
     const val MAX_AHEAD_DAYS = 300L
 
     /**
-     * A deadline the digest uses: not a day more than [MAX_AHEAD_DAYS] after the capture; and a code only when it is valid for at
-     * least the rest of the day after the capture, with no time of day (a coupon; a code that runs out at "10:30 pm today" is a
-     * one-time code whatever its words).
+     * A deadline the digest uses: not a day with no year said more than [MAX_AHEAD_DAYS] after the capture ("by 20 Nov 2027" says its
+     * year and is kept); and a code only when it is valid for at least the rest of the day after the capture, with no time of day (a
+     * coupon; a code that runs out at "10:30 pm today" is a one-time code whatever its words).
      */
-    private fun usable(d: DeadlineRules.Hit, ctx: ExtractionContext): Boolean {
-        if (d.dayOnly && d.dueAt > ctx.nowMs + MAX_AHEAD_DAYS * 86_400_000L) return false
+    private fun usable(d: DeadlineRules.Hit, ctx: ExtractionContext, text: String): Boolean {
+        if (d.dayOnly && d.dueAt > ctx.nowMs + MAX_AHEAD_DAYS * 86_400_000L && !yearSaid(d, text)) return false
         if (d.kind == DeadlineRules.Kind.CODE && (!d.dayOnly || d.dueAt <= startOfDay(ctx.nowMs, ctx))) return false
         return true
+    }
+
+    /** "20 Nov 2027", "20/11/27": the words of the date name a year. */
+    private val YEAR_SAID = Regex("""(?<!\d)(?:19|20)\d{2}(?!\d)|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|['’]\d{2}(?!\d)""")
+
+    private fun yearSaid(d: DeadlineRules.Hit, text: String): Boolean {
+        val f = d.date ?: return false
+        if (f.start < 0 || f.end > text.length || f.start >= f.end) return false
+        return YEAR_SAID.containsMatchIn(text.substring(f.start, f.end))
     }
 
     private fun startOfDay(ms: Long, ctx: ExtractionContext): Long =
@@ -134,25 +148,25 @@ object CaptureDigestRules {
 
     private fun summaryOf(
         text: String, facts: List<GistFact>, deadlines: List<DeadlineRules.Hit>, ctx: ExtractionContext, hindi: Boolean, title: String, ownTitle: String,
-        secret: Boolean,
+        secret: Boolean, secretText: Boolean,
     ): List<String> {
         val lines = ArrayList<String>()
         for (b in facts.filter { it.kind == "booking" && it.attrs[BookingExtraAttrs.STATUS] == null }) bookingLine(text, b, facts, ctx, hindi)?.let(lines::add)
         for (d in deadlines) lines.add(deadlineLine(d, ctx, hindi))
         for (q in facts.filter { it.kind == "question" && it.attrs[QuestionAttrs.ASKED_OF] == "me" }) questionLine(text, q, ctx, hindi)?.let(lines::add)
         val facts3 = lines.map { GistRules.cut(it, MAX_LINE) }.distinctBy(::norm).filter { norm(it) != norm(title) }.take(MAX_LINES)
-        return facts3.ifEmpty { fallbackLines(text, title, ownTitle, secret) }
+        return facts3.ifEmpty { fallbackLines(text, title, ownTitle, secret, secretText) }
     }
 
     /**
      * The first two meaningful lines that are not the title (nor quoted, nor a line holding a secret code). A text with a one-time,
      * login or security code gets none: its other lines ("Valid for 10 minutes") say nothing worth showing.
      */
-    private fun fallbackLines(text: String, title: String, ownTitle: String, secret: Boolean): List<String> {
+    private fun fallbackLines(text: String, title: String, ownTitle: String, secret: Boolean, secretText: Boolean): List<String> {
         if (secret) return emptyList()
         val own = text.substring(0, Masking.quoteStart(text)).lineSequence().filterNot(Masking::isQuotedLine).joinToString("\n")
         return GistRules.firstLines(own, ownTitle)
-            .filter { line -> !SecretWords.isSecretLine(line) }
+            .filter { line -> !SecretWords.hides(line, secretText) }
             .filter { line -> norm(line) != norm(title) && !title.startsWith(GistRules.cut(line, GistRules.MAX_TITLE).removeSuffix("…")) }
             .map { GistRules.cut(it, MAX_LINE) }
             .distinctBy(::norm)

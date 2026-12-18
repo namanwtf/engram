@@ -156,8 +156,13 @@ class RuleTodosTest {
         val item = f.note("Your bill was due on 2 Dec. Please pay Rs 500 immediately.")
         assertTrue(f.todos(item).isEmpty(), f.todos(item).toString())
         val title = f.store.getItem(item)!!.autoTitle
-        // this year's 2 December, a Wednesday (next year's is a Thursday), said as a fact and not as something to do
-        assertTrue("Wed 2 Dec" in title && !title.startsWith("Pay"), title)
+        // a day gone names nothing: the first line, not "Your bill was due on · Wed 2 Dec", nor something to do
+        assertTrue(title.startsWith("Your bill was due on 2 Dec") && "·" !in title, title)
+        // this year's 2 December, a Wednesday (next year's is a Thursday), is still said as a fact
+        assertTrue(f.store.getItem(item)!!.autoSummary.contains("Wed 2 Dec"), f.store.getItem(item)!!.autoSummary)
+        // months back, the same: no to-do due next year
+        val rent = f.note("Rent of Rs 15,000 was due on 5 Sep. Pay now to avoid a late fee.")
+        assertTrue(f.todos(rent).isEmpty(), f.todos(rent).toString())
     }
 
     @Test fun aCallGetsNone() {

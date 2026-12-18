@@ -334,11 +334,17 @@ class ReviewFixesTest {
         assertDate("Your plan expired on 2 Dec", epoch(2026, 12, 2), "day")
     }
 
-    @Test fun withoutAPastMarkerOrLongAgoTheDayIsStillAhead() {
+    @Test fun withoutAPastMarkerTheDayIsStillAhead() {
         assertDate("Your electricity bill is due on 2 Dec", epoch(2027, 12, 2), "day")
         assertDate("बिल 2 दिसंबर तक देय है", epoch(2027, 12, 2), "day")
-        // this year's 5 January is eleven months back, beyond the near past: the one ahead
-        assertDate("The fee was due by 5 Jan", epoch(2027, 1, 5), "day")
+    }
+
+    @Test fun aPastMarkerNeverRollsADayIntoNextYearHoweverFarBack() {
+        // D316: months back is still this year's day gone, never next year's
+        assertDate("The fee was due by 5 Jan", epoch(2026, 1, 5), "day")
+        assertDate("Rent of Rs 15,000 was due on 5 Sep. Pay now to avoid a late fee.", epoch(2026, 9, 5), "day")
+        assertDate("kiraya 5 sep ko due tha", epoch(2026, 9, 5), "day")
+        assertDate("किराया 5 सितंबर को देय था", epoch(2026, 9, 5), "day")
     }
 
     @Test fun onlyTheWordsNextToTheDateDecideTheTense() {

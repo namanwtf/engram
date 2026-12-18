@@ -82,7 +82,7 @@ internal object DeadlineRules {
             val sentence = masked.substring(sp.start, sp.end)
             val around = masked.substring(sp.start, (next ?: sp).end)
             // a one-time password, a login or security code: never a to-do, a title or a line (SecretWords)
-            if (SecretWords.inSentence(g(masked.substring((prev ?: sp).start, (next ?: sp).end)))) continue
+            if (SecretWords.speaksOfSecret(g(masked.substring((prev ?: sp).start, (next ?: sp).end)))) continue
             val before = masked.substring(maxOf(sp.start, d.start - 48), d.start)
             val after = masked.substring(d.end, minOf(sp.end, d.end + 20))
             val b = BEFORE.find(g(before))
