@@ -69,6 +69,21 @@ class BriefCorrectionsTest {
         assertTrue(brief(false).of(LineKind.LOOP).isEmpty())
     }
 
+    @Test fun withWhatMattersOffNoLineOffersNotImportant() {
+        val loops = listOf(
+            BriefLoop("reply:i1", BriefLoopKind.REPLY_OWED, "Asha", "i1", "the deck?", f.clock - 60_000L, ref = LineRef.Loop("reply:i1", "i1"),
+                fixes = listOf(Fix.DONE, Fix.NOT_A_LOOP, Fix.NOT_IMPORTANT, Fix.SNOOZE), candidate = null),
+        )
+        fun brief() = BriefAssembler(f.store, BriefFeeds({ _, _ -> loops })).assemble(
+            BriefKind.MORNING, BriefContext(f.clock, f.zone, LocalDate.of(2026, 12, 14), includeLocal = false),
+        )
+        assertTrue(Fix.NOT_IMPORTANT in brief().of(LineKind.LOOP).single().fixes)
+        f.store.matters.enabled = false
+        assertEquals(listOf(Fix.DONE, Fix.NOT_A_LOOP, Fix.SNOOZE), brief().of(LineKind.LOOP).single().fixes, "the others stay, in order")
+        f.store.matters.enabled = true
+        assertTrue(Fix.NOT_IMPORTANT in brief().of(LineKind.LOOP).single().fixes)
+    }
+
     @Test fun theMorningListsTenLoopsAndCountsTheRest() {
         val loops = (1..15).map { n ->
             BriefLoop("reply:i$n", BriefLoopKind.REPLY_OWED, "Asha", "i$n", "question $n?", f.clock - n * 60_000L, ref = LineRef.Loop("reply:i$n", "i$n"),

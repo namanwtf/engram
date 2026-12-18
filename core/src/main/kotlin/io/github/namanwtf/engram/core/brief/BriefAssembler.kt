@@ -62,7 +62,9 @@ class BriefAssembler(private val store: MemoryStore, private val feeds: BriefFee
             BriefKind.MORNING -> morning(ctx) { more = it }
             BriefKind.NIGHT -> night(ctx)
         }
-        Brief(kind, ctx.date, ctx.now, lines.filter { ctx.includeLocal || !it.localOnly }, more)
+        val shown = lines.filter { ctx.includeLocal || !it.localOnly }
+        // "Not important" teaches What matters: with it off there is nothing to teach, so the line does not offer it (D301)
+        Brief(kind, ctx.date, ctx.now, if (store.matters.enabled) shown else shown.map { it.copy(fixes = it.fixes - Fix.NOT_IMPORTANT) }, more)
     }
 
     private fun morning(ctx: BriefContext, more: (Int) -> Unit): List<BriefLine> {
