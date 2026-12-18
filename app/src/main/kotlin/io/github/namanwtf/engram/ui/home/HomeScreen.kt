@@ -386,7 +386,9 @@ internal sealed interface HomeTask {
 /**
  * What For you shows, sorted into its sections (D270), and the counts of its headline. EVENTS are the trip cards and the dates found
  * in what was kept; TASKS are the other cards and the person's open promises, those with a due time first (soonest first), then the
- * rest as the ranking put them. The headline counts both; what waits for later (behind "N more") is not counted.
+ * rest as the ranking put them. The headline counts every event and every task in [tasks], also the ones TASKS keeps behind "N more"
+ * past the first [MAX_TASK_ROWS]; it leaves out only the cards the ranking put below the line ([HomeState.later]), which "N more" also
+ * opens.
  */
 internal class ForYouParts(state: HomeState) {
     /** Trips and bookings, then the dates found in what was kept: one wide card each. */

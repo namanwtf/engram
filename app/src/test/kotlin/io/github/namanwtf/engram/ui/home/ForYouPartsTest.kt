@@ -11,8 +11,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * The headline of For you counts exactly what its sections show (D270): "tasks" are the rows of TASKS, "events" the cards of EVENTS,
- * each counted once; what waits behind "N more" for later is not counted.
+ * The headline of For you counts what its sections hold (D270): "tasks" are all the tasks of TASKS, also those behind "N more" past the
+ * first five, "events" the cards of EVENTS, each counted once; only the cards ranked below the line (later) are not counted.
  */
 class ForYouPartsTest {
     private val hour = 3_600_000L
@@ -53,7 +53,7 @@ class ForYouPartsTest {
             PromiseEntry(Fakes.promises[0].commitment.copy(id = "k$i", dueAt = Fakes.today + i * day), Fakes.promise, null)
         }
         val p = ForYouParts(HomeState(loaded = true, promises = promises, later = listOf(Fakes.replyCard)))
-        assertEquals(7, p.tasks.size, "the headline counts every task in front")
+        assertEquals(7, p.tasks.size, "the headline counts every task, also the two behind \"N more\"; not the card for later")
         assertEquals(ForYouParts.MAX_TASK_ROWS, p.firstTasks.size)
         assertEquals(3, p.moreTasks, "two more promises and the card for later")
     }
