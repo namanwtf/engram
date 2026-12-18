@@ -296,7 +296,8 @@ private fun ItemBody(
 private fun NoteSection(d: ItemDetail, actions: ItemActions) {
     val item = d.item
     when {
-        item.kind == ItemKind.VOICE -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // a voice note, or a screenshot that a voice note joined (D320): the recording and its transcript are the note
+        item.kind == ItemKind.VOICE || item.attachments.any { it.kind == "audio" } -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SectionLabel(stringResource(R.string.item_your_note))
             VoiceSection(d, actions)
         }

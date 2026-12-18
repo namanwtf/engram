@@ -594,6 +594,8 @@ class Vault(private val context: Context, private val clock: () -> Long = System
             if (dropped > 0) runCatching { store.audit.log("engram", "inbox_rejected", "none", "captures or location fixes that could not be carried to the new key were deleted when the key changed", dropped) }
             // a forget by any path takes the reminder of what it removed with it (D104); one made before this version is caught here
             store.forgetter.onForgotten = { ids -> Reminders.cancel(context, ids) }
+            // a note for a screenshot that has a reminder stays on its own (D320)
+            store.hasReminder = { id -> Reminders.book(context).at(id) != null }
             // any forget deletes the briefs' digest at once and makes it again from what is left (D161)
             Briefs.attach(context, store) { refreshBriefAsync() }
             Briefs.flushAudit(context, store) // briefs posted while locked, counts only (D166)

@@ -100,7 +100,7 @@ object SettingsFakes {
         precise = true, gps = false,
     )
 
-    val shots = ShotsState(loaded = true, setting = ExpiryAfter.DAYS_60, backlog = Backlog(waiting = 7, overdue = 2, oldestSince = now - 6 * DAY), candidates = 23, ocrReady = true)
+    val shots = ShotsState(loaded = true, setting = ExpiryAfter.DAYS_60, backlog = Backlog(waiting = 7, overdue = 2, oldestSince = now - 6 * DAY), candidates = 23, ocrReady = true, followUp = true, sourceOn = true)
 
     val setup = SetupState(
         loaded = true,

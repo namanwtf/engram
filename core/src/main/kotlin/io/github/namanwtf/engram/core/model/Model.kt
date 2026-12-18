@@ -77,6 +77,12 @@ data class NewCapture(
     val call: CallDetails? = null,
     /** A stay at a place: kept in the `stays` table next to the item (D141). */
     val stay: StayDetails? = null,
+    /**
+     * The [sourceKey] of the screenshot this note or voice note was written for, from the quiet notification after a screenshot (D320).
+     * The words and the sound join that screenshot's item, whether it is kept before or after them; when it is never kept, the note
+     * stays an item of its own. Only the app sets it: a share or a link never carries one.
+     */
+    val attachTo: String? = null,
 )
 
 /** Calls: how a call went, as the call log says it. The wire names are stored. */

@@ -92,6 +92,10 @@ class MemoryStore(
     val search = SearchEngine(this)
     val cards = CardEngine(this)
     val forgetter = Forgetter(this, keys, blobs)
+    /** Notes written for one screenshot, joined to it (D320). */
+    internal val shotNotes = ShotNotes(this)
+    /** Whether the person set a reminder on an item (the app keeps reminders outside the memory): such a note stays on its own (D320). */
+    @Volatile var hasReminder: (itemId: String) -> Boolean = { false }
     /** Calls and places (D140 to D144). */
     val local = LocalSources(this)
     /** What matters to the person: important people, goals, work and personal labels, and their feedback (D170 to D174). */
@@ -148,7 +152,7 @@ class MemoryStore(
         val c = raw.copy(
             text = raw.text.take(MAX_TEXT_CHARS), title = raw.title.take(MAX_TITLE_CHARS),
             sender = raw.sender?.take(MAX_NAME_CHARS), app = raw.app?.take(MAX_NAME_CHARS), thread = raw.thread?.take(MAX_NAME_CHARS),
-            sourceKey = raw.sourceKey?.let(::boundedKey),
+            sourceKey = raw.sourceKey?.let(::boundedKey), attachTo = raw.attachTo?.let(::boundedKey),
         )
         val needed = consentKeysOf(c)
         val consentKey = needed?.last() ?: c.source.wire
@@ -215,6 +219,12 @@ class MemoryStore(
             throw e
         }
         runCatching { cards.refreshForItem(itemId) } // derived work after the commit never turns a stored capture into an error
+        // a note written for a screenshot joins it, now or when the screenshot comes (D320); a screenshot takes the notes that waited
+        // (the note is stored: a failure here leaves it on its own and must never fail the capture, which a drain would file again)
+        if (c.attachTo != null && c.source != CaptureSource.SCREENSHOT) {
+            runCatching { shotNotes.afterNote(itemId, c.attachTo) }.getOrNull()?.let { (shot, update) -> return CaptureResult.Stored(shot, update, CaptureResult.Change.UPDATED) }
+        }
+        if (c.source == CaptureSource.SCREENSHOT && c.sourceKey != null) runCatching { shotNotes.afterShot(itemId, c.sourceKey) }
         CaptureResult.Stored(itemId, eventId)
     }
 
@@ -776,7 +786,9 @@ class MemoryStore(
                 // its first transcript are theirs too (they get a 'corrected' record with no model, and the waiting transcription is
                 // dropped), but only when there are words: an empty text is not a correction (D62).
                 val hasTranscript = db.count("SELECT COUNT(*) FROM transcripts WHERE item_id = ?", listOf(id)) > 0
-                if (before!!.second == ItemKind.VOICE.wire && (hasTranscript || newText!!.isNotBlank())) {
+                // a screenshot that a voice note joined (D320) has the same recording and transcript
+                val voice = before!!.second == ItemKind.VOICE.wire || db.count("SELECT COUNT(*) FROM attachments WHERE item_id = ? AND kind = 'audio'", listOf(id)) > 0
+                if (voice && (hasTranscript || newText!!.isNotBlank())) {
                     db.execute(
                         "INSERT INTO transcripts(item_id, attachment_id, model_id, language, confidence, created_at, updated_at, user_state) " +
                             "SELECT i.id, COALESCE((SELECT a.id FROM attachments a WHERE a.item_id = i.id AND a.kind = 'audio' ORDER BY a.created_at LIMIT 1), ''), " +
@@ -797,7 +809,7 @@ class MemoryStore(
     }
 
     /** Raises (never lowers) an item's sensitivity when its text now looks private. The user can still set it by hand. */
-    private fun reclassify(id: String) {
+    internal fun reclassify(id: String) {
         val i = getItemInternal(id) ?: return
         val s = Sensitivity.max(i.sensitivity, SensitivityRules.classify(AnalysedText.of(i), i.sensitivity))
         if (s != i.sensitivity) db.execute("UPDATE items SET sensitivity = ? WHERE id = ?", listOf(s.wire, id))

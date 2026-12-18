@@ -228,6 +228,20 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
         }
     }
 
+    // from "Add a note" on the notification after a screenshot (D320): the screenshot it is for on the left, not a picture to change
+    @Test fun capturePillScreenshot() = shoot("capture-pill-screenshot", devices = listOf(Device.PHONE)) {
+        Box(Modifier.fillMaxSize()) {
+            Home(full, HomeTab.FOR_YOU, backupCard = false, twoPane = false)
+            PillScrim(onDismiss = {}) {
+                CapturePillContent(
+                    text = "Ask Asha if this fare can be refunded", onText = {}, rec = null, held = false, canSave = true, onSave = {},
+                    onMicTap = {}, onMicHoldStart = {}, onMicHoldEnd = {}, onDiscard = {}, thumb = Fakes.picture(0, 180, 360),
+                    thumbLabel = "The screenshot this note is for", focus = false,
+                )
+            }
+        }
+    }
+
     @Test fun itemPicture() = shoot("item-picture") { two ->
         if (two) Home(full, HomeTab.EVERYTHING, backupCard = false, twoPane = true, open = pictureDetail) else Item(pictureDetail)
     }

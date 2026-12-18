@@ -168,9 +168,11 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
      * Forgets [ids] and everything derived from them. [actor] is who asked (the person, or a source that no longer has the item).
      * With [tombstone], an item that came with a source key (a calendar instance) leaves the hash of that key behind so its source
      * does not bring it back. With [compactNow] = false the file is not rewritten now: compaction is noted as due and done at the next
-     * forget the person asks for, or at an unlock while the phone is charging (see [compactIfNeeded]).
+     * forget the person asks for, or at an unlock while the phone is charging (see [compactIfNeeded]). [quiet]: a note that joined its
+     * screenshot (D320), not a forget: no "forget" line in the audit (the join has its own), the brief's digest is left alone, and the
+     * health report's capture times and the AI audit rows are not touched (the words are still kept).
      */
-    fun forgetItems(ids: List<String>, why: String = "item", actor: String = "user", tombstone: Boolean = true, compactNow: Boolean = true): ForgetReport = synchronized(store.lock) {
+    fun forgetItems(ids: List<String>, why: String = "item", actor: String = "user", tombstone: Boolean = true, compactNow: Boolean = true, quiet: Boolean = false): ForgetReport = synchronized(store.lock) {
         if (ids.isEmpty()) return ForgetReport(0, 0)
         val files = ArrayList<String>()
         db.transaction {
@@ -200,6 +202,7 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
                 db.execute("DELETE FROM stays WHERE item_id = ?", listOf(id))
                 // a request names the item either alone ("forget") or as the last part of "card|action|item"
                 db.execute("DELETE FROM pending_confirmations WHERE payload = ? OR payload LIKE ? ESCAPE '!'", listOf(id, "%|" + id.replace("!", "!!").replace("%", "!%").replace("_", "!_")))
+                db.execute("DELETE FROM meta WHERE key LIKE ? AND value = ?", listOf(ShotNotes.WAIT_LIKE, id)) // a note waiting for its screenshot (D320)
                 db.execute("DELETE FROM items WHERE id = ?", listOf(id))
             }
             store.matters.forgetItems(ids) // "Not important" and "More like this" taps on them, and their own work or personal marks
@@ -208,18 +211,18 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
             // a snooze or "still open" on a loop of these memories (D186)
             store.loops.forgetMarksOf(ids)
             // the health report's "latest capture seen" must not keep the time of what was just forgotten, nor read the forget as a silence
-            HealthMarks.forgotten(db, captured, store.now())
+            if (!quiet) HealthMarks.forgotten(db, captured, store.now())
             // AI audit rows name the items they sent; ids are ULIDs (they carry the creation time), so they go with the item
-            AiAudit.scrub(store.audit, ids)
+            if (!quiet) AiAudit.scrub(store.audit, ids)
             // and a request about to hand one of them to Atom does not
             AiInFlight.forgotten(ids)
             db.execute("DELETE FROM forget_lock")
-            store.audit.log(actor, "forget", why, why, ids.size)
+            if (!quiet) store.audit.log(actor, "forget", why, why, ids.size)
         }
         ids.forEach { store.vectors.remove(it) }
         files.forEach { runCatching { blobs.delete(it) } }
         runCatching { onForgotten?.invoke(ids) }
-        runCatching { onAnyForget?.invoke(false) }
+        if (!quiet) runCatching { onAnyForget?.invoke(false) } // a note joining its screenshot (D320) forgot nothing the brief showed
         if (compactNow) compact() else db.execute("INSERT INTO meta(key, value) VALUES('compact_due', '1') ON CONFLICT(key) DO UPDATE SET value = '1'")
         ForgetReport(ids.size, files.size)
     }

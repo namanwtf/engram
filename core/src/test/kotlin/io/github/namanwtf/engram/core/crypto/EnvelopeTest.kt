@@ -35,6 +35,22 @@ class EnvelopeTest {
         assertEquals(c, Envelope.open(kp.private.encoded, kp.public.encoded, Envelope.seal(kp.public.encoded, c)))
     }
 
+    @Test fun aNoteForAScreenshotKeepsTheScreenshotsKeyAndAnOlderEnvelopeReadsAsNone() {
+        val kp = SealedBox.generateKeyPair()
+        val c = NewCapture(CaptureSource.VOICE, ItemKind.VOICE, "", "ask about the fare", 10L, attachTo = "shot:01J9ZQ",
+            attachments = listOf(NewAttachment("audio", "audio/wav", ByteArray(8) { 3 })))
+        val back = Envelope.open(kp.private.encoded, kp.public.encoded, Envelope.seal(kp.public.encoded, c))
+        assertEquals("shot:01J9ZQ", back.attachTo)
+        assertEquals(c.copy(attachments = emptyList()), back.copy(attachments = emptyList()))
+        // an envelope written before the field existed has no key: the note is kept on its own
+        val json = "{\"source\":\"manual\",\"kind\":\"note\",\"text\":\"hi\",\"createdAt\":5}".toByteArray()
+        val old = java.nio.ByteBuffer.allocate(4).putInt(json.size).array() + json
+        assertEquals(null, Envelope.decode(old).attachTo)
+        // and a screenshot carries its own key, not one to join
+        val shot = NewCapture(CaptureSource.SCREENSHOT, ItemKind.SCREENSHOT, "", createdAt = 1L, sourceKey = "shot:01J9ZQ")
+        assertEquals(shot, Envelope.decode(Envelope.encode(shot)))
+    }
+
     @Test fun malformedPayloadsAreRejectedNotCrashed() {
         assertFailsWith<CryptoException> { Envelope.decode(ByteArray(2)) }
         assertFailsWith<CryptoException> { Envelope.decode(byteArrayOf(0, 0, 0, 99, 1, 2)) }

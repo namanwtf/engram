@@ -49,6 +49,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.capture.ShotFollowUp
+import io.github.namanwtf.engram.setup.SystemScreens
+import io.github.namanwtf.engram.ui.common.SwitchRow
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.namanwtf.engram.core.shots.ExpiryAfter
 import io.github.namanwtf.engram.core.shots.ExpiryCandidate
 import io.github.namanwtf.engram.ui.common.ArrowRow
@@ -78,6 +84,8 @@ interface ShotsActions {
     fun readNow() {}
     fun readAgain() {}
     fun leaveFailed() {}
+    fun setFollowUp(on: Boolean) {}
+    fun allowNotifications() {}
 }
 
 /** Screenshots, from the model. */
@@ -85,28 +93,51 @@ interface ShotsActions {
 fun ScreenshotsScreen(model: ShotsModel, onBack: (() -> Unit)?, onOpenReview: () -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
     val reading by model.reading.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    // whether Android lets the offer show is looked at again on each return (from its settings, say)
+    var canNotify by rememberSaveable { mutableStateOf(true) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { canNotify = ShotFollowUp.canNotify(context) }
     val actions = remember(model) {
         object : ShotsActions {
+            override fun setFollowUp(on: Boolean) = model.setFollowUp(on)
+            override fun allowNotifications() { SystemScreens.openNotificationSettings(context) }
             override fun setSetting(a: ExpiryAfter) = model.setSetting(a)
             override fun readNow() = model.readNow()
             override fun readAgain() = model.readAgain()
             override fun leaveFailed() = model.leaveFailed()
         }
     }
-    ScreenshotsContent(state, reading, actions, onBack, onOpenReview)
+    ScreenshotsContent(state, reading, actions, onBack, onOpenReview, canNotify)
 }
 
 /**
- * Settings, Screenshots (D190, D191): the screenshots that wait for their text (with "Read now"), how long full images are kept before
- * they may be offered for removal, and the way to the review of old images. Nothing is removed from here.
+ * Settings, Screenshots (D190, D191, D321): the offer of a note after each screenshot, the screenshots that wait for their text (with
+ * "Read now"), how long full images are kept before they may be offered for removal, and the way to the review of old images. Nothing
+ * is removed from here. [canNotify]: Android lets Engram post the offer.
  */
 @Composable
-fun ScreenshotsContent(state: ShotsState, reading: Boolean, actions: ShotsActions, onBack: (() -> Unit)?, onOpenReview: () -> Unit) {
+fun ScreenshotsContent(state: ShotsState, reading: Boolean, actions: ShotsActions, onBack: (() -> Unit)?, onOpenReview: () -> Unit, canNotify: Boolean = true) {
     val colors = MiuixTheme.colorScheme
     LazyTitlePage(title = stringResource(R.string.settings_screenshots), onBack = onBack) {
+        item(key = "follow_up") {
+            SettingsGroup(title = stringResource(R.string.shot_note_group), first = true) {
+                SwitchRow(
+                    title = stringResource(R.string.shot_note_switch),
+                    checked = state.followUp,
+                    onCheckedChange = actions::setFollowUp,
+                    summary = stringResource(R.string.shot_note_switch_summary),
+                    warning = when {
+                        !state.sourceOn -> stringResource(R.string.shot_note_source_off)
+                        state.followUp && !canNotify -> stringResource(R.string.shot_note_blocked)
+                        else -> null
+                    },
+                )
+                if (state.sourceOn && state.followUp && !canNotify) ArrowRow(title = stringResource(R.string.shot_note_allow), onClick = actions::allowNotifications)
+            }
+        }
         item(key = "reading") {
             val b = state.backlog
-            SettingsGroup(title = stringResource(R.string.shots_reading_title), first = true) {
+            SettingsGroup(title = stringResource(R.string.shots_reading_title)) {
                 TextRow(
                     when {
                         b.waiting == 0 && b.failed == 0 -> stringResource(R.string.shots_all_read)

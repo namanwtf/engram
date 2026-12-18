@@ -53,6 +53,7 @@ object ScreenshotWatcher {
         prefs.screenshotJobBoot = -1
         prefs.bootSeen = -1
         context.getSystemService(JobScheduler::class.java).cancel(JOB_ID)
+        ShotFollowUp.cancel(context) // an offer still showing goes with the source
     }
 
     /**
@@ -146,6 +147,7 @@ object ScreenshotWatcher {
             @Suppress("DEPRECATION") "${MediaStore.Images.Media.DATE_ADDED} >= ? AND ${MediaStore.Images.Media.DATA} LIKE ?" to arrayOf(since.toString(), "%/Screenshots/%")
         }
         var taken = 0
+        var offer: Triple<String, Long, Long>? = null // the newest screenshot kept in this run: key, media row, when it was taken
         var newest = since
         var newestId = prefs.lastScreenshotId
         context.contentResolver.query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, projection, where, args, "${MediaStore.Images.Media.DATE_ADDED} ASC")?.use { c ->
@@ -168,15 +170,18 @@ object ScreenshotWatcher {
                 run {
                     // its small preview is made now, from the bytes already read (D192): when the full image goes later, this stays
                     val preview = ThumbnailMaker.makeOrNull(bytes)?.let { NewAttachment(ShotFiles.THUMB, it.mime, it.bytes) }
+                    // a name of its own, so a note written for it in the next seconds can join it (D320); random, it says nothing
+                    val key = newKey()
                     val o = Capturer.submit(
                         context,
                         NewCapture(
                             CaptureSource.SCREENSHOT, ItemKind.SCREENSHOT, text = "", createdAt = added * 1000,
                             attachments = listOfNotNull(NewAttachment(ShotFiles.IMAGE, c.getString(2) ?: "image/png", bytes), preview), actor = "screenshot",
+                            sourceKey = key,
                         ),
                     )
                     if (o is Capturer.Outcome.Failed) break // try again at the next change: the watermark stays before this one
-                    if (o == Capturer.Outcome.Saved) taken++
+                    if (o == Capturer.Outcome.Saved) { taken++; offer = Triple(key, id, added * 1000) }
                 }
                 if (added > newest || (added == newest && id > newestId)) { newest = added; newestId = id }
             }
@@ -186,8 +191,13 @@ object ScreenshotWatcher {
             prefs.lastScreenshotAdded = newest
             prefs.lastScreenshotId = newestId
         }
+        // "Screenshot kept", with Add a note and Add voice, for the newest one only (D321); it checks the switch and the source itself
+        offer?.let { (key, id, at) -> runCatching { ShotFollowUp.offer(context, key, id, at) } }
         return taken
     }
+
+    /** A screenshot's key: "shot:" and a new id (the time and 80 random bits), never derived from the picture or its file. */
+    internal fun newKey(): String = "shot:" + io.github.namanwtf.engram.core.Ids.new(System.currentTimeMillis())
 }
 
 class ScreenshotJobService : JobService() {

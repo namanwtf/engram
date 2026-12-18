@@ -50,6 +50,8 @@ object AuditAction {
     const val AI_GENERATE = "ai.generate"
     /** The person shared an item's text to Atom with "Open in Atom" (D116); the actor is Atom's package. */
     const val OPEN_IN_ATOM = "open_in_atom"
+    /** A note written for a screenshot joined that screenshot's item (D320): the note's own item went, its words did not. */
+    const val JOIN_SCREENSHOT = "join_screenshot"
     /** Every action that hands memory content to another app: counted per app on the Privacy screen. */
     val reads = listOf(READ, SEARCH, GET, OPEN, CARDS_LIST, AI_GENERATE, OPEN_IN_ATOM)
 }

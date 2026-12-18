@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- After a screenshot, a silent notification says "Screenshot kept" for 20 seconds, with "Add a note" and "Add voice". What you add
+  joins that screenshot: your words become its note, your voice note plays on its page and its transcript becomes its text. The
+  lock screen shows only "Screenshot kept". Switch it off in Settings > Screenshots, "Offer a note after a screenshot".
 - "+" opens a capture pill at the bottom of the screen, as in Essential Space: type a note, tap the microphone to record, or tap
   "Picture" above it to add one from your gallery, then ✓. The same pill opens from the Quick Settings tile, on the lock screen too.
 - Press and hold "+" (or the microphone in the pill) to record a voice note; let go to save it. Tapping the microphone still starts

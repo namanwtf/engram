@@ -132,7 +132,7 @@ fun PillScrim(onDismiss: () -> Unit, modifier: Modifier = Modifier, scrim: Color
 
 /**
  * The pill itself, without its microphone or model (the quick note and the screenshot tests draw it too). Left to right: the picture
- * ([thumb], a tap chooses another, [onThumb]) or, while recording, "Discard"; the words ("Add a note…") or, while recording, a red dot,
+ * ([thumb], a tap chooses another, [onThumb]; or the screenshot a note is for, named [thumbLabel], D320) or, while recording, "Discard"; the words ("Add a note…") or, while recording, a red dot,
  * "Recording" and the time; the microphone; and ✓. The microphone: a tap records until it is tapped again (or ✓), and press and hold
  * records while held, letting go saves (D291). [onPicture]: the small grey "Picture" pill above (only from the app's "+"). [focus]:
  * the keyboard comes up at once (opened for a note, not for a recording).
@@ -152,6 +152,7 @@ fun CapturePillContent(
     modifier: Modifier = Modifier,
     thumb: ImageBitmap? = null,
     onThumb: (() -> Unit)? = null,
+    thumbLabel: String? = null,
     pictureFailed: Boolean = false,
     onPicture: (() -> Unit)? = null,
     focus: Boolean = true,
@@ -180,7 +181,7 @@ fun CapturePillContent(
                 RecordingLine(rec, held, Modifier.weight(1f))
             } else {
                 if (thumb != null) {
-                    val choose = stringResource(R.string.pill_choose_another)
+                    val choose = thumbLabel ?: stringResource(R.string.pill_choose_another)
                     Image(
                         thumb, contentDescription = null, contentScale = ContentScale.Crop,
                         modifier = Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))
