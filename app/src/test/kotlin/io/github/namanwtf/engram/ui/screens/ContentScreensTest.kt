@@ -1,22 +1,12 @@
 package io.github.namanwtf.engram.ui.screens
 
 import android.app.Application
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.namanwtf.engram.core.ai.AiAnswer
@@ -50,11 +40,8 @@ import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.model.StayDetails
 import io.github.namanwtf.engram.core.model.UserState
 import io.github.namanwtf.engram.core.store.SearchHit
-import io.github.namanwtf.engram.core.voice.RecorderState
 import io.github.namanwtf.engram.ui.brief.BriefContent
 import io.github.namanwtf.engram.ui.brief.BriefNav
-import io.github.namanwtf.engram.ui.capture.CaptureSheetContent
-import io.github.namanwtf.engram.ui.capture.VoiceRecordContent
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.LocalPictureLoader
 import io.github.namanwtf.engram.ui.day.DayContent
@@ -68,7 +55,6 @@ import io.github.namanwtf.engram.ui.state.AiOrigin
 import io.github.namanwtf.engram.ui.state.AiRun
 import io.github.namanwtf.engram.ui.state.BriefLoad
 import io.github.namanwtf.engram.ui.state.BriefRow
-import io.github.namanwtf.engram.ui.state.CaptureMode
 import io.github.namanwtf.engram.ui.state.DayActions
 import io.github.namanwtf.engram.ui.state.DayLoad
 import io.github.namanwtf.engram.ui.state.FeedFilter
@@ -89,7 +75,6 @@ import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.io.File
 import java.time.LocalDate
 
@@ -192,22 +177,6 @@ class ContentScreensTest(private val device: ScreensTest.Device, private val dar
             DayFakes.found.copy(key = SearchKey("when is dinner with Riya", emptySet(), SearchRange.ANY), hits = DayFakes.found.hits.take(1), canLoadMore = false),
             false, null, NoHome, ai = HomeAi(on = true, ask = ask),
         )
-    }
-
-    // ---- the capture sheet, recording ---------------------------------------------------------------------------------------
-
-    @Test fun captureVoice() = shoot("capture-voice", devices = phone) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), color = MiuixTheme.colorScheme.background) {
-                Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp)) {
-                    CaptureSheetContent(
-                        mode = CaptureMode.VOICE, text = "", onText = {}, picture = null, pictureFailed = false, saving = false, recording = true,
-                        onChoose = {}, onPickAgain = {}, onSave = {}, onCancel = {},
-                        voiceRow = { VoiceRecordContent(RecorderState.Recording(elapsedMs = 83_000, level = 0.4f), saving = false, onToggle = {}, onDiscard = {}, onStop = {}) },
-                    )
-                }
-            }
-        }
     }
 
     private object NoDay : DayActions {

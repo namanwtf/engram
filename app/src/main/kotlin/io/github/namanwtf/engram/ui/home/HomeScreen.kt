@@ -164,8 +164,10 @@ interface HomeActions {
     fun dismissBackupCard()
     fun settings()
 
-    /** "Add" in the floating bar: the capture sheet (note, voice or picture). */
+    /** "Add" in the floating bar: the capture pill (a note, or a picture). */
     fun add() {}
+    /** "Add" pressed and held (true) and let go (false): the pill records a voice note while it is held (D291). */
+    fun holdAdd(pressed: Boolean) {}
 
     // AI from Atom (D115): every one of these is a tap; the screenshot tests leave them as no-ops
     fun ask(question: String, work: Boolean = false) {}
@@ -213,6 +215,7 @@ fun HomeScreen(
     onOpenDay: (java.time.LocalDate) -> Unit = {},
     onOpenPage: (SettingsPage) -> Unit = {},
     onAdd: () -> Unit = {},
+    onHoldAdd: (Boolean) -> Unit = {},
 ) {
     val home = models.home
     val search = models.search
@@ -244,6 +247,7 @@ fun HomeScreen(
         override fun dismissBackupCard() = home.dismissBackupCard()
         override fun settings() = onSettings()
         override fun add() = onAdd()
+        override fun holdAdd(pressed: Boolean) = onHoldAdd(pressed)
         override fun ask(question: String, work: Boolean) = ai.ask(question, work)
         override fun stopAi() = ai.cancelAsk()
         override fun stopCardAi() = ai.cancelCard()
@@ -336,7 +340,7 @@ fun HomeContent(
             BarButton(Icons.Outlined.Person, stringResource(R.string.settings_title), actions::settings, size = barSize)
             if (tall) Box(Modifier.weight(1f)) else switch(Modifier.weight(1f))
             BarButton(Icons.Outlined.Search, stringResource(R.string.home_search_open), { searchOpen = true }, size = barSize)
-            BarButton(Icons.Outlined.Add, stringResource(R.string.capture_open), actions::add, primary = true, size = barSize)
+            BarButton(Icons.Outlined.Add, stringResource(R.string.capture_open), actions::add, primary = true, size = barSize, onHold = actions::holdAdd)
         }
     }
 }

@@ -17,16 +17,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** What the capture sheet is showing. */
-enum class CaptureMode { CHOOSE, NOTE, VOICE, PICTURE }
+/** What the capture pill holds besides its words: nothing more (a note), or a picture. A voice note is the microphone's own state. */
+enum class CaptureMode { NOTE, PICTURE }
 
 /**
- * The capture sheet (D102): a note, a voice note or a picture from the gallery, each with an optional note typed alongside and kept in
+ * The capture pill of the app (D290): a note, a voice note or a picture from the gallery, each with words typed alongside and kept in
  * the same item. Everything goes through the sealed inbox, the door every capture uses, and "Saved" is said as soon as it is sealed.
  * Dropped at lock (the picture's bytes with it).
  */
 class CaptureModel(private val c: AppController, private val scope: CoroutineScope) {
-    var mode by mutableStateOf(CaptureMode.CHOOSE)
+    var mode by mutableStateOf(CaptureMode.NOTE)
+    /** The pill was opened by holding "+" (D291): it opens recording, without the keyboard. */
+    var openedByHold by mutableStateOf(false)
+        private set
     /** The note, or the words typed alongside a recording or a picture. */
     var text by mutableStateOf("")
     var saving by mutableStateOf(false)
@@ -46,13 +49,26 @@ class CaptureModel(private val c: AppController, private val scope: CoroutineSco
         scope.launch { c.pickedPicture.collect { uri -> if (uri != null) { c.pickedPicture.value = null; load(uri) } } }
     }
 
-    fun choose(m: CaptureMode) { mode = m }
+    /** The words typed; they go with a recording started now (as its title) or with the picture. */
+    fun type(t: String) { text = t; voice.note = t }
 
-    /** The words next to a recording go with it when it is saved. */
-    fun setVoiceNote(t: String) { text = t; voice.note = t }
+    /** "+" pressed and held: the pill opens recording until it is let go ([holdEnd]). */
+    fun holdStart() {
+        openedByHold = true
+        voice.note = text
+        voice.holdStart()
+    }
+
+    fun holdEnd() = voice.holdEnd()
+
+    /** The microphone of the pill was tapped (start, or stop and save): the words typed so far go with the recording. */
+    fun micTap() { voice.note = text; voice.toggle() }
+
+    /** The microphone of the pill was pressed and held. */
+    fun micHoldStart() { voice.note = text; voice.holdStart() }
 
     fun reset() {
-        mode = CaptureMode.CHOOSE; text = ""; voice.note = ""
+        mode = CaptureMode.NOTE; openedByHold = false; text = ""; voice.note = ""
         picture = null; pictureFailed = false
         pictureBytes?.fill(0); pictureBytes = null
     }
@@ -84,7 +100,6 @@ class CaptureModel(private val c: AppController, private val scope: CoroutineSco
                 CaptureSource.CAMERA, ItemKind.PHOTO, words, createdAt = Capturer.now(), actor = "user",
                 attachments = listOf(NewAttachment("image", pictureMime, bytes)),
             )
-            else -> return
         }
         saving = true
         scope.launch {

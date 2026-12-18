@@ -31,7 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.namanwtf.engram.ui.capture.CaptureSheet
+import io.github.namanwtf.engram.ui.capture.CapturePill
 import io.github.namanwtf.engram.ui.common.BlockDefaults
 import io.github.namanwtf.engram.ui.common.LocalPictureLoader
 import io.github.namanwtf.engram.ui.common.largeFont
@@ -95,13 +95,16 @@ fun MainShell(models: SessionModels) {
                 Modifier.fillMaxSize().padding(padding),
             ) {
                 val twoPane = isTwoPane(maxWidth, maxHeight)
-                // "Add" is in Home's own floating bar (D202)
+                // "Add" is in Home's own floating bar (D202): a tap opens the pill for a note, a hold records while held (D291)
                 val add = { showCapture = true }
+                val holdAdd = { pressed: Boolean ->
+                    if (pressed) { showCapture = true; models.capture.holdStart() } else models.capture.holdEnd()
+                }
                 val top = nav.top
                 when {
                     // an open day takes the list's place; what was opened from it (or what it was opened from) is beside it (D153)
                     twoPane -> TwoPaneLayout(
-                        list = { ListContent(models, nav, onAdd = add) },
+                        list = { ListContent(models, nav, onAdd = add, onHoldAdd = holdAdd) },
                         detail = {
                             val shown = if (nav.day != null) nav.besideDay else top
                             val back = if (nav.day != null) nav.besideDayCloses else nav.stack.size > 1
@@ -110,13 +113,13 @@ fun MainShell(models: SessionModels) {
                         fab = null,
                     )
                     top != null -> DetailContent(models, nav, top, showBack = true)
-                    else -> SinglePaneLayout(list = { ListContent(models, nav, onAdd = add) }, fab = null)
+                    else -> SinglePaneLayout(list = { ListContent(models, nav, onAdd = add, onHoldAdd = holdAdd) }, fab = null)
                 }
             }
         }
     }
 
-    if (showCapture) CaptureSheet(models.capture, onDismiss = { showCapture = false })
+    if (showCapture) CapturePill(models.capture, onDismiss = { showCapture = false })
     draft?.let { text -> DraftDialog(text, onShown = controller::message, onDismiss = { controller.draft.value = null }) }
 }
 

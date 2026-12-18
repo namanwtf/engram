@@ -130,7 +130,6 @@
 
     <!-- home -->
     <string name="home_lock_now">Lock Engram now</string>
-    <string name="quick_hint">Jot something down</string>
     <string name="card_why">Why you are seeing this</string>
     <string name="card_action_open">Open</string>
     <string name="card_action_draft">Draft a reply</string>
@@ -228,9 +227,6 @@
         <item quantity="other">Also forget the %1$d memories that mention them</item>
     </plurals>
 
-    <!-- capture sheet -->
-    <string name="capture_title">Keep something</string>
-    <string name="capture_hint">A thought, a promise, a plan, a name…</string>
     <string name="capture_open">Add</string>
 
     <!-- privacy -->

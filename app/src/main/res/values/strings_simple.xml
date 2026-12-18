@@ -33,16 +33,7 @@
     <string name="backup_card_open">Show words</string>
     <string name="backup_card_dismiss">Not now</string>
 
-    <!-- capture sheet -->
-    <string name="capture_note_choice">Note</string>
-    <string name="capture_voice_choice">Voice</string>
-    <string name="capture_picture_choice">Picture</string>
-    <string name="capture_choose_hint">What would you like to keep?</string>
-    <string name="capture_optional_note">Add a note (optional)</string>
-    <string name="capture_picture_preview">The picture you chose</string>
     <string name="capture_picture_failed">That picture could not be read. Try another one.</string>
-    <string name="capture_pick">Choose a picture</string>
-    <string name="capture_pick_other">Choose another</string>
     <string name="capture_no_picker">This phone has no app to choose pictures.</string>
     <string name="capture_picture_off">Pictures are off. Switch them on in Settings, Sources.</string>
 

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The capture pill (D290 to D293) -->
+    <string name="pill_hint">Add a note…</string>
+    <string name="pill_picture">Picture</string>
+    <string name="pill_choose_another">Choose another picture</string>
+    <string name="pill_record">Record a voice note. Tap to start and stop, or press and hold</string>
+    <string name="pill_stop">Stop and save</string>
+    <string name="pill_save">Save</string>
+    <string name="pill_discard">Discard the recording</string>
+    <string name="pill_close">Close</string>
+    <!-- while recording by holding, under "Recording" -->
+    <string name="pill_release_to_save">Let go to save</string>
+    <!-- the second Quick Settings tile, and the app shortcuts -->
+    <string name="tile_record_label">Engram record</string>
+    <string name="shortcut_note_short">Note</string>
+    <string name="shortcut_note_long">New note</string>
+    <string name="shortcut_record_short">Record</string>
+    <string name="shortcut_record_long">Record a voice note</string>
+    <string name="shortcut_picture_short">Picture</string>
+    <string name="shortcut_picture_long">Keep a picture</string>
+    <string name="shortcut_disabled">Open Engram to use this</string>
+</resources>

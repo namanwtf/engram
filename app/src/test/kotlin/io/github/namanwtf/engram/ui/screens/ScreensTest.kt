@@ -2,18 +2,10 @@ package io.github.namanwtf.engram.ui.screens
 
 import android.app.Application
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -21,10 +13,11 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
-import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
-import io.github.namanwtf.engram.ui.capture.CaptureSheetContent
+import io.github.namanwtf.engram.core.voice.RecorderState
+import io.github.namanwtf.engram.ui.capture.CapturePillContent
+import io.github.namanwtf.engram.ui.capture.PillScrim
 import io.github.namanwtf.engram.ui.common.LocalPictureLoader
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.ui.home.HomeActions
@@ -47,7 +40,6 @@ import io.github.namanwtf.engram.ui.shell.Dest
 import io.github.namanwtf.engram.ui.shell.SinglePaneLayout
 import io.github.namanwtf.engram.ui.shell.TwoPaneLayout
 import io.github.namanwtf.engram.ui.state.BackupView
-import io.github.namanwtf.engram.ui.state.CaptureMode
 import io.github.namanwtf.engram.ui.state.FeedFilter
 import io.github.namanwtf.engram.ui.state.HomeState
 import io.github.namanwtf.engram.ui.state.OldShotsHint
@@ -62,7 +54,6 @@ import io.github.namanwtf.engram.core.model.TranscriptInfo
 import io.github.namanwtf.engram.core.model.UserState
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.theme.EngramTheme
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import org.junit.Rule
@@ -198,31 +189,41 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
 
     @Test fun homeEmpty() = shoot("home-empty") { two -> Home(HomeState(loaded = true, empty = true), HomeTab.FOR_YOU, backupCard = false, twoPane = two) }
 
-    @Test fun captureSheet() = shoot("capture") {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-            // drawn as the miuix sheet draws it: the white of a card, round top corners, 24 dp at the sides
-            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), color = MiuixTheme.colorScheme.background) {
-                Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp)) {
-                    CaptureSheetContent(
-                        mode = CaptureMode.PICTURE, text = "Receipt for the new chair, keep for the warranty", onText = {},
-                        picture = Fakes.picture(1), pictureFailed = false, saving = false, recording = false,
-                        onChoose = {}, onPickAgain = {}, onSave = {}, onCancel = {}, voiceRow = {},
-                    )
-                }
+    // the capture pill (D290) over a dimmed Home: a note with the small "Picture" pill above it; a picture with its words; recording
+    // while "+" is held (D291)
+    @Test fun capturePill() = shoot("capture-pill") { two ->
+        Box(Modifier.fillMaxSize()) {
+            Home(full, HomeTab.FOR_YOU, backupCard = false, twoPane = two)
+            PillScrim(onDismiss = {}) {
+                CapturePillContent(
+                    text = "Call the plumber about the kitchen tap", onText = {}, rec = null, held = false, canSave = true, onSave = {},
+                    onMicTap = {}, onMicHoldStart = {}, onMicHoldEnd = {}, onDiscard = {}, onPicture = {}, focus = false,
+                )
             }
         }
     }
 
-    @Test fun captureChoose() = shoot("capture-choose", devices = listOf(Device.PHONE)) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-            // drawn as the miuix sheet draws it: the white of a card, round top corners, 24 dp at the sides
-            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), color = MiuixTheme.colorScheme.background) {
-                Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp)) {
-                    CaptureSheetContent(
-                        mode = CaptureMode.CHOOSE, text = "", onText = {}, picture = null, pictureFailed = false, saving = false, recording = false,
-                        onChoose = {}, onPickAgain = {}, onSave = {}, onCancel = {}, voiceRow = {},
-                    )
-                }
+    @Test fun capturePillPicture() = shoot("capture-pill-picture", devices = listOf(Device.PHONE)) {
+        Box(Modifier.fillMaxSize()) {
+            Home(full, HomeTab.FOR_YOU, backupCard = false, twoPane = false)
+            PillScrim(onDismiss = {}) {
+                CapturePillContent(
+                    text = "Receipt for the new chair, keep for the warranty", onText = {}, rec = null, held = false, canSave = true, onSave = {},
+                    onMicTap = {}, onMicHoldStart = {}, onMicHoldEnd = {}, onDiscard = {}, thumb = Fakes.picture(1), onThumb = {}, onPicture = {},
+                    focus = false, micEnabled = false,
+                )
+            }
+        }
+    }
+
+    @Test fun capturePillRecording() = shoot("capture-pill-recording", devices = listOf(Device.PHONE)) {
+        Box(Modifier.fillMaxSize()) {
+            Home(full, HomeTab.FOR_YOU, backupCard = false, twoPane = false)
+            PillScrim(onDismiss = {}) {
+                CapturePillContent(
+                    text = "", onText = {}, rec = RecorderState.Recording(elapsedMs = 83_000, level = 0.4f), held = true, canSave = false, onSave = {},
+                    onMicTap = {}, onMicHoldStart = {}, onMicHoldEnd = {}, onDiscard = {}, focus = false,
+                )
             }
         }
     }
