@@ -1,25 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- recording -->
-    <string name="voice_record">Record a voice note</string>
-    <string name="voice_stop">Stop and save</string>
     <string name="voice_recording">Recording</string>
-    <!-- "Recording 0:12 of 10:00" -->
-    <string name="voice_elapsed">%1$s %2$s of %3$s</string>
-    <string name="voice_saving">Saving…</string>
     <string name="voice_saved">Voice note saved</string>
     <string name="voice_off">Voice notes are switched off in Engram</string>
-    <string name="voice_limit_note">Up to 10 minutes. The microphone is on only while this is open. Stop and save keeps the recording, Discard throws it away; leaving the screen stops and keeps it. Text typed here is saved as its own note.</string>
-    <string name="voice_discard">Discard</string>
     <string name="voice_discarded">Recording discarded. Nothing was kept.</string>
     <string name="voice_no_memory">Not enough memory to save this recording. Nothing was kept; try a shorter note.</string>
     <string name="voice_near_limit">Less than a minute left. The recording stops and is saved at 10 minutes.</string>
-    <string name="voice_too_short">Nothing was kept: tap the microphone, speak, then tap stop.</string>
+    <string name="voice_too_short">Nothing was kept: the recording was too short.</string>
+    <string name="voice_hold_again">Microphone allowed. Press and hold again to record.</string>
     <string name="voice_record_error">The microphone stopped working during the recording. What was recorded until then is being saved.</string>
     <string name="voice_mic_failed">The microphone could not be opened. A call or another app may be using it.</string>
     <string name="voice_mic_denied">Nothing was recorded: voice notes need the microphone.</string>
     <string name="mic_explain_title">Let Engram use the microphone?</string>
-    <string name="mic_explain_body">To record a voice note, Android has to let Engram use the microphone. Engram listens only from your tap on the microphone to your tap on stop, while this screen is open, never in the background. The recording is kept encrypted on this phone and turned into text on this phone. Nothing is sent anywhere. Android asks next.</string>
+    <string name="mic_explain_body">To record a voice note, Android has to let Engram use the microphone. Engram listens only from when you tap or hold the microphone until you stop or let go, while this screen is open, never in the background. The recording is kept encrypted on this phone and turned into text on this phone. Nothing is sent anywhere. Android asks next.</string>
     <string name="mic_settings_title">Microphone access is blocked</string>
     <string name="mic_settings_body">Android will not ask again. To record voice notes, open the settings of Engram, choose Permissions, then Microphone, and allow it while the app is in use.</string>
 

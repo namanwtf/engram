@@ -43,6 +43,7 @@ class VoiceNotes(
     private val say: (Outcome) -> Unit,
     source: () -> PcmSource = { MicSource() },
     private val hasPermission: () -> Boolean = { MicSource.hasPermission(context) },
+    private val refusal: () -> Capturer.Outcome? = { Capturer.refusal(context, CaptureSource.VOICE) },
 ) {
     /** What happened, for a short message. */
     sealed interface Outcome {
@@ -61,6 +62,12 @@ class VoiceNotes(
 
     @Volatile private var startedAt = 0L
 
+    /** The recording was started by pressing and holding (D291): letting go saves it. */
+    @Volatile private var held = false
+
+    /** Android's answer to the microphone request starts a recording only when a tap asked for it, never after a hold. */
+    @Volatile private var startOnGrant = true
+
     /** A few words typed next to the recording (the capture sheet's optional note). Kept as the voice note's title, in the same item. */
     @Volatile var note: String = ""
 
@@ -70,24 +77,52 @@ class VoiceNotes(
         recorder.onError = { scope.launch { tell(Outcome.Problem(R.string.voice_record_error)); stopAndSave() } }
     }
 
-    /** The microphone button was tapped. */
+    /** The microphone button was tapped: the accessible way, and the one TalkBack uses (D291). */
     fun toggle() {
         if (recorder.isRecording) { stopAndSave(); return }
         if (_saving.value) return
-        Capturer.refusal(context, CaptureSource.VOICE)?.let { tell(Outcome.Saved(it)); return } // not set up, or switched off: do not record at all
-        if (!hasPermission()) { _prompt.value = MicPrompt.EXPLAIN; return }
-        startNow()
+        refusal()?.let { tell(Outcome.Saved(it)); return } // not set up, or switched off: do not record at all
+        if (!hasPermission()) { startOnGrant = true; _prompt.value = MicPrompt.EXPLAIN; return }
+        startNow(byHold = false)
     }
 
-    private fun startNow() {
+    /**
+     * The microphone (or the "+" button) was pressed and held (D291): it records from now until [holdEnd]. Without the microphone
+     * permission nothing records and nothing waits for the finger: Engram says why it asks, Android asks, and the next hold records
+     * (a question in the middle of a hold would end it, and a grant must not start a recording the person is no longer holding).
+     * Returns whether it is recording now.
+     */
+    fun holdStart(): Boolean {
+        if (recorder.isRecording || _saving.value) return false
+        refusal()?.let { tell(Outcome.Saved(it)); return false }
+        if (!hasPermission()) { startOnGrant = false; _prompt.value = MicPrompt.EXPLAIN; return false }
+        startNow(byHold = true)
+        return recorder.isRecording
+    }
+
+    /** The finger came off (or slid away): a recording started by [holdStart] is stopped and saved. A tapped recording goes on. */
+    fun holdEnd() {
+        if (held) stopAndSave()
+    }
+
+    /** Whether the recording going on was started by a hold. */
+    val isHeld: Boolean get() = held && recorder.isRecording
+
+    private fun startNow(byHold: Boolean) {
         startedAt = System.currentTimeMillis()
-        try { recorder.start() } catch (_: Exception) { tell(Outcome.Problem(R.string.voice_mic_failed)) }
+        held = byHold
+        try { recorder.start() } catch (_: Exception) { held = false; tell(Outcome.Problem(R.string.voice_mic_failed)) }
     }
 
     /** Android answered the microphone request. [permanent]: refused, and Android will not ask again. */
     fun permissionResult(granted: Boolean, permanent: Boolean) {
         _prompt.value = null
-        if (granted) { startNow(); return }
+        if (granted) {
+            if (startOnGrant) startNow(byHold = false) else tell(Outcome.Problem(R.string.voice_hold_again))
+            startOnGrant = true
+            return
+        }
+        startOnGrant = true
         tell(Outcome.Problem(R.string.voice_mic_denied))
         if (permanent) _prompt.value = MicPrompt.SETTINGS
     }
@@ -103,6 +138,7 @@ class VoiceNotes(
      * the inbox file and zeroed; running out of memory says so instead of ending the app.
      */
     fun stopAndSave() {
+        held = false
         val wav = try { recorder.stop() } catch (_: OutOfMemoryError) { tell(Outcome.Problem(R.string.voice_no_memory)); return } ?: return
         if (Wav.sampleCount(wav) < MIN_SAMPLES) { wav.fill(0); tell(Outcome.Problem(R.string.voice_too_short)); return }
         _saving.value = true
@@ -132,6 +168,7 @@ class VoiceNotes(
 
     /** Stops the microphone and throws the recording away (the samples are zeroed); nothing is captured. */
     fun discard() {
+        held = false
         if (recorder.discard()) tell(Outcome.Problem(R.string.voice_discarded))
     }
 
