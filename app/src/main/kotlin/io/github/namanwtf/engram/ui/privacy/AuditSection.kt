@@ -81,7 +81,7 @@ private fun AuditRow(e: AuditEntry) {
                 add(Format.dateTime(e.ts))
                 auditDataClass(e.dataClass)?.let { add(it) }
                 if (e.n > 0) add(pluralStringResource(R.plurals.audit_items, e.n, e.n))
-                add(stringResource(if (e.allowed) R.string.audit_allowed else R.string.audit_refused))
+                if (showsOutcome(e.action)) add(stringResource(if (e.allowed) R.string.audit_allowed else R.string.audit_refused))
             }.joinToString(" · "),
         )
         if (e.action == AuditAction.AI_GENERATE) aiAuditLine(e)?.let { add(it) }
@@ -133,6 +133,12 @@ private fun aiSettingLine(detail: String): String? {
     }
     return stringResource(res)
 }
+
+/**
+ * Whether a row says "Allowed" or "Refused". A setting that was changed (an extra, by the person or decided once by Engram, or the AI
+ * settings) was not asked for by anyone, so it has no outcome: the row says what it was changed to.
+ */
+internal fun showsOutcome(action: String): Boolean = action != io.github.namanwtf.engram.extras.ExtrasMigration.AUDIT_ACTION && action != AiModel.SETTING
 
 /** An extra switched on or off (D300 to D302): which, and, when Engram decided it once, whether it was in use before. */
 @Composable
