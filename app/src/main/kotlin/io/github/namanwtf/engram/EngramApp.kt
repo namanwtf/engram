@@ -47,6 +47,9 @@ class EngramApp : Application() {
 
     fun setHideInScreenshots(on: Boolean) { prefs.hideInScreenshots = on; _hideInScreenshots.value = on }
 
+    /** The settings went back to their defaults (the memory was deleted): the switch shows the default again, and nothing is written. */
+    fun resetHideInScreenshots() { _hideInScreenshots.value = AppPrefs.HIDE_DEFAULT }
+
     override fun onCreate() {
         super.onCreate()
         vault = Vault(this)

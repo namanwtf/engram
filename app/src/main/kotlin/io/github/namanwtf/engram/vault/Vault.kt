@@ -842,7 +842,8 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         runCatching { (context.applicationContext as? EngramApp)?.backups?.forgetSetup() ?: io.github.namanwtf.engram.backup.BackupPrefs(context).clear() }
         runCatching { Reminders.clearAll(context) }
         Briefs.destroy(context) // the digest and its key, the alarms and the settings of the briefs
-        (context.applicationContext as? EngramApp)?.setHideInScreenshots(true) // the settings went back to their defaults
+        // the settings went back to their defaults: the switch follows without writing one (a written value would count as the person's)
+        (context.applicationContext as? EngramApp)?.resetHideInScreenshots()
         runCatching { NotificationAccess.setListening(context, false) } // every source is off again, the listener with it
         runCatching { PlacesSource.disarm(context); FixBuffer.clear(context); CallLogSource.observe(context, false) }
         runCatching { PlacesSource.execute { runCatching { FixBuffer.clear(context) } } } // behind a fix that was still being written
