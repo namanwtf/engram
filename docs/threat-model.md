@@ -600,8 +600,8 @@ listener against the plain copy while locked and again by the store when the cap
   may fill at most 300 of its 500 envelopes and 32 MiB; when the inbox is full the oldest waiting notifications are dropped first, so
   they never block the person's own share or tile capture, and Settings says how many were dropped), filed into the
   encrypted database at the next unlock (event log, item, extraction, full-text and vector index), classified by the sensitivity rules
-  (one-time codes, a short number next to the word "code" or in "use NNNN to log in", a code beside a login, security, auth or
-  "do not share" word (D317), bank debits and credits, payments and card
+  (one-time codes, a short number next to the word "code" or in "use NNNN to log in", a code (also written in groups, "482-913")
+  beside a login, security, auth or "do not share it" word (D317), bank debits and credits, payments and card
   spends with the verb before or after the amount, masked account and card numbers, balances and transfer references are
   `sensitive`, in English, Hindi and Hinglish; a calendar re-import does not undo a sensitivity the person lowered unless the new text
   looks more private), and forgotten with "forget a source" or
@@ -953,8 +953,8 @@ The rules' digest of a capture (D310 to D314): its lines and to-dos are made by 
 is data and never instructions (a to-do is words to show, nothing runs from it); nothing leaves the phone and no model is asked.
 Tested on the JVM with English, Hindi and Hinglish fixtures and on a store. The rules' to-dos stay inside Engram: no follow-up card or
 open loop is made from them, so nothing derived from them reaches a linked app (D314). A one-time, login or security code is kept out
-of every title, line and to-do, and marks the capture sensitive, when one of the words of D317 is near it; a code with none of those
-words near it is not recognised. Not verified on a phone: how many to-dos months of real screenshots, chats and mail give, and how
+of every title, line and to-do, and marks the capture sensitive, when one of the words of D317 is near it (in a short message, anywhere in it); a code with none of
+those words near it is not recognised, and a shop's code that only says "don't share this code" is read as a coupon. Not verified on a phone: how many to-dos months of real screenshots, chats and mail give, and how
 much noise text read from pictures adds to them.
 
 Setup guide and source health (0.4.0): the rules were tested on the JVM (the guide's steps and card, the quiet rule with

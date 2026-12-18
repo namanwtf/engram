@@ -2391,7 +2391,10 @@ its words, so new words from the rules ("Pay ₹1,300" for "Pay ₹1,240" after 
 leave its card behind. A rules' to-do is also not made again when the person reworded or deleted one due on the same moment: an edit
 that moves the date in the text and changes the words still does not bring a deleted one back. They are Home's tasks and the
 capture's TO-DOS only: `CardEngine.followUps` and the open loops take promises and hand-written to-dos, never the rules' other
-to-dos (`CommitmentFacts.PROMISE_OR_HAND`), so no "Follow up: Pay ₹1,240" card is made, and no card, loop or other row derived from
+to-dos (`CommitmentFacts.PROMISE_OR_HAND`: user state `kept`, a row that never had a fact, or a promise's fact; a row whose fact
+has since gone is of no known kind and is a task only, so a corrected rules' to-do whose date left the text does not become a
+follow-up, and a confirmed promise restored from an export, whose fact was made again with a new id, is a task only too), so no
+"Follow up: Pay ₹1,240" card is made, and no card, loop or other row derived from
 them reaches Cosmos Link (Link sees items, their own title and text, and cards; the digest's lines are in the full-text index, as the
 D103 gist was, and come only from the item's own text). The Day page still lists a rules' to-do due that day with the promises. No
 schema change: `commitments.origin` comes with schema 10 (plan PR 8); until then a rules' to-do is known by its fact. Old captures are
@@ -2403,27 +2406,42 @@ pictures makes them; the pictures of a capture's page are made from the screens'
 "by Friday") and a deadline's date ("due on 18 Dec") are stored as that day's local midnight, which Home showed as "By Fri, 18 Dec,
 00:00". No schema change: whether a due is a day only is read from the fact it came from, the precision the date rules already store
 (`duePrecision` on a promise, `precision` on a date; `CommitmentFacts.DAY_ONLY`), as `Commitment.dueDayOnly`. Home's TASKS say "By
-Fri, 18 Dec" (`Format.due`), the capture's TO-DOS and the Day page "Due 18 Dec 2026" (`Format.dueFull`) with no time pill on the Day
-page, and an open loop's "was due" compares days. A follow-up card of a promise due on a day is "due today" until that day is over,
+Fri, 18 Dec" (`Format.due`), the capture's TO-DOS and the Day page "Due 18 Dec 2026" (`Format.dueFull`, day, short month and year
+in the phone's language as the day headings are, "18 Dec 2026, 18:30" with a time) with no time pill on the Day page, and an open loop's "was due" compares days. A follow-up card of a promise due on a day is "due today" until that day is over,
 not overdue from its midnight. No reminder is set from a due time: "Remind me" offers later today, tomorrow at 09:00 and next week at
 09:00 (D104), and the morning brief already counts a due by its day. Tested in `RuleTodosTest`, `PromiseLineTest` and `FormatDueTest`.
 
 **D316. A day just gone, said with "was", is this year's.** A date without a year that is earlier this year was read as next year's
 unless the words before it were in the past tense; "Your bill was due on 2 Dec" read on 11 Dec has "was" and "due" and went to 2 Dec
-2027, so the bill became a to-do due a year later. Now a year-less date at most 92 days back with "was", "were", "had", "expired" or
-"overdue" ("था", "थी", "थे", "tha", "thi") within a few words before or after it, in its sentence, is this year's (`Tense.hasPastMarker`,
-`DateParser.absolute`); the digest then drops it from the to-dos and the title (D311). A date further back ("The fee was due by 5
-Jan" in December) still goes to the next one. Tested in `ReviewFixesTest` in English, Hindi and Hinglish.
+2027, so the bill became a to-do due a year later. Now a year-less date earlier this year, however far back, with "was", "were",
+"had", "expired" or "overdue" ("था", "थी", "थे", "tha", "thi") within a few words before or after it, in its sentence, is this year's
+(`Tense.hasPastMarker`, `DateParser.absolute`): "Rent of Rs 15,000 was due on 5 Sep" in December is the 5 Sep gone, never next
+year's. The digest then makes no to-do of it, and neither the deadline nor its date names the capture: its title is its first line
+("Your bill was due on 2 Dec. …"), and the summary still says the fact (D311). The limit of 300 days ahead (D311) is for a day with
+no year said: "Pay by 20 Nov 2027" keeps its to-do. Tested in `ReviewFixesTest`, `RuleTodosTest` and `SecretCodesTest` in English,
+Hindi and Hinglish.
 
-**D317. One-time, login and security codes never become a to-do, a title or a line.** `SecretWords` holds the words: "otp",
-"one-time password/code", "verification code", "security code", "passcode", "password", "login / log in / sign in / auth /
-authentication / access / 2FA code", "2FA", "two-factor", "do not share", "don't share", "never share", "ओटीपी", "पासवर्ड", "शेयर न
-करें", "साझा न करें", "share mat karo", "share na karein", "kisi ko mat batao"; a sentence about a login, sign-in, security, auth or a PIN
-counts too for the deadline rules. A text that has one of the strong words within 60 characters of a code on the same line (4 to 10
-capitals and digits with a digit: "482913", "AB12CD") is a secret code: the capture is marked sensitive by `SensitivityRules` (so a
-linked app without the `sensitive` class never sees it), its title is "Sign-in or one-time code" unless a booking, promise or question
-names it, it gets no summary lines, and no line holding a code beside such a word is ever a title or a line. These were missed before:
-"Your Amazon code is AB12CD ... Don't share it", "Your login code is X7K2P9", "Your security code is QW12ER. It expires on 12 Dec",
-"Your authentication code: 8XK2LP". Not caught: a code with none of these words near it ("Your Amazon code is AB12CD. Valid till 10:30
-pm today." alone): it is not a coupon either, as its end has a time of day (D311), but the capture is not marked sensitive and its line
-may be shown. Tested in `SecretCodesTest` in English, Hindi and Hinglish.
+**D317. One-time, login and security codes never become a to-do, a title or a line.** `SecretWords` holds three kinds of word.
+Strong, which only come with a secret: "otp", "one-time password / passcode / code / PIN", "verification code", "security code",
+"security PIN", "passcode", "password", "login / log in / sign in / auth / authentication / access / 2FA / two-factor code", "2FA",
+"two-factor", "ओटीपी", "पासवर्ड". The warning: "do not share", "don't share" or "never share" followed within two words by it, this,
+that, code, OTP, PIN or password ("Don't share the party photos" is not one), "शेयर न करें", "साझा न करें", "share mat karo", "share na
+karein", "kisi ko mat batao"; it does not count in a text with a shop's words ("use code", "coupon", "promo", "voucher", "discount",
+"cashback", "% off") and no strong word, as shops say it of their codes. Weak: "verify", "verification", "login", "log in", "sign in",
+"security", "auth", "PIN", which count only in the same sentence as a code ("Use code K9F2XQ to sign in."). A code is 4 to 10
+capitals and digits with a digit ("482913", "AB12CD"), or groups of them ("482-913", "123 456", "AB12-CD34"); a year (19xx, 20xx) is
+not one, nor an amount after a currency ("Rs 15000"), nor, beside a weak word only, the six digits after "PIN" or "Pincode" (an
+address: "PIN 560001"). A text is a secret code when a strong word or the warning has a code near it (anywhere in a text under 300
+characters, so "Your one time code:\n482913\nDo not share this with anyone." is one; in a longer text within 60 characters on the same
+line), or a weak word is in the same sentence as one. Then the capture is marked sensitive by `SensitivityRules` (so a linked app
+without the `sensitive` class never sees it), its title is "Sign-in or one-time code" unless a booking, promise or question names it,
+and it gets no summary lines. In any text with a strong word, the warning or a weak word beside a code, no line holding a code is a
+title or a line of the summary. A date never makes a deadline or a coupon from a sentence (or the one before or after it) with such
+words; "Security deposit of Rs 20,000 is due by 20 Dec" and an address with "PIN 560001" before "Pay Rs 500 by 20 Dec" keep their
+to-dos. These were missed before: "Your Amazon code is AB12CD ... Don't share it", "Your login code is X7K2P9", "Your security code is
+QW12ER. It expires on 12 Dec", "Your authentication code: 8XK2LP", "Your WhatsApp code: 482-913\nDon't share this code with others",
+"Your verification code is 123 456". Not caught: a code with none of these words near it ("Your Amazon code is AB12CD. Valid till
+10:30 pm today." alone): it is not a coupon either, as its end has a time of day (D311), but the capture is not marked sensitive and
+its line may be shown. A shop's code that says "don't share" with no strong word is read as a coupon. The older sensitivity patterns
+still mark any text with the word PIN sensitive (an address too), the safe side. Tested in `SecretCodesTest` in English, Hindi and
+Hinglish.
