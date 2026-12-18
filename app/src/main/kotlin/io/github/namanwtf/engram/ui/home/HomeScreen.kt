@@ -502,13 +502,22 @@ private fun ForYou(state: HomeState, backupCard: Boolean, selectedItemId: String
             }
         }
         if (state.latest.isNotEmpty()) {
-            val seeAll = { actions.tab(HomeTab.EVERYTHING) }
+            val seeAll = { seeAllCaptures(actions) }
             item(key = "captures-h") {
                 SectionLabel(stringResource(R.string.home_captures), pad, onOpen = seeAll, openLabel = stringResource(R.string.home_captures_open))
             }
             item(key = "captures") { LatestCaptures(state.latest, selectedItemId, actions, seeAll, pad) }
         }
     }
+}
+
+/**
+ * "See all" under CAPTURES: the Everything tab with every capture. The chip is put back to All first: the tab keeps the last chip, so
+ * after People or Screenshots it would open on that list instead.
+ */
+internal fun seeAllCaptures(actions: HomeActions) {
+    actions.filter(FeedFilter.ALL)
+    actions.tab(HomeTab.EVERYTHING)
 }
 
 /** A row of TASKS. */
