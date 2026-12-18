@@ -415,9 +415,11 @@ internal object CommitmentFacts {
 
     /**
      * A promise found in the text, or a to-do written by hand: not one of the rules' other to-dos (pay, renew, a code, check in, leave;
-     * D314), which are shown as tasks only, never as a follow-up card or an open loop ("You said you would ...").
+     * D314), which are shown as tasks only, never as a follow-up card or an open loop ("You said you would ..."). Written by hand is
+     * the user state `kept` (or a row that never had a fact), not a fact that is missing: a corrected rule to-do whose fact has since
+     * gone is of no known kind, and is a task only.
      */
-    const val PROMISE_OR_HAND = "(x.id IS NULL OR x.kind = 'promise')"
+    const val PROMISE_OR_HAND = "(c.user_state = 'kept' OR c.extraction_id IS NULL OR x.kind = 'promise')"
 
     /**
      * 1 when the due names a day and no time (D315): a promise whose due was said as a day ("tomorrow", "by Friday"), or a deadline's
