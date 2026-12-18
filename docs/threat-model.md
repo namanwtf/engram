@@ -350,6 +350,7 @@ Settings tiles (Note, Record) and `ShortcutActivity` open it, with an explicit i
   pill closes.
 - **Press and hold (D291)** adds no new reach: it records only while a finger is on "+" or the microphone inside Engram's own screen,
   and it never asks for the microphone during a hold (a hold without the permission records nothing and explains first).
+
 ## After a screenshot: the notification and the note for it (D320 to D322)
 
 - **The notification shows nothing of the screenshot.** It says "Screenshot kept", with "Add a note" and "Add voice"; no picture, no
@@ -365,12 +366,18 @@ Settings tiles (Note, Record) and `ShortcutActivity` open it, with an explicit i
   database and in the sealed envelope. The waits for a screenshot (D320) are `meta` rows with a hash of the key and the note's id, no
   content; they go when the note is forgotten (or joins) and with a full forget, and are not exported.
 - **The pill over the lock screen shows no screenshot.** The thumbnail is read from the media database (with the photo access the
-  source already has) only while the phone is unlocked. What is typed or recorded there goes into the sealed inbox like any pill
-  capture, under its own switch.
+  source already has) only while the keyguard is not locked. A pill opened while unlocked can stay on screen over the lock screen,
+  so the picture is dropped when the screen goes off (`ACTION_SCREEN_OFF`, listened to only while the pill is started), when the pill
+  stops, and when it starts or resumes over a locked keyguard. Words typed in it stay, as in any pill over the lock screen: the person
+  typed them, and the pill never hid them. What is typed or recorded there goes into the sealed inbox like any pill capture, under its
+  own switch.
+- **A changed note is not merged away.** A note that waited for its screenshot and was changed meanwhile (a to-do, a judged fact, a
+  reminder, a mark) stays on its own; a join never drops what the person did.
 - **Forget.** Joined words and recordings belong to the screenshot: forgetting it (or the screenshots source) removes them, the moved
   recording's file included (`ShotNotesTest`). The note's own item is removed when it joins, with everything derived from it.
 - **Not verified without the phone:** the peek without sound, the 20 s timeout, MagicOS's handling of a new channel, the public
-  version on the lock screen, and the actions opening the pill over the lock screen.
+  version on the lock screen, the actions opening the pill over the lock screen, the screenshot's picture leaving the pill at power
+  off, and an open pill being reused.
 
 ## Data at rest
 
