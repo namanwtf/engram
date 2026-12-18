@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.5.2
+
+Two fixes from using 0.5.1 on a phone: the top of every page no longer sits under the status bar, and you can take a screenshot
+of Engram to share.
 
 - Engram's pages no longer run under the phone's status bar: the date row on Home, the page titles and the back arrow sit below it
   (and below a camera cut-out), while the grey page still fills the screen. The quick note's sheet does the same.
