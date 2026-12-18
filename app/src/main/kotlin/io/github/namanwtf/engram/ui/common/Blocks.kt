@@ -21,6 +21,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -96,6 +100,10 @@ object BlockDefaults {
 
     /** From this font scale on, a pair of buttons is stacked rather than side by side, and Home's bar gives its switch a row of its own. */
     const val LargeFontScale: Float = 1.3f
+
+    /** The picture on the right half of an [EventCard] (D272): this tall, its corners a little rounder than a pill's. */
+    val EventPictureHeight: Dp = 168.dp
+    val EventPictureRadius: Dp = 14.dp
 }
 
 /** Whether the person chose a large font size (at least [BlockDefaults.LargeFontScale]): some rows then stack instead of squeezing. */
@@ -177,7 +185,9 @@ fun PillChip(
 /**
  * A gentle prompt (save your backup words, finish setting up, say what matters): a title, a line of why, and two buttons side by side,
  * a grey one that puts it away ([dismissLabel]; [dismissDescription] names what is put away for TalkBack) and the accent one that does
- * it. Never a warning colour or an alarm icon: these are suggestions.
+ * it. Never a warning colour or an alarm icon: these are suggestions. With [emphasis] the [title] is one sentence with that part of it
+ * in bold; [pictures] (overlapping previews, when the suggestion is about pictures) take the place of the [icon], except at a large
+ * font size, where the words need the room.
  */
 @Composable
 fun SuggestionCard(
@@ -190,14 +200,19 @@ fun SuggestionCard(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     dismissDescription: String? = null,
+    emphasis: String? = null,
+    pictures: (@Composable () -> Unit)? = null,
 ) {
     GroupCard(modifier) {
-        Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = if (pictures != null) Alignment.CenterVertically else Alignment.Top) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(title, fontSize = 17.sp, fontWeight = FontWeight.Medium, modifier = Modifier.semantics { heading() })
+                // a sentence with its number in bold ("23 old screenshots you may not need", D273), or a title
+                if (emphasis != null) Text(emphasized(title, emphasis), fontSize = 17.sp, modifier = Modifier.semantics { heading() })
+                else Text(title, fontSize = 17.sp, fontWeight = FontWeight.Medium, modifier = Modifier.semantics { heading() })
                 if (!body.isNullOrBlank()) Text(body, fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
             }
-            if (icon != null) {
+            if (pictures != null && !largeFont()) pictures()
+            else if (icon != null) {
                 Box(Modifier.size(40.dp).clip(CircleShape).background(MiuixTheme.colorScheme.tertiaryContainer), contentAlignment = Alignment.Center) {
                     Icon(icon, contentDescription = null, tint = MiuixTheme.colorScheme.onTertiaryContainer, modifier = Modifier.size(22.dp))
                 }
@@ -208,6 +223,13 @@ fun SuggestionCard(
             Modifier.padding(12.dp),
         )
     }
+}
+
+/** [text] with [part] in semibold where it first appears. */
+private fun emphasized(text: String, part: String): AnnotatedString = buildAnnotatedString {
+    append(text)
+    val at = text.indexOf(part)
+    if (at >= 0) addStyle(SpanStyle(fontWeight = FontWeight.SemiBold), at, at + part.length)
 }
 
 /**
@@ -266,12 +288,13 @@ private fun CheckCircle(onCheck: () -> Unit, description: String?) {
 }
 
 /**
- * A wide white card for something with a time and a place (a booking, an event): the [title] on the left over its
- * [PillChip]s ([pills], wrapped in rows), a [picture] on the right when there is one, and [buttons] (two side by side, stacked at a
- * large font size) at the bottom. Meant for a horizontal row; the caller sets its width, and with [fillHeight] the card takes the
- * row's height (its buttons stay at the bottom), so the cards of a row are all as tall. A tap on the words is [onClick], said to
- * TalkBack as [onClickLabel]; [note] is one small grey line under the pills, [menu] a "more" button at the top right, [selected] an
- * accent ring (open beside the list).
+ * A wide white card for something with a time and a place (a booking, an event): the [title] over its [PillChip]s ([pills], wrapped
+ * in rows) on the left, the [picture] it was found in on the right half when there is one (D272; above the words, full width, at a
+ * large font size), and [buttons] (two side by side, stacked at a large font size) at the bottom. Meant for a horizontal row; the
+ * caller sets its width, and with [fillHeight] the card takes the row's height, so the cards of a row are all as tall. A tap is
+ * [onClick], said to TalkBack as [onClickLabel]; a long press is [onLongClick] ([onLongClickLabel]), which opens the card's menu.
+ * [note] is one small grey line under the pills; [menu] is drawn at the top right: a "more" button, or the menu a long press opens.
+ * [selected]: an accent ring (open beside the list).
  */
 @Composable
 fun EventCard(
@@ -283,20 +306,41 @@ fun EventCard(
     note: String? = null,
     onClick: (() -> Unit)? = null,
     onClickLabel: String? = null,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
     menu: (@Composable () -> Unit)? = null,
     buttons: List<CardButtonSpec> = emptyList(),
     fillHeight: Boolean = false,
 ) {
+    val tap = if (onClick != null || onLongClick != null) {
+        Modifier.combinedClickable(
+            role = Role.Button, onClickLabel = onClickLabel, onLongClick = onLongClick, onLongClickLabel = onLongClickLabel, onClick = onClick ?: {},
+        )
+    } else Modifier
+    val words = @Composable { m: Modifier ->
+        Column(m, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, fontSize = if (picture != null) 20.sp else 18.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = pills)
+            if (!note.isNullOrBlank()) Text(note, fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
     GroupCard(if (fillHeight) modifier.fillMaxHeight() else modifier, selected = selected) {
-        Row(Modifier.padding(start = 16.dp, top = 12.dp, end = if (menu != null) 0.dp else 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            val tap = if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = onClickLabel, onClick = onClick) else Modifier
-            Column(Modifier.weight(1f).then(tap).semantics(mergeDescendants = true) {}.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(title, fontSize = 18.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = pills)
-                if (!note.isNullOrBlank()) Text(note, fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        val shape = RoundedCornerShape(BlockDefaults.EventPictureRadius)
+        when {
+            picture == null -> Row(Modifier.then(tap).semantics(mergeDescendants = true) {}.padding(start = 16.dp, top = 12.dp, end = if (menu != null) 0.dp else 12.dp)) {
+                words(Modifier.weight(1f).padding(top = 4.dp, end = 12.dp))
+                menu?.invoke()
             }
-            if (picture != null) Box(Modifier.size(width = 104.dp, height = 128.dp).clip(RoundedCornerShape(14.dp))) { picture() }
-            menu?.invoke()
+            // at a large font size half a card is too narrow for the words: the picture goes above them
+            largeFont() -> Column(Modifier.then(tap).semantics(mergeDescendants = true) {}.padding(start = 12.dp, top = 12.dp, end = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.fillMaxWidth().height(BlockDefaults.EventPictureHeight).clip(shape)) { picture() }
+                Row { words(Modifier.weight(1f).padding(start = 4.dp)); menu?.invoke() }
+            }
+            else -> Row(Modifier.then(tap).semantics(mergeDescendants = true) {}.padding(start = 16.dp, top = 12.dp, end = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                words(Modifier.weight(1f).padding(top = 4.dp))
+                Box(Modifier.weight(1f).height(BlockDefaults.EventPictureHeight).clip(shape)) { picture() }
+                menu?.invoke()
+            }
         }
         if (fillHeight) Spacer(Modifier.weight(1f))
         if (buttons.isNotEmpty()) CardButtons(buttons, Modifier.padding(12.dp)) else Box(Modifier.height(12.dp))
