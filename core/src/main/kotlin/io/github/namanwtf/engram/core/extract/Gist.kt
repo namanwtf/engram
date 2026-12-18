@@ -33,35 +33,35 @@ data class GistFact(
  *  - a booking: "Flight to Delhi · Mon 9:40" (an appointment: "Dentist · Thu 4 pm");
  *  - a promise: "You said you'd send the deck to Riya" (someone else's: "Riya said they'd ...");
  *  - a question put to the person: "Riya asked about Friday" (or "Riya asked: ..." when no plain date is in it);
- *  - a date: "Dentist · Thu 4 pm" (the line it is on, without the date words);
+ *  - a deadline ([DeadlineRules], VERSION 2): what to do and by when, "Pay ₹1,240 · Fri 18 Dec";
+ *  - a date: "Dentist · Thu 4 pm" (the sentence it is in, without the date words);
  *  - otherwise the first meaningful line, cleaned (greetings, bullets and bare links dropped, cut at a word).
- * The summary is the first meaningful line that the title does not already say. Text in Devanagari gets Hindi words; Latin text
+ * The summary is the digest's ([CaptureDigestRules]): up to three fact lines, else the first two meaningful lines the title does not
+ * already say (VERSION 1 had one line). Text in Devanagari gets Hindi words; Latin text
  * (English and Hinglish) gets English ones. Deterministic: the result depends only on the arguments (never on the clock or locale).
  * The person's own title and summary are kept apart (items.title, items.summary) and are never replaced by these.
  */
 object GistRules {
-    /** Bumped when the rules change, so stored gists are made again at the next opening. */
-    const val VERSION = 1
+    /** Bumped when the rules change, so stored gists are made again at the next opening. 2: the summary is the digest's (D310). */
+    const val VERSION = 2
     const val MAX_TITLE = 60
     const val MAX_SUMMARY = 140
-    private const val MIN_CONFIDENCE = 0.6f
 
+    /** The title and the summary of [CaptureDigestRules]; the summary's lines (up to three) are joined with a line break. */
     fun of(text: String, facts: List<GistFact>, ctx: ExtractionContext, ownTitle: String = ""): Gist {
-        if (text.isBlank()) return Gist.EMPTY
-        val hindi = isMostlyDevanagari(text)
-        val sure = facts.filter { it.confidence >= MIN_CONFIDENCE }
-        val title = (fromBooking(text, sure, ctx, hindi)
+        val d = CaptureDigestRules.of(text, facts, ctx, ownTitle)
+        return Gist(d.title, d.summary.joinToString("\n"))
+    }
+
+    /** The title alone, from facts already filtered to the sure ones. */
+    internal fun titleOf(text: String, sure: List<GistFact>, ctx: ExtractionContext, ownTitle: String, hindi: Boolean, deadline: String? = null): String =
+        (fromBooking(text, sure, ctx, hindi)
             ?: fromPromise(sure, ctx, hindi)
             ?: fromQuestion(text, sure, ctx, hindi)
+            ?: deadline
             ?: fromDate(text, sure, ctx, hindi)
             ?: firstLines(text, ownTitle).firstOrNull()?.let { cut(if (' ' in it) upperFirst(it) else it, MAX_TITLE) })
             .orEmpty()
-        val summary = firstLines(text, ownTitle)
-            .firstOrNull { line -> !sameWords(line, title) && !title.startsWith(cut(line, MAX_TITLE).removeSuffix("…")) }
-            ?.let { cut(it, MAX_SUMMARY) }
-            .orEmpty()
-        return Gist(title, summary)
-    }
 
     // ---- the rules -----------------------------------------------------------------------------------------------------------
 
@@ -119,7 +119,7 @@ object GistRules {
     }
 
     /** "Dentist appointment" → "Dentist"; a bare "Appointment" takes its subject from the line it is on. */
-    private fun appointmentSubject(text: String, b: GistFact, facts: List<GistFact>): String? {
+    internal fun appointmentSubject(text: String, b: GistFact, facts: List<GistFact>): String? {
         val own = stripWords(clean(b.value), APPOINTMENT_WORDS)
         if (own.isNotEmpty()) return own
         val date = facts.firstOrNull { it.kind == "date" && sameLine(text, it.start, b.start) }
@@ -134,11 +134,15 @@ object GistRules {
         val s = start.coerceIn(0, text.length); val e = end.coerceIn(s, text.length)
         val lineStart = text.lastIndexOf('\n', (s - 1).coerceAtLeast(0)).let { if (it < 0 || it >= s) 0 else it + 1 }
         val lineEnd = text.indexOf('\n', e).let { if (it < 0) text.length else it }
-        val line = text.substring(lineStart, s) + " " + text.substring(e, lineEnd)
+        // only the sentence the date is in (D313): "Policy renewal: last date 20 Dec. Pay the premium." is about the renewal
+        val from = SENTENCE_END.findAll(text.substring(lineStart, s)).lastOrNull()?.let { lineStart + it.range.last + 1 } ?: lineStart
+        val to = SENTENCE_END.find(text.substring(e, lineEnd))?.let { e + it.range.first + 1 } ?: lineEnd
+        val line = text.substring(from, s) + " " + text.substring(e, to)
         var words = clean(line).split(' ').filter { it.isNotBlank() }
-        while (words.isNotEmpty() && words.last().lowercase().trim(',', '.', ':', ';', '-') in EDGE_WORDS) words = words.dropLast(1)
-        while (words.isNotEmpty() && words.first().lowercase().trim(',', '.', ':', ';', '-') in EDGE_WORDS) words = words.drop(1)
-        val out = words.take(6).joinToString(" ").trim(',', '.', ':', ';', '-', ' ')
+        // a danda ends a Hindi sentence as a full stop does (D313)
+        while (words.isNotEmpty() && words.last().lowercase().trim(',', '.', ':', ';', '-', '।') in EDGE_WORDS) words = words.dropLast(1)
+        while (words.isNotEmpty() && words.first().lowercase().trim(',', '.', ':', ';', '-', '।') in EDGE_WORDS) words = words.drop(1)
+        val out = words.take(6).joinToString(" ").trim(',', '.', ':', ';', '-', '।', ' ')
         return out.ifEmpty { null }
     }
 
@@ -189,7 +193,7 @@ object GistRules {
     private fun lowerFirst(s: String): String =
         if (s.length > 1 && s[0].isUpperCase() && !s[1].isUpperCase() && !s.startsWith("I ")) s[0].lowercase() + s.substring(1) else s
 
-    private fun joinWhen(what: String, whenText: String?): String = cut(what, MAX_TITLE - (whenText?.length?.plus(3) ?: 0)) + (whenText?.let { " · $it" } ?: "")
+    internal fun joinWhen(what: String, whenText: String?): String = cut(what, MAX_TITLE - (whenText?.length?.plus(3) ?: 0)) + (whenText?.let { " · $it" } ?: "")
 
     internal fun isMostlyDevanagari(s: String): Boolean {
         var dev = 0; var latin = 0
@@ -232,5 +236,7 @@ object GistRules {
         "^(hi|hii+|hey|hello|hola|dear|namaste|namaskar|नमस्ते|नमस्कार|good (morning|afternoon|evening))(?![\\p{L}\\p{M}])(\\s+[^\\s,!.:]+){0,2}?\\s*([,!.:]+\\s*|$)",
         RegexOption.IGNORE_CASE,
     )
+    /** The end of a sentence: a danda, or '.', '!' or '?' before a capital or the end ("Rs. 1,240" is not one). */
+    private val SENTENCE_END = Regex("[।]|[.!?](?=\\s+\\p{Lu}|\\s*$)")
     private val URL = Regex("^https?://\\S+$", RegexOption.IGNORE_CASE)
 }

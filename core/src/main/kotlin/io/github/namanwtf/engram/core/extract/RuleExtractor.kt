@@ -60,6 +60,13 @@ object RuleExtractor : Extractor {
         return resolveOverlaps(out).map { it.copy(confidence = Math.round(it.confidence * 100f) / 100f) }
     }
 
+    /**
+     * The rules' digest of [text] (D310): its findings, then [CaptureDigestRules] over them. Calls and places ([localOnly]) get an
+     * empty one. What the store keeps is made the same way from the facts it kept, so a fact the person rejected is left out there.
+     */
+    fun digest(text: String, ctx: ExtractionContext, ownTitle: String = "", localOnly: Boolean = false): CaptureDigest =
+        if (localOnly) CaptureDigest.EMPTY else CaptureDigestRules.of(text, extract(text, ctx).map(GistFact::of), ctx, ownTitle)
+
     /** A stage that fails on its own is skipped; one that runs out of time ends the whole extraction. */
     private inline fun <T> guarded(block: () -> T): T? =
         try {
