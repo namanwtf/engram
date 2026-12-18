@@ -13,6 +13,7 @@ import io.github.namanwtf.engram.core.matters.Signal
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.Card
 import io.github.namanwtf.engram.core.model.CardAction
+import io.github.namanwtf.engram.core.model.CardKind
 import io.github.namanwtf.engram.core.model.Commitment
 import io.github.namanwtf.engram.core.model.Entity
 import io.github.namanwtf.engram.core.model.EntityType
@@ -20,7 +21,10 @@ import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewCapture
 import io.github.namanwtf.engram.core.store.ActResult
+import io.github.namanwtf.engram.core.brief.OLD_SHOTS_CAP
+import io.github.namanwtf.engram.core.shots.ExpiryCandidates
 import io.github.namanwtf.engram.core.store.DoneUndo
+import io.github.namanwtf.engram.shots.Shots
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -80,11 +84,42 @@ data class HomeState(
     val ranked: Map<String, Ranked> = emptyMap(),
     /** The gentle "What matters to you?" card (D170): after a few days of use, while nothing is set and "Not now" does not hold. */
     val mattersCard: Boolean = false,
+    /** The newest captures, whatever the chip over "Everything" says: the CAPTURES section of For you (D271). */
+    val latest: List<Item> = emptyList(),
+    /** The item each trip card in [cards] is about, by id: its picture goes on the card's right half (D272). */
+    val sources: Map<String, Item> = emptyMap(),
+    /** Old screenshots the person may not need, when there are enough to be worth a suggestion and "Not now" does not hold (D273). */
+    val oldShots: OldShotsHint? = null,
 ) {
     val forYouEmpty: Boolean get() = cards.isEmpty() && later.isEmpty() && dates.isEmpty() && promises.isEmpty()
 }
 
+/**
+ * "23 old screenshots you may not need" (D273): [count] counted no further than [OLD_SHOTS_CAP] (a count equal to it means that many or
+ * more), and the previews of the newest few ([thumbs], attachment ids), drawn overlapping on the card.
+ */
+data class OldShotsHint(val count: Int, val thumbs: List<String>)
+
+/** The one card under SUGGESTED on For you (D270): only the most useful is shown, in this order. */
+enum class Suggestion { PROBLEM, BACKUP, SETUP, OLD_SHOTS, NAME_PLACE, MATTERS }
+
+/**
+ * Which suggestion For you shows, if any (D270): a source that stopped (the health line) before the backup words, before the setup
+ * guide, before old screenshots to clear; naming a place and "What matters to you?" come last, so they are still offered.
+ */
+fun pickSuggestion(problem: Boolean, backup: Boolean, setup: Boolean, oldShots: Boolean, namePlace: Boolean, matters: Boolean): Suggestion? = when {
+    problem -> Suggestion.PROBLEM
+    backup -> Suggestion.BACKUP
+    setup -> Suggestion.SETUP
+    oldShots -> Suggestion.OLD_SHOTS
+    namePlace -> Suggestion.NAME_PLACE
+    matters -> Suggestion.MATTERS
+    else -> null
+}
+
 class HomeModel(private val c: AppController, private val scope: CoroutineScope) {
+    /** The same answer to "which screenshots matter" as the review the suggestion opens, so the number said is the number of tiles. */
+    private val importance by lazy { Shots.importance(c.app) }
     private val gate = CardActionGate(::perform)
     val pendingConfirm: StateFlow<PendingCardAction?> = gate.pending
 
@@ -106,6 +141,7 @@ class HomeModel(private val c: AppController, private val scope: CoroutineScope)
         val zone = ZoneId.systemDefault()
         val startOfToday = java.time.LocalDate.now(zone).atStartOfDay(zone).toInstant().toEpochMilli()
         val mattersSnoozedUntil = c.prefs.mattersCardSnoozedUntil
+        val oldShotsWanted = now >= c.prefs.oldShotsCardSnoozedUntil
         val r = c.attempt {
             // what matters to the person and what their taps taught, read once (D170 to D173)
             val ctx = matters.context(now)
@@ -179,6 +215,17 @@ class HomeModel(private val c: AppController, private val scope: CoroutineScope)
             val feedIds = if (active == FeedFilter.PEOPLE) emptyList() else db.query(
                 "SELECT id FROM items WHERE state != 'archived' AND $where ORDER BY created_at DESC LIMIT ?", listOf(n),
             ) { it.getString(0) }
+            // For you's CAPTURES: the newest few, whatever the chip says
+            val latestIds = db.query(
+                "SELECT id FROM items WHERE state != 'archived' ORDER BY created_at DESC LIMIT ?", listOf(LATEST),
+            ) { it.getString(0) }
+            val sources = itemsByIds(front.filter { it.kind == CardKind.TRAVEL }.map { it.sourceRef }.distinct()).associateBy { it.id }
+            // counted only while "Not now" does not hold, and only shown from a handful up (D273)
+            val oldShots = if (!oldShotsWanted) null else {
+                val candidates = ExpiryCandidates(this, importance)
+                val n = candidates.count(now, OLD_SHOTS_CAP)
+                if (n < OLD_SHOTS_AT) null else OldShotsHint(n, candidates.list(now, OLD_SHOTS_THUMBS).map { it.thumbId })
+            }
             HomeState(
                 loaded = true,
                 cards = front,
@@ -192,6 +239,9 @@ class HomeModel(private val c: AppController, private val scope: CoroutineScope)
                 empty = counts.isEmpty(),
                 ranked = ranked,
                 mattersCard = mattersCard,
+                latest = itemsByIds(latestIds),
+                sources = sources,
+                oldShots = oldShots,
             )
         }
         return when (r) {
@@ -251,6 +301,9 @@ class HomeModel(private val c: AppController, private val scope: CoroutineScope)
     private fun undoFeedback(id: String) {
         scope.launch { c.changeAndSay(R.string.msg_feedback_undone, R.string.msg_action_failed) { matters.undoEvent(id) } }
     }
+
+    /** "Not now" on "23 old screenshots you may not need": put away for [OLD_SHOTS_CARD_SNOOZE_MS] (D273). */
+    fun dismissOldShots() { c.prefs.oldShotsCardSnoozedUntil = System.currentTimeMillis() + OLD_SHOTS_CARD_SNOOZE_MS; c.changed() }
 
     /** "Not now" on "What matters to you?": put away for [MATTERS_CARD_SNOOZE_MS]. */
     fun dismissMattersCard() { c.prefs.mattersCardSnoozedUntil = System.currentTimeMillis() + MATTERS_CARD_SNOOZE_MS; c.changed() }
@@ -323,6 +376,11 @@ class HomeModel(private val c: AppController, private val scope: CoroutineScope)
         /** A card below [LATER_BELOW] comes forward when the ranking puts it at least this high (an important person, a goal). */
         const val RAISE_AT = 0.45
         const val PAGE = 60
+        /** For you's CAPTURES shows this many of the newest captures (D271). */
+        const val LATEST = 8
+        /** The old-screenshots suggestion waits until there are this many (D273). */
+        const val OLD_SHOTS_AT = 10
+        const val OLD_SHOTS_THUMBS = 3
         /** Cards under this priority wait in "later". */
         const val LATER_BELOW = 50
         const val ITEM_LINK = "engram://item/"
@@ -349,6 +407,9 @@ const val MATTERS_CARD_AFTER_MS = 3L * 24 * 3_600_000
 
 /** "Not now" on "What matters to you?" puts it away for 30 days. */
 const val MATTERS_CARD_SNOOZE_MS = 30L * 24 * 3_600_000
+
+/** "Not now" on the old-screenshots suggestion puts it away for 14 days (D273). */
+const val OLD_SHOTS_CARD_SNOOZE_MS = 14L * 24 * 3_600_000
 
 /** "Not now" on the backup card puts it away for 30 days (D100). */
 const val BACKUP_CARD_SNOOZE_MS = 30L * 24 * 3_600_000

@@ -137,6 +137,11 @@ class AppPrefs(context: Context) {
         get() = p.getLong("matters_card_snoozed_until", 0L)
         set(v) { p.edit().putLong("matters_card_snoozed_until", v).apply() }
 
+    /** "Not now" on the Home suggestion "23 old screenshots you may not need" holds until this time (D273). */
+    var oldShotsCardSnoozedUntil: Long
+        get() = p.getLong("old_shots_card_snoozed_until", 0L)
+        set(v) { p.edit().putLong("old_shots_card_snoozed_until", v).apply() }
+
     /** The one-time note before the first "Open in Atom" (Atom may use a cloud model, by its own settings) has been seen. */
     var openInAtomNoteSeen: Boolean
         get() = p.getBoolean("open_in_atom_note_seen", false)
