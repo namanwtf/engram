@@ -22,6 +22,7 @@
   to tick one off (with Undo), tap its words to change them, and use ⋯ to set a reminder or delete it. "+ Add a to-do" writes your
   own; it shows on Home with your other promises, stays when Engram reads the text again, is forgotten with the memory and comes
   back from a backup. What someone else said they would do is now under Why Engram noticed this.
+- On Home, a to-do you wrote yourself says "Added <day>" under it instead of "You said it <day>" (or "By <time>" when it has one).
 - Backups and exports made by this version can only be restored by this version or a later one: an older Engram says the file
   was made by a newer Engram (it would otherwise call a backup with your own to-dos damaged). Older backups restore as before.
 - "Text from image" no longer talks about the reading models; when this phone cannot read pictures and nothing was read, it is not

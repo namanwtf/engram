@@ -2204,3 +2204,11 @@ reads files of schemas 5 to 8 as before; one of them that holds a `kept` commitm
 automatic backup (a snapshot of the locked vault) carries the schema too, so an older build refuses it in the same way. Cost: a backup
 made by this build cannot be restored by 0.5.2 or earlier (the CHANGELOG says so). Test:
 `ExportReviewRulesTest.aHandWrittenToDoCameWithSchemaNine`.
+
+**D286. On Home, a hand-written to-do says when it was added.** A to-do the person wrote on a capture's page (D281, `kept`) was said
+under its TASKS row as "You said it <day>", the line of a promise found in what the person wrote, which it is not. Its line is now
+"Added <day>", the day it was written down: the commitment's own `created_at` (now read with it, `Commitment.createdAt`), or the
+capture's day when that is not there. A due time still wins for every to-do ("By <time>"), and a found promise keeps "You said it
+<day>". The title keeps its capital from `sentenceStart` (D276). The choice is one pure function, `PromiseLine.of`; test:
+`PromiseLineTest`. The pictures' data for Home now holds one such to-do; it sits below what the pictures show, so they only count it
+in the headline.
