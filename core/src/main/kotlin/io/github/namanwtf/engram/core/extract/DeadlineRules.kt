@@ -64,7 +64,6 @@ internal object DeadlineRules {
         IC,
     )
     /** One-time passwords and the like: never a code to use. */
-    private val SECRET = Regex("""(?<![\p{L}])(?:otp|one[\s-]?time|verification|verify|password|passcode|pin|ओटीपी|पासवर्ड)(?![\p{L}\p{M}])""", IC)
 
     fun find(text: String, masked: String, sentences: List<Span>, facts: List<GistFact>): List<Hit> {
         val dates = facts.filter { it.kind == "date" && it.epochMs != null && it.attrs[DateAttrs.AMBIGUOUS] != "true" && it.end <= masked.length }
@@ -82,7 +81,8 @@ internal object DeadlineRules {
             val prev = sentences.getOrNull(i - 1)?.takeIf { !masked.substring(it.end, sp.start).contains("\n\n") }
             val sentence = masked.substring(sp.start, sp.end)
             val around = masked.substring(sp.start, (next ?: sp).end)
-            if (SECRET.containsMatchIn(g(masked.substring((prev ?: sp).start, (next ?: sp).end)))) continue // a one-time password, never a to-do
+            // a one-time password, a login or security code: never a to-do, a title or a line (SecretWords)
+            if (SecretWords.inSentence(g(masked.substring((prev ?: sp).start, (next ?: sp).end)))) continue
             val before = masked.substring(maxOf(sp.start, d.start - 48), d.start)
             val after = masked.substring(d.end, minOf(sp.end, d.end + 20))
             val b = BEFORE.find(g(before))

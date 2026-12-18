@@ -2,6 +2,7 @@ package io.github.namanwtf.engram.core.store
 
 import io.github.namanwtf.engram.core.db.SqlDb
 import io.github.namanwtf.engram.core.db.count
+import io.github.namanwtf.engram.core.extract.SecretWords
 import io.github.namanwtf.engram.core.model.AuditEntry
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.Sensitivity
@@ -246,7 +247,8 @@ object SensitivityRules {
     )
 
     fun classify(text: String, fallback: Sensitivity = Sensitivity.PERSONAL): Sensitivity {
-        if (sensitive.any { it.containsMatchIn(text) } || hasCardNumber(text)) return Sensitivity.SENSITIVE
+        // a login, security or one-time code next to its word, or its warning ("Your login code is X7K2P9", "... Don't share it")
+        if (sensitive.any { it.containsMatchIn(text) } || hasCardNumber(text) || SecretWords.hasSecretCode(text)) return Sensitivity.SENSITIVE
         return fallback
     }
 

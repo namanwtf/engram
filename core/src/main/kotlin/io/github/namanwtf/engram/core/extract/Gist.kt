@@ -54,14 +54,23 @@ object GistRules {
     }
 
     /** The title alone, from facts already filtered to the sure ones. */
-    internal fun titleOf(text: String, sure: List<GistFact>, ctx: ExtractionContext, ownTitle: String, hindi: Boolean, deadline: String? = null): String =
+    internal fun titleOf(
+        text: String, sure: List<GistFact>, ctx: ExtractionContext, ownTitle: String, hindi: Boolean, deadline: String? = null, secret: Boolean = false,
+    ): String =
         (fromBooking(text, sure, ctx, hindi)
             ?: fromPromise(sure, ctx, hindi)
             ?: fromQuestion(text, sure, ctx, hindi)
             ?: deadline
-            ?: fromDate(text, sure, ctx, hindi)
-            ?: firstLines(text, ownTitle).firstOrNull()?.let { cut(if (' ' in it) upperFirst(it) else it, MAX_TITLE) })
+            // a secret code's date names nothing ("Valid till · Sat 10:20"), and a line holding the code is never the title (D317)
+            ?: (if (secret) null else fromDate(text, sure, ctx, hindi))
+            ?: (if (secret) (if (hindi) SECRET_TITLE_HI else SECRET_TITLE)
+                else firstLines(text, ownTitle).firstOrNull { !SecretWords.isSecretLine(it) }?.let { cut(if (' ' in it) upperFirst(it) else it, MAX_TITLE) }))
             .orEmpty()
+
+    /** The title of a text whose only content is a one-time, login or security code: the code itself is never shown (D317). */
+    const val SECRET_TITLE = "Sign-in or one-time code"
+    const val SECRET_TITLE_HI = "साइन-इन या एक बार का कोड"
+
 
     // ---- the rules -----------------------------------------------------------------------------------------------------------
 
