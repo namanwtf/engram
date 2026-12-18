@@ -129,7 +129,6 @@
     <!-- destinations -->
 
     <!-- home -->
-    <string name="home_lock_now">Lock Engram now</string>
     <string name="card_why">Why you are seeing this</string>
     <string name="card_action_open">Open</string>
     <string name="card_action_draft">Draft a reply</string>

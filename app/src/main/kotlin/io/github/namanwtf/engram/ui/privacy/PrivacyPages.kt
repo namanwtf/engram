@@ -1,6 +1,11 @@
 package io.github.namanwtf.engram.ui.privacy
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,6 +18,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.capture.SourceAccess
+import io.github.namanwtf.engram.ui.common.ArrowRow
 import io.github.namanwtf.engram.ui.common.Footnote
 import io.github.namanwtf.engram.ui.common.LazyTitlePage
 import io.github.namanwtf.engram.ui.common.SettingsGroup
@@ -25,7 +31,7 @@ import io.github.namanwtf.engram.ui.state.LockSettings
 import io.github.namanwtf.engram.ui.state.PrivacyState
 import io.github.namanwtf.engram.ui.state.SessionModels
 
-/** The Settings pages drawn from the privacy model: Sources, Privacy, Lock, Other apps, Activity log and Forget. */
+/** The Settings pages drawn from the privacy model: Sources, Privacy and lock, Lock, Other apps, Activity log and Forget. */
 @Composable
 fun PrivacyPages(page: SettingsPage, models: SessionModels, onBack: (() -> Unit)?, onOpenPage: (SettingsPage) -> Unit) {
     val privacy = models.privacy
@@ -42,7 +48,7 @@ fun PrivacyPages(page: SettingsPage, models: SessionModels, onBack: (() -> Unit)
             val picker by privacy.launchable.collectAsStateWithLifecycle()
             picker?.let { apps -> AppPicker(apps, state, actions, onClose = privacy::closeAppPicker) }
         }
-        SettingsPage.PRIVACY -> PrivacyPage(state, lock, actions, onBack) { AiSection(models.ai) }
+        SettingsPage.PRIVACY -> PrivacyPage(state, lock, actions, onBack, onOpenPage) { AiSection(models.ai) }
         SettingsPage.LOCK -> LockPage(lock, actions, onBack)
         SettingsPage.LINK -> LinkPage(state, actions, onBack)
         SettingsPage.ACTIVITY -> ActivityPage(state, actions::retry, onBack)
@@ -53,15 +59,36 @@ fun PrivacyPages(page: SettingsPage, models: SessionModels, onBack: (() -> Unit)
 }
 
 /**
- * Privacy: whether Engram shows in screenshots and recent apps (D101), the AI from Atom ([ai]), the counts that hold Engram to staying
- * quiet, and at the foot where the key is kept and the promise.
+ * Privacy and lock (D303): lock Engram now, and the pages of the lock, of the other apps (only once there is one: one that asked, was
+ * let in, or read) and of the activity log; then whether Engram shows in screenshots and recent apps (D101), the AI from Atom ([ai]),
+ * the counts that hold Engram to staying quiet, and at the foot where the key is kept and the promise.
  */
 @Composable
-fun PrivacyPage(state: PrivacyState, lock: LockSettings, actions: PrivacyActions, onBack: (() -> Unit)?, ai: @Composable () -> Unit) {
+fun PrivacyPage(
+    state: PrivacyState, lock: LockSettings, actions: PrivacyActions, onBack: (() -> Unit)?, onOpenPage: (SettingsPage) -> Unit,
+    ai: @Composable () -> Unit,
+) {
     LazyTitlePage(title = stringResource(R.string.settings_privacy), onBack = onBack) {
         loadFailedItem(state.failed, actions::retry)
-        item(key = "screens") {
+        item(key = "lock") {
             SettingsGroup(first = true) {
+                ArrowRow(title = stringResource(R.string.privacy_lock_now), icon = Icons.Outlined.Lock, onClick = actions::lockNow)
+                ArrowRow(
+                    title = stringResource(R.string.settings_lock), summary = stringResource(R.string.privacy_lock_row_body),
+                    icon = Icons.Outlined.Timer, onClick = { onOpenPage(SettingsPage.LOCK) },
+                )
+                if (hasOtherApps(state)) ArrowRow(
+                    title = stringResource(R.string.privacy_apps), summary = stringResource(R.string.privacy_apps_row_body),
+                    icon = Icons.Outlined.Apps, onClick = { onOpenPage(SettingsPage.LINK) },
+                )
+                ArrowRow(
+                    title = stringResource(R.string.audit_log), summary = stringResource(R.string.audit_log_row_body),
+                    icon = Icons.Outlined.History, onClick = { onOpenPage(SettingsPage.ACTIVITY) },
+                )
+            }
+        }
+        item(key = "screens") {
+            SettingsGroup {
                 SwitchRow(
                     title = stringResource(R.string.privacy_hide_screens), checked = lock.hideInScreenshots, onCheckedChange = actions::setHideInScreenshots,
                     summary = stringResource(R.string.privacy_hide_screens_body),
@@ -79,3 +106,6 @@ fun PrivacyPage(state: PrivacyState, lock: LockSettings, actions: PrivacyActions
         }
     }
 }
+
+/** Other apps has a row once there is something on it: an app that was let in, one waiting for an answer, or one that read. */
+fun hasOtherApps(state: PrivacyState): Boolean = state.linkApps.isNotEmpty() || state.pending.isNotEmpty() || state.callers.isNotEmpty()

@@ -64,6 +64,8 @@ object SettingsFakes {
         audit = listOf(
             AuditEntry(3, now - HOUR, "io.github.cosmos.atom", AuditAction.SEARCH, DataClass.READ_GENERAL, "", 4, true),
             AuditEntry(1, now - DAY, "io.github.cosmos.atom", AuditAction.REFUSED, DataClass.READ_SENSITIVE, "", 0, false),
+            // the first opening by a version with the extras (D302): one row each, which extra and why
+            AuditEntry(0, now - 2 * DAY, "engram", "extra_set", "none", "matters=off;was=unused", 0, true),
         ),
         callers = listOf(AppCaller("io.github.cosmos.atom", 6, 21)),
         metrics = MetricsSummary(shown = 42, acted = 17, dismissed = 9, waited = 13),

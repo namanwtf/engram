@@ -68,7 +68,6 @@ fun ListContent(models: SessionModels, nav: NavState, onAdd: () -> Unit = {}, on
             selected = (first as? Detail.Settings)?.page,
             onOpen = { nav.select(Detail.Settings(it)) },
             onBack = { nav.go(Dest.HOME) },
-            onLock = { models.privacy.lockNow() },
         )
     }
 }
