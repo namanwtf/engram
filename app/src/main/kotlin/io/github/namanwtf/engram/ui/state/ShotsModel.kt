@@ -1,6 +1,8 @@
 package io.github.namanwtf.engram.ui.state
 
 import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.capture.ShotFollowUp
+import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.ocr.OcrOutcome
 import io.github.namanwtf.engram.core.shots.Backlog
 import io.github.namanwtf.engram.core.shots.ExpiryAfter
@@ -34,6 +36,9 @@ data class ShotsState(
     val candidates: Int = 0,
     /** Pictures can be read on this phone now (the OCR models are imported and fit). */
     val ocrReady: Boolean = false,
+    /** "Offer a note after a screenshot" (D321): the switch, and whether the screenshots source is on. */
+    val followUp: Boolean = true,
+    val sourceOn: Boolean = false,
 )
 
 /** "Old screenshots you may not need": the candidates, newest first. */
@@ -67,7 +72,18 @@ class ShotsModel(private val c: AppController, private val scope: CoroutineScope
         val r = c.store {
             Triple(ImageExpiry(this).setting(), ScreenshotBacklog(this).backlog(now()), ExpiryCandidates(this, importance).count(now()))
         } ?: return ShotsState()
-        return ShotsState(true, r.first, r.second, r.third, ocr is ModelPacks.OcrAvailability.Ready)
+        val prefs = c.app.prefs
+        return ShotsState(
+            true, r.first, r.second, r.third, ocr is ModelPacks.OcrAvailability.Ready,
+            followUp = prefs.shotFollowUp, sourceOn = prefs.sourceOn(CaptureSource.SCREENSHOT.wire, false),
+        )
+    }
+
+    /** The switch (D321). Off takes an offer still showing away. A plain setting: no memory content, nothing to unlock. */
+    fun setFollowUp(on: Boolean) {
+        c.app.prefs.shotFollowUp = on
+        if (!on) ShotFollowUp.cancel(c.app)
+        c.changed()
     }
 
     fun setSetting(a: ExpiryAfter) { scope.launch { c.changeAndSay(null, R.string.msg_action_failed) { ImageExpiry(this).setSetting(a) } } }

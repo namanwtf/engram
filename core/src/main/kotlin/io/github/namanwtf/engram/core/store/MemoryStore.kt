@@ -768,7 +768,9 @@ class MemoryStore(
                 // its first transcript are theirs too (they get a 'corrected' record with no model, and the waiting transcription is
                 // dropped), but only when there are words: an empty text is not a correction (D62).
                 val hasTranscript = db.count("SELECT COUNT(*) FROM transcripts WHERE item_id = ?", listOf(id)) > 0
-                if (before!!.second == ItemKind.VOICE.wire && (hasTranscript || newText!!.isNotBlank())) {
+                // a screenshot that a voice note joined (D320) has the same recording and transcript
+                val voice = before!!.second == ItemKind.VOICE.wire || db.count("SELECT COUNT(*) FROM attachments WHERE item_id = ? AND kind = 'audio'", listOf(id)) > 0
+                if (voice && (hasTranscript || newText!!.isNotBlank())) {
                     db.execute(
                         "INSERT INTO transcripts(item_id, attachment_id, model_id, language, confidence, created_at, updated_at, user_state) " +
                             "SELECT i.id, COALESCE((SELECT a.id FROM attachments a WHERE a.item_id = i.id AND a.kind = 'audio' ORDER BY a.created_at LIMIT 1), ''), " +

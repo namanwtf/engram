@@ -166,6 +166,7 @@ private fun auditActionRes(action: String): Int? = when (action) {
     AuditAction.OPEN_IN_ATOM -> R.string.audit_action_open_in_atom
     AiModel.SETTING -> R.string.audit_action_ai_setting
     "forget" -> R.string.audit_action_forget
+    AuditAction.JOIN_SCREENSHOT -> R.string.audit_action_join
     "write" -> R.string.audit_action_write
     "read" -> R.string.audit_action_read
     "capture_refused" -> R.string.audit_action_refused

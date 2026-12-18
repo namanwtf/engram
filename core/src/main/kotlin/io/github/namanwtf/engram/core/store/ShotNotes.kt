@@ -117,7 +117,7 @@ internal class ShotNotes(private val store: MemoryStore) {
 
     companion object {
         /** The audit action of a note joining its screenshot. */
-        const val JOINED = "join_screenshot"
+        const val JOINED = AuditAction.JOIN_SCREENSHOT
         private const val WAIT = "shot_wait:"
 
         fun waitPrefix(shotKey: String) = WAIT + MemoryStore.keyHash(shotKey) + ":"

@@ -89,7 +89,8 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
         val r = c.attempt {
             val item = getItem(id) ?: return@attempt ItemLoad.Gone
             val names = graph.entities(null, 5000).associateBy { it.id }
-            val voice = item.kind == ItemKind.VOICE
+            // a voice note, or a screenshot that a voice note joined (D320)
+            val voice = item.kind == ItemKind.VOICE || item.attachments.any { it.kind == "audio" }
             ItemLoad.Ready(
                 ItemDetail(
                     item = item,
