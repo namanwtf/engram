@@ -16,6 +16,14 @@ fun Item.displaySummary(): String {
     return if (s.equals(t, ignoreCase = true)) "" else s
 }
 
+/**
+ * [text] as the start of a line on screen: its first letter in capitals when it is a lower-case letter ("send the deck" → "Send the
+ * deck"), nothing else changed (names and codes inside keep their case; a script without capitals, such as Devanagari, is left as it
+ * is). For display only: what is stored is not touched.
+ */
+fun sentenceStart(text: String, locale: java.util.Locale = java.util.Locale.getDefault()): String =
+    text.replaceFirstChar { c -> if (c.isLowerCase()) c.titlecase(locale) else c.toString() }
+
 /** The first picture of the item, if any. */
 fun Item.pictureId(): String? = (attachments.firstOrNull { it.kind == "image" } ?: attachments.firstOrNull { it.mime.startsWith("image/") })?.id
 

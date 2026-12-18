@@ -83,6 +83,7 @@ import io.github.namanwtf.engram.core.brief.OLD_SHOTS_CAP
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.ui.common.displaySummary
+import io.github.namanwtf.engram.ui.common.sentenceStart
 import io.github.namanwtf.engram.ui.state.OldShotsHint
 import io.github.namanwtf.engram.ui.state.Suggestion
 import io.github.namanwtf.engram.ui.state.pickSuggestion
@@ -718,16 +719,18 @@ private fun CardTaskRow(card: Card, ranked: Ranked?, selectedItemId: String?, ac
     val doneLabel = done?.let { actionLabel(it) }
     val rest = card.actions.filter { it != done && it != open }.map { a -> val l = actionLabel(a); MenuEntry(l) { actions.cardAction(card, a) } }
     val entries = rest + listOfNotNull(aiEntry(card, aiAction)) + feedbackEntries(ranked, actions)
+    // the row starts with a capital, whatever the rules wrote; the card itself is not changed (D276)
+    val title = sentenceStart(card.title)
     TaskRow(
-        title = card.title,
+        title = title,
         // the card's own line (the question asked, when it is due); why the ranking put it here is in its "more" menu
         line = card.subtitle.ifBlank { null },
         onCheck = done?.let { d -> { actions.cardAction(card, d) } },
-        checkDescription = doneLabel?.let { stringResource(R.string.task_check, it, card.title) },
+        checkDescription = doneLabel?.let { stringResource(R.string.task_check, it, title) },
         onClick = open?.let { o -> { actions.cardAction(card, o) } },
         onClickLabel = open?.let { actionLabel(it) },
         selected = card.sourceRef == selectedItemId,
-        trailing = { MoreMenu(card.title, entries, why = why, reason = card.reason) },
+        trailing = { MoreMenu(title, entries, why = why, reason = card.reason) },
     )
 }
 
@@ -739,7 +742,10 @@ private fun CardTaskRow(card: Card, ranked: Ranked?, selectedItemId: String?, ac
 private fun PromiseTaskRow(p: PromiseEntry, ranked: Ranked?, selected: Boolean, actions: HomeActions) {
     val resources = LocalResources.current
     val why = Why.line(resources, ranked?.score)
-    val title = if (p.toName != null) stringResource(R.string.home_promise_to, p.commitment.what, p.toName) else stringResource(R.string.home_promise, p.commitment.what)
+    // "Send the deck, for Riya": the promise as said ("send the deck"), with a capital at the start of the row only (D276)
+    val title = sentenceStart(
+        if (p.toName != null) stringResource(R.string.home_promise_to, p.commitment.what, p.toName) else stringResource(R.string.home_promise, p.commitment.what),
+    )
     val said = p.item?.createdAt
     TaskRow(
         title = title,

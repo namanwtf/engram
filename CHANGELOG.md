@@ -6,7 +6,7 @@
   - A headline that counts your tasks and events.
   - One suggestion at a time: a source that stopped, your backup words, finishing setup, or old screenshots to review.
   - Events as wide cards with the screenshot or picture they came from on the right half.
-  - Tasks in one card: the first five, then "N more".
+  - Tasks in one card: the first five, then "N more". Each task starts with a capital letter.
   - Your eight newest captures, with "See all".
 - Long-press an event card for Add to calendar, Dismiss and why it is shown.
 - "N old screenshots you may not need" shows a few of them and opens the review. Nothing is removed until you choose.

@@ -2132,3 +2132,9 @@ follow-up) and their open promises, merged. Those with a due time come first, so
 rest follow as the ranking put them, keeping their own line (the question, or when it was said). After five rows, "4 more" opens the
 rest in place, with the cards the ranking put below the line (what D202 kept behind "N more, for later"), and "Show fewer" closes
 them. Each row keeps its circle (done, with Undo) and its "more" menu. Dates found today are events now, not tasks.
+
+**D276. A TASKS row starts with a capital.** A promise is kept as it was said ("send the deck"), and a card's title is what the rules
+wrote, so a row could start in lower case ("send the deck, for Riya"). On screen the row's first letter is put in capitals when it is
+a lower-case letter (`sentenceStart`, in the phone's language; tested). Nothing else changes: names and codes inside keep their case,
+Devanagari has no capitals and is left as it is, and nothing stored is changed (a search, an export and Cosmos Link see the words as
+kept). The capitalised title is also what TalkBack reads on the circle and the "more" button.
