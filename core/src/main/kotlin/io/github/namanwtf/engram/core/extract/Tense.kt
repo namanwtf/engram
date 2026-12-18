@@ -40,6 +40,17 @@ internal object Tense {
         "(?<![\\p{L}\\p{M}])(?:था|थी|थे|गया|गयी|गई|गए|किया|आया|आई|आए|हुआ|हुई|हुए|दिया|भेजा|भेजी|मिला|मिली|देखा|सुना|कहा|बोला|चुका|चुकी|चुके|पिछले|बीते)(?![\\p{L}\\p{M}])",
     )
 
+    /**
+     * An explicit past marker: "was", "were", "had", "expired", "overdue", "था", "थी", "थे", "tha", "thi". Stronger than a cue word: "was due on 2 Dec" has
+     * a future cue ("due") and a past one ("was") and is past.
+     */
+    private val PAST_MARKER = Regex(
+        """(?<![\p{L}\p{M}])(?:was|were|had|expired|overdue|tha|thi|था|थी|थे)(?![\p{L}\p{M}])""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    fun hasPastMarker(s: String): Boolean = PAST_MARKER.containsMatchIn(g(s))
+
     fun score(sentence: String): Score {
         val s = g(sentence.lowercase(Locale.ROOT))
         val future = EN_FUTURE.findAll(s).count() + HING_FUTURE.findAll(s).count() + DEV_FUTURE.findAll(s).count()

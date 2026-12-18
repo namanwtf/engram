@@ -324,6 +324,23 @@ class ReviewFixesTest {
         assertDate("due by 5 Dec", epoch(2027, 12, 5), "day")
     }
 
+    @Test fun aDueDateSaidInThePastIsTheOneJustGone() {
+        // D316: "was" outweighs "due" for a day of this year a few weeks back
+        assertDate("Your electricity bill was due on 2 Dec", epoch(2026, 12, 2), "day")
+        assertDate("बिजली का बिल 2 दिसंबर को देय था", epoch(2026, 12, 2), "day")
+        assertDate("bijli ka bill 2 dec ko due tha", epoch(2026, 12, 2), "day")
+        assertDate("payment 2 dec tak karna thi", epoch(2026, 12, 2), "day")
+        assertDate("Your bill was due on 2 Dec. Please pay Rs 500 immediately.", epoch(2026, 12, 2), "day")
+        assertDate("Your plan expired on 2 Dec", epoch(2026, 12, 2), "day")
+    }
+
+    @Test fun withoutAPastMarkerOrLongAgoTheDayIsStillAhead() {
+        assertDate("Your electricity bill is due on 2 Dec", epoch(2027, 12, 2), "day")
+        assertDate("बिल 2 दिसंबर तक देय है", epoch(2027, 12, 2), "day")
+        // this year's 5 January is eleven months back, beyond the near past: the one ahead
+        assertDate("The fee was due by 5 Jan", epoch(2027, 1, 5), "day")
+    }
+
     @Test fun onlyTheWordsNextToTheDateDecideTheTense() {
         val ds = extract("Paid on 5 Dec; flight on 15 Jan").dates()
         assertEquals(listOf(epoch(2026, 12, 5), epoch(2027, 1, 15)), ds.map { it.epochMs })

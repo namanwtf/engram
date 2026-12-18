@@ -52,6 +52,8 @@ data class DateHit(
  *  - EOD / COB is today 18:00, "tonight" today 21:00. "midnight" and "12 baje raat" are the coming midnight.
  *  - A year-less date in a past-tense phrase ("paid on 5 Dec") is the most recent such day, this year or last; the tense is
  *    read from the few words before the date, so "paid on 5 Dec, flight on 15 Jan" gets one of each.
+ *  - A year-less date at most three months back that has "was", "had", "expired" or "overdue" ("था", "थी", "tha", "thi") just
+ *    before or after it is this year's, even beside a future word: "was due on 2 Dec" read on 11 Dec is the 2 Dec just gone.
  *  - Numeric dates read day first ("03/04/2026" is 3 April) and are flagged `ambiguous` (confidence 0.7) when both numbers
  *    are 12 or less and differ. A dotted date needs a four digit year, and a number followed by `.digit` or preceded by a
  *    letter is a version or an address ("v2.5.10", "10.2.15.3"), not a date.
@@ -60,6 +62,9 @@ data class DateHit(
  *  - Digits may be Devanagari everywhere ("१५ दिसंबर २०२६", "५ बजे").
  */
 object DateParser {
+    /** How far back a year-less date said with "was" (or "था") may lie and still be this year's (about three months). */
+    internal const val NEAR_PAST_DAYS = 92L
+
     fun parse(text: String, ctx: ExtractionContext): List<DateHit> =
         try {
             Deadline.scope { Run(text, ctx).hits() }
@@ -237,12 +242,12 @@ private class Run(private val text: String, private val ctx: ExtractionContext) 
             val year = m.groupValues[3].ifEmpty { m.groupValues[4] }.ifEmpty { m.groupValues[5] }.let { y ->
                 if (y.isEmpty()) null else Rx.intOf(y).let { if (it < 100) 2000 + it else it }
             }
-            atom(m, if (year != null) 0.95f else 0.9f, date = absolute(m.int(1), month, year, m.range.first), form = Form.ABSOLUTE)
+            atom(m, if (year != null) 0.95f else 0.9f, date = absolute(m.int(1), month, year, m.range.first, m.range.last + 1), form = Form.ABSOLUTE)
         }
         scan(P.MONTH_DAY) { m ->
             val month = Lexicon.MONTHS.lookup(m.groupValues[1]) ?: return@scan null
             val year = m.groupValues[3].ifEmpty { null }?.let { Rx.intOf(it) }
-            atom(m, if (year != null) 0.95f else 0.9f, date = absolute(m.int(2), month, year, m.range.first), form = Form.ABSOLUTE)
+            atom(m, if (year != null) 0.95f else 0.9f, date = absolute(m.int(2), month, year, m.range.first, m.range.last + 1), form = Form.ABSOLUTE)
         }
         scan(P.DAY_TARIKH) { m -> atom(m, 0.8f, date = nextDayOfMonth(m.int(1)), form = Form.ABSOLUTE) }
         scan(P.DAY_ORDINAL) { m ->
@@ -370,9 +375,11 @@ private class Run(private val text: String, private val ctx: ExtractionContext) 
 
     /**
      * Year-less dates: this year, or next year when this year's day is already behind us. In a past-tense phrase
-     * ("paid on 5 Dec") it is the other way round: the most recent such day, this year or last.
+     * ("paid on 5 Dec") it is the other way round: the most recent such day, this year or last. A day of this year that is
+     * at most [DateParser.NEAR_PAST_DAYS] behind us stays this year's when the phrase says "was", "had", "expired" or "overdue" (or "था",
+     * "थी", "tha", "thi") just before or after it, even beside a future word: "was due on 2 Dec" read on 11 Dec is the 2 Dec just gone, not next year's.
      */
-    private fun absolute(day: Int, month: Int, year: Int?, at: Int): LocalDate? {
+    private fun absolute(day: Int, month: Int, year: Int?, at: Int, end: Int): LocalDate? {
         if (year != null) return ymd(year, month, day)
         val thisYear = ymd(today.year, month, day)
         if (localTense(at).isPast) {
@@ -380,7 +387,18 @@ private class Run(private val text: String, private val ctx: ExtractionContext) 
             return ymd(today.year - 1, month, day) ?: thisYear
         }
         if (thisYear != null && !thisYear.isBefore(today)) return thisYear
+        if (thisYear != null && !thisYear.isBefore(today.minusDays(DateParser.NEAR_PAST_DAYS)) && pastMarkerNear(at, end)) return thisYear
         return ymd(today.year + 1, month, day) ?: thisYear
+    }
+
+    /** "was", "had", "था", "tha" in the few words before [at] or after [end], in the same sentence. */
+    private fun pastMarkerNear(at: Int, end: Int): Boolean {
+        val idx = Sentences.indexAt(sentences, at)
+        val sStart = if (idx < 0) 0 else sentences[idx].start
+        val sEnd = if (idx < 0) masked.length else sentences[idx].end
+        val before = masked.substring(maxOf(sStart, at - 24), at)
+        val after = if (end < sEnd) masked.substring(end, minOf(sEnd, end + 32)) else ""
+        return Tense.hasPastMarker(before) || Tense.hasPastMarker(after)
     }
 
     /** Tense cues in the few words before [pos] (same sentence): "paid on", "was on", "debited on". */
