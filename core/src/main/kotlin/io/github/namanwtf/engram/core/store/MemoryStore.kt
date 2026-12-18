@@ -352,7 +352,8 @@ class MemoryStore(
     private fun analyzeLocal(item: Item) {
         db.execute("DELETE FROM extractions WHERE item_id = ? AND user_state = 'auto'", listOf(item.id))
         db.execute("DELETE FROM links WHERE item_id = ?", listOf(item.id))
-        db.execute("DELETE FROM commitments WHERE item_id = ?", listOf(item.id))
+        // a to-do written by hand is never the rules' to drop (the page offers none on a call or a stay, D284, but never delete one)
+        db.execute("DELETE FROM commitments WHERE item_id = ? AND user_state != 'kept'", listOf(item.id))
         writeGist(item)
         writeFts(item, "")
         db.execute("DELETE FROM embeddings WHERE item_id = ?", listOf(item.id))

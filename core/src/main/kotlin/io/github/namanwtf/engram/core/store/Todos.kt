@@ -47,18 +47,18 @@ object Todos {
     }
 
     /**
-     * Deletes a to-do. A hand-written one is deleted outright, with the follow-up card made from it. One the rules found is "not a
+     * Deletes a to-do. A hand-written one ([UserState.KEPT]) is deleted outright, with the follow-up card made from it. One the rules found is "not a
      * to-do" ([PromiseFixes.notAPromise]): dropped and its fact rejected, so it does not come back when the text is read again.
      */
     fun delete(store: MemoryStore, id: String): Boolean {
         val handWritten = synchronized(store.lock) {
-            store.db.queryOne("SELECT extraction_id IS NULL FROM commitments WHERE id = ?", listOf(id)) { it.getLong(0) == 1L }
+            store.db.queryOne("SELECT user_state FROM commitments WHERE id = ?", listOf(id)) { it.getString(0) == UserState.KEPT.wire }
         } ?: return false
         if (!handWritten) return PromiseFixes.notAPromise(store, id)
         return synchronized(store.lock) {
             store.db.transaction {
                 store.db.execute("DELETE FROM cards WHERE dedupe_key = ?", listOf("follow_up:$id"))
-                store.db.execute("DELETE FROM commitments WHERE id = ? AND extraction_id IS NULL", listOf(id)) > 0
+                store.db.execute("DELETE FROM commitments WHERE id = ? AND user_state = ?", listOf(id, UserState.KEPT.wire)) > 0
             }
         }
     }

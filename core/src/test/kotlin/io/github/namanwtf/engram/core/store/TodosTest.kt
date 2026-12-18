@@ -111,9 +111,38 @@ class TodosTest {
     @Test fun forgettingTheCaptureForgetsItsToDos() {
         val f = fixture()
         val item = f.note("Note")
-        Todos.add(f.store, item, "Call the plumber")
+        val id = Todos.add(f.store, item, "Call the plumber")!!
+        f.clock += 3 * 86_400_000L
+        f.store.cards.list() // the follow-up card of the undated to-do is made
+        assertEquals(1L, f.db.count("SELECT COUNT(*) FROM cards WHERE dedupe_key = ?", listOf("follow_up:$id")))
         f.store.forgetter.forgetItem(item)
         assertEquals(0L, f.db.count("SELECT COUNT(*) FROM commitments"))
+        assertEquals(0L, f.db.count("SELECT COUNT(*) FROM cards WHERE dedupe_key = ?", listOf("follow_up:$id")), "its follow-up card goes too")
+    }
+
+    @Test fun aHandWrittenToDoIsNeverDroppedWhenACallIsReadAgain() {
+        // D284: the page offers no to-dos on a call or a stay, but whatever the person wrote is never deleted by reading it again
+        val f = StoreFixture().also { it.store.consents.set(io.github.namanwtf.engram.core.calls.CallRules.CONSENT, true, "test") }
+        val call = (f.store.capture(io.github.namanwtf.engram.core.calls.CallRules.capture(
+            io.github.namanwtf.engram.core.calls.CallLogRow(7, "+91 98765 43210", "Asha Rao", io.github.namanwtf.engram.core.calls.CallRules.TYPE_OUTGOING, f.clock, 60),
+        )!!) as CaptureResult.Stored).itemId
+        val id = Todos.add(f.store, call, "Call Asha back")!!
+        f.store.refreshGist(call)
+        f.store.refreshFts(call)
+        f.store.backfillGists()
+        assertEquals(1L, f.db.count("SELECT COUNT(*) FROM commitments WHERE id = ? AND user_state = 'kept'", listOf(id)))
+        assertTrue(Todos.delete(f.store, id), "deleted only when the person deletes it")
+        assertEquals(0L, f.db.count("SELECT COUNT(*) FROM commitments WHERE item_id = ?", listOf(call)))
+    }
+
+    @Test fun aHandWrittenToDoIsKnownByItsStateNotByAMissingFact() {
+        // D284: "hand-written" is the user state 'kept'; a found one whose fact is gone is still the rules', so it is "not a to-do"
+        val f = fixture()
+        val item = f.note("I will send the deck")
+        val found = f.todos(item).single()
+        f.db.execute("UPDATE commitments SET extraction_id = NULL WHERE id = ?", listOf(found.id))
+        assertTrue(Todos.delete(f.store, found.id))
+        assertEquals(1L, f.db.count("SELECT COUNT(*) FROM commitments WHERE id = ? AND state = 'dropped'", listOf(found.id)), "dropped as not a to-do, not deleted")
     }
 
     @Test fun aBackupKeepsAHandWrittenToDo() {
