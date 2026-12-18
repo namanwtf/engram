@@ -17,6 +17,7 @@ import io.github.namanwtf.engram.core.matters.Signal
 import io.github.namanwtf.engram.core.model.CallPresentation
 import io.github.namanwtf.engram.core.model.CallType
 import io.github.namanwtf.engram.core.model.CaptureSource
+import io.github.namanwtf.engram.core.model.CommitmentOrigin
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.places.Geo
@@ -37,7 +38,7 @@ enum class RestorePhase { READING, REBUILDING }
 /**
  * Restores an export into an empty memory (a new vault). Only what the person made or decided is taken from the file: the event log,
  * the items and their files, people and places with their names, aliases and merges, the facts and links they confirmed, corrected or
- * rejected, promises they marked, and what they did with cards. Everything derived (full-text rows, vectors, automatic facts and links,
+ * rejected, promises and to-dos they marked, wrote or edited (with who wrote each), and what they did with cards. Everything derived (full-text rows, vectors, automatic facts and links,
  * cards) is made again by running the same analysis as at capture, so a crafted file cannot plant search results or cards.
  *
  * Capture sources are never switched on by a restore: every consent row of the export comes back **off** (one app's notifications,
@@ -188,7 +189,8 @@ class Restorer(private val store: MemoryStore) {
             // a table the file's schema did not have yet (calls and places came with schema 6, what matters with 7, the screenshot images with 8)
             if (t.since > header.schema) throw damaged("a table schema ${header.schema} does not have")
             lastTable = t.code
-            val v = Fields.decode(p, 1, t.cols)
+            // a file of an earlier schema has only the fields of its schema (a commitment's origin came with schema 10)
+            val v = Fields.decode(p, 1, t.colsAt(header.schema))
             records++
             when (t) {
                 Table.EVENTS -> { id(v[1]); id(v[8], nullable = true); known(v[5], SENSITIVITIES, "sensitivity"); capped(v[7], "app"); insert(t, v) }
@@ -228,7 +230,13 @@ class Restorer(private val store: MemoryStore) {
                     if (v[10] !in COMMITMENT_USER_STATES) throw damaged("user state")
                     // a hand-written to-do came with schema 9 (D285): an older file cannot hold one
                     if (v[10] == "kept" && header.schema < KEPT_SINCE) throw damaged("a to-do schema ${header.schema} does not have")
-                    if (v[10] != "auto" || v[7] != "open") { id(v[0]); id(v[1]); id(v[2], nullable = true); id(v[4], nullable = true); insert(t, v) }
+                    // who wrote it came with schema 10 (D352): an older file's are the rules', but a hand-written one is the person's
+                    val c = if (v.size == t.cols.size) v else v + (if (v[10] == "kept") CommitmentOrigin.PERSON.wire else CommitmentOrigin.RULES.wire)
+                    val origin = c[11]
+                    if (origin !in ORIGINS) throw damaged("origin")
+                    // a hand-written to-do is the person's; a person's words are a row they judged (never one the rules may drop)
+                    if ((c[10] == "kept" && origin != CommitmentOrigin.PERSON.wire) || (origin == CommitmentOrigin.PERSON.wire && c[10] == "auto")) throw damaged("origin")
+                    if (c[10] != "auto" || c[7] != "open") { id(c[0]); id(c[1]); id(c[2], nullable = true); id(c[4], nullable = true); insert(t, c) }
                 }
                 Table.CONSENTS -> {
                     // every switch comes back, and every one comes back off: one app's notifications, one calendar (with what it was
@@ -502,6 +510,7 @@ class Restorer(private val store: MemoryStore) {
         private val COMMITMENT_USER_STATES = USER_STATES + "kept"
         /** The schema that brought the user state `kept` on a commitment (D285). */
         private const val KEPT_SINCE = 9
+        private val ORIGINS = CommitmentOrigin.entries.map { it.wire }.toSet()
         private val CARD_STATES = setOf("open", "snoozed", "dismissed", "acted", "resolved", "expired")
         private val ITEM_KINDS = ItemKind.entries.map { it.wire }.toSet()
         private val SENSITIVITIES = Sensitivity.entries.map { it.wire }.toSet()

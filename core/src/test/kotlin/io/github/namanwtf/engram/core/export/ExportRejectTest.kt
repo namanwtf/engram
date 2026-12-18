@@ -91,15 +91,27 @@ class ExportRejectTest {
     }
 
     @Test fun anotherVersionIsRefusedWithItsOwnReason() {
-        assertRejected(file.copyOf().also { it[4] = 2 }, p.words, ExportException.Reason.UNSUPPORTED_VERSION)
-        val text = String(file, 7, bodyStart(file) - 7, Charsets.UTF_8)
-        // format 1 holds schemas 5 to 8 and nothing else: an earlier schema is refused as older, a later one as newer
-        val schema = "schema=${ExportFormat.FORMAT1_SCHEMA}\n"
+        assertRejected(file.copyOf().also { it[4] = 3 }, p.words, ExportException.Reason.UNSUPPORTED_VERSION)
+        assertRejected(file.copyOf().also { it[4] = 0 }, p.words, ExportException.Reason.UNSUPPORTED_VERSION)
+        // format 2 holds schema 10 and nothing else (D352): an earlier schema is refused as older, a later one as newer
+        val schema = "schema=${ExportFormat.FORMAT2_SCHEMA}\n"
         val cases = listOf(
-            schema to ("schema=${ExportFormat.FORMAT1_MIN_SCHEMA - 1}\n" to true), schema to ("schema=1\n" to true),
-            schema to ("schema=${ExportFormat.FORMAT1_SCHEMA + 1}\n" to false),
-            "format=1\n" to ("format=2\n" to false), "kdf=hkdf-sha256\n" to ("kdf=hkdf-sha512\n" to false),
+            schema to ("schema=${ExportFormat.FORMAT1_SCHEMA}\n" to true), schema to ("schema=1\n" to true),
+            schema to ("schema=${ExportFormat.FORMAT2_SCHEMA + 1}\n" to false),
+            "format=2\n" to ("format=3\n" to false), "format=2\n" to ("format=1\n" to false), "kdf=hkdf-sha256\n" to ("kdf=hkdf-sha512\n" to false),
         )
+        assertVersions(file, cases)
+        // format 1 holds schemas 5 to 9: schema 10 in a format 1 header is from a newer Engram, schema 4 from an older one
+        val old = craft(p, schema = ExportFormat.FORMAT1_SCHEMA) { w -> w.end() }
+        assertEquals(1, old[4].toInt())
+        val one = "schema=${ExportFormat.FORMAT1_SCHEMA}\n"
+        assertVersions(old, listOf(one to ("schema=${ExportFormat.FORMAT1_MIN_SCHEMA - 1}\n" to true), one to ("schema=${ExportFormat.FORMAT2_SCHEMA}\n" to false)))
+        assertRejected("ENGF and something else entirely".toByteArray(), p.words, ExportException.Reason.NOT_AN_EXPORT)
+        assertRejected(ByteArray(0), p.words, ExportException.Reason.NOT_AN_EXPORT)
+    }
+
+    private fun assertVersions(file: ByteArray, cases: List<Pair<String, Pair<String, Boolean>>>) {
+        val text = String(file, 7, bodyStart(file) - 7, Charsets.UTF_8)
         for ((from, change) in cases) {
             val (to, older) = change
             check(from in text) { "the header has no $from" }
@@ -109,8 +121,6 @@ class ExportRejectTest {
             val e = assertFailsWith<ExportException> { ExportFormat.readHeader(ByteArrayInputStream(bytes)) }
             assertEquals(older, e.older, to)
         }
-        assertRejected("ENGF and something else entirely".toByteArray(), p.words, ExportException.Reason.NOT_AN_EXPORT)
-        assertRejected(ByteArray(0), p.words, ExportException.Reason.NOT_AN_EXPORT)
     }
 
     @Test fun oversizePartsAreRefusedBeforeTheyAreRead() {
