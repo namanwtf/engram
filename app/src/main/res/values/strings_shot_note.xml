@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- After a screenshot: the quiet offer to add a note or a voice note to it (D320, D321) -->
+    <string name="shot_note_channel">After a screenshot</string>
+    <string name="shot_note_channel_about">For 20 seconds after a screenshot is kept: add a note or your voice to it. No sound, no vibration.</string>
+    <string name="shot_note_kept">Screenshot kept</string>
+    <string name="shot_note_add_note">Add a note</string>
+    <string name="shot_note_add_voice">Add voice</string>
+    <!-- Settings, Screenshots -->
+    <string name="shot_note_group">After a screenshot</string>
+    <string name="shot_note_switch">Offer a note after a screenshot</string>
+    <string name="shot_note_switch_summary">For 20 seconds, a quiet notification that says only “Screenshot kept”, with Add a note and Add voice. What you add joins the screenshot.</string>
+    <string name="shot_note_source_off">Shows only while Screenshots is on in Sources.</string>
+    <string name="shot_note_blocked">Engram may not post notifications now, so this cannot show.</string>
+    <string name="shot_note_allow">Allow notifications</string>
+    <!-- the pill, opened for a screenshot: its picture on the left -->
+    <string name="pill_for_screenshot">The screenshot this note is for</string>
+    <!-- the audit log: a note joined the screenshot it was written for -->
+    <string name="audit_action_join">Added a note to its screenshot</string>
+</resources>

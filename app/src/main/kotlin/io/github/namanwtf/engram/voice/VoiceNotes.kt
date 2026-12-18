@@ -71,6 +71,9 @@ class VoiceNotes(
     /** A few words typed next to the recording (the capture sheet's optional note). Kept as the voice note's title, in the same item. */
     @Volatile var note: String = ""
 
+    /** The screenshot this voice note is for (the notification after a screenshot, D320): it joins that screenshot's item. */
+    @Volatile var attachTo: String? = null
+
     init {
         recorder.onLimit = { scope.launch { stopAndSave() } } // ten minutes: keep what was said
         // the microphone failed mid-note: say so, and keep what was said until then
@@ -153,7 +156,7 @@ class VoiceNotes(
                             context,
                             NewCapture(
                                 source = CaptureSource.VOICE, kind = ItemKind.VOICE, text = "", title = title, createdAt = created, actor = actor,
-                                attachments = listOf(NewAttachment(VoiceFormat.ATTACHMENT_KIND, VoiceFormat.MIME, wav)),
+                                attachments = listOf(NewAttachment(VoiceFormat.ATTACHMENT_KIND, VoiceFormat.MIME, wav)), attachTo = attachTo,
                             ),
                         ),
                     )

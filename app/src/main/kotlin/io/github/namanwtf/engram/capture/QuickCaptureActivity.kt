@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.app.ActivityCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -51,7 +52,9 @@ import kotlinx.coroutines.withContext
  * The capture pill outside the app (D290): from the Quick Settings tiles and the app shortcuts (D293), over the lock screen too. It
  * opens for a [QuickMode]: a note with the keyboard up, recording at once, or the photo picker first. Whatever is kept is sealed into
  * the inbox without unlocking Engram (this screen cannot read it back). Not exported: only the tiles and [ShortcutActivity] open it,
- * through [intent], with a mode and where it came from and nothing else (D292).
+ * through [intent], with a mode and where it came from and nothing else (D292), and the notification after a screenshot, through
+ * [forScreenshot], which adds that screenshot's key and its row in the media database (D320): the note or the voice note then joins
+ * the screenshot, whose picture shows on the left (not over the lock screen).
  */
 class QuickCaptureActivity : ComponentActivity() {
     private val model by lazy { ViewModelProvider(this)[QuickCaptureModel::class.java] }
@@ -79,10 +82,23 @@ class QuickCaptureActivity : ComponentActivity() {
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
             }
         }
-        val mode = QuickMode.parse(intent.getStringExtra(EXTRA_MODE)) ?: QuickMode.NOTE
+        val attachTo = intent.getStringExtra(EXTRA_ATTACH)?.takeIf(::isShotKey)
+        // for a screenshot the pill offers words or a voice, not another picture
+        val mode = (QuickMode.parse(intent.getStringExtra(EXTRA_MODE)) ?: QuickMode.NOTE).let { if (attachTo != null && it == QuickMode.PICTURE) QuickMode.NOTE else it }
         val source = if (intent.getStringExtra(EXTRA_SOURCE) == CaptureSource.TILE.wire) CaptureSource.TILE else CaptureSource.MANUAL
-        val actor = if (source == CaptureSource.TILE) CaptureSource.TILE.wire else FROM_SHORTCUT
+        val actor = when {
+            attachTo != null -> FROM_SCREENSHOT
+            source == CaptureSource.TILE -> CaptureSource.TILE.wire
+            else -> FROM_SHORTCUT
+        }
         val voice = model.voice(this, actor)
+        if (attachTo != null) {
+            ShotFollowUp.cancel(this) // the offer was taken
+            model.attachTo = attachTo
+            voice.attachTo = attachTo
+            val locked = getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked ?: true
+            if (savedInstanceState == null && !locked) model.loadShot(intent.getLongExtra(EXTRA_SHOT, -1L))
+        }
         // the keyboard comes up only for a note; recording or picking, it would cover the page for nothing
         window.setSoftInputMode(
             WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
@@ -114,8 +130,9 @@ class QuickCaptureActivity : ComponentActivity() {
                         onMicHoldStart = { voice.note = model.text; voice.holdStart() },
                         onMicHoldEnd = voice::holdEnd,
                         onDiscard = voice::discard,
-                        thumb = model.picture,
-                        onThumb = ::pickPicture,
+                        thumb = model.picture ?: model.shot,
+                        onThumb = if (model.picture != null) ::pickPicture else null,
+                        thumbLabel = if (model.picture == null && model.shot != null) getString(R.string.pill_for_screenshot) else null,
                         pictureFailed = model.pictureFailed,
                         focus = mode == QuickMode.NOTE,
                         micEnabled = !saving && model.picture == null,
@@ -168,6 +185,13 @@ class QuickCaptureActivity : ComponentActivity() {
         const val EXTRA_MODE = "mode"
         /** Who kept a capture opened from an app shortcut (its source is a typed note, a voice note or a picture). */
         const val FROM_SHORTCUT = "shortcut"
+        /** Who kept a note opened from the notification after a screenshot (D320). */
+        const val FROM_SCREENSHOT = "after_screenshot"
+        const val EXTRA_ATTACH = "attach_to"
+        const val EXTRA_SHOT = "shot_media_id"
+
+        /** The keys [ScreenshotWatcher] gives screenshots: anything else in [EXTRA_ATTACH] is ignored. */
+        fun isShotKey(key: String): Boolean = key.length in 8..64 && key.startsWith("shot:") && key.drop(5).all { it.isLetterOrDigit() }
 
         /**
          * The only way in (D292): a new explicit intent that carries the mode and where it came from, and nothing else, whatever the
@@ -178,6 +202,11 @@ class QuickCaptureActivity : ComponentActivity() {
                 .putExtra(EXTRA_MODE, mode.wire)
                 .putExtra(EXTRA_SOURCE, if (source == CaptureSource.TILE) CaptureSource.TILE.wire else CaptureSource.MANUAL.wire)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+        /** For the notification after a screenshot (D320): the pill for that screenshot, a note or a voice note. */
+        fun forScreenshot(context: Context, mode: QuickMode, shotKey: String, mediaId: Long): Intent =
+            intent(context, mode, CaptureSource.MANUAL).putExtra(EXTRA_ATTACH, shotKey).putExtra(EXTRA_SHOT, mediaId)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
     }
 }
 
@@ -193,6 +222,10 @@ class QuickCaptureModel(application: Application) : AndroidViewModel(application
     var pictureFailed by mutableStateOf(false)
         private set
     private var pictureBytes: ByteArray? = null
+    /** The screenshot a note is for (D320): its key, and its small picture for the pill. */
+    var attachTo: String? = null
+    var shot by mutableStateOf<ImageBitmap?>(null)
+        private set
     private var pictureMime = "image/jpeg"
 
     fun voice(context: Context, actor: String = CaptureSource.TILE.wire): VoiceNotes = notes ?: run {
@@ -218,6 +251,22 @@ class QuickCaptureModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /** The screenshot's small picture, read from the media database (the screenshots source has photo access). Nothing when it fails. */
+    fun loadShot(mediaId: Long) {
+        if (mediaId < 0) return
+        val app = getApplication<Application>()
+        app.engram.appScope.launch {
+            val bmp = withContext(Dispatchers.IO) {
+                runCatching {
+                    val uri = android.content.ContentUris.withAppendedId(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, mediaId)
+                    if (android.os.Build.VERSION.SDK_INT >= 29) app.contentResolver.loadThumbnail(uri, android.util.Size(SHOT_PX, SHOT_PX), null).asImageBitmap()
+                    else app.contentResolver.openInputStream(uri)?.use { readLimited(it, MAX_PICTURE_BYTES) }?.let { decodePicture(it, SHOT_PX) }
+                }.getOrNull()
+            }
+            shot = bmp
+        }
+    }
+
     /** The picture with its words (a photo you keep), or the words alone (a note), or null when there is nothing to keep. */
     fun capture(source: CaptureSource, actor: String): NewCapture? {
         val words = text.trim()
@@ -227,13 +276,13 @@ class QuickCaptureModel(application: Application) : AndroidViewModel(application
                 CaptureSource.CAMERA, ItemKind.PHOTO, words, createdAt = Capturer.now(), actor = actor,
                 attachments = listOf(NewAttachment("image", pictureMime, bytes)),
             )
-            words.isNotEmpty() -> NewCapture(source, ItemKind.NOTE, words, createdAt = Capturer.now(), actor = actor)
+            words.isNotEmpty() -> NewCapture(source, ItemKind.NOTE, words, createdAt = Capturer.now(), actor = actor, attachTo = attachTo)
             else -> null
         }
     }
 
     fun clear() {
-        text = ""; picture = null; pictureFailed = false
+        text = ""; picture = null; pictureFailed = false; shot = null
         pictureBytes?.fill(0); pictureBytes = null
     }
 
@@ -253,5 +302,6 @@ class QuickCaptureModel(application: Application) : AndroidViewModel(application
     private companion object {
         const val MAX_PICTURE_BYTES = 16 * 1024 * 1024
         const val PREVIEW_PX = 1080
+        const val SHOT_PX = 192
     }
 }

@@ -56,6 +56,14 @@ class AppPrefs(context: Context) {
         get() = p.getLong("last_screenshot_id", -1L)
         set(v) { p.edit().putLong("last_screenshot_id", v).apply() }
 
+    /**
+     * "Offer a note after a screenshot" (D321): a quiet notification for 20 seconds after each screenshot kept, with "Add a note" and
+     * "Add voice". On unless the person switches it off; it only ever shows while the screenshots source is on.
+     */
+    var shotFollowUp: Boolean
+        get() = p.getBoolean("shot_follow_up", true)
+        set(v) { p.edit().putBoolean("shot_follow_up", v).apply() }
+
     var lastScreenshotAdded: Long
         get() = p.getLong("last_screenshot_added", 0L)
         set(v) { p.edit().putLong("last_screenshot_added", v).apply() }
