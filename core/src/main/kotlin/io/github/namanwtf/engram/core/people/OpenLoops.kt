@@ -13,6 +13,7 @@ import io.github.namanwtf.engram.core.model.CallType
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.search.Text
+import io.github.namanwtf.engram.core.store.CommitmentFacts
 import io.github.namanwtf.engram.core.store.Graph
 import io.github.namanwtf.engram.core.store.MemoryStore
 import kotlinx.serialization.json.Json
@@ -536,8 +537,9 @@ class OpenLoops internal constructor(private val store: MemoryStore) {
          */
         internal fun promiseSql(window: PromiseWindow, ids: Int = 0): String {
             val cols = "SELECT c.item_id, c.direction, c.entity_id, c.what, c.due_at, c.user_state, i.created_at, i.sensitivity, i.app, en.name, i.source, c.created_at "
-            val rest = "LEFT JOIN entities en ON en.id = c.entity_id AND en.user_state != 'rejected' "
-            val kept = "c.state = 'open' AND c.user_state != 'rejected' AND i.state != 'archived' AND c.confidence >= 0.5"
+            val rest = "LEFT JOIN entities en ON en.id = c.entity_id AND en.user_state != 'rejected' ${CommitmentFacts.JOIN} "
+            // the rules' other to-dos are not promises: they are Home's tasks, not open loops (D314)
+            val kept = "c.state = 'open' AND c.user_state != 'rejected' AND i.state != 'archived' AND c.confidence >= 0.5 AND ${CommitmentFacts.PROMISE_OR_HAND}"
             if (window == PromiseWindow.DATED) {
                 return cols + "FROM commitments c CROSS JOIN items i ON i.id = c.item_id " + rest +
                     "WHERE c.due_at IS NOT NULL AND c.due_at >= ? AND i.created_at < ? AND $kept"

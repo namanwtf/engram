@@ -108,14 +108,56 @@ class RuleTodosTest {
         assertFalse(f.todos(byHand).single().dueDayOnly)
     }
 
-    @Test fun aDueOnADayIsNotOverdueUntilThatDayIsOver() {
+    @Test fun aPromiseDueOnADayIsNotOverdueUntilThatDayIsOver() {
         val f = StoreFixture()
-        val item = f.note("Your electricity bill of Rs. 1,240 is due on 12 Dec. Pay by 12 Dec to avoid late fee.")
-        assertEquals(1, f.todos(item).size)
+        val item = f.note("I will pay the electricity bill by 12 Dec")
+        assertTrue(f.todos(item).single().dueDayOnly)
         f.clock = f.at(2026, 12, 12, 15)
         assertEquals("due today", f.store.cards.list().single { it.kind == CardKind.FOLLOW_UP }.subtitle)
         f.clock = f.at(2026, 12, 13, 9)
         assertEquals("was due yesterday", f.store.cards.list().single { it.kind == CardKind.FOLLOW_UP }.subtitle)
+    }
+
+    @Test fun theRulesToDosMakeNoFollowUpCardAndNoOpenLoop() {
+        val f = StoreFixture()
+        val item = f.note(bill)
+        assertEquals(1, f.todos(item).size)
+        for (day in listOf(f.at(2026, 12, 16), f.at(2026, 12, 18, 15), f.at(2026, 12, 20))) {
+            f.clock = day
+            assertTrue(f.store.cards.list().none { it.kind == CardKind.FOLLOW_UP }, "a task only: no card, so nothing of it reaches Link")
+            assertTrue(f.store.loops.list().loops.none { it.itemId == item }, "not a promise: no open loop")
+        }
+        assertEquals(0L, f.db.count("SELECT COUNT(*) FROM cards WHERE dedupe_key LIKE 'follow_up:%'"))
+    }
+
+    @Test fun aTickHoldsByItsFactWhenItsWordsChange() {
+        val f = StoreFixture()
+        val item = f.note(bill)
+        val id = f.todos(item).single().id
+        assertTrue(PromiseFixes.done(f.store, id))
+        // the amount changes in an edit, the date stays where it was: same fact, new words
+        f.store.updateItem(item, text = bill.replace("1,240", "1,300"))
+        val t = f.todos(item).single()
+        assertEquals("Pay ₹1,300", t.what)
+        assertEquals(id, t.id, "the same to-do, known by its date")
+        assertEquals("done", t.state)
+    }
+
+    @Test fun aDeletedOneStaysGoneWhenAnEditMovesItsDateAndChangesItsWords() {
+        val f = StoreFixture()
+        val item = f.note(bill)
+        assertTrue(Todos.delete(f.store, f.todos(item).single().id))
+        f.store.updateItem(item, text = "Hi. " + bill.replace("1,240", "1,300"))
+        assertTrue(f.todos(item).none { it.state == "open" }, f.todos(item).toString())
+    }
+
+    @Test fun aBillThatWasDueIsNoToDoAndNotTitledAsOne() {
+        val f = StoreFixture(); f.clock = f.at(2026, 12, 12)
+        val item = f.note("Your bill was due on 2 Dec. Please pay Rs 500 immediately.")
+        assertTrue(f.todos(item).isEmpty(), f.todos(item).toString())
+        val title = f.store.getItem(item)!!.autoTitle
+        // this year's 2 December, a Wednesday (next year's is a Thursday), said as a fact and not as something to do
+        assertTrue("Wed 2 Dec" in title && !title.startsWith("Pay"), title)
     }
 
     @Test fun aCallGetsNone() {

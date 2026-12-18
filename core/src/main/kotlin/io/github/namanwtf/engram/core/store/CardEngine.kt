@@ -275,8 +275,9 @@ class CardEngine(private val store: MemoryStore) {
     private fun followUps(now: Long): List<Card> {
         val out = ArrayList<Card>()
         val rows = db.query(
-            "SELECT c.id, c.item_id, c.direction, c.what, c.due_at, c.confidence, i.created_at, i.sensitivity, e.name, ${DueDay.DAY_ONLY} FROM commitments c JOIN items i ON i.id = c.item_id LEFT JOIN entities e ON e.id = c.entity_id ${DueDay.JOIN} " +
-                "WHERE c.state = 'open' AND c.user_state != 'rejected' AND i.state != 'archived' AND c.confidence >= 0.5",
+            "SELECT c.id, c.item_id, c.direction, c.what, c.due_at, c.confidence, i.created_at, i.sensitivity, e.name, ${CommitmentFacts.DAY_ONLY} FROM commitments c JOIN items i ON i.id = c.item_id LEFT JOIN entities e ON e.id = c.entity_id ${CommitmentFacts.JOIN} " +
+                // the rules' other to-dos (pay, renew, a code, check in, leave) are tasks only: no follow-up card, so none reaches Link (D314)
+                "WHERE c.state = 'open' AND c.user_state != 'rejected' AND i.state != 'archived' AND c.confidence >= 0.5 AND ${CommitmentFacts.PROMISE_OR_HAND}",
         ) { arrayOf<Any?>(it.getString(0), it.getString(1), it.getString(2), it.getString(3), it.getLongOrNull(4), it.getDouble(5), it.getLong(6), it.getString(7), it.getStringOrNull(8), it.getInt(9) == 1) }
         for (r in rows) {
             val cid = r[0] as String; val itemId = r[1] as String; val mine = r[2] == "mine"; val what = r[3] as String
