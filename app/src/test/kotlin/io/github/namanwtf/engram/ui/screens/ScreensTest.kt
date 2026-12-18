@@ -250,8 +250,8 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
     }
 
     @Test fun settings() = shoot("settings") { two ->
-        if (two) TwoPaneLayout(list = { SettingsList(SettingsPage.BACKUP, {}, {}, onLock = {}) }, detail = { Backup(BackupView.Hidden) }, fab = null)
-        else SettingsList(null, {}, {}, onLock = {})
+        if (two) TwoPaneLayout(list = { SettingsList(SettingsPage.BACKUP, {}, {}) }, detail = { Backup(BackupView.Hidden) }, fab = null)
+        else SettingsList(null, {}, {})
     }
 
     @Test fun backupWords() = shoot("backup-words") { two ->

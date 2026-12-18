@@ -597,6 +597,8 @@ class Vault(private val context: Context, private val clock: () -> Long = System
             // any forget deletes the briefs' digest at once and makes it again from what is left (D161)
             Briefs.attach(context, store) { refreshBriefAsync() }
             Briefs.flushAudit(context, store) // briefs posted while locked, counts only (D166)
+            // the extras decided once (D302), and whether What matters counts, before anything reads the memory
+            io.github.namanwtf.engram.extras.ExtrasMigration.run(context, store)
             briefAfterDrain = true
             runCatching { Reminders.retainOnly(context, Reminders.book(context).all().keys.filter { store.getItem(it) != null }.toSet()) }
             mirrorConsents(store)
@@ -840,7 +842,8 @@ class Vault(private val context: Context, private val clock: () -> Long = System
         runCatching { (context.applicationContext as? EngramApp)?.backups?.forgetSetup() ?: io.github.namanwtf.engram.backup.BackupPrefs(context).clear() }
         runCatching { Reminders.clearAll(context) }
         Briefs.destroy(context) // the digest and its key, the alarms and the settings of the briefs
-        (context.applicationContext as? EngramApp)?.setHideInScreenshots(true) // the settings went back to their defaults
+        // the settings went back to their defaults: the switch follows without writing one (a written value would count as the person's)
+        (context.applicationContext as? EngramApp)?.resetHideInScreenshots()
         runCatching { NotificationAccess.setListening(context, false) } // every source is off again, the listener with it
         runCatching { PlacesSource.disarm(context); FixBuffer.clear(context); CallLogSource.observe(context, false) }
         runCatching { PlacesSource.execute { runCatching { FixBuffer.clear(context) } } } // behind a fix that was still being written

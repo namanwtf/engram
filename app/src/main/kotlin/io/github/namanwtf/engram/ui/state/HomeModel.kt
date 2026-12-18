@@ -84,6 +84,8 @@ data class HomeState(
     val ranked: Map<String, Ranked> = emptyMap(),
     /** The gentle "What matters to you?" card (D170): after a few days of use, while nothing is set and "Not now" does not hold. */
     val mattersCard: Boolean = false,
+    /** What matters to me is on (D301): only then do the rows offer "Not important" and "More like this", and the card shows. */
+    val mattersOn: Boolean = true,
     /** The newest captures, whatever the chip over "Everything" says: the CAPTURES section of For you (D271). */
     val latest: List<Item> = emptyList(),
     /** The item each trip card in [cards] is about, by id: its picture goes on the card's right half (D272). */
@@ -187,7 +189,7 @@ class HomeModel(private val c: AppController, private val scope: CoroutineScope)
                 .map { (p, cand, score) -> p.also { ranked[RankKey.promise(it)] = Ranked(cand, score) } }
             // the gentle card: after a few days of use, while nothing is set
             val firstKept = db.queryOne("SELECT MIN(created_at) FROM items") { it.getLongOrNull(0) }
-            val mattersCard = firstKept != null && firstKept <= now - MATTERS_CARD_AFTER_MS && !snoozeHolds(mattersSnoozedUntil, now, MATTERS_CARD_SNOOZE_MS) && matters.isEmpty()
+            val mattersCard = matters.enabled && firstKept != null && firstKept <= now - MATTERS_CARD_AFTER_MS && !snoozeHolds(mattersSnoozedUntil, now, MATTERS_CARD_SNOOZE_MS) && matters.isEmpty()
             // which chips have something
             val counts = db.query("SELECT kind, source, COUNT(*) FROM items WHERE state != 'archived' GROUP BY kind, source") {
                 Triple(it.getString(0), it.getString(1), it.getLong(2))
@@ -239,6 +241,7 @@ class HomeModel(private val c: AppController, private val scope: CoroutineScope)
                 empty = counts.isEmpty(),
                 ranked = ranked,
                 mattersCard = mattersCard,
+                mattersOn = matters.enabled,
                 latest = itemsByIds(latestIds),
                 sources = sources,
                 oldShots = oldShots,

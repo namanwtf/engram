@@ -60,10 +60,15 @@ fun MainShell(models: SessionModels) {
     // a tapped reminder opens its memory
     LaunchedEffect(pendingOpen) { pendingOpen?.let { nav.openItem(it); controller.pendingOpen.value = null } }
     val pendingPage by controller.pendingPage.collectAsStateWithLifecycle()
-    LaunchedEffect(pendingPage) { pendingPage?.let { nav.openSettings(it); controller.pendingPage.value = null } }
+    // the pages of an extra that is off are never shown: a notification that leads to one opens Home, and a restored place loses
+    // it (D304). Dropped here, while composing and before anything below reads the stack, so not even one frame of such a page is drawn
+    val extras by models.extras.state.collectAsStateWithLifecycle()
+    val gate = NavGate(briefs = extras.briefs, matters = extras.matters)
+    if (nav.stack.any { !gate.allows(it) }) nav.drop(gate)
+    LaunchedEffect(pendingPage) { pendingPage?.let { nav.openSettings(it, gate); controller.pendingPage.value = null } }
     // a tapped brief opens the Brief screen, composed live from the open memory (D164)
     val pendingBrief by controller.pendingBrief.collectAsStateWithLifecycle()
-    LaunchedEffect(pendingBrief) { pendingBrief?.let { nav.openBrief(Detail.Brief(it.kind, it.date)); controller.pendingBrief.value = null } }
+    LaunchedEffect(pendingBrief) { pendingBrief?.let { nav.openBrief(Detail.Brief(it.kind, it.date), gate); controller.pendingBrief.value = null } }
 
     BackHandler(enabled = nav.stack.isNotEmpty() || nav.dest != Dest.HOME) { nav.back() }
 

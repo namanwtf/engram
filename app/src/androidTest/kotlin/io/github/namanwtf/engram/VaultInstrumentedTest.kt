@@ -191,6 +191,18 @@ class VaultInstrumentedTest {
         assertEquals(listOf(VaultState.UNLOCKED, VaultState.UNINITIALIZED), seen.toList())
     }
 
+    @Test fun destroyPutsHideInScreenshotsBackToItsDefaultWithoutWritingIt() {
+        val app = ctx.applicationContext as EngramApp
+        val v = Vault(ctx)
+        v.create()
+        app.setHideInScreenshots(true)
+        v.destroy()
+        assertFalse("nothing written", ctx.getSharedPreferences("engram_prefs", android.content.Context.MODE_PRIVATE).contains("hide_in_screenshots"))
+        assertEquals(AppPrefs.HIDE_DEFAULT, app.hideInScreenshots.value)
+        assertFalse("screenshots of Engram are allowed again", app.hideInScreenshots.value)
+        assertFalse(AppPrefs(ctx).hideInScreenshots)
+    }
+
     @Test fun purgeInboxRemovesWaitingEnvelopesBySource() {
         val v = Vault(ctx)
         v.create()

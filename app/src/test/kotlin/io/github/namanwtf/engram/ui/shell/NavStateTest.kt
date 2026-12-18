@@ -199,4 +199,44 @@ class NavStateTest {
         assertEquals(Detail.Brief(), decodeDetail("b:"))
         assertEquals(Detail.Brief(), decodeDetail("b:evening:2026-12-11"))
     }
+
+    // ---- the extras (D304) --------------------------------------------------------------------------------------------------------
+
+    private val off = NavGate(briefs = false, matters = false)
+
+    @Test fun aBriefNotificationOpensHomeWhileTheBriefsAreOff() {
+        val n = NavState(Dest.SETTINGS, listOf(Detail.Settings(SettingsPage.BACKUP)))
+        n.openBrief(Detail.Brief("morning", d1), off)
+        assertEquals(Dest.HOME, n.dest)
+        assertTrue(n.stack.isEmpty())
+        n.openBrief(Detail.Brief("morning", d1), NavGate.ALL)
+        assertEquals(Detail.Brief("morning", d1), n.top)
+    }
+
+    @Test fun aPageOfAnExtraThatIsOffOpensHome() {
+        for (page in listOf(SettingsPage.BRIEFS, SettingsPage.MATTERS)) {
+            val n = NavState(Dest.HOME, listOf(Detail.Item("a")))
+            n.openSettings(page, off)
+            assertEquals(Dest.HOME, n.dest, page.name)
+            assertTrue(n.stack.isEmpty(), page.name)
+        }
+        val n = NavState(Dest.HOME, emptyList())
+        n.openSettings(SettingsPage.SCREENSHOTS, off)
+        assertEquals(Dest.SETTINGS, n.dest, "the other pages open as before")
+        assertEquals(Detail.Settings(SettingsPage.SCREENSHOTS), n.top)
+        n.openSettings(SettingsPage.MATTERS, NavGate(briefs = false, matters = true))
+        assertEquals(Detail.Settings(SettingsPage.MATTERS), n.top, "each extra on its own")
+    }
+
+    @Test fun aRestoredPlaceLosesThePagesOfAnExtraThatIsOff() {
+        val saved = save(NavState(Dest.HOME, listOf(Detail.Item("a"), Detail.Brief("night", d1), Detail.Item("b"))))
+        val n = restore(saved)!!
+        n.drop(off)
+        assertEquals(listOf<Detail>(Detail.Item("a"), Detail.Item("b")), n.stack.toList())
+        val s = NavState(Dest.SETTINGS, listOf(Detail.Settings(SettingsPage.EXTRAS), Detail.Settings(SettingsPage.MATTERS)))
+        s.drop(NavGate(briefs = true, matters = false))
+        assertEquals(listOf<Detail>(Detail.Settings(SettingsPage.EXTRAS)), s.stack.toList(), "back on Extras after turning it off")
+        s.drop(NavGate.ALL)
+        assertEquals(1, s.stack.size)
+    }
 }

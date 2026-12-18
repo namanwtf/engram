@@ -23,6 +23,13 @@ class Matters internal constructor(private val store: MemoryStore) {
     /** How many taps are kept ([MAX_FEEDBACK]); a test sets a small one. */
     internal var maxFeedback: Int = MAX_FEEDBACK
 
+    /**
+     * Whether "What matters to me" is switched on (an extra of the app, D301; on unless the app says otherwise). While off it has no
+     * effect: [context] knows no people, goals or taps (the ranking falls back to due time, kind and recency), [workLabels] says nothing
+     * is work, and [record] keeps no tap. What is stored stays, in exports and backups, until it is forgotten.
+     */
+    @Volatile var enabled: Boolean = true
+
     // ---- people ------------------------------------------------------------------------------------------------------------
 
     /** The important people, oldest first, each with every name that means them. */
@@ -170,6 +177,7 @@ class Matters internal constructor(private val store: MemoryStore) {
 
     /** The labels, ready to match items (a person's label covers every name of theirs). Used by the AI rule (D174) and the briefs. */
     fun workLabels(): WorkLabels = synchronized(store.lock) {
+        if (!enabled) return WorkLabels.NONE
         val apps = HashMap<String, Label>()
         val people = HashMap<String, Label>()
         val items = HashMap<String, Label>()
@@ -201,9 +209,10 @@ class Matters internal constructor(private val store: MemoryStore) {
     /**
      * Keeps one tap on [c]. The features it teaches are worked out now ([Ranker.features]) and stored with it, so what it taught does not
      * change when a goal is edited later. The same tap on the same thing twice is one tap. Returns the event's id (for an immediate
-     * Undo), or null when [c] is not about a kept item.
+     * Undo), or null when [c] is not about a kept item, or while What matters is off ([enabled]).
      */
     fun record(c: Candidate, signal: Signal, ctx: RankContext = context()): String? = synchronized(store.lock) {
+        if (!enabled) return null
         val itemId = c.itemId ?: return null
         if (db.count("SELECT COUNT(*) FROM items WHERE id = ?", listOf(itemId)) == 0L) return null
         db.queryOne("SELECT id FROM feedback WHERE item_id = ? AND shown = ? AND signal = ?", listOf(itemId, c.kind, signal.wire)) { it.getString(0) }?.let { return it }
@@ -287,6 +296,7 @@ class Matters internal constructor(private val store: MemoryStore) {
 
     /** Everything the ranking needs, read once: people, goals, the learned weights, and the sentence model when one is loaded. */
     fun context(now: Long = store.now()): RankContext = synchronized(store.lock) {
+        if (!enabled) return RankContext(now, store.zone)
         RankContext(now, store.zone, importantPeople(), goals(), learned(), similarity())
     }
 

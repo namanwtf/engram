@@ -32,7 +32,9 @@ import io.github.namanwtf.engram.ui.privacy.PrivacyActions
 import io.github.namanwtf.engram.ui.privacy.PrivacyPage
 import io.github.namanwtf.engram.ui.privacy.SourcesPage
 import io.github.namanwtf.engram.ui.settings.SettingsList
+import io.github.namanwtf.engram.ui.settings.ExtrasContent
 import io.github.namanwtf.engram.ui.settings.SettingsPage
+import io.github.namanwtf.engram.ui.state.ExtrasState
 import io.github.namanwtf.engram.ui.settings.ShotsActions
 import io.github.namanwtf.engram.ui.settings.ScreenshotsContent
 import io.github.namanwtf.engram.ui.setup.SetupContent
@@ -112,10 +114,24 @@ class SettingsScreensTest(private val device: ScreensTest.Device, private val da
 
     @Test fun privacy() = shoot("settings-privacy", devices = ScreensTest.Device.entries) { two ->
         InSettings(SettingsPage.PRIVACY, two) {
-            PrivacyPage(SettingsFakes.privacy, SettingsFakes.lock, privacyActions, onBack = if (two) null else ({})) {
+            PrivacyPage(SettingsFakes.privacy, SettingsFakes.lock, privacyActions, onBack = if (two) null else ({}), onOpenPage = {}) {
                 AiSectionContent(SettingsFakes.aiSettings, AiStatus.NotInstalled, onMode = {}, onPersonal = {}, onCheck = {}, onApproval = {})
             }
         }
+    }
+
+    @Test fun privacyWithoutOtherApps() = shoot("settings-privacy-no-apps") {
+        PrivacyPage(SettingsFakes.privacy.copy(linkApps = emptyList(), pending = emptyList(), callers = emptyList()), SettingsFakes.lock, privacyActions, onBack = {}, onOpenPage = {}) {
+            AiSectionContent(SettingsFakes.aiSettings, AiStatus.NotInstalled, onMode = {}, onPersonal = {}, onCheck = {}, onApproval = {})
+        }
+    }
+
+    @Test fun extras() = shoot("settings-extras", devices = ScreensTest.Device.entries) { two ->
+        InSettings(SettingsPage.EXTRAS, two) { ExtrasContent(ExtrasState(), onBriefs = {}, onMatters = {}, onBack = if (two) null else ({}), onOpenPage = {}) }
+    }
+
+    @Test fun extrasOn() = shoot("settings-extras-on") {
+        ExtrasContent(ExtrasState(briefs = true, matters = true), onBriefs = {}, onMatters = {}, onBack = {}, onOpenPage = {})
     }
 
     @Test fun lockSettings() = shoot("settings-lock") { LockPage(SettingsFakes.lock, privacyActions, onBack = {}) }

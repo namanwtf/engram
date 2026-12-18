@@ -25,6 +25,8 @@ class OldScreenshotsRouteTest {
     @Test fun theReviewIsReachedFromScreenshotsNotListedOnItsOwn() {
         assertFalse(SettingsPage.OLD_SCREENSHOTS.listed)
         assertTrue(SettingsPage.SCREENSHOTS.listed)
-        assertTrue(SettingsPage.entries.filter { it.listed }.size == SettingsPage.entries.size - 1)
+        // the list's rows are exactly its groups' pages (D303): the review is none of them
+        assertEquals(SettingsPage.entries.filter { it.listed }.toSet(), io.github.namanwtf.engram.ui.settings.SettingsGroups.flatMap { it.second }.toSet())
+        assertFalse(io.github.namanwtf.engram.ui.settings.SettingsGroups.any { SettingsPage.OLD_SCREENSHOTS in it.second })
     }
 }

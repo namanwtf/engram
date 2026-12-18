@@ -48,12 +48,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -318,7 +320,7 @@ fun HomeContent(
             when {
                 searching -> SearchResults(query, found, selectedItemId, actions, ai)
                 state.failed -> LoadError(actions::retry)
-                tab == HomeTab.FOR_YOU -> ForYou(state, backupCard, selectedItemId, actions, ai.on, setup)
+                tab == HomeTab.FOR_YOU -> CompositionLocalProvider(LocalFeedbackOn provides state.mattersOn) { ForYou(state, backupCard, selectedItemId, actions, ai.on, setup) }
                 else -> Everything(state, filter, selectedItemId, actions)
             }
         }
@@ -517,6 +519,9 @@ private fun ForYou(state: HomeState, backupCard: Boolean, selectedItemId: String
     }
 }
 
+/** Whether the rows of For you offer "Not important" and "More like this": only while What matters to me is on (D301). */
+private val LocalFeedbackOn = staticCompositionLocalOf { true }
+
 /**
  * "See all" under CAPTURES: the Everything tab with every capture. The chip is put back to All first: the tab keeps the last chip, so
  * after People or Screenshots it would open on that list instead.
@@ -706,7 +711,7 @@ private fun MenuPopup(open: Boolean, onClose: () -> Unit, entries: List<MenuEntr
 
 /** "Not important" and "More like this" (D173), for a thing the ranking showed. */
 @Composable
-private fun feedbackEntries(ranked: Ranked?, actions: HomeActions): List<MenuEntry> = if (ranked == null) emptyList() else listOf(
+private fun feedbackEntries(ranked: Ranked?, actions: HomeActions): List<MenuEntry> = if (ranked == null || !LocalFeedbackOn.current) emptyList() else listOf(
     MenuEntry(stringResource(R.string.feedback_not_important), Icons.Outlined.ThumbDown) { actions.feedback(ranked, Signal.LESS) },
     MenuEntry(stringResource(R.string.feedback_more), Icons.Outlined.ThumbUp) { actions.feedback(ranked, Signal.MORE) },
 )

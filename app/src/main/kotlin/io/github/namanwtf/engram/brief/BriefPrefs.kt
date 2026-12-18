@@ -30,6 +30,13 @@ class BriefPrefs(context: Context) : BriefLedger {
             putString("mode", s.mode.wire)
         }
 
+    /**
+     * What the person chose for the two briefs, or null when they never saved a choice: the switches are written only when the person
+     * saves the settings ([settings]'s setter), so an install that kept the defaults has neither key. Read once by the extras (D302).
+     */
+    fun personChoice(): Pair<Boolean, Boolean>? =
+        if (!p.contains("morning_on") && !p.contains("night_on")) null else p.getBoolean("morning_on", true) to p.getBoolean("night_on", true)
+
     override fun lastHandled(kind: BriefKind): LocalDate? = p.getString("handled_${kind.wire}", null)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
 
     override fun posted(kind: BriefKind, date: LocalDate, at: Long, counts: Map<String, Int>) {

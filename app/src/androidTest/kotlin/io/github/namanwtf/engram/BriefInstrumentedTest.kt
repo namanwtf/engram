@@ -40,7 +40,8 @@ import java.time.ZoneId
 
 /**
  * The briefs on a real device (D162, D163): the notification is private, and its public version, the one the lock screen shows, names
- * nothing; and a due brief is posted from the sealed digest while the memory is locked.
+ * nothing; a due brief is posted from the sealed digest while the memory is locked; and while the extra "Morning brief and night
+ * review" is off (D300, the default for a new memory) nothing is armed or posted.
  */
 @RunWith(AndroidJUnit4::class)
 class BriefInstrumentedTest {
@@ -61,6 +62,9 @@ class BriefInstrumentedTest {
         for (id in listOf(BriefAlarms.REQUEST_MORNING, BriefAlarms.REQUEST_NIGHT)) waitFor { nm.cancel(id); if (posted(id) == null) true else null }
         app.vault.destroy()
     }
+
+    /** The person turned the extra on (Settings, Extras): a new memory has it off (D302). */
+    private fun briefsOn() { AppPrefs(ctx).extraBriefs = true }
 
     private fun posted(id: Int): Notification? = nm.activeNotifications.firstOrNull { it.id == id }?.notification
 
@@ -100,6 +104,7 @@ class BriefInstrumentedTest {
     }
 
     @Test fun aDueBriefIsPostedFromTheDigestWhileTheMemoryIsLocked() {
+        briefsOn()
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         val slot = BriefSchedule.slot(BriefKind.MORNING, today, BriefSchedule.MORNING_DEFAULT, zone)
@@ -126,11 +131,14 @@ class BriefInstrumentedTest {
     }
 
     @Test fun withoutAMemoryNothingIsArmedOrPosted() {
+        briefsOn()
         BriefAlarms.arm(ctx)
         assertTrue(BriefAlarms.isArmed(ctx, BriefKind.MORNING) && BriefAlarms.isArmed(ctx, BriefKind.NIGHT))
         app.vault.destroy()
         // deleting the memory leaves the briefs disarmed, and nothing arms them again while there is no memory
         assertFalse(BriefAlarms.isArmed(ctx, BriefKind.MORNING) || BriefAlarms.isArmed(ctx, BriefKind.NIGHT))
+        // the deletion put the preferences back to their defaults; with the extra on again, only the missing memory stops them
+        briefsOn()
         BriefAlarms.arm(ctx)
         assertFalse(BriefAlarms.isArmed(ctx, BriefKind.MORNING) || BriefAlarms.isArmed(ctx, BriefKind.NIGHT))
         // an alarm that was already on its way finds no memory: nothing is posted, and nothing is handled
@@ -139,6 +147,32 @@ class BriefInstrumentedTest {
         assertTrue(BriefReceiver.fire(ctx, BriefKind.MORNING, now = slot.at + 60_000L, zone = zone) is BriefFire.Outcome.NotDue)
         assertNull(posted(BriefAlarms.REQUEST_MORNING))
         assertNull(BriefPrefs(ctx).lastHandled(BriefKind.MORNING))
+    }
+
+    @Test fun whileTheExtraIsOffADueBriefIsNotPostedAndNothingIsArmed() {
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        val slot = BriefSchedule.slot(BriefKind.MORNING, today, BriefSchedule.MORNING_DEFAULT, zone)
+        val part = DigestPart(today.toString(), slot.at - 3_600_000L, mapOf(DigestCounts.PROMISES_DUE to 1), listOf("Due today: return the book"))
+        // a new memory has the extra off (D302), whatever the briefs' own settings say
+        assertFalse(io.github.namanwtf.engram.extras.Extras.briefsOn(ctx))
+        BriefAlarms.arm(ctx)
+        assertFalse(BriefAlarms.isArmed(ctx, BriefKind.MORNING) || BriefAlarms.isArmed(ctx, BriefKind.NIGHT))
+        app.vault.lock()
+        app.vault.drain()
+        assertEquals(VaultState.LOCKED, app.vault.state.value)
+        BriefPrefs(ctx).clear()
+        // a digest that would be due (as if written before the extra was turned off) and an alarm that still comes
+        BriefDigests.of(ctx).write(BriefDigest(mode = BriefMode.LINES.wire, morning = part))
+        assertTrue(BriefReceiver.fire(ctx, BriefKind.MORNING, now = slot.at + 60_000L, zone = zone) is BriefFire.Outcome.NotDue)
+        assertTrue("nothing is posted", gone(BriefAlarms.REQUEST_MORNING))
+        assertNull(BriefPrefs(ctx).lastHandled(BriefKind.MORNING))
+        assertTrue(BriefPrefs(ctx).pendingAudit().isEmpty())
+        assertFalse(BriefAlarms.isArmed(ctx, BriefKind.MORNING) || BriefAlarms.isArmed(ctx, BriefKind.NIGHT))
+        // turned on, the same alarm posts it: the switch was all that stopped it
+        briefsOn()
+        assertTrue(BriefReceiver.fire(ctx, BriefKind.MORNING, now = slot.at + 60_000L, zone = zone) is BriefFire.Outcome.Posted)
+        assertNull(app.vault.session)
     }
 
     @Test fun anyForgetTakesAShownBriefAway() {

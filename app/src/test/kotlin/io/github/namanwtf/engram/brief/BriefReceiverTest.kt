@@ -25,8 +25,10 @@ class BriefReceiverTest {
             Regex("""\bMemoryStore\b"""), Regex("""\bSqlCipher"""), Regex("""\bSqlDb\b"""), Regex("""\.engram\.(?:vault\.(?!KeystoreWrapper\b)|store\b)"""), Regex("""context\.engram\b"""),
             Regex("""\bBriefs\."""), Regex("""core\.store\."""),
         )
-        for (name in alarmSide) {
-            val code = File(dir, name).readLines().filterNot { it.trimStart().startsWith("*") || it.trimStart().startsWith("/**") || it.trimStart().startsWith("//") }.joinToString("\n")
+        // the extras' switch (D300) is read by the alarm side too: preferences only
+        for (file in alarmSide.map { File(dir, it) } + File(dir, "../extras/Extras.kt")) {
+            val name = file.name
+            val code = file.readLines().filterNot { it.trimStart().startsWith("*") || it.trimStart().startsWith("/**") || it.trimStart().startsWith("//") }.joinToString("\n")
             for (r in forbidden) assertTrue(r.find(code) == null, "$name must not use ${r.pattern}: ${r.find(code)?.value}")
         }
         // the only thing the receiver builds is BriefFire, from interfaces
@@ -58,9 +60,10 @@ class BriefReceiverTest {
     @Test fun nothingIsArmedOrFiredWithoutAMemoryOrWhenPostingIsRefused() {
         // the receiver looks for the memory before it touches the digest; arm() before it arms anything
         val receiver = File(dir, "BriefReceiver.kt").readText()
-        assertTrue(receiver.indexOf("if (!BriefAlarms.memoryExists(context)) { BriefAlarms.cancel(context); return BriefFire.Outcome.NotDue }") in 0 until receiver.indexOf("BriefDigests.of(context)"))
+        // and both look at the extra "Morning brief and night review" (D300) before anything else
+        assertTrue(receiver.indexOf("if (!BriefAlarms.memoryExists(context) || !Extras.briefsOn(context)) { BriefAlarms.cancel(context); return BriefFire.Outcome.NotDue }") in 0 until receiver.indexOf("BriefDigests.of(context)"))
         val alarms = File(dir, "BriefAlarms.kt").readText()
-        assertTrue(alarms.indexOf("if (!memoryExists(context) || !BriefNotifier.allowed(context)) { cancel(context); return }") in 0 until alarms.indexOf("setWindow("))
+        assertTrue(alarms.indexOf("if (!memoryExists(context) || !Extras.briefsOn(context) || !BriefNotifier.allowed(context)) { cancel(context); return }") in 0 until alarms.indexOf("setWindow("))
         // the receiver lets Android wait for its work and always says it is done
         assertTrue(receiver.contains("goAsync()") && receiver.contains("finally {") && receiver.contains("pending.finish()"))
     }

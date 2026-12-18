@@ -6,10 +6,35 @@
     <string name="ui_about_source">About %1$s</string>
     <string name="ui_only_on_phone">Only on this phone.</string>
 
-    <string name="settings_group_you">You</string>
-    <string name="settings_group_keeps">What Engram keeps</string>
+    <!-- the groups of Settings (D303) -->
+    <string name="settings_group_capture">Capture</string>
+    <string name="settings_group_ai">AI</string>
     <string name="settings_group_safety">Safety</string>
-    <string name="settings_group_advanced">Advanced</string>
+    <string name="settings_extras">Extras</string>
+
+    <!-- Settings, Extras (D300, D301): one switch each, off for a new memory -->
+    <string name="extras_briefs">Morning brief and night review</string>
+    <string name="extras_briefs_body">A short notification in the morning and at night: what is coming, what is open, what can go.</string>
+    <string name="extras_briefs_open">Times and what they show</string>
+    <string name="extras_matters">What matters to me</string>
+    <string name="extras_matters_body">Important people and goals come first on For you, and \"Not important\" and \"More like this\" teach it. Off, For you goes by due time and by what is newest.</string>
+    <string name="extras_matters_open">People, goals and labels</string>
+    <string name="extras_foot">Extras are off until you turn them on. Turned off, one stops at once and keeps what it knows, in your memory, your exports and your backups. Forget everything removes it.</string>
+
+    <!-- the activity log: an extra switched on or off (D302) -->
+    <string name="audit_action_extra">Extras</string>
+    <string name="audit_extra_briefs_on">Morning brief and night review: on</string>
+    <string name="audit_extra_briefs_off">Morning brief and night review: off</string>
+    <string name="audit_extra_matters_on">What matters to me: on</string>
+    <string name="audit_extra_matters_off">What matters to me: off</string>
+    <string name="audit_extra_was_used">Kept on, as you used it before</string>
+    <string name="audit_extra_was_unused">Off, as it was not used before</string>
+
+    <!-- Privacy and lock (D303) -->
+    <string name="privacy_lock_now">Lock Engram now</string>
+    <string name="privacy_lock_row_body">When Engram locks, and the screen lock it asks for</string>
+    <string name="privacy_apps_row_body">Apps you let read your memory, and any still asking</string>
+    <string name="audit_log_row_body">What Engram and other apps did, without what it was about</string>
     <string name="settings_calls_places">Calls and places</string>
     <string name="settings_lock">Lock</string>
 

@@ -67,6 +67,28 @@ internal fun decodeDetail(s: String): Detail? = when {
 }
 
 /**
+ * Which pages the extras that are on allow (D300, D301, D304). The brief and the briefs' settings need the briefs; the What matters
+ * page needs What matters. A page of an extra that is off is never opened, from a notification or from saved state: it is Home instead.
+ */
+data class NavGate(val briefs: Boolean, val matters: Boolean) {
+    fun allows(detail: Detail): Boolean = when (detail) {
+        is Detail.Brief -> briefs
+        is Detail.Settings -> allows(detail.page)
+        else -> true
+    }
+
+    fun allows(page: SettingsPage): Boolean = when (page) {
+        SettingsPage.BRIEFS -> briefs
+        SettingsPage.MATTERS -> matters
+        else -> true
+    }
+
+    companion object {
+        val ALL = NavGate(briefs = true, matters = true)
+    }
+}
+
+/**
  * Where the person is: a destination and a stack of opened things. It is saved with the Activity state, so rotating or folding the phone
  * keeps the place. Only ids are saved (no memory text goes into saved state).
  */
@@ -98,6 +120,18 @@ class NavState(initialDest: Dest, initialStack: List<Detail>) {
         val top = top
         if (top is Detail.Brief) stack[stack.lastIndex] = detail else stack.add(detail)
     }
+
+    /** A tapped notification's page ([openSettings]), unless [gate] does not allow it: then Home, with nothing open. */
+    fun openSettings(page: SettingsPage, gate: NavGate) { if (gate.allows(page)) openSettings(page) else go(Dest.HOME) }
+
+    /** A tapped brief ([openBrief]), unless the briefs are off: then Home, with nothing open. */
+    fun openBrief(detail: Detail.Brief, gate: NavGate) { if (gate.allows(detail)) openBrief(detail) else go(Dest.HOME) }
+
+    /**
+     * Closes what [gate] no longer allows (an extra was turned off, or the place was restored from before it was): each such page
+     * goes from the stack, and what it was opened from stays.
+     */
+    fun drop(gate: NavGate) { stack.removeAll { !gate.allows(it) } }
 
     /** Back: closes the top thing, then leaves Settings for Home. False when there is nowhere left to go back to. */
     fun back(): Boolean {

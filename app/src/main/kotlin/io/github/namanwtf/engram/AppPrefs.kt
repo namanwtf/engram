@@ -200,6 +200,24 @@ class AppPrefs(context: Context) {
         get() = p.getBoolean("battery_ignored_seen", false)
         set(v) { p.edit().putBoolean("battery_ignored_seen", v).apply() }
 
+    /**
+     * The extra "Morning brief and night review" (D300), or null when nothing was decided yet: an install from before the extras,
+     * not opened since ([io.github.namanwtf.engram.extras.Extras.briefsOn] then reads what the person chose for the briefs themselves).
+     */
+    var extraBriefs: Boolean?
+        get() = if (p.contains(KEY_EXTRA_BRIEFS)) p.getBoolean(KEY_EXTRA_BRIEFS, false) else null
+        set(v) { p.edit().apply { if (v == null) remove(KEY_EXTRA_BRIEFS) else putBoolean(KEY_EXTRA_BRIEFS, v) }.apply() }
+
+    /** The extra "What matters to me" (D301): off unless the person turned it on, or used it before the extras (the migration, D302). */
+    var extraMatters: Boolean
+        get() = p.getBoolean(KEY_EXTRA_MATTERS, false)
+        set(v) { p.edit().putBoolean(KEY_EXTRA_MATTERS, v).apply() }
+
+    /** The extras were decided once for this memory, at its first opening by a version that has them (D302). */
+    var extrasDecided: Boolean
+        get() = p.getBoolean("extras_decided", false)
+        set(v) { p.edit().putBoolean("extras_decided", v).apply() }
+
     fun clear() { p.edit().clear().apply() }
 
     companion object {
@@ -207,6 +225,8 @@ class AppPrefs(context: Context) {
 
         /** "Hide Engram in screenshots and recent apps" for a person who never used the switch: off (D261). */
         const val HIDE_DEFAULT = false
+        const val KEY_EXTRA_BRIEFS = "extra_briefs"
+        const val KEY_EXTRA_MATTERS = "extra_matters"
 
         /** The switch from what is stored: the person's own choice when there is one (null: never used), else [HIDE_DEFAULT]. */
         fun hideFrom(stored: Boolean?): Boolean = stored ?: HIDE_DEFAULT

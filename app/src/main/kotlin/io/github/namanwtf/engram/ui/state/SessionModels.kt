@@ -29,6 +29,8 @@ class SessionModels(val controller: AppController, val scope: CoroutineScope) {
     val day = DayModel(controller, scope, item, local)
     /** The morning brief and the night review (D160 to D169): the Brief screen, composed live, and the briefs' settings. */
     val brief = BriefModel(controller, scope)
+    /** Settings, Extras (D300, D301): the briefs and What matters, each off until the person turns it on. */
+    val extras = ExtrasModel(controller, scope)
 
     /** Screenshots (D190 to D192): the image setting, "Read now" for the ones that wait, and the review of old images. */
     val shots = ShotsModel(controller, scope)

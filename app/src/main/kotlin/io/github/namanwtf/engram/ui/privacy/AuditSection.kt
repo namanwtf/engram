@@ -81,11 +81,12 @@ private fun AuditRow(e: AuditEntry) {
                 add(Format.dateTime(e.ts))
                 auditDataClass(e.dataClass)?.let { add(it) }
                 if (e.n > 0) add(pluralStringResource(R.plurals.audit_items, e.n, e.n))
-                add(stringResource(if (e.allowed) R.string.audit_allowed else R.string.audit_refused))
+                if (showsOutcome(e.action)) add(stringResource(if (e.allowed) R.string.audit_allowed else R.string.audit_refused))
             }.joinToString(" · "),
         )
         if (e.action == AuditAction.AI_GENERATE) aiAuditLine(e)?.let { add(it) }
         if (e.action == AiModel.SETTING) aiSettingLine(e.detail)?.let { add(it) }
+        if (e.action == io.github.namanwtf.engram.extras.ExtrasMigration.AUDIT_ACTION) addAll(extraLines(e.detail))
         // the stored detail is English text of the engine: shown only for actions this screen does not know by name
         if (known == null && e.detail.isNotBlank()) add(e.detail)
     }
@@ -133,8 +134,34 @@ private fun aiSettingLine(detail: String): String? {
     return stringResource(res)
 }
 
+/**
+ * Whether a row says "Allowed" or "Refused". A setting that was changed (an extra, by the person or decided once by Engram, or the AI
+ * settings) was not asked for by anyone, so it has no outcome: the row says what it was changed to.
+ */
+internal fun showsOutcome(action: String): Boolean = action != io.github.namanwtf.engram.extras.ExtrasMigration.AUDIT_ACTION && action != AiModel.SETTING
+
+/** An extra switched on or off (D300 to D302): which, and, when Engram decided it once, whether it was in use before. */
+@Composable
+private fun extraLines(detail: String): List<String> {
+    val parts = detail.split(';')
+    val which = when (parts.first()) {
+        "briefs=on" -> R.string.audit_extra_briefs_on
+        "briefs=off" -> R.string.audit_extra_briefs_off
+        "matters=on" -> R.string.audit_extra_matters_on
+        "matters=off" -> R.string.audit_extra_matters_off
+        else -> return emptyList()
+    }
+    val was = when (parts.getOrNull(1)) {
+        "was=used" -> R.string.audit_extra_was_used
+        "was=unused" -> R.string.audit_extra_was_unused
+        else -> null
+    }
+    return listOfNotNull(stringResource(which), was?.let { stringResource(it) })
+}
+
 @androidx.annotation.StringRes
 private fun auditActionRes(action: String): Int? = when (action) {
+    io.github.namanwtf.engram.extras.ExtrasMigration.AUDIT_ACTION -> R.string.audit_action_extra
     AuditAction.AI_GENERATE -> R.string.audit_action_ai
     AuditAction.OPEN_IN_ATOM -> R.string.audit_action_open_in_atom
     AiModel.SETTING -> R.string.audit_action_ai_setting

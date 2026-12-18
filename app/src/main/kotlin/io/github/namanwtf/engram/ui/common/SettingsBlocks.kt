@@ -195,6 +195,22 @@ fun ArrowRow(
 }
 
 /**
+ * A row that does something at once rather than open a page ("Lock Engram now"): an [ArrowRow] without the arrow, one 56 dp target that
+ * TalkBack reads as a button.
+ */
+@Composable
+fun ActionRow(title: String, onClick: () -> Unit, modifier: Modifier = Modifier, summary: String? = null, icon: ImageVector? = null) {
+    val colors = MiuixTheme.colorScheme
+    BasicComponent(
+        modifier = modifier.heightIn(min = 56.dp).clickable(role = Role.Button, onClick = onClick),
+        startAction = icon?.let { i -> { RowIcon(i) } },
+    ) {
+        Text(title, fontSize = 17.sp, fontWeight = FontWeight.Medium, color = colors.onSurface)
+        if (summary != null) Text(summary, fontSize = 14.sp, color = colors.onSurfaceVariantSummary)
+    }
+}
+
+/**
  * A row that is a switch as a whole (miuix's switch, drawn in a BasicComponent): the row is the one TalkBack node, a switch with its
  * on or off state, so the switch is never a second, smaller target. [info] adds a 48 dp "About" button before the switch (named
  * [infoDescription]) that opens the longer explanation; [warning] is a line in red under the summary (access that was lost).
