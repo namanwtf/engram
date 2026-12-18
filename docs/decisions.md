@@ -2333,8 +2333,8 @@ screenshot's item (`ShotNotes`): a typed note's words go into the screenshot's t
 line); a voice note's recording, its transcript and its waiting transcription move to the screenshot (its typed words become the
 title), so the transcript becomes the screenshot's text and its page shows the player and the transcript under "Your note"; the
 person's hand-written to-dos move too; the screenshot's event log gets an `update` with the note's source and consent; the note's own
-item is then removed with everything derived from it (`Forgetter.forgetItems` without a tombstone or a "forget" line: the audit says
-`join_screenshot`, "Added a note to its screenshot"). It is one transaction: the note has joined, or it is still there on its own.
+item is then removed with everything derived from it (`Forgetter.forgetItems`, quiet: no tombstone, no "forget" line, and a brief
+on screen or its digest is not touched; the audit says `join_screenshot`, "Added a note to its screenshot"). It is one transaction: the note has joined, or it is still there on its own.
 Order does not matter: the inbox is filed oldest first and the screenshot is sealed before the offer shows, so the screenshot is
 normally there first, but when its envelope fails once and is filed at the next drain, the note is kept on its own and a wait is
 noted (one `meta` row, `shot_wait:<hash of the key>:<note id>`, no content, removed when the note is forgotten, never exported); the

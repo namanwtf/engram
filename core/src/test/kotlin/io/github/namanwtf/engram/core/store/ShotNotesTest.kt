@@ -54,6 +54,8 @@ class ShotNotesTest {
     private fun audits(action: String) = f.db.count("SELECT COUNT(*) FROM audit WHERE action = ?", listOf(action))
 
     @Test fun aNoteFiledAfterItsScreenshotJoinsIt() {
+        var forgets = 0
+        f.store.forgetter.onAnyForget = { forgets++ }
         val shotEnv = put(shot("k1"))
         val noteEnv = put(note("Refund the cab fare", "k1"))
         assertEquals(listOf(Filed.STORED, Filed.STORED), drain(shotEnv, noteEnv))
@@ -66,6 +68,7 @@ class ShotNotesTest {
         assertEquals(1L, f.db.count("SELECT COUNT(*) FROM events WHERE item_id = ? AND source = 'manual' AND kind = 'update'", listOf(s)))
         assertEquals(1L, audits(ShotNotes.JOINED))
         assertEquals(0L, audits("forget"))
+        assertEquals(0, forgets, "a join is not a forget: the brief's digest is left alone")
         // a second note goes under the first
         drain(put(note("and the hotel", "k1")))
         assertEquals("Refund the cab fare\n\nand the hotel", textOf(s))

@@ -168,9 +168,10 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
      * Forgets [ids] and everything derived from them. [actor] is who asked (the person, or a source that no longer has the item).
      * With [tombstone], an item that came with a source key (a calendar instance) leaves the hash of that key behind so its source
      * does not bring it back. With [compactNow] = false the file is not rewritten now: compaction is noted as due and done at the next
-     * forget the person asks for, or at an unlock while the phone is charging (see [compactIfNeeded]).
+     * forget the person asks for, or at an unlock while the phone is charging (see [compactIfNeeded]). [quiet]: a note that joined its
+     * screenshot (D320), not a forget: no "forget" line in the audit (the join has its own) and the brief's digest is left alone.
      */
-    fun forgetItems(ids: List<String>, why: String = "item", actor: String = "user", tombstone: Boolean = true, compactNow: Boolean = true, audited: Boolean = true): ForgetReport = synchronized(store.lock) {
+    fun forgetItems(ids: List<String>, why: String = "item", actor: String = "user", tombstone: Boolean = true, compactNow: Boolean = true, quiet: Boolean = false): ForgetReport = synchronized(store.lock) {
         if (ids.isEmpty()) return ForgetReport(0, 0)
         val files = ArrayList<String>()
         db.transaction {
@@ -215,12 +216,12 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
             // and a request about to hand one of them to Atom does not
             AiInFlight.forgotten(ids)
             db.execute("DELETE FROM forget_lock")
-            if (audited) store.audit.log(actor, "forget", why, why, ids.size)
+            if (!quiet) store.audit.log(actor, "forget", why, why, ids.size)
         }
         ids.forEach { store.vectors.remove(it) }
         files.forEach { runCatching { blobs.delete(it) } }
         runCatching { onForgotten?.invoke(ids) }
-        runCatching { onAnyForget?.invoke(false) }
+        if (!quiet) runCatching { onAnyForget?.invoke(false) } // a note joining its screenshot (D320) forgot nothing the brief showed
         if (compactNow) compact() else db.execute("INSERT INTO meta(key, value) VALUES('compact_due', '1') ON CONFLICT(key) DO UPDATE SET value = '1'")
         ForgetReport(ids.size, files.size)
     }

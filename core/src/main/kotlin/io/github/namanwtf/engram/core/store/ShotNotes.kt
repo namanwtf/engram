@@ -107,7 +107,7 @@ internal class ShotNotes(private val store: MemoryStore) {
                 "INSERT INTO events(id, ts, source, kind, sensitivity, consent, app, item_id) SELECT ?, ts, source, 'update', ?, consent, app, ? FROM events WHERE item_id = ? AND kind = 'capture' ORDER BY seq LIMIT 1",
                 listOf(Ids.new(store.now()), sens.wire, shotId, noteId),
             )
-            store.forgetter.forgetItems(listOf(noteId), why = JOINED, actor = "engram", tombstone = false, compactNow = false, audited = false)
+            store.forgetter.forgetItems(listOf(noteId), why = JOINED, actor = "engram", tombstone = false, compactNow = false, quiet = true)
             store.reclassify(shotId)
             store.analyze(shotId)
             store.audit.log("engram", JOINED, sens.wire, note.source, 1)
