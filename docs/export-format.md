@@ -1,4 +1,4 @@
-# Engram export format, version 1
+# Engram export format, versions 1 and 2
 
 An export is one file that holds a whole memory: the event log, the items with their files, the people and places with the
 corrections the person made, what they did with cards, and which capture sources they switched off. It is written by
@@ -9,6 +9,10 @@ Automatic backups (decisions D130 to D139) are named `engram-backup-<set>-<UTC t
 made with "Back up now" is an export in this format; the nightly one, made while Engram is locked, is a vault snapshot in **snapshot
 format 1** (the last section below). The restore screen tells them apart by their first four bytes (`ENGX` or `ENGS`).
 
+Engram writes **format 2** (database schema 10) and reads formats 1 and 2. Format 2 is format 1 with one more field at the end of
+a commitment's record, who wrote it (`origin`, D352); everything else below holds for both. An older Engram, which reads format 1
+only, refuses a format 2 file as made by a newer Engram.
+
 The format is meant to be reused later (a sync between two phones of the same person would send the same records). Nothing in this
 version talks to a network: Engram has no network permission.
 
@@ -16,7 +20,7 @@ version talks to a network: Engram has no network permission.
 
 ```
 "ENGX"                      4 bytes, ASCII
-format                      1 byte  = 1
+format                      1 byte  = 2 (1 in files of schemas 5 to 9)
 header length               2 bytes, big endian, at most 4096
 header                      UTF-8 text, "key=value\n" lines in the fixed order below
 body                        one STREAM-AEAD stream (docs/threat-model.md, "Files"): "ENGF" | 1 | 16 | salt (16) | chunks
@@ -29,8 +33,8 @@ Exactly these lines, in this order, each ending in `\n`. A reader refuses a miss
 | Key | Value |
 | --- | --- |
 | `engram-export` | `1` |
-| `format` | `1` (the same as the format byte) |
-| `schema` | the database schema that format 1 holds: `9` when written (`ExportFormat.FORMAT1_SCHEMA`); a reader accepts `5` to `9` and refuses any other value, as older or newer |
+| `format` | `2` (the same as the format byte); `1` in a format 1 file |
+| `schema` | the database schema the file holds: `10` when written (`ExportFormat.SCHEMA`). A reader accepts `10` in format 2 and `5` to `9` in format 1 (`FORMAT1_MIN_SCHEMA` to `FORMAT1_SCHEMA`) and refuses any other value, as older or newer |
 | `created` | milliseconds since 1970 (UTC) when the export started |
 | `export_id` | 16 random bytes, hex: names this export, and salts its key |
 | `kdf` | `hkdf-sha256` |
@@ -123,7 +127,7 @@ never lowered by a restore.
 FILE_BEGIN, its FILE_DATA pieces in order, FILE_END; then END; then the end of the stream. Anything out of order, a FILE_DATA outside
 a file, a row after the first file, a file for an item that is not in the export, a second END or data after END is refused.
 
-### Tables of format 1
+### Tables of formats 1 and 2
 
 | Code | Table | Columns (in order) | What the writer puts in |
 | --- | --- | --- | --- |
@@ -133,7 +137,7 @@ a file, a row after the first file, a file for an item that is not in the export
 | 4 | entity_aliases | entity_id, alias_norm | all |
 | 5 | extractions | id, item_id, kind, value, span_start, span_end, confidence (double), extractor, epoch_ms?, attrs, user_state, created_at | all except what the rules found and nobody judged (`user_state = 'auto' AND extractor LIKE 'extractor:%'`): so the person's confirmed, corrected and rejected facts, and the facts a source stated (a calendar event's time, place, attendees: extractor `source:calendar`), and the rules' fact of a promise the person judged (`kind = 'promise'` that a commitment with `user_state != 'auto'` points at). The restore keeps such a promise fact only until the analysis, which keeps its id when it finds it again and deletes it when it does not, so a promise in the person's own words stays tied to it and is not made a second time; an older Engram drops it, as it always did |
 | 6 | links | id, src_type, src_id, rel, dst_type, dst_id, confidence (double), item_id?, extraction_id?, how, created_at, user_state | all except automatic extractor links |
-| 7 | commitments | id, item_id, extraction_id?, direction, entity_id?, what, due_at?, state, confidence (double), created_at, user_state | judged by the user (among them the to-dos written by hand, `kept`, schema 9), or no longer open |
+| 7 | commitments | id, item_id, extraction_id?, direction, entity_id?, what, due_at?, state, confidence (double), created_at, user_state, origin (format 2 only) | judged by the user (among them the to-dos written by hand, `kept`, schema 9), written or edited by the person (`origin = 'person'`), or no longer open. `origin` is `rules`, `atom` or `person` (schema 10, D351); a `kept` row is always `person`, and a `person` row is never `auto` |
 | 8 | capture_consents | source, enabled, updated_at, detail, identity? | all (per source, per app `notification:<package>`, per calendar `calendar:<id>` with the identity it was given for) |
 | 9 | source_tombstones | source, key_hash, created_at | all: the SHA-256 (hex) of the source key of each item forgotten on its own |
 | 10 | transcripts | item_id, attachment_id, model_id, language, confidence (double), created_at, updated_at, user_state | all |
@@ -156,12 +160,18 @@ target form, the feedback's item and goal in the file). Schema 8 only added tabl
 screenshot, D192, D193), in the same way: each file kind also knows the schema it came with (`FILE_KINDS_SINCE`), so a file of an
 earlier schema that holds either is refused as damaged. Schema 9 changed no table: it only allowed the user state `kept` on a
 commitment (a to-do the person wrote by hand, D281, D285), so a file of an earlier schema that holds one is refused as damaged, and
-an older Engram refuses a schema 9 file as made by a newer Engram rather than calling it damaged. Source keys and consent identities
+an older Engram refuses a schema 9 file as made by a newer Engram rather than calling it damaged. Schema 10 added a column to a
+table, which format 1 cannot carry, so it is format 2 (D352): a commitment's record ends with `origin`, and a reader decodes a
+record with the columns of the file's own schema (`Col.since`), so a format 1 record has eleven fields and a format 2 record twelve;
+any other count is damage. A commitment from a format 1 file is restored with origin `person` when it is a hand-written to-do
+(`kept`) and `rules` otherwise, as the migration to schema 10 sets them; a to-do the person reworded before schema 10 (`corrected`)
+is the rules' there too, since nothing then said who wrote its words. Schema 10's other table, `digests` (what Atom's on-device
+model made of a capture, D350), is not exported: it is made again from the text after a restore, as the rules' titles are. Source keys and consent identities
 came with schema 2, transcripts with 3, read text with 4, the person's own summary (`items.summary`) with 5; tables 9 to 11, the last three columns of `items` and the last two of `capture_consents`
 were added to format 1 before it shipped, so format 1 has them all. The codes are in ascending order of the body.
 A test walks every table and column of a migrated database and fails unless each is exported or on a list of what is left out on
 purpose (the schema version and the vault's other meta rows, among them the snooze and still-open marks of open loops (D186: after a restore a snoozed loop shows again and a loop kept open past its age is gone), vectors, the full-text tables, jobs, the audit log, approvals and requests of other apps, counters, the
-forget lock, `items.rid`, the title and summary the rules make (`auto_title`, `auto_summary`, `gist_v`: made again by analysis), where and under which key a file is stored, and the parts of a card that are made again), so a migration
+forget lock, `items.rid`, the title and summary the rules make (`auto_title`, `auto_summary`, `gist_v`: made again by analysis), Atom's digests (`digests`), where and under which key a file is stored, and the parts of a card that are made again), so a migration
 cannot drop data from exports without anyone deciding it. A new schema that stores more needs a new format.
 
 `?` marks a column that may be null. Integers are milliseconds since 1970 where they are times. Ids are the 26-character ids Engram
@@ -171,14 +181,15 @@ makes; a reader refuses an id that is not 1 to 64 letters and digits.
 about: `reply_owed` by its item (anchor empty); `follow_up` by its promise, anchor = `direction + "\n" + what`; `travel` by its
 booking, anchor = `value + "\n" + span_start`.
 
-## What a restore does with it (format 1)
+## What a restore does with it (formats 1 and 2)
 
 Restore goes into a **new, empty memory only** (D92); it never merges and never replaces. It runs in one database transaction:
 
 1. Read and check the header; derive the key from the typed phrase and compare the check value (before any vault is made).
 2. Insert events, items (with their source keys), entities, aliases; insert only the extractions, links and commitments the person
-   made or judged, or a source stated (derived rows found in a file are skipped, whoever wrote them, except an automatic promise
-   fact, which the analysis in step 3 keeps under its id only if it finds it again); insert the forgotten keys, the
+   made or judged, or a source stated (a commitment with who wrote it: from a format 1 file, `person` for a `kept` one, `rules` for
+   the others) (derived rows found in a file are skipped, whoever wrote them, except an automatic promise fact, which the analysis in
+   step 3 keeps under its id only if it finds it again); insert the forgotten keys, the
    transcripts and the text read from pictures as they are.
 3. Before the first card state (or file, or END): run the same analysis as at capture on every item (facts, links, promises,
    full-text rows, vectors), drop people nothing refers to, and recompute the cards. Imported derived data is never trusted. The
@@ -216,7 +227,7 @@ back, the files written so far are deleted, and on the phone the new vault is de
 could not be read (`UNREADABLE`), the phone could not store the result, most often for lack of room (`NO_ROOM`), the file is damaged
 (`DAMAGED`), and so on; the restore screen says which.
 
-## What an export does after writing (format 1)
+## What an export does after writing (format 2)
 
 1. Write the file to the document the person chose and close it. Progress counts steps: `total` = the rows to write (per table, with
    the same filters as the writer) + one per file + the number of 64 KiB pieces the files take (`ceil(sum of sizes / 65,536)`);
@@ -232,7 +243,7 @@ the target.
 
 Not in the file: the models (OCR and speech files, kept outside the database in `noBackupFilesDir/models`): they are imported again
 on the new phone, and the Privacy and restore screens say so; what they already read or transcribed is in the file. Also not in
-the file: the audit log and the counters (they describe this phone), Cosmos Link approvals, pending confirmations, jobs, the
+the file: Atom's digests of captures (made again from the text), the audit log and the counters (they describe this phone), Cosmos Link approvals, pending confirmations, jobs, the
 search indexes, vectors, automatic facts and cards (all made again), keys, and captures still waiting in the sealed inbox (they are
 filed at unlock, normally within seconds; one that arrives during an export is in the next one). The full image of a screenshot the person removed
 is not in the file because it no longer exists anywhere; its text, facts and small preview are, and its `image_expiry` row says when
@@ -248,12 +259,12 @@ than 1 MiB.
 ## Versioning
 
 A change to the layout, the header keys, the key derivation, the record types or a table's columns is a new format number (byte 5
-and the `format` line both change). Format 1 is written at schema 8 and read at schemas 5 to 8: a reader refuses any other `schema`
-(`UNSUPPORTED_VERSION`, with older and newer told apart so the screen can say which). A schema change that only adds tables (or file
-kinds) may stay in format 1, with the new tables after the others and their `since` set (as schemas 6, 7 and 8 did, D145, D170 and
-D193); any other change, or one that
-stores what format 1 cannot carry, is a new format number. A later build must keep reading format 1 records into its own tables;
-the schema guard test fails until that is decided.
+and the `format` line both change). Format 2 is written at schema 10 and read at schema 10; format 1 is read at schemas 5 to 9: a
+reader refuses any other `format` or `schema` (`UNSUPPORTED_VERSION`, with older and newer told apart so the screen can say which).
+A schema change that only adds tables (or file kinds) may stay in the current format, with the new tables after the others and
+their `since` set (as schemas 6, 7 and 8 did in format 1, D145, D170 and D193); any other change, or one that stores what the format
+cannot carry, is a new format number (as schema 10's `origin` column made format 2, D352). A later build must keep reading every
+older format's records into its own tables; the schema guard test fails until that is decided.
 
 ## Snapshot format 1 (vault snapshots)
 
@@ -263,7 +274,7 @@ keys and timing"; decisions D130 to D139).
 
 ```
 "ENGS"                      4 bytes, ASCII
-format                      1 byte  = 1
+format                      1 byte  = 2 (1 in files of schemas 5 to 9)
 header length               2 bytes, big endian, at most 4096
 header                      UTF-8 text, the lines below in this order, each "key=value\n"
 entries                     each: 1 (1 byte) | path length (2 bytes) | path (UTF-8, at most 160 bytes) | size (8 bytes) | bytes

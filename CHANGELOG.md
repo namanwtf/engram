@@ -91,6 +91,9 @@
   - Restoring an export of a memory that used What matters turns it back on. The activity log says so.
   - The activity log no longer writes "Allowed" under a change of a setting.
 - After Forget everything, screenshots of Engram are allowed again, as for a new install. Before, the new memory hid them.
+- The memory moves to schema 10: room for the summaries Atom will make on the phone (none are made yet), and each to-do says
+  whether Engram's rules found it or you wrote or edited it. Exports are now format 2: an older Engram says such a file was made by
+  a newer Engram. Exports made by earlier versions still restore; to-dos you wrote by hand come back as yours.
 
 ## 0.5.2
 
