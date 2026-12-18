@@ -163,6 +163,7 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
 
     private val flightDetail = ItemDetail(Fakes.flight, Fakes.flightFacts, emptyList(), emptyList())
     private val flightShotDetail = ItemDetail(Fakes.flightShot, Fakes.flightFacts, emptyList(), emptyList())
+    private val todosDetail = ItemDetail(Fakes.promise, Fakes.promiseFacts, emptyList(), Fakes.promiseTodos)
     private val pictureDetail = ItemDetail(Fakes.screenshot, emptyList(), emptyList(), emptyList())
     private val voiceDetail = ItemDetail(
         Fakes.voice, emptyList(), emptyList(), emptyList(),
@@ -235,6 +236,9 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
     }
 
     @Test fun itemBooking() = shoot("item-booking", devices = listOf(Device.PHONE)) { Item(flightDetail) }
+
+    // TO-DOS (D281): the found promise with its date, one written by hand, one ticked off, and "+ Add a to-do"
+    @Test fun itemTodos() = shoot("item-todos", devices = listOf(Device.PHONE)) { Item(todosDetail) }
 
     @Test fun openLoops() = shoot("loops") {
         OpenLoopsContent(Fakes.loops, FakeLoopActions(), onBack = {}, onOpenItem = {}, onOpenPerson = {}, onRetry = {})

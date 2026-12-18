@@ -184,6 +184,21 @@ object Fakes {
         StoredExtraction("x2", flight.id, "place", "Delhi", 50, 55, 0.8f, "rules", null, emptyMap(), UserState.AUTO),
     )
 
+    /**
+     * The to-dos of the message about the deck (D281): the promise the rules found in it (with its date), one the person wrote by hand,
+     * one ticked off, and what Riya said she would do (under "Why Engram noticed this", not a to-do).
+     */
+    val promiseTodos = listOf(
+        Commitment("k1", promise.id, "mine", "e-riya", "Send the deck to Riya", today + 6 * DAY + 18 * HOUR, "open", 0.9f, UserState.AUTO),
+        Commitment("k2", promise.id, "mine", null, "Add the January numbers first", null, "open", 1f, UserState.KEPT),
+        Commitment("k3", promise.id, "mine", null, "Ask Asha for the new logo", null, "done", 1f, UserState.KEPT),
+        Commitment("k4", promise.id, "theirs", "e-riya", "share the client list", null, "open", 0.8f, UserState.AUTO),
+    )
+    val promiseFacts = listOf(
+        StoredExtraction("x3", promise.id, "date", "next Thursday", 30, 43, 0.8f, "rules", today + 6 * DAY + 18 * HOUR, emptyMap(), UserState.AUTO),
+        StoredExtraction("x4", promise.id, "person", "Riya", 22, 26, 0.9f, "rules", null, emptyMap(), UserState.AUTO),
+    )
+
     /** A picture drawn here: a soft gradient with a few "lines of text", like a screenshot or a whiteboard. */
     fun picture(seed: Int, w: Int = 480, h: Int = 360): ImageBitmap {
         val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
