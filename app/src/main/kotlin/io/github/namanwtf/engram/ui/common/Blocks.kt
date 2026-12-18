@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -43,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -236,7 +238,8 @@ private fun emphasized(text: String, part: String): AnnotatedString = buildAnnot
  * One thing to do, as a row inside a [GroupCard]: a circle on the left (a tap on it is [onCheck], said as [checkDescription], e.g. "I
  * replied: Riya asked about Friday"), the [title] and a small grey [line] (when, or why), and [trailing] (a "more" button). A tap on the
  * words is [onClick] (open what it is about). Without [onCheck] the circle is left out and [leading] (an icon) takes its place. The circle and the
- * words are each at least 48 dp high.
+ * words are each at least 48 dp high. [checked]: it is done, drawn as a filled circle with a tick and the words in grey, struck through
+ * (a tap on the circle is then [onCheck] again: open it again).
  */
 @Composable
 fun TaskRow(
@@ -250,6 +253,7 @@ fun TaskRow(
     selected: Boolean = false,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
+    checked: Boolean = false,
 ) {
     val colors = MiuixTheme.colorScheme
     Row(
@@ -258,7 +262,7 @@ fun TaskRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         when {
-            onCheck != null -> CheckCircle(onCheck, checkDescription)
+            onCheck != null -> CheckCircle(onCheck, checkDescription, checked)
             leading != null -> Box(Modifier.size(Spacing.minTouch), contentAlignment = Alignment.Center) { leading() }
             else -> Box(Modifier.size(width = 12.dp, height = 1.dp))
         }
@@ -267,23 +271,32 @@ fun TaskRow(
             Modifier.weight(1f).heightIn(min = Spacing.minTouch).then(tap).semantics(mergeDescendants = true) {}.padding(vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
         ) {
-            Text(title, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                title, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                color = if (checked) colors.onSurfaceVariantSummary else Color.Unspecified,
+                textDecoration = if (checked) TextDecoration.LineThrough else null,
+            )
             if (!line.isNullOrBlank()) Text(line, fontSize = 13.sp, color = colors.onSurfaceVariantSummary, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         trailing?.invoke()
     }
 }
 
-/** The empty circle of a [TaskRow]: a 48 dp target, a checkbox to TalkBack, done on one tap. */
+/** The circle of a [TaskRow]: a 48 dp target, a checkbox to TalkBack, done on one tap; [checked], filled with a tick. */
 @Composable
-private fun CheckCircle(onCheck: () -> Unit, description: String?) {
+private fun CheckCircle(onCheck: () -> Unit, description: String?, checked: Boolean) {
+    val colors = MiuixTheme.colorScheme
     Box(
         Modifier.size(Spacing.minTouch).clip(CircleShape)
-            .toggleable(value = false, role = Role.Checkbox, onValueChange = { onCheck() })
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = { onCheck() })
             .semantics { if (description != null) contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(22.dp).border(1.5.dp, MiuixTheme.colorScheme.onSurfaceVariantSummary, CircleShape))
+        if (checked) {
+            Box(Modifier.size(22.dp).clip(CircleShape).background(colors.primary), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Check, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(16.dp))
+            }
+        } else Box(Modifier.size(22.dp).border(1.5.dp, colors.onSurfaceVariantSummary, CircleShape))
     }
 }
 
