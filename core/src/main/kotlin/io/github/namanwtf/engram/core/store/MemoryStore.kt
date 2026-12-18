@@ -104,6 +104,8 @@ class MemoryStore(
     val loops = OpenLoops(this).apply { ranker = io.github.namanwtf.engram.core.people.MattersRanker(this@MemoryStore) }
     /** The person pages: who someone is, when they last came up, every memory with them (D180, D184). Engram's own screens only. */
     val people = People(this)
+    /** Atom's digests of captures (schema 10, D350): read and written here, forgotten with their items, never exported. */
+    val digests = Digests(this)
 
     /** Loads vectors into memory after unlock. Vectors from another model are recomputed lazily by [reindexVectors]. */
     fun open() = synchronized(lock) {
