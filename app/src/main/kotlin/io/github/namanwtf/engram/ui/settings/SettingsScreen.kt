@@ -23,6 +23,8 @@ import io.github.namanwtf.engram.ui.brief.BriefSettingsScreen
 import io.github.namanwtf.engram.ui.common.ArrowRow
 import io.github.namanwtf.engram.ui.common.Footnote
 import io.github.namanwtf.engram.ui.common.LazyTitlePage
+import io.github.namanwtf.engram.ui.common.RowMenuEntry
+import io.github.namanwtf.engram.ui.common.RowMoreMenu
 import io.github.namanwtf.engram.ui.common.SettingsGroup
 import io.github.namanwtf.engram.ui.common.TextRow
 import io.github.namanwtf.engram.ui.matters.MattersScreen
@@ -68,11 +70,19 @@ internal val SettingsGroups: List<Pair<Int?, List<SettingsPage>>> = listOf(
 
 /**
  * Settings, reached from the gear on Home: a large title over groups of rows, each opening its page ("Set up Engram" first, D120), and
- * the promise at the foot. [selected]: the page open beside the list on a wide screen.
+ * the promise at the foot. [selected]: the page open beside the list on a wide screen. [onLock]: "Lock Engram now", in the menu of the
+ * title bar (D274; it left Home's top).
  */
 @Composable
-fun SettingsList(selected: SettingsPage?, onOpen: (SettingsPage) -> Unit, onBack: (() -> Unit)?) {
-    LazyTitlePage(title = stringResource(R.string.settings_title), onBack = onBack) {
+fun SettingsList(selected: SettingsPage?, onOpen: (SettingsPage) -> Unit, onBack: (() -> Unit)?, onLock: (() -> Unit)? = null) {
+    LazyTitlePage(
+        title = stringResource(R.string.settings_title), onBack = onBack,
+        actions = {
+            if (onLock != null) {
+                RowMoreMenu(stringResource(R.string.settings_more), listOf(RowMenuEntry(stringResource(R.string.home_lock_now), Icons.Outlined.Lock, onClick = onLock)))
+            }
+        },
+    ) {
         SettingsGroups.forEachIndexed { i, (title, pages) ->
             item(key = "group-$i") {
                 SettingsGroup(title = title?.let { stringResource(it) }, first = i == 0) {

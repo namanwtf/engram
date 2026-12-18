@@ -84,6 +84,8 @@
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
+    <!-- TalkBack, the menu in Settings' title bar ("Lock Engram now") -->
+    <string name="settings_more">More options</string>
     <string name="settings_sources">Sources</string>
     <string name="settings_backup">Backup</string>
     <string name="settings_models">Models</string>
