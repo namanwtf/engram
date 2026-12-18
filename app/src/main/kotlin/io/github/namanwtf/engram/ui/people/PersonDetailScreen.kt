@@ -94,7 +94,7 @@ fun PersonDetailScreen(
         selectedItemId = selectedItemId,
         onSplit = { itemId, name -> ready?.let { model.split(it.person.id, itemId, name) } },
         onMore = { ready?.let { model.showMore(it.person.id) } },
-        onImportant = { on -> ready?.let { model.setImportant(it, on) } },
+        onImportant = if (ready?.mattersOn == false) null else ({ on -> ready?.let { model.setImportant(it, on) } }),
         onRetry = model::retry,
         menu = listOf(
             RowMenuEntry(stringResource(R.string.action_rename), Icons.Outlined.Edit) { dialog = PersonDialog.RENAME },

@@ -39,6 +39,8 @@ data class PersonDetail(
     val hasMore: Boolean,
     /** Their row on the "What matters" important list (part 6), or null when they are not on it. */
     val importantId: String? = null,
+    /** What matters to me is on (D301): only then does the page offer the "important" switch. */
+    val mattersOn: Boolean = true,
 ) {
     val important: Boolean get() = importantId != null
     val person: Entity get() = summary.person
@@ -81,6 +83,7 @@ class PeopleModel(private val c: AppController, private val scope: CoroutineScop
                     items = page.items,
                     hasMore = page.next != null,
                     importantId = important,
+                    mattersOn = matters.enabled,
                 ),
             )
         }
