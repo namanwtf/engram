@@ -13,7 +13,8 @@ the page should show under a band. The clock is fixed (Friday 11 December 2026, 
 | Screen | Files |
 |---|---|
 | First run: Start, and Restore from a backup | `first-run-*` |
-| Home, For you | `home-*` |
+| Home, For you: the headline, one suggestion, events with their pictures, tasks | `home-*` |
+| Home, For you further down: the eight newest captures and "See all" (phone only) | `home-captures-*` |
 | Home, Everything | `home-everything-*` |
 | Home with nothing yet | `home-empty-*` |
 | Home, For you and Everything, at the largest font size (200 %, phone only) | `home-font-200-*`, `home-everything-font-200-*` |

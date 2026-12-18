@@ -16,11 +16,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.namanwtf.engram.ui.capture.CaptureSheetContent
 import io.github.namanwtf.engram.ui.common.LocalPictureLoader
+import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.ui.home.HomeActions
 import io.github.namanwtf.engram.ui.home.HomeContent
 import io.github.namanwtf.engram.ui.item.ItemDetailContent
@@ -44,6 +50,7 @@ import io.github.namanwtf.engram.ui.state.BackupView
 import io.github.namanwtf.engram.ui.state.CaptureMode
 import io.github.namanwtf.engram.ui.state.FeedFilter
 import io.github.namanwtf.engram.ui.state.HomeState
+import io.github.namanwtf.engram.ui.state.OldShotsHint
 import io.github.namanwtf.engram.ui.state.HomeTab
 import io.github.namanwtf.engram.ui.state.ItemDetail
 import io.github.namanwtf.engram.ui.state.ItemLoad
@@ -94,7 +101,9 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
     private val dir = File(System.getProperty("engram.screens") ?: "build/screens")
 
     /** [fontScale]: the phone's font size, 1 the default (2 is the largest Android offers, 200 %). */
-    private fun shoot(name: String, devices: List<Device> = Device.entries, fontScale: Float = 1f, content: @Composable (twoPane: Boolean) -> Unit) {
+    private fun shoot(
+        name: String, devices: List<Device> = Device.entries, fontScale: Float = 1f, before: () -> Unit = {}, content: @Composable (twoPane: Boolean) -> Unit,
+    ) {
         if (device !in devices) return
         run {
             rule.setContent {
@@ -105,6 +114,8 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
                     }
                 }
             }
+            rule.waitForIdle()
+            before()
             rule.waitForIdle()
             val file = File(dir, "$name-${device.name.lowercase()}-${if (dark) "dark" else "light"}.png")
             rule.onRoot().captureRoboImage(file.path, roborazziOptions = options)
@@ -130,8 +141,9 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
     }
 
     private val full = HomeState(
-        loaded = true, cards = Fakes.cards, dates = Fakes.dates, promises = Fakes.promises, feed = Fakes.feed, feedEnd = true,
-        filters = FeedFilter.entries.toList(), people = Fakes.people, ranked = Fakes.ranked,
+        loaded = true, cards = Fakes.cards, dates = listOf(Fakes.dinnerDate) + Fakes.dates, promises = Fakes.promises, feed = Fakes.feed, feedEnd = true,
+        filters = FeedFilter.entries.toList(), people = Fakes.people, ranked = Fakes.ranked, latest = Fakes.latest,
+        sources = mapOf(Fakes.flight.id to Fakes.flightShot), oldShots = OldShotsHint(23, Fakes.oldShotThumbs),
     )
 
     @Composable
@@ -150,6 +162,7 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
     }
 
     private val flightDetail = ItemDetail(Fakes.flight, Fakes.flightFacts, emptyList(), emptyList())
+    private val flightShotDetail = ItemDetail(Fakes.flightShot, Fakes.flightFacts, emptyList(), emptyList())
     private val pictureDetail = ItemDetail(Fakes.screenshot, emptyList(), emptyList(), emptyList())
     private val voiceDetail = ItemDetail(
         Fakes.voice, emptyList(), emptyList(), emptyList(),
@@ -161,12 +174,21 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
         FirstRunContent(busy = false, failed = false, noScreenLock = false, onStart = {}, onRestore = {})
     }
 
-    @Test fun homeForYou() = shoot("home") { two -> Home(full, HomeTab.FOR_YOU, backupCard = true, twoPane = two, open = if (two) flightDetail else null) }
+    // the suggestion is the old screenshots (D273): the backup words are taken care of here
+    @Test fun homeForYou() = shoot("home") { two -> Home(full, HomeTab.FOR_YOU, backupCard = false, twoPane = two, open = if (two) flightShotDetail else null) }
+
+    // For you further down: the end of TASKS and the newest captures in two columns, with "See all" (D271)
+    @Test fun homeCaptures() = shoot("home-captures", devices = listOf(Device.PHONE), before = {
+        // to the end of the list, where "See all" is
+        rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(RuntimeEnvironment.getApplication().getString(R.string.home_see_all)))
+            .performTouchInput { swipeUp() }
+    }) { Home(full, HomeTab.FOR_YOU, backupCard = false, twoPane = false) }
 
     // unfolded with nothing opened yet: the second pane says so (item-picture-unfolded shows it with a picture open)
     @Test fun homeEverything() = shoot("home-everything") { two -> Home(full, HomeTab.EVERYTHING, backupCard = false, twoPane = two) }
 
     // the largest font size (200 %): the bar's switch gets a row of its own and the buttons of a card stack, so no word is cut
+    // at 200 % the suggestion is the backup words, so a suggestion card's stacked buttons are seen too
     @Test fun homeLargeFont() = shoot("home-font-200", devices = listOf(Device.PHONE), fontScale = 2f) { Home(full, HomeTab.FOR_YOU, backupCard = true, twoPane = false) }
 
     @Test fun homeEverythingLargeFont() = shoot("home-everything-font-200", devices = listOf(Device.PHONE), fontScale = 2f) {
@@ -223,8 +245,8 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
     }
 
     @Test fun settings() = shoot("settings") { two ->
-        if (two) TwoPaneLayout(list = { SettingsList(SettingsPage.BACKUP, {}, {}) }, detail = { Backup(BackupView.Hidden) }, fab = null)
-        else SettingsList(null, {}, {})
+        if (two) TwoPaneLayout(list = { SettingsList(SettingsPage.BACKUP, {}, {}, onLock = {}) }, detail = { Backup(BackupView.Hidden) }, fab = null)
+        else SettingsList(null, {}, {}, onLock = {})
     }
 
     @Test fun backupWords() = shoot("backup-words") { two ->

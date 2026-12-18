@@ -100,6 +100,14 @@ object Fakes {
         attachments = listOf(Attachment("a-photo", "i-photo", "image", "image/jpeg", 300_000, today - 2 * DAY)),
     )
 
+    /** A table booked, kept as a screenshot: For you shows it as an event with its picture (D272). Not in [feed]. */
+    val dinner = item(
+        "i-dinner", ItemKind.SCREENSHOT, CaptureSource.SCREENSHOT, today + 10 * HOUR + 5 * 60_000,
+        "", "Table for 4 at Toit", "Sat 12 Dec, 8:00 pm · Indiranagar · booking TB-4471",
+        attachments = listOf(Attachment("a-dinner", "i-dinner", "image", "image/png", 140_000, today)),
+    )
+    val dinnerDate = DateEntry(dinner, today + DAY + 20 * HOUR, dinner.createdAt)
+
     /** Newest first, as the memory lists them. */
     val feed = listOf(flight, screenshot, voice, hindi, promise, photo).sortedByDescending { it.createdAt }
 
@@ -193,7 +201,19 @@ object Fakes {
         return b.asImageBitmap()
     }
 
-    val pictures = PictureLoader { id, _ -> if (id == "a-shot") picture(0) else picture(1) }
+    /** The flight booking as a screenshot of it, for the pictures of For you: its trip card shows the picture (D272). */
+    val flightShot = flight.copy(
+        kind = ItemKind.SCREENSHOT, source = CaptureSource.SCREENSHOT,
+        attachments = listOf(Attachment("a-flight", "i-flight", "image", "image/png", 150_000, today)),
+    )
+
+    /** For you's newest captures (D271): [feed] with the flight as a screenshot, and the dinner booking. */
+    val latest = (feed.map { if (it.id == flight.id) flightShot else it } + dinner).sortedByDescending { it.createdAt }
+
+    /** The previews of three old screenshots, for the suggestion to review them (D273). */
+    val oldShotThumbs = listOf("t-1", "t-2", "t-3")
+
+    val pictures = PictureLoader { id, _ -> if (id == "a-shot" || id == "t-2") picture(0) else picture(1) }
 }
 
 /** Does nothing: the screenshots only draw. */
