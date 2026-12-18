@@ -350,6 +350,28 @@ Settings tiles (Note, Record) and `ShortcutActivity` open it, with an explicit i
   pill closes.
 - **Press and hold (D291)** adds no new reach: it records only while a finger is on "+" or the microphone inside Engram's own screen,
   and it never asks for the microphone during a hold (a hold without the permission records nothing and explains first).
+## After a screenshot: the notification and the note for it (D320 to D322)
+
+- **The notification shows nothing of the screenshot.** It says "Screenshot kept", with "Add a note" and "Add voice"; no picture, no
+  text read from it, no app name. It is `VISIBILITY_PRIVATE` with a public version of the same two words and no actions, and its
+  channel's lock-screen visibility is private too, so a locked phone shows at most "Screenshot kept". It goes by itself after 20
+  seconds and is never sent to a watch. Its existence says that a screenshot was just kept: that is the point, and only while the
+  person has the screenshots source and the switch on.
+- **Its actions are immutable and explicit.** Each is a `PendingIntent.getActivity` with `FLAG_IMMUTABLE` on an explicit intent to
+  `QuickCaptureActivity`, which stays not exported. Another app can neither fill in nor redirect them. The screenshot's key and media
+  row are the only extras; the pill accepts a key only in the watcher's form, and `ShortcutActivity` (exported) never passes one, so
+  no other app can attach a note to a screenshot or learn a key.
+- **The key says nothing.** `shot:` and a new id (its time and 80 random bits), stored as the item's `source_key` inside the encrypted
+  database and in the sealed envelope. The waits for a screenshot (D320) are `meta` rows with a hash of the key and the note's id, no
+  content; they go when the note is forgotten (or joins) and with a full forget, and are not exported.
+- **The pill over the lock screen shows no screenshot.** The thumbnail is read from the media database (with the photo access the
+  source already has) only while the phone is unlocked. What is typed or recorded there goes into the sealed inbox like any pill
+  capture, under its own switch.
+- **Forget.** Joined words and recordings belong to the screenshot: forgetting it (or the screenshots source) removes them, the moved
+  recording's file included (`ShotNotesTest`). The note's own item is removed when it joins, with everything derived from it.
+- **Not verified without the phone:** the peek without sound, the 20 s timeout, MagicOS's handling of a new channel, the public
+  version on the lock screen, and the actions opening the pill over the lock screen.
+
 ## Data at rest
 
 - **Database**: SQLCipher 4 (AES-256-CBC with HMAC-SHA-512 per page, as built into the library), keyed with a raw 256-bit

@@ -2322,3 +2322,54 @@ chosen it, against the default (off, D261), and the written value then counted a
 switch on screen back to `AppPrefs.HIDE_DEFAULT` (`EngramApp.resetHideInScreenshots`) and writes nothing. Tested on the phone in
 `VaultInstrumentedTest` (after a destroy the key is absent and screenshots are allowed). This came before the extras; it is its own
 change.
+
+## 2026-12-18 (after a screenshot: add a note or your voice)
+
+**D320. A note written for a screenshot joins that screenshot.** Each screenshot the watcher keeps now has a key of its own
+(`shot:` and a new id, random, nothing taken from the picture), its `sourceKey`. The pill opened from the notification after it
+(D321) sends its note or voice note with `attachTo` set to that key; the envelope carries it (an older envelope reads as none). The
+note is stored the usual way first, under its own switch (`manual` or `voice`), sensitivity and audit, and then joins the
+screenshot's item (`ShotNotes`): a typed note's words go into the screenshot's text (a second one under the first, after a blank
+line); a voice note's recording, its transcript and its waiting transcription move to the screenshot (its typed words become the
+title), so the transcript becomes the screenshot's text and its page shows the player and the transcript under "Your note"; the
+person's hand-written to-dos move too; the screenshot's event log gets an `update` with the note's source and consent; the note's own
+item is then removed with everything derived from it (`Forgetter.forgetItems` without a tombstone or a "forget" line: the audit says
+`join_screenshot`, "Added a note to its screenshot"). It is one transaction: the note has joined, or it is still there on its own.
+Order does not matter: the inbox is filed oldest first and the screenshot is sealed before the offer shows, so the screenshot is
+normally there first, but when its envelope fails once and is filed at the next drain, the note is kept on its own and a wait is
+noted (one `meta` row, `shot_wait:<hash of the key>:<note id>`, no content, removed when the note is forgotten, never exported); the
+screenshot then takes it when it is stored. A note never joins, and simply stays on its own, when the screenshot was forgotten
+(tombstoned key), when the screenshots source is off (the screenshot will be refused), when the note has a picture of its own, when
+a voice note would land on a screenshot that already has words or a recording (one recording per screenshot, and a transcript never
+replaces words), or when typed words would sit next to a recording (they would stop its transcript, or be replaced by a later one).
+What the person wrote is never dropped. Joined words belong to the screenshot from then on: forgetting it, or the screenshots source,
+forgets them too. Tests: `ShotNotesTest` (both orders through the sealed inbox, voice and transcript, the never-kept cases, the forget
+cascade with blobs and waits, a picture not joined), `EnvelopeTest.aNoteForAScreenshotKeepsTheScreenshotsKeyAndAnOlderEnvelopeReadsAsNone`.
+
+**D321. After a screenshot, a quiet "Screenshot kept" for 20 seconds, on by default.** The owner chose on by default. When the
+screenshot job has sealed a new screenshot, `ShotFollowUp` posts one notification on its own channel, "After a screenshot": high
+importance so it peeks, no sound, no vibration, no light, no badge, `setTimeoutAfter(20 s)`, local only (never on a watch). It says
+"Screenshot kept" and nothing else (no picture, no text from it), with "Add a note" and "Add voice"; a tap on it is "Add a note".
+It is `VISIBILITY_PRIVATE` (on the notification and its channel) with a public version that says the same two words and has no
+actions, so the lock screen shows nothing more. It is posted only while the screenshots source is on, the switch "Offer a note after
+a screenshot" (Settings > Screenshots, `AppPrefs.shotFollowUp`, on unless switched off) is on, and Android lets Engram post (the
+permission, the app's notifications and this channel); only for the newest screenshot of a run, and only within a minute of it being
+taken (a late job or a scan after a restart keeps the screenshots without the offer). One notification id: a newer screenshot
+replaces the offer. It rides on the existing screenshot job: no polling, no wake lock, no service. Switching the source or the switch
+off takes an offer still showing away; opening the pill from it does too. This ends README's "posts no notification to show
+activity": the README now names it. Settings > Screenshots shows the switch first, says when the source is off, and offers "Allow
+notifications" (Android's page for Engram's notifications) when Android will not let it show. Pictures: `settings-screenshots-*`.
+Test: `ShotFollowUpInstrumentedTest` (API 34: a picture in Pictures/Screenshots is sealed and the offer is posted with the two words,
+the two actions with immutable intents, the private visibility and the public version without actions, the 20 s timeout and the
+quiet channel; nothing with the switch or the source off), compiled here, not run (no emulator). To check on the phone: that it peeks
+without sound, goes after 20 s, what MagicOS does with a new channel (it may silence or hide it until allowed), the lock screen, and
+the delay of the screenshot job (1.5 to 8 s after the screenshot).
+
+**D322. The pill for a screenshot.** "Add a note" and "Add voice" open the pill (`QuickCaptureActivity`, still not exported) through
+`QuickCaptureActivity.forScreenshot`, a `PendingIntent` with `FLAG_IMMUTABLE` and an explicit intent, carrying the mode (note or
+record), the screenshot's key and its row in the media database. The key is accepted only in the form the watcher makes (`shot:` and
+letters and digits); `ShortcutActivity` and the tiles never pass one, so another app cannot aim a note at a screenshot. A note there
+is kept as `manual` (actor `after_screenshot`), a voice note as `voice`, both with `attachTo`; "Picture" is not offered. The
+screenshot shows at the start of the bar as a 48 dp thumbnail ("The screenshot this note is for", not a button), read from the media
+database with the photo access the source has (`loadThumbnail`, 192 px) and only when the phone is unlocked: over the lock screen the
+pill shows no picture. Pictures: `capture-pill-screenshot-*`.

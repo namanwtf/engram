@@ -11,8 +11,10 @@ no cloud and no usage cap.
 
 - **Any phone.** No root, no special button, no OEM feature. Android 8.0 or newer. Works on its own; gets more useful when the
   other Cosmos apps are installed (see [Cosmos Link](spec/cosmos-link-v1.md)).
-- **Quiet by default.** Engram prepares; it does not interrupt. It posts no notification to show activity, has no streaks or
-  badges, and batches low-priority things for when you look.
+- **Quiet by default.** Engram prepares; it does not interrupt. It has no streaks or badges, and batches low-priority things for
+  when you look. Its only notifications are reminders you set, the morning brief and night review if you turn them on, and, while
+  screenshots are on, a silent "Screenshot kept" for 20 seconds after each one, with Add a note and Add voice (you can switch it off
+  in Settings > Screenshots).
 - **Yours.** The database and files are encrypted with keys derived from a master key that is in memory only while Engram is unlocked (see the threat model for what a rooted phone can still do). Forgetting an item removes it from the log,
   files, graph, search indexes and caches. You can export everything, encrypted, and restore it into a new memory with your 17 backup words (a restore
   switches every capture source off, and a forget does not reach an export you made earlier).
@@ -39,7 +41,7 @@ notifications from listeners and Engram does not try to get around that.
 - one-tap actions on an item: **Add to calendar** (the calendar app's own screen), **Remind me** (later today, tomorrow, next
   week) and **Open link**,
 - a **morning brief** and a **night review**: at most two notifications a day, at times you choose, worked out while Engram is open
-  and never naming anything on the lock screen; with reminders, the only notifications Engram posts,
+  and never naming anything on the lock screen; with reminders and "Screenshot kept", the only notifications Engram posts,
 - a two-pane layout on an unfolded phone.
 
 Screenshots of every main screen, light and dark, phone and unfolded: [docs/screens](docs/screens/README.md).

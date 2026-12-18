@@ -98,6 +98,12 @@ copy (`Vault.mirrorConsents`, plain preferences only, under the store's lock) an
 listener component and arms the screenshot job (`Vault.applySources`). The sealed inbox gives notifications their own share
 (`InboxQuota`); a voice note's envelope is never dropped by it.
 
+After a screenshot (D320 to D322): the screenshot job gives each screenshot a random key (`sourceKey`) and, once it is sealed, posts
+"Screenshot kept" (`ShotFollowUp`, its own quiet channel, 20 s) when the source, the switch and Android allow it. Its two actions open
+the pill (`QuickCaptureActivity.forScreenshot`, immutable explicit intents) with that key; the note or voice note goes into the inbox
+with `attachTo`, is stored under its own switch, and then joins the screenshot's item (`ShotNotes`, in `MemoryStore.capture`): at
+once when the screenshot is there, or when it is stored later (a wait in `meta`); otherwise it stays on its own.
+
 A capture that carries a `sourceKey` (a calendar instance: `calendar:<calendar>:<event>:<start>`; a notification:
 `notification:<package>:<key>:<content hash>`) updates the item with the same source
 and key instead of adding one; `items.source_hash` makes an unchanged re-import a no-op. Facts a source states itself (an event's start,

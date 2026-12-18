@@ -59,7 +59,7 @@
     <string name="remind_settings_title">Notifications are off for Engram</string>
     <string name="remind_settings_body">Android will not ask again. To get reminders, allow notifications for Engram in Android\'s settings.</string>
     <string name="remind_channel">Reminders you set</string>
-    <string name="remind_channel_about">Only the reminders you ask for. Engram posts nothing else.</string>
+    <string name="remind_channel_about">Only the reminders you ask for.</string>
     <string name="remind_notification_title">Engram</string>
     <string name="remind_notification_body">You asked to be reminded. Tap to see it.</string>
 
