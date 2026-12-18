@@ -24,7 +24,7 @@ object ExtrasMigration {
     fun run(context: Context, store: MemoryStore) {
         val prefs = AppPrefs(context)
         if (!prefs.extrasDecided) {
-            val (rows, taps) = synchronized(store.lock) { store.db.count("SELECT COUNT(*) FROM matters") to store.db.count("SELECT COUNT(*) FROM feedback") }
+            val (rows, taps) = mattersUse(store)
             val choice = BriefPrefs(context).personChoice()
             val d = decide(choice, rows, taps)
             prefs.extraBriefs = d.briefs
@@ -40,6 +40,27 @@ object ExtrasMigration {
         }
         store.matters.enabled = prefs.extraMatters
     }
+
+    /**
+     * After a restore from an export: the new memory was opened empty before the rows came in, so [run] decided What matters off.
+     * When what came back shows it was in use (something set, or a tap kept) it is turned on, with its own row in the activity log.
+     * It never turns anything off, and it leaves the briefs alone: their settings are not in an export. Returns whether it turned
+     * What matters on. A snapshot brings its preferences back with it and needs none of this.
+     */
+    fun afterRestore(context: Context, store: MemoryStore): Boolean {
+        val prefs = AppPrefs(context)
+        if (prefs.extraMatters) return false
+        val (rows, taps) = mattersUse(store)
+        if (!Extras.fromMattersUse(rows, taps)) return false
+        prefs.extraMatters = true
+        store.matters.enabled = true
+        runCatching { synchronized(store.lock) { store.audit.log("engram", AUDIT_ACTION, "none", detail("matters", true, used = true)) } }
+        return true
+    }
+
+    /** Rows of What matters (people, goals, labels) and taps kept: counts only, nothing read. */
+    private fun mattersUse(store: MemoryStore): Pair<Long, Long> =
+        synchronized(store.lock) { store.db.count("SELECT COUNT(*) FROM matters") to store.db.count("SELECT COUNT(*) FROM feedback") }
 
     /** The activity log's action for an extra switched (by the person, or once here). */
     const val AUDIT_ACTION = "extra_set"

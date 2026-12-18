@@ -25,6 +25,9 @@ class ExtrasModel(private val c: AppController, private val scope: CoroutineScop
 
     private fun read() = ExtrasState(Extras.briefsOn(c.app), Extras.mattersOn(c.app))
 
+    // read again whenever the memory changes: a restore from an export can turn What matters back on behind this model
+    init { scope.launch { c.version.collect { _state.value = read() } } }
+
     fun setBriefs(on: Boolean) {
         c.prefs.extraBriefs = on
         _state.value = read()

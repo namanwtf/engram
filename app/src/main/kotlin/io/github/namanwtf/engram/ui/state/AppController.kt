@@ -244,6 +244,8 @@ class AppOnboarding(private val c: AppController) : OnboardingBackend {
                     // committed: nothing from here on may destroy the restored memory. If the copy of the switches the outside doors read
                     // cannot be made, a door may still take a capture into the sealed inbox, but the store reads the switches themselves
                     // and refuses it; the copy is made again at the next unlock. So the failure only goes in the log.
+                    // the memory was opened empty first, so What matters was decided off; it comes back on when the export shows it in use
+                    runCatching { io.github.namanwtf.engram.extras.ExtrasMigration.afterRestore(c.app, s.store) }
                     runCatching { c.vault.mirrorConsents(s.store) }.onFailure {
                         runCatching { s.store.audit.log("engram", "restore_mirror_failed", "none", "the switches could not be copied after a restore") }
                     }
