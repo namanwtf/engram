@@ -37,12 +37,12 @@ class FormatDueTest {
         val r = RuntimeEnvironment.getApplication().resources
         assertEquals("Fri, 18 Dec", Format.due(r, at(18), dayOnly = true))
         assertFalse("00:00" in Format.dueFull(at(18), dayOnly = true), Format.dueFull(at(18), dayOnly = true))
-        assertTrue(Format.dueFull(at(18), dayOnly = true).contains("18 Dec"))
+        assertEquals("18 Dec 2026", Format.dueFull(at(18), dayOnly = true))
     }
 
     @Test fun aTimedDueKeepsItsTime() {
         val r = RuntimeEnvironment.getApplication().resources
         assertEquals("Fri, 18 Dec, " + Format.time(at(18, 9)), Format.due(r, at(18, 9), dayOnly = false))
-        assertTrue(Format.time(at(18)) in Format.dueFull(at(18), dayOnly = false))
+        assertEquals("18 Dec 2026, " + Format.time(at(18, 9)), Format.dueFull(at(18, 9), dayOnly = false))
     }
 }
