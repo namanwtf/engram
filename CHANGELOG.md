@@ -10,6 +10,8 @@
   - Your eight newest captures, with "See all".
 - Long-press an event card for Add to calendar, Dismiss and why it is shown.
 - "N old screenshots you may not need" shows a few of them and opens the review. Nothing is removed until you choose.
+- "See all" under the captures always opens every capture, also after you picked a chip such as People on the Everything tab.
+- "Not now" on a card of Home never hides it for longer than it said, even when the phone's clock is moved back.
 - The date row and its buttons are gone from the top of Home. "Lock Engram now" is in the menu at the top of Settings.
   The morning brief still opens from its notification, and a day still opens from a capture's date.
 

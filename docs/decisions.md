@@ -2084,8 +2084,9 @@ pictures, one card of tasks, and the newest captures.
 
 **D270. For you in five parts, one suggestion at a time (supersedes D202's sections and D203's stack of prompts).** Top to bottom:
 the headline, SUGGESTED, EVENTS, TASKS, CAPTURES. A part with nothing in it is not drawn; the headline always is. Nothing sits above
-the headline (D274). The headline counts what the parts below show, each thing once: "You have **2 tasks** and **3 events**."
-Tasks are the rows of TASKS in front, events the cards of EVENTS. It has no time word: the counts include dates up to two weeks on.
+the headline (D274). The headline counts what the parts below hold, each thing once: "You have **2 tasks** and **3 events**."
+Events are the cards of EVENTS. Tasks are all the tasks of TASKS, the rows in front and those behind "N more" past the first five;
+the only thing it leaves out is the cards the ranking put below the line (`HomeState.later`), which "N more" also opens. It has no time word: the counts include dates up to two weeks on.
 With nothing to do or coming it says "Nothing due today. Here's what you kept." Before anything is kept it says "Keep something and
 it shows up here." (`ForYouParts`, tested).
 SUGGESTED shows at most one card, the most useful (`pickSuggestion`, tested):
@@ -2138,3 +2139,9 @@ wrote, so a row could start in lower case ("send the deck, for Riya"). On screen
 a lower-case letter (`sentenceStart`, in the phone's language; tested). Nothing else changes: names and codes inside keep their case,
 Devanagari has no capitals and is left as it is, and nothing stored is changed (a search, an export and Cosmos Link see the words as
 kept). The capitalised title is also what TalkBack reads on the circle and the "more" button.
+
+**D277. A "Not now" never lasts longer than it said.** Each card Home puts away keeps the time it comes back: setup (a week), the
+backup words (30 days), old screenshots (14 days), What matters (30 days). It used to come back once the clock passed that time, so
+a clock moved back (by hand, or a phone that lost the time and came back on a date in the past) could hide a card for months. Now a
+snooze also ends when it would last longer from now than its own length (`snoozeHolds`: `now < until` and `until - now <= length`;
+tested for each card and for a clock moved back). Nothing is stored differently, and "I saved them" on the backup card still holds.
