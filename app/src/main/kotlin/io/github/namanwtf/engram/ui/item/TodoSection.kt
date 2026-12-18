@@ -37,7 +37,8 @@ import java.time.ZoneId
 /**
  * TO-DOS (D281): the person's own commitments of this capture, as the task rows of Home. The circle ticks one off (with Undo, as on
  * Home) or, once ticked, opens it again; a tap on the words gives it new words; its ⋯ has "Remind me" and "Delete". "+ Add a to-do"
- * writes one by hand. The card is always there, so a to-do can be added to any capture.
+ * writes one by hand. The card is always there, so a to-do can be added to any capture but a call or a stay (D284), which the page
+ * never shows it on.
  */
 @Composable
 fun TodoSection(d: ItemDetail, actions: ItemActions) {
@@ -97,7 +98,8 @@ private fun TodoRow(t: Commitment, actions: ItemActions, onEdit: () -> Unit, onR
         line = t.dueAt?.let { stringResource(R.string.commitment_due, Format.dateTime(it)) },
         checked = done,
         onCheck = { if (done) actions.reopenTodo(t) else actions.tickTodo(t) },
-        checkDescription = stringResource(R.string.task_check, stringResource(R.string.action_done), t.what),
+        // ticked, the circle opens it again: TalkBack says so, not "Done"
+        checkDescription = stringResource(R.string.task_check, stringResource(if (done) R.string.item_todo_reopen else R.string.action_done), t.what),
         onClick = onEdit,
         onClickLabel = stringResource(R.string.item_todo_edit_hint),
         trailing = { RowMoreMenu(stringResource(R.string.item_todo_more, t.what), entries) },

@@ -268,7 +268,8 @@ private fun ItemBody(
         }
         // a call or a stay has no summary to show: what it holds is said in its own card, and never leaves the phone (D142)
         if (!localOnly) SummarySection(item.displaySummary())
-        TodoSection(d, actions)
+        // nor to-dos: a call or a stay stays out of tasks, as it stays out of Link and the AI (D284)
+        if (!localOnly) TodoSection(d, actions)
         NoteSection(d, actions)
         ActionPills(d, actions)
         TextFromImageSection(d, actions, openInitially = textOpenInitially)
