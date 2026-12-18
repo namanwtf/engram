@@ -18,6 +18,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.capture.SourceAccess
+import io.github.namanwtf.engram.ui.common.ActionRow
 import io.github.namanwtf.engram.ui.common.ArrowRow
 import io.github.namanwtf.engram.ui.common.Footnote
 import io.github.namanwtf.engram.ui.common.LazyTitlePage
@@ -72,7 +73,7 @@ fun PrivacyPage(
         loadFailedItem(state.failed, actions::retry)
         item(key = "lock") {
             SettingsGroup(first = true) {
-                ArrowRow(title = stringResource(R.string.privacy_lock_now), icon = Icons.Outlined.Lock, onClick = actions::lockNow)
+                ActionRow(title = stringResource(R.string.privacy_lock_now), icon = Icons.Outlined.Lock, onClick = actions::lockNow)
                 ArrowRow(
                     title = stringResource(R.string.settings_lock), summary = stringResource(R.string.privacy_lock_row_body),
                     icon = Icons.Outlined.Timer, onClick = { onOpenPage(SettingsPage.LOCK) },

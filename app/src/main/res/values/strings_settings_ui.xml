@@ -33,7 +33,7 @@
     <!-- Privacy and lock (D303) -->
     <string name="privacy_lock_now">Lock Engram now</string>
     <string name="privacy_lock_row_body">When Engram locks, and the screen lock it asks for</string>
-    <string name="privacy_apps_row_body">Apps you let read your memory</string>
+    <string name="privacy_apps_row_body">Apps you let read your memory, and any still asking</string>
     <string name="audit_log_row_body">What Engram and other apps did, without what it was about</string>
     <string name="settings_calls_places">Calls and places</string>
     <string name="settings_lock">Lock</string>
