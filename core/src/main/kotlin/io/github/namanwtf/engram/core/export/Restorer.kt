@@ -220,6 +220,8 @@ class Restorer(private val store: MemoryStore) {
                 }
                 Table.COMMITMENTS -> {
                     if (v[10] !in COMMITMENT_USER_STATES) throw damaged("user state")
+                    // a hand-written to-do came with schema 9 (D285): an older file cannot hold one
+                    if (v[10] == "kept" && header.schema < KEPT_SINCE) throw damaged("a to-do schema ${header.schema} does not have")
                     if (v[10] != "auto" || v[7] != "open") { id(v[0]); id(v[1]); id(v[2], nullable = true); id(v[4], nullable = true); insert(t, v) }
                 }
                 Table.CONSENTS -> {
@@ -492,6 +494,8 @@ class Restorer(private val store: MemoryStore) {
         private val USER_STATES = setOf("auto", "confirmed", "corrected", "rejected")
         /** A commitment may also be a to-do the person wrote by hand (D281). */
         private val COMMITMENT_USER_STATES = USER_STATES + "kept"
+        /** The schema that brought the user state `kept` on a commitment (D285). */
+        private const val KEPT_SINCE = 9
         private val CARD_STATES = setOf("open", "snoozed", "dismissed", "acted", "resolved", "expired")
         private val ITEM_KINDS = ItemKind.entries.map { it.wire }.toSet()
         private val SENSITIVITIES = Sensitivity.entries.map { it.wire }.toSet()

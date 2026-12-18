@@ -113,6 +113,20 @@ class ExportReviewRulesTest {
         }
     }
 
+    @Test fun aHandWrittenToDoCameWithSchemaNine() {
+        // D285: the user state 'kept' (a to-do written by hand, D281) is new in schema 9; a file of an earlier schema holding one is damaged
+        val todo = listOf("C1", "A1", null, "mine", null, "Call the plumber", null, "open", 1.0, 1L, "kept")
+        val old = craft(p, schema = 8) { w -> w.row(Table.ITEMS, item); w.row(Table.COMMITMENTS, todo); w.end() }
+        assertEquals(ExportException.Reason.DAMAGED, rejected(old))
+        val b = fixture()
+        Restorer(b.store).restore(ByteArrayInputStream(craft(p, schema = 9) { w -> w.row(Table.ITEMS, item); w.row(Table.COMMITMENTS, todo); w.end() }), p.words)
+        assertEquals(1, b.db.count("SELECT COUNT(*) FROM commitments WHERE id = 'C1' AND user_state = 'kept'"))
+        // a schema 8 file without one is still read as it is
+        val c = fixture()
+        Restorer(c.store).restore(ByteArrayInputStream(craft(p, schema = 8) { w -> w.row(Table.ITEMS, item); w.end() }), p.words)
+        assertEquals(1, c.db.count("SELECT COUNT(*) FROM items"))
+    }
+
     @Test fun aConsentRowForTypedNotesIsSkipped() {
         val bytes = craft(p) { w ->
             w.row(Table.CONSENTS, listOf("manual", 1L, 1L, "", null))

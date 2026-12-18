@@ -30,7 +30,7 @@ Exactly these lines, in this order, each ending in `\n`. A reader refuses a miss
 | --- | --- |
 | `engram-export` | `1` |
 | `format` | `1` (the same as the format byte) |
-| `schema` | the database schema that format 1 holds: `7` when written (`ExportFormat.FORMAT1_SCHEMA`); a reader accepts `5` to `7` and refuses any other value, as older or newer |
+| `schema` | the database schema that format 1 holds: `9` when written (`ExportFormat.FORMAT1_SCHEMA`); a reader accepts `5` to `9` and refuses any other value, as older or newer |
 | `created` | milliseconds since 1970 (UTC) when the export started |
 | `export_id` | 16 random bytes, hex: names this export, and salts its key |
 | `kdf` | `hkdf-sha256` |
@@ -133,7 +133,7 @@ a file, a row after the first file, a file for an item that is not in the export
 | 4 | entity_aliases | entity_id, alias_norm | all |
 | 5 | extractions | id, item_id, kind, value, span_start, span_end, confidence (double), extractor, epoch_ms?, attrs, user_state, created_at | all except what the rules found and nobody judged (`user_state = 'auto' AND extractor LIKE 'extractor:%'`): so the person's confirmed, corrected and rejected facts, and the facts a source stated (a calendar event's time, place, attendees: extractor `source:calendar`) |
 | 6 | links | id, src_type, src_id, rel, dst_type, dst_id, confidence (double), item_id?, extraction_id?, how, created_at, user_state | all except automatic extractor links |
-| 7 | commitments | id, item_id, extraction_id?, direction, entity_id?, what, due_at?, state, confidence (double), created_at, user_state | judged by the user, or no longer open |
+| 7 | commitments | id, item_id, extraction_id?, direction, entity_id?, what, due_at?, state, confidence (double), created_at, user_state | judged by the user (among them the to-dos written by hand, `kept`, schema 9), or no longer open |
 | 8 | capture_consents | source, enabled, updated_at, detail, identity? | all (per source, per app `notification:<package>`, per calendar `calendar:<id>` with the identity it was given for) |
 | 9 | source_tombstones | source, key_hash, created_at | all: the SHA-256 (hex) of the source key of each item forgotten on its own |
 | 10 | transcripts | item_id, attachment_id, model_id, language, confidence (double), created_at, updated_at, user_state | all |
@@ -146,7 +146,7 @@ a file, a row after the first file, a file for an item that is not in the export
 | 17 | feedback | id, ts, signal, item_id, shown, person?, app?, goal_id?, off | all: each "Not important" (`less`) and "More like this" (`more`) tap, what it was shown as, the features it teaches, and the features undone (`off`, a comma list) (schema 7, D173) |
 | 18 | image_expiry | item_id, state, at | all (schema 8): per screenshot, `keep` (the person keeps its full image) or `removed` (its full image was removed at `at`; its text, facts and preview stay) (D190, D193) |
 
-Format 1 is written at database schema 8 (`FORMAT1_SCHEMA`) and read at schemas 5 to 8 (`FORMAT1_MIN_SCHEMA` to `FORMAT1_SCHEMA`):
+Format 1 is written at database schema 9 (`FORMAT1_SCHEMA`) and read at schemas 5 to 9 (`FORMAT1_MIN_SCHEMA` to `FORMAT1_SCHEMA`):
 a reader refuses any other value as an unsupported version, saying whether the file is older (an earlier schema) or newer. Schema 6
 only added tables 13 to 15 (calls, places, stays, D145), which come after all the others; each table knows the schema it came with,
 so a schema 5 file is read as it is (it has none of them) and a schema 5 file that holds one is refused as damaged. Schema 7 only
@@ -154,7 +154,9 @@ added tables 16 and 17 (what matters to the person, D170 and D173) in the same w
 restore checks every row of them (known kinds, signals and features, a normalized person, a goal whose target is its id, a label's
 target form, the feedback's item and goal in the file). Schema 8 only added table 18 and the file kind `thumb` (the small preview of a
 screenshot, D192, D193), in the same way: each file kind also knows the schema it came with (`FILE_KINDS_SINCE`), so a file of an
-earlier schema that holds either is refused as damaged. Source keys and consent identities
+earlier schema that holds either is refused as damaged. Schema 9 changed no table: it only allowed the user state `kept` on a
+commitment (a to-do the person wrote by hand, D281, D285), so a file of an earlier schema that holds one is refused as damaged, and
+an older Engram refuses a schema 9 file as made by a newer Engram rather than calling it damaged. Source keys and consent identities
 came with schema 2, transcripts with 3, read text with 4, the person's own summary (`items.summary`) with 5; tables 9 to 11, the last three columns of `items` and the last two of `capture_consents`
 were added to format 1 before it shipped, so format 1 has them all. The codes are in ascending order of the body.
 A test walks every table and column of a migrated database and fails unless each is exported or on a list of what is left out on

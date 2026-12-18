@@ -89,7 +89,7 @@ class ExportHeader internal constructor(
 object ExportFormat {
     const val FORMAT = 1
     /**
-     * Format 1 holds the tables and columns of database schema 8, and only those: the header says so. A migration that changes what is
+     * Format 1 holds the tables and columns of database schema 9, and only those: the header says so. A migration that changes what is
      * stored needs a new format or new tables of this one (a guard test walks the schema to make sure of it).
      * Schema 5 (titles and summaries, D103) came before format 1 shipped, so it is part of format 1: the person's own summary is
      * exported; the titles and summaries the rules make are made again by analysis after a restore. Schema 6 (calls and places, D145)
@@ -97,9 +97,10 @@ object ExportFormat {
      * them; a file of schema 5 that holds a row of one is damaged. Schema 7 (what matters to the
      * person, D170) did the same: a file of schema 5 or 6 has none of its tables. Schema 8 (screenshot images, D193) likewise only
      * added a table and a kind of file, the small preview of a screenshot (`thumb`, [FILE_KINDS_SINCE]): a file of an earlier schema
-     * that holds either is damaged. An older build refuses a file of a later schema as made by a newer Engram.
+     * that holds either is damaged. Schema 9 (hand-written to-dos, D285) only allowed the user state `kept` on a commitment: a file of
+     * an earlier schema that holds one is damaged. An older build refuses a file of a later schema as made by a newer Engram.
      */
-    const val FORMAT1_SCHEMA = 8
+    const val FORMAT1_SCHEMA = 9
     /** The oldest schema format 1 reads (see [FORMAT1_SCHEMA]). */
     const val FORMAT1_MIN_SCHEMA = 5
     const val MAX_HEADER = 4096

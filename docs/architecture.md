@@ -120,7 +120,7 @@ place. `LocalOnly` keeps both out of Cosmos Link and the AI role (D142). Pauses 
 `embeddings`, `items_fts`, `cards`, `audit`, `capture_consents`, `link_consents`, `metrics`, `jobs`, `meta`, `image_expiry`
 (schema 8: a screenshot's full image kept on purpose or removed, D190, D193). Every derived row
 points back to the event or item it came from (`provenance`) with a `confidence` and a `user_state`
-(`auto | confirmed | corrected | rejected`), so a correction survives re-extraction and a rejected fact stays rejected.
+(`auto | confirmed | corrected | rejected`, and on a commitment also `kept`, a to-do the person wrote, schema 9, D285), so a correction survives re-extraction and a rejected fact stays rejected.
 
 ## Ingest and extraction pipeline
 

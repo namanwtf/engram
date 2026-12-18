@@ -5,7 +5,7 @@ package io.github.namanwtf.engram.core.db
  * `PRAGMA user_version` holds the applied version.
  */
 object Schema {
-    const val VERSION = 8
+    const val VERSION = 9
 
     val MIGRATIONS: List<String> = listOf(
         """
@@ -366,6 +366,12 @@ object Schema {
         CREATE INDEX jobs_kind_state ON jobs(kind, state, created_at);
         CREATE INDEX items_source_created ON items(source, created_at);
         DROP INDEX IF EXISTS items_source;
+        """.trimIndent(),
+        // 9: a commitment's user state may be 'kept', a to-do the person wrote by hand on a capture's page (D281). No table or column
+        // changes; the version moves so that a backup holding one is refused by an older Engram as made by a newer one, not called
+        // damaged (D285). The one statement changes nothing.
+        """
+        UPDATE commitments SET user_state = user_state WHERE 0;
         """.trimIndent(),
     )
 

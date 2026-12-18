@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
- * Format 1 holds schemas 5 to 8 (schemas 6 and 7 only added tables, D145 and D170; schema 8 a table and a file kind, D193). This walks every table and column of a migrated store and checks that each one is either in the
+ * Format 1 holds schemas 5 to 9 (schemas 6 and 7 only added tables, D145 and D170; schema 8 a table and a file kind, D193; schema 9 a user state, D285). This walks every table and column of a migrated store and checks that each one is either in the
  * export or left out on purpose, so a migration that adds a table or a column cannot quietly drop data from exports: it fails here
  * until the column is exported (a new format) or put on the list below with the reason.
  */
