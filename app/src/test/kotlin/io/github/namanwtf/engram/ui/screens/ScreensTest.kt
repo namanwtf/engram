@@ -127,7 +127,6 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
         override fun openBackup() = Unit
         override fun dismissBackupCard() = Unit
         override fun settings() = Unit
-        override fun lock() = Unit
     }
 
     private val full = HomeState(

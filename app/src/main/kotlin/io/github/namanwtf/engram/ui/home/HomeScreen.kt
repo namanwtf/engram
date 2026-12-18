@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,22 +28,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Key
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material.icons.outlined.ThumbUp
-import androidx.compose.material.icons.outlined.Today
-import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -53,14 +48,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,6 +74,19 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.ui.semantics.Role
+import io.github.namanwtf.engram.core.brief.OLD_SHOTS_CAP
+import io.github.namanwtf.engram.core.model.Item
+import io.github.namanwtf.engram.core.model.ItemKind
+import io.github.namanwtf.engram.ui.common.displaySummary
+import io.github.namanwtf.engram.ui.state.OldShotsHint
+import io.github.namanwtf.engram.ui.state.Suggestion
+import io.github.namanwtf.engram.ui.state.pickSuggestion
+import top.yukonga.miuix.kmp.basic.Card
 import androidx.compose.foundation.lazy.itemsIndexed
 import io.github.namanwtf.engram.ui.common.cardSlice
 import io.github.namanwtf.engram.ui.common.RowDivider
@@ -102,7 +108,6 @@ import io.github.namanwtf.engram.ui.common.AttachmentPicture
 import io.github.namanwtf.engram.ui.common.BarButton
 import io.github.namanwtf.engram.ui.common.BlockDefaults
 import io.github.namanwtf.engram.ui.common.CaptureTile
-import io.github.namanwtf.engram.ui.common.CardButtonSpec
 import io.github.namanwtf.engram.ui.common.EventCard
 import io.github.namanwtf.engram.ui.common.FloatingBottomBar
 import io.github.namanwtf.engram.ui.common.Format
@@ -137,8 +142,6 @@ import io.github.namanwtf.engram.ui.state.SearchState
 import io.github.namanwtf.engram.ui.state.SessionModels
 import io.github.namanwtf.engram.ui.state.SetupGuide
 import io.github.namanwtf.engram.ui.theme.Spacing
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator as MiuixProgress
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
@@ -159,7 +162,6 @@ interface HomeActions {
     fun openBackup()
     fun dismissBackupCard()
     fun settings()
-    fun lock()
 
     /** "Add" in the floating bar: the capture sheet (note, voice or picture). */
     fun add() {}
@@ -182,22 +184,25 @@ interface HomeActions {
     fun healthNormal(p: HealthProblem.Quiet) {}
     fun healthLeave(p: HealthProblem.TextFailed) {}
 
+    // old screenshots to clear, the suggestion (D273): the review opens; "Not now" puts it away
+    fun openOldShots() {}
+    fun dismissOldShots() {}
+
     // what matters (D170 to D173)
     fun feedback(r: Ranked, signal: Signal) {}
     fun openMatters() {}
     fun dismissMatters() {}
-    // the Day page (D153): "Days" opens today, a day's heading in Everything opens that day
+    // the Day page (D153): a day's heading in Everything opens that day
     fun openDay(date: java.time.LocalDate) {}
-    /** The morning brief or the night review of now (D164). */
-    fun openBrief() {}
 }
 
 /** What Home shows of the setup guide and the health report: the quiet card ([progress] done of all) and the one line when something is wrong. */
 data class HomeSetup(val progress: Pair<Int, Int>? = null, val problem: HealthProblem? = null, val labels: Map<String, String> = emptyMap())
 
 /**
- * Home (D102, D202): "For you" (what needs a look, under a headline that counts it) and "Everything" (every capture, as a grid of tiles by
- * day), switched in the floating bar at the bottom, with Settings, search and Add beside the switch.
+ * Home (D102, D202, D270): "For you" (a headline that counts what is to do and coming, then SUGGESTED, EVENTS, TASKS and the newest
+ * CAPTURES) and "Everything" (every capture, as a grid of tiles by day), switched in the floating bar at the bottom, with Settings,
+ * search and Add beside the switch. Nothing sits above the headline: "Lock now" is in Settings' menu (D274).
  */
 @Composable
 fun HomeScreen(
@@ -206,7 +211,6 @@ fun HomeScreen(
     onOpenMatters: () -> Unit = {},
     onOpenDay: (java.time.LocalDate) -> Unit = {},
     onOpenPage: (SettingsPage) -> Unit = {},
-    onOpenBrief: () -> Unit = {},
     onAdd: () -> Unit = {},
 ) {
     val home = models.home
@@ -238,7 +242,6 @@ fun HomeScreen(
         override fun openBackup() = onOpenBackup()
         override fun dismissBackupCard() = home.dismissBackupCard()
         override fun settings() = onSettings()
-        override fun lock() = models.privacy.lockNow()
         override fun add() = onAdd()
         override fun ask(question: String, work: Boolean) = ai.ask(question, work)
         override fun stopAi() = ai.cancelAsk()
@@ -268,7 +271,8 @@ fun HomeScreen(
         override fun openMatters() = onOpenMatters()
         override fun dismissMatters() = home.dismissMattersCard()
         override fun openDay(date: java.time.LocalDate) = onOpenDay(date)
-        override fun openBrief() = onOpenBrief()
+        override fun openOldShots() = onOpenPage(SettingsPage.OLD_SCREENSHOTS)
+        override fun dismissOldShots() = home.dismissOldShots()
     }
     val homeSetup = HomeSetup(
         progress = if (setup.cardShown) SetupGuide.progress(setup.steps) else null,
@@ -358,192 +362,272 @@ private fun OneLine(text: String) {
     )
 }
 
-/**
- * The top of both tabs: today's date, and the three quiet ways out that used to sit in the title bar: the Day page of today (D153),
- * the brief of now (D164) and "Lock now". Each is a round 48 dp button named for TalkBack.
- */
-@Composable
-private fun HomeHeader(actions: HomeActions, inset: androidx.compose.ui.unit.Dp = pageMargin) {
-    val today = LocalDate.now(Format.clock)
-    Row(Modifier.fillMaxWidth().padding(start = inset + 4.dp, end = inset, top = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
-        MiuixText(
-            headerDate(today, LocalConfiguration.current.locales[0]), fontSize = 14.sp,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.weight(1f),
-        )
-        HeaderButton(Icons.Outlined.Today, stringResource(R.string.home_days)) { actions.openDay(today) }
-        HeaderButton(Icons.Outlined.WbSunny, stringResource(R.string.brief_home_open), actions::openBrief)
-        HeaderButton(Icons.Outlined.Lock, stringResource(R.string.home_lock_now), actions::lock)
+// ---- For you ---------------------------------------------------------------------------------------------------------------
+
+/** One row of TASKS: a card that asks something of the person (a reply owed, a follow-up), or a promise of theirs. */
+internal sealed interface HomeTask {
+    /** Its key in [HomeState.ranked]. */
+    val key: String
+    /** When it is due, if it says. */
+    val due: Long?
+
+    class OfCard(val card: Card) : HomeTask {
+        override val key get() = RankKey.card(card)
+        override val due: Long? get() = null
+    }
+
+    class OfPromise(val promise: PromiseEntry) : HomeTask {
+        override val key get() = RankKey.promise(promise)
+        override val due: Long? get() = promise.commitment.dueAt
     }
 }
 
-/** "Friday, 11 December" in the phone's language and its own order of weekday, day and month ("Freitag, 11. Dezember", "शुक्रवार, 11 दिसंबर"). */
-private fun headerDate(day: LocalDate, locale: java.util.Locale): String =
-    DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM"), locale).format(day)
-
-@Composable
-private fun HeaderButton(icon: ImageVector, description: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick) { Icon(icon, contentDescription = description, tint = MiuixTheme.colorScheme.onSurfaceSecondary, modifier = Modifier.size(22.dp)) }
-}
-
-// ---- For you ---------------------------------------------------------------------------------------------------------------
-
 /**
- * What For you shows, sorted into its sections (D202), and the counts of its headline. Every row of TODAY, NEEDS YOU and COMING UP is
- * counted once, in the fragment of the section it is in: [replies] and [todo] are the rows of TODAY and NEEDS YOU, [coming] the cards of
- * COMING UP. What waits behind "N more for later" is not counted.
+ * What For you shows, sorted into its sections (D270), and the counts of its headline. EVENTS are the trip cards and the dates found
+ * in what was kept; TASKS are the other cards and the person's open promises, those with a due time first (soonest first), then the
+ * rest as the ranking put them. The headline counts both; what waits for later (behind "N more") is not counted.
  */
-internal class ForYouParts(state: HomeState, today: LocalDate = LocalDate.now(Format.clock)) {
-    /** Events and bookings: a trip card, or a date found in something kept. */
+internal class ForYouParts(state: HomeState) {
+    /** Trips and bookings, then the dates found in what was kept: one wide card each. */
     val travel = state.cards.filter { it.kind == CardKind.TRAVEL }
-    /** Things to answer or do: every other card. */
-    val tasks = state.cards.filter { it.kind != CardKind.TRAVEL }
-    val datesToday = state.dates.filter { Format.day(it.at) == today }
-    val datesLater = state.dates.filter { Format.day(it.at) != today }
-    /** A promise due today or already late is for today; the rest wait under "Needs you". */
-    val promisesToday = state.promises.filter { p -> p.commitment.dueAt?.let { Format.day(it) <= today } == true }
-    val promisesLater = state.promises - promisesToday.toSet()
+    val dates = state.dates
+    val events = travel.size + dates.size
 
-    /** The rows of each section, as drawn. */
-    val todayRows = datesToday.size + promisesToday.size
-    val needsRows = tasks.size + promisesLater.size
-    val comingRows = travel.size + datesLater.size
+    val tasks: List<HomeTask> = (state.cards.filter { it.kind != CardKind.TRAVEL }.map { HomeTask.OfCard(it) } + state.promises.map { HomeTask.OfPromise(it) })
+        .sortedWith(compareBy<HomeTask> { it.due == null }.thenBy { it.due ?: 0L }.thenByDescending { state.ranked[it.key]?.score?.value ?: 0.0 })
+    /** The rows TASKS shows before "N more". */
+    val firstTasks = tasks.take(MAX_TASK_ROWS)
+    /** Behind "N more": the rest of [tasks], and the cards the ranking put below the line ([HomeState.later]). */
+    val moreTasks = tasks.size - firstTasks.size + state.later.size
 
-    val replies = tasks.count { it.kind == CardKind.REPLY_OWED }
-    val todo = todayRows + needsRows - replies
-    val coming = comingRows
+    companion object {
+        const val MAX_TASK_ROWS = 5
+    }
 }
 
 @Composable
 private fun ForYou(state: HomeState, backupCard: Boolean, selectedItemId: String?, actions: HomeActions, aiOn: Boolean, setup: HomeSetup = HomeSetup()) {
     val aiAction: ((Card) -> Unit)? = if (aiOn) actions::aiCard else null
-    var laterOpen by rememberSaveable { mutableStateOf(false) }
+    var tasksOpen by rememberSaveable { mutableStateOf(false) }
     // the calls-and-places model is there in the app, not in previews and screenshot tests
     val local = LocalCallsPlaces.current
     val naming = local?.let { m -> m.state.collectAsStateWithLifecycle().value.naming }
-    val loops = LocalLoopsEntry.current
     val parts = ForYouParts(state)
     val pad = Modifier.padding(horizontal = pageMargin)
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = Spacing.xs, bottom = barClearance()), verticalArrangement = Arrangement.spacedBy(BlockDefaults.Gap)) {
-        item(key = "header") { HomeHeader(actions) }
+    // one suggestion at a time, the most useful (D270)
+    val suggestion = if (!state.loaded) null else pickSuggestion(
+        problem = setup.problem != null, backup = backupCard, setup = setup.progress != null, oldShots = state.oldShots != null,
+        namePlace = naming != null && local != null, matters = state.mattersCard,
+    )
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = Spacing.s, bottom = barClearance()), verticalArrangement = Arrangement.spacedBy(BlockDefaults.Gap)) {
         if (state.loaded) item(key = "headline") { Headline(state, parts, pad) }
-        // one quiet line when a source looks stopped (D122): shown here, never pushed, with the one tap that may fix it
-        setup.problem?.let { p ->
-            item(key = "health") {
-                ProblemRow(
-                    p, setup.labels, onFix = { actions.fixHealth(p) }, modifier = pad, onNormal = (p as? HealthProblem.Quiet)?.let { q -> { actions.healthNormal(q) } },
-                    onLeave = (p as? HealthProblem.TextFailed)?.let { f -> { actions.healthLeave(f) } },
-                )
-            }
-        }
-        // the gentle prompts (D203): a suggestion each, "Not now" in grey beside the one thing to do
-        setup.progress?.let { (done, total) ->
-            item(key = "setup") {
-                SuggestionCard(
-                    title = stringResource(R.string.home_setup_title), body = pluralStringResource(R.plurals.home_setup_body, total, done, total),
-                    actionLabel = stringResource(R.string.home_setup_open), onAction = actions::openSetup,
-                    dismissLabel = stringResource(R.string.home_setup_dismiss), onDismiss = actions::dismissSetup, icon = Icons.Outlined.Checklist, modifier = pad,
-                )
-            }
-        }
-        if (backupCard) item(key = "backup") {
-            SuggestionCard(
-                title = stringResource(R.string.backup_card_title), body = stringResource(R.string.backup_card_body),
-                actionLabel = stringResource(R.string.backup_card_open), onAction = actions::openBackup,
-                dismissLabel = stringResource(R.string.backup_card_dismiss), onDismiss = actions::dismissBackupCard, icon = Icons.Outlined.Key, modifier = pad,
-            )
-        }
-        if (naming != null && local != null) {
-            item(key = "name-place") {
-                Box(pad) { NamePlaceCard(naming, onName = { name, label -> local.namePlace(naming.anchorItemId, name, label) }, onIgnore = { local.ignorePlace(naming.anchorItemId) }) }
-            }
-        }
-        if (state.mattersCard) item(key = "matters") {
-            SuggestionCard(
-                title = stringResource(R.string.home_matters_title), body = stringResource(R.string.home_matters_body),
-                actionLabel = stringResource(R.string.home_matters_open), onAction = actions::openMatters,
-                dismissLabel = stringResource(R.string.action_not_now), onDismiss = actions::dismissMatters,
-                dismissDescription = stringResource(R.string.home_matters_dismiss), icon = Icons.Outlined.FavoriteBorder, modifier = pad,
-            )
-        }
-        // what is open with people (D180): one row into the open loops screen
-        loops?.let { e -> item(key = "loops") { LoopsEntryRow(e, modifier = pad) } }
-        if (parts.datesToday.isNotEmpty() || parts.promisesToday.isNotEmpty()) {
-            item(key = "today-h") { SectionLabel(stringResource(R.string.day_today), pad) }
-            item(key = "today") {
-                GroupCard(pad) {
-                    for (d in parts.datesToday) DateTaskRow(d, state.ranked[RankKey.date(d)], d.item.id == selectedItemId, actions)
-                    for (p in parts.promisesToday) PromiseTaskRow(p, state.ranked[RankKey.promise(p)], p.item?.id == selectedItemId, actions)
+        if (suggestion != null) {
+            item(key = "suggested-h") { SectionLabel(stringResource(R.string.home_suggested), pad) }
+            item(key = "suggested-" + suggestion.name) {
+                when (suggestion) {
+                    // a source that looks stopped (D122): the one tap that may fix it
+                    Suggestion.PROBLEM -> setup.problem?.let { p ->
+                        ProblemRow(
+                            p, setup.labels, onFix = { actions.fixHealth(p) }, modifier = pad, onNormal = (p as? HealthProblem.Quiet)?.let { q -> { actions.healthNormal(q) } },
+                            onLeave = (p as? HealthProblem.TextFailed)?.let { f -> { actions.healthLeave(f) } },
+                        )
+                    }
+                    Suggestion.BACKUP -> SuggestionCard(
+                        title = stringResource(R.string.backup_card_title), body = stringResource(R.string.backup_card_body),
+                        actionLabel = stringResource(R.string.backup_card_open), onAction = actions::openBackup,
+                        dismissLabel = stringResource(R.string.backup_card_dismiss), onDismiss = actions::dismissBackupCard, icon = Icons.Outlined.Key, modifier = pad,
+                    )
+                    Suggestion.SETUP -> setup.progress?.let { (done, total) ->
+                        SuggestionCard(
+                            title = stringResource(R.string.home_setup_title), body = pluralStringResource(R.plurals.home_setup_body, total, done, total),
+                            actionLabel = stringResource(R.string.home_setup_open), onAction = actions::openSetup,
+                            dismissLabel = stringResource(R.string.home_setup_dismiss), onDismiss = actions::dismissSetup, icon = Icons.Outlined.Checklist, modifier = pad,
+                        )
+                    }
+                    Suggestion.OLD_SHOTS -> state.oldShots?.let { OldShotsCard(it, actions, pad) }
+                    Suggestion.NAME_PLACE -> if (naming != null && local != null) {
+                        Box(pad) { NamePlaceCard(naming, onName = { name, label -> local.namePlace(naming.anchorItemId, name, label) }, onIgnore = { local.ignorePlace(naming.anchorItemId) }) }
+                    }
+                    Suggestion.MATTERS -> SuggestionCard(
+                        title = stringResource(R.string.home_matters_title), body = stringResource(R.string.home_matters_body),
+                        actionLabel = stringResource(R.string.home_matters_open), onAction = actions::openMatters,
+                        dismissLabel = stringResource(R.string.action_not_now), onDismiss = actions::dismissMatters,
+                        dismissDescription = stringResource(R.string.home_matters_dismiss), icon = Icons.Outlined.FavoriteBorder, modifier = pad,
+                    )
                 }
             }
         }
-        if (parts.tasks.isNotEmpty() || parts.promisesLater.isNotEmpty()) {
-            item(key = "needs-h") { SectionLabel(stringResource(R.string.home_needs_you), pad) }
-            item(key = "needs") {
-                GroupCard(pad) {
-                    for (c in parts.tasks) CardTaskRow(c, state.ranked[RankKey.card(c)], selectedItemId, actions, aiAction)
-                    for (p in parts.promisesLater) PromiseTaskRow(p, state.ranked[RankKey.promise(p)], p.item?.id == selectedItemId, actions)
-                }
-            }
-        }
-        if (parts.comingRows > 0) {
-            item(key = "coming-h") { SectionLabel(stringResource(R.string.home_coming_up), pad) }
-            item(key = "coming") {
-                if (parts.comingRows == 1) {
+        if (parts.events > 0) {
+            item(key = "events-h") { SectionLabel(stringResource(R.string.home_events), pad) }
+            item(key = "events") {
+                if (parts.events == 1) {
                     Box(pad) {
-                        parts.travel.firstOrNull()?.let { TravelCard(it, state.ranked[RankKey.card(it)], it.sourceRef == selectedItemId, actions, aiAction) }
-                        parts.datesLater.firstOrNull()?.let { DateCard(it, state.ranked[RankKey.date(it)], it.item.id == selectedItemId, actions) }
+                        parts.travel.firstOrNull()?.let { TravelCard(it, state.sources[it.sourceRef], state.ranked[RankKey.card(it)], it.sourceRef == selectedItemId, actions, aiAction) }
+                        parts.dates.firstOrNull()?.let { DateCard(it, state.ranked[RankKey.date(it)], it.item.id == selectedItemId, actions) }
                     }
                 } else {
-                    // a row the person swipes through, the cards all as tall as the tallest, so their buttons line up
+                    // a row the person swipes through; each card as tall as its own words and picture (they have no buttons to line up)
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         val width = maxWidth * 0.86f
                         Row(
-                            Modifier.horizontalScroll(rememberScrollState()).height(IntrinsicSize.Min).padding(horizontal = pageMargin),
+                            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = pageMargin),
                             horizontalArrangement = Arrangement.spacedBy(BlockDefaults.Gap),
                         ) {
                             for (c in parts.travel) key("travel-" + c.id) {
-                                TravelCard(c, state.ranked[RankKey.card(c)], c.sourceRef == selectedItemId, actions, aiAction, Modifier.width(width), fillHeight = true)
+                                TravelCard(c, state.sources[c.sourceRef], state.ranked[RankKey.card(c)], c.sourceRef == selectedItemId, actions, aiAction, Modifier.width(width))
                             }
-                            for (d in parts.datesLater) key("date-" + d.item.id) {
-                                DateCard(d, state.ranked[RankKey.date(d)], d.item.id == selectedItemId, actions, Modifier.width(width), fillHeight = true)
+                            for (d in parts.dates) key("date-" + d.item.id) {
+                                DateCard(d, state.ranked[RankKey.date(d)], d.item.id == selectedItemId, actions, Modifier.width(width))
                             }
                         }
                     }
                 }
             }
         }
-        if (state.later.isNotEmpty()) {
-            item(key = "later-h") {
-                Row(
-                    pad.fillMaxWidth().heightIn(min = Spacing.minTouch),
-                    horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    androidx.compose.material3.TextButton(onClick = { laterOpen = !laterOpen }, modifier = Modifier.heightIn(min = Spacing.minTouch)) {
-                        Icon(if (laterOpen) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, contentDescription = null)
-                        Text(pluralStringResource(R.plurals.home_later, state.later.size, state.later.size), Modifier.padding(start = Spacing.s))
+        if (parts.tasks.isNotEmpty() || state.later.isNotEmpty()) {
+            item(key = "tasks-h") { SectionLabel(stringResource(R.string.home_tasks), pad) }
+            item(key = "tasks") {
+                GroupCard(pad) {
+                    val shown = if (tasksOpen) parts.tasks else parts.firstTasks
+                    for (t in shown) key(t.key) { TaskOf(t, state, selectedItemId, actions, aiAction) }
+                    if (tasksOpen) for (c in state.later) key("later-" + c.id) { CardTaskRow(c, state.ranked[RankKey.card(c)], selectedItemId, actions, aiAction) }
+                    if (parts.moreTasks > 0) {
+                        MoreRow(
+                            if (tasksOpen) stringResource(R.string.home_tasks_fewer) else pluralStringResource(R.plurals.home_tasks_more, parts.moreTasks, parts.moreTasks),
+                            open = tasksOpen,
+                        ) { tasksOpen = !tasksOpen }
                     }
                 }
             }
-            if (laterOpen) item(key = "later") {
-                GroupCard(pad) { for (c in state.later) CardTaskRow(c, state.ranked[RankKey.card(c)], selectedItemId, actions, aiAction) }
+        }
+        if (state.latest.isNotEmpty()) {
+            val seeAll = { actions.tab(HomeTab.EVERYTHING) }
+            item(key = "captures-h") {
+                SectionLabel(stringResource(R.string.home_captures), pad, onOpen = seeAll, openLabel = stringResource(R.string.home_captures_open))
+            }
+            item(key = "captures") { LatestCaptures(state.latest, selectedItemId, actions, seeAll, pad) }
+        }
+    }
+}
+
+/** A row of TASKS. */
+@Composable
+private fun TaskOf(t: HomeTask, state: HomeState, selectedItemId: String?, actions: HomeActions, aiAction: ((Card) -> Unit)?) {
+    when (t) {
+        is HomeTask.OfCard -> CardTaskRow(t.card, state.ranked[t.key], selectedItemId, actions, aiAction)
+        is HomeTask.OfPromise -> PromiseTaskRow(t.promise, state.ranked[t.key], t.promise.item?.id == selectedItemId, actions)
+    }
+}
+
+/** The last row of TASKS: "4 more", or "Show fewer" once open. 48 dp high, in the accent colour, one tap. */
+@Composable
+private fun MoreRow(text: String, open: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = Spacing.minTouch).clickable(role = Role.Button, onClick = onClick).padding(start = 16.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MiuixText(text, fontSize = 15.sp, color = MiuixTheme.colorScheme.primary, modifier = Modifier.weight(1f).padding(vertical = 12.dp))
+        Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, contentDescription = null, tint = MiuixTheme.colorScheme.primary)
+    }
+}
+
+/**
+ * "23 old screenshots you may not need" (D273): the review of old screenshots (D190) as the one suggestion, with up to three of their
+ * previews overlapping on the right. "Not now" puts it away for two weeks; "Review" opens the review, where nothing goes without a tap.
+ */
+@Composable
+private fun OldShotsCard(hint: OldShotsHint, actions: HomeActions, modifier: Modifier) {
+    val count = if (hint.count >= OLD_SHOTS_CAP) stringResource(R.string.home_old_shots_many, OLD_SHOTS_CAP)
+    else pluralStringResource(R.plurals.home_old_shots, hint.count, hint.count)
+    SuggestionCard(
+        title = stringResource(R.string.home_old_shots_line, count), body = null, emphasis = count,
+        actionLabel = stringResource(R.string.home_old_shots_review), onAction = actions::openOldShots,
+        dismissLabel = stringResource(R.string.action_not_now), onDismiss = actions::dismissOldShots,
+        dismissDescription = stringResource(R.string.home_old_shots_dismiss), modifier = modifier,
+        pictures = if (hint.thumbs.isEmpty()) null else ({ OverlappingPictures(hint.thumbs) }),
+    )
+}
+
+/** Up to three small previews, each a little over the one before and a little lower or higher, as on a desk. */
+@Composable
+private fun OverlappingPictures(ids: List<String>) {
+    val shown = ids.take(3)
+    val w = 58.dp
+    val step = 30.dp
+    Box(Modifier.size(width = w + step * (shown.size - 1), height = 86.dp)) {
+        shown.forEachIndexed { i, id ->
+            AttachmentPicture(
+                id, maxPx = 200, contentDescription = null,
+                modifier = Modifier.offset(x = step * i, y = if (i % 2 == 0) 0.dp else 10.dp).size(width = w, height = 76.dp)
+                    .clip(RoundedCornerShape(10.dp)).border(2.dp, MiuixTheme.colorScheme.surfaceContainer, RoundedCornerShape(10.dp)),
+            )
+        }
+    }
+}
+
+/**
+ * The newest captures (D271) in two fixed columns, each tile put under the shorter column so far, as the grid of Everything does, and
+ * a last tile "See all" that opens it. Not a lazy grid: it sits inside For you's list, and eight tiles are drawn at once.
+ */
+@Composable
+private fun LatestCaptures(items: List<Item>, selectedItemId: String?, actions: HomeActions, onSeeAll: () -> Unit, modifier: Modifier) {
+    val (left, right) = remember(items) { twoColumns(items) { tileWeight(it) } }
+    val seeAllLeft = left.sumOf { tileWeight(it).toDouble() } <= right.sumOf { tileWeight(it).toDouble() }
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        for ((column, withSeeAll) in listOf(left to seeAllLeft, right to !seeAllLeft)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (item in column) key(item.id) { CaptureTile(item, onClick = { actions.openItem(item.id) }, selected = item.id == selectedItemId) }
+                if (withSeeAll) SeeAllTile(onSeeAll)
             }
         }
     }
 }
 
-/** "You have 1 reply owed, 1 thing to do and 2 things coming up." The counts in bold; a calm line when there is nothing. */
+/** How tall a tile roughly is, for [twoColumns]: a picture is tall, a screenshot taller; words are as tall as they are long. */
+private fun tileWeight(item: Item): Float = when {
+    item.previewId() != null -> if (item.kind == ItemKind.SCREENSHOT) 1.6f else 1.3f
+    else -> 0.45f + minOf(item.displaySummary().length + item.displayTitle().length, 240) / 400f
+}
+
+/** [items] in two columns, in order, each into the column that is shorter so far (by [weight]); the left one on a tie. */
+internal fun <T> twoColumns(items: List<T>, weight: (T) -> Float): Pair<List<T>, List<T>> {
+    val left = ArrayList<T>()
+    val right = ArrayList<T>()
+    var l = 0f
+    var r = 0f
+    for (i in items) {
+        if (l <= r) { left += i; l += weight(i) } else { right += i; r += weight(i) }
+    }
+    return left to right
+}
+
+@Composable
+private fun SeeAllTile(onClick: () -> Unit) {
+    Card(Modifier.fillMaxWidth(), cornerRadius = BlockDefaults.TileRadius) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            MiuixText(stringResource(R.string.home_see_all), fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+        }
+    }
+}
+
+/**
+ * "You have 2 tasks and 1 event." The counts in bold; "Nothing due today. Here's what you kept." when there is nothing to do or
+ * coming; "Keep something and it shows up here." before anything is kept.
+ */
 @Composable
 private fun Headline(state: HomeState, parts: ForYouParts, modifier: Modifier) {
     val fragments = listOfNotNull(
-        parts.replies.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.home_count_replies, it, it) },
-        parts.todo.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.home_count_todo, it, it) },
-        parts.coming.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.home_count_coming, it, it) },
+        parts.tasks.size.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.home_count_tasks, it, it) },
+        parts.events.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.home_count_events, it, it) },
     )
     val sentence = when (fragments.size) {
-        0 -> stringResource(if (state.empty) R.string.home_headline_empty else R.string.home_for_you_empty)
+        0 -> stringResource(if (state.empty) R.string.home_headline_empty else R.string.home_headline_nothing)
         1 -> stringResource(R.string.home_headline_1, fragments[0])
-        2 -> stringResource(R.string.home_headline_2, fragments[0], fragments[1])
-        else -> stringResource(R.string.home_headline_3, fragments[0], fragments[1], fragments[2])
+        else -> stringResource(R.string.home_headline_2, fragments[0], fragments[1])
     }
     Column(modifier.padding(start = 4.dp, end = 4.dp, top = Spacing.s, bottom = Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         MiuixText(bold(sentence, fragments), fontSize = 26.sp, modifier = Modifier.semantics { heading() })
@@ -579,21 +663,27 @@ private fun MoreMenu(title: String, entries: List<MenuEntry>, why: String? = nul
         IconButton(onClick = { open = true }) {
             Icon(Icons.Outlined.MoreHoriz, contentDescription = stringResource(R.string.feedback_menu, title), tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(16.dp)) {
-            if (why != null || !reason.isNullOrBlank()) {
-                Column(Modifier.padding(horizontal = Spacing.m, vertical = Spacing.s).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(stringResource(R.string.card_why), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (why != null) Text(why, style = MaterialTheme.typography.bodyMedium)
-                    if (!reason.isNullOrBlank()) Text(reason, style = MaterialTheme.typography.bodyMedium, color = if (why != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
-                }
-                if (entries.isNotEmpty()) HorizontalDivider(Modifier.padding(vertical = Spacing.xs))
+        MenuPopup(open, { open = false }, entries, why, reason)
+    }
+}
+
+/** What a [MoreMenu] opens, also opened by a long press on an event card (D272). */
+@Composable
+private fun MenuPopup(open: Boolean, onClose: () -> Unit, entries: List<MenuEntry>, why: String?, reason: String?) {
+    DropdownMenu(expanded = open, onDismissRequest = onClose, shape = RoundedCornerShape(16.dp)) {
+        if (why != null || !reason.isNullOrBlank()) {
+            Column(Modifier.padding(horizontal = Spacing.m, vertical = Spacing.s).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(stringResource(R.string.card_why), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (why != null) Text(why, style = MaterialTheme.typography.bodyMedium)
+                if (!reason.isNullOrBlank()) Text(reason, style = MaterialTheme.typography.bodyMedium, color = if (why != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
             }
-            for (e in entries) {
-                DropdownMenuItem(
-                    text = { Text(e.label) }, onClick = { open = false; e.onClick() },
-                    leadingIcon = e.icon?.let { i -> { Icon(i, contentDescription = null) } }, modifier = Modifier.heightIn(min = Spacing.minTouch),
-                )
-            }
+            if (entries.isNotEmpty()) HorizontalDivider(Modifier.padding(vertical = Spacing.xs))
+        }
+        for (e in entries) {
+            DropdownMenuItem(
+                text = { Text(e.label) }, onClick = { onClose(); e.onClick() },
+                leadingIcon = e.icon?.let { i -> { Icon(i, contentDescription = null) } }, modifier = Modifier.heightIn(min = Spacing.minTouch),
+            )
         }
     }
 }
@@ -641,7 +731,10 @@ private fun CardTaskRow(card: Card, ranked: Ranked?, selectedItemId: String?, ac
     )
 }
 
-/** A promise of the person's as a task row: the circle is "Done"; a tap on the words opens where it was said. */
+/**
+ * A promise of the person's as a task row: the circle is "Done"; a tap on the words opens where it was said. Its grey line is when it is
+ * due ("By Thu, 17 Dec, 18:00"), or else when it was said.
+ */
 @Composable
 private fun PromiseTaskRow(p: PromiseEntry, ranked: Ranked?, selected: Boolean, actions: HomeActions) {
     val resources = LocalResources.current
@@ -650,7 +743,8 @@ private fun PromiseTaskRow(p: PromiseEntry, ranked: Ranked?, selected: Boolean, 
     val said = p.item?.createdAt
     TaskRow(
         title = title,
-        line = said?.let { stringResource(R.string.home_promise_reason, Format.dayHeading(resources, Format.day(it))) },
+        line = p.commitment.dueAt?.let { stringResource(R.string.home_task_due, Format.when_(resources, it)) }
+            ?: said?.let { stringResource(R.string.home_promise_reason, Format.dayHeading(resources, Format.day(it))) },
         onCheck = { actions.promiseDone(p) },
         checkDescription = stringResource(R.string.task_check, stringResource(R.string.action_done), title),
         onClick = p.item?.let { item -> { actions.openItem(item.id) } },
@@ -660,56 +754,48 @@ private fun PromiseTaskRow(p: PromiseEntry, ranked: Ranked?, selected: Boolean, 
     )
 }
 
-/** A date found today, as a row of the "Today" card: its time, and a tap opens what it was found in. */
-@Composable
-private fun DateTaskRow(d: DateEntry, ranked: Ranked?, selected: Boolean, actions: HomeActions) {
-    val resources = LocalResources.current
-    val title = d.item.displayTitle().ifEmpty { stringResource(R.string.item_title) }
-    TaskRow(
-        title = title,
-        line = Format.time(d.at),
-        onClick = { actions.openItem(d.item.id) },
-        onClickLabel = stringResource(R.string.card_action_open),
-        selected = selected,
-        leading = { Icon(Icons.Outlined.CalendarMonth, contentDescription = null, tint = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.size(22.dp)) },
-        trailing = if (ranked != null) ({ MoreMenu(title, feedbackEntries(ranked, actions), why = Why.line(resources, ranked.score)) }) else null,
-    )
-}
-
 /**
- * A trip as a wide card: its facts as pills, "Add to calendar" beside "Dismiss", the rest (and why it is shown) in its "more" menu.
- * [selected]: what it is about is open beside the list (an accent ring).
+ * A trip as a wide card (D272): its facts as pills, and the picture of what it was found in on the right half when that is a screenshot
+ * or a picture. The card stays calm: "Add to calendar", "Dismiss" and the rest (and why it is shown) are in the menu a long press opens,
+ * and on the capture's page. [selected]: what it is about is open beside the list (an accent ring).
  */
 @Composable
 private fun TravelCard(
-    card: Card, ranked: Ranked?, selected: Boolean, actions: HomeActions, aiAction: ((Card) -> Unit)?, modifier: Modifier = Modifier, fillHeight: Boolean = false,
+    card: Card, source: Item?, ranked: Ranked?, selected: Boolean, actions: HomeActions, aiAction: ((Card) -> Unit)?, modifier: Modifier = Modifier,
 ) {
     val why = Why.line(LocalResources.current, ranked?.score)
     val open = card.actions.firstOrNull { it.id == "open" }
-    val buttons = card.actions.filter { it != open }.sortedBy { if (it.id == "dismiss" || it.id == "snooze") 0 else 1 }.take(2)
-    val more = card.actions.filter { it != open && it !in buttons }.map { a -> val l = actionLabel(a); MenuEntry(l) { actions.cardAction(card, a) } } +
-        listOfNotNull(aiEntry(card, aiAction)) + feedbackEntries(ranked, actions)
+    // the doing first ("Add to calendar"), then putting it away
+    val more = card.actions.filter { it != open }.sortedBy { if (it.id == "dismiss" || it.id == "snooze") 1 else 0 }
+        .map { a -> val l = actionLabel(a); MenuEntry(l) { actions.cardAction(card, a) } } + listOfNotNull(aiEntry(card, aiAction)) + feedbackEntries(ranked, actions)
     val facts = card.subtitle.split(" · ").map { it.trim() }.filter { it.isNotEmpty() }
+    var menuOpen by remember { mutableStateOf(false) }
     EventCard(
         title = card.title,
         modifier = modifier,
         selected = selected,
         pills = { facts.forEachIndexed { i, f -> PillChip(f, icon = if (i == 0) card.kind.icon() else null) } },
+        picture = source?.previewId()?.let { id -> { AttachmentPicture(id, maxPx = 480, contentDescription = null, modifier = Modifier.fillMaxSize()) } },
         onClick = open?.let { o -> { actions.cardAction(card, o) } },
         onClickLabel = open?.let { actionLabel(it) },
-        menu = { MoreMenu(card.title, more, why = why, reason = card.reason) },
-        buttons = buttons.map { a -> CardButtonSpec(actionLabel(a), { actions.cardAction(card, a) }, primary = a.id != "dismiss" && a.id != "snooze") },
-        fillHeight = fillHeight,
+        onLongClick = { menuOpen = true },
+        onLongClickLabel = stringResource(R.string.home_event_menu),
+        menu = { MenuPopup(menuOpen, { menuOpen = false }, more, why, card.reason) },
     )
 }
 
-/** A date found in something kept, coming up: a wide card with when and where it came from, and its picture when it has one. */
+/**
+ * A date found in something kept, coming up: a wide card with when and where it came from, and the picture it was found in on the
+ * right half when it has one. A long press opens why it is shown and the feedback.
+ */
 @Composable
-private fun DateCard(d: DateEntry, ranked: Ranked?, selected: Boolean, actions: HomeActions, modifier: Modifier = Modifier, fillHeight: Boolean = false) {
+private fun DateCard(d: DateEntry, ranked: Ranked?, selected: Boolean, actions: HomeActions, modifier: Modifier = Modifier) {
     val resources = LocalResources.current
     val why = Why.line(resources, ranked?.score)
     val title = d.item.displayTitle().ifEmpty { stringResource(R.string.item_title) }
     val picture = d.item.previewId()
+    var menuOpen by remember { mutableStateOf(false) }
+    val entries = feedbackEntries(ranked, actions)
     EventCard(
         title = title,
         modifier = modifier,
@@ -718,12 +804,13 @@ private fun DateCard(d: DateEntry, ranked: Ranked?, selected: Boolean, actions: 
             PillChip(Format.when_(resources, d.at), icon = Icons.Outlined.Schedule)
             PillChip(stringResource(d.item.source.labelRes()), icon = d.item.source.icon())
         },
-        picture = picture?.let { id -> { AttachmentPicture(id, maxPx = 320, contentDescription = null, modifier = Modifier.fillMaxSize()) } },
-        note = stringResource(R.string.home_date_reason, Format.dayHeading(resources, Format.day(d.savedAt))),
+        picture = picture?.let { id -> { AttachmentPicture(id, maxPx = 480, contentDescription = null, modifier = Modifier.fillMaxSize()) } },
+        note = if (picture == null) stringResource(R.string.home_date_reason, Format.dayHeading(resources, Format.day(d.savedAt))) else null,
         onClick = { actions.openItem(d.item.id) },
         onClickLabel = stringResource(R.string.card_action_open),
-        menu = if (ranked != null) ({ MoreMenu(title, feedbackEntries(ranked, actions), why = why) }) else null,
-        fillHeight = fillHeight,
+        onLongClick = if (ranked != null) ({ menuOpen = true }) else null,
+        onLongClickLabel = stringResource(R.string.home_event_menu),
+        menu = if (ranked != null) ({ MenuPopup(menuOpen, { menuOpen = false }, entries, why, null) }) else null,
     )
 }
 
@@ -738,11 +825,10 @@ private fun Everything(state: HomeState, filter: FeedFilter, selectedItemId: Str
     LazyVerticalStaggeredGrid(
         columns = StaggeredGridCells.Fixed(2),
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = pageMargin, end = pageMargin, top = Spacing.xs, bottom = barClearance()),
+        contentPadding = PaddingValues(start = pageMargin, end = pageMargin, top = Spacing.s, bottom = barClearance()),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalItemSpacing = 10.dp,
     ) {
-        item(key = "header", span = full) { HomeHeader(actions, inset = 0.dp) }
         if (state.filters.size > 1) {
             item(key = "chips", span = full) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {

@@ -7,9 +7,6 @@
     <string name="home_tab_for_you">For you</string>
     <string name="home_tab_everything">Everything</string>
     <string name="home_empty">Share anything to Engram, or tap Add to keep a note.</string>
-    <string name="home_for_you_empty">Nothing needs you right now.</string>
-    <string name="home_needs_you">Needs you</string>
-    <string name="home_coming_up">Coming up</string>
     <string name="home_date_reason">Found in something you saved %1$s</string>
     <string name="home_promise">%1$s</string>
     <string name="home_promise_to">%1$s, for %2$s</string>

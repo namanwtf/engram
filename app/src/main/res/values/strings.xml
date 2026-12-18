@@ -129,10 +129,6 @@
 
     <!-- home -->
     <string name="home_lock_now">Lock Engram now</string>
-    <plurals name="home_later">
-        <item quantity="one">%1$d more, for later</item>
-        <item quantity="other">%1$d more, for later</item>
-    </plurals>
     <string name="quick_hint">Jot something down</string>
     <string name="card_why">Why you are seeing this</string>
     <string name="card_action_open">Open</string>

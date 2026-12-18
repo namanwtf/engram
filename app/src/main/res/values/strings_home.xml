@@ -1,23 +1,50 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Home in the miuix look (D202, D203): the headline of For you, with the numbers in bold. Each count is said in full ("2 replies owed"). -->
-    <plurals name="home_count_replies">
-        <item quantity="one">%d reply owed</item>
-        <item quantity="other">%d replies owed</item>
+    <!-- For you's headline (D270): "You have 2 tasks and 1 event." Each count is said in full and drawn in bold. -->
+    <plurals name="home_count_tasks">
+        <item quantity="one">%d task</item>
+        <item quantity="other">%d tasks</item>
     </plurals>
-    <plurals name="home_count_todo">
-        <item quantity="one">%d thing to do</item>
-        <item quantity="other">%d things to do</item>
-    </plurals>
-    <plurals name="home_count_coming">
-        <item quantity="one">%d thing coming up</item>
-        <item quantity="other">%d things coming up</item>
+    <plurals name="home_count_events">
+        <item quantity="one">%d event</item>
+        <item quantity="other">%d events</item>
     </plurals>
     <string name="home_headline_1">You have %1$s.</string>
     <string name="home_headline_2">You have %1$s and %2$s.</string>
-    <string name="home_headline_3">You have %1$s, %2$s and %3$s.</string>
+    <!-- nothing to do and nothing coming: the newest captures are under it -->
+    <string name="home_headline_nothing">Nothing due today. Here\'s what you kept.</string>
     <!-- the memory holds nothing yet: the headline, with home_empty under it -->
-    <string name="home_headline_empty">Nothing kept yet.</string>
+    <string name="home_headline_empty">Keep something and it shows up here.</string>
+
+    <!-- the sections of For you, in this order (D270); drawn in capitals -->
+    <string name="home_suggested">Suggested</string>
+    <string name="home_events">Events</string>
+    <string name="home_tasks">Tasks</string>
+    <string name="home_captures">Captures</string>
+    <!-- TalkBack, on the CAPTURES heading: it opens the Everything tab -->
+    <string name="home_captures_open">See all captures</string>
+    <!-- the last tile of CAPTURES -->
+    <string name="home_see_all">See all</string>
+    <!-- the last row of TASKS: the rest of the list opens in place -->
+    <plurals name="home_tasks_more">
+        <item quantity="one">%d more</item>
+        <item quantity="other">%d more</item>
+    </plurals>
+    <string name="home_tasks_fewer">Show fewer</string>
+    <!-- the grey line of a promise with a due time: "By Thu, 17 Dec, 18:00" -->
+    <string name="home_task_due">By %1$s</string>
+    <!-- TalkBack, the long press on an event card: it opens why it is shown and its actions -->
+    <string name="home_event_menu">Show options</string>
+
+    <!-- the suggestion to review old screenshots (D273): "23 old screenshots you may not need." with the count in bold -->
+    <plurals name="home_old_shots">
+        <item quantity="one">%d old screenshot</item>
+        <item quantity="other">%d old screenshots</item>
+    </plurals>
+    <string name="home_old_shots_many">%d+ old screenshots</string>
+    <string name="home_old_shots_line">%1$s you may not need.</string>
+    <string name="home_old_shots_review">Review</string>
+    <string name="home_old_shots_dismiss">Not now, old screenshots</string>
 
     <!-- the circle of a task row, to TalkBack: "I replied: Riya asked about Friday" -->
     <string name="task_check">%1$s: %2$s</string>

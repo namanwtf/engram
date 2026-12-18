@@ -58,7 +58,6 @@ fun ListContent(models: SessionModels, nav: NavState, onAdd: () -> Unit = {}) = 
             onOpenMatters = { nav.openSettings(SettingsPage.MATTERS) },
             onOpenDay = { nav.openDay(it) },
             onOpenPage = { nav.openSettings(it) },
-            onOpenBrief = { nav.openBrief() },
             onAdd = onAdd,
         )
         Dest.SETTINGS -> SettingsList(

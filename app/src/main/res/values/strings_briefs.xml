@@ -127,7 +127,6 @@
     <!-- the Brief screen -->
     <string name="brief_screen_title_morning">Morning brief</string>
     <string name="brief_screen_title_night">Night review</string>
-    <string name="brief_home_open">Today\'s brief</string>
     <string name="brief_switch_to_night">Night review</string>
     <string name="brief_switch_to_morning">Morning brief</string>
     <string name="brief_section_today">Today</string>

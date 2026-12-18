@@ -244,7 +244,6 @@ class ContentScreensTest(private val device: ScreensTest.Device, private val dar
         override fun openBackup() = Unit
         override fun dismissBackupCard() = Unit
         override fun settings() = Unit
-        override fun lock() = Unit
     }
 
     companion object {
