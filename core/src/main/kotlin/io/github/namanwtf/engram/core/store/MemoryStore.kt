@@ -89,6 +89,8 @@ class MemoryStore(
     val search = SearchEngine(this)
     val cards = CardEngine(this)
     val forgetter = Forgetter(this, keys, blobs)
+    /** Notes written for one screenshot, joined to it (D320). */
+    internal val shotNotes = ShotNotes(this)
     /** Calls and places (D140 to D144). */
     val local = LocalSources(this)
     /** What matters to the person: important people, goals, work and personal labels, and their feedback (D170 to D174). */
@@ -145,7 +147,7 @@ class MemoryStore(
         val c = raw.copy(
             text = raw.text.take(MAX_TEXT_CHARS), title = raw.title.take(MAX_TITLE_CHARS),
             sender = raw.sender?.take(MAX_NAME_CHARS), app = raw.app?.take(MAX_NAME_CHARS), thread = raw.thread?.take(MAX_NAME_CHARS),
-            sourceKey = raw.sourceKey?.let(::boundedKey),
+            sourceKey = raw.sourceKey?.let(::boundedKey), attachTo = raw.attachTo?.let(::boundedKey),
         )
         val needed = consentKeysOf(c)
         val consentKey = needed?.last() ?: c.source.wire
@@ -212,6 +214,15 @@ class MemoryStore(
             throw e
         }
         runCatching { cards.refreshForItem(itemId) } // derived work after the commit never turns a stored capture into an error
+        // a note written for a screenshot joins it, now or when the screenshot comes (D320); a screenshot takes the notes that waited
+        if (c.attachTo != null && c.source != CaptureSource.SCREENSHOT) {
+            shotNotes.afterNote(itemId, c.attachTo)
+            if (db.count("SELECT COUNT(*) FROM items WHERE id = ?", listOf(itemId)) == 0L) {
+                val shot = db.queryOne("SELECT id FROM items WHERE source = ? AND source_key = ?", listOf(CaptureSource.SCREENSHOT.wire, c.attachTo)) { it.getString(0) }
+                if (shot != null) return CaptureResult.Stored(shot, eventId, CaptureResult.Change.UPDATED)
+            }
+        }
+        if (c.source == CaptureSource.SCREENSHOT && c.sourceKey != null) runCatching { shotNotes.afterShot(itemId, c.sourceKey) }
         CaptureResult.Stored(itemId, eventId)
     }
 
@@ -778,7 +789,7 @@ class MemoryStore(
     }
 
     /** Raises (never lowers) an item's sensitivity when its text now looks private. The user can still set it by hand. */
-    private fun reclassify(id: String) {
+    internal fun reclassify(id: String) {
         val i = getItemInternal(id) ?: return
         val s = Sensitivity.max(i.sensitivity, SensitivityRules.classify(AnalysedText.of(i), i.sensitivity))
         if (s != i.sensitivity) db.execute("UPDATE items SET sensitivity = ? WHERE id = ?", listOf(s.wire, id))

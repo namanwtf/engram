@@ -170,7 +170,7 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
      * does not bring it back. With [compactNow] = false the file is not rewritten now: compaction is noted as due and done at the next
      * forget the person asks for, or at an unlock while the phone is charging (see [compactIfNeeded]).
      */
-    fun forgetItems(ids: List<String>, why: String = "item", actor: String = "user", tombstone: Boolean = true, compactNow: Boolean = true): ForgetReport = synchronized(store.lock) {
+    fun forgetItems(ids: List<String>, why: String = "item", actor: String = "user", tombstone: Boolean = true, compactNow: Boolean = true, audited: Boolean = true): ForgetReport = synchronized(store.lock) {
         if (ids.isEmpty()) return ForgetReport(0, 0)
         val files = ArrayList<String>()
         db.transaction {
@@ -200,6 +200,7 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
                 db.execute("DELETE FROM stays WHERE item_id = ?", listOf(id))
                 // a request names the item either alone ("forget") or as the last part of "card|action|item"
                 db.execute("DELETE FROM pending_confirmations WHERE payload = ? OR payload LIKE ? ESCAPE '!'", listOf(id, "%|" + id.replace("!", "!!").replace("%", "!%").replace("_", "!_")))
+                db.execute("DELETE FROM meta WHERE key LIKE ? AND value = ?", listOf(ShotNotes.WAIT_LIKE, id)) // a note waiting for its screenshot (D320)
                 db.execute("DELETE FROM items WHERE id = ?", listOf(id))
             }
             store.matters.forgetItems(ids) // "Not important" and "More like this" taps on them, and their own work or personal marks
@@ -214,7 +215,7 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
             // and a request about to hand one of them to Atom does not
             AiInFlight.forgotten(ids)
             db.execute("DELETE FROM forget_lock")
-            store.audit.log(actor, "forget", why, why, ids.size)
+            if (audited) store.audit.log(actor, "forget", why, why, ids.size)
         }
         ids.forEach { store.vectors.remove(it) }
         files.forEach { runCatching { blobs.delete(it) } }

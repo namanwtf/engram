@@ -54,6 +54,8 @@ private data class Header(
     // optional fields added later: an older reader ignores them, a missing one reads as null
     val sourceKey: String? = null,
     val event: EventHeader? = null,
+    /** The source key of the screenshot a note or voice note was written for (D320). */
+    val attachTo: String? = null,
 )
 
 /**
@@ -75,6 +77,7 @@ object Envelope {
             attachments = c.attachments.map { AttachmentHeader(it.kind, it.mime, it.bytes.size) },
             sourceKey = c.sourceKey,
             event = c.event?.let { EventHeader(it.calendarId, it.eventId, it.start, it.end, it.allDay, it.location, it.attendees) },
+            attachTo = c.attachTo,
         )
         return json.encodeToString(header).toByteArray(Charsets.UTF_8)
     }
@@ -110,6 +113,7 @@ object Envelope {
         sender = h.sender, app = h.app, thread = h.thread, dueAt = h.dueAt, people = h.people, attachments = atts, actor = h.actor,
         sourceKey = h.sourceKey,
         event = h.event?.let { EventDetails(it.calendarId, it.eventId, it.start, it.end, it.allDay, it.location, it.attendees) },
+        attachTo = h.attachTo,
     )
 
     fun seal(inboxPublic: ByteArray, c: NewCapture): ByteArray = SealedBox.seal(inboxPublic, encode(c))
