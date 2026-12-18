@@ -597,6 +597,8 @@ class Vault(private val context: Context, private val clock: () -> Long = System
             // any forget deletes the briefs' digest at once and makes it again from what is left (D161)
             Briefs.attach(context, store) { refreshBriefAsync() }
             Briefs.flushAudit(context, store) // briefs posted while locked, counts only (D166)
+            // the extras decided once (D302), and whether What matters counts, before anything reads the memory
+            io.github.namanwtf.engram.extras.ExtrasMigration.run(context, store)
             briefAfterDrain = true
             runCatching { Reminders.retainOnly(context, Reminders.book(context).all().keys.filter { store.getItem(it) != null }.toSet()) }
             mirrorConsents(store)

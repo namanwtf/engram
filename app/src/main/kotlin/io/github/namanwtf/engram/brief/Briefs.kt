@@ -2,6 +2,7 @@ package io.github.namanwtf.engram.brief
 
 import android.app.NotificationManager
 import android.content.Context
+import io.github.namanwtf.engram.extras.Extras
 import io.github.namanwtf.engram.core.brief.BriefFeeds
 import io.github.namanwtf.engram.core.brief.BriefSettings
 import io.github.namanwtf.engram.core.brief.DayHeadlines
@@ -61,7 +62,8 @@ object Briefs {
         try {
             val prefs = BriefPrefs(context)
             val settings = prefs.settings
-            if (!settings.anyOn) { digests.delete(); BriefAlarms.cancel(context); return }
+            // with the extra off (D300) no digest is made, and an old one goes
+            if (!settings.anyOn || !Extras.briefsOn(context)) { digests.delete(); BriefAlarms.cancel(context); return }
             val now = System.currentTimeMillis()
             val zone = ZoneId.systemDefault()
             BriefAlarms.skipPassed(prefs, settings, now, zone)

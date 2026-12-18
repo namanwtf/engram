@@ -7,6 +7,7 @@ import android.content.Intent
 import io.github.namanwtf.engram.core.brief.BriefKind
 import io.github.namanwtf.engram.core.brief.BriefSchedule
 import io.github.namanwtf.engram.core.brief.BriefSettings
+import io.github.namanwtf.engram.extras.Extras
 import java.io.File
 import java.time.ZoneId
 
@@ -26,12 +27,13 @@ object BriefAlarms {
 
     /**
      * Arms the next alarm of each brief that is on. Nothing is armed (and an alarm already set is cancelled) when there is no memory
-     * (never made, or deleted) or when Android does not let Engram post: an alarm then could only wake the phone for nothing. The app
-     * arms again each time it comes to the front, so a permission granted meanwhile starts the briefs.
+     * (never made, or deleted), when the extra "Morning brief and night review" is off (D300), or when Android does not let Engram
+     * post: an alarm then could only wake the phone for nothing. The app arms again each time it comes to the front, so a permission
+     * granted meanwhile starts the briefs.
      */
     fun arm(context: Context, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()) {
         val am = context.getSystemService(AlarmManager::class.java) ?: return
-        if (!memoryExists(context) || !BriefNotifier.allowed(context)) { cancel(context); return }
+        if (!memoryExists(context) || !Extras.briefsOn(context) || !BriefNotifier.allowed(context)) { cancel(context); return }
         val prefs = BriefPrefs(context)
         val settings = prefs.settings
         skipPassed(prefs, settings, now, zone)
