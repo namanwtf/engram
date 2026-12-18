@@ -18,10 +18,10 @@ internal object Tense {
 
     private val EN_FUTURE = re(
         """(?<![\p{L}])(?:will|won['’]t|shall|going\s+to|gonna|let['’]?s|let\s+me|need\s+to|needs\s+to|have\s+to|has\s+to|must|should|please|pls|plz|""" +
-            """remind(?:er)?|due|deadline|by|until|till|before|upcoming|next|tomorrow|tonight|[\p{L}]+['’]ll)(?![\p{L}])""",
+            """remind(?:er)?|due|deadline|last\s+date|by|until|till|before|upcoming|next|tomorrow|tonight|[\p{L}]+['’]ll)(?![\p{L}])""",
     )
     private val EN_PAST = re(
-        """(?<![\p{L}])(?:was|were|had|did|yesterday|last|ago|earlier|already|went|came|sent|said|told|met|paid|received|debited|credited|arrived|finished|happened)(?![\p{L}])""",
+        """(?<![\p{L}])(?:was|were|had|did|yesterday|last(?!\s+date)|ago|earlier|already|went|came|sent|said|told|met|paid|received|debited|credited|arrived|finished|happened)(?![\p{L}])""",
     )
 
     // Hinglish: first/second/third person future endings, "-na hai", "dena", "tak" (a deadline), and so on.
