@@ -594,7 +594,7 @@ private fun OverlappingPictures(ids: List<String>) {
 }
 
 /**
- * The newest captures (D271) in two fixed columns, each tile put under the shorter column so far, as the grid of Everything does, and
+ * The newest captures (D271) in two fixed columns, each tile put under the shorter column so far, as the grid of Captures does, and
  * a last tile "See all" that opens it. Not a lazy grid: it sits inside For you's list, and eight tiles are drawn at once.
  */
 @Composable
