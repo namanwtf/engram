@@ -141,7 +141,7 @@ class HomeModel(private val c: AppController, private val scope: CoroutineScope)
         val zone = ZoneId.systemDefault()
         val startOfToday = java.time.LocalDate.now(zone).atStartOfDay(zone).toInstant().toEpochMilli()
         val mattersSnoozedUntil = c.prefs.mattersCardSnoozedUntil
-        val oldShotsWanted = now >= c.prefs.oldShotsCardSnoozedUntil
+        val oldShotsWanted = !snoozeHolds(c.prefs.oldShotsCardSnoozedUntil, now, OLD_SHOTS_CARD_SNOOZE_MS)
         val r = c.attempt {
             // what matters to the person and what their taps taught, read once (D170 to D173)
             val ctx = matters.context(now)
@@ -187,7 +187,7 @@ class HomeModel(private val c: AppController, private val scope: CoroutineScope)
                 .map { (p, cand, score) -> p.also { ranked[RankKey.promise(it)] = Ranked(cand, score) } }
             // the gentle card: after a few days of use, while nothing is set
             val firstKept = db.queryOne("SELECT MIN(created_at) FROM items") { it.getLongOrNull(0) }
-            val mattersCard = firstKept != null && firstKept <= now - MATTERS_CARD_AFTER_MS && now >= mattersSnoozedUntil && matters.isEmpty()
+            val mattersCard = firstKept != null && firstKept <= now - MATTERS_CARD_AFTER_MS && !snoozeHolds(mattersSnoozedUntil, now, MATTERS_CARD_SNOOZE_MS) && matters.isEmpty()
             // which chips have something
             val counts = db.query("SELECT kind, source, COUNT(*) FROM items WHERE state != 'archived' GROUP BY kind, source") {
                 Triple(it.getString(0), it.getString(1), it.getLong(2))
@@ -415,4 +415,4 @@ const val OLD_SHOTS_CARD_SNOOZE_MS = 14L * 24 * 3_600_000
 const val BACKUP_CARD_SNOOZE_MS = 30L * 24 * 3_600_000
 
 /** Whether Home shows "Save your backup words": not after "I saved them", and not while "Not now" holds. */
-fun backupCardShown(gone: Boolean, snoozedUntil: Long, now: Long): Boolean = !gone && now >= snoozedUntil
+fun backupCardShown(gone: Boolean, snoozedUntil: Long, now: Long): Boolean = !gone && !snoozeHolds(snoozedUntil, now, BACKUP_CARD_SNOOZE_MS)

@@ -104,4 +104,4 @@ object SetupGuide {
 const val SETUP_CARD_SNOOZE_MS = 7L * 24 * 3_600_000
 
 /** Whether Home shows the "Set up Engram" card: while something is needed and "Not now" does not hold. */
-fun setupCardShown(steps: List<SetupStep>, snoozedUntil: Long, now: Long): Boolean = steps.isNotEmpty() && !SetupGuide.done(steps) && now >= snoozedUntil
+fun setupCardShown(steps: List<SetupStep>, snoozedUntil: Long, now: Long): Boolean = steps.isNotEmpty() && !SetupGuide.done(steps) && !snoozeHolds(snoozedUntil, now, SETUP_CARD_SNOOZE_MS)
