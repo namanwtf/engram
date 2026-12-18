@@ -8,6 +8,16 @@
   and stops a recording, and that is what TalkBack does. The first time, Engram explains the microphone before Android asks.
 - A second Quick Settings tile, "Engram record", starts a voice note at once.
 - Long-press Engram's icon for Note, Record and Picture shortcuts.
+- A capture's Summary says what it holds, in up to three lines: a booking ("Flight 6E 2134, Bengaluru to Delhi, Mon 14 Dec 9:40.
+  Booking code ABX12K."), what is due ("₹1,240 due by Fri 18 Dec."), a code and until when it is valid, a question someone asked
+  you. Otherwise its first lines. In Hindi when the capture is in Hindi. Older captures get the new lines a few at a time after you
+  unlock.
+- New captures get to-dos from what they say: pay a bill by its date, renew before it expires, submit by the last date, use a
+  coupon before it runs out, web check-in two days before a flight, leave half an hour before an appointment that names a place.
+  English, Hindi and Hinglish ("18 dec tak bill bharna hai"). Never from a quoted reply, a forwarded message or a one-time password,
+  and never on calls and places. At most five on a capture. Your own words, ticks and deletions are kept when Engram reads the
+  text again; deleting one keeps the date on the capture.
+- "Last date 20 Dec" is read as this year's 20 December, not last year's.
 - For you reads like Essential Space, top to bottom:
   - A headline that counts your tasks and events.
   - One suggestion at a time: a source that stopped, your backup words, finishing setup, or old screenshots to review.

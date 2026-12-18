@@ -2257,3 +2257,66 @@ the picture; with nothing picked it closes. A picture is kept as a photo you add
 (`manual`, actor `shortcut`). Nothing runs until one is tapped: no service, no polling, no wake lock. To check on the phone: both
 tiles in MagicOS's panel and on the lock screen, the shortcuts and pinning them, and the photo picker from the lock screen (Android
 should ask to unlock first).
+
+## 2026-12-18 (the rules' digest of a capture)
+
+From the plan for bringing Engram closer to Essential Space (its section 4.1 and PR 7): every capture gets a title, a few lines that
+say what it is, and its to-dos, made by Engram's rules on the phone at once, before any model is asked.
+
+**D310. One digest per capture: a title, up to three fact lines, up to five to-dos.** `CaptureDigestRules.of(text, facts, ctx,
+ownTitle, localOnly)` in `:core` returns a `CaptureDigest` (`title`, `summary` lines, `todos`), the shape a later on-device model fills
+too. It runs on the facts the extractor found (fresh, or as kept for the item, so a rejected fact is left out). The lines, in this
+order: each booking that is still on ("Flight 6E 2134, Bengaluru to Delhi, Mon 14 Dec 9:40. Booking code ABX12K."), each deadline
+("₹1,240 due by Fri 18 Dec.", "Code SAVE20, valid till Sun 20 Dec."), each question put to the person ("Riya asked: ..."); with none
+of those, the first two meaningful lines that are not the title. The to-dos: the person's own promises, a reply to each question put
+to them in an incoming message, each deadline (D311), a flight's web check-in and leaving for an appointment (D312); each with an
+optional due time and the span and fact it came from; soonest due first, undated ones last, none twice, at most five, none below
+confidence 0.6, and none due on a day that was over when the capture was made (an old bill read from a screenshot). Text mostly in
+Devanagari gets Hindi words ("₹1,240 का भुगतान करें", "रिया को जवाब दें"); Latin text, English or Hinglish, gets English ones. A call or a
+stay gets nothing (D142). Deterministic: the same text, facts and capture time give the same digest, whatever the clock, the locale
+or the time zone of the phone (tested with the default locale set to Hindi). The rules' time budget of about 300 ms (D19, `Deadline`)
+covers it; out of time, the title and the first lines are made and no to-dos. `RuleExtractor.digest` runs both steps for a text.
+Tests: `CaptureDigestTest` (English, Hindi and Hinglish bookings, bills, coupons, chat questions, promises, plain notes, quoted and
+forwarded mail, one-time passwords, the cap, the confidence floor, determinism). Rules are not called AI anywhere.
+
+**D311. Deadlines, in English, Hindi and Hinglish (`DeadlineRules`).** A date the extractor found is a deadline when the words just
+before it say so ("due", "due on", "last date", "deadline", "expires", "अंतिम तिथि", "भुगतान की तिथि"), or, with an action or a code in
+the sentence, the weaker "by", "before", "till", "valid till", or after it in Hindi and Hinglish ("18 dec tak", "से पहले", "तक"). The
+kind comes from the sentence (and the next one, for "Last date 20 Dec. Submit the form."): a code (`[A-Z0-9]` with a letter, after
+"code", "coupon", "कूपन", in this sentence or the one before), pay ("pay", "bharna", "भुगतान"; with the nearest amount), recharge,
+renew ("renew", "expires", "नवीनीकरण"; the thing named, "insurance"), submit ("submit", "जमा"), else a bare deadline with its subject.
+One deadline per sentence, and one per kind and day ("expires on 20 Dec. Renew before 20 Dec." is one renewal). A deadline in the
+sentence of a promise is no to-do of its own: "I will pay you back by 1 Jan" is the person's promise, and "I will send the papers by
+15 March" from someone else is theirs to do. Never from a quoted
+reply, and never near a one-time password, a PIN or a password: "OTP AB1234, valid till ..." is no code to use. The file is named
+`DeadlineRules`, not the plan's `Deadline`, which is already the rules' time budget. "last date 20 Dec" read the year as past ("last"
+was a past cue word); `Tense` now reads "last date" as ahead, so it is this year's 20 December. Known weak spot: a sentence that says
+both renew and pay ("Policy renewal: last date 20 Dec. Pay the premium") is a renewal.
+
+**D312. Web check-in two days before a flight; leave half an hour before an appointment.** `BookingRules.webCheckInAt`: a flight
+that is still on (no status such as cancelled), with a clock time, after the capture: its web check-in is due 48 hours before, or at
+once when that is past ("Web check-in for 6E 2134"). Airlines open it 24 to 48 hours ahead; the earlier time is the one that does not
+miss it. "Leave for Apollo Clinic": an appointment or calendar event with a clock time after the capture and a place (the event's
+location, a place found on its line, or "at" and a name in capitals that is not a date), due 30 minutes before it starts, or at once.
+No travel time is guessed: there is no map and no location is read for it.
+
+**D313. Gist version 2: the digest's title and lines.** `GistRules.of` now gives the digest's title and its lines joined by line
+breaks (`auto_summary` holds them), so the stored gist of every item is made again by the existing backfill (`gist_v < 2`), from the
+facts kept for it, a batch at a time after unlock; nothing else is run again. The title is as before, with a deadline before the
+date: a capture whose own words hold a deadline and no booking, promise or question is named by it ("Pay ₹1,240 · Fri"). A subject
+taken from the text ("Dentist at Apollo Clinic") now stops at the end of its sentence and at a danda (।), so it no longer runs into the
+next sentence. `RuleExtractor.VERSION` stays 2: the facts are found as before, so no capture is read again for this.
+
+**D314. The rules' to-dos are stored as the person's commitments, and the person's word on them holds.** When a capture is analysed
+(captured, edited, or its pictures read), the digest's to-dos that are not a promise (stored from its fact already, D281) or a reply
+owed (a card already asks for it on Home) are written as commitments of the person's own (`mine`, user state `auto`), each tied to
+the fact it came from (`extraction_id`: the date of a deadline, the booking of a check-in), in `Graph.replaceExtractions` beside the
+promises, so they keep their ids and their ticks the same way when the text is read again. One is not made when the person already
+put one from that fact in their own words (`corrected`, D282) or deleted it, when one with the same words is theirs, or beside an open
+promise with the same words. Deleting one ("not a to-do") keeps the fact: the bill is still due that day, so the date stays on the
+capture and in its lines; the to-do stays as the person's (`rejected`, `dropped`) and is not made again from that fact. A hand-written
+to-do (`kept`) is never touched. A call or a stay gets none (D284). Forgetting a capture forgets them with its other commitments. No
+schema change: `commitments.origin` comes with schema 10 (plan PR 8); until then a rules' to-do is known by its fact. Old captures are
+not read again to make them: a to-do appears on a capture analysed from now on, so Home does not fill with old bills. Tested in
+`RuleTodosTest` on a store. Not verified on a phone: how many to-dos real screenshots and chats give, and how noisy text read from
+pictures makes them; the pictures of a capture's page are made from the screens' own data, not from the rules.

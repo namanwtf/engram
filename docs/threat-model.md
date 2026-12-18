@@ -937,6 +937,11 @@ the "What matters to me" screen, the date picker and the segmented buttons with 
 layout on both fold states, how the ranking feels on months of real captures, and goal matching by meaning (no sentence model is
 loaded, so only words are matched).
 
+The rules' digest of a capture (D310 to D314): its lines and to-dos are made by rules on the phone from the capture's own text, which
+is data and never instructions (a to-do is words to show, nothing runs from it); nothing leaves the phone and no model is asked.
+Tested on the JVM with English, Hindi and Hinglish fixtures and on a store. Not verified on a phone: how many to-dos months of real
+screenshots, chats and mail give, and how much noise text read from pictures adds to them.
+
 Setup guide and source health (0.4.0): the rules were tested on the JVM (the guide's steps and card, the quiet rule with
 synthetic histories of a regular app, a bursty app, a night, a weekend and a stopped listener, the problem order, the maker table and
 its matching). Not verified on a phone, including the owner's Honor Magic V6 on MagicOS: any maker settings page opening (every

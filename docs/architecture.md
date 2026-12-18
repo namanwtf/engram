@@ -30,8 +30,9 @@
   - `db/` `SqlDb` interface, schema and migrations.
   - `store/` `MemoryStore`: capture, event log, items, graph, corrections, forget, audit, metrics; `Todos`, the to-dos of a capture's
     page (add by hand, new words, delete, open again; D281, D282).
-  - `extract/` rules (dates in English/Hindi/Hinglish, promises, questions, bookings, people, amounts) and `GistRules`, the title and
-    one-line summary of every capture (D103).
+  - `extract/` rules (dates in English/Hindi/Hinglish, promises, questions, bookings, people, amounts, deadlines) and
+    `CaptureDigestRules`, every capture's digest by the rules: the title (`GistRules`, D103), up to three fact lines and up to five
+    to-dos (D310 to D314).
   - `search/` tokenizer, hashing embedder, vector index, hybrid ranking (full text + vectors + recency + graph).
   - `cards/` card generation with reasons.
   - `link/` Cosmos Link JSON-RPC handler, trust policy, tools.
