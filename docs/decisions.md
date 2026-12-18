@@ -2341,7 +2341,7 @@ pictures makes them; the pictures of a capture's page are made from the screens'
 Fri, 18 Dec" (`Format.due`), the capture's TO-DOS and the Day page "Due 18 Dec 2026" (`Format.dueFull`) with no time pill on the Day
 page, and an open loop's "was due" compares days. A follow-up card of a promise due on a day is "due today" until that day is over,
 not overdue from its midnight. No reminder is set from a due time: "Remind me" offers later today, tomorrow at 09:00 and next week at
-09:00 (D211), and the morning brief already counts a due by its day. Tested in `RuleTodosTest`, `PromiseLineTest` and `FormatDueTest`.
+09:00 (D104), and the morning brief already counts a due by its day. Tested in `RuleTodosTest`, `PromiseLineTest` and `FormatDueTest`.
 
 **D316. A day just gone, said with "was", is this year's.** A date without a year that is earlier this year was read as next year's
 unless the words before it were in the past tense; "Your bill was due on 2 Dec" read on 11 Dec has "was" and "due" and went to 2 Dec
