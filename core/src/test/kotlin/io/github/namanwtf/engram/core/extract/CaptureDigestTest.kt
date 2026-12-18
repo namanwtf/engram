@@ -104,6 +104,24 @@ class CaptureDigestTest {
         assertEquals("Renew the insurance · Sun 20 Dec", d.title)
     }
 
+    @Test fun aBillAlreadyPastWhenCapturedIsNoToDo() {
+        val d = digest("Your electricity bill of Rs. 900 was due on 2 Dec 2026.")
+        assertTrue(d.todos.isEmpty(), d.todos.toString())
+        assertEquals(listOf("₹900 due by Wed 2 Dec."), d.summary, "the fact is still said")
+    }
+
+    @Test fun aPromiseWithADateIsOneToDo() {
+        val d = digest("I will pay you back by 18 Dec.", Direction.OUTGOING)
+        assertEquals(listOf(TodoKind.PROMISE), d.todos.map { it.kind })
+        assertTrue(digest("I will send the renewal papers by 15 March 2027.", Direction.INCOMING, "Ravi").todos.isEmpty(), "theirs to do")
+    }
+
+    @Test fun eachToDoSaysTheFactItCameFrom() {
+        assertEquals("date", digest("Your electricity bill of Rs. 1,240 is due on 18 Dec.").todos.single().fact?.kind)
+        assertEquals("booking", digest("Flight AI 865 Mumbai to Delhi departs Mon 14 Dec at 09:40, PNR ABC123").todos.single().fact?.kind)
+        assertEquals("question", digest("Are we still on for dinner on Friday?", Direction.INCOMING, "Riya").todos.single().fact?.kind)
+    }
+
     @Test fun aDateWithoutAnythingToDoIsNoDeadline() {
         assertTrue(digest("Let's meet by Friday evening").todos.isEmpty())
         assertTrue(digest("The museum is open till 20 Dec").todos.isEmpty())

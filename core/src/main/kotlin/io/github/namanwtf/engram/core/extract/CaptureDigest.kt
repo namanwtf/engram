@@ -28,7 +28,9 @@ enum class TodoKind(val wire: String) {
 
 /**
  * One to-do the rules found. [start]..[end] is the span of the text it came from (what "Why" shows). [dueAt]: when it is due, if the
- * text says; [dueDayOnly]: the text names a day without a time (show the day only).
+ * text says; [dueDayOnly]: the text names a day without a time (show the day only). [fact]: the fact it was made from (the promise,
+ * the question, the date that is the deadline, the booking), one of the facts given to [CaptureDigestRules.of]; a stored to-do is tied
+ * to it, so the person's word on it holds when the text is read again.
  */
 data class DigestTodo(
     val text: String,
@@ -38,6 +40,7 @@ data class DigestTodo(
     val confidence: Float,
     val dueAt: Long? = null,
     val dueDayOnly: Boolean = false,
+    val fact: GistFact? = null,
 )
 
 /**
@@ -56,7 +59,8 @@ data class CaptureDigest(val title: String, val summary: List<String>, val todos
  *    with none of those, the first two meaningful lines that are not the title;
  *  - the to-dos are the person's own promises, a reply to each question put to them, each deadline ([DeadlineRules]), a code to use
  *    before it runs out, a flight's web check-in ([BookingRules.webCheckInAt]) and leaving for an appointment or event with a time
- *    and a place. Soonest due first (undated ones last, in the order of the text), at most [MAX_TODOS], none twice.
+ *    and a place. Soonest due first (undated ones last, in the order of the text), at most [MAX_TODOS], none twice, and none due on a
+ *    day that was over when the capture was made.
  *
  * Never from a quoted reply or a forwarded message: those words are someone else's (the summary may still say what a forwarded
  * booking is, the to-dos never come from it). Only facts at or above [MIN_CONFIDENCE]. Calls and places ([localOnly]) get nothing:
@@ -179,7 +183,7 @@ object CaptureDigestRules {
             if (!own(p.start, p.end)) continue
             val what = GistRules.clean(p.attrs[PromiseAttrs.WHAT] ?: p.value).ifEmpty { continue }
             val due = p.attrs[PromiseAttrs.DUE]?.toLongOrNull()
-            out += DigestTodo(upperFirst(what), TodoKind.PROMISE, p.start, p.end, p.confidence, due, p.attrs[DateAttrs.DUE_PRECISION] == Precision.DAY)
+            out += DigestTodo(upperFirst(what), TodoKind.PROMISE, p.start, p.end, p.confidence, due, p.attrs[DateAttrs.DUE_PRECISION] == Precision.DAY, p)
         }
         if (ctx.direction == Direction.INCOMING) for (q in facts.filter { it.kind == "question" && it.attrs[QuestionAttrs.ASKED_OF] == "me" }) {
             if (!own(q.start, q.end)) continue
@@ -188,11 +192,15 @@ object CaptureDigestRules {
                 hindi -> if (who != null) "$who को जवाब दें" else "जवाब दें"
                 else -> if (who != null) "Reply to $who" else "Reply"
             }
-            out += DigestTodo(text1, TodoKind.REPLY, q.start, q.end, q.confidence)
+            out += DigestTodo(text1, TodoKind.REPLY, q.start, q.end, q.confidence, fact = q)
         }
+        val promised = facts.filter { it.kind == "promise" }
         for (d in deadlines) {
             if (!own(d.start, d.end)) continue
-            out += DigestTodo(todoText(d, hindi), kindOf(d.kind), d.start, d.end, d.confidence, d.dueAt, d.dayOnly)
+            // "I will pay you back by 1 Jan" is one to-do, the promise; "I will send the papers by 15 March", from someone else, is
+            // theirs to do: a deadline in the sentence of a promise adds nothing
+            if (promised.any { it.start < d.end && d.start < it.end }) continue
+            out += DigestTodo(todoText(d, hindi), kindOf(d.kind), d.start, d.end, d.confidence, d.dueAt, d.dayOnly, d.date)
         }
         for (b in facts.filter { it.kind == "booking" }) {
             if (!own(b.start, b.end)) continue
@@ -202,12 +210,14 @@ object CaptureDigestRules {
                     hindi -> if (number != null) "$number का वेब चेक-इन करें" else "वेब चेक-इन करें"
                     else -> if (number != null) "Web check-in for $number" else "Web check-in"
                 }
-                out += DigestTodo(words, TodoKind.CHECK_IN, b.start, b.end, b.confidence, at)
+                out += DigestTodo(words, TodoKind.CHECK_IN, b.start, b.end, b.confidence, at, fact = b)
             }
             leaveFor(text, b, facts, ctx, hindi)?.let(out::add)
         }
+        // a day that was already over when the capture was made is no longer something to do (an old bill read from a screenshot)
+        val today = java.time.Instant.ofEpochMilli(ctx.nowMs).atZone(ctx.zone).toLocalDate().atStartOfDay(ctx.zone).toInstant().toEpochMilli()
         return out
-            .filter { it.confidence >= MIN_CONFIDENCE && it.text.isNotBlank() }
+            .filter { it.confidence >= MIN_CONFIDENCE && it.text.isNotBlank() && (it.dueAt == null || it.dueAt >= today) }
             .map { it.copy(text = GistRules.cut(it.text, MAX_TODO)) }
             .distinctBy { norm(it.text) }
             .sortedWith(compareBy<DigestTodo>({ it.dueAt == null }, { it.dueAt ?: 0L }, { it.start }, { it.kind.ordinal }))
@@ -230,7 +240,7 @@ object CaptureDigestRules {
             }?.groupValues?.get(1)?.trim()
             ?: return null
         val words = if (hindi) "$place के लिए निकलें" else "Leave for $place"
-        return DigestTodo(words, TodoKind.LEAVE, b.start, b.end, b.confidence, maxOf(start - LEAVE_BEFORE_MS, ctx.nowMs))
+        return DigestTodo(words, TodoKind.LEAVE, b.start, b.end, b.confidence, maxOf(start - LEAVE_BEFORE_MS, ctx.nowMs), fact = b)
     }
 
     /** "at Apollo Clinic", "@ Café Mondegar": a name in capitals after "at". */

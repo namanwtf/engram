@@ -26,6 +26,8 @@ internal object DeadlineRules {
         val what: String? = null,
         /** The amount to pay, as stored ("INR 1240"). */
         val amount: String? = null,
+        /** The date fact that is the deadline: what a stored to-do is tied to. */
+        val date: GistFact? = null,
     )
 
     private val IC = RegexOption.IGNORE_CASE
@@ -114,7 +116,7 @@ internal object DeadlineRules {
                 strong -> 0.9f
                 else -> 0.8f
             }
-            out.add(Hit(kind, sp.start, sp.end, d.epochMs!!, dayOnly, minOf(conf, maxOf(d.confidence, 0.6f)), what, amount))
+            out.add(Hit(kind, sp.start, sp.end, d.epochMs!!, dayOnly, minOf(conf, maxOf(d.confidence, 0.6f)), what, amount, d))
         }
         // one deadline per sentence: the first date that is one (a sentence with two dates names a range or a booking); and one per
         // thing and day ("expires on 20 Dec. Renew before 20 Dec." is one renewal), the one that names what it is about
