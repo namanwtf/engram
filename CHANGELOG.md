@@ -14,9 +14,17 @@
   unlock.
 - New captures get to-dos from what they say: pay a bill by its date, renew before it expires, submit by the last date, use a
   coupon before it runs out, web check-in two days before a flight, leave half an hour before an appointment that names a place.
-  English, Hindi and Hinglish ("18 dec tak bill bharna hai"). Never from a quoted reply, a forwarded message or a one-time password,
-  and never on calls and places. At most five on a capture. Your own words, ticks and deletions are kept when Engram reads the
-  text again; deleting one keeps the date on the capture.
+  English, Hindi and Hinglish ("18 dec tak bill bharna hai"). Not from a quoted reply or a forwarded message, and not on calls and
+  places. At most five on a capture. A code is a to-do only when it is valid until a day, not a time of day. Your own words, ticks
+  and deletions are kept when Engram reads the text again; deleting one keeps the date on the capture. These to-dos are tasks on Home
+  and on the capture only: they make no follow-up card and no open loop, so nothing of them reaches apps linked with Cosmos Link.
+- A capture with a one-time, login or security code is marked sensitive and gets no to-do, no title or line with the code, when the
+  code has one of these near it: OTP, one-time password or code, verification, security, login, sign-in, auth, authentication, access
+  or 2FA code, password, passcode, "do not share", "don't share", "never share", ओटीपी, पासवर्ड, "शेयर न करें", "share mat karo". A
+  code with none of these words near it is not caught.
+- A to-do due on a day with no time says "By Fri, 18 Dec" on Home and the day alone on the capture, not "00:00", and is not overdue
+  until that day is over.
+- "Your bill was due on 2 Dec", read a few days later, is this year's 2 December, not next year's, and makes no to-do.
 - "Last date 20 Dec" is read as this year's 20 December, not last year's.
 - For you reads like Essential Space, top to bottom:
   - A headline that counts your tasks and events.

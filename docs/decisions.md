@@ -2287,8 +2287,13 @@ kind comes from the sentence (and the next one, for "Last date 20 Dec. Submit th
 renew ("renew", "expires", "नवीनीकरण"; the thing named, "insurance"), submit ("submit", "जमा"), else a bare deadline with its subject.
 One deadline per sentence, and one per kind and day ("expires on 20 Dec. Renew before 20 Dec." is one renewal). A deadline in the
 sentence of a promise is no to-do of its own: "I will pay you back by 1 Jan" is the person's promise, and "I will send the papers by
-15 March" from someone else is theirs to do. Never from a quoted
-reply, and never near a one-time password, a PIN or a password: "OTP AB1234, valid till ..." is no code to use. The file is named
+15 March" from someone else is theirs to do. Not from a quoted
+reply. Not from a sentence (or the one before or after it) holding one of the words of `SecretWords` (D317): no deadline, no code to
+use, no title or line from it. A code is a to-do only when it is valid for the rest of the day after the capture at least and its
+end names a day with no time of day ("valid till 20 Dec"): a code that runs out "at 10:30 pm today" or "till 12 Dec 11:00" is a
+one-time code whatever it is called, and makes nothing. A deadline named by a day alone more than 300 days after the capture is not
+used (more often a year read wrong than meant), nor, for the title and the to-dos, one whose day was over at the capture; it is still
+said in the lines ("₹900 due by Wed 2 Dec."). The file is named
 `DeadlineRules`, not the plan's `Deadline`, which is already the rules' time budget. "last date 20 Dec" read the year as past ("last"
 was a past cue word); `Tense` now reads "last date" as ahead, so it is this year's 20 December. Known weak spot: a sentence that says
 both renew and pay ("Policy renewal: last date 20 Dec. Pay the premium") is a renewal.
@@ -2315,8 +2320,45 @@ promises, so they keep their ids and their ticks the same way when the text is r
 put one from that fact in their own words (`corrected`, D282) or deleted it, when one with the same words is theirs, or beside an open
 promise with the same words. Deleting one ("not a to-do") keeps the fact: the bill is still due that day, so the date stays on the
 capture and in its lines; the to-do stays as the person's (`rejected`, `dropped`) and is not made again from that fact. A hand-written
-to-do (`kept`) is never touched. A call or a stay gets none (D284). Forgetting a capture forgets them with its other commitments. No
+to-do (`kept`) is never touched. A call or a stay gets none (D284). Forgetting a capture forgets them with its other commitments.
+A found to-do or promise is given its id and its tick back first by the fact it came from (a fact found again keeps its id), then by
+its words, so new words from the rules ("Pay ₹1,300" for "Pay ₹1,240" after an edit of the amount) do not reopen a ticked one or
+leave its card behind. A rules' to-do is also not made again when the person reworded or deleted one due on the same moment: an edit
+that moves the date in the text and changes the words still does not bring a deleted one back. They are Home's tasks and the
+capture's TO-DOS only: `CardEngine.followUps` and the open loops take promises and hand-written to-dos, never the rules' other
+to-dos (`CommitmentFacts.PROMISE_OR_HAND`), so no "Follow up: Pay ₹1,240" card is made, and no card, loop or other row derived from
+them reaches Cosmos Link (Link sees items, their own title and text, and cards; the digest's lines are in the full-text index, as the
+D103 gist was, and come only from the item's own text). The Day page still lists a rules' to-do due that day with the promises. No
 schema change: `commitments.origin` comes with schema 10 (plan PR 8); until then a rules' to-do is known by its fact. Old captures are
 not read again to make them: a to-do appears on a capture analysed from now on, so Home does not fill with old bills. Tested in
 `RuleTodosTest` on a store. Not verified on a phone: how many to-dos real screenshots and chats give, and how noisy text read from
 pictures makes them; the pictures of a capture's page are made from the screens' own data, not from the rules.
+
+**D315. A due that names a day and no time is shown as the day, and is due all that day.** A promise said with a day ("tomorrow",
+"by Friday") and a deadline's date ("due on 18 Dec") are stored as that day's local midnight, which Home showed as "By Fri, 18 Dec,
+00:00". No schema change: whether a due is a day only is read from the fact it came from, the precision the date rules already store
+(`duePrecision` on a promise, `precision` on a date; `CommitmentFacts.DAY_ONLY`), as `Commitment.dueDayOnly`. Home's TASKS say "By
+Fri, 18 Dec" (`Format.due`), the capture's TO-DOS and the Day page "Due 18 Dec 2026" (`Format.dueFull`) with no time pill on the Day
+page, and an open loop's "was due" compares days. A follow-up card of a promise due on a day is "due today" until that day is over,
+not overdue from its midnight. No reminder is set from a due time: "Remind me" offers later today, tomorrow at 09:00 and next week at
+09:00 (D211), and the morning brief already counts a due by its day. Tested in `RuleTodosTest`, `PromiseLineTest` and `FormatDueTest`.
+
+**D316. A day just gone, said with "was", is this year's.** A date without a year that is earlier this year was read as next year's
+unless the words before it were in the past tense; "Your bill was due on 2 Dec" read on 11 Dec has "was" and "due" and went to 2 Dec
+2027, so the bill became a to-do due a year later. Now a year-less date at most 92 days back with "was", "were", "had", "expired" or
+"overdue" ("था", "थी", "थे", "tha", "thi") within a few words before or after it, in its sentence, is this year's (`Tense.hasPastMarker`,
+`DateParser.absolute`); the digest then drops it from the to-dos and the title (D311). A date further back ("The fee was due by 5
+Jan" in December) still goes to the next one. Tested in `ReviewFixesTest` in English, Hindi and Hinglish.
+
+**D317. One-time, login and security codes never become a to-do, a title or a line.** `SecretWords` holds the words: "otp",
+"one-time password/code", "verification code", "security code", "passcode", "password", "login / log in / sign in / auth /
+authentication / access / 2FA code", "2FA", "two-factor", "do not share", "don't share", "never share", "ओटीपी", "पासवर्ड", "शेयर न
+करें", "साझा न करें", "share mat karo", "share na karein", "kisi ko mat batao"; a sentence about a login, sign-in, security, auth or a PIN
+counts too for the deadline rules. A text that has one of the strong words within 60 characters of a code on the same line (4 to 10
+capitals and digits with a digit: "482913", "AB12CD") is a secret code: the capture is marked sensitive by `SensitivityRules` (so a
+linked app without the `sensitive` class never sees it), its title is "Sign-in or one-time code" unless a booking, promise or question
+names it, it gets no summary lines, and no line holding a code beside such a word is ever a title or a line. These were missed before:
+"Your Amazon code is AB12CD ... Don't share it", "Your login code is X7K2P9", "Your security code is QW12ER. It expires on 12 Dec",
+"Your authentication code: 8XK2LP". Not caught: a code with none of these words near it ("Your Amazon code is AB12CD. Valid till 10:30
+pm today." alone): it is not a coupon either, as its end has a time of day (D311), but the capture is not marked sensitive and its line
+may be shown. Tested in `SecretCodesTest` in English, Hindi and Hinglish.
