@@ -640,13 +640,14 @@ forgotten.
 **Voice notes.** On from the start, like typing a note: each recording is the person's own gesture (D17), and the switch on the
 Settings, Sources turns them off.
 
-- **The microphone is used only while the capture sheet (or the quick note over the lock screen) is open, between the tap on record
-  and the tap on stop.** There is no service and no foreground notification trick: leaving the sheet (the home button, another app,
-  the screen turning off) stops the recording and keeps what was said; ten minutes is the limit. While it records, the sheet shows a
-  red dot, the time (read by TalkBack, with a warning a minute before the limit), "Discard" and "Stop and save"; Cancel, Save and swiping
-  the sheet away are disabled until one of the two is chosen. Discard zeroes the samples and captures nothing (and Android 12+ shows
-  its own microphone indicator). `RECORD_AUDIO` is asked for at the first
-  tap, after Engram says why; if Android will not ask again, the person is sent to the app's settings.
+- **The microphone is used only while the capture pill (or the quick note over the lock screen) is open: while "+" or the
+  microphone is held, or between a tap on record and the tap on stop (D291).** There is no service and no foreground notification
+  trick. Letting go of a hold, sliding off it, or leaving the pill (the home button, another app, the screen turning off, the memory
+  locking) stops the recording and keeps what was said; ten minutes is the limit. While it records, the pill shows a red dot,
+  "Recording", the time (read by TalkBack, with a warning a minute before the limit), "Discard" and "Stop". Discard zeroes the samples
+  and captures nothing (and Android 12+ shows its own microphone indicator). `RECORD_AUDIO` is asked for only after Engram says why,
+  never in the middle of a hold: a hold without the permission records nothing, and after the grant the person is asked to hold
+  again. If Android will not ask again, the person is sent to the app's settings.
 - **Audio is encrypted at rest and never written decrypted.** Samples go from `AudioRecord` into memory, become a WAV byte array in
   memory, are sealed into the inbox like any capture, streamed straight into the envelope file (so a voice note made while Engram is
   locked works, and the envelope says nothing but its size, about 1.9 MB a minute), and are stored as an encrypted attachment with its
@@ -738,11 +739,11 @@ battery cost (expected to be near zero; not measured).
 "Hide Engram in screenshots and recent apps" is off by default (D261, which replaces D101's "on", so the person can take a
 screenshot of Engram to share). Off, screenshots, screen recordings and the recents thumbnail show whatever Engram shows, memories
 included: another app that records the screen with the person's consent, a screenshot synced to a cloud, or someone glancing at the
-recent apps sees them. Turned on, the main screen and the quick-capture sheet set `FLAG_SECURE`, which blanks all three. That is the
+recent apps sees them. Turned on, the main screen and the quick note over the lock screen set `FLAG_SECURE`, which blanks all three. That is the
 person's choice, and the switch says both. A choice made before D261, on or off, is kept. Whatever the switch says, the
 approval of another app (LinkApprovalActivity) and every field where the backup words are typed stay secure; the Backup screen allows
 screenshots while the words are shown (D100), and the screenshot watcher never files one taken then (see "Backup words").
-The capture sheet and the dialogs of the content pages are miuix windows (D212, D217), made with the default secure policy, so they
+The capture pill is drawn inside the main window (or the quick note's own window), so it takes `FLAG_SECURE` from it directly. The dialogs of the content pages are miuix windows (D212, D217), made with the default secure policy, so they
 take `FLAG_SECURE` from the activity as Material's sheet and dialogs did; this was read in miuix's code, not seen on a phone. The same
 holds for the dialogs redrawn last (D241 to D243): the questions before a source is switched on, the reply draft and the
 confirmation of a card's action.

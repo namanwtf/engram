@@ -172,7 +172,7 @@ prepared-while-quiet are kept per day and shown in Settings > Privacy.
        │    person ──► header (counts, last contact) | Open with <name> | Recent (memories and calls, paged) ──► Rename | Merge | About someone else | Not a person | Forget
        ├─ Today's brief (sun) ──► Brief: the morning brief until 16:00, then the night review; each line: why, its source, Done | Not a loop | Not important | Tomorrow
        ├─ Days ──► Day page (today): ◄ date ► (and swipe, date picker) | header sentence | people chips (filter) | notes | timeline
-       └─ Add ──► capture sheet: Note | Voice | Picture (+ optional note in the same item)
+       └─ Add ──► capture pill: words | microphone (tap, or hold "+" or the mic) | Picture (+ words in the same item)
  Item: picture or voice, title, summary, pills (source, date ──► its day, facts), text ──► Add to calendar | Remind me | Open link
        | Share | Edit (title, summary, text) | Open in Atom ──► "Why Engram noticed this" (folded) ──► Forget
  Day: stays, "moving"/"not known" gaps, meetings, calls, notifications by app and hour, captures, promises, reminders, things due
@@ -186,8 +186,8 @@ prepared-while-quiet are kept per day and shown in Settings > Privacy.
 
 `NavState` keeps a destination (Home or Settings) and a stack of opened things (item, person, open loops, Settings page, day, brief), ids, dates and a brief's kind only,
 saved with the Activity. An open day takes the list's place on a wide screen, with what is opened from it beside it (D153). `MainShell` shows the list and the opened thing side by side when the window is not compact (`WindowSizeClass`), else one at
-a time. The screens are split into a stateful wrapper and a stateless part (`HomeContent`, `ItemDetailContent`, `CaptureSheetContent`,
-`DayContent`, `BriefContent`, `VoiceRecordContent`, `BackupContent`, `FirstRunContent`, `LockContent`, `OpenLoopsContent`, `PersonContent`,
+a time. The screens are split into a stateful wrapper and a stateless part (`HomeContent`, `ItemDetailContent`, `CapturePillContent`,
+`DayContent`, `BriefContent`, `BackupContent`, `FirstRunContent`, `LockContent`, `OpenLoopsContent`, `PersonContent`,
 `RestoreContent`, `RecoveryContent`, and each Settings page: `SourcesPage`, `PrivacyPage`, `LockPage`, `LinkPage`, `ActivityPage`, `ForgetPage`,
 `CallsPlacesPage`, `ScreenshotsContent`, `BriefSettingsContent`, `SetupContent`, `MattersContent`, `ModelsContent`), which the JVM screenshot
 tests draw (docs/screens). The Settings pages are built from `ui/common/SettingsBlocks.kt` (`SettingsPage`'s list page, `SettingsGroup`,
