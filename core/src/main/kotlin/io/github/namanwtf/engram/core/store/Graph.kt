@@ -261,7 +261,7 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
      * words (the anchors the Restorer uses), so a card keyed by them (`follow_up:<commitment>`, `travel:<extraction>`) keeps the state
      * the person gave it when the text is analysed again (new rules, an edit, read text).
      */
-    fun replaceExtractions(item: Item, found: List<Extraction>, extractor: Extractor) {
+    fun replaceExtractions(item: Item, found: List<Extraction>, extractor: Extractor, ruleTodos: () -> List<RuleTodo> = { emptyList() }) {
         val how = "extractor:${extractor.id}@${extractor.version}"
         val oldExtractions = idsBy(
             "SELECT id, kind, value, span_start FROM extractions WHERE item_id = ? AND user_state = 'auto' AND extractor LIKE 'extractor:%' ORDER BY created_at, id", item.id,
@@ -295,6 +295,8 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
                 else -> {}
             }
         }
+        // the rules' other to-dos (D314), from the facts as now stored, beside the promises: they keep their ids and ticks the same way
+        for (t in ruleTodos()) addRuleTodo(item, t, oldCommitments)
         for ((dir, what, state) in finished) db.execute("UPDATE commitments SET state = ? WHERE item_id = ? AND direction = ? AND what = ? AND state = 'open'", listOf(state, item.id, dir, what))
     }
 
@@ -326,6 +328,22 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
         )
     }
 
+    /**
+     * A to-do the rules found that is not a promise (pay, renew, a code to use, web check-in, leave for ...): one of the person's own
+     * ("mine"), tied to the fact it came from. Not made when the person already judged one tied to that fact (put it in their own words,
+     * said it is not a to-do) or one with the same words, nor beside an open promise with the same words.
+     */
+    private fun addRuleTodo(item: Item, t: RuleTodo, old: HashMap<String, ArrayDeque<String>>) {
+        if (db.count(
+                "SELECT COUNT(*) FROM commitments WHERE item_id = ? AND direction = 'mine' AND ((user_state != 'auto' AND (what = ? OR extraction_id = ?)) OR (user_state = 'auto' AND what = ?))",
+                listOf(item.id, t.what, t.extractionId, t.what),
+            ) > 0) return
+        db.execute(
+            "INSERT INTO commitments(id, item_id, extraction_id, direction, entity_id, what, due_at, confidence, created_at) VALUES(?,?,?,'mine',NULL,?,?,?,?)",
+            listOf(old["mine\n${t.what}"]?.removeFirstOrNull() ?: Ids.new(now()), item.id, t.extractionId, t.what, t.dueAt, t.confidence.toDouble(), now()),
+        )
+    }
+
     /** Removes entities nothing links to any more (a rejected one stays: it is what stops the same wrong name coming back). */
     fun collectOrphans() {
         db.execute(
@@ -347,3 +365,6 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
         json.parseToJsonElement(s).jsonObject.mapValues { it.value.jsonPrimitive.content }
     } catch (_: Exception) { emptyMap() }
 }
+
+/** A to-do the rules found that is not a promise (D314), to be stored as a commitment of the person's own, tied to [extractionId]. */
+data class RuleTodo(val what: String, val dueAt: Long?, val confidence: Float, val extractionId: String)
