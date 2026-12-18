@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- For you reads like Essential Space, top to bottom:
+  - A headline that counts your tasks and events.
+  - One suggestion at a time: a source that stopped, your backup words, finishing setup, or old screenshots to review.
+  - Events as wide cards with the screenshot or picture they came from on the right half.
+  - Tasks in one card: the first five, then "N more".
+  - Your eight newest captures, with "See all".
+- Long-press an event card for Add to calendar, Dismiss and why it is shown.
+- "N old screenshots you may not need" shows a few of them and opens the review. Nothing is removed until you choose.
+- The date row and its buttons are gone from the top of Home. "Lock Engram now" is in the menu at the top of Settings.
+  The morning brief still opens from its notification, and a day still opens from a capture's date.
+
 ## 0.5.2
 
 Two fixes from using 0.5.1 on a phone: the top of every page no longer sits under the status bar, and you can take a screenshot

@@ -782,6 +782,11 @@ exists, so the person always saw what they removed. A forget goes further: it al
 forgetting. The `image_expiry` row (keep or removed, and when) is in the vault and in exports; it holds no content. An export made
 before the removal still has the full image (D96 holds here as for a forget).
 
+Home's suggestion "23 old screenshots you may not need" (D273) shows the previews of the newest three of them on For you, drawn only
+while Engram is unlocked, from the same candidates and the same importance as the review. Opening it removes nothing; "Review" opens
+the review, where only a tap removes an image. Its "Not now" adds one time to the plain preferences (when it may come back), nothing
+about the screenshots. With "Hide Engram in screenshots" off (D261), a screenshot of Home shows these previews like any other capture.
+
 ## Morning brief and night review
 
 Two scheduled notifications a day (D160): the morning brief (default 07:30) and the night review (default 21:30), each one switch and

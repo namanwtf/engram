@@ -2076,3 +2076,59 @@ where the backup words are typed (keeping a 0.1.0 memory's words, the export phr
 where the words are typed stay secure, and so does the approval page of another app; the Backup page still allows screenshots
 while it shows the words (D100). The switch's line now says it is off unless turned on. What changes for privacy: with it off, the
 recents preview and any screen capture show Engram's screens, memories included (docs/threat-model.md, "Screens").
+
+## 2026-12-18 (For you, closer to Essential Space)
+
+The owner found Home furthest from Essential Space. For you now follows its order: a headline, one suggestion, events with their
+pictures, one card of tasks, and the newest captures.
+
+**D270. For you in five parts, one suggestion at a time (supersedes D202's sections and D203's stack of prompts).** Top to bottom:
+the headline, SUGGESTED, EVENTS, TASKS, CAPTURES. A part with nothing in it is not drawn; the headline always is. Nothing sits above
+the headline (D274). The headline counts what the parts below show, each thing once: "You have **2 tasks** and **3 events**."
+Tasks are the rows of TASKS in front, events the cards of EVENTS. It has no time word: the counts include dates up to two weeks on.
+With nothing to do or coming it says "Nothing due today. Here's what you kept." Before anything is kept it says "Keep something and
+it shows up here." (`ForYouParts`, tested).
+SUGGESTED shows at most one card, the most useful (`pickSuggestion`, tested):
+1. a source that looks stopped (the D122 line, now in this place, same buttons);
+2. the backup words (D100);
+3. finishing setup (D120);
+4. old screenshots to review (D273);
+5. naming a place (D141);
+6. "What matters to you?" (D170).
+Naming a place and What matters are not in the plan's list. They come last so they are still offered. Each keeps its own "Not now",
+so the next suggestion shows only after the person answers or puts away the one before it.
+The open-loops row (D180) leaves For you; the Everything tab's People chip still opens it, until the page goes (plan PR 14).
+
+**D271. CAPTURES: the eight newest, in two fixed columns.** `HomeState.latest` is the eight newest captures, whatever the chip over
+Everything says. They are drawn with the tiles of Everything (`CaptureTile`), each one under the shorter column so far, judged by a
+rough height (a picture tall, a screenshot taller, words by their length; `twoColumns`, tested). The columns are plain Columns, not
+a lazy grid inside For you's list, so nothing scrolls inside anything. The heading's `>` and a last tile "See all" (in the shorter
+column) open Everything.
+
+**D272. EVENTS: the picture on the right half, the actions in a long press.** A trip card or a date found in a screenshot or a
+picture shows that picture on the right half of the card (168 dp high), with the title (20 sp) and the grey pills on the left. At a
+large font size the picture goes above the words, full width, so a word is never squeezed into half a card. A tap opens the
+capture. "Add to calendar", "Dismiss", AI and the feedback are in the menu a long press opens, with why the card is shown. TalkBack
+offers it as the action "Show options". The capture's page keeps its own calendar button. The cards still swipe sideways at 86 %
+width when there are two or more. A trip card's picture comes from the item the card is about (`HomeState.sources`). EVENTS and
+TASKS have no `>` yet: the Captures filter for dates ahead comes with the Captures tab (plan PR 2), and TASKS opens in place
+(D275).
+
+**D273. "23 old screenshots you may not need" as a suggestion.** The review of old screenshots (D190) is offered on For you when there
+are at least ten candidates. It is counted with the same `Shots.importance` as the review, so the number said is the number of tiles.
+The count stops at 100 ("100+ old screenshots"), as the night review's does. The newest three previews overlap on the right of the
+card; at a large font size they are left out so the sentence has room. "Review" opens the review, where nothing goes without a tap.
+"Not now" puts the card away for 14 days (`AppPrefs.oldShotsCardSnoozedUntil`, a time only). Home counts only while "Not now" does
+not hold, a stop-early scan of at most a hundred candidates on each reload of Home.
+Not checked without a phone: how long that scan takes on a large vault.
+
+**D274. Nothing above the headline: Lock goes to Settings' menu.** The date row and its three buttons (Days, the brief, Lock now)
+are gone from both tabs of Home. "Lock Engram now" is in the menu of Settings' title bar for now, until a "Privacy and lock" page
+(plan PR 4). The brief still opens from its notification. The Day page opens from a capture's date pill and from a day's heading in
+Everything, until it goes (plan PR 14).
+
+**D275. TASKS: one card, five rows, then "N more".** The rows are the cards that ask something of the person (a reply owed, a
+follow-up) and their open promises, merged. Those with a due time come first, soonest first ("By Thu, 17 Dec, 18:00" in grey); the
+rest follow as the ranking put them, keeping their own line (the question, or when it was said). After five rows, "4 more" opens the
+rest in place, with the cards the ranking put below the line (what D202 kept behind "N more, for later"), and "Show fewer" closes
+them. Each row keeps its circle (done, with Undo) and its "more" menu. Dates found today are events now, not tasks.
