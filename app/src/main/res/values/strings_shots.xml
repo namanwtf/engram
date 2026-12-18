@@ -78,6 +78,5 @@
     <!-- the item screen (D190, D193) -->
     <string name="shots_image_removed">Image removed on %1$s; text kept</string>
     <string name="shots_keep_image">Keep this image</string>
-    <string name="shots_keep_image_body">Never offer it on Old screenshots you may not need</string>
     <string name="attachment_preview">Preview</string>
 </resources>

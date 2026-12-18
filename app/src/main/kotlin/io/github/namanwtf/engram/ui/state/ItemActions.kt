@@ -48,6 +48,18 @@ interface ItemActions {
     /** "Open in Atom" (D116): [text] to Atom's share screen in [packageName]. */
     fun openInAtom(item: Item, packageName: String, text: String) {}
 
+    // the to-dos of the capture (D281, D282)
+    /** "+ Add a to-do": [what], written by hand on [itemId]. */
+    fun addTodo(itemId: String, what: String) {}
+    /** The circle of an open to-do: ticked off, with Undo on the message right after. */
+    fun tickTodo(c: Commitment) {}
+    /** The circle of a ticked-off to-do: open again. */
+    fun reopenTodo(c: Commitment) {}
+    /** A tap on its words: new words for it. */
+    fun editTodo(c: Commitment, what: String) {}
+    /** "Delete" in its menu: a hand-written one is deleted, a found one is "not a to-do" and does not come back. */
+    fun deleteTodo(c: Commitment) {}
+
     /** "Remind me" needs Android's notification permission first: why (EXPLAIN), or where to allow it (SETTINGS). */
     val notifyPrompt: StateFlow<NotifyPrompt?>
     fun notifyContinue()

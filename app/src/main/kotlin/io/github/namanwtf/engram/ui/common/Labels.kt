@@ -145,6 +145,7 @@ fun ItemKind.icon(): ImageVector = when (this) {
     UserState.CONFIRMED -> R.string.state_confirmed
     UserState.CORRECTED -> R.string.state_corrected
     UserState.REJECTED -> R.string.state_rejected
+    UserState.KEPT -> R.string.state_kept
 }
 
 @StringRes fun CardKind.labelRes(): Int = when (this) {

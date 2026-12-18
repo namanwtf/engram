@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A capture's page (D280 to D284) -->
+    <string name="item_summary">Summary</string>
+    <!-- Room for the later on-phone summary (not used yet): who wrote the summary, and that it is being written -->
+    <string name="item_summary_by_atom">✦ Atom · on this phone</string>
+    <string name="item_summarising">Summarising…</string>
+    <string name="item_todos">To-dos</string>
+    <string name="item_todo_add">Add a to-do</string>
+    <string name="item_todo_new_title">New to-do</string>
+    <string name="item_todo_edit_title">Edit to-do</string>
+    <string name="item_todo_label">To-do</string>
+    <string name="item_todo_edit_hint">Edit</string>
+    <string name="item_todo_more">More options for %1$s</string>
+    <string name="item_todo_delete">Delete</string>
+    <string name="item_todo_delete_title">Delete this to-do?</string>
+    <string name="item_todo_delete_body">It is removed from this memory and from Home.</string>
+    <string name="item_todo_not_one_body">Engram found it in the text. It will not be suggested again for this memory.</string>
+    <string name="item_your_note">Your note</string>
+    <string name="item_text">Text</string>
+    <string name="item_menu">More options</string>
+    <string name="item_keep_image_off">Stop keeping this image</string>
+    <string name="item_others_promises">What others said they would do</string>
+    <string name="msg_todo_added">Added to the to-dos</string>
+    <string name="msg_todo_saved">To-do saved</string>
+    <string name="msg_todo_deleted">To-do deleted</string>
+    <string name="msg_image_kept">Image kept. It is never offered on Old screenshots you may not need.</string>
+    <string name="msg_image_not_kept">Image no longer kept. Once it is old it may be offered on Old screenshots you may not need.</string>
+</resources>

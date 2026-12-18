@@ -41,6 +41,7 @@
     <string name="state_auto">Found by Engram</string>
     <string name="state_confirmed">You confirmed</string>
     <string name="state_corrected">You corrected</string>
+    <string name="state_kept">You wrote it</string>
     <string name="state_rejected">You removed</string>
     <string name="card_reply_owed">Reply owed</string>
     <string name="card_follow_up">Follow-up</string>
@@ -183,8 +184,6 @@
         <item quantity="other">Show %1$d removed facts</item>
     </plurals>
     <string name="facts_hide_removed">Hide removed</string>
-    <string name="commitments_title">Promises</string>
-    <string name="commitment_mine">You said you would</string>
     <string name="commitment_theirs">They said they would</string>
     <string name="commitment_due">Due %1$s</string>
     <string name="commitment_state_open">Open</string>

@@ -17,6 +17,7 @@ import io.github.namanwtf.engram.voice.SpeechStatus
 import io.github.namanwtf.engram.core.voice.TranscribeOutcome
 import io.github.namanwtf.engram.voice.TranscribeProgress
 import io.github.namanwtf.engram.core.store.MemoryStore
+import io.github.namanwtf.engram.core.store.Todos
 import io.github.namanwtf.engram.models.ModelPacks
 import io.github.namanwtf.engram.core.ocr.OcrOutcome
 import io.github.namanwtf.engram.core.shots.ImageExpiry
@@ -156,7 +157,10 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
     override fun retry() { c.changed() }
 
     /** "Keep this image" on a screenshot (D190): never offered for removal while it is set; off again lets it be offered when old. */
-    override fun keepImage(id: String, keep: Boolean) = change { ImageExpiry(this).keep(listOf(id), keep) }
+    override fun keepImage(id: String, keep: Boolean) {
+        // said in words: from the page's menu (D280) nothing else shows that it took
+        scope.launch { c.changeAndSay(if (keep) R.string.msg_image_kept else R.string.msg_image_not_kept, R.string.msg_action_failed) { ImageExpiry(this).keep(listOf(id), keep) } }
+    }
 
     /**
      * Runs a blocking model call on the IO pool (it may wait minutes for the model lock while the other kind of model runs, which
@@ -274,6 +278,50 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
     override suspend fun picture(attachmentId: String, maxPx: Int): ImageBitmap? {
         val bytes = c.store { readAttachment(attachmentId) } ?: return null
         return withContext(Dispatchers.Default) { try { decodePicture(bytes, maxPx) } finally { bytes.fill(0) } }
+    }
+
+    // ---- to-dos (D281, D282) -------------------------------------------------------------------------------------------------
+
+    /** Taps still being written: a second tap on the same circle meanwhile is ignored. */
+    private val todoInFlight = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    override fun addTodo(itemId: String, what: String) {
+        if (what.isBlank()) return
+        scope.launch {
+            when (c.change { Todos.add(this, itemId, what) }) {
+                is Outcome.Ok -> c.message(R.string.msg_todo_added)
+                is Outcome.Failed -> c.message(R.string.msg_save_failed)
+                Outcome.Locked -> Unit
+            }
+        }
+    }
+
+    /** The circle: done, with Undo for a few seconds, the same as the circle of a promise on Home (D202). */
+    override fun tickTodo(todo: Commitment) {
+        if (!todoInFlight.add(todo.id)) return
+        scope.launch {
+            val o = try { c.change { cards.promiseDone(todo.id) } } finally { todoInFlight.remove(todo.id) }
+            when (o) {
+                is Outcome.Ok -> o.value?.let { undo ->
+                    c.emit(UiEvent.Undoable(R.string.msg_marked_done) {
+                        scope.launch { c.changeAndSay(R.string.msg_done_undone, R.string.msg_action_failed) { cards.undoDone(undo) } }
+                    })
+                }
+                is Outcome.Failed -> c.message(R.string.msg_action_failed)
+                Outcome.Locked -> Unit
+            }
+        }
+    }
+
+    override fun reopenTodo(todo: Commitment) = change { Todos.reopen(this, todo.id) }
+
+    override fun editTodo(todo: Commitment, what: String) {
+        if (what.isBlank() || what.trim() == todo.what) return
+        scope.launch { c.changeAndSay(R.string.msg_todo_saved, R.string.msg_save_failed) { Todos.edit(this, todo.id, what) } }
+    }
+
+    override fun deleteTodo(todo: Commitment) {
+        scope.launch { c.changeAndSay(R.string.msg_todo_deleted, R.string.msg_action_failed) { Todos.delete(this, todo.id) } }
     }
 
     // ---- reminders (D104) ---------------------------------------------------------------------------------------------------
