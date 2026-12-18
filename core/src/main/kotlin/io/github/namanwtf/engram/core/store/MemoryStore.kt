@@ -91,6 +91,8 @@ class MemoryStore(
     val forgetter = Forgetter(this, keys, blobs)
     /** Notes written for one screenshot, joined to it (D320). */
     internal val shotNotes = ShotNotes(this)
+    /** Whether the person set a reminder on an item (the app keeps reminders outside the memory): such a note stays on its own (D320). */
+    @Volatile var hasReminder: (itemId: String) -> Boolean = { false }
     /** Calls and places (D140 to D144). */
     val local = LocalSources(this)
     /** What matters to the person: important people, goals, work and personal labels, and their feedback (D170 to D174). */
@@ -215,12 +217,9 @@ class MemoryStore(
         }
         runCatching { cards.refreshForItem(itemId) } // derived work after the commit never turns a stored capture into an error
         // a note written for a screenshot joins it, now or when the screenshot comes (D320); a screenshot takes the notes that waited
+        // (the note is stored: a failure here leaves it on its own and must never fail the capture, which a drain would file again)
         if (c.attachTo != null && c.source != CaptureSource.SCREENSHOT) {
-            shotNotes.afterNote(itemId, c.attachTo)
-            if (db.count("SELECT COUNT(*) FROM items WHERE id = ?", listOf(itemId)) == 0L) {
-                val shot = db.queryOne("SELECT id FROM items WHERE source = ? AND source_key = ?", listOf(CaptureSource.SCREENSHOT.wire, c.attachTo)) { it.getString(0) }
-                if (shot != null) return CaptureResult.Stored(shot, eventId, CaptureResult.Change.UPDATED)
-            }
+            runCatching { shotNotes.afterNote(itemId, c.attachTo) }.getOrNull()?.let { (shot, update) -> return CaptureResult.Stored(shot, update, CaptureResult.Change.UPDATED) }
         }
         if (c.source == CaptureSource.SCREENSHOT && c.sourceKey != null) runCatching { shotNotes.afterShot(itemId, c.sourceKey) }
         CaptureResult.Stored(itemId, eventId)

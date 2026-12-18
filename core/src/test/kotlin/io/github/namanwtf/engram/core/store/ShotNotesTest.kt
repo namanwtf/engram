@@ -146,6 +146,39 @@ class ShotNotesTest {
         assertEquals(0L, waits())
     }
 
+    @Test fun aNoteThePersonChangedWhileItWaitedStaysOnItsOwn() {
+        // a to-do written on it while its screenshot had not come yet
+        drain(put(note("Pay the electricity bill", "w1")))
+        val withTodo = items(CaptureSource.MANUAL).single()
+        assertNotNull(Todos.add(f.store, withTodo, "Ask for the receipt"))
+        // a reminder set on another one
+        drain(put(note("Call the bank", "w2")))
+        val withReminder = items(CaptureSource.MANUAL).single { it != withTodo }
+        f.store.hasReminder = { it == withReminder }
+        drain(put(shot("w1")), put(shot("w2")))
+        assertEquals(2, items(CaptureSource.MANUAL).size, "both stay as the person left them")
+        for (s in items(CaptureSource.SCREENSHOT)) assertEquals("", textOf(s))
+        assertEquals(1L, f.db.count("SELECT COUNT(*) FROM commitments WHERE item_id = ? AND user_state = 'kept'", listOf(withTodo)))
+        assertEquals(0L, waits())
+    }
+
+    @Test fun aJoinAnswersWithTheScreenshotAndItsOwnUpdate() {
+        drain(put(shot("j1")))
+        val s = items(CaptureSource.SCREENSHOT).single()
+        val r = f.store.capture(note("joined words", "j1")) as CaptureResult.Stored
+        assertEquals(s, r.itemId)
+        assertEquals(CaptureResult.Change.UPDATED, r.change)
+        assertEquals(1L, f.db.count("SELECT COUNT(*) FROM events WHERE id = ? AND item_id = ? AND kind = 'update'", listOf(r.eventId, s)))
+    }
+
+    @Test fun aReminderCheckThatFailsKeepsTheNoteOnItsOwnAndStoredOnce() {
+        drain(put(shot("x1")))
+        f.store.hasReminder = { error("the reminders could not be read") }
+        // the check fails safe (the note stays on its own), and the capture is still stored once
+        assertEquals(listOf(Filed.STORED), drain(put(note("kept once", "x1"))))
+        assertEquals(1, items(CaptureSource.MANUAL).size)
+    }
+
     @Test fun aNoteWithAPictureOfItsOwnIsNotJoined() {
         drain(put(shot("k8")))
         val c = note("look", "k8").copy(source = CaptureSource.CAMERA, kind = ItemKind.PHOTO, attachments = listOf(NewAttachment("image", "image/jpeg", ByteArray(9))))

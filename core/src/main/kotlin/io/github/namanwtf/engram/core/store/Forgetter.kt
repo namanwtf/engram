@@ -169,7 +169,8 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
      * With [tombstone], an item that came with a source key (a calendar instance) leaves the hash of that key behind so its source
      * does not bring it back. With [compactNow] = false the file is not rewritten now: compaction is noted as due and done at the next
      * forget the person asks for, or at an unlock while the phone is charging (see [compactIfNeeded]). [quiet]: a note that joined its
-     * screenshot (D320), not a forget: no "forget" line in the audit (the join has its own) and the brief's digest is left alone.
+     * screenshot (D320), not a forget: no "forget" line in the audit (the join has its own), the brief's digest is left alone, and the
+     * health report's capture times and the AI audit rows are not touched (the words are still kept).
      */
     fun forgetItems(ids: List<String>, why: String = "item", actor: String = "user", tombstone: Boolean = true, compactNow: Boolean = true, quiet: Boolean = false): ForgetReport = synchronized(store.lock) {
         if (ids.isEmpty()) return ForgetReport(0, 0)
@@ -210,9 +211,9 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
             // a snooze or "still open" on a loop of these memories (D186)
             store.loops.forgetMarksOf(ids)
             // the health report's "latest capture seen" must not keep the time of what was just forgotten, nor read the forget as a silence
-            HealthMarks.forgotten(db, captured, store.now())
+            if (!quiet) HealthMarks.forgotten(db, captured, store.now())
             // AI audit rows name the items they sent; ids are ULIDs (they carry the creation time), so they go with the item
-            AiAudit.scrub(store.audit, ids)
+            if (!quiet) AiAudit.scrub(store.audit, ids)
             // and a request about to hand one of them to Atom does not
             AiInFlight.forgotten(ids)
             db.execute("DELETE FROM forget_lock")

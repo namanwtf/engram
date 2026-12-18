@@ -21,16 +21,17 @@ internal class ShotNotes(private val store: MemoryStore) {
     private val db get() = store.db
 
     /**
-     * After the note [noteId] for the screenshot keyed [shotKey] was stored: joins it to that screenshot when it is kept, or notes the
-     * wait when it may still come. Runs under the store's lock; a failure leaves the note on its own.
+     * After the note [noteId] for the screenshot keyed [shotKey] was stored: joins it to that screenshot when it is kept (returns the
+     * screenshot's id and the id of the "update" its event log got), or notes the wait when it may still come (null). Runs under the
+     * store's lock; the caller catches any failure, which leaves the note on its own.
      */
-    fun afterNote(noteId: String, shotKey: String) {
+    fun afterNote(noteId: String, shotKey: String): Pair<String, String>? {
         val shot = shotWithKey(shotKey)
-        when {
-            shot != null -> runCatching { join(noteId, shot) }
+        return when {
+            shot != null -> join(noteId, shot)?.let { shot to it }
             // forgotten, or its source off: it will never be kept, the note stays as it is
-            store.tombstoned(CaptureSource.SCREENSHOT, shotKey) || !store.consents.isEnabled(CaptureSource.SCREENSHOT.wire) -> Unit
-            else -> waitFor(noteId, shotKey)
+            store.tombstoned(CaptureSource.SCREENSHOT, shotKey) || !store.consents.isEnabled(CaptureSource.SCREENSHOT.wire) -> null
+            else -> { waitFor(noteId, shotKey); null }
         }
     }
 
@@ -40,7 +41,7 @@ internal class ShotNotes(private val store: MemoryStore) {
         val waiting = db.query("SELECT value FROM meta WHERE key LIKE ? ESCAPE '!' ORDER BY key", listOf(escape(prefix) + "%")) { it.getString(0) }
         if (waiting.isEmpty()) return
         db.execute("DELETE FROM meta WHERE key LIKE ? ESCAPE '!'", listOf(escape(prefix) + "%"))
-        for (n in waiting) runCatching { join(n, shotId) }
+        for (n in waiting) runCatching { join(n, shotId) } // one that cannot join stays on its own
     }
 
     /**
@@ -65,6 +66,7 @@ internal class ShotNotes(private val store: MemoryStore) {
             db.count("SELECT COUNT(*) FROM jobs WHERE item_id = ? AND kind = 'transcribe' AND state = 'pending'", listOf(shotId)) > 0
         val (shotTitle, shotText) = db.queryOne("SELECT title, text FROM items WHERE id = ?", listOf(shotId)) { it.getString(0) to it.getString(1) } ?: return "gone"
         val noteTitle = db.queryOne("SELECT title FROM items WHERE id = ?", listOf(noteId)) { it.getString(0) }.orEmpty()
+        if (changedOnItsOwn(noteId)) return "changed"
         return when {
             // one recording per screenshot, and its transcript becomes the screenshot's text: only onto a screenshot with no words yet
             voice && (shotVoice || shotText.isNotBlank()) -> "voice"
@@ -76,20 +78,37 @@ internal class ShotNotes(private val store: MemoryStore) {
     }
 
     /**
-     * Moves the note's words, recording, transcript and hand-written to-dos onto the screenshot, adds an "update" to the screenshot's
-     * event log (the note's source and consent), then removes the note's own item through [Forgetter] (no tombstone: nothing was
-     * forgotten). One transaction: either the note has joined, or it is still there on its own.
+     * The person did something with the note while it waited for its screenshot: a to-do of it ticked, written, corrected or confirmed,
+     * a fact or link judged, a reminder, a "Not important" or "More like this" tap, a work or personal mark, a mark on one of its open
+     * loops. Moving all of that is not worth the risk: such a note stays on its own. (A note joining at once has none of these.)
      */
-    private fun join(noteId: String, shotId: String) {
-        if (blocked(noteId, shotId) != null) return
+    private fun changedOnItsOwn(noteId: String): Boolean {
+        val one = listOf(noteId)
+        return db.count("SELECT COUNT(*) FROM commitments WHERE item_id = ? AND (user_state != 'auto' OR state != 'open')", one) > 0 ||
+            db.count("SELECT COUNT(*) FROM extractions WHERE item_id = ? AND user_state != 'auto'", one) > 0 ||
+            db.count("SELECT COUNT(*) FROM links WHERE item_id = ? AND user_state != 'auto'", one) > 0 ||
+            db.count("SELECT COUNT(*) FROM feedback WHERE item_id = ?", one) > 0 ||
+            db.count("SELECT COUNT(*) FROM matters WHERE kind = 'label' AND target = ?", listOf("item:$noteId")) > 0 ||
+            db.count("SELECT COUNT(*) FROM meta WHERE key LIKE ? OR key LIKE ?", listOf("loop:%:$noteId", "loop:%:$noteId:%")) > 0 ||
+            runCatching { store.hasReminder(noteId) }.getOrDefault(true)
+    }
+
+    /**
+     * Moves the note's words, recording and transcript onto the screenshot, adds an "update" to the screenshot's event log (the note's
+     * source and consent), then removes the note's own item through [Forgetter] (quiet: nothing was forgotten). One transaction: either
+     * the note has joined, or it is still there on its own. Returns the id of the screenshot's "update", or null when it did not join.
+     */
+    private fun join(noteId: String, shotId: String): String? {
+        if (blocked(noteId, shotId) != null) return null
+        val eventId = Ids.new(store.now())
         db.transaction {
             data class Row(val title: String, val text: String, val sens: Sensitivity, val source: String)
             val note = db.queryOne("SELECT title, text, sensitivity, source FROM items WHERE id = ?", listOf(noteId)) {
                 Row(it.getString(0), it.getString(1), Sensitivity.parse(it.getString(2)), it.getString(3))
-            } ?: return@transaction
+            } ?: error("gone meanwhile")
             val shot = db.queryOne("SELECT title, text, sensitivity, source FROM items WHERE id = ?", listOf(shotId)) {
                 Row(it.getString(0), it.getString(1), Sensitivity.parse(it.getString(2)), it.getString(3))
-            } ?: return@transaction
+            } ?: error("gone meanwhile")
             val voice = db.count("SELECT COUNT(*) FROM attachments WHERE item_id = ? AND kind = 'audio'", listOf(noteId)) > 0
             val title = shot.title.ifBlank { note.title }
             // a typed note under what is there already; the words of a typed note's own title (none from the pill) go first
@@ -102,17 +121,18 @@ internal class ShotNotes(private val store: MemoryStore) {
                 db.execute("UPDATE transcripts SET item_id = ? WHERE item_id = ?", listOf(shotId, noteId))
                 db.execute("UPDATE jobs SET item_id = ? WHERE item_id = ? AND kind = 'transcribe'", listOf(shotId, noteId))
             }
-            db.execute("UPDATE commitments SET item_id = ? WHERE item_id = ? AND user_state = 'kept'", listOf(shotId, noteId))
-            db.execute(
+            val copied = db.execute(
                 "INSERT INTO events(id, ts, source, kind, sensitivity, consent, app, item_id) SELECT ?, ts, source, 'update', ?, consent, app, ? FROM events WHERE item_id = ? AND kind = 'capture' ORDER BY seq LIMIT 1",
-                listOf(Ids.new(store.now()), sens.wire, shotId, noteId),
+                listOf(eventId, sens.wire, shotId, noteId),
             )
+            check(copied == 1) { "the note has no capture event" }
             store.forgetter.forgetItems(listOf(noteId), why = JOINED, actor = "engram", tombstone = false, compactNow = false, quiet = true)
             store.reclassify(shotId)
             store.analyze(shotId)
             store.audit.log("engram", JOINED, sens.wire, note.source, 1)
         }
         runCatching { store.cards.refreshForItem(shotId) }
+        return eventId
     }
 
     companion object {
