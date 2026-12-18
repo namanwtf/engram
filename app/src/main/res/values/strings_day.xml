@@ -3,7 +3,6 @@
 <resources>
     <string name="source_day_page">Day page</string>
     <string name="source_day_page_why">A note you wrote about a day on its Day page. It is a typed note: switching typed notes off stops these too.</string>
-    <string name="daypage_open_day">Open the day: %1$s</string>
     <string name="daypage_open_this_day">Open this day</string>
     <string name="pane_empty_day">Pick something in this day to see it here.</string>
 

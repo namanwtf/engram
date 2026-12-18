@@ -40,6 +40,7 @@ import io.github.namanwtf.engram.ui.shell.Dest
 import io.github.namanwtf.engram.ui.shell.SinglePaneLayout
 import io.github.namanwtf.engram.ui.shell.TwoPaneLayout
 import io.github.namanwtf.engram.ui.state.BackupView
+import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.ui.state.FeedFilter
 import io.github.namanwtf.engram.ui.state.HomeState
 import io.github.namanwtf.engram.ui.state.OldShotsHint
@@ -133,14 +134,16 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
 
     private val full = HomeState(
         loaded = true, cards = Fakes.cards, dates = listOf(Fakes.dinnerDate) + Fakes.dates, promises = Fakes.promises, feed = Fakes.feed, feedEnd = true,
-        filters = FeedFilter.entries.toList(), people = Fakes.people, ranked = Fakes.ranked, latest = Fakes.latest,
+        tiles = Fakes.tiles, ranked = Fakes.ranked, latest = Fakes.latest,
         sources = mapOf(Fakes.flight.id to Fakes.flightShot), oldShots = OldShotsHint(23, Fakes.oldShotThumbs),
     )
 
     @Composable
-    private fun Home(state: HomeState, tab: HomeTab, backupCard: Boolean, twoPane: Boolean, open: ItemDetail? = null) {
+    private fun Home(
+        state: HomeState, tab: HomeTab, backupCard: Boolean, twoPane: Boolean, open: ItemDetail? = null, filter: FeedFilter = FeedFilter.ALL,
+    ) {
         val list = @Composable {
-            HomeContent(state, tab, FeedFilter.ALL, "", SearchState(), backupCard, open?.item?.id, noHome)
+            HomeContent(state, tab, filter, "", SearchState(), backupCard, open?.item?.id, noHome)
         }
         // "Add" is in Home's own floating bar (D202)
         if (twoPane) TwoPaneLayout(list, detail = { if (open == null) DetailPlaceholder(Dest.HOME) else Item(open) }, fab = null)
@@ -176,15 +179,28 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
             .performTouchInput { swipeUp() }
     }) { Home(full, HomeTab.FOR_YOU, backupCard = false, twoPane = false) }
 
-    // unfolded with nothing opened yet: the second pane says so (item-picture-unfolded shows it with a picture open)
-    @Test fun homeEverything() = shoot("home-everything") { two -> Home(full, HomeTab.EVERYTHING, backupCard = false, twoPane = two) }
+    // the Captures tab (D330): the kind tiles over the grid by day. Unfolded with nothing opened yet: the second pane says so
+    // (item-picture-unfolded shows it with a picture open)
+    @Test fun capturesTab() = shoot("captures-tab") { two -> Home(full, HomeTab.CAPTURES, backupCard = false, twoPane = two) }
+
+    // the Screenshots tile tapped: only screenshots under it, and the tile ringed as the one that is on
+    @Test fun capturesTabScreenshots() = shoot("captures-tab-screenshots", devices = listOf(Device.PHONE)) {
+        val shots = full.copy(feed = Fakes.latest.filter { it.kind == ItemKind.SCREENSHOT })
+        Home(shots, HomeTab.CAPTURES, backupCard = false, twoPane = false, filter = FeedFilter.SCREENSHOTS)
+    }
+
+    // a memory with no pictures yet: every tile shows its kind's glyph; the Voice tile is on
+    @Test fun capturesTabVoice() = shoot("captures-tab-voice", devices = listOf(Device.PHONE)) {
+        val words = full.copy(feed = listOf(Fakes.voice), tiles = Fakes.tiles.filter { it.thumbId == null })
+        Home(words, HomeTab.CAPTURES, backupCard = false, twoPane = false, filter = FeedFilter.VOICE)
+    }
 
     // the largest font size (200 %): the bar's switch gets a row of its own and the buttons of a card stack, so no word is cut
     // at 200 % the suggestion is the backup words, so a suggestion card's stacked buttons are seen too
     @Test fun homeLargeFont() = shoot("home-font-200", devices = listOf(Device.PHONE), fontScale = 2f) { Home(full, HomeTab.FOR_YOU, backupCard = true, twoPane = false) }
 
-    @Test fun homeEverythingLargeFont() = shoot("home-everything-font-200", devices = listOf(Device.PHONE), fontScale = 2f) {
-        Home(full, HomeTab.EVERYTHING, backupCard = false, twoPane = false)
+    @Test fun capturesTabLargeFont() = shoot("captures-tab-font-200", devices = listOf(Device.PHONE), fontScale = 2f) {
+        Home(full, HomeTab.CAPTURES, backupCard = false, twoPane = false)
     }
 
     @Test fun homeEmpty() = shoot("home-empty") { two -> Home(HomeState(loaded = true, empty = true), HomeTab.FOR_YOU, backupCard = false, twoPane = two) }
@@ -243,11 +259,11 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
     }
 
     @Test fun itemPicture() = shoot("item-picture") { two ->
-        if (two) Home(full, HomeTab.EVERYTHING, backupCard = false, twoPane = true, open = pictureDetail) else Item(pictureDetail)
+        if (two) Home(full, HomeTab.CAPTURES, backupCard = false, twoPane = true, open = pictureDetail) else Item(pictureDetail)
     }
 
     @Test fun itemVoice() = shoot("item-voice") { two ->
-        if (two) Home(full, HomeTab.EVERYTHING, backupCard = false, twoPane = true, open = voiceDetail) else Item(voiceDetail)
+        if (two) Home(full, HomeTab.CAPTURES, backupCard = false, twoPane = true, open = voiceDetail) else Item(voiceDetail)
     }
 
     @Test fun itemBooking() = shoot("item-booking", devices = listOf(Device.PHONE)) { Item(flightDetail) }

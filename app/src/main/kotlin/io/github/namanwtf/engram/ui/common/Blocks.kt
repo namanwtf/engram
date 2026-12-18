@@ -456,7 +456,7 @@ fun BarButton(
 }
 
 /**
- * The pill switch of [FloatingBottomBar] ("For you" | "Everything"): the chosen part is a white pill (dark: a lighter grey) with its
+ * The pill switch of [FloatingBottomBar] ("For you" | "Captures"): the chosen part is a white pill (dark: a lighter grey) with its
  * name in black, and its icon in the accent colour where there is room for both; the others are grey on the grey track. When the track
  * is too narrow for every name (a narrow pane, a large font size), the parts not chosen show only their icon, and TalkBack still hears
  * their names. Each part is a tab to TalkBack, and its touch area is the whole height of the bar ([height]: 52 dp, or 48 on a narrow
