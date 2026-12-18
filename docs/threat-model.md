@@ -27,7 +27,9 @@ document is written before the code it constrains. If the code and this text dis
    "Hide Engram in screenshots and recent apps" (off by default since D261), no content in the recents preview and `FLAG_SECURE`
    on screens that show memory. With it off, the recents preview shows the screen Engram was on when it was left.
 3. **Another app on the phone.** No exported component serves data without a check of the caller's UID, package and
-   signing certificate (Cosmos Link), and nothing at all is world-readable. No clipboard reads in the background.
+   signing certificate (Cosmos Link), and nothing at all is world-readable. No clipboard reads in the background. The doors
+   that open a capture screen (the share sheet, the app shortcuts' `ShortcutActivity`) only ever write into the sealed inbox
+   and return nothing ("Capture while locked", below).
 4. **A copy of the app's data directory** (a backup, a forensic image of a powered-off phone, `adb` on a device with
    debugging allowed but a locked screen). Database and files are ciphertext; the keys are wrapped by the Android Keystore
    and cannot be extracted from that copy.
@@ -303,7 +305,7 @@ already on disk.
 
 ## Capture while locked: the sealed inbox
 
-A capture source (share sheet, Quick Settings tile, screenshot watcher, notification listener) must work when Engram is
+A capture source (share sheet, Quick Settings tiles, app shortcuts, screenshot watcher, notification listener) must work when Engram is
 locked, but a locked Engram has no keys in memory. So:
 
 - At setup Engram creates a P-256 key pair. The **public key** is stored in the clear. The **private key** is wrapped by the
@@ -321,6 +323,33 @@ locked, but a locked Engram has no keys in memory. So:
   outside is the file name (when it was captured, and whether it is a notification), its size and modification time. A swapped,
   truncated or reordered envelope fails authentication.
 
+## The capture pill from outside the app: tiles and app shortcuts (D290 to D293)
+
+The quick note (`QuickCaptureActivity`) is the capture pill shown over the lock screen. It is **not exported**: only the two Quick
+Settings tiles (Note, Record) and `ShortcutActivity` open it, with an explicit intent that carries a mode (`note`, `record`,
+`picture`) and where it came from (`tile` or `manual`), nothing else.
+
+- **`ShortcutActivity` is exported**, because a launcher must start the app shortcuts (Note, Record, Picture), so **any app can start
+  it with any intent**. It reads one string extra, `mode`, which must be exactly one of the three (anything else, or an extra that
+  cannot be unpacked, opens nothing); it reads no data, clip, other extra or flag, and starts the pill with a new intent, so nothing
+  of the caller's intent, URI grants included, reaches it. It has no window, keeps no history and returns no result. Tests:
+  `ShortcutRequestTest` (JVM: the parsing, and a hostile intent with data, a clip, URI grants, a claimed tile source and shared text
+  gives a pill intent with only the mode and `manual`), `CaptureInstrumentedTest.aShortcutOpensThePillWithItsModeAndNothingElse`
+  (compiled here, run on the emulators).
+- **What another app can do with it:** open the pill over whatever is on screen, the lock screen included, in any of the three
+  modes. In record mode the microphone starts at once if Engram may use it and voice notes are on. That is visible: the pill with its
+  red dot and clock, and Android's own microphone indicator. A recording ends when the pill is left (it is kept, like any leaving of
+  the pill) or by Discard. What is recorded or typed goes only into the person's own sealed inbox (source `voice`, `manual` or
+  `camera`, actor `shortcut`, each under its own switch); nothing is returned to the caller, and the inbox cannot be read from the
+  pill. The worst a hostile app gets is an unwanted recording kept in the person's own memory, which it cannot read, made in plain sight. Without the microphone
+  permission nothing records: Engram's own explanation is shown first, as on any first use.
+- **The tiles** are exported services protected by `BIND_QUICK_SETTINGS_TILE` (only the system can bind them; `manifest_check`
+  requires it). They cost nothing until tapped.
+- **The Picture shortcut** opens the system photo picker, which is not shown over the lock screen: Android asks for the unlock first
+  (to be checked on the phone). The picture is read once, previewed, and sealed with the words on ✓; its bytes are zeroed when the
+  pill closes.
+- **Press and hold (D291)** adds no new reach: it records only while a finger is on "+" or the microphone inside Engram's own screen,
+  and it never asks for the microphone during a hold (a hold without the permission records nothing and explains first).
 ## Data at rest
 
 - **Database**: SQLCipher 4 (AES-256-CBC with HMAC-SHA-512 per page, as built into the library), keyed with a raw 256-bit

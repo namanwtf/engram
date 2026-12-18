@@ -21,7 +21,7 @@ no cloud and no usage cap.
 
 ## What it captures (each source is off until you turn it on)
 
-Share sheet, Quick Settings tile, screenshot folder watcher, pictures from your gallery (with a note), voice notes (transcribed on the phone), typed notes,
+Share sheet, Quick Settings tiles (Note, Record) and app shortcuts (Note, Record, Picture), screenshot folder watcher, pictures from your gallery (with a note), voice notes (transcribed on the phone), typed notes,
 notifications from apps you pick, calendar, and the clipboard only when you tap "paste". Android hides the content of sensitive
 notifications from listeners and Engram does not try to get around that.
 

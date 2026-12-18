@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- "+" opens a capture pill at the bottom of the screen, as in Essential Space: type a note, tap the microphone to record, or tap
+  "Picture" above it to add one from your gallery, then ✓. The same pill opens from the Quick Settings tile, on the lock screen too.
+- Press and hold "+" (or the microphone in the pill) to record a voice note; let go to save it. Tapping the microphone still starts
+  and stops a recording, and that is what TalkBack does. The first time, Engram explains the microphone before Android asks.
+- A second Quick Settings tile, "Engram record", starts a voice note at once.
+- Long-press Engram's icon for Note, Record and Picture shortcuts.
 - For you reads like Essential Space, top to bottom:
   - A headline that counts your tasks and events.
   - One suggestion at a time: a source that stopped, your backup words, finishing setup, or old screenshots to review.

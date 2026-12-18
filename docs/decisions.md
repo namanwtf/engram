@@ -2212,3 +2212,48 @@ capture's day when that is not there. A due time still wins for every to-do ("By
 <day>". The title keeps its capital from `sentenceStart` (D276). The choice is one pure function, `PromiseLine.of`; test:
 `PromiseLineTest`. The pictures' data for Home now holds one such to-do; it sits below what the pictures show, so they only count it
 in the headline.
+
+## 2026-12-18 (the capture pill)
+
+From the plan for bringing Engram closer to Essential Space (its section 1.5 and PR 5) and the owner's "capturing things": capturing
+should be one gesture away, from the app, the lock screen and the launcher, and a voice note should be one press.
+
+**D290. The capture pill replaces the capture sheet, in the app and on the lock screen.** "+" opens a floating rounded bar at the
+bottom over the dimmed page, as Essential Space does: the words ("Add a note…", one line growing to five, the keyboard up at once),
+the microphone, and ✓ in the accent (grey while there is nothing to keep), with a small grey "Picture" pill above it. A picture chosen
+shows as a 48 dp thumbnail at the start of the bar (a tap chooses another); its words go with it. While recording, the bar shows
+Discard, a red dot, "Recording" and the clock, the microphone becomes Stop, and ✓ stops and saves. The choice of note, voice or
+picture is gone: the words are always there and a recording or a picture takes them along, as before. A tap on the dimmed page or back
+closes the pill, but not while recording (Stop, ✓ or Discard end it; leaving the app stops and keeps it). The quick note of the tiles
+and shortcuts (`QuickCaptureActivity`) is the same pill (`CapturePillContent`) over its own dimmed window, clear of the keyboard, the
+system bars and a cut-out (D260). Everything still goes through the sealed inbox with its source and switch (`manual`, `tile`,
+`voice`, `camera`). The old sheet, its strings and its pictures are gone. Pictures: `capture-pill-*`, `capture-pill-picture-*`,
+`capture-pill-recording-*`.
+
+**D291. Press and hold "+", or the microphone, to record; tap stays the accessible way.** Holding "+" opens the pill recording
+(without the keyboard); letting go, or the finger sliding off, stops and saves. Holding the microphone in the pill does the same. A
+tap on the microphone still records until Stop or ✓: that is what TalkBack's double tap does (`tapOrHold` gives the button one click
+action, the tap), and what anyone who cannot hold does. The long press waits the system's long-press time and gives a haptic tick when
+recording starts; "Let go to save" shows under "Recording" while held. The microphone permission is never asked during a hold: a
+hold without it records nothing, Engram's explanation shows (as at a first tap), Android asks only after "Continue", and a grant then
+says "Microphone allowed. Press and hold again to record." rather than starting a recording nobody holds (a grant after a tap still
+starts it). Tests: `VoiceHoldTest`. To check on the phone: the feel of the hold on "+" and on the microphone, and TalkBack.
+
+**D292. The app shortcuts' door: exported, and it takes only a mode.** `ShortcutActivity` is exported because a launcher must start
+it, so any app can. It reads only the string extra `mode`, which must be exactly `note`, `record` or `picture` (`ShortcutRequest`; an
+extra that cannot be unpacked is no mode, not a crash), starts the pill (`QuickCaptureActivity`, still not exported) with a new
+explicit intent that carries the mode and the source `manual` and nothing of what it was given, and finishes. It has no window
+(`Theme.NoDisplay`), no history, no task of Engram's (`taskAffinity=""`), and it returns nothing. It is on `manifest_check`'s list of
+exported components with this reason. What another app can do with it, and why that is acceptable, is in docs/threat-model.md ("The
+capture pill from outside the app"). Tests: `ShortcutRequestTest`,
+`CaptureInstrumentedTest.aShortcutOpensThePillWithItsModeAndNothingElse` (compiled here; it needs a phone or an emulator).
+
+**D293. A Record tile, and Note, Record and Picture shortcuts.** A second Quick Settings tile, "Engram record" (`RecordTile`, a plain
+microphone icon, protected by `BIND_QUICK_SETTINGS_TILE` like the Note tile), opens the pill recording at once, over the lock screen
+too; both tiles share one helper and each has its own pending intent. A long press on the launcher icon offers Note, Record and
+Picture (static shortcuts, `res/xml/shortcuts.xml`, with a copy for the debug build's package): Note opens the pill with the keyboard,
+Record records at once (after the microphone questions the first time), Picture opens the system photo picker and then the pill with
+the picture; with nothing picked it closes. A picture is kept as a photo you added (`camera`), a note from a shortcut as a typed note
+(`manual`, actor `shortcut`). Nothing runs until one is tapped: no service, no polling, no wake lock. To check on the phone: both
+tiles in MagicOS's panel and on the lock screen, the shortcuts and pinning them, and the photo picker from the lock screen (Android
+should ask to unlock first).

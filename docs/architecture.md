@@ -82,12 +82,12 @@
 
 | Source | Trigger | Consent keys | Access |
 | --- | --- | --- | --- |
-| Share sheet, tile, typed note | the person's gesture | `share`, `tile`, `manual` (on by default) | none |
-| Pictures you add | the person picks one in the capture sheet (system photo picker) | `camera` (on by default) | none (the picker grants that one picture) |
+| Share sheet, tiles, app shortcuts, typed note | the person's gesture (the capture pill, D290; the Note and Record tiles and the Note, Record and Picture shortcuts, D293) | `share`, `tile`, `manual` (on by default) | none |
+| Pictures you add | the person picks one in the capture pill or from the Picture shortcut (system photo picker) | `camera` (on by default) | none (the picker grants that one picture) |
 | Screenshots | JobScheduler content trigger on MediaStore | `screenshot` | photos (runtime) |
 | Notifications | `EngramNotificationListener` callbacks only (component disabled while off) | `notification` and `notification:<package>` | notification access (settings page; restricted settings on sideloaded Android 13+) |
 | Calendar | memory opened, source or calendar switched on, "Read now" (no background job) | `calendar` and `calendar:<id>` | calendar (runtime, read only) |
-| Voice notes | the person's taps on record and stop in the capture sheet or the quick note (no service) | `voice` (on by default) | microphone (runtime, asked at the first tap) |
+| Voice notes | the person's tap on the microphone and on stop, or a press and hold of the microphone or of "+" until let go (D291), in the capture pill or from the Record tile and shortcut (no service) | `voice` (on by default) | microphone (runtime, asked at the first tap or hold, never during a hold) |
 | Calls (D140) | memory opened, Engram back in front (at most once a minute), source switched on, "Read now", a ContentObserver while the process lives (no background job) | `call_log` | call log (runtime, read only; restricted setting on sideloaded Android 13+) |
 | Places (D141) | Android's passive fixes (default; never network or fused location), plus an optional GPS-only request every 15 min, delivered by `PendingIntent` to `PlaceFixReceiver` (not exported; no service); stays are made whenever the memory is open | `places` | location while in use (precise or approximate), then all the time (two steps) |
 
