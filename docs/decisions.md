@@ -2295,7 +2295,7 @@ preferences and two rows and tells the store; a second run adds nothing and chan
 A restore from an export opens the new memory empty before the rows come in, so the first run there turns What matters off. Once
 the `Restorer` has finished, `ExtrasMigration.afterRestore` counts again: when the export held a row of `matters` or `feedback`, What
 matters is turned on, with its own row (`matters=on;was=used`); it never turns anything off and leaves the briefs alone (their
-settings are not in an export). A snapshot brings its preferences back with it and needs none of this. The Extras page reads the
+settings are not in an export). A snapshot is opened with its rows already in place, so the first run decides from them. The Extras page reads the
 switches again whenever the memory changes, so it shows what the restore decided. A row of `extra_set` (and of the AI settings) has
 no "Allowed" or "Refused" in the activity log: a setting that was changed was not a request (`showsOutcome`, tested).
 

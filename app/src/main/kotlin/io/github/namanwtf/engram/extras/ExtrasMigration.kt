@@ -45,7 +45,7 @@ object ExtrasMigration {
      * After a restore from an export: the new memory was opened empty before the rows came in, so [run] decided What matters off.
      * When what came back shows it was in use (something set, or a tap kept) it is turned on, with its own row in the activity log.
      * It never turns anything off, and it leaves the briefs alone: their settings are not in an export. Returns whether it turned
-     * What matters on. A snapshot brings its preferences back with it and needs none of this.
+     * What matters on. A snapshot is opened with its rows already in place, so the first run decides from them.
      */
     fun afterRestore(context: Context, store: MemoryStore): Boolean {
         val prefs = AppPrefs(context)
