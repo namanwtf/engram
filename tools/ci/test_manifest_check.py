@@ -81,6 +81,21 @@ class ComponentTests(unittest.TestCase):
         errors = self.run_tree(TREE_OK)
         self.assertTrue(any("CaptureTile" in e and "BIND_QUICK_SETTINGS_TILE" in e for e in errors))
 
+    def test_the_record_tile_needs_its_permission_and_the_shortcut_door_is_allowed(self):
+        tree = """
+  E: manifest (line=2)
+    E: application (line=23)
+      E: activity (line=34)
+        A: http://schemas.android.com/apk/res/android:name(0x01010003)="io.github.namanwtf.engram.capture.ShortcutActivity" (Raw: "x")
+        A: http://schemas.android.com/apk/res/android:exported(0x01010010)=true
+      E: service (line=70)
+        A: http://schemas.android.com/apk/res/android:name(0x01010003)="io.github.namanwtf.engram.capture.RecordTile" (Raw: "x")
+        A: http://schemas.android.com/apk/res/android:exported(0x01010010)=true
+"""
+        errors = self.run_tree(tree)
+        self.assertTrue(any("RecordTile" in e and "BIND_QUICK_SETTINGS_TILE" in e for e in errors))
+        self.assertFalse(any("ShortcutActivity" in e for e in errors), "listed, with its reason")
+
     def test_empty_dump_fails_closed(self):
         self.assertTrue(any("no component" in e for e in self.run_tree("nothing here")))
 

@@ -75,6 +75,10 @@ EXPECTED_EXPORTED = {
     APP_ID + ".MainActivity",                 # launcher
     APP_ID + ".capture.ShareActivity",        # share sheet
     APP_ID + ".capture.CaptureTile",          # tile service (protected by BIND_QUICK_SETTINGS_TILE)
+    APP_ID + ".capture.RecordTile",           # the Record tile (D293), protected the same way
+    # the app shortcuts' door (D292): a launcher must start it, so any app can; it reads only the string extra "mode" and opens the
+    # unexported capture pill with a new intent that carries nothing else (no data, no result goes back)
+    APP_ID + ".capture.ShortcutActivity",
     APP_ID + ".capture.EngramNotificationListener",  # protected by BIND_NOTIFICATION_LISTENER_SERVICE
     APP_ID + ".link.CosmosLinkService",       # Cosmos Link provider; callers are checked by UID, package and certificate
     APP_ID + ".link.LinkApprovalActivity",    # approval screen another app can open
@@ -83,6 +87,7 @@ EXPECTED_EXPORTED = {
 # components that must carry a system permission when exported
 NEEDS_PERMISSION = {
     APP_ID + ".capture.CaptureTile": "android.permission.BIND_QUICK_SETTINGS_TILE",
+    APP_ID + ".capture.RecordTile": "android.permission.BIND_QUICK_SETTINGS_TILE",
     APP_ID + ".capture.EngramNotificationListener": "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE",
 }
 # only in debug builds: Compose tooling and the Compose test manifest

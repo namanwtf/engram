@@ -91,6 +91,8 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Note, Record and Picture on a long press of the launcher icon (D293) -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
 
         <activity
@@ -125,11 +127,34 @@
             android:windowSoftInputMode="adjustResize|stateVisible">
         </activity>
 
+        <!-- The door of the app shortcuts (D292). Exported, as a launcher must start it, so any app can: it reads only the string
+             extra "mode" (note, record or picture), opens the pill above with a new intent that carries nothing else, and goes away.
+             No window of its own, no history, no task of Engram's. -->
+        <activity
+            android:name=".capture.ShortcutActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
         <service
             android:name=".capture.CaptureTile"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
             android:label="@string/tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- The Record tile (D293): opens the pill recording. Only the system's Quick Settings can bind it. -->
+        <service
+            android:name=".capture.RecordTile"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_record"
+            android:label="@string/tile_record_label"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

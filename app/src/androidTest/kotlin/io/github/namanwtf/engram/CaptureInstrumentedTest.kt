@@ -3,6 +3,11 @@ package io.github.namanwtf.engram
 import android.app.job.JobScheduler
 import android.content.Intent
 import android.os.Build
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.namanwtf.engram.capture.ScreenshotWatcher
@@ -13,16 +18,19 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
-/** The capture entry points on a real device: the screenshot watcher's job, and what an app that shares to Engram can do. */
+/** The capture entry points on a real device: the screenshot watcher's job, what an app that shares to Engram can do, and the shortcuts. */
 @RunWith(AndroidJUnit4::class)
 class CaptureInstrumentedTest {
     private val inst = InstrumentationRegistry.getInstrumentation()
     private val ctx = inst.targetContext
     private val app get() = ctx.applicationContext as EngramApp
+
+    @get:Rule val compose = createEmptyComposeRule()
 
     @Before fun setUp() { app.vault.destroy(); app.vault.create(); app.vault.lock() }
     @After fun tearDown() { ScreenshotWatcher.disable(ctx); app.vault.destroy() }
@@ -63,5 +71,34 @@ class CaptureInstrumentedTest {
         assertEquals(0, app.vault.pendingInbox.value)
         secret.delete()
         @Suppress("UNUSED_VARIABLE") val unused = Build.VERSION.SDK_INT
+    }
+
+    @Test fun aShortcutOpensThePillWithItsModeAndNothingElse() {
+        // D292: another app may start the exported door with anything in it; only the mode goes on, to the pill that is not exported
+        val monitor = inst.addMonitor(io.github.namanwtf.engram.capture.QuickCaptureActivity::class.java.name, null, false)
+        val i = Intent(Intent.ACTION_SEND).setClassName(ctx.packageName, "io.github.namanwtf.engram.capture.ShortcutActivity")
+            .setData(android.net.Uri.parse("content://elsewhere/secret")).putExtra("mode", "note").putExtra("source", "tile")
+            .putExtra(Intent.EXTRA_TEXT, "words from another app").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ctx.startActivity(i)
+        val pill = inst.waitForMonitorWithTimeout(monitor, 10_000)
+        assertNotNull(pill)
+        try {
+            val got = pill.intent
+            assertEquals(setOf("mode", "source"), got.extras!!.keySet())
+            assertEquals("note", got.getStringExtra("mode"))
+            assertEquals("manual", got.getStringExtra("source"))
+            assertNull(got.data)
+            Thread.sleep(500)
+            assertEquals("nothing is kept until the person saves", 0, app.vault.pendingInbox.value)
+            // the words typed in the pill, then ✓: a note sealed into the inbox while Engram is locked
+            compose.onNode(hasSetTextAction()).performTextInput("Shortcut note: renew the bike insurance")
+            compose.onNodeWithContentDescription(ctx.getString(R.string.pill_save)).performClick()
+            val deadline = System.currentTimeMillis() + 10_000
+            while (app.vault.pendingInbox.value == 0 && System.currentTimeMillis() < deadline) Thread.sleep(100)
+            assertEquals(1, app.vault.pendingInbox.value)
+        } finally {
+            pill.finish()
+            inst.removeMonitor(monitor)
+        }
     }
 }

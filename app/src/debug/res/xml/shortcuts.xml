@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: the same shortcuts for the debug package (a shortcut names its package). The app shortcuts of the launcher (D293): each opens the capture pill through ShortcutActivity with only its mode. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="note"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_note"
+        android:shortcutShortLabel="@string/shortcut_note_short"
+        android:shortcutLongLabel="@string/shortcut_note_long"
+        android:shortcutDisabledMessage="@string/shortcut_disabled">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.namanwtf.engram.debug"
+            android:targetClass="io.github.namanwtf.engram.capture.ShortcutActivity">
+            <extra android:name="mode" android:value="note" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="record"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_record"
+        android:shortcutShortLabel="@string/shortcut_record_short"
+        android:shortcutLongLabel="@string/shortcut_record_long"
+        android:shortcutDisabledMessage="@string/shortcut_disabled">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.namanwtf.engram.debug"
+            android:targetClass="io.github.namanwtf.engram.capture.ShortcutActivity">
+            <extra android:name="mode" android:value="record" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="picture"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_picture"
+        android:shortcutShortLabel="@string/shortcut_picture_short"
+        android:shortcutLongLabel="@string/shortcut_picture_long"
+        android:shortcutDisabledMessage="@string/shortcut_disabled">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.namanwtf.engram.debug"
+            android:targetClass="io.github.namanwtf.engram.capture.ShortcutActivity">
+            <extra android:name="mode" android:value="picture" />
+        </intent>
+    </shortcut>
+</shortcuts>
