@@ -15,9 +15,11 @@ the page should show under a band. The clock is fixed (Friday 11 December 2026, 
 | First run: Start, and Restore from a backup | `first-run-*` |
 | Home, For you: the headline, one suggestion, events with their pictures, tasks | `home-*` |
 | Home, For you further down: the eight newest captures and "See all" (phone only) | `home-captures-*` |
-| Home, Everything | `home-everything-*` |
+| Home, Captures: the kind tiles over every capture by day (D330) | `captures-tab-*` |
+| Home, Captures with the Screenshots tile on (phone only) | `captures-tab-screenshots-*` |
+| Home, Captures with no pictures yet: every tile shows its glyph, the Voice tile on (phone only) | `captures-tab-voice-*` |
 | Home with nothing yet | `home-empty-*` |
-| Home, For you and Everything, at the largest font size (200 %, phone only) | `home-font-200-*`, `home-everything-font-200-*` |
+| Home, For you and Captures, at the largest font size (200 %, phone only) | `home-font-200-*`, `captures-tab-font-200-*` |
 | Add: the capture pill over Home, a note with "Picture" above it | `capture-pill-*` |
 | Add: the pill with a picture and its words (phone only) | `capture-pill-picture-*` |
 | Add: recording while "+" is held (phone only) | `capture-pill-recording-*` |
