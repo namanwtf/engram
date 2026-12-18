@@ -14,16 +14,20 @@ import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.QuietTextButton
 import io.github.namanwtf.engram.ui.state.ItemDetail
 import io.github.namanwtf.engram.ui.state.ItemActions
+import io.github.namanwtf.engram.ui.state.ItemTodos
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** Promises in this item, both ways: what you said you would do and what someone said to you. */
+/**
+ * What others said they would do, under "Why Engram noticed this" (D281): not the person's to do, so not in TO-DOS. Each can be marked
+ * done, opened again or said not to be a promise. The person's own promises are the page's TO-DOS.
+ */
 @Composable
 fun CommitmentsSection(d: ItemDetail, model: ItemActions) {
-    val list = d.commitments.filter { it.state != "dropped" }
+    val list = ItemTodos.othersPromises(d.commitments)
     if (list.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        WhyHeading(stringResource(R.string.commitments_title))
+        WhyHeading(stringResource(R.string.item_others_promises))
         for (c in list) CommitmentCard(c, model)
     }
 }
@@ -31,11 +35,10 @@ fun CommitmentsSection(d: ItemDetail, model: ItemActions) {
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun CommitmentCard(c: Commitment, model: ItemActions) {
-    val mine = c.direction == "mine"
     val done = c.state == "done"
     val muted = MiuixTheme.colorScheme.onSurfaceVariantSummary
     SoftBox {
-        Text(stringResource(if (mine) R.string.commitment_mine else R.string.commitment_theirs), fontSize = 13.sp, color = muted)
+        Text(stringResource(R.string.commitment_theirs), fontSize = 13.sp, color = muted)
         Text(c.what, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         val sub = buildList {
             c.dueAt?.let { add(stringResource(R.string.commitment_due, Format.dateTime(it))) }
