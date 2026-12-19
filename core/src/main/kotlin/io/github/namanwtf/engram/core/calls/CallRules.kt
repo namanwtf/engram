@@ -1,6 +1,7 @@
 package io.github.namanwtf.engram.core.calls
 
 import io.github.namanwtf.engram.core.extract.Direction
+import io.github.namanwtf.engram.core.extract.WordEdge
 import io.github.namanwtf.engram.core.model.CallDetails
 import io.github.namanwtf.engram.core.model.CallPresentation
 import io.github.namanwtf.engram.core.model.CallType
@@ -114,7 +115,9 @@ object CallRules {
     }
 
     private val SHORT_CODE = Regex("\\d{3,6}")
-    private val SERVICE_NAME = Regex("(?i)\\b(bank|otp|upi|credit card|debit card|card services|netbanking|net banking)\\b|बैंक|ओटीपी")
+    // Latin edges, not `\b`: "SBIबैंक" and "OTPसेवा" read the same on the phone as in the tests (D410)
+    private val SERVICE_NAME =
+        Regex("""(?i)${WordEdge.LATIN_BEFORE}(bank|otp|upi|credit card|debit card|card services|netbanking|net banking)${WordEdge.LATIN_AFTER}|बैंक|ओटीपी""")
 
     /**
      * A bank's or a code service's short number (3 to 6 digits, no country code), or a name the rules or the bank words call private,

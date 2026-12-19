@@ -3,6 +3,7 @@ package io.github.namanwtf.engram.core.store
 import io.github.namanwtf.engram.core.db.SqlDb
 import io.github.namanwtf.engram.core.db.count
 import io.github.namanwtf.engram.core.extract.SecretWords
+import io.github.namanwtf.engram.core.extract.WordEdge
 import io.github.namanwtf.engram.core.model.AuditEntry
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.Sensitivity
@@ -221,31 +222,39 @@ class Metrics(private val db: SqlDb, private val now: () -> Long) {
 
 /** First guess at how private a piece of text is. The user can change it; apps get nothing above what they were approved for. */
 object SensitivityRules {
+    // Word and number edges are spelled out, never `\b` or `\d`, so the phone (ICU) reads these as the tests (the JVM) do (D410). A Latin
+    // keyword's edge is any character but an ASCII letter or digit, so a word written right next to Hindi ("हैOTP 482913") still counts.
+    private const val B = WordEdge.LATIN_BEFORE
+    private const val E = WordEdge.LATIN_AFTER
+    private const val D = WordEdge.DIGIT
+    private const val ND = """\p{Nd}""" // the same digits, inside a class
+    private const val NE = WordEdge.NUMBER_AFTER
+
     private val sensitive = listOf(
-        Regex("(?i)\\b(otp|one[- ]time (password|code)|verification code|security code|passcode|cvv|cvc|password|passwd|seed phrase|recovery phrase|private key)"),
-        Regex("\\b[A-Z]{5}[0-9]{4}[A-Z]\\b"),                  // PAN
-        Regex("(?<!\\d)(?<!\\d\\s)\\d{4}\\s\\d{4}\\s\\d{4}(?!\\s?\\d)"), // Aadhaar-like: exactly 12 digits in 3 groups
-        Regex("(?i)\\b(diagnos|prescription|medicine|medication|blood test|lab report|symptom|therap|hiv|pregnan)"),
-        Regex("(?i)\\b(account (number|no)|a/c no|ifsc|iban|swift)\\b"),
+        Regex("""(?i)${B}(otp|one[- ]time (password|code)|verification code|security code|passcode|cvv|cvc|password|passwd|seed phrase|recovery phrase|private key)"""),
+        Regex("""${B}[A-Z]{5}[0-9]{4}[A-Z]${E}"""),                  // PAN
+        Regex("""(?<!${D})(?<!${D}\s)${D}{4}\s${D}{4}\s${D}{4}(?!\s?${D})"""), // Aadhaar-like: exactly 12 digits in 3 groups
+        Regex("""(?i)${B}(diagnos|prescription|medicine|medication|blood test|lab report|symptom|therap|hiv|pregnan)"""),
+        Regex("""(?i)${B}(account (number|no)|a/c no|ifsc|iban|swift)${E}"""),
         // bank and payment messages: a debit or credit, a balance, a transfer reference
-        Regex("(?i)\\b(debited|credited|withdrawn|avl\\.? ?bal|available balance|upi ref|neft|imps|rtgs)\\b"),
-        Regex("(?i)\\b(a/c|acct)\\s*(no\\.?\\s*)?[x*]+\\d{2,}"),
+        Regex("""(?i)${B}(debited|credited|withdrawn|avl\.? ?bal|available balance|upi ref|neft|imps|rtgs)${E}"""),
+        Regex("""(?i)${B}(a/c|acct)\s*(no\.?\s*)?[x*]+${D}{2,}"""),
         Regex("(डेबिट|क्रेडिट|खाते में जमा|खाते से)"),
         // card spends: "Txn of INR 500 on HDFC Bank Card XX1234", "INR 500 spent on card ending 1234", "Rs 500 kharch"
-        Regex("(?i)\\b(card|a/c|acct)\\s*(ending|no\\.?|number)?\\s*(in|with)?\\s*[x*]+\\s*\\d{3,4}\\b"),
-        Regex("(?i)\\bcard\\s+ending\\s*(in|with)?\\s*\\d{4}\\b"),
-        Regex("(?i)(\\b(inr|rs)\\.?|₹)\\s?[\\d,]+(\\.\\d+)?[^\\n\\d]{0,25}?\\b(spent|debited|paid|charged|deducted|kat\\w*|kharch\\w*)\\b"),
+        Regex("""(?i)${B}(card|a/c|acct)\s*(ending|no\.?|number)?\s*(in|with)?\s*[x*]+\s*${D}{3,4}${NE}"""),
+        Regex("""(?i)${B}card\s+ending\s*(in|with)?\s*${D}{4}${NE}"""),
+        Regex("""(?i)(${B}(inr|rs)\.?|₹)\s?[${ND},]+(\.${D}+)?[^\n${ND}]{0,25}?${B}(spent|debited|paid|charged|deducted|kat[A-Za-z0-9_]*|kharch[A-Za-z0-9_]*)${E}"""),
         // the verb first: "Paid Rs. 500 to Swiggy", "Sent Rs.20.00 from ...", "card se kat gaye Rs 500"
-        Regex("(?i)\\b(paid|sent|spent|charged|debited|credited|received|transferred|withdrawn|deducted|kat\\w*|kharch\\w*)\\b[^\\n\\d]{0,25}?(\\b(inr|rs)\\.?|₹)\\s?\\d"),
+        Regex("""(?i)${B}(paid|sent|spent|charged|debited|credited|received|transferred|withdrawn|deducted|kat[A-Za-z0-9_]*|kharch[A-Za-z0-9_]*)${E}[^\n${ND}]{0,25}?(${B}(inr|rs)\.?|₹)\s?${D}"""),
         // a masked account written "AC X1234"
-        Regex("(?i)\\bac\\s*[x*]+\\s*\\d{2,}"),
+        Regex("""(?i)${B}ac\s*[x*]+\s*${D}{2,}"""),
         // "Use 482910 to log in", "use 4829 to verify"
-        Regex("(?i)\\buse\\s+(?<!\\d)\\d{4,8}(?!\\d)\\s+(to|for|as)\\b[^\\n\\d]{0,15}?\\b(log ?in|sign ?in|verify|verification|confirm|authenticate)"),
-        Regex("(?i)\\b(spent|txn|transaction)\\b[^\\n]{0,30}?(\\b(inr|rs)\\.?|₹)\\s?\\d"),
-        Regex("(कार्ड|खर्च|लेनदेन)[^\\n]{0,30}?(रु|₹|\\d{4})"),
+        Regex("""(?i)${B}use\s+(?<!${D})${D}{4,8}(?!${D})\s+(to|for|as)${E}[^\n${ND}]{0,15}?${B}(log ?in|sign ?in|verify|verification|confirm|authenticate)"""),
+        Regex("""(?i)${B}(spent|txn|transaction)${E}[^\n]{0,30}?(${B}(inr|rs)\.?|₹)\s?${D}"""),
+        Regex("""(कार्ड|खर्च|लेनदेन)[^\n]{0,30}?(रु|₹|${D}{4})"""),
         // a short number next to the word code: "482910 is your Instagram code", "your code is 4829", "aapka code 482910 hai"
-        Regex("(?i)(?<!\\d)\\d{4,8}(?!\\d)[^\\n\\d]{0,30}(\\bcode\\b|कोड|ओटीपी)"),
-        Regex("(?i)(\\bcode\\b|कोड|ओटीपी)[^\\n\\d]{0,20}(?<!\\d)\\d{4,8}(?!\\d)"),
+        Regex("""(?i)(?<!${D})${D}{4,8}(?!${D})[^\n${ND}]{0,30}(${B}code${E}|कोड|ओटीपी)"""),
+        Regex("""(?i)(${B}code${E}|कोड|ओटीपी)[^\n${ND}]{0,20}(?<!${D})${D}{4,8}(?!${D})"""),
     )
 
     fun classify(text: String, fallback: Sensitivity = Sensitivity.PERSONAL): Sensitivity {
@@ -257,8 +266,11 @@ object SensitivityRules {
         return fallback
     }
 
+    /** 13 to 19 digits of any script (Luhn reads each with `Character.digit`), in groups split by a space or a dash, with no letter or digit glued on either side. */
+    private val CARD_NUMBER = Regex("""${WordEdge.NUMBER_BEFORE}(?:${D}[ -]?){12,18}${D}${NE}""")
+
     private fun hasCardNumber(text: String): Boolean {
-        for (m in Regex("\\b(?:\\d[ -]?){13,19}\\b").findAll(text)) {
+        for (m in CARD_NUMBER.findAll(text)) {
             val digits = m.value.filter { it.isDigit() }
             if (digits.length in 13..19 && luhn(digits)) return true
         }
@@ -268,7 +280,7 @@ object SensitivityRules {
     private fun luhn(d: String): Boolean {
         var sum = 0; var alt = false
         for (i in d.length - 1 downTo 0) {
-            var n = d[i] - '0'
+            var n = Character.digit(d[i], 10)
             if (alt) { n *= 2; if (n > 9) n -= 9 }
             sum += n; alt = !alt
         }
