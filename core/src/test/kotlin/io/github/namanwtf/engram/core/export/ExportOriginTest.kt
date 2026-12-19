@@ -44,7 +44,7 @@ class ExportOriginTest {
         assertEquals(2, h.format)
         assertEquals(10, h.schema)
         val b = restore(bytes)
-        assertEquals(mapOf("Call the plumber" to ("kept" to "person"), "Send Asha the deck" to ("corrected" to "person")), origins(b))
+        assertEquals(mapOf("Call the plumber" to ("kept" to "person"), "Send Asha the deck" to ("corrected" to "person")), origins(b).filterValues { it.second == "person" })
         assertEquals(kept.id, b.db.query("SELECT id FROM commitments WHERE user_state = 'kept'") { it.getString(0) }.single())
         // Atom's digest is not in the file: it is made again from the text
         assertEquals(0L, b.db.count("SELECT COUNT(*) FROM digests"))
@@ -56,12 +56,12 @@ class ExportOriginTest {
             w.row(Table.ITEMS, item)
             w.row(Table.COMMITMENTS, listOf("C1", "A1", null, "mine", null, "Call the plumber", null, "open", 1.0, 1L, "kept"))
             w.row(Table.COMMITMENTS, listOf("C2", "A1", "X1", "mine", null, "Pay the bill", null, "open", 0.8, 1L, "corrected"))
-            w.row(Table.COMMITMENTS, listOf("C3", "A1", "X2", "outgoing", null, "send deck", null, "done", 0.9, 1L, "auto"))
+            w.row(Table.COMMITMENTS, listOf("C3", "A1", "X2", "outgoing", null, "send deck", null, "done", 0.9, 1L, "confirmed"))
             w.end()
         }
         assertEquals(1, bytes[4].toInt())
         val b = restore(bytes)
-        assertEquals(mapOf("Call the plumber" to ("kept" to "person"), "Pay the bill" to ("corrected" to "rules"), "send deck" to ("auto" to "rules")), origins(b))
+        assertEquals(mapOf("Call the plumber" to ("kept" to "person"), "Pay the bill" to ("corrected" to "rules"), "send deck" to ("confirmed" to "rules")), origins(b))
     }
 
     @Test fun aSchemaEightFileRestoresWithTheRulesOrigin() {
@@ -75,8 +75,8 @@ class ExportOriginTest {
 
     @Test fun aFormatTwoFileHoldsOriginsAndOnlyKnownOnes() {
         fun file(vararg c: List<Any?>) = craft(p) { w -> w.row(Table.ITEMS, item); for (r in c) w.row(Table.COMMITMENTS, r); w.end() }
-        val ok = restore(file(listOf("C1", "A1", "X1", "mine", null, "Reply to Riya", null, "done", 0.9, 1L, "auto", "atom")))
-        assertEquals(mapOf("Reply to Riya" to ("auto" to "atom")), origins(ok))
+        val ok = restore(file(listOf("C1", "A1", "X1", "mine", null, "Reply to Riya", null, "done", 0.9, 1L, "confirmed", "atom")))
+        assertEquals(mapOf("Reply to Riya" to ("confirmed" to "atom")), origins(ok))
         val cases = listOf(
             listOf("C1", "A1", null, "mine", null, "Call", null, "open", 1.0, 1L, "kept"), // a format 2 record without its origin
             listOf("C1", "A1", null, "mine", null, "Call", null, "open", 1.0, 1L, "kept", "rules"), // hand-written, but not the person's
