@@ -52,7 +52,7 @@ internal object QuestionRules {
     private val GROUP = re("""(?<![\p{L}])(?:anyone|anybody|everyone|everybody|guys|folks|y['’]?all|you\s{1,3}all|team|all\s{1,3}of\s{1,3}you)(?![\p{L}])""")
     /** One-time passwords and promotions: whatever they ask is not a question for the user. */
     private val PROMO = re(
-        """(?<![\p{L}])(?:otp|one[\s-]{1,3}time\s{1,3}pass(?:word|code)|verification\s{1,3}code|promo(?:\s{1,3}code)?|coupon|cashback|use\s{1,3}code|apply\s{1,3}code|t&c|terms\s{1,3}(?:and|&)\s{1,3}conditions|unsubscribe|limited[\s-]{1,3}time\s{1,3}offer|exclusive\s{1,3}offer|click\s{1,3}here|\d{1,3}%\s{0,3}off|flat\s{1,3}\d)(?![\p{L}])""",
+        """(?<![\p{L}])(?:otp|one[\s-]{1,3}time\s{1,3}pass(?:word|code)|verification\s{1,3}code|promo(?:\s{1,3}code)?|coupon|cashback|use\s{1,3}code|apply\s{1,3}code|t&c|terms\s{1,3}(?:and|&)\s{1,3}conditions|unsubscribe|limited[\s-]{1,3}time\s{1,3}offer|exclusive\s{1,3}offer|click\s{1,3}here|${Rx.D}{1,3}%\s{0,3}off|flat\s{1,3}${Rx.D})(?![\p{L}])""",
     )
     private val TAG = re(""",\s{0,3}(?:ok|okay|k|right|yeah|na|hai\s{1,3}na|theek\s{1,3}hai|thik\s{1,3}hai|alright|deal|sure|no|yes)\s{0,3}[?]+\s{0,3}$""")
 

@@ -41,7 +41,7 @@ internal object BookingRules {
         """(?<![\p{L}\p{N}-])(${Gazetteer.AIRLINE_CODES.joinToString("|")})\s?-?\s?([0-9]{2,4})$RBOUND""",
     )
     private val FLIGHT_CONTEXT = re(
-        """(?<![\p{L}])(?:flights?|boarding|pnr|depart\w*|dep|arriv\w*|arr|airport|terminal|gate|e-?ticket|web[ \t]{0,2}check|check-?in|airways|airlines|sector|baggage|pax)(?![\p{L}])""", IC,
+        """(?<![\p{L}])(?:flights?|boarding|pnr|depart[A-Za-z0-9_]*|dep|arriv[A-Za-z0-9_]*|arr|airport|terminal|gate|e-?ticket|web[ \t]{0,2}check|check-?in|airways|airlines|sector|baggage|pax)(?![\p{L}])""", IC,
     )
     private val ROUTE_IATA = re(
         """(?<![\p{L}\p{N}])([A-Z]{3})[ \t]{0,3}(?:to|-|–|—|→|->|➝|➔|=>|/)[ \t]{0,3}([A-Z]{3})(?![\p{L}\p{N}])""",
@@ -70,7 +70,7 @@ internal object BookingRules {
     private val AROUND_BUS = re("""(?<![a-z])(?:bus|redbus|abhibus|volvo)(?![a-z])""")
     private val AROUND_HOTEL = re("""(?<![a-z])(?:hotel|resort|stay|room|check-?in|airbnb|oyo)(?![a-z])""")
     private val HOTEL_WORD = re("""$BOUND(?:hotel|resort|homestay|airbnb|oyo|treebo|fabhotels|booking\.com)(?![\p{L}])""", IC)
-    private val BOOK_VERB = re("""(?<![\p{L}])(?:book(?:ed|ing)?|reserv\w*|confirm\w*|stay|kar\s{1,3}diya|बुक)""", IC)
+    private val BOOK_VERB = re("""(?<![\p{L}])(?:book(?:ed|ing)?|reserv[A-Za-z0-9_]*|confirm[A-Za-z0-9_]*|stay|kar\s{1,3}diya|बुक)""", IC)
     private val HOTEL_NAME = re("""(?:hotel|resort)\s{1,3}((?-i:\p{Lu}[\p{L}&'-]+(?:\s{1,3}\p{Lu}[\p{L}&'-]+){0,2}))""", IC)
     private val CAB = re(
         """$BOUND(?:your\s{1,3}(uber|ola|rapido|lyft|bolt|meru|indrive|namma\s{1,3}yatri|blu\s?smart)(?:\s{1,3}(?:ride|trip|cab|auto|booking|driver|taxi|bike))?|(uber|ola|rapido)\s{1,3}(?:ride|trip|cab|booking|auto)|(?:cab|taxi|ride)\s{1,3}(?:is\s{1,3}|has\s{1,3})?(?:booked|confirmed|arriving|arrived|on\s{1,3}the\s{1,3}way)|your\s{1,3}(?:cab|taxi|ride|driver)\s{1,3}(?:is\s{1,3}|has\s{1,3})?(?:booked|confirmed|arriving|arrived|here|on\s{1,3}the\s{1,3}way)|driver\s{1,3}(?:is\s{1,3})?(?:arriving|on\s{1,3}the\s{1,3}way|assigned))(?![\p{L}])""",
@@ -95,7 +95,7 @@ internal object BookingRules {
     private val DELAYED = re("""(?<![\p{L}])(?:delayed|postponed|rescheduled)(?![\p{L}])""", IC)
     /** Cancellation words that belong to a live booking: "free cancellation", "cancellation policy", "to cancel visit ...". */
     private val CANCEL_BOILERPLATE = re(
-        """free\s{1,3}cancell?ation|cancell?ation\s{1,3}(?:policy|charges?|fees?|terms|window|period|deadline|until|before|available|allowed)|(?:can|may|could)\s{1,3}be\s{1,3}(?:cancell?ed|refunded)|(?:to|or|you\s{1,3}can|if\s{1,3}you\s{1,3}(?:wish|want|need)\s{1,3}to)\s{1,3}cancel|non-?refundable|refund\s{1,3}policy|(?:no|full)\s{1,3}refund|cancel\s{1,3}(?:anytime|for\s{1,3}free|free|at\s{1,3}least|by|before|within|up\s{1,3}to|\d)|(?:please|kindly|must|should|will|do)\s{1,3}(?:cancel|reschedule)|reschedule\s{1,3}or\s{1,3}cancel|(?:reply|text|send)\s{1,3}(?:c|cancel|stop)(?:\s{1,3}to\s{1,3}cancel)?""", IC,
+        """free\s{1,3}cancell?ation|cancell?ation\s{1,3}(?:policy|charges?|fees?|terms|window|period|deadline|until|before|available|allowed)|(?:can|may|could)\s{1,3}be\s{1,3}(?:cancell?ed|refunded)|(?:to|or|you\s{1,3}can|if\s{1,3}you\s{1,3}(?:wish|want|need)\s{1,3}to)\s{1,3}cancel|non-?refundable|refund\s{1,3}policy|(?:no|full)\s{1,3}refund|cancel\s{1,3}(?:anytime|for\s{1,3}free|free|at\s{1,3}least|by|before|within|up\s{1,3}to|${Rx.D})|(?:please|kindly|must|should|will|do)\s{1,3}(?:cancel|reschedule)|reschedule\s{1,3}or\s{1,3}cancel|(?:reply|text|send)\s{1,3}(?:c|cancel|stop)(?:\s{1,3}to\s{1,3}cancel)?""", IC,
     )
     private val START_NEGATIVE = re("""(?:check-?out|booked|issued|generated|sent|dated|received|booking\s{1,3}date|date\s{1,3}of\s{1,3}booking|txn|paid|debited|credited)\s{0,3}(?:on|at|:)?\s{0,3}$""", IC)
     private val START_POSITIVE = re("""(?:departs?|departure|dep|depart|check-?in|check-?out|journey|travel|date|on|at|for|from|starts?|scheduled|time|pickup|arriving|arrival|arr|boarding)\s{0,3}[:-]?\s{0,3}$""", IC)

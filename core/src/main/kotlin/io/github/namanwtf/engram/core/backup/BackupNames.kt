@@ -18,7 +18,7 @@ object BackupNames {
     const val PARTIAL = ".partial"
 
     private val STAMP = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC)
-    private val NAME = Regex("""^engram-backup-([0-9a-f]{8})-(\d{8}T\d{6}Z)(?:-(\d{1,3}))?\.(engram|partial)$""")
+    private val NAME = Regex("""^engram-backup-([0-9a-f]{8})-([0-9]{8}T[0-9]{6}Z)(?:-([0-9]{1,3}))?\.(engram|partial)$""")
     private val SET = Regex("^[0-9a-f]{8}$")
 
     data class Parsed(val set: String, val at: Long, val n: Int, val partial: Boolean)

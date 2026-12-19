@@ -37,7 +37,7 @@ internal object Rx {
  */
 internal object Masking {
     private val URL = Regex("""(?i)(?<![\p{L}\p{N}])(?:https?://|www\.)[^\s<>"]+""")
-    private val ADDRESS = Regex("""(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)*""")
+    private val ADDRESS = Regex("""(?<![A-Za-z0-9_.+-])[A-Za-z0-9_.+-]+@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*""")
     private const val TRAILING = ".,;:!?)]}'\"”’"
 
     private val QUOTED_LINE = Regex("""(?m)^[ \t]*>.*$""")

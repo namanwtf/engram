@@ -79,7 +79,7 @@ class WhisperTokenizer(vocab: Map<String, Int>, added: Map<String, Int> = emptyM
     companion object {
         /** The largest token id accepted (four times Whisper's vocabulary). */
         const val MAX_ID = 1 shl 18
-        private val TIMESTAMP = Regex("""<\|\d{1,2}\.\d{2}\|>""")
+        private val TIMESTAMP = Regex("""<\|[0-9]{1,2}\.[0-9]{2}\|>""")
 
         /** GPT-2's bytes_to_unicode, inverted: char code -> byte, or -1. */
         private val UNICODE_TO_BYTE: IntArray = IntArray(512) { -1 }.also { inv ->

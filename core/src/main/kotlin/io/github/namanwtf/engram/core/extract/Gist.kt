@@ -186,7 +186,7 @@ object GistRules {
 
     /** Spaces collapsed, markdown and list markers off the front, edges trimmed. */
     internal fun clean(s: String): String =
-        plain(s.replace(Regex("[\\t\\u00a0 ]+"), " ").trim().replace(Regex("^([#>*•·\\-–—]+|\\d{1,3}[.)])\\s+"), ""))
+        plain(s.replace(Regex("[\\t\\u00a0 ]+"), " ").trim().replace(Regex("^([#>*•·\\-–—]+|${Rx.D}{1,3}[.)])\\s+"), ""))
 
     /** One line of words: spaces made one, the marks of bold, italic and code taken out ("**Toit**" is "Toit"). */
     private fun plain(s: String): String = s.replace(Regex("[\\t\\u00a0 ]+"), " ").replace(Regex("[*_`]{2,}"), "").trim()

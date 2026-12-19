@@ -133,7 +133,7 @@ object CaptureDigestRules {
     }
 
     /** "20 Nov 2027", "20/11/27": the words of the date name a year. */
-    private val YEAR_SAID = Regex("""(?<!\d)(?:19|20)\d{2}(?!\d)|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|['’]\d{2}(?!\d)""")
+    private val YEAR_SAID = Regex("""(?<!${Rx.D})(?:19|20)${Rx.D}{2}(?!${Rx.D})|${Rx.D}{1,2}[/.-]${Rx.D}{1,2}[/.-]${Rx.D}{2,4}|['’]${Rx.D}{2}(?!${Rx.D})""")
 
     private fun yearSaid(d: DeadlineRules.Hit, text: String): Boolean {
         val f = d.date ?: return false
