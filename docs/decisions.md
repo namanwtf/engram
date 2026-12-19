@@ -685,7 +685,9 @@ Settings > Backup shows Restore only while the memory is empty. A restore still 
 picker). The fields where words are typed are secure whatever the screenshot switch says (D101).
 
 
-**D110. AI comes from Atom, off by default, in three plain modes.** Engram ships no language model. Settings > Privacy > "AI from
+**D110. AI comes from Atom, off by default, in three plain modes.** *(Superseded by D370 and D372: one switch, "Use Atom's AI", on by
+default, on-device only; the cloud mode and "Include personal items" are gone. The status words and the `ai_setting` audit rows stay,
+on the page of D373.)* Engram ships no language model. Settings > Privacy > "AI from
 Atom" is Off, "Only Atom's on-device models" or "Also Atom's cloud model"; the cloud mode needs a confirmation that says the items
 may leave the phone through Atom (since D174, only work the person confirmed their company allows). A second switch, "Include personal items (notifications, messages)", is off by default. The
 section shows Atom's state in words: not installed, no AI for other apps (an older Atom), not the real Atom (another signing key),
@@ -700,7 +702,8 @@ It states what a provider must do (treat data as untrusted, return text only, ke
 before a new caller, log, check the caller, no background work) and has a checklist. Section 5 says what Engram does; it is
 informative, not part of the contract. Section 7 of spec/cosmos-link-v1.md points to it.
 
-**D112. The provider is checked by package and certificate, and bound only for one request.** The client finds services for the
+**D112. The provider is checked by package and certificate, and bound only for one request.** *(Still true. The binding for `ai.info`
+is adjusted by D373.)* The client finds services for the
 Link action whose meta-data offer the AI role, takes only Atom's package from the pinned allowlist (config/cosmos-trust.json, the
 same `ATOM_CERT_SHA256` fingerprint), compares the signing certificate SHA-256 before binding and again once connected, binds the
 explicit component, sends `initialize` and one request off the main thread, stops waiting at its deadline (45 s by default, never
@@ -717,7 +720,9 @@ A debug build also trusts `io.github.namanwtf.atom.debug` signed with Engram's o
 lists that package in `<queries>` only in the debug manifest. tools/ci/check_trust_asset.py allows that extra query only for a debug
 APK and fails a release dex that carries the debug entry's name ("atom (debug build)") or the debug package name.
 
-**D113. Every AI request is an audit row without content.** Action `ai.generate`, actor the provider's package, data class the
+**D113. Every AI request is an audit row without content.** *(Adjusted by D370 and D371: the data class is always `on_device_only`
+now, and `begin` re-checks "sensitive, a call or a stay" instead of the personal switch; old `allow_cloud` rows stay readable.)*
+Action `ai.generate`, actor the provider's package, data class the
 privacy mode (`on_device_only` or `allow_cloud`), the number of items, and a detail line: task, characters sent, where it was
 answered (on_device or cloud), the result (ok, an error name, cancelled, or pending) and the ids of the items sent; for `privacy_broken`, where the provider said
 it ran. No question, item text or
@@ -741,14 +746,19 @@ the forget (`Forgetter.forgetItems`, every forget path goes through it) removes 
 own transaction; the count of items sent stays (tests check both, also for a request still running during the forget). Other audit
 rows hold counts, not ids. `open_in_atom` is counted with the reads per app. No schema change: the existing audit table is used.
 
-**D114. What is sent, and how it fits.** Never a sensitive item. "Personal" for the AI switch means what other people wrote: a
+**D114. What is sent, and how it fits.** *(Adjusted by D371: personal items are no longer held back by a switch; they go to Atom's
+on-device model only. The sizes, the cuts and the 8-item limit stand.)* Never a sensitive item. "Personal" for the AI switch means
+what other people wrote: a
 notification, a message, an incoming item or anything with a sender; that is what the switch holds back by default. (Engram's own
 sensitivity rules call almost every capture "personal", so that class would leave nothing to send.) Each item goes as id, kind,
 time and text (title, text, text read from pictures or voice notes). At most 8 items and about 24 KB of JSON: the budget is shared
 out evenly, each item is cut at a word or at least a whole grapheme (never inside UTF-8, a surrogate pair, a combining mark, a
 virama, a ZWJ sequence or a flag), cut items are marked `truncated`, and the encoded request is measured again before sending.
 
-**D115. Ask, Draft reply and Summarize: text out, nothing done.** Search has an "Ask" button when AI is on: Engram runs its own
+**D115. Ask, Draft reply and Summarize: text out, nothing done.** *(Adjusted by D370, D371 and D373: no cloud answer is shown, the
+saved answer's personal key only keeps it from making a person or a card, Ask and the card buttons show only with the switch on and
+Atom on the phone, and Settings asks Atom for `ai.info` once per run when the page is shown.)* Search has an "Ask" button when AI is
+on: Engram runs its own
 search for the question, sends the top 8 allowed hits with the `answer` task, and shows the answer with "Answered by <model> on this
 phone" (or "in the cloud via Atom") and the items it cites as chips. Citations that name no item that was sent are dropped. The
 answer is not saved; Save makes a typed note through the normal capture path, with the question as title (cut on a whole
@@ -1210,7 +1220,8 @@ When an on-device sentence model (D9) is loaded, its cosine between the item's v
 built-in hashing embedder is not used for this, because it matches spellings, not meanings. No sentence model ships today, so only
 the words are used (docs/models.md).
 
-**D172. Work and personal labels: work is narrow.** An app (by package) can be marked Work or Personal; a person (by exact name,
+**D172. Work and personal labels: work is narrow.** *(The AI no longer reads these labels, D371; they stay for What matters and the
+ranking.)* An app (by package) can be marked Work or Personal; a person (by exact name,
 covering every name Engram knows for that person, nothing looser) can be marked Personal; and the owner can mark one item Work or
 Personal (`item:<id>` labels, which hold no name). Anything not marked is personal. An item is work only when the owner marked that
 item work, or it is a message an app posted (a notification) from an app marked Work; in both cases a Personal person who sent it or
@@ -1237,7 +1248,9 @@ forgetting a person removes them from the important list and the labels and dele
 goal clears it from the taps, a forgotten source drops the labels of apps nothing is kept from any more, and forgetting everything
 empties both tables (tests prove each).
 
-**D174. Personal never goes to a cloud model; work only after the person confirms (owner decision).** Changes D110 and D115: "Also
+**D174. Personal never goes to a cloud model; work only after the person confirms (owner decision).** *(Removed by D370: nothing goes
+to a cloud model through the AI role, so there is no cloud request for the work rule to allow. The labels of D172 stay for What
+matters.)* Changes D110 and D115: "Also
 Atom's cloud model" no longer sends everything it may with `allow_cloud`. A request asks for `allow_cloud` only when the person has
 also switched on "My company allows work material in cloud AI" (off by default, after a confirmation, an audit row `ai_setting
 work_in_cloud=...`), every item in it is work (D172), and, for Ask, the person marked that one question as a work question (a "Work
@@ -2488,3 +2501,63 @@ rows (`person_split`, `person_rejected`, no names); no new write. Dropped with t
 fact's person can still be renamed from the capture, which may merge two, as before), the page's "important" switch (important
 people are still set on "What matters to me", Settings > Extras, D170), the person's header and their "Open with" and paged
 "Recent". Pictures: `item-why-person-*`. Not verified on the phone: the menu with TalkBack and at 200 % font.
+
+## 2026-12-19 (AI and reading)
+
+**D370. Atom's AI is on-device only, with one switch (owner decision; plan PR 9, its settings half; supersedes D110's modes and
+removes D174).** The owner asked why Engram has its own AI and model options when Atom does the work, and decided: offline first,
+and when Atom is set up for on-device AI, use that rather than an option of Engram's own. So every `ai.generate` asks for
+`on_device_only`; `allow_cloud` is never sent (`AiPrivacy` has no other value), and `AiMode`, `AiEligibility.mayGoToCloud`, the cloud
+confirmation, "My company allows work material in cloud AI", the "Work question" chip and the re-check of labels in `AiAudit.begin`
+are gone. An answer whose `where` is `cloud` is not shown (`privacy_broken`, as before for on-device requests); `cloud_refused` and
+`not_available` read as "Atom isn't set up for on-device AI". One switch stays, "Use Atom's AI" (on by default), because sending the
+memory to another app must be revocable from inside Engram. "Open in Atom" is unchanged: the person's share of one item, under
+Atom's own settings, with its note. Old audit rows that say `allow_cloud` or `mode=cloud` stay readable. spec/cosmos-link-v1-ai.md
+§5 (informative) says this; §1 to §4, the contract, are unchanged. Tests: `AiOnDeviceRuleTest`, `AiProtocolTest`, and the
+instrumented `AiClientInstrumentedTest` (always `on_device_only`, a cloud answer refused, `cloud_refused` handled, a sensitive item
+and a call or a stay never sent; compiled, not run here).
+
+**D371. What may go: everything but sensitive items, calls and stays (owner decision; adjusts D114).** The owner allowed personal
+captures (messages, chats, notifications) to go to Atom's on-device model, never to the cloud. `AiEligibility.mayUse` is now: the
+switch is on, the item is not `sensitive` (codes, bank, card and health details), and it is not local only (a call or a stay,
+D142). Work counts as personal, which is now the same thing, since nothing goes to a cloud model. `AiAudit.begin` still applies the
+plan's rule again under the store's lock: an item marked sensitive since, or turned into a call or a stay, means no row and
+`changed`. A saved answer made from what other people wrote keeps `PERSONAL_ANSWER` as its conversation key: it no longer holds the
+note back from Atom, but it still keeps a person or a card from being made of it. The work and personal labels of D172 stay for
+What matters; their tests moved to `WorkLabelsTest`.
+
+**D372. The old AI settings move to the one switch.** `ai_use_atom` (plain preferences, cleared with the vault) holds the switch.
+On the first read without it, `AppPrefs.aiUseFrom`: an old `ai_mode` of `on_device` or `cloud` becomes on (the cloud is gone; a
+person who chose it now gets on-device only); an `ai_mode` of `off` stays off, because Engram wrote `off` only when the person
+switched AI off after having it on, so it is their own choice, which the plan says to keep;
+nothing stored means they never chose, so it is on, as for a new install. The old "Include personal items" (`ai_include_personal`)
+is not read: an old "off" becomes on, as the owner allowed, and the one switch now governs personal items too. `ai_work_in_cloud`
+has nothing left to govern. The three old keys are removed when the new value is written. A change of the switch is an audit row
+`ai_setting` with `use_atom=on` or `use_atom=off`. Tests: `PrefsMirrorTest` (the pure rule) and `AiPrefsMigrationTest` (a real
+preferences file: the keys are moved once and removed).
+
+**D373. Settings > AI and reading, and when Atom is asked.** The AI group of Settings has one row, "AI and reading" (the AI section
+leaves Privacy and Models leaves the list). Its first card is Atom: one status line, the switch, "Open Atom" when Atom needs the
+person's OK, "Check again", and "Learn more" with what Atom gets. The status line says "Using Atom's on-device AI" (with the model
+names Atom lists as on-device), "Atom isn't set up for on-device AI" (installed but no AI role, no on-device model in `ai.info`,
+or `not_available`, `cloud_refused`, `user_disabled`), "Atom isn't installed" (Engram works without it), "Atom needs your OK",
+"This isn't the real Atom", "Engram can't check Atom", or "Atom's on-device AI is ready" with the switch off. To show it with the
+switch on by default, the page asks Atom for `ai.info` once per run of the app when it is shown (bound for that call only, and let
+go, as in D112); after that, and with the switch off, opening it reads only the package manager and shows the last answer, and
+"Check again" asks again. This replaces D115's "only on Check again or when AI is first switched on". Home offers Ask, and the cards
+offer Draft and Summarize, only with the switch on and Atom found by the package manager (`AiModel.present`, read when Home is shown,
+never a bind), so a phone without Atom shows no AI and no nag. Not built here: the one-time "Atom can now summarise your captures"
+card of the plan, which belongs with the digests. Pictures: `settings-ai-reading-ready-*` (phone and unfolded),
+`settings-ai-reading-not-set-up-*`, `settings-ai-reading-not-installed-*`; `settings-privacy-*` lose the AI section. Not verified on the
+phone: the page with a real Atom, and with TalkBack.
+
+**D374. The reading lines, and why the reading files page stays for now.** The page's second card, Reading, shows two read-only
+lines: "Text in pictures" (read by Engram on this phone, with the scripts it reads; or needs its files, a file to import again, not
+available on this phone) and "Voice notes to text" (the speech model in use, or what stops it). There is no model choice or
+download on the page. The old Models page is still the only way to get the files that reading needs: Engram has no internet,
+nothing is bundled and no file is pinned yet (docs/models.md), and reading is built in only by later work (plan PR 10 to PR 12).
+Removing it would stop text in pictures and voice notes on every new install, so it stays as the smallest working entry point: a
+page named "Reading files", unlisted, opened from the Reading card's "Reading files" row and, as before, from the setup guide's
+Models step and the health fixes. It is unchanged inside (import, the typed-hash confirmation, remove). It goes when reading is
+built in. Its picture `settings-models-*` stays, retitled. Atom cannot read pictures or voice for other apps, so Engram keeps its own
+reading whatever the switch says.
