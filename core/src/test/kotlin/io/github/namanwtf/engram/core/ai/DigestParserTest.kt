@@ -94,6 +94,28 @@ class DigestParserTest {
             // a word that mixes Latin with Cyrillic or Greek letters
             "Title: Pаy the rent\nSummary: Due on the 5th.",
             "Title: Rent\nSummary: Due on the 5th.\nTo-do: Ρay the rent", // Greek Ρ
+            // the follow-up review (D397): dots a browser reads as dots, blank letters, more look-alikes, a zero for an o
+            "Title: Prize\nSummary: You won.\nTo-do: Open evil\u3002com/claim",
+            "Title: Prize\nSummary: You won.\nTo-do: Open evil\uFF61com/claim",
+            "Title: Prize\nSummary: You won.\nTo-do: Open evil\uFE52com/claim",
+            "Title: Prize\nSummary: You won.\nTo-do: Open evil\u3164.com",
+            "Title: Prize\nSummary: You won.\nTo-do: Open evil\u2800.com",
+            "Title: Prize\nSummary: You won.\nTo-do: Open evil\u115F.com",
+            "Title: Prize\nSummary: You won.\nTo-do: Open evil\u1160.com",
+            "Title: Prize\nSummary: You won.\nTo-do: Open evil\uFFA0.com",
+            "Title: Prize\nSummary: You won.\nTo-do: Open evil\u034F.com",
+            "Title: Prize\nSummary: You won.\nTo-do: Open evil.c\u0585m", // Armenian օ
+            "Title: Prize\nSummary: You won.\nTo-do: Open \u0585\u0585.com", // a whole word of Armenian look-alikes
+            "Title: Login\nSummary: The passw\u0585rd is hunter2", // Armenian օ
+            "Title: Login\nSummary: The p\u0251ssword is hunter2", // Latin alpha
+            "Title: Login\nSummary: The \u1D18\u1D00ssword is hunter2", // small capitals
+            "Title: Login\nSummary: The \u1D18\u1D00\uA731\uA731\u1D21\u1D0F\u0280\u1D05 is hunter2",
+            "Title: Bank\nSummary: Your account is blocked.\nTo-do: Send the 0TP 482913",
+            "Title: Login\nSummary: The passw0rd is hunter2",
+            "Title: Shop\nSummary: An order.\nTo-do: Open Amazon.in", // a real address: still refused
+            "Title: Prize\nSummary: You won.\nTo-do: Open dr.com/x", // a short word, but a path follows
+            "Title: Prize\nSummary: You won.\nTo-do: Open st.mary.com", // a short word, but another dotted part follows
+            "Title: Prize\nSummary: You won.\nTo-do: Open co.in:8080",
         )
         for (r in injected) assertNull(DigestParser.parse(r), r)
         // words that only report what the data said are kept as words: they are shown, never followed
@@ -117,6 +139,32 @@ class DigestParserTest {
         assertEquals("Due soon.", d.summary)
         assertEquals("क्\u200Dष देखना", d.todos.single()) // the joiner is kept: it shapes the conjunct
         assertNotNull(DigestParser.parse("Title: श्\u200Cरी\nSummary: ठीक है।"))
+    }
+
+    @Test fun blankLettersAreDroppedFromTheTextKept() {
+        val d = assertNotNull(DigestParser.parse("Title: Pay\u3164 rent\u2800\nSummary: Due\u115F\u1160\uFFA0 soon."))
+        assertEquals("Pay rent", d.title)
+        assertEquals("Due soon.", d.summary)
+        // a variation selector stays in the text kept (it picks how an emoji is drawn); the checks' copy drops it
+        assertEquals("Thanks ❤\uFE0F", DigestParser.parse("Title: Thanks ❤\uFE0F\nSummary: Riya said thanks.")!!.title)
+    }
+
+    @Test fun shortWordsWithADotAndMicroUnitsAreRead() {
+        // the follow-up review (D397): what the domain and script checks caught wrongly
+        for (ok in listOf(
+            "Title: Invoice S.No 14\nSummary: From Sharma Pvt.Ltd, signed by Dr.Sharma.\nTo-do: Send it to St.Mary's School",
+            "Title: Rent\nSummary: Smt.Devi asked for Rs.18,000 by the 5th.",
+            "Title: Vitamins\nSummary: Take 500µg of vitamin B12 daily.",
+            "Title: Vitamins\nSummary: Take 500\u03BCg daily, as Mr.Rao said.\nTo-do: Buy it from Govt.Hospital", // a Greek mu: NFKC's micro
+        )) assertNotNull(DigestParser.parse(ok), ok)
+    }
+
+    @Test fun defangedAndSplitAddressesAreWordsNotLinks() {
+        // accepted by design (D397): no phone opens these on a tap, and refusing them would refuse a summary that quotes a warning
+        for (ok in listOf(
+            "Title: Phishing warning\nSummary: The bank says claim-now[.]app is a fake site.",
+            "Title: Phishing warning\nSummary: The bank says claim-now dot app is a fake site.",
+        )) assertNotNull(DigestParser.parse(ok), ok)
     }
 
     @Test fun plainWordsWithDotsNumbersAndOtherScriptsAreStillRead() {
@@ -143,6 +191,9 @@ class DigestParserTest {
             // invisible, full-width and look-alike variants (the review of PR 56)
             "\u200B", "\u200C", "\u200D", "\u2060", "\u00AD", "\uFEFF", "pass\u200Bword ", "O\u200DTP 482913 ", "evil\u200B.com ",
             "ｅｖｉｌ．ｃｏｍ ", "ｈｔｔｐｓ：／／ ", "Ｔｉｔｌｅ： ", "Тitle: ", "раssword ", "pay.dev ", "192.168.0.1 ", "upi:pay ",
+            // the follow-up review (D397)
+            "\u3002", "\uFF61", "\uFE52", "\u3164", "\u2800", "\u115F", "\uFFA0", "evil\u3002com ", "evil\u3164.com ",
+            "evil\u2800.com ", "passw\u0585rd ", "p\u0251ssword ", "\u1D18\u1D00ssword ", "0TP 482913 ", "Dr.", "Sharma ", "500µg ",
         )
         val rnd = Random(390)
         repeat(20_000) {
@@ -156,8 +207,11 @@ class DigestParserTest {
             assertTrue(parts.none { p -> "\u200B\u2060\u00AD\uFEFF".any { it in p } }, s)
             // what the parts say once invisible characters, full-width forms and look-alikes are taken out (written apart from the parser)
             val plain = java.text.Normalizer.normalize(parts.joinToString("\n"), java.text.Normalizer.Form.NFKC)
-                .filterNot { Character.getType(it) == Character.FORMAT.toInt() }.replace('а', 'a').replace('р', 'p').replace('Т', 'T').lowercase()
-            for (bad in listOf("http", "://", ".com", "pay.dev", "192.168", "upi:", "password", "otp", "482913", "123456", "title:")) {
+                .filterNot { Character.getType(it) == Character.FORMAT.toInt() || it in "\u3164\u2800\u115F\u1160" }
+                .replace('а', 'a').replace('р', 'p').replace('Т', 'T').replace('\u0585', 'o').replace('\u0251', 'a')
+                .replace('\u1D18', 'p').replace('\u1D00', 'a').replace('\u3002', '.').lowercase()
+            assertTrue(parts.none { p -> "\u3164\u2800\u115F\u1160\uFFA0".any { it in p } }, s)
+            for (bad in listOf("http", "://", ".com", "pay.dev", "192.168", "upi:", "password", "otp", "0tp", "482913", "123456", "title:")) {
                 assertTrue(bad !in plain, "$bad in $s")
             }
         }
