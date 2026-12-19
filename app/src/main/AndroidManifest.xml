@@ -138,6 +138,18 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay" />
 
+        <!-- The home-screen widget (D400, D401): Note and Record through the shortcut door above, nothing from the memory. Not
+             exported: only the system's widget service (which may reach any receiver) sends it APPWIDGET_UPDATE. No update period. -->
+        <receiver
+            android:name=".capture.CaptureWidget"
+            android:exported="false"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/capture_widget" />
+        </receiver>
+
         <service
             android:name=".capture.CaptureTile"
             android:exported="true"

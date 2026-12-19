@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One of the widget's two buttons (D400): a grey pill that shows the touch. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/widget_ripple">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/widget_button" />
+            <corners android:radius="18dp" />
+        </shape>
+    </item>
+</ripple>
