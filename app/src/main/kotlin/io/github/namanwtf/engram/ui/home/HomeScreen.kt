@@ -96,6 +96,7 @@ import io.github.namanwtf.engram.core.brief.OLD_SHOTS_CAP
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.ui.common.displaySummary
+import io.github.namanwtf.engram.ui.common.shownSnippet
 import io.github.namanwtf.engram.ui.common.sentenceStart
 import io.github.namanwtf.engram.ui.state.OldShotsHint
 import io.github.namanwtf.engram.ui.state.Suggestion
@@ -1026,7 +1027,7 @@ private fun SearchResults(query: String, found: SearchState, selectedItemId: Str
                         if (i > 0) RowDivider(start = 74.dp)
                         CaptureRow(
                             hit.item, onClick = { actions.openItem(hit.item.id) }, selected = hit.item.id == selectedItemId,
-                            supporting = hit.snippet.replace("[", "").replace("]", "").ifBlank { null }, withDate = true,
+                            supporting = hit.shownSnippet(), withDate = true,
                         )
                     }
                 }

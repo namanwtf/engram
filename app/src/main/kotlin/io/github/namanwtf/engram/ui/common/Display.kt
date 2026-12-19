@@ -1,7 +1,10 @@
 package io.github.namanwtf.engram.ui.common
 
+import io.github.namanwtf.engram.core.extract.SecretWords
 import io.github.namanwtf.engram.core.extract.WordEdge
+import io.github.namanwtf.engram.core.model.AnalysedText
 import io.github.namanwtf.engram.core.model.Item
+import io.github.namanwtf.engram.core.store.SearchHit
 import io.github.namanwtf.engram.core.voice.VoiceFormat
 
 /**
@@ -19,6 +22,13 @@ fun Item.displaySummary(): String {
     val s = summary?.trim()?.takeIf { it.isNotEmpty() } ?: atom?.summary?.trim()?.takeIf { it.isNotEmpty() } ?: autoSummary.trim().ifEmpty { preview() }
     return if (s.equals(t, ignoreCase = true)) "" else s
 }
+
+/**
+ * A search hit's matched words for its row, without the brackets; none when they would show a one-time or login code (D411): the row
+ * then shows the capture's summary, and the capture's page shows the code.
+ */
+fun SearchHit.shownSnippet(): String? =
+    SecretWords.lineFrom(snippet.replace("[", "").replace("]", ""), AnalysedText.of(item)).ifBlank { null }
 
 /** True when the summary shown is Atom's: the person wrote none and Atom's digest is current. Its caption says so (D390). */
 fun Item.summaryByAtom(): Boolean =
