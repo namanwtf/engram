@@ -339,7 +339,7 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
             if (inUse) continue
             // a judged row keeps the words it was stored with: the promise's own (before D411) or without the code (since), one queue
             val raw = e.attrs[PromiseAttrs.WHAT] ?: e.value
-            val words = promiseWords(e, secretText)
+            val words = promiseWords(item, e, secretText)
             val q = free["$direction\n$words"] ?: free["$direction\n$raw"] ?: ArrayDeque()
             q.addLast(id)
             free["$direction\n$words"] = q; free["$direction\n$raw"] = q
@@ -380,20 +380,23 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
      * A promise's words as stored, and so as shown on Home, in the brief, on a card and in a loop: without a code or a secret's value
      * when the item's text speaks of a secret ([secretText]), "Share the OTP with you", not "... 482913 ..." (D411).
      */
-    private fun promiseWords(e: Extraction, secretText: Boolean): String = SecretWords.shown(e.attrs[PromiseAttrs.WHAT] ?: e.value, secretText)
+    private fun promiseWords(item: Item, e: Extraction, secretText: Boolean): String =
+        SecretWords.shown(e.attrs[PromiseAttrs.WHAT] ?: e.value, secretText, AnalysedText.of(item))
 
     /** The words [what] of one of [item]'s promises as they are stored ([promiseWords]): to find the to-do the promise made. */
-    fun storedPromiseWords(item: Item, what: String): String = SecretWords.shown(what, SecretWords.speaksOfSecret(AnalysedText.of(item)))
+    fun storedPromiseWords(item: Item, what: String): String =
+        AnalysedText.of(item).let { text -> SecretWords.shown(what, SecretWords.speaksOfSecret(text), text) }
 
     /**
      * The words of the item's to-dos made by the rules or by Atom, never the person's, with the codes taken out (D411): run by every
      * remake of the item's gist, so to-dos stored before [io.github.namanwtf.engram.core.extract.GistRules.VERSION] 3 lose theirs too.
      */
     internal fun hideCodesInTodos(item: Item) {
-        val secretText = SecretWords.speaksOfSecret(AnalysedText.of(item))
+        val text = AnalysedText.of(item)
+        val secretText = SecretWords.speaksOfSecret(text)
         val rows = db.query("SELECT id, what FROM commitments WHERE item_id = ? AND user_state = 'auto'", listOf(item.id)) { it.getString(0) to it.getString(1) }
         for ((id, what) in rows) {
-            val shown = SecretWords.shown(what, secretText)
+            val shown = SecretWords.shown(what, secretText, text)
             if (shown != what) db.execute("UPDATE commitments SET what = ? WHERE id = ?", listOf(shown, id))
         }
     }
@@ -406,7 +409,7 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
             near?.let { resolve("person", it.value) } ?: item.sender?.let { resolve("person", it) }
         } else item.sender?.let { resolve("person", it) }
         val direction = if (mine) "mine" else "theirs"
-        val what = promiseWords(e, secretText)
+        val what = promiseWords(item, e, secretText)
         // a promise the person already judged (moved to another person, said is not one, put in their own words: D282) is not made a
         // second time beside it; a fact found again keeps its id, so a reworded one is known by the fact it came from
         if (db.count(

@@ -20,8 +20,11 @@ internal object CardWords {
         return hello + (if (q != null) "sorry for the late reply. About \"${q.take(120)}\": " else "sorry for the late reply. ")
     }
 
-    /** What was promised, as a card says it: stored without a code since D411, and one stored before is shown without it too. */
-    fun promised(what: String, sensitive: Boolean): String = SecretWords.shown(what, sensitive)
+    /**
+     * What was promised, as a card says it: stored without a code since D411, and one stored before is shown without it too; the
+     * secret title in the language of [text] (the capture's, when known).
+     */
+    fun promised(what: String, sensitive: Boolean, text: CharSequence = what): String = SecretWords.shown(what, sensitive, text)
 
     fun followUpTitle(mine: Boolean, who: String?, what: String): String =
         if (mine) (if (who != null) "Follow up with $who" else "Follow up: $what".take(60)) else (if (who != null) "Check in with $who" else "Waiting on a promise")

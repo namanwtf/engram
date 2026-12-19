@@ -8,6 +8,7 @@ import io.github.namanwtf.engram.core.extract.Precision
 import io.github.namanwtf.engram.core.extract.Direction
 import io.github.namanwtf.engram.core.extract.ExtractionKind
 import io.github.namanwtf.engram.core.extract.QuestionAttrs
+import io.github.namanwtf.engram.core.model.AnalysedText
 import io.github.namanwtf.engram.core.model.Card
 import io.github.namanwtf.engram.core.model.CardAction
 import io.github.namanwtf.engram.core.model.CardKind
@@ -247,7 +248,7 @@ class CardEngine(private val store: MemoryStore) {
             "follow_up" -> {
                 val c = store.graph.commitments(false, item.id).firstOrNull()
                 if (c == null) hello + "following up."
-                else CardWords.followUpDraft(hello, c.direction == "mine", CardWords.promised(c.what, item.sensitivity == Sensitivity.SENSITIVE))
+                else CardWords.followUpDraft(hello, c.direction == "mine", CardWords.promised(c.what, item.sensitivity == Sensitivity.SENSITIVE, AnalysedText.of(item)))
             }
             else -> null
         }
