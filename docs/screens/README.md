@@ -86,9 +86,8 @@ export ANDROID_HOME=/opt/android-sdk
 
 The files are written here, replacing the old ones. Keep each under 300 KB (`ls -l docs/screens`).
 
-Without `-Pscreenshots` these tests are left out of `:app:testDebugUnitTest`, and they are not run in CI (D105): the first run
-downloads Robolectric's Android runtime (about 200 MB) and the pictures change with every font or library update, so they would
-fail for reasons that are not bugs. They use Roborazzi 1.81.0 on Robolectric 4.17.
+Without `-Pscreenshots` these tests are left out of `:app:testDebugUnitTest`, and they are not run in CI (D105): the pictures
+change with every font or library update, so they would fail for reasons that are not bugs. They use Roborazzi 1.81.0 on Robolectric 4.17.
 
 What these pictures do not show: how the screens look on a real phone's fonts and display, the system's fingerprint or screen
 lock prompt, the photo picker, and the real fold of a foldable. Those are checked only on a phone.

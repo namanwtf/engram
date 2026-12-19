@@ -3243,3 +3243,15 @@ shown as they are), and the known limits; `SecretTodosTest` (the store: titles, 
 password, a CVV and a guessed password, addresses shown as they are, and the remake of a to-do stored with a code);
 `SecretLinesTest` (app: the list's title, summary and search row). No existing test changed. Not verified on the phone; the ICU
 cases are compiled, not run (no emulator).
+
+## 2026-12-19 (Robolectric's Android runtime comes from Gradle)
+
+**D412. The app's JVM tests run Robolectric offline, on an Android runtime Gradle fetched.** Robolectric used to download its Android
+runtime for SDK 36 (`org.robolectric:android-all-instrumented`, about 200 MB) itself, at test time, from Maven Central. On GitHub's
+runners that download failed with an IOException on main's own push (1052b3d) and on PR 64 three times in a row, even through
+`tools/ci/retry_on_download_error.sh`. Now a Gradle configuration, `robolectricAndroidAll`, resolves that one jar (no transitive
+dependencies; version `robolectricAndroidAll` in gradle/libs.versions.toml, Robolectric 4.17's own pin for SDK 36), a `Sync` task
+copies it to `app/build/robolectric-jars`, and every unit-test task depends on it and runs with `robolectric.offline=true` and
+`robolectric.dependency.dir` pointing there. Gradle retries, verifies and caches the download like any dependency, and the CI's Gradle
+cache keeps it between runs. When Robolectric is bumped, its runtime version must be bumped with it: a mismatch fails loudly (offline
+Robolectric names the jar it looked for). The jar is test-only and never reaches an APK.
