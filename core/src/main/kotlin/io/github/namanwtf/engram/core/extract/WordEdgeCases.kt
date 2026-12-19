@@ -43,6 +43,20 @@ object WordEdgeCases {
     private fun masked(name: String, text: String, expected: String) =
         Case(name, text, expected) { t -> Masking.mask(t).mapIndexed { i, c -> if (c == ' ' && t[i] != ' ') '_' else c }.joinToString("") }
 
+    private fun hides(name: String, text: String, expected: Boolean, secretText: Boolean = true) =
+        Case(name, text, expected.toString()) { SecretWords.hides(it, secretText).toString() }
+
+    /** Every line the rules build from a capture: its title, its summary's lines and its to-dos, "|" between the three. */
+    private fun everyLine(name: String, text: String, expected: String) = Case(name, text, expected) { t ->
+        val d = RuleExtractor.digest(t, ExtractionContext(NOW, ZONE, Direction.INCOMING, "Riya"))
+        listOf(d.title, d.summary.joinToString(" / "), d.todos.joinToString(" / ") { it.text }).joinToString(" | ")
+    }
+
+    private fun fallback(name: String, text: String, expected: String) = Case(name, text, expected) { t ->
+        val first = t.lineSequence().first()
+        SecretWords.titleFrom(first, t) + " | " + SecretWords.lineFrom(t.substringAfter('\n').replace('\n', ' '), t)
+    }
+
     val all: List<Case> by lazy {
         listOf(
             // the edges themselves
@@ -101,6 +115,20 @@ object WordEdgeCases {
             sensitivity("a bank's word glued to Hindi keeps a PIN a PIN", "Deliver to Bankनगर, PIN 560001", "sensitive"),
             sensitivity("an address's postal PIN is not a PIN", "Ship to Flat 4, Andheri, Mumbai - PIN 400069", "personal"),
             callNumber("a short code in Devanagari digits", "५६७८९", "sensitive"),
+            // a code in Devanagari digits is a code, so no line shows it (D411)
+            hides("an OTP in Devanagari digits", "Your OTP is ४८२९१३", true),
+            hides("a weak word right before a Devanagari code", "verify with ४८२९१३", true, secretText = false),
+            hides("capitals and Devanagari digits in groups", "Code AB-४८२९ is yours", true),
+            hides("an order number in a text with no secret", "Order AB12CD shipped", false, secretText = false),
+            secret("an OTP in Devanagari digits is a secret code", "Your OTP is ४८२९१३", true),
+            everyLine("an OTP in Devanagari digits: no line shows it", "Your OTP is ४८२९१३", "Sign-in or one-time code |  | "),
+            everyLine("an OTP on the second line: no line shows it", "Hi Riya\nYour OTP is ४८२९१३\nValid for 10 minutes",
+                "Sign-in or one-time code |  | "),
+            everyLine("a question holding a code", "Riya: can you send me the OTP ४८२९१३?", "Sign-in or one-time code |  | "),
+            fallback("a list's first line and the line under it", "Hi Riya\nYour OTP is ४८२९१३\nValid for 10 minutes",
+                "Hi Riya | "),
+            fallback("a first line holding the code", "Your OTP is ४८२९१३\nValid for 10 minutes", "Sign-in or one-time code | Valid for 10 minutes"),
+            fallback("a text with no secret keeps its lines", "Order AB12CD shipped\nArrives Friday", "Order AB12CD shipped | Arrives Friday"),
             masked("an address glued to Hindi: only the address is masked", "मेराname@okhdfc पर", "मेरा___________ पर"),
         )
     }
