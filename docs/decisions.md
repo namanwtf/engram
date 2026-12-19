@@ -3169,3 +3169,15 @@ exemption: it reads the files as Kotlin (comments, nested block comments, plain 
 char literals, `\u` escapes), so a `"""` in a comment or a `"\b"` backspace no longer confuses it; a self-test holds each case.
 The engine-sensitive cases above are in `WordEdgeCases`, run on the JVM and on the emulator (compiled here, not run). No existing
 test changed. Left: `\s` (D410). Not verified on the phone.
+
+## 2026-12-19 (Robolectric's Android runtime comes from Gradle)
+
+**D412. The app's JVM tests run Robolectric offline, on an Android runtime Gradle fetched.** Robolectric used to download its Android
+runtime for SDK 36 (`org.robolectric:android-all-instrumented`, about 200 MB) itself, at test time, from Maven Central. On GitHub's
+runners that download failed with an IOException on main's own push (1052b3d) and on PR 64 three times in a row, even through
+`tools/ci/retry_on_download_error.sh`. Now a Gradle configuration, `robolectricAndroidAll`, resolves that one jar (no transitive
+dependencies; version `robolectricAndroidAll` in gradle/libs.versions.toml, Robolectric 4.17's own pin for SDK 36), a `Sync` task
+copies it to `app/build/robolectric-jars`, and every unit-test task depends on it and runs with `robolectric.offline=true` and
+`robolectric.dependency.dir` pointing there. Gradle retries, verifies and caches the download like any dependency, and the CI's Gradle
+cache keeps it between runs. When Robolectric is bumped, its runtime version must be bumped with it: a mismatch fails loudly (offline
+Robolectric names the jar it looked for). The jar is test-only and never reaches an APK.

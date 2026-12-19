@@ -45,6 +45,13 @@ abstract class ResolveTrust : DefaultTask() {
     }
 }
 
+// The Android runtime for Robolectric (D412), copied where robolectric.dependency.dir points; only this one jar, nothing it depends on.
+val robolectricAndroidAll: Configuration by configurations.creating { isTransitive = false }
+val syncRobolectricJars by tasks.registering(Sync::class) {
+    from(robolectricAndroidAll)
+    into(layout.buildDirectory.dir("robolectric-jars"))
+}
+
 android {
     namespace = "io.github.namanwtf.engram"
     // the Compose libraries need API 37.1 or newer; AGP fetches the matching platform
@@ -133,8 +140,13 @@ android {
         // runtime of about 200 MB and write the pictures in docs/screens. Robolectric reaches into java.io on a recent JDK.
         val screenshots = providers.gradleProperty("screenshots").isPresent
         val screensDir = rootProject.file("docs/screens").absolutePath
+        // Robolectric runs offline on the Android runtime Gradle fetched (D412): its own downloader failed on CI runners even with retries.
+        val robolectricDir = layout.buildDirectory.dir("robolectric-jars")
         unitTests.all {
             it.jvmArgs("--add-opens=java.base/java.io=ALL-UNNAMED", "--add-exports=java.base/jdk.internal.access=ALL-UNNAMED")
+            it.dependsOn(syncRobolectricJars)
+            it.systemProperty("robolectric.offline", "true")
+            it.systemProperty("robolectric.dependency.dir", robolectricDir.get().asFile.absolutePath)
             if (screenshots) {
                 it.systemProperty("roborazzi.test.record", "true")
                 it.systemProperty("engram.screens", screensDir)
@@ -188,6 +200,7 @@ dependencies {
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
+    robolectricAndroidAll(libs.robolectric.android.all)
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)
     testImplementation(platform(libs.compose.bom))
