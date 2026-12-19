@@ -1,11 +1,11 @@
 # Models
 
 Engram has no network, so models are **imported**: the user downloads a file in a browser, then picks it in Engram
-(Privacy, Models, Import) with the system file picker. Engram asks for no storage permission: the picker hands it one
+(Settings > AI and reading > Reading files, Import; D374) with the system file picker. Engram asks for no storage permission: the picker hands it one
 document. The pin table is `core/src/main/resources/io/github/namanwtf/engram/core/models/models.json`, compiled into the app.
 
-**Status.** The import (pin table, hash check, Privacy, Models) holds the OCR files and the speech (Whisper) files: on a phone a
-speech model can now be installed by importing its files one by one in Privacy, Models, Voice notes to text (D79). The speech code
+**Status.** The import (pin table, hash check, Reading files) holds the OCR files and the speech (Whisper) files: on a phone a
+speech model can now be installed by importing its files one by one in Reading files, Voice notes to text (D79). The speech code
 opens the import's own checked files; there are no speech directories any more. **No model file of either kind is pinned yet**, so
 every import goes through the typed-hash confirmation, and nothing of either kind has been run against a real file (see "What is not
 verified").
@@ -49,7 +49,7 @@ fills `sizeBytes` and `sha256` in `models.json`.
 A recognizer needs a character list: the imported dictionary, or, when none is imported, the list in the ONNX file's
 `character` metadata (which RapidOCR conversions carry). Which of the two the real files need is not verified. The list must
 fit the model exactly: blank, one class per line, then the space (PaddleOCR's `use_space_char`), so a model with C output
-classes needs a list of C - 2 lines. A pair that does not fit is refused (D78): nothing is read with it, the Models screen says
+classes needs a list of C - 2 lines. A pair that does not fit is refused (D78): nothing is read with it, the Reading files page says
 "the model and dictionary do not match", and no shifted text is ever stored.
 
 After an import, and at start for files not seen yet, Engram opens each OCR model once with ONNX Runtime and records whether it
@@ -155,17 +155,17 @@ going, the button of the other kind waits for it (on the IO pool; leaving the sc
 newly imported files takes a hold that is never shared, not even with its own kind, so it never loads a model next to one a run has
 loaded.
 
-### Language models: none in Engram (AI from Atom)
+### Language models: none in Engram (Atom's AI)
 
-Engram ships and imports no language model. "AI from Atom" (decisions D110 to D117, spec/cosmos-link-v1-ai.md) asks Atom, a separate
-app, which runs its own models: their choice, files, licences and pin table are Atom's, and nothing in this file covers them. Engram
-only shows the model name Atom reports with each answer, and whether Atom says it ran on the phone or in the cloud; it cannot check
-either claim beyond refusing a cloud answer to an on-device request. Atom does not offer the AI role yet, so no answer from a real
+Engram ships and imports no language model. "Use Atom's AI" (Settings > AI and reading; decisions D110 to D117 and D370 to D373,
+spec/cosmos-link-v1-ai.md) asks Atom, a separate app, which runs its own models: their choice, files, licences and pin table are
+Atom's, and nothing in this file covers them. Engram only shows the model name Atom reports, on that page and with each answer, and
+asks for Atom's on-device model only (`on_device_only`, D370): an answer Atom marks as from the cloud is not shown. Whether a model
+really ran on the phone is Atom's word, which Engram cannot check. Atom does not offer the AI role yet, so no answer from a real
 model has been seen, in English, Hindi or Hinglish.
 
-Since D174 only work (messages from apps the person labelled work, or items they marked work one by one, after they confirmed their
-company allows it, with a typed question only when marked as a work question) may go with `allow_cloud`; anything personal is asked
-of Atom's on-device models only.
+Reading text in pictures and voice notes is still Engram's own (the files on this page, imported on the Reading files page) until
+it is built in. Atom cannot read pictures or voice for other apps, and the AI provider role has no message for it.
 
 ### Goals and the sentence model (D171)
 
@@ -210,7 +210,7 @@ are OSI licences, but the label of the exact export must be checked before it is
 6. **Before use.** The hash is computed again just before a model is opened, once per file per process (D82).
 
 Model files are **not encrypted**: they are public. They live in `noBackupFilesDir/models`, which is excluded from backup, and
-"delete the memory" deletes the folder, OCR and speech files alike (tested on the JVM and on the emulator). Privacy, Models shows each model's licence, memory need, installed size, SHA-256 and
+"delete the memory" deletes the folder, OCR and speech files alike (tested on the JVM and on the emulator). Reading files shows each model's licence, memory need, installed size, SHA-256 and
 how it was trusted, with a Remove button.
 
 ## When OCR runs
@@ -234,7 +234,7 @@ How a run ends (`OcrBatch`, tested on the JVM):
   imported again.
 - A network fails while it runs (the runtime raises an error, or its output has the wrong shape, as when a recognizer file was
   imported in the detector's place): the run ends, the jobs stay queued with no try counted, that file is recorded as broken and
-  the engine is closed. The Models screen then asks for the file again.
+  the engine is closed. The Reading files page then asks for the file again.
 - A recognizer and its list do not fit: the run ends, nothing is stored, the jobs stay queued.
 - A picture runs out of memory (Java or native): the job counts a try and stays queued; after 3 tries it is marked failed.
 - A picture whose stored file is missing or damaged (it fails decryption) counts a try the same way and is failed after 3, so it
@@ -261,7 +261,7 @@ The infrastructure is generic: a feature knows model **ids**, and gets a file ba
 
 To add a single-file model, add an entry to `models.json` with its `feature`, a `role`, the format (`"onnx"`, `"text"`, or a
 new one added to `ModelCatalog.FORMATS` and to the content check in `ModelInventory.stage`), the licence, `maxBytes`,
-`minRamMb` and `sha256` (or `null`); it then appears in Privacy, Models with an Import button, and the feature calls
+`minRamMb` and `sha256` (or `null`); it then appears in Reading files with an Import button, and the feature calls
 `fileFor(id)`.
 
 A model made of several files (as speech is) gives each file its own entry with `"model"` set and the id `<model>-<role>`, and
@@ -269,7 +269,7 @@ asks for them by those ids.
 
 Settings > "Set up Engram" (D120) has a Models step that reads the same state (`OcrRunner.availability`, `speechStates()`,
 `device()`): done when OCR and a speech model are ready, needed when some or none are, not possible when the phone has too little
-memory for any; its button opens Settings > Models. It imports nothing itself.
+memory for any; its button opens the Reading files page. It imports nothing itself.
 
 ## Plan: a model-pack app (not built)
 

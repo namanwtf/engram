@@ -141,15 +141,20 @@ JSON-RPC errors as in the base contract, with `error.data` = `{"v":1,"name":"<na
 
 Engram is the first caller. This section describes it; it is not part of what a provider must do.
 
-- It is off until the person picks "Only Atom's on-device models" or "Also Atom's cloud model" in Settings > Privacy; the cloud choice
-  is confirmed in a dialog that says the text leaves the phone through Atom to the AI company chosen in Atom.
+- It asks only for `on_device_only`; it never sends `allow_cloud`. An answer whose `where` is `cloud` is not shown (Engram reads it
+  as `privacy_broken`), and `cloud_refused` or `not_available` is shown as "Atom isn't set up for on-device AI". There is no cloud
+  mode and no fallback to one.
+- One switch governs it: "Use Atom's AI" in Settings > AI and reading, on by default. With it on and Atom on the phone, Search
+  offers Ask and the reply and follow-up cards offer Draft and Summarize; without Atom, nothing about AI is shown outside that page.
 - It looks for the provider only in Atom's package (and, in a debug build, Atom's debug build signed with the same debug key), checks
   the meta-data, the package and the certificate pinned in `config/cosmos-trust.json` (`ATOM_CERT_SHA256`), and binds the explicit
-  component only when the person taps (Ask, Draft reply, Summarize, or the status check in Settings). It unbinds right after the
-  answer, never holds the binding longer than 60 seconds, and never polls.
+  component only for a request the person tapped (Ask, Draft reply, Summarize) and for `ai.info`: once per run of the app when the
+  AI and reading page is shown with the switch on, and on "Check again". It unbinds right after the answer, never holds the binding
+  longer than 60 seconds, and never polls.
 - It sends only items it chose with its own search: at most 8, at most about 24 KB of text, each text cut on a character boundary
-  (never inside a UTF-8 sequence or a grapheme), never an item of the `sensitive` class, and items of the `personal` class
-  (notifications, messages) only when the person switched that on.
+  (never inside a UTF-8 sequence or a grapheme). The person's own notes and what other people wrote (notifications, messages) may go,
+  since every request is on-device; an item of the `sensitive` class (codes, bank, card and health details) never does, and neither
+  does a call or a place.
 - `instructions` come from fixed English templates; they ask for the answer in the language of the question (English, Hindi in
   Devanagari, or Hinglish), to use only the data, to cite the ids, and to treat the data as quotations. The person's question is
   sent as `question`.
