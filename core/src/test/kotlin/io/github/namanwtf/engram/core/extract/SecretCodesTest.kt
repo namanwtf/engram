@@ -177,11 +177,11 @@ class SecretCodesTest {
 
     /** A PIN of six digits is an address's postal code only on a line that shows an address (fifth review of D317). */
     @Test fun aSixDigitPinIsAPostalCodeOnlyOnAnAddressLine() {
-        for (text in listOf("Delivery to 12 MG Road, Bengaluru PIN 560001", "Address: 12 MG Road, Bengaluru, PIN: 560001", "Mumbai - PIN 400069")) {
+        for (text in listOf("Delivery to 12 MG Road, Bengaluru PIN 560001", "Address: 12 MG Road, Bengaluru, PIN: 560001", "Mumbai - PIN 400069", "12 MG Road, Bengaluru PIN 560001")) {
             assertEquals(Sensitivity.PERSONAL, SensitivityRules.classify(text), text)
             assertFalse(digest(text).title == GistRules.SECRET_TITLE, "$text -> ${digest(text).title}")
         }
-        for (text in listOf("PIN: 482913", "PIN 482913", "PIN-482913", "Netbanking\nPIN: 482913", "SBI\nPIN: 482913")) {
+        for (text in listOf("PIN: 482913", "PIN 482913", "PIN-482913", "Netbanking\nPIN: 482913", "SBI\nPIN: 482913", "State Bank PIN 482913", "HDFC Bank, PIN 482913")) {
             val d = digest(text)
             assertEquals(Sensitivity.SENSITIVE, SensitivityRules.classify(text), text)
             assertEquals(GistRules.SECRET_TITLE, d.title, text)

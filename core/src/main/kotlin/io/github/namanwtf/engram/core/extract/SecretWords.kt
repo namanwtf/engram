@@ -83,21 +83,28 @@ object SecretWords {
     private val POSTAL_AFTER = Regex("""^\s{0,2}[:.#\-–]?\s{0,2}[1-8]\d{5}(?![\p{L}\p{N}])""")
     private val PIN_CODE_AFTER = Regex("""^\s*code(?![\p{L}])[^\n\d]{0,30}[1-8]\d{5}(?!\d)""", IC)
     private val ADDRESS_WORD = Regex(
-        """(?<![\p{L}\p{N}])(?:address|road|rd|street|st|nagar|colony|sector|lane|marg|city|district|state|deliver\w*|ship\w*)(?![\p{L}])""", IC,
+        """(?<![\p{L}\p{N}])(?:address|road|rd|street|nagar|colony|sector|lane|marg|city|district|deliver\w*|ship\w*)(?![\p{L}])""", IC,
+    )
+    /** A bank's line is never an address's, whatever else is on it: "State Bank PIN 482913", "HDFC Bank, PIN 482913". */
+    private val BANK_WORD = Regex(
+        """(?<![\p{L}\p{N}])(?:bank\w*|sbi|hdfc|icici|axis|kotak|upi|net[\s-]?banking|atm|card)(?![\p{L}])""", IC,
     )
     private val MARK_BEFORE = Regex("""[,\-–]\s*$""")
 
     /**
      * The PIN at [at] (the word, three letters) is an address's: "PIN code" with six digits within 30 characters, or six digits right
      * after it (the first 1 to 8) on a line that shows an address, with a comma or a dash just before the word ("Bengaluru, PIN
-     * 560001", "Mumbai - PIN 400069") or an address word earlier on the line ("Delivery to 12 MG Road, Bengaluru PIN 560001"). "PIN:
-     * 482913" alone, or under "Netbanking", is a PIN.
+     * 560001", "Mumbai - PIN 400069") or an address word earlier on the line ("Delivery to 12 MG Road, Bengaluru PIN 560001"), and no
+     * bank's word anywhere on it. "PIN: 482913" alone, under "Netbanking", or on a bank's line ("HDFC Bank, PIN 482913") is a PIN.
      */
     private fun postal(text: CharSequence, at: Int): Boolean {
         val after = text.subSequence(at + 3, minOf(text.length, at + 3 + 60))
         if (PIN_CODE_AFTER.containsMatchIn(after)) return true
         if (!POSTAL_AFTER.containsMatchIn(after)) return false
-        val before = text.subSequence(text.lastIndexOf('\n', at - 1) + 1, at)
+        val start = text.lastIndexOf('\n', at - 1) + 1
+        val end = text.indexOf('\n', at).let { if (it < 0) text.length else it }
+        if (BANK_WORD.containsMatchIn(text.subSequence(start, end))) return false
+        val before = text.subSequence(start, at)
         return MARK_BEFORE.containsMatchIn(before) || ADDRESS_WORD.containsMatchIn(before)
     }
 
