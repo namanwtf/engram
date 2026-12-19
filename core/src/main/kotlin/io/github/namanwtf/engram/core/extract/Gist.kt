@@ -63,7 +63,7 @@ object GistRules {
             ?: fromQuestion(text, sure, ctx, hindi)
             ?: deadline
             // a secret code's date names nothing ("Valid till · Sat 10:20"), and a line holding the code is never the title (D317)
-            ?: (if (secret) null else fromDate(text, sure, ctx, hindi))
+            ?: (if (secret) null else fromDate(text, sure, ctx, hindi)?.takeUnless { SecretWords.hides(it, secretText) })
             ?: (if (secret) (if (hindi) SECRET_TITLE_HI else SECRET_TITLE)
                 else firstLines(text, ownTitle).firstOrNull { !SecretWords.hides(it, secretText) }?.let { cut(if (' ' in it) upperFirst(it) else it, MAX_TITLE) }))
             .orEmpty()

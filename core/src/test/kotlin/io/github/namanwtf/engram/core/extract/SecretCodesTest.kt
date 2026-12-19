@@ -123,6 +123,45 @@ class SecretCodesTest {
         // (the word PIN alone still marks the capture sensitive, as before D317: the safe side)
         // a security code or PIN is still one
         assertEquals(Sensitivity.SENSITIVE, SensitivityRules.classify("Your security PIN is 4821"))
-        assertEquals(Sensitivity.SENSITIVE, SensitivityRules.classify("Card PIN 4821, valid till 20 Dec"))
+    }
+
+    /** Weak words beside an ordinary number: no secret, no secret title, and the to-do stays (third review of D317). */
+    private val ordinary = listOf(
+        "Security will keep the parcel for flat 1204 at the gate.",
+        "Ask security to let the plumber into B-1204 on 20 Dec",
+        "Sign in at the reception, room 2104, at 3 pm on 20 Dec",
+        "Please verify the bill for order 40213 and pay Rs 900 by 20 Dec",
+        "Login to the portal and submit form 1099 by 20 Dec",
+        "PIN code of the new office is 400051, move on 20 Dec",
+        "Meeting at 1830 with the auth team",
+        "Call me at 98765 43210 about the PIN for the new card",
+    )
+
+    @Test fun aWeakWordBesideAnOrdinaryNumberIsNoSecret() {
+        for (text in ordinary) {
+            assertEquals(Sensitivity.PERSONAL, SensitivityRules.classify(text), text)
+            val d = digest(text, Direction.SELF)
+            assertTrue(d.title.isNotBlank() && d.title != GistRules.SECRET_TITLE, "$text -> ${d.title}")
+        }
+        assertEquals("Security will keep the parcel for flat 1204 at the gate.", digest(ordinary[0], Direction.SELF).title)
+        assertEquals("Meeting at 1830 with the auth team", digest(ordinary[6], Direction.SELF).title)
+        assertTrue(digest(ordinary[3], Direction.SELF).todos.any { it.text == "Pay ₹900" }, digest(ordinary[3], Direction.SELF).todos.toString())
+        assertTrue(digest(ordinary[4], Direction.SELF).todos.any { it.text.startsWith("Submit") }, digest(ordinary[4], Direction.SELF).todos.toString())
+        // a weak word followed at once by a code keeps that line out of the title, and nothing more
+        val card = "Card PIN 4821, valid till 20 Dec"
+        assertEquals(Sensitivity.PERSONAL, SensitivityRules.classify(card))
+        assertFalse("4821" in digest(card).title, digest(card).title)
+    }
+
+    @Test fun aCodeToUseOrThatIsYoursIsStrong() {
+        for (text in listOf("Enter 482910 to verify your number", "482910 is your Instagram code", "Type K9F2XQ to log in", "771204 is your PIN")) {
+            assertEquals(Sensitivity.SENSITIVE, SensitivityRules.classify(text), text)
+            assertEquals(GistRules.SECRET_TITLE, digest(text).title, text)
+        }
+        // Telegram's warning: give, tell, send and forward are warnings as share is
+        val telegram = "Telegram code: 48291\nDo not give this code to anyone, even if they say they are from Telegram!"
+        assertEquals(Sensitivity.SENSITIVE, SensitivityRules.classify(telegram))
+        assertFalse("48291" in digest(telegram).title)
+        assertEquals(Sensitivity.SENSITIVE, SensitivityRules.classify("Never forward this OTP: 5521"))
     }
 }

@@ -222,7 +222,9 @@ class Metrics(private val db: SqlDb, private val now: () -> Long) {
 /** First guess at how private a piece of text is. The user can change it; apps get nothing above what they were approved for. */
 object SensitivityRules {
     private val sensitive = listOf(
-        Regex("(?i)\\b(otp|one[- ]time (password|code)|verification code|security code|passcode|cvv|cvc|pin\\b|password|passwd|seed phrase|recovery phrase|private key)"),
+        // "PIN" alone is not here: an address's PIN code, "the PIN for the new card" (D317); "security PIN" and "5512 is your PIN" are
+        // strong (SecretWords)
+        Regex("(?i)\\b(otp|one[- ]time (password|code)|verification code|security code|passcode|cvv|cvc|password|passwd|seed phrase|recovery phrase|private key)"),
         Regex("\\b[A-Z]{5}[0-9]{4}[A-Z]\\b"),                  // PAN
         Regex("(?<!\\d)(?<!\\d\\s)\\d{4}\\s\\d{4}\\s\\d{4}(?!\\s?\\d)"), // Aadhaar-like: exactly 12 digits in 3 groups
         Regex("(?i)\\b(diagnos|prescription|medicine|medication|blood test|lab report|symptom|therap|hiv|pregnan)"),
