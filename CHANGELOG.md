@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- One-time codes, passwords and PINs written in Hindi digits, or with Hindi words glued to the warning ("share mat karnaहै"), are
+  now marked sensitive on the phone exactly as in the tests, and a PIN in Hindi digits is no longer taken for an address's postal
+  code.
 - Codes, bank details, card numbers and PANs written right next to Hindi words ("OTPहै 482913"), or in Hindi digits ("कोड ४८२९"),
   are now marked sensitive on the phone exactly as in the tests. A link written right after a Hindi word now opens with "Open link".
 - With "Use Atom's AI" on, Atom's on-device model now writes a short title, a summary and up to five to-dos for each new or changed

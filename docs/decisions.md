@@ -3145,3 +3145,27 @@ Tests: `WordEdgeCases` (core main, so both engines run it; R8 leaves it out of a
 `WordEdgeIcuInstrumentedTest` on the emulator (compiled here, not run: no emulator); `LinkInTest`; and `NoAsciiWordBoundaryTest`,
 which fails on any regex `\b` in core or app main code (a plain string's `\\b` or a raw string's `\b`), with no exception
 (`DigestParser.kt` lost its `\b` in plan PR 59, D397). Not verified on the phone: everything above beyond the emulator test.
+
+**D411. The same for the secret-code words and every other regex: no `\d`, `\w`, `\b` or their negations anywhere.** D410 left
+`SecretWords` (which `SensitivityRules.classify` relies on) and a few other rules on `\d` and `\w`, which ICU reads as Unicode and
+the JVM as ASCII. Where that decides whether something is a secret, the rule is D410's, made exact for an exclusion: **a digit of
+any script counts where it makes a secret, and only an ASCII digit where it would take one away**, so both engines mark the same,
+and mark more:
+- makes a secret, now `\p{Nd}`: the grouped code ("४८२ ९१३"), a year after "PIN is" taken as the PIN, a password's digit ("Wifi
+  password: घर२०२६"); the Hinglish warning's `kar…`/`bataye…` and the bank word's `bank…` take any letter, mark or digit after them,
+  as ICU did ("share mat karnaहै" is the warning; "Bankनगर" is a bank's line, so its PIN stays a PIN). A call's short code is any
+  three to six digits (`CallRules`).
+- takes a secret away, now `[0-9]` or ASCII letters: a code's year exclusion (19xx, 20xx), the postal PIN after "PIN" or "PIN code"
+  (and the digits that may come between, and after, stop at a digit of any script), a house number ("Flat ४" no longer makes the
+  line an address), the coupon's "% off" ("५% off" no longer makes a text a coupon's, so its warning counts), and the address words
+  `deliver…`/`ship…`. On the phone these excluded more than in the tests; they now exclude what the tests did, or less.
+- not about privacy, so the reading the tests were written against, or the extraction rules' own digit (`Rx.D`, ASCII or Devanagari)
+  where a Devanagari digit means the same: the e-mail and UPI address masked before the rules (`[A-Za-z0-9_.+-]`: a Hindi word
+  glued to "name@okhdfc" is not masked with it), the flight and booking words (`depart…`, `arriv…`, `reserv…`, `confirm…`), the
+  promotion and cancellation digits, a list item's number ("१. "), whether a date said its year; Whisper's timestamps and a backup's
+  file name, which only ever hold ASCII digits, take `[0-9]`.
+`NoAsciiWordBoundaryTest` now fails on a regex `\b`, `\B`, `\d`, `\D`, `\w` or `\W` in any string in core or app main code, with no
+exemption: it reads the files as Kotlin (comments, nested block comments, plain and raw strings, templates with strings in them,
+char literals, `\u` escapes), so a `"""` in a comment or a `"\b"` backspace no longer confuses it; a self-test holds each case.
+The engine-sensitive cases above are in `WordEdgeCases`, run on the JVM and on the emulator (compiled here, not run). No existing
+test changed. Left: `\s` (D410). Not verified on the phone.
