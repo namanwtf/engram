@@ -95,6 +95,11 @@ object WordEdgeCases {
             .joinToString(" | ")
     }
 
+    /** A line with no secret: marked personal, not hidden, and its own title. */
+    private fun plain(name: String, text: String) = Case(name, text, "personal | false | $text") { t ->
+        listOf(SensitivityRules.classify(t).wire, SecretWords.hides(t, false).toString(), SecretWords.titleFrom(t, t)).joinToString(" | ")
+    }
+
     private fun fallback(name: String, text: String, expected: String) = Case(name, text, expected) { t ->
         val first = t.lineSequence().first()
         SecretWords.titleFrom(first, t) + " | " + SecretWords.lineFrom(t.substringAfter('\n').replace('\n', ' '), t)
@@ -241,7 +246,22 @@ object WordEdgeCases {
             hides("an amount in a secret text is shown", "Pay Rs500 by Friday", false),
             // other words for a password, and a long one
             noCode("passwd: no text shows the value", "Can you share the passwd Hunter22 please?", "Hunter22"),
-            noCode("pwd: no text shows the value", "wifi pwd Hunter22", "Hunter22"),
+            noCode("pwd with a colon: no text shows the value", "wifi pwd: Hunter22", "Hunter22"),
+            noCode("pwd is: no text shows the value", "the pwd is hunter22", "hunter22"),
+            hides("pwd with a colon is hidden", "wifi pwd: Hunter22", true, secretText = false),
+            // PWD in capitals is the Public Works Department, PwD Persons with Disabilities: no password (D411)
+            plain("an address near the PWD office", "Near PWD office, Sector 12, Noida PIN 201301"),
+            plain("a PWD road repair", "PWD road repair on 12 Dec, contractor AB1234"),
+            plain("PwD candidates", "PwD candidates: exam fee waived, roll no AB12345"),
+            plain("the PWD guest house", "Meet at PWD guest house at 5pm"),
+            plain("PWD Colony", "PWD Colony, Sector 5"),
+            plain("a PWD rest house", "Opp. PWD Rest House"),
+            // a lower-case pin with three digits and no "is" or colon is no PIN
+            hides("a bowling pin", "Bowling pin 300 points", false, secretText = false),
+            hides("a map's pin", "Dropped a pin 500 m away", false, secretText = false),
+            secret("a bowling pin is no secret", "Bowling pin 300 points", false),
+            secret("a map's pin is no secret", "Dropped a pin 500 m away", false),
+            hides("the PIN in capitals with three digits", "The PIN 400 is for the gate", true, secretText = false),
             noCode("a long password: no text shows it", "Wifi password: CorrectHorseBatteryStaple2026", "CorrectHorseBatteryStaple2026"),
             noCode("a long password in a promise: no text shows it", "I'll send you the wifi password CorrectHorseBattery2026xy tonight",
                 "CorrectHorseBattery2026xy", Direction.OUTGOING),

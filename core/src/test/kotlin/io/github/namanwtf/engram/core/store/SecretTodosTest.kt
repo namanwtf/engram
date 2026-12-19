@@ -65,7 +65,7 @@ class SecretTodosTest {
 
     @Test fun anAddressWithItsPinIsShownAsItIs() {
         val f = StoreFixture()
-        for (text in listOf("पता: मकान 12, गांधी नगर, जयपुर, पिन: 302001", "Flat 4B, MG Road, Bengaluru PIN code 560001")) {
+        for (text in listOf("पता: मकान 12, गांधी नगर, जयपुर, पिन: 302001", "Flat 4B, MG Road, Bengaluru PIN code 560001", "Near PWD office, Sector 12, Noida PIN 201301")) {
             val id = f.note(text)
             val item = f.store.getItem(id)!!
             assertEquals(Sensitivity.PERSONAL, item.sensitivity, text)
