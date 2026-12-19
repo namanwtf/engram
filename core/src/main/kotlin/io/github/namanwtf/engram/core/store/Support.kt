@@ -223,8 +223,6 @@ class Metrics(private val db: SqlDb, private val now: () -> Long) {
 object SensitivityRules {
     private val sensitive = listOf(
         Regex("(?i)\\b(otp|one[- ]time (password|code)|verification code|security code|passcode|cvv|cvc|password|passwd|seed phrase|recovery phrase|private key)"),
-        // "PIN" is sensitive, the safe side, but not an address's PIN code: "PIN 560001", "PIN code of the office is 400051" (D317)
-        Regex("(?i)\\bpin\\b(?!\\s*[:.#-]?\\s*[1-8]\\d{5}(?!\\d)|\\s*code\\b[^\\n\\d]{0,30}[1-8]\\d{5}(?!\\d))"),
         Regex("\\b[A-Z]{5}[0-9]{4}[A-Z]\\b"),                  // PAN
         Regex("(?<!\\d)(?<!\\d\\s)\\d{4}\\s\\d{4}\\s\\d{4}(?!\\s?\\d)"), // Aadhaar-like: exactly 12 digits in 3 groups
         Regex("(?i)\\b(diagnos|prescription|medicine|medication|blood test|lab report|symptom|therap|hiv|pregnan)"),
@@ -252,7 +250,10 @@ object SensitivityRules {
 
     fun classify(text: String, fallback: Sensitivity = Sensitivity.PERSONAL): Sensitivity {
         // a login, security or one-time code next to its word, or its warning ("Your login code is X7K2P9", "... Don't share it")
-        if (sensitive.any { it.containsMatchIn(text) } || hasCardNumber(text) || SecretWords.hasSecretCode(text)) return Sensitivity.SENSITIVE
+        // the word PIN, but not an address's PIN code ("Bengaluru, PIN 560001", "PIN code of the office is 400051": D317)
+        if (sensitive.any { it.containsMatchIn(text) } || hasCardNumber(text) || SecretWords.hasSecretCode(text) || SecretWords.mentionsPin(text)) {
+            return Sensitivity.SENSITIVE
+        }
         return fallback
     }
 

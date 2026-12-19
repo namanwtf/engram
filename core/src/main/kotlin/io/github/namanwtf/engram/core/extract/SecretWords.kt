@@ -49,6 +49,9 @@ object SecretWords {
     private const val CODE =
         """(?<![\p{L}\p{N}])(?!(?:19|20)\d\d(?![\p{L}\p{N}]))(?:\d{3,4}[-\s]\d{3,4}|(?=[A-Z0-9-]*[0-9])[A-Z0-9]{2,5}(?:-[A-Z0-9]{2,5})+|(?=[A-Z]*[0-9])[A-Z0-9]{4,10})(?![\p{L}\p{N}])"""
 
+    /** One character of a password written out. */
+    private const val PW = """[\p{L}\p{N}@#$%&*!._\-]"""
+
     /** "Use 482910 to log in", "enter code K9F2XQ to sign in", "482910 is your Instagram code". */
     private val PHRASE = Regex(
         """(?<![\p{L}])(?:use|enter|type)\s+(?:the\s+|this\s+)?(?:code|otp|pin)?\s*[:\-]?\s*$CODE\s+(?:to|for)\s+(?:sign[\s-]?in|log[\s-]?in|login|verify|verification)(?![\p{L}])|""" +
@@ -58,14 +61,51 @@ object SecretWords {
     )
 
     /**
-     * A PIN or password given: "PIN is 4821", "PIN: 4821", "password = AB12CD", "Password: Hunter22", "PIN is 1947" (a year right after
-     * the word is the PIN). Not an address: "PIN 560001" (six digits right after a PIN alone) is a postal code.
+     * A PIN or password given: "PIN is 4821", "PIN: 4821", "PIN 482913", "Set the PIN to 482913", "PIN changed to 7731", "password =
+     * AB12CD", "Password: Hunter22", "password for the wifi is AB12CD", "PIN is 1947" (a year right after the word is the PIN). A PIN
+     * of six digits on an address's line is its postal code ([postal]).
      */
     private val GIVEN = Regex(
-        """(?<![\p{L}\p{M}])(?:pin(?!\s*[:.\-#]?\s*[1-8]\d{5}(?!\d))|password|passcode|पासवर्ड)(?![\p{L}\p{M}])""" +
-            """\s{0,2}(?:is\s+|[:\-=]\s{0,2}|set\s+to\s+)?(?:$CODE|(?:19|20)\d\d(?![\p{L}\p{N}]))""",
+        """(?<![\p{L}\p{M}])(?:pin|password|passcode|पासवर्ड)(?![\p{L}\p{M}])""" +
+            """\s{0,2}(?:(?:for\s+(?:[\p{L}\p{N}'’]+\s+){1,3}?)?is\s+|[:\-=]\s{0,2}|(?:(?:set|changed)\s+)?to\s+)?(?:$CODE|(?:19|20)\d\d(?![\p{L}\p{N}]))""",
         IC,
     )
+
+    /** A password of up to 20 letters, digits and symbols after "password:" or "password is" ("Wifi password: HOME2026guest"). */
+    private val PASSWORD = Regex(
+        """(?<![\p{L}\p{M}])(?:password|passcode|पासवर्ड)(?![\p{L}\p{M}])\s{0,2}(?:[:=]\s{0,2}$PW{4,20}|""" +
+            """(?:for\s+(?:[\p{L}\p{N}'’]+\s+){1,3}?)?is\s+(?=$PW*\d)$PW{4,20})(?![\p{L}\p{N}])""",
+        IC,
+    )
+
+    /** The word PIN, and what shows that a PIN with six digits after it is an address's postal code. */
+    private val PIN_WORD = Regex("""(?<![\p{L}\p{M}])pin(?![\p{L}\p{M}])""", IC)
+    private val POSTAL_AFTER = Regex("""^\s{0,2}[:.#\-–]?\s{0,2}[1-8]\d{5}(?![\p{L}\p{N}])""")
+    private val PIN_CODE_AFTER = Regex("""^\s*code(?![\p{L}])[^\n\d]{0,30}[1-8]\d{5}(?!\d)""", IC)
+    private val ADDRESS_WORD = Regex(
+        """(?<![\p{L}\p{N}])(?:address|road|rd|street|st|nagar|colony|sector|lane|marg|city|district|state|deliver\w*|ship\w*)(?![\p{L}])""", IC,
+    )
+    private val MARK_BEFORE = Regex("""[,\-–]\s*$""")
+
+    /**
+     * The PIN at [at] (the word, three letters) is an address's: "PIN code" with six digits within 30 characters, or six digits right
+     * after it (the first 1 to 8) on a line that shows an address, with a comma or a dash just before the word ("Bengaluru, PIN
+     * 560001", "Mumbai - PIN 400069") or an address word earlier on the line ("Delivery to 12 MG Road, Bengaluru PIN 560001"). "PIN:
+     * 482913" alone, or under "Netbanking", is a PIN.
+     */
+    private fun postal(text: CharSequence, at: Int): Boolean {
+        val after = text.subSequence(at + 3, minOf(text.length, at + 3 + 60))
+        if (PIN_CODE_AFTER.containsMatchIn(after)) return true
+        if (!POSTAL_AFTER.containsMatchIn(after)) return false
+        val before = text.subSequence(text.lastIndexOf('\n', at - 1) + 1, at)
+        return MARK_BEFORE.containsMatchIn(before) || ADDRESS_WORD.containsMatchIn(before)
+    }
+
+    private fun given(s: CharSequence) = PASSWORD.containsMatchIn(s) ||
+        GIVEN.findAll(s).any { m -> !(m.value.startsWith("pin", ignoreCase = true) && postal(s, m.range.first)) }
+
+    /** The text names a PIN that is not an address's postal code: the sensitivity rules mark it sensitive, the safe side. */
+    fun mentionsPin(text: CharSequence): Boolean = PIN_WORD.findAll(text).any { !postal(text, it.range.first) }
 
     private fun words(alts: String) = Regex("""(?<![\p{L}\p{M}])(?:$alts)(?![\p{L}\p{M}])""", IC)
     private val STRONG_RE = words(STRONG)
@@ -88,7 +128,7 @@ object SecretWords {
         !MONEY_BEFORE.containsMatchIn(s.subSequence(maxOf(0, m.range.first - 20), m.range.first))
     }
 
-    private fun strong(s: CharSequence) = STRONG_RE.containsMatchIn(s) || PHRASE.containsMatchIn(s) || GIVEN.containsMatchIn(s)
+    private fun strong(s: CharSequence) = STRONG_RE.containsMatchIn(s) || PHRASE.containsMatchIn(s) || given(s)
 
     /** A coupon's text with no strong word: "Use code FLAT500 ... Don't share this code with others" is still a coupon. */
     private fun couponOnly(s: CharSequence) = COUPON_RE.containsMatchIn(s) && !strong(s)
@@ -105,7 +145,7 @@ object SecretWords {
      * giving a PIN or a password ("Mom's phone PIN is 1947").
      */
     fun hides(line: CharSequence, secretText: Boolean): Boolean =
-        (hasToken(line) && (secretText || speaksOfSecret(line))) || WEAK_CODE.containsMatchIn(line) || GIVEN.containsMatchIn(line)
+        (hasToken(line) && (secretText || speaksOfSecret(line))) || WEAK_CODE.containsMatchIn(line) || given(line)
 
     /**
      * The text holds a secret code: a strong phrase, or a strong word or the warning with a code near it (anywhere in a short text; in
@@ -117,7 +157,7 @@ object SecretWords {
         fun near(re: Regex) = re.findAll(text).any { m ->
             hasToken(if (short) text else sameLine(text, m.range.first, m.range.last + 1, REACH))
         }
-        if (PHRASE.containsMatchIn(text) || GIVEN.containsMatchIn(text) || near(STRONG_RE)) return true
+        if (PHRASE.containsMatchIn(text) || given(text) || near(STRONG_RE)) return true
         if (couponOnly(text)) return false
         return near(WARN_RE)
     }

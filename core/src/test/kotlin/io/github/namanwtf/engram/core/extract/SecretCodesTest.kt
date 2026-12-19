@@ -169,7 +169,25 @@ class SecretCodesTest {
         "Mom's phone PIN is 1947" to "1947",
         "Password: Hunter22" to "Hunter22",
         "Wifi password is AB12CD, ask at the desk" to "AB12CD",
+        "Set the PIN to 482913" to "482913",
+        "PIN changed to 7731" to "7731",
+        "The password for the router is ZX81Q7" to "ZX81Q7",
+        "Wifi password: HOME2026guest" to "HOME2026guest",
     )
+
+    /** A PIN of six digits is an address's postal code only on a line that shows an address (fifth review of D317). */
+    @Test fun aSixDigitPinIsAPostalCodeOnlyOnAnAddressLine() {
+        for (text in listOf("Delivery to 12 MG Road, Bengaluru PIN 560001", "Address: 12 MG Road, Bengaluru, PIN: 560001", "Mumbai - PIN 400069")) {
+            assertEquals(Sensitivity.PERSONAL, SensitivityRules.classify(text), text)
+            assertFalse(digest(text).title == GistRules.SECRET_TITLE, "$text -> ${digest(text).title}")
+        }
+        for (text in listOf("PIN: 482913", "PIN 482913", "PIN-482913", "Netbanking\nPIN: 482913", "SBI\nPIN: 482913")) {
+            val d = digest(text)
+            assertEquals(Sensitivity.SENSITIVE, SensitivityRules.classify(text), text)
+            assertEquals(GistRules.SECRET_TITLE, d.title, text)
+            assertTrue(d.summary.none { "482913" in it }, "$text -> summary ${d.summary}")
+        }
+    }
 
     @Test fun aPinOrAPasswordGivenIsASecret() {
         for ((text, pin) in pins) {
