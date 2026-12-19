@@ -8,18 +8,21 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.capture.AccessState
+import io.github.namanwtf.engram.capture.CaptureWidget
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.ui.common.ArrowRow
 import io.github.namanwtf.engram.ui.common.CalmDialog
@@ -59,6 +62,7 @@ fun SourcesPage(
     onOpenCallsPlaces: () -> Unit,
 ) {
     var about by rememberSaveable { mutableStateOf<String?>(null) }
+    var widgetSteps by rememberSaveable { mutableStateOf(false) }
     LazyTitlePage(title = stringResource(R.string.settings_sources), onBack = onBack) {
         loadFailedItem(state.failed, actions::retry)
         item(key = "sources") {
@@ -94,6 +98,19 @@ fun SourcesPage(
                 )
             }
         }
+        // the home-screen widget (D402): the launcher is asked to add it; when it cannot be asked, the steps are shown
+        item(key = "widget") {
+            val context = LocalContext.current
+            SettingsGroup {
+                ArrowRow(
+                    title = stringResource(R.string.widget_row_title), summary = stringResource(R.string.widget_row_summary),
+                    icon = Icons.Outlined.Widgets, onClick = { if (!CaptureWidget.requestPin(context)) widgetSteps = true },
+                )
+            }
+        }
+    }
+    if (widgetSteps) {
+        InfoDialog(title = stringResource(R.string.widget_row_title), body = stringResource(R.string.widget_steps)) { widgetSteps = false }
     }
     ToggleableSources.firstOrNull { it.wire == about }?.let { s ->
         InfoDialog(title = stringResource(s.labelRes()), body = stringResource(s.whyRes()), onDismiss = { about = null })
