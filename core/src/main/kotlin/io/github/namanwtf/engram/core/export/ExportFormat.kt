@@ -268,12 +268,13 @@ internal enum class Table(val code: Int, val sqlName: String, val cols: List<Col
         Col("created_at", ColType.INT), Col("user_state", ColType.TEXT)), where = "NOT (user_state = 'auto' AND how LIKE 'extractor:%')"),
     /**
      * Promises and to-dos the user judged, wrote or edited, and those no longer open (done, dropped), so a re-analysis keeps them done.
-     * Who wrote each (`origin`) came with schema 10 (D352).
+     * Who wrote each (`origin`) came with schema 10 (D352). A row of the person's (`origin` person) is never `auto` (D393: every writer
+     * of one marks it judged, and the [Restorer] refuses a file that says otherwise), so the first condition already takes all of them.
      */
     COMMITMENTS(7, "commitments", listOf(Col("id", ColType.TEXT), Col("item_id", ColType.TEXT), Col("extraction_id", ColType.TEXT, true), Col("direction", ColType.TEXT),
         Col("entity_id", ColType.TEXT, true), Col("what", ColType.TEXT), Col("due_at", ColType.INT, true), Col("state", ColType.TEXT), Col("confidence", ColType.REAL),
         Col("created_at", ColType.INT), Col("user_state", ColType.TEXT), Col("origin", ColType.TEXT, since = ExportFormat.FORMAT2_SCHEMA)),
-        where = "user_state != 'auto' OR state != 'open' OR origin = 'person'"),
+        where = "user_state != 'auto' OR state != 'open'"),
     CONSENTS(8, "capture_consents", listOf(Col("source", ColType.TEXT), Col("enabled", ColType.INT), Col("updated_at", ColType.INT), Col("detail", ColType.TEXT),
         Col("identity", ColType.TEXT, true))),
     /** Items forgotten one by one from a source that sends them again: they stay forgotten after a restore. */
