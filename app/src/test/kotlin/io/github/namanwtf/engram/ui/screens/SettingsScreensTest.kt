@@ -31,6 +31,7 @@ import io.github.namanwtf.engram.ui.privacy.PrivacyActions
 import io.github.namanwtf.engram.ui.privacy.PrivacyPage
 import io.github.namanwtf.engram.ui.privacy.SourcesPage
 import io.github.namanwtf.engram.ui.settings.AiReadingContent
+import io.github.namanwtf.engram.core.ai.DigestCounts
 import io.github.namanwtf.engram.ui.settings.SettingsList
 import io.github.namanwtf.engram.ui.settings.ExtrasContent
 import io.github.namanwtf.engram.ui.settings.SettingsPage
@@ -159,7 +160,7 @@ class SettingsScreensTest(private val device: ScreensTest.Device, private val da
     // AI and reading (D370, D373): Atom ready on this phone, installed but not set up for on-device AI, and not installed
 
     @Test fun aiReadingReady() = shoot("settings-ai-reading-ready", devices = ScreensTest.Device.entries) { two ->
-        InSettings(SettingsPage.AI_READING, two) { aiReading(AiStatus.Ready(SettingsFakes.atomInfo), onBack = if (two) null else ({})) }
+        InSettings(SettingsPage.AI_READING, two) { aiReading(AiStatus.Ready(SettingsFakes.atomInfo), onBack = if (two) null else ({}), summaries = DigestCounts(12, 3)) }
     }
 
     @Test fun aiReadingNotSetUp() = shoot("settings-ai-reading-not-set-up") { aiReading(AiStatus.Ready(SettingsFakes.atomCloudOnly)) }
@@ -167,8 +168,9 @@ class SettingsScreensTest(private val device: ScreensTest.Device, private val da
     @Test fun aiReadingNotInstalled() = shoot("settings-ai-reading-not-installed") { aiReading(AiStatus.NotInstalled) }
 
     @Composable
-    private fun aiReading(status: AiStatus, onBack: (() -> Unit)? = {}) = AiReadingContent(
+    private fun aiReading(status: AiStatus, onBack: (() -> Unit)? = {}, summaries: DigestCounts? = null) = AiReadingContent(
         SettingsFakes.aiSettings, status, SettingsFakes.reading, onUse = {}, onCheck = {}, onApproval = {}, onOpenFiles = {}, onBack = onBack,
+        summaries = summaries,
     )
 
     @Test fun models() = shoot("settings-models") { ModelsContent(SettingsFakes.models, ImportStep.Idle, object : ModelsActions {}, onBack = {}) }

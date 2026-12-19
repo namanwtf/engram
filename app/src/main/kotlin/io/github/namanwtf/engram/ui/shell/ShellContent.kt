@@ -66,7 +66,7 @@ fun DetailContent(models: SessionModels, nav: NavState, top: Detail, showBack: B
         when (top) {
             // a name on a capture is a search for it (D340): Home's search, with the capture closed
             is Detail.Item -> ItemDetailScreen(
-                itemId = top.id, model = models.item, onBack = if (showBack) back else null,
+                itemId = top.id, model = models.item, digests = models.digests.state, onBack = if (showBack) back else null,
                 onSearch = { models.searchFor(it); nav.home() },
                 onGone = { nav.back() },
             )

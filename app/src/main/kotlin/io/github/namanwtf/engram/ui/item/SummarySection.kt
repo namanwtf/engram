@@ -19,9 +19,10 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * SUMMARY (D280): what the capture is about in a few lines, in one white card under a small label. Today it is the person's own
- * summary, else the rules' one. Room is kept for the on-phone summary that comes later: [byAtom] adds the small grey "✦ Atom · on this
- * phone" under it, [working] a "Summarising…" line; nothing passes either yet, and nothing here asks Atom for anything.
+ * SUMMARY (D280, D390): what the capture is about in a few lines, in one white card under a small label: the person's own summary,
+ * else Atom's when its digest is current, else the rules' one. [byAtom] (the text is Atom's) adds the small grey "✦ Summary by Atom ·
+ * on this phone" under it, [working] (Atom is writing this capture's digest right now) a "Summarising…" line. Nothing here asks Atom
+ * for anything: the digest queue does, while Engram is open.
  */
 @Composable
 fun SummarySection(text: String, byAtom: Boolean = false, working: Boolean = false) {

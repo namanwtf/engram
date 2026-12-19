@@ -9,6 +9,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -19,6 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.ai.AiErrorKind
 import io.github.namanwtf.engram.core.ai.AiSettings
+import io.github.namanwtf.engram.core.ai.DigestCounts
 import io.github.namanwtf.engram.core.voice.SpeechModelState
 import io.github.namanwtf.engram.models.ModelPacks
 import io.github.namanwtf.engram.ui.common.ArrowRow
@@ -42,6 +44,7 @@ fun AiReadingScreen(ai: AiModel, models: ModelsModel, onBack: (() -> Unit)?, onO
     val settings by ai.settings.collectAsStateWithLifecycle()
     val status by ai.status.collectAsStateWithLifecycle()
     val reading by models.state.collectAsStateWithLifecycle()
+    val summaries by ai.summaries.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) {
         ai.pageShown()
         models.refresh()
@@ -49,6 +52,7 @@ fun AiReadingScreen(ai: AiModel, models: ModelsModel, onBack: (() -> Unit)?, onO
     AiReadingContent(
         settings, status, reading, onUse = ai::setUse, onCheck = ai::checkAgain,
         onApproval = { s -> ai.openApproval(s.error, s.provider) }, onOpenFiles = { onOpenPage(SettingsPage.MODELS) }, onBack = onBack,
+        summaries = summaries,
     )
 }
 
@@ -67,6 +71,8 @@ fun AiReadingContent(
     onApproval: (AiStatus.Problem) -> Unit,
     onOpenFiles: () -> Unit,
     onBack: (() -> Unit)?,
+    /** How many captures Atom summarised and how many wait (D394); the line is shown while the switch is on. */
+    summaries: DigestCounts? = null,
 ) {
     LazyTitlePage(title = stringResource(R.string.settings_ai_reading), onBack = onBack) {
         item(key = "atom") {
@@ -74,6 +80,7 @@ fun AiReadingContent(
                 val (title, body) = atomLine(settings, status)
                 StatusRow(title, body, live = true)
                 SwitchRow(title = stringResource(R.string.ai_use), checked = settings.on, onCheckedChange = onUse)
+                if (settings.on && summaries != null) StatusRow(stringResource(R.string.ai_summaries), summariesLine(summaries), live = true)
                 if (status is AiStatus.Problem && status.error.kind == AiErrorKind.APPROVAL_REQUIRED && status.error.approveAction != null) {
                     ArrowRow(title = stringResource(R.string.ai_open_atom), onClick = { onApproval(status) })
                 }
@@ -117,6 +124,16 @@ private fun atomLine(settings: AiSettings, status: AiStatus): Pair<String, Strin
             stringResource(R.string.ai_status_not_set_up) to stringResource(aiErrorRes(status.error))
         else -> stringResource(R.string.ai_status_problem) to stringResource(aiErrorRes(status.error))
     }
+}
+
+/** "12 captures summarised on this phone · 3 waiting", or that there are none yet (D394). */
+@Composable
+private fun summariesLine(c: DigestCounts): String {
+    if (c.done == 0 && c.waiting == 0) return stringResource(R.string.ai_summaries_none)
+    return listOfNotNull(
+        pluralStringResource(R.plurals.ai_summaries_done, c.done, c.done),
+        if (c.waiting > 0) pluralStringResource(R.plurals.ai_summaries_waiting, c.waiting, c.waiting) else null,
+    ).joinToString(" · ")
 }
 
 /** Text in pictures, read by Engram on this phone until Atom can (D374): ready, or what stops it. */

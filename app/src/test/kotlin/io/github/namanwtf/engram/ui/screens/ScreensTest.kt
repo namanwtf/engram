@@ -54,6 +54,9 @@ import io.github.namanwtf.engram.core.model.TranscriptInfo
 import io.github.namanwtf.engram.core.model.EntityType
 import io.github.namanwtf.engram.core.model.Link
 import io.github.namanwtf.engram.core.model.UserState
+import io.github.namanwtf.engram.core.model.AtomDigest
+import io.github.namanwtf.engram.core.model.Commitment
+import io.github.namanwtf.engram.core.model.CommitmentOrigin
 import io.github.namanwtf.engram.ui.state.LinkView
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.theme.EngramTheme
@@ -275,6 +278,18 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
     }
 
     @Test fun itemBooking() = shoot("item-booking", devices = listOf(Device.PHONE)) { Item(flightDetail) }
+
+    // Atom's digest (D395): its title and summary in place of the rules', with "✦ Summary by Atom · on this phone" under it, and one
+    // of Atom's to-dos
+    @Test fun itemAtomSummary() = shoot("item-atom-summary", devices = listOf(Device.PHONE)) {
+        val atom = Fakes.flight.copy(
+            atom = AtomDigest("Flight to Delhi on Monday", "IndiGo 6E 2134 leaves Bengaluru at 9:40 on Mon 14 Dec for Delhi. Booking code ABX12K.", "Gemma 3n"),
+        )
+        val todo = Commitment(
+            "c-atom", atom.id, "mine", null, "Pack the laptop charger", null, "open", 0.7f, UserState.AUTO, origin = CommitmentOrigin.ATOM,
+        )
+        Item(ItemDetail(atom, Fakes.flightFacts, emptyList(), listOf(todo)))
+    }
 
     // TO-DOS (D281): the found promise with its date, one written by hand, one ticked off, and "+ Add a to-do"
     @Test fun itemTodos() = shoot("item-todos", devices = listOf(Device.PHONE)) { Item(todosDetail) }

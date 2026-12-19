@@ -4,9 +4,9 @@
     <string name="settings_ai_reading">AI and reading</string>
     <string name="ai_group_atom">Atom</string>
     <string name="ai_use">Use Atom’s AI</string>
-    <string name="ai_use_body">Only when you tap Ask, Draft or Summarize. Engram asks only for Atom’s on-device model, so your text stays on this phone.</string>
+    <string name="ai_use_body">While Engram is open, Atom writes a short summary and to-dos for each new capture, and answers when you tap Ask, Draft or Summarize. Engram asks only for Atom’s on-device model, so your text stays on this phone.</string>
     <string name="ai_what_goes_title">What Atom gets</string>
-    <string name="ai_what_goes_body">The items that match your question or the card, at most eight at a time: your notes, pictures’ text, voice notes, messages and notifications. Only Atom’s on-device model may answer; an answer from a cloud model is not shown. Sensitive items (codes, bank, card and health details), calls and places are never sent. Every request is in the activity log, without its text.</string>
+    <string name="ai_what_goes_body">For a summary, the one capture, at most twenty each time you open Engram. For Ask and the cards, the items that match your question or the card, at most eight at a time: your notes, pictures’ text, voice notes, messages and notifications. Only Atom’s on-device model may answer; an answer from a cloud model is not shown. Sensitive items (codes, bank, card and health details), calls and places are never sent. Every request is in the activity log, without its text.</string>
     <string name="ai_status_checking">Looking for Atom…</string>
     <string name="ai_status_using">Using Atom’s on-device AI</string>
     <string name="ai_status_ready_local">On this phone: %1$s</string>
@@ -25,6 +25,17 @@
     <string name="ai_status_unverified_title">Engram can’t check Atom</string>
     <string name="ai_status_unverified">This copy of Engram cannot check Atom’s signature, so it will not use Atom.</string>
     <string name="ai_status_problem">Atom didn’t answer</string>
+    <!-- The summaries line (D394), shown while "Use Atom's AI" is on -->
+    <string name="ai_summaries">Summaries by Atom</string>
+    <string name="ai_summaries_none">None yet. New captures are summarised while Engram is open.</string>
+    <plurals name="ai_summaries_done">
+        <item quantity="one">%d capture summarised on this phone</item>
+        <item quantity="other">%d captures summarised on this phone</item>
+    </plurals>
+    <plurals name="ai_summaries_waiting">
+        <item quantity="one">%d waiting</item>
+        <item quantity="other">%d waiting</item>
+    </plurals>
     <string name="ai_check_again">Check again</string>
     <string name="ai_open_atom">Open Atom</string>
     <string name="reading_group">Reading</string>
@@ -88,6 +99,7 @@
     <string name="audit_ai_task_answer">Ask</string>
     <string name="audit_ai_task_draft_reply">Draft reply</string>
     <string name="audit_ai_task_summarize">Summary</string>
+    <string name="audit_ai_task_digest">Summary of a capture</string>
     <string name="audit_ai_task_extract">Facts</string>
     <plurals name="audit_ai_chars">
         <item quantity="one">%1$d character</item>

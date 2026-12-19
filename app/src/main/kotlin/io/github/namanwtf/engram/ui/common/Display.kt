@@ -4,17 +4,24 @@ import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.voice.VoiceFormat
 
 /**
- * What a capture is called on screen: the person's own title, else the title the rules made on the phone (D103), else its first line.
- * Empty only for an item with no words at all (the screen then names its kind).
+ * What a capture is called on screen: the person's own title, else Atom's when it made a current digest (D390), else the title the
+ * rules made on the phone (D103), else its first line. Empty only for an item with no words at all (the screen then names its kind).
  */
-fun Item.displayTitle(): String = title.trim().ifEmpty { autoTitle.trim() }.ifEmpty { headline() }
+fun Item.displayTitle(): String = title.trim().ifEmpty { atom?.title?.trim().orEmpty() }.ifEmpty { autoTitle.trim() }.ifEmpty { headline() }
 
-/** The one-line summary under the title: the person's own, else the rules', else the next line of the text. Never the title again. */
+/**
+ * The summary under the title: the person's own, else Atom's (D390), else the rules', else the next line of the text. Never the title
+ * again.
+ */
 fun Item.displaySummary(): String {
     val t = displayTitle()
-    val s = summary?.trim()?.takeIf { it.isNotEmpty() } ?: autoSummary.trim().ifEmpty { preview() }
+    val s = summary?.trim()?.takeIf { it.isNotEmpty() } ?: atom?.summary?.trim()?.takeIf { it.isNotEmpty() } ?: autoSummary.trim().ifEmpty { preview() }
     return if (s.equals(t, ignoreCase = true)) "" else s
 }
+
+/** True when the summary shown is Atom's: the person wrote none and Atom's digest is current. Its caption says so (D390). */
+fun Item.summaryByAtom(): Boolean =
+    summary.isNullOrBlank() && !atom?.summary.isNullOrBlank() && displaySummary().isNotEmpty()
 
 /**
  * [text] as the start of a line on screen: its first letter in capitals when it is a lower-case letter ("send the deck" → "Send the

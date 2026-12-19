@@ -102,6 +102,7 @@ private fun aiAuditLine(e: AuditEntry): String? {
             "answer" -> add(stringResource(R.string.audit_ai_task_answer))
             "draft_reply" -> add(stringResource(R.string.audit_ai_task_draft_reply))
             "summarize" -> add(stringResource(R.string.audit_ai_task_summarize))
+            "digest" -> add(stringResource(R.string.audit_ai_task_digest))
             "extract" -> add(stringResource(R.string.audit_ai_task_extract))
         }
         if (a.chars > 0) add(pluralStringResource(R.plurals.audit_ai_chars, a.chars, a.chars))

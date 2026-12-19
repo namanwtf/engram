@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,9 +68,13 @@ fun CaptureTile(item: Item, onClick: () -> Unit, modifier: Modifier = Modifier, 
                 }
                 item.firstLink()?.let { url -> siteOf(url)?.let { PillChip(it, icon = Icons.Outlined.Link) } }
                 item.voiceSeconds()?.let { s -> PillChip(stringResource(R.string.feed_voice_length, s / 60, s % 60), icon = Icons.Outlined.Mic) }
+                val byAtom = item.summaryByAtom()
+                val meta = listOf(kind, Format.time(item.createdAt))
+                val spoken = (meta + listOfNotNull(if (byAtom) stringResource(R.string.tile_by_atom_spoken) else null)).joinToString(", ")
                 Text(
-                    listOf(kind, Format.time(item.createdAt)).joinToString(" · "), fontSize = 12.sp,
+                    (meta + listOfNotNull(if (byAtom) stringResource(R.string.tile_by_atom) else null)).joinToString(" · "), fontSize = 12.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = if (byAtom) Modifier.semantics { contentDescription = spoken } else Modifier,
                 )
             }
         }

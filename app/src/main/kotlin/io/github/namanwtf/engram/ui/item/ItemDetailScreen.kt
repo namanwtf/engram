@@ -85,6 +85,9 @@ import io.github.namanwtf.engram.ui.common.RowDivider
 import io.github.namanwtf.engram.ui.common.SectionLabel
 import io.github.namanwtf.engram.ui.common.SmallTitlePage
 import io.github.namanwtf.engram.ui.common.displaySummary
+import io.github.namanwtf.engram.ui.common.summaryByAtom
+import io.github.namanwtf.engram.ai.DigestQueueState
+import kotlinx.coroutines.flow.StateFlow
 import io.github.namanwtf.engram.ui.common.displayTitle
 import io.github.namanwtf.engram.ui.common.extractionIcon
 import io.github.namanwtf.engram.ui.common.firstLink
@@ -112,10 +115,11 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  */
 @Composable
 fun ItemDetailScreen(
-    itemId: String, model: ItemModel, onBack: (() -> Unit)?, onSearch: (String) -> Unit, onGone: () -> Unit,
+    itemId: String, model: ItemModel, digests: StateFlow<DigestQueueState>, onBack: (() -> Unit)?, onSearch: (String) -> Unit, onGone: () -> Unit,
 ) {
     val load by remember(itemId) { model.detail(itemId) }.collectAsStateWithLifecycle(initialValue = ItemLoad.Loading)
-    ItemDetailContent(itemId, load, model, onBack, onSearch, onGone)
+    val queue by digests.collectAsStateWithLifecycle()
+    ItemDetailContent(itemId, load, model, onBack, onSearch, onGone, summarising = queue.doing == itemId)
 }
 
 @Composable
@@ -128,6 +132,8 @@ fun ItemDetailContent(
     onGone: () -> Unit,
     whyOpenInitially: Boolean = false,
     textOpenInitially: Boolean = false,
+    /** Atom is writing this capture's digest right now (D390): "Summarising…" under its summary. */
+    summarising: Boolean = false,
 ) {
     var editing by remember(itemId) { mutableStateOf(false) }
     var forgetting by remember(itemId) { mutableStateOf(false) }
@@ -153,7 +159,7 @@ fun ItemDetailContent(
                 ItemLoad.Loading -> Unit
                 ItemLoad.Failed -> LoadError(actions::retry)
                 ItemLoad.Gone -> EmptyState(Icons.Outlined.ErrorOutline, stringResource(R.string.item_gone_title), stringResource(R.string.item_gone_body))
-                is ItemLoad.Ready -> ItemBody(load.detail, actions, onSearch, whyOpenInitially, textOpenInitially)
+                is ItemLoad.Ready -> ItemBody(load.detail, actions, onSearch, whyOpenInitially, textOpenInitially, summarising)
             }
         }
     }
@@ -229,7 +235,7 @@ private fun ItemMenu(d: ItemDetail, actions: ItemActions, onEdit: () -> Unit, on
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun ItemBody(
-    d: ItemDetail, actions: ItemActions, onSearch: (String) -> Unit, whyOpenInitially: Boolean, textOpenInitially: Boolean,
+    d: ItemDetail, actions: ItemActions, onSearch: (String) -> Unit, whyOpenInitially: Boolean, textOpenInitially: Boolean, summarising: Boolean,
 ) {
     val item = d.item
     var whyOpen by rememberSaveable(item.id) { mutableStateOf(whyOpenInitially) }
@@ -266,7 +272,7 @@ private fun ItemBody(
             }
         }
         // a call or a stay has no summary to show: what it holds is said in its own card, and never leaves the phone (D142)
-        if (!localOnly) SummarySection(item.displaySummary())
+        if (!localOnly) SummarySection(item.displaySummary(), byAtom = item.summaryByAtom(), working = summarising)
         // nor to-dos: a call or a stay stays out of tasks, as it stays out of Link and the AI (D284)
         if (!localOnly) TodoSection(d, actions)
         NoteSection(d, actions)

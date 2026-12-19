@@ -2,9 +2,12 @@
 <resources>
     <!-- A capture's page (D280 to D284) -->
     <string name="item_summary">Summary</string>
-    <!-- Room for the later on-phone summary (not used yet): who wrote the summary, and that it is being written -->
-    <string name="item_summary_by_atom">✦ Atom · on this phone</string>
+    <!-- Under a summary Atom's on-device model wrote (D390), and while it is writing one -->
+    <string name="item_summary_by_atom">✦ Summary by Atom · on this phone</string>
     <string name="item_summarising">Summarising…</string>
+    <!-- On a capture's tile or row when its summary is Atom's (D390): shown, and what TalkBack says for it -->
+    <string name="tile_by_atom">✦ Atom</string>
+    <string name="tile_by_atom_spoken">summary by Atom</string>
     <string name="item_todos">To-dos</string>
     <string name="item_todo_add">Add a to-do</string>
     <string name="item_todo_new_title">New to-do</string>

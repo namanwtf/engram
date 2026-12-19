@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -73,13 +74,18 @@ fun CaptureRow(
                 Text(title, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (summary.isNotBlank()) Text(summary, fontSize = 14.sp, color = colors.onSurfaceVariantSummary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val seconds = item.voiceSeconds()
+                // the grey line is Atom's summary (D390): said with a small mark
+                val byAtom = supporting == null && local == null && summary.isNotBlank() && item.summaryByAtom()
+                val meta = listOfNotNull(
+                    stringResource(item.source.labelRes()),
+                    seconds?.let { stringResource(R.string.feed_voice_length, it / 60, it % 60) },
+                    if (withDate) Format.dateTime(item.createdAt) else Format.time(item.createdAt),
+                )
+                val spoken = (meta + listOfNotNull(if (byAtom) stringResource(R.string.tile_by_atom_spoken) else null)).joinToString(", ")
                 Text(
-                    listOfNotNull(
-                        stringResource(item.source.labelRes()),
-                        seconds?.let { stringResource(R.string.feed_voice_length, it / 60, it % 60) },
-                        if (withDate) Format.dateTime(item.createdAt) else Format.time(item.createdAt),
-                    ).joinToString(" · "),
+                    (meta + listOfNotNull(if (byAtom) stringResource(R.string.tile_by_atom) else null)).joinToString(" · "),
                     fontSize = 12.sp, color = colors.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = if (byAtom) Modifier.semantics { contentDescription = spoken } else Modifier,
                 )
             }
         }
