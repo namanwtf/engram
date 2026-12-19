@@ -83,7 +83,9 @@ class ExportRoundTripTest {
         assertContentEquals(photo, b.store.readAttachment(att[0].id))
         assertContentEquals(voice, java.io.ByteArrayOutputStream().also { b.store.openAttachment(att[1].id)!!.copyTo(it) }.toByteArray())
         assertTrue(b.blobs.blobs.keys.intersect(a.f.blobs.blobs.keys).isEmpty())
-        assertEquals(2, b.db.count("SELECT COUNT(*) FROM jobs WHERE state = 'pending'")) // OCR and transcription wait again
+        assertEquals(2, b.db.count("SELECT COUNT(*) FROM jobs WHERE state = 'pending' AND kind != 'digest'")) // OCR and transcription wait again
+        // Atom's digests are not in the file (D350): every capture with words waits for one again
+        assertTrue(b.db.count("SELECT COUNT(*) FROM jobs WHERE state = 'pending' AND kind = 'digest'") > 0)
 
         // corrections survive the re-analysis: the new name, the rejected place, the confirmed fact
         val people = b.store.graph.entities(EntityType.PERSON).map { it.name }

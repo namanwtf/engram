@@ -232,7 +232,12 @@ data class Item(
     val call: CallDetails? = null,
     /** For a stay: where and when (D141). */
     val stay: StayDetails? = null,
+    /** Atom's digest of the item (D390), when one is current: made from the words the item has now, with this build's template. */
+    val atom: AtomDigest? = null,
 )
+
+/** What Atom's on-device model made of a capture (D390): shown in place of the rules' title and summary, never of the person's own. */
+data class AtomDigest(val title: String, val summary: String, val model: String)
 
 enum class EntityType(val wire: String) {
     PERSON("person"), ORG("org"), PLACE("place"), PROJECT("project");

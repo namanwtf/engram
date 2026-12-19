@@ -76,7 +76,9 @@ class StoreTest {
         val id = f.note("", kind = ItemKind.SCREENSHOT, attachments = listOf(NewAttachment("image", "image/png", ByteArray(10))))
         assertEquals(listOf(id to "ocr"), f.store.pendingJobs())
         f.store.setImageText(id, null, "Boarding pass gate 12", 0.9f, "test")
-        assertTrue(f.store.pendingJobs().isEmpty())
+        assertTrue(f.store.pendingJobs(MemoryStore.JOB_OCR).isEmpty())
+        // the read text is what Atom's digest is made from (D391): it waits for one now
+        assertEquals(listOf(id to "digest"), f.store.pendingJobs())
         assertTrue(f.store.search.search("boarding").any { it.item.id == id })
     }
 

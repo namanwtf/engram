@@ -24,6 +24,7 @@ import io.github.namanwtf.engram.core.extract.GistRules
 import io.github.namanwtf.engram.core.extract.RuleExtractor
 import io.github.namanwtf.engram.core.extract.TodoKind
 import io.github.namanwtf.engram.core.model.AnalysedText
+import io.github.namanwtf.engram.core.ai.DigestWork
 import io.github.namanwtf.engram.core.model.Attachment
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.EventRecord
@@ -348,6 +349,8 @@ class MemoryStore(
             val found = extractor.extract(text, ctx)
             graph.replaceExtractions(item, found, extractor) { ruleTodos(item, text, ctx) }
             writeGist(item)
+            // Atom's digest (D391): one made from other words is dropped, and the item waits for a new one while Engram is open
+            DigestWork.queueIn(this, item)
             // the full-text row also carries what was extracted, so "asha" finds "Hi A." from a person named Asha
             val extra = (graph.peopleOf(itemId) + found.filter { it.kind.name in setOf("PLACE", "ORG", "BOOKING") }.map { it.value }).distinct().joinToString(" ")
             writeFts(item, extra)
@@ -386,6 +389,7 @@ class MemoryStore(
         // a to-do written by hand is never the rules' to drop (the page offers none on a call or a stay, D284, but never delete one)
         db.execute("DELETE FROM commitments WHERE item_id = ? AND user_state != 'kept'", listOf(item.id))
         writeGist(item)
+        DigestWork.queueIn(this, item) // never one for a call or a stay: any job is closed
         writeFts(item, "")
         db.execute("DELETE FROM embeddings WHERE item_id = ?", listOf(item.id))
         vectors.remove(item.id)
@@ -837,6 +841,7 @@ class MemoryStore(
         recognized = recognizedInternal(i.id),
         call = if (i.kind == ItemKind.CALL) local.callOf(i.id) else null,
         stay = if (i.kind == ItemKind.STAY) local.stayOf(i.id) else null,
+        atom = if (LocalOnly.isLocalOnly(i)) null else DigestWork.shown(this, i.id),
     )
 
     companion object {

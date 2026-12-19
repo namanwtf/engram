@@ -82,6 +82,9 @@ class ShotsMigrationTest {
             }
             assertTrue(runCatching { old.count("SELECT COUNT(*) FROM image_expiry") }.isFailure, "really schema 7")
             assertTrue("items_source" in old.query("SELECT name FROM sqlite_master WHERE type = 'index'") { it.getString(0) })
+            // this build's store reads Atom's digests (schema 10) when it analyses an item: a stand-in table while the old data is
+            // written, dropped again before the migrations make the real one
+            old.execute("CREATE TABLE digests(item_id TEXT PRIMARY KEY, summary TEXT, title TEXT, engine TEXT, model TEXT, input_hash TEXT, template_v INTEGER, created_at INTEGER)")
             val oldStore = MemoryStore(old, keys, blobs, HashingEmbedder(), RuleExtractor, { t }, zone).also { it.open() }
             oldStore.consents.set(CaptureSource.SCREENSHOT.wire, true)
             val shot = (oldStore.capture(NewCapture(CaptureSource.SCREENSHOT, ItemKind.SCREENSHOT, "", "", createdAt = t,
@@ -92,6 +95,7 @@ class ShotsMigrationTest {
                 attachments = listOf(NewAttachment("image", "image/png", ByteArray(5_000) { 2 })))) as CaptureResult.Stored).itemId
             check(oldStore.setImageText(other, oldStore.getItem(other)!!.attachments.single().id, "Order delivered", 0.9f, "ocr"))
             oldStore.matters.addGoal("Visa application")!!
+            old.execute("DROP TABLE digests")
             old.close()
 
             val db = JdbcSqlDb(file)
