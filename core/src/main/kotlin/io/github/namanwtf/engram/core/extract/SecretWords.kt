@@ -71,9 +71,12 @@ object SecretWords {
         IC,
     )
 
-    /** A password of up to 20 letters, digits and symbols after "password:" or "password is" ("Wifi password: HOME2026guest"). */
+    /**
+     * A password of up to 20 letters, digits and symbols after "password:" or "password is", with a digit (or after the colon, a
+     * symbol) in it: "Wifi password: HOME2026guest", not "Password: reset link sent to your email".
+     */
     private val PASSWORD = Regex(
-        """(?<![\p{L}\p{M}])(?:password|passcode|पासवर्ड)(?![\p{L}\p{M}])\s{0,2}(?:[:=]\s{0,2}$PW{4,20}|""" +
+        """(?<![\p{L}\p{M}])(?:password|passcode|पासवर्ड)(?![\p{L}\p{M}])\s{0,2}(?:[:=]\s{0,2}(?=$PW*[\d@#$%&*!_\-])$PW{4,20}|""" +
             """(?:for\s+(?:[\p{L}\p{N}'’]+\s+){1,3}?)?is\s+(?=$PW*\d)$PW{4,20})(?![\p{L}\p{N}])""",
         IC,
     )
@@ -89,13 +92,19 @@ object SecretWords {
     private val BANK_WORD = Regex(
         """(?<![\p{L}\p{N}])(?:bank\w*|sbi|hdfc|icici|axis|kotak|upi|net[\s-]?banking|atm|card)(?![\p{L}])""", IC,
     )
-    private val MARK_BEFORE = Regex("""[,\-–]\s*$""")
+    /** Nor is the line of a thing with a PIN: "Mom's phone, PIN 482913", "Gym locker - PIN 482913", "Home wifi, PIN 482913". */
+    private val THING_WORD = Regex(
+        """(?<![\p{L}\p{N}])(?:phone|mobile|locker|door|lock|safe|wi-?fi|sim|laptop|app)s?(?![\p{L}])""", IC,
+    )
+    /** A house number: "Flat 4", "House no. 12", "Plot 7", or a number opening the line ("12 MG Road"). */
+    private val HOUSE = Regex("""(?<![\p{L}\p{N}])(?:flat|house|plot|h\.?\s?no\.?)\s*(?:no\.?)?\s*[:#\-]?\s*\d+|^\s*\d{1,4}[a-z]?[\s,/]+\p{L}""", IC)
 
     /**
      * The PIN at [at] (the word, three letters) is an address's: "PIN code" with six digits within 30 characters, or six digits right
-     * after it (the first 1 to 8) on a line that shows an address, with a comma or a dash just before the word ("Bengaluru, PIN
-     * 560001", "Mumbai - PIN 400069") or an address word earlier on the line ("Delivery to 12 MG Road, Bengaluru PIN 560001"), and no
-     * bank's word anywhere on it. "PIN: 482913" alone, under "Netbanking", or on a bank's line ("HDFC Bank, PIN 482913") is a PIN.
+     * after it (the first 1 to 8) on a line that shows an address: an address word or a house number earlier on the line ("Delivery
+     * to 12 MG Road, Bengaluru PIN 560001", "Ship to Flat 4, Andheri East, Mumbai - PIN 400069"), and no bank's word or word of a
+     * thing with a PIN anywhere on it. A comma or a dash before the word is not enough: "PIN: 482913" alone, under "Netbanking", on a
+     * bank's line ("HDFC Bank, PIN 482913") or a thing's ("Gym locker - PIN 482913"), and "Mumbai - PIN 400069" alone, are a PIN.
      */
     private fun postal(text: CharSequence, at: Int): Boolean {
         val after = text.subSequence(at + 3, minOf(text.length, at + 3 + 60))
@@ -103,9 +112,10 @@ object SecretWords {
         if (!POSTAL_AFTER.containsMatchIn(after)) return false
         val start = text.lastIndexOf('\n', at - 1) + 1
         val end = text.indexOf('\n', at).let { if (it < 0) text.length else it }
-        if (BANK_WORD.containsMatchIn(text.subSequence(start, end))) return false
+        val line = text.subSequence(start, end)
+        if (BANK_WORD.containsMatchIn(line) || THING_WORD.containsMatchIn(line)) return false
         val before = text.subSequence(start, at)
-        return MARK_BEFORE.containsMatchIn(before) || ADDRESS_WORD.containsMatchIn(before)
+        return ADDRESS_WORD.containsMatchIn(before) || HOUSE.containsMatchIn(before)
     }
 
     private fun given(s: CharSequence) = PASSWORD.containsMatchIn(s) ||

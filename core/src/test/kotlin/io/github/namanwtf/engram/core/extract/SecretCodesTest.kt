@@ -177,11 +177,17 @@ class SecretCodesTest {
 
     /** A PIN of six digits is an address's postal code only on a line that shows an address (fifth review of D317). */
     @Test fun aSixDigitPinIsAPostalCodeOnlyOnAnAddressLine() {
-        for (text in listOf("Delivery to 12 MG Road, Bengaluru PIN 560001", "Address: 12 MG Road, Bengaluru, PIN: 560001", "Mumbai - PIN 400069", "12 MG Road, Bengaluru PIN 560001")) {
+        for (text in listOf(
+            "Delivery to 12 MG Road, Bengaluru PIN 560001", "Address: 12 MG Road, Bengaluru, PIN: 560001", "12 MG Road, Bengaluru PIN 560001",
+            "Ship to Flat 4, Andheri East, Mumbai - PIN 400069. Deliver by 20 Dec", "Deliver to 4 Park Street, Kolkata, PIN 700016 by 20 Dec",
+        )) {
             assertEquals(Sensitivity.PERSONAL, SensitivityRules.classify(text), text)
             assertFalse(digest(text).title == GistRules.SECRET_TITLE, "$text -> ${digest(text).title}")
         }
-        for (text in listOf("PIN: 482913", "PIN 482913", "PIN-482913", "Netbanking\nPIN: 482913", "SBI\nPIN: 482913", "State Bank PIN 482913", "HDFC Bank, PIN 482913")) {
+        for (text in listOf("PIN: 482913", "PIN 482913", "PIN-482913", "Netbanking\nPIN: 482913", "SBI\nPIN: 482913", "State Bank PIN 482913", "HDFC Bank, PIN 482913",
+            // a comma or a dash alone is not an address (sixth review of D317), and a thing with a PIN is never one
+            "Mom's phone, PIN 482913", "Gym locker - PIN 482913", "Office door – PIN 482913", "Home wifi, PIN 482913", "Mumbai - PIN 400069",
+        )) {
             val d = digest(text)
             assertEquals(Sensitivity.SENSITIVE, SensitivityRules.classify(text), text)
             assertEquals(GistRules.SECRET_TITLE, d.title, text)
@@ -204,6 +210,18 @@ class SecretCodesTest {
         val coupon = "Your code is SAVE20. Use code SAVE20 to get 20% off. Valid till 20 Dec."
         assertEquals(Sensitivity.PERSONAL, SensitivityRules.classify(coupon))
         assertEquals(listOf("Use code SAVE20"), digest(coupon).todos.map { it.text })
+    }
+
+    /** The word password with plain words after the colon: sensitive by the word, but no password is given (sixth review of D317). */
+    @Test fun plainWordsAfterPasswordAreNoPassword() {
+        for (text in listOf(
+            "Password: reset link sent to your email", "Password: expires on 20 Dec, change it before then",
+            "Password = required for the form, submit by 20 Dec", "Passcode: same as before",
+        )) {
+            val d = digest(text, Direction.SELF)
+            assertEquals(Sensitivity.SENSITIVE, SensitivityRules.classify(text), text)
+            assertTrue(d.title.isNotBlank() && d.title != GistRules.SECRET_TITLE, "$text -> ${d.title}")
+        }
     }
 
     @Test fun aCodeThatIsTheCodeToLogInIsStrong() {
