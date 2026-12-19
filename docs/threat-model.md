@@ -444,7 +444,7 @@ decrypted pictures and audio inside Engram's process.
   its size cap. Text files are checked to be UTF-8 at import; character lists are read as UTF-8 lines, at most 50,000 lines of at
   most 16 characters each; the speech tokenizer and generation settings are parsed by kotlinx.serialization's JSON parser (at most 8 MB
   and 256 KiB, the tokenizer's ids bounded, D58). No other parser touches imported files; nothing in them is run as code by Engram.
-- A pinned entry is accepted only when the size and SHA-256 match exactly. An unpinned entry (all of them in this version)
+- A pinned entry is accepted only when the size and SHA-256 match exactly. An unpinned entry (none in this version, D386; the path stays for a future entry)
   needs the user to compare the hash with the publisher's page and type its first 8 characters; that acceptance is recorded
   and visible in Settings, Models and the audit log. The hash is computed again just before the file is switched on, and again
   just before a model is opened (once per file per process, D82), so bytes changed in place after the import are not parsed.
