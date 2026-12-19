@@ -28,8 +28,10 @@ import java.io.File
  * pin-table entry. [work] is the one lock every heavy model run takes, so speech and OCR never load their models at the same time. Files live in `noBackupFilesDir/models`: never in a backup or a device transfer, removed
  * by "delete the vault", not encrypted (they are public files; see docs/threat-model.md).
  */
-class ModelPacks(private val context: Context) {
-    val catalog: ModelCatalog = ModelCatalog.builtIn()
+class ModelPacks internal constructor(private val context: Context, val catalog: ModelCatalog) {
+    /** The app's packs, on the table compiled into the app. (Instrumented tests pass the same table without its pins, D385.) */
+    constructor(context: Context) : this(context, ModelCatalog.builtIn())
+
     val inventory = ModelInventory(dir(context), catalog)
 
     fun spec(id: String): ModelSpec? = catalog[id]
