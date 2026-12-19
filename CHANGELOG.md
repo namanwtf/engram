@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
+
+Engram works more like Essential Space and leans on Atom for its AI. Capture is one pill: "+" or the widget to write, hold to
+record, and a quiet "Screenshot kept" offer after every screenshot to add a note or your voice. There are fewer pages: Home, your
+captures and a calmer page for each memory, with to-dos you can tick. With "Use Atom's AI" on, and once Atom offers on-device AI
+to other apps (on most phones it does not yet), Atom's on-device model (never a cloud model) writes a title, a summary and to-dos
+for each capture that isn't sensitive, and everything it writes is checked before it is kept; until then Engram's own summaries
+do the work. One "AI and reading" page replaces the AI and Models settings, and every reading and voice model file is
+pinned to its exact size and fingerprint. Nothing here has been tried with a real Atom on a phone yet.
 
 - One-time codes, passwords and PINs written in Hindi digits, or with Hindi words glued to the warning ("share mat karnaहै"), are
   now marked sensitive on the phone exactly as in the tests, and a PIN in Hindi digits is no longer taken for an address's postal
@@ -128,9 +136,10 @@
   - Restoring an export of a memory that used What matters turns it back on. The activity log says so.
   - The activity log no longer writes "Allowed" under a change of a setting.
 - After Forget everything, screenshots of Engram are allowed again, as for a new install. Before, the new memory hid them.
-- The memory moves to schema 10: room for the summaries Atom will make on the phone (none are made yet), and each to-do says
-  whether Engram's rules found it or you wrote or edited it. Exports are now format 2: an older Engram says such a file was made by
-  a newer Engram. Exports made by earlier versions still restore; to-dos you wrote by hand come back as yours.
+- The memory moves to schema 10: room for the summaries Atom makes on the phone (kept in the memory and its backups, never in an
+  export), and each to-do says whether Engram's rules found it or you wrote or edited it. Exports are now format 2: an older Engram
+  says such a file was made by a newer Engram. Exports made by earlier versions still restore; to-dos you wrote by hand come back as
+  yours.
 
 ## 0.5.2
 
