@@ -148,7 +148,8 @@ object GistRules {
         val from = SENTENCE_END.findAll(text.substring(lineStart, s)).lastOrNull()?.let { lineStart + it.range.last + 1 } ?: lineStart
         val to = SENTENCE_END.find(text.substring(e, lineEnd))?.let { e + it.range.first + 1 } ?: lineEnd
         var left = clean(text.substring(from, s)).split(' ').filter { it.isNotBlank() }
-        var right = text.substring(e, to).split(' ', '\t', '\u00a0').filter { it.isNotBlank() }
+        // the words after the date are cleaned as the words before it, but for a list's bullet or number, which only opens a line
+        var right = plain(text.substring(e, to)).split(' ').filter { it.isNotBlank() }
         // the date ended a clause ("expires on 20 Dec, change it"): its joining word goes with it and the comma joins what is left,
         // so no hole is left where the date was ("expires, change it", not "expires on , change it")
         val mark = right.firstOrNull()?.takeWhile { it in CLAUSE_MARKS }.orEmpty()
@@ -156,6 +157,10 @@ object GistRules {
             while (left.isNotEmpty() && left.last().lowercase() in EDGE_WORDS) left = left.dropLast(1)
             right = listOf(right.first().drop(mark.length)).filter { it.isNotEmpty() } + right.drop(1)
             if (left.isNotEmpty() && right.isNotEmpty() && left.last().last() !in CLAUSE_MARKS) left = left.dropLast(1) + (left.last() + mark.first())
+        }
+        // the date sat between two joining words ("Launch on 20 Dec at Toit"): the one before it went with it ("Launch at Toit")
+        if (mark.isEmpty() && right.firstOrNull()?.lowercase() in EDGE_WORDS) {
+            while (left.size > 1 && left.last().lowercase() in EDGE_WORDS) left = left.dropLast(1)
         }
         var words = left + right
         // a danda ends a Hindi sentence as a full stop does (D313)
@@ -180,12 +185,11 @@ object GistRules {
         .map { if (URL.matches(it)) hostOf(it) else it }
 
     /** Spaces collapsed, markdown and list markers off the front, edges trimmed. */
-    internal fun clean(s: String): String {
-        var t = s.replace(Regex("[\\t\\u00a0 ]+"), " ").trim()
-        t = t.replace(Regex("^([#>*•·\\-–—]+|\\d{1,3}[.)])\\s+"), "")
-        t = t.replace(Regex("[*_`]{2,}"), "")
-        return t.trim()
-    }
+    internal fun clean(s: String): String =
+        plain(s.replace(Regex("[\\t\\u00a0 ]+"), " ").trim().replace(Regex("^([#>*•·\\-–—]+|\\d{1,3}[.)])\\s+"), ""))
+
+    /** One line of words: spaces made one, the marks of bold, italic and code taken out ("**Toit**" is "Toit"). */
+    private fun plain(s: String): String = s.replace(Regex("[\\t\\u00a0 ]+"), " ").replace(Regex("[*_`]{2,}"), "").trim()
 
     private fun stripGreeting(line: String): String {
         val m = GREETING.find(line) ?: return line
@@ -202,8 +206,19 @@ object GistRules {
         return (if (space >= max / 2) head.substring(0, space) else head).trimEnd(',', ';', ':', '-', ' ') + "…"
     }
 
-    private fun stripWords(s: String, words: Set<String>): String =
-        s.split(' ').filter { it.isNotBlank() && it.lowercase().trim(',', '.', ':') !in words }.joinToString(" ").trim()
+    /**
+     * [s] without [words]; a comma or a colon a dropped word carried goes to the word before it ("Doctor appointment, bring reports" is
+     * "Doctor, bring reports").
+     */
+    private fun stripWords(s: String, words: Set<String>): String {
+        val out = ArrayList<String>()
+        for (w in s.split(' ').filter { it.isNotBlank() }) {
+            if (w.lowercase().trim(',', '.', ':') !in words) { out += w; continue }
+            val mark = w.takeLastWhile { it in ",;:" }
+            if (mark.isNotEmpty() && out.isNotEmpty() && out.last().last() !in ",;:") out[out.lastIndex] = out.last() + mark
+        }
+        return out.joinToString(" ").trim()
+    }
 
     private fun sameWords(a: String, b: String): Boolean = a.lowercase().filter(Char::isLetterOrDigit) == b.lowercase().filter(Char::isLetterOrDigit)
 
@@ -248,7 +263,7 @@ object GistRules {
     private fun hiTravel(type: String) = when (type) { "flight" -> "की उड़ान"; "train" -> "की ट्रेन"; "bus" -> "की बस"; else -> "की कैब" }
     private val APPOINTMENT_WORDS = setOf("appointment", "appt", "booking", "booked", "अपॉइंटमेंट")
     private const val CLAUSE_MARKS = ",;"
-        private val EDGE_WORDS = setOf(
+    private val EDGE_WORDS = setOf(
         "on", "at", "by", "for", "is", "from", "till", "until", "the", "and", "&",
         "ko", "par", "pe", "se", "tak", "hai", "को", "पर", "में", "से", "तक",
     )

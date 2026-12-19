@@ -71,6 +71,8 @@
   and does not name the capture.
 - A due date more than 300 days ahead makes a to-do only when its year is written ("by 20 Nov 2027").
 - "on 20 Dec last year" is last year's 20 December.
+- A title made from the words around a date shows bold words plain ("Launch at Toit", not "Launch on at **Toit**"), keeps its
+  commas ("Doctor, bring reports") and leaves no gap where the date was ("expires, change it").
 - A promise you confirmed keeps its follow-up after a restore, and after an edit that moves it in the text.
 - A promise you put in your own words is no longer shown twice after a restore (yours and the original words).
 - "Last date 20 Dec" is read as this year's 20 December, not last year's.
