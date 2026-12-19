@@ -2,7 +2,6 @@ package io.github.namanwtf.engram.core.link
 
 import io.github.namanwtf.engram.core.ai.AiDataItem
 import io.github.namanwtf.engram.core.ai.AiEligibility
-import io.github.namanwtf.engram.core.ai.AiMode
 import io.github.namanwtf.engram.core.ai.AiPacker
 import io.github.namanwtf.engram.core.ai.AiSettings
 import io.github.namanwtf.engram.core.calls.CallLogRow
@@ -112,7 +111,7 @@ class LocalOnlyLinkTest {
 
     @Test fun noAiRequestCarriesACallOrAStay() {
         setUp()
-        val all = AiSettings(AiMode.entries.first { it != AiMode.OFF }, includePersonal = true)
+        val all = AiSettings(on = true)
         for (id in listOf(call, stay)) {
             val item = f.store.getItem(id)!!
             assertFalse(AiEligibility.mayUse(item, all), item.kind.wire)
