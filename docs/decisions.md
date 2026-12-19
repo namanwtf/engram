@@ -2504,15 +2504,21 @@ describes Engram and is informative. In short:
 
 The file is not put in the request. The request carries a one-time capability URI (`engram://file/<id>?once=<128-bit token>`),
 and the provider fetches it with the caller's existing `open(uri)`. Engram accepts a token once, only until the request's deadline,
-only from the package and certificate it sent the request to, and only for that file. A wrong, used or expired token is answered as
-an unknown file. Each token is audited without content. This keeps the 256 KB limit and the AIDL as they are.
+only from the package and certificate it sent the request to, and only for that file. A URI with `once` is served only through the
+token check, which runs first and never falls back to a standing class approval: until the token is valid, the answer is exactly
+what an unknown id gets (`null`, or `locked`), so a bad token learns neither that the file exists, nor its size, nor its class.
+`busy` and `too_large` come only after a valid token. Only the bound app's `open` uses a token up. Each token is audited without
+content. This keeps the 256 KB limit and the AIDL as they are.
 
 Rejected:
 - A new AIDL method with a file descriptor: it changes the shared AIDL, and older providers fail unclearly.
 - A `content://` URI with a permission grant: a second exported way into Engram.
 - base64 in the message: too large.
 
-The proposal says plainly that a screenshot's sensitivity is known only after its text is read. So the provider may read a
+Engram never sends a token for an item already marked sensitive (by its rules or by the person), and never for a call or a stay,
+as for every other AI request. Personal pictures and recordings go, on the phone only, under the same "Use Atom's AI" switch as
+text, by the owner's decision that personal captures may go to Atom's on-device model. The proposal says plainly that a
+screenshot's sensitivity is known only after its text is read. So the provider may read a
 one-time code or a card number once; that is why it must be on the phone and keep nothing. Until Atom's owner accepts it, Engram
 builds nothing for it: no client code, no token, no new path in `open`. Engram keeps reading with its own models (docs/models.md).
 Once accepted, a follow-up change adds the client behind `ai.info`'s `can`. Engram then prefers Atom and keeps its own reading as

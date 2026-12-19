@@ -57,16 +57,20 @@ fetches it with the **existing** `open(uri)` of the caller's own Cosmos Link ser
   explicit component. The caller's package is the one `Binder.getCallingUid()` gave for the request. The provider reads the
   descriptor to its end, or until it has enough, closes it, and unbinds when the request is over.
 - The token is the grant, for that one file only. The caller accepts it:
-  - **once:** the first `open` uses it up, whatever the outcome; a second `open` with it fails;
+  - **once:** the first `open` from the right app (below) uses it up, whatever the outcome; a second `open` with it fails. An
+    `open` from any other app does not use it up;
   - **in time:** only until the request's `deadline_ms` has passed, counted from when the caller sent the request;
   - **from the right app:** only from the package and certificate the caller sent the request to (checked with
     `Binder.getCallingUid()` on the `open` call, as base section 4.1 says);
   - **for the file it names:** never for another file, a search or any tool.
 
   The token needs no standing approval of a data class. It also gives none: the provider can read nothing else with it.
-- A wrong, used or expired token, or a token from another app, is answered as an unknown file (`null`). So a guess learns nothing.
-  The other `open` failures of the base contract apply as they are: `locked` (the caller's memory locked meanwhile), `busy`,
-  `too_large`.
+- A URI that carries `once` is served only through the token check, and that check runs first. It never falls back to the
+  standing approval of a data class, even for an app that holds one: a URI with a bad `once` is not served as a plain
+  `engram://file/<id>`. Until the token is valid, the answer is exactly what an unknown id gets in the same state: `null`, or
+  `locked` while the caller's memory is locked, as for any id. So a wrong, used or expired token, or a token from another app,
+  learns nothing: not whether the file exists, its size, or its data class. Only after a valid token do the other `open` failures
+  of the base contract apply: `busy`, `too_large`. No approval check applies: the token is the grant.
 - The caller audits each token: when it was made, the method, the file, and whether it was used and by whom. The audit holds no
   content.
 - No AIDL change. No base64. No file on shared storage. No content URI with a URI permission grant.
@@ -223,9 +227,15 @@ This section describes Engram only. It is not part of what a provider must do.
   busy, missing, not the real Atom (its certificate does not match), refuses, times out, or gives a result that breaks the rules
   above. The person sees no new choice.
 - Engram sends a token only for a file of the item it is reading at that moment: a screenshot, a photo or a voice note. It never
-  sends one for a call or a stay, which stay out of the AI role. A screenshot's sensitivity is known only once its text is read.
-  So the first reading of a screenshot that turns out to hold a one-time code or a card number is done by the on-device provider,
-  under the rules of section 6. This is why `on_device_only` is required.
+  sends one for a call or a stay, which stay out of the AI role. It never sends one for an item already marked sensitive, by its
+  rules or by the person: those are read by Engram's own models, or not at all. This is the same rule as for every other AI
+  request (addendum section 5). Personal items are sent, on the phone only, while the person has "Use Atom's AI" on (until that one switch ships, the "personal" choice of addendum section 5): the owner
+  decided that personal captures may go to Atom's on-device model, never to the cloud. Pictures and recordings follow the same
+  switch as text.
+- A screenshot's sensitivity is known only once its text is read. So the first reading of a screenshot not yet marked, which turns
+  out to hold a one-time code or a card number, is done by the on-device provider, under the rules of section 6. This is the only
+  case in which a sensitive file reaches the provider, and it is why `on_device_only` is required. Once the text is read and the
+  item is marked sensitive, no later reading of it is sent.
 - Tokens are made only while the memory is unlocked, live at most as long as the request's deadline, and are kept only in memory, so
   they die with the process. Engram's `open` serves a token only to the package and certificate pinned for Atom in
   `config/cosmos-trust.json`.
