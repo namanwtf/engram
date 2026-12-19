@@ -120,25 +120,19 @@ class AppPrefs(context: Context) {
         set(v) { p.edit().apply { if (v == null) remove("pending_flow") else putString("pending_flow", v) }.apply() }
 
     /**
-     * "AI from Atom" in Settings > Privacy (D110): "off", "on_device" or "cloud". Off for a new install and after the vault is deleted
-     * (the file is cleared). A word, nothing from the memory.
+     * "Use Atom's AI" in Settings > AI and reading (D370): on for a new install and after the vault is deleted (the file is cleared); it
+     * only does something once Atom is ready on this phone. A yes or no, nothing from the memory. The first read after an update from
+     * the three-way choice moves the old answer over once ([aiUseFrom]) and removes the old keys.
      */
-    var aiMode: String
-        get() = p.getString("ai_mode", "off").orEmpty()
-        set(v) { p.edit().putString("ai_mode", v).apply() }
-
-    /** "Include personal items (notifications, messages)" for AI from Atom; off by default. */
-    var aiIncludePersonal: Boolean
-        get() = p.getBoolean("ai_include_personal", false)
-        set(v) { p.edit().putBoolean("ai_include_personal", v).apply() }
-
-    /**
-     * "My company allows work material in cloud AI" (D174): off by default and after the vault is deleted. Until it is on, work is treated
-     * as personal and nothing goes to a cloud model. A yes or no, nothing from the memory.
-     */
-    var aiWorkInCloud: Boolean
-        get() = p.getBoolean("ai_work_in_cloud", false)
-        set(v) { p.edit().putBoolean("ai_work_in_cloud", v).apply() }
+    var aiUseAtom: Boolean
+        get() {
+            if (p.contains(KEY_AI_USE)) return p.getBoolean(KEY_AI_USE, AI_USE_DEFAULT)
+            val old = p.getString(OLD_AI_MODE, null)
+            val v = aiUseFrom(null, old)
+            if (old != null || p.contains(OLD_AI_PERSONAL) || p.contains(OLD_AI_WORK)) aiUseAtom = v
+            return v
+        }
+        set(v) { p.edit().putBoolean(KEY_AI_USE, v).remove(OLD_AI_MODE).remove(OLD_AI_PERSONAL).remove(OLD_AI_WORK).apply() }
 
     /** "Not now" on the Home card "What matters to you?" holds until this time (D170). */
     var mattersCardSnoozedUntil: Long
@@ -238,6 +232,24 @@ class AppPrefs(context: Context) {
 
         /** The switch from what is stored: the person's own choice when there is one (null: never used), else [HIDE_DEFAULT]. */
         fun hideFrom(stored: Boolean?): Boolean = stored ?: HIDE_DEFAULT
+
+        const val KEY_AI_USE = "ai_use_atom"
+        /** The keys of the three-way choice before D370: the mode, "Include personal items" and "work in cloud AI". */
+        const val OLD_AI_MODE = "ai_mode"
+        const val OLD_AI_PERSONAL = "ai_include_personal"
+        const val OLD_AI_WORK = "ai_work_in_cloud"
+        /** "Use Atom's AI" for a person who never chose: on (D370). */
+        const val AI_USE_DEFAULT = true
+
+        /**
+         * "Use Atom's AI" from what is stored (D372): the new switch when it was ever set; else the old mode, where "on_device" and
+         * "cloud" both mean on (the cloud is gone, every request is on-device) and an "off" the person chose stays off; else on. The old
+         * "Include personal items" and "work in cloud AI" answers are not read: one switch governs personal items now, as the owner allowed.
+         */
+        fun aiUseFrom(stored: Boolean?, oldMode: String?): Boolean = stored ?: when (oldMode) {
+            "off" -> false
+            else -> AI_USE_DEFAULT
+        }
 
         /** The stored keys to remove and the keys to set (to true) so the flags under [prefix] are exactly [enabled]. */
         fun scopedPlan(stored: Set<String>, prefix: String, enabled: Set<String>): Pair<Set<String>, Set<String>> {

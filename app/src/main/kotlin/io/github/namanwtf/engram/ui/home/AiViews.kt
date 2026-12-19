@@ -31,7 +31,6 @@ import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.ai.AiError
 import io.github.namanwtf.engram.core.ai.AiErrorKind
 import io.github.namanwtf.engram.core.ai.AiTask
-import io.github.namanwtf.engram.core.ai.AiWhere
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.ui.common.CalmDialog
 import io.github.namanwtf.engram.ui.common.CardButtonSpec
@@ -49,15 +48,12 @@ import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/**
- * What Home shows of AI from Atom: whether Ask is offered (the setting is on) and the Ask result. [workQuestion]: the cloud is chosen and
- * the company allows work there, so Ask offers "Work question" (D174).
- */
-data class HomeAi(val on: Boolean = false, val ask: AiRun? = null, val workQuestion: Boolean = false)
+/** What Home shows of Atom's AI: whether Ask is offered ("Use Atom's AI" is on and Atom is on this phone, D373) and the Ask result. */
+data class HomeAi(val on: Boolean = false, val ask: AiRun? = null)
 
-/** The words for what went wrong; [personalHeld]: what matched was someone else's message and that switch is off. */
+/** The words for what went wrong. */
 @StringRes
-fun aiErrorRes(error: AiError, personalHeld: Boolean = false): Int = when (error.kind) {
+fun aiErrorRes(error: AiError): Int = when (error.kind) {
     AiErrorKind.NOT_ALLOWED -> R.string.ai_err_not_allowed
     AiErrorKind.APPROVAL_REQUIRED -> R.string.ai_err_approval
     AiErrorKind.TOO_LARGE -> R.string.ai_err_too_large
@@ -67,7 +63,7 @@ fun aiErrorRes(error: AiError, personalHeld: Boolean = false): Int = when (error
     AiErrorKind.TIMEOUT, AiErrorKind.DEADLINE -> R.string.ai_err_timeout
     AiErrorKind.USER_DISABLED -> R.string.ai_err_user_disabled
     AiErrorKind.PRIVACY_BROKEN -> R.string.ai_err_privacy
-    AiErrorKind.NOTHING_TO_SEND, AiErrorKind.OFF -> if (personalHeld) R.string.ai_err_nothing_personal else R.string.ai_err_nothing
+    AiErrorKind.NOTHING_TO_SEND, AiErrorKind.OFF -> R.string.ai_err_nothing
     AiErrorKind.NOT_INSTALLED -> R.string.ai_status_not_installed
     AiErrorKind.NO_AI -> R.string.ai_status_no_ai
     AiErrorKind.CERT_MISMATCH -> R.string.ai_status_cert
@@ -79,11 +75,11 @@ fun aiErrorRes(error: AiError, personalHeld: Boolean = false): Int = when (error
     AiErrorKind.CHANGED -> R.string.ai_err_changed
 }
 
-/** "Answered by Gemma on this phone" / "... in the cloud, through Atom". */
+/** "Answered by Gemma on this phone": an answer from anywhere else is never shown (D370). */
 @Composable
 fun answeredBy(run: AiRun.Done): String {
     val model = run.answer.model.ifBlank { stringResource(R.string.ai_atom) }
-    return stringResource(if (run.answer.where == AiWhere.CLOUD) R.string.ai_by_cloud else R.string.ai_by_on_device, model)
+    return stringResource(R.string.ai_by_on_device, model)
 }
 
 /**
@@ -139,7 +135,7 @@ private fun AiRunBody(run: AiRun, actions: HomeActions) {
             if (run.sources.isNotEmpty()) SourceChips(run.sources, actions::openItem)
         }
         is AiRun.Failed -> {
-            Text(stringResource(aiErrorRes(run.error, run.personalHeld)), fontSize = 15.sp, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            Text(stringResource(aiErrorRes(run.error)), fontSize = 15.sp, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             if (run.error.kind == AiErrorKind.APPROVAL_REQUIRED && run.error.approveAction != null) {
                 LinkPill(stringResource(R.string.ai_open_atom), onClick = { actions.aiApproval(run.error, run.provider) })
             }

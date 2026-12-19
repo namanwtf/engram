@@ -1,7 +1,10 @@
 package io.github.namanwtf.engram.ui.screens
 
 import io.github.namanwtf.engram.capture.AccessState
-import io.github.namanwtf.engram.core.ai.AiMode
+import io.github.namanwtf.engram.core.ai.AiInfo
+import io.github.namanwtf.engram.core.ai.AiModelInfo
+import io.github.namanwtf.engram.core.ai.AiWhere
+import io.github.namanwtf.engram.core.ocr.OcrScript
 import io.github.namanwtf.engram.core.ai.AiSettings
 import io.github.namanwtf.engram.core.health.HealthProblem
 import io.github.namanwtf.engram.core.health.HealthReport
@@ -89,7 +92,17 @@ object SettingsFakes {
 
     val lock = LockSettings(delayMs = 60_000, lockOnScreenOff = true, hideInScreenshots = false)
 
-    val aiSettings = AiSettings(mode = AiMode.OFF)
+    /** "Use Atom's AI" as a new install has it: on (D370). */
+    val aiSettings = AiSettings(on = true)
+
+    /** What Atom said: one on-device model ready (a cloud one it also lists is never used). */
+    val atomInfo = AiInfo(
+        listOf(AiModelInfo("gemma-3n", "Gemma 3n", AiWhere.ON_DEVICE, null), AiModelInfo("cloud-1", "Cloud model", AiWhere.CLOUD, "Example AI")),
+        default = "gemma-3n", accepts = listOf("text"),
+    )
+
+    /** Atom answered but has only a cloud model: not set up for on-device AI. */
+    val atomCloudOnly = AiInfo(listOf(AiModelInfo("cloud-1", "Cloud model", AiWhere.CLOUD, "Example AI")), default = null, accepts = listOf("text"))
 
     val callsPlaces = CallsPlacesState(
         places = listOf(
@@ -135,4 +148,7 @@ object SettingsFakes {
             totalRamMb = 8_192,
         )
     }
+
+    /** What reads text in pictures is ready (English); no voice model is imported yet. */
+    val reading: ModelsState by lazy { models.copy(ocr = ModelPacks.OcrAvailability.Ready(listOf(OcrScript.LATIN))) }
 }

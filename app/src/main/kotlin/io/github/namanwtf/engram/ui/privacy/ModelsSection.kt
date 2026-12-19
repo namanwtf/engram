@@ -107,7 +107,7 @@ fun ModelsScreen(model: ModelsModel, onBack: (() -> Unit)?) {
 @Composable
 fun ModelsContent(state: ModelsState, step: ImportStep, actions: ModelsActions, onBack: (() -> Unit)?) {
     val colors = MiuixTheme.colorScheme
-    LazyTitlePage(title = stringResource(R.string.models_title), onBack = onBack) {
+    LazyTitlePage(title = stringResource(R.string.reading_files), onBack = onBack) {
         item(key = "status") {
             SettingsGroup(first = true, footer = stringResource(R.string.models_body)) {
                 when (val o = state.ocr) {
@@ -338,7 +338,7 @@ private fun rejection(s: ImportStep.Rejected): String = when (s.reason) {
 }
 
 @Composable
-private fun scriptName(s: OcrScript): String = stringResource(if (s == OcrScript.LATIN) R.string.models_script_latin else R.string.models_script_devanagari)
+internal fun scriptName(s: OcrScript): String = stringResource(if (s == OcrScript.LATIN) R.string.models_script_latin else R.string.models_script_devanagari)
 
 /** A translated name for a pin-table entry (the table's own "purpose" text is English and stays in the docs). */
 @Composable
@@ -348,7 +348,7 @@ private fun roleName(m: ModelSpec): String {
 }
 
 @Composable
-private fun speechModelName(id: String): String = when (id) {
+internal fun speechModelName(id: String): String = when (id) {
     SpeechModels.BASE -> stringResource(R.string.speech_model_base)
     SpeechModels.TINY -> stringResource(R.string.speech_model_tiny)
     else -> id

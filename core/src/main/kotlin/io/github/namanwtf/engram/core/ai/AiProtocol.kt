@@ -189,7 +189,8 @@ object AiProtocol {
 
     /**
      * Checks an `ai.generate` answer against what was asked: the text must be there (it is cut to [maxChars] and cleaned), `where` must be
-     * one of the two words and must keep the request's [privacy], and only ids from [sent] are kept as citations.
+     * one of the two words and must be `on_device` (every request is `on_device_only`, D370), and only ids from [sent] are kept as
+     * citations. [privacy] is kept for the call's shape; it can only be on-device.
      */
     fun parseGenerate(response: String, id: Int, sent: List<String>, privacy: AiPrivacy, maxChars: Int): AiOutcome<AiAnswer> {
         val r = result(response, id)
@@ -198,7 +199,8 @@ object AiProtocol {
         val text = o.str("text")?.let(::clean)?.trim().orEmpty()
         if (text.isEmpty()) return AiOutcome.Err(AiErrorKind.BAD_RESPONSE)
         val where = AiWhere.parse(o.str("where")) ?: return AiOutcome.Err(AiErrorKind.BAD_RESPONSE)
-        if (privacy == AiPrivacy.ON_DEVICE_ONLY && where != AiWhere.ON_DEVICE) return AiOutcome.Err(AiError(AiErrorKind.PRIVACY_BROKEN, where = where))
+        // every request is on_device_only (D370): an answer from anywhere else is not shown
+        if (where != AiWhere.ON_DEVICE) return AiOutcome.Err(AiError(AiErrorKind.PRIVACY_BROKEN, where = where))
         val named = (o["citations"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }.distinct()
         val known = sent.toSet()
         val citations = sent.filter { it in named }

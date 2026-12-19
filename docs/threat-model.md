@@ -525,31 +525,27 @@ database pages it is ciphertext under the master key, which is why the master ke
 ## AI via Atom
 
 Engram has no language model of its own. Since D110 it can ask Atom, the Cosmos suite's AI app, through the AI provider role of
-Cosmos Link (spec/cosmos-link-v1-ai.md). **Atom does not offer that role yet**: until a release of Atom does, every request ends at
-"Atom is not installed" or "This version of Atom has no AI for other apps", and only "Open in Atom" (a plain share) works end to end.
+Cosmos Link (spec/cosmos-link-v1-ai.md). **Atom does not offer that role yet**: until a release of Atom does, Settings > AI and
+reading says "Atom isn't installed" or "Atom isn't set up for on-device AI", Ask and the card buttons are not offered, and only
+"Open in Atom" (a plain share) works end to end.
 
-- **Off until switched on.** Settings > Privacy > "AI from Atom" is Off by default. "Only Atom's on-device models" sends requests with
-  `privacy: on_device_only`; "Also Atom's cloud model" (after a plain-language confirmation that the items may leave the phone through
-  Atom) may send `allow_cloud`, but only under the owner's rule below. Engram itself never opens a network connection: it has no
-  INTERNET permission, and a cloud answer means Atom sent the data, under Atom's own rules and permissions.
-- **Personal never goes to a cloud model (D174).** A request asks for `allow_cloud` only when the cloud mode is on, the person has
-  also switched on "My company allows work material in cloud AI" (off by default, after its own confirmation), and every item in it
-  is work: a message an app marked Work posted, or an item the owner marked work, with no person marked Personal sending it or named
-  in it (D172). A person's Work mark alone never makes anything work, and notes, voice notes, screenshots, shares and saved answers
-  are personal unless marked one by one. A typed Ask question is personal too: it goes to the cloud only when the person marked that
-  one question as a work question (off by default, off again after each Ask). Any other request, including every one with a single
-  personal item or an unmarked question, is `on_device_only`, and a provider must refuse it rather than use the cloud. The labels
-  are read again under the store's lock when the audit row is written, so a label changed while the request was being planned stops
-  a cloud request. Forgetting a person marked Personal while keeping their items leaves a nameless Personal mark on those items.
-  Honest limits: the label is the person's word, not a check of the content (a personal remark inside a work app's chat from a
-  colleague is work by its labels), a person's other spellings that Engram does not know as theirs are not covered, and once Atom
-  has sent text to a cloud company Engram cannot take it back. Calls and stays are never sent, whatever their labels (D142).
+- **On-device only, one switch (D370, D371).** Settings > AI and reading has one switch, "Use Atom's AI", on by default; it does
+  nothing until Atom is on the phone and passes the checks below, and without Atom no AI is offered anywhere else in the app (D373).
+  Every request is `privacy: on_device_only`; Engram never sends `allow_cloud`, so a provider that keeps the contract must answer
+  with a model on this phone or refuse (`cloud_refused`, shown as "Atom isn't set up for on-device AI"). An answer that says it ran
+  in the cloud is not shown (`privacy_broken`). Engram itself never opens a network connection: it has no INTERNET permission. There
+  is no cloud mode, no work rule and no "Include personal items" switch any more (they were D110, D114 and D174): the owner allowed
+  personal captures (messages, chats, notifications) to go to Atom's on-device model, and never to the cloud. Honest limits: that a
+  model runs on the phone is Atom's word in `where` and in `ai.info`, which Engram cannot check from outside; what keeps it honest
+  is the pinned certificate of the suite's own app and the contract's "nothing kept, on_device_only honoured". Calls and stays are
+  never sent (D142), and sensitive items never are.
 - **What leaves Engram.** Only on a tap (Ask, Draft reply, Summarize), and only: the task's fixed instructions, the question (at most
   1 000 characters), and at most 8 items with their id, kind, time and text (title, text, and the text read from their pictures or voice
   notes), packed into about 24 KB (each item cut at a character
-  boundary, never inside a UTF-8 sequence or a grapheme, and marked `truncated`). Sensitive items are never sent, whatever the
-  settings. What other people wrote (notifications, messages, received items, anything with a sender) is sent only when "Include
-  personal items" is on; it is off by default. The pictures, audio and files themselves, the item's sender, app and
+  boundary, never inside a UTF-8 sequence or a grapheme, and marked `truncated`). Sensitive items, calls and stays are never sent,
+  whatever the settings. Personal items go to Atom on the phone only: the person's own notes and what other people wrote
+  (notifications, messages, received items, anything with a sender), work included, may be sent with the switch on, always
+  `on_device_only`. The pictures, audio and files themselves, the item's sender, app and
   people fields, and the audit log are never sent. Nothing is sent while Engram is locked: the requests run from the open memory.
 - **Wrong or fake Atom.** The provider is found by its intent and meta-data, then its package must be Atom's pinned package and its
   signing certificate SHA-256 must match the pinned fingerprint (config/cosmos-trust.json, from the `ATOM_CERT_SHA256` repository
@@ -562,7 +558,8 @@ Cosmos Link (spec/cosmos-link-v1-ai.md). **Atom does not offer that role yet**: 
   key is shown as "not the real Atom" and never bound. A debug build of Engram also trusts the debug build of Atom
   (`io.github.namanwtf.atom.debug`) when it is signed with the same debug key; that entry and its `<queries>` line exist only in
   debug builds (BuildConfig.DEBUG_TRUST, checked in CI on the release dex and manifest).
-- **The provider gets nothing more than the request.** Engram binds for one request and unbinds at once; a binding never lasts more
+- **The provider gets nothing more than the request.** Engram binds for one request and unbinds at once (and for `ai.info`: once per
+  run of the app when the AI and reading page is shown with the switch on, and on "Check again", D373); a binding never lasts more
   than 60 seconds, Engram stops waiting at its own deadline, and nothing polls or runs in the background. Once Engram stops waiting
   (deadline, Stop, a change of the setting, a lock) the exchange is marked abandoned before the unbind, and an abandoned exchange
   never sends the items, even if Atom answers `initialize` later (an instrumented test checks this). A provider that never answers
@@ -573,23 +570,24 @@ Cosmos Link (spec/cosmos-link-v1-ai.md). **Atom does not offer that role yet**: 
   is limited by Engram, not by the model: the answer is plain text, shown and never acted on. Engram runs no tool, opens no link and
   makes no capture from it. Control and bidi-override characters are removed, the answer is cut to the task's limit, citations are
   kept only if they name an item that was sent (so a hostile answer cannot point at other items), and an answer marked as from the
-  cloud to an on-device request is refused and shown as an error. A draft reply is offered with Copy only; the person sends it
-  themselves. A wrong answer is still possible and is labelled with the model that gave it ("Answered by ... on this phone" or "in the
-  cloud via Atom").
+  cloud is refused and shown as an error. A draft reply is offered with Copy only; the person sends it themselves. A wrong answer is
+  still possible and is labelled with the model that gave it ("Answered by ... on this phone").
 - **What is kept.** Answers are not stored unless the person taps Save, which makes a normal typed note through the usual capture path
-  (marked "from Atom") that forget treats like any other note; a saved answer made from personal items is personal itself, so it
-  is not sent again while "Include personal items" is off. Every request that reaches the point of looking for Atom (answered,
+  (marked "from Atom") that forget treats like any other note; a saved answer made from what other people wrote keeps a reserved
+  conversation key, so no person and no card is made of it. Every request that reaches the point of looking for Atom (answered,
   refused, failed or stopped) writes an audit row: provider package, task, number of items and characters, item ids, privacy mode,
   where the provider said it ran, and the result. The row is written before anything is sent and updated with the result; if the
   row cannot be written (Engram locked, or a database error), nothing is sent, and a row left "pending" by a lock says the items
   were sent or about to be sent. An item forgotten after the request was planned is not sent: the row is written only if every
-  item still exists and may still be sent (not sensitive now, not personal with that switch off; checked under the store's lock), and a forget after that marks the request so the client does not hand the
+  item still exists and may still be sent (not sensitive now, not a call or a stay; checked under the store's lock), and a forget after that marks the request so the client does not hand the
   items over; only a forget that starts while the items are already crossing the binder comes too late to stop them. The row
   holds no item text, no question and no answer. Item ids are ULIDs and carry the time the item was made, so forgetting an item
   removes its id from every AI row in the same transaction (the count of items sent stays). Other Cosmos Link audit rows hold
   counts, not ids.
 - **Open in Atom** shares an item's text to Atom's share screen with an explicit package, only when Atom is installed and passes the
-  same package and certificate check, which runs again at the tap; it is offered for no sensitive item. After the share, the text is Atom's.
+  same package and certificate check, which runs again at the tap; it is offered for no sensitive item. After the share, the text is
+  Atom's, under Atom's own settings, which may use a cloud model: this is the one way an item can reach a cloud model through Atom,
+  and only by the person's tap on that one item, after a note that says so.
 - **Root.** On a rooted phone another app can read the request in transit or impersonate Atom past the certificate check; see "What
   root can and cannot do".
 
@@ -953,8 +951,10 @@ AI via Atom (0.3.0; the personal and work rule, 0.4.0): the client was tested on
 against a fake provider in the debug build (bind, certificate check, call, unbind, a wrong key refused, the deadline) were compiled
 but not run here (no emulator; the e2e workflow runs them). Not verified: binding a real Atom (it has no AI role yet), package visibility of
 Atom on Android 11+, the share to Atom's share screen, answers from a real model in Hindi or Hinglish, how long real on-device
-models take, and the cloud path. The personal and work rule (D174) is tested on the JVM (the plan, the request's `privacy`, the
-re-check at the audit row); that a real Atom honours `on_device_only` is not verified.
+models take. Since D370 every request is `on_device_only`: that is tested on the JVM (`AiOnDeviceRuleTest`: personal and work items
+go on the device, sensitive items, calls and stays never, a cloud answer is refused) and in the compiled instrumented tests against
+the fake (`everyRequestAsksForOnDeviceOnly`, `aCloudAnswerIsRefused`, `cloudRefusedIsAtomNotSetUp`, `aSensitiveItemIsNeverSent`,
+`aCallOrAStayIsNeverSent`); that a real Atom honours `on_device_only`, and the AI and reading page with a real Atom, are not verified.
 
 Morning brief and night review (0.4.0): the digest's composition, caps and modes, the forget cascade on the digest, the scheduling
 rules (time zones, clock changes, skipping late briefs, one a day) and the fire-time decisions were tested on the JVM; the sealed file

@@ -49,7 +49,7 @@ fun PrivacyPages(page: SettingsPage, models: SessionModels, onBack: (() -> Unit)
             val picker by privacy.launchable.collectAsStateWithLifecycle()
             picker?.let { apps -> AppPicker(apps, state, actions, onClose = privacy::closeAppPicker) }
         }
-        SettingsPage.PRIVACY -> PrivacyPage(state, lock, actions, onBack, onOpenPage) { AiSection(models.ai) }
+        SettingsPage.PRIVACY -> PrivacyPage(state, lock, actions, onBack, onOpenPage)
         SettingsPage.LOCK -> LockPage(lock, actions, onBack)
         SettingsPage.LINK -> LinkPage(state, actions, onBack)
         SettingsPage.ACTIVITY -> ActivityPage(state, actions::retry, onBack)
@@ -61,13 +61,12 @@ fun PrivacyPages(page: SettingsPage, models: SessionModels, onBack: (() -> Unit)
 
 /**
  * Privacy and lock (D303): lock Engram now, and the pages of the lock, of the other apps (only once there is one: one that asked, was
- * let in, or read) and of the activity log; then whether Engram shows in screenshots and recent apps (D101), the AI from Atom ([ai]),
- * the counts that hold Engram to staying quiet, and at the foot where the key is kept and the promise.
+ * let in, or read) and of the activity log; then whether Engram shows in screenshots and recent apps (D101), the counts that hold
+ * Engram to staying quiet, and at the foot where the key is kept and the promise. Atom's AI has its own page, AI and reading (D370).
  */
 @Composable
 fun PrivacyPage(
     state: PrivacyState, lock: LockSettings, actions: PrivacyActions, onBack: (() -> Unit)?, onOpenPage: (SettingsPage) -> Unit,
-    ai: @Composable () -> Unit,
 ) {
     LazyTitlePage(title = stringResource(R.string.settings_privacy), onBack = onBack) {
         loadFailedItem(state.failed, actions::retry)
@@ -96,7 +95,6 @@ fun PrivacyPage(
                 )
             }
         }
-        item(key = "ai") { ai() }
         item(key = "metrics") { MetricsGroup(state.metrics) }
         item(key = "foot") {
             // where the key that opens the memory is kept (StrongBox or the phone's secure area), as Android reports it

@@ -41,7 +41,7 @@ the page should show under a band. The clock is fixed (Friday 11 December 2026, 
 | Lock | `lock-*` |
 | Settings, Sources (one notification source lost its access) | `settings-sources-*` |
 | Settings, Sources at the largest font size (200 %, phone only) | `settings-sources-font-200-*` |
-| Settings, Privacy and lock: lock now, lock, other apps, activity log, hide in screenshots, AI from Atom | `settings-privacy-*` |
+| Settings, Privacy and lock: lock now, lock, other apps, activity log, hide in screenshots | `settings-privacy-*` |
 | Settings, Privacy and lock before any other app asked (no Other apps row; phone only) | `settings-privacy-no-apps-*` |
 | Settings, Extras: both off (a new memory) | `settings-extras-*` |
 | Settings, Extras: both on, with their settings rows (phone only) | `settings-extras-on-*` |
@@ -54,7 +54,10 @@ the page should show under a band. The clock is fixed (Friday 11 December 2026, 
 | Settings, Morning brief and night review | `settings-briefs-*` |
 | Settings, Set up Engram | `settings-setup-*` |
 | Settings, What matters to me | `settings-matters-*` |
-| Settings, Models (nothing imported) | `settings-models-*` |
+| Settings, AI and reading: Atom ready on this phone, Use Atom's AI on, text in pictures ready, voice needs its files (phone and unfolded) | `settings-ai-reading-ready-*` |
+| Settings, AI and reading: Atom installed with no on-device model ("Atom isn't set up for on-device AI") | `settings-ai-reading-not-set-up-*` |
+| Settings, AI and reading: Atom not installed | `settings-ai-reading-not-installed-*` |
+| Settings, AI and reading, Reading files (nothing imported), the import that was the Models page | `settings-models-*` |
 | Restore from an export (first run, phone only) | `restore-*` |
 | Backup words: the phone's key is gone (phone only) | `recovery-*` |
 | Home: "Name this place?" under another suggestion, and at 200 % (phone only) | `home-name-place-*`, `home-name-place-font-200-*` |

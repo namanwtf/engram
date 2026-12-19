@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- One Settings page, "AI and reading", replaces the AI part of Privacy and the Models page. It says whether Engram is using Atom's
+  on-device AI, Atom isn't set up for on-device AI, or Atom isn't installed, and has one switch, "Use Atom's AI", on by default.
+  Engram now asks Atom only for its on-device model, never a cloud model: the cloud choice, "My company allows work material in
+  cloud AI" and the "Work question" chip are gone. Your messages and notifications may now go to Atom's on-device model when you
+  tap Ask, Draft or Summarize; sensitive items, calls and places never go. If you had switched AI off, it stays off. Without Atom,
+  Ask and the Atom buttons on cards are not shown. Text in pictures and voice notes are still read by Engram on this phone: the
+  page says whether each works, and "Reading files" opens the import that used to be the Models page.
 - Fewer pages, as in Essential Space: the Day page, the person pages and the Open loops page are gone. A person's name on a capture
   searches for them. Under "Why Engram noticed this", ⋯ next to a person offers "About someone else", "This is not a person" and
   "Forget this person". The brief's day line opens Captures, and "N more in Tasks" opens For you. Tasks on Home now also lists missed calls

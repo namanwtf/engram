@@ -108,12 +108,4 @@
     <string name="home_matters_body">Tell Engram who and what is important, so For you can put it first.</string>
     <string name="home_matters_open">Choose</string>
     <string name="home_matters_dismiss">Not now: what matters to you</string>
-
-    <!-- Settings, Privacy: AI and work (D174) -->
-    <string name="ai_work">My company allows work material in cloud AI</string>
-    <string name="ai_work_body">Only messages from apps you marked as work in “What matters to me” can then go to the cloud model, and only when everything in a request is work, including a question you mark as a work question. Personal things never do.</string>
-    <string name="ai_ask_work">Work question</string>
-    <string name="ai_work_confirm_title">Does your company allow it?</string>
-    <string name="ai_work_confirm_body">Turn this on only if your company allows its material to be sent to a cloud AI service. Work items you send then leave the phone through Atom to the AI company you chose in Atom.</string>
-    <string name="ai_work_confirm">My company allows it</string>
 </resources>

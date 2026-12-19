@@ -175,7 +175,7 @@ class Matters internal constructor(private val store: MemoryStore) {
         if (n == 0 && db.count("SELECT COUNT(*) FROM matters WHERE kind = ?", listOf(KIND_LABEL)) < MAX_LABELS) insert(KIND_LABEL, target, name, label.wire, entityId, null)
     }
 
-    /** The labels, ready to match items (a person's label covers every name of theirs). Used by the AI rule (D174) and the briefs. */
+    /** The labels, ready to match items (a person's label covers every name of theirs). The AI rule no longer reads them (D371). */
     fun workLabels(): WorkLabels = synchronized(store.lock) {
         if (!enabled) return WorkLabels.NONE
         val apps = HashMap<String, Label>()

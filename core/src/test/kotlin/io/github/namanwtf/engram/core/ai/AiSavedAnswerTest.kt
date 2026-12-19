@@ -23,9 +23,8 @@ class AiSavedAnswerTest {
         assertTrue(personal)
         val saved = f.store.itemsByIds(listOf(save(f, personal))).single()
         assertTrue(AiEligibility.isPersonal(saved))
-        // with "Include personal items" off, the saved answer is not sent again
-        assertFalse(AiEligibility.mayUse(saved, AiSettings(AiMode.ON_DEVICE, includePersonal = false)))
-        assertTrue(AiEligibility.mayUse(saved, AiSettings(AiMode.ON_DEVICE, includePersonal = true)))
+        // it may go to Atom's on-device model again, like every personal item (D371)
+        assertTrue(AiEligibility.mayUse(saved, AiSettings(on = true)))
         // and it is still a plain note: no person was made of it, it went through the normal capture path
         assertEquals(null, saved.sender)
         assertEquals(Direction.SELF, saved.direction)
@@ -36,7 +35,7 @@ class AiSavedAnswerTest {
         val f = StoreFixture()
         val saved = f.store.itemsByIds(listOf(save(f, personal = false))).single()
         assertFalse(AiEligibility.isPersonal(saved))
-        assertTrue(AiEligibility.mayUse(saved, AiSettings(AiMode.ON_DEVICE)))
+        assertTrue(AiEligibility.mayUse(saved, AiSettings(on = true)))
         assertTrue(saved.text.endsWith("from Atom"))
     }
 

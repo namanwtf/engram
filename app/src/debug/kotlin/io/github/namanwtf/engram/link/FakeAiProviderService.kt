@@ -22,7 +22,8 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class FakeAiProviderService : Service() {
     /** SLOW: a slow `ai.generate`; SLOW_INIT: a slow `initialize` (8 s each). */
-    enum class Mode { ANSWER, CLOUD_ANSWER, BUSY, SLOW, SLOW_INIT }
+    /** [CLOUD_REFUSED]: an Atom with no on-device model, refusing an `on_device_only` request. */
+    enum class Mode { ANSWER, CLOUD_ANSWER, CLOUD_REFUSED, BUSY, SLOW, SLOW_INIT }
 
     companion object {
         /** Its own action (debug manifest), so it is never a second Cosmos Link service of Engram's package. */
@@ -67,6 +68,10 @@ class FakeAiProviderService : Service() {
                     Mode.BUSY -> buildJsonObject {
                         put("jsonrpc", "2.0"); put("id", id)
                         put("error", buildJsonObject { put("code", -32006); put("message", "busy"); put("data", buildJsonObject { put("v", 1); put("name", "busy") }) })
+                    }.toString()
+                    Mode.CLOUD_REFUSED -> buildJsonObject {
+                        put("jsonrpc", "2.0"); put("id", id)
+                        put("error", buildJsonObject { put("code", -32011); put("message", "no on-device model"); put("data", buildJsonObject { put("v", 1); put("name", "cloud_refused") }) })
                     }.toString()
                     Mode.SLOW -> { Thread.sleep(8_000); result(buildJsonObject { put("v", 1); put("text", "late"); put("where", "on_device") }) }
                     else -> {
