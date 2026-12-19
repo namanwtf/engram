@@ -2462,15 +2462,17 @@ new card" keep their titles and to-dos. The word PIN still marks a capture sensi
 address sensitive is the safe side. Only an address's PIN code is not (`SecretWords.mentionsPin`): "PIN code ... 400051" (six digits
 within 30 characters after "PIN code"; "Pincode" was never the word), and six digits (the first 1 to 8) right after a PIN alone on a
 line that shows an address: a comma or a dash just before the word ("Bengaluru, PIN 560001", "Mumbai - PIN 400069") or an address
-word earlier on the same line (address, road, rd, street, st, nagar, colony, sector, lane, marg, city, district, state, deliver,
-delivery, ship: "Delivery to 12 MG Road, Bengaluru PIN 560001"). The same rule keeps such a postal code from being a PIN given. So
+word earlier on the same line (address, road, rd, street, nagar, colony, sector, lane, marg, city, district, deliver, delivery,
+ship: "Delivery to 12 MG Road, Bengaluru PIN 560001"), and no bank's word anywhere on the line (bank, SBI, HDFC, ICICI, Axis, Kotak,
+UPI, netbanking, ATM, card): "State Bank PIN 482913" and "HDFC Bank, PIN 482913" are PINs. "state" and "st" are not address words
+("1st", "St Mary's", State Bank). The same rule keeps such a postal code from being a PIN given. So
 "PIN: 482913", "PIN 482913", "PIN-482913" and "Netbanking\nPIN: 482913" are secrets, and "Call me at 98765 43210 about the PIN for
 the new card" is sensitive again, keeping its title and to-dos. These were missed before: "Your Amazon code is AB12CD ... Don't share it", "Your login code is X7K2P9", "Your
 security code is QW12ER. It expires on 12 Dec", "Your authentication code: 8XK2LP", "Your WhatsApp code: 482-913\nDon't share this
 code with others", "Your verification code is 123 456". Not caught: a code with no strong word, phrasing or warning near it ("Your
 Amazon code is AB12CD. Valid till 10:30 pm today." alone): it is not a coupon either when its end has a time of day (D311), but
 the capture is not marked sensitive; a password of letters only after "is" ("Password is hunter"); a PIN's six digits on a line
-that also names a state or a street ("State Bank PIN 482913"), read as a postal code; a code of letters only ("QWERTY"); a strong word more than 60 characters from the code in a text of
+that names an address and no bank ("Flat 4, Sector 21 PIN 482913"), read as a postal code; a code of letters only ("QWERTY"); a strong word more than 60 characters from the code in a text of
 300 characters or more; and a shop's code that says "don't share" with no strong word, which is read as a coupon. Tested in
 `SecretCodesTest` in English, Hindi and Hinglish.
 
