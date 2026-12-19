@@ -2471,10 +2471,11 @@ so does Home's "name a place" card; only the Day page that gathered them goes. W
   window shows what it was opened from (a capture) or Home. A brief notification opens its brief as before; a reminder its capture.
 The saved navigation state now holds only capture ids, Settings pages and a brief's kind and date: no date of a day open and no
 person id. Removed with the pages: 125 strings that nothing uses any more (checked with a scan of the code and resources), and the
-`day-*`, `person-*` and `loops-*` pictures. Pictures changed: the For you pictures (`home-*`: five tasks in the headline;
-the capture pill over it, `capture-pill-*`); added: `home-tasks-*` (the two loop rows in TASKS), `brief-night-*` (no "Open today"), `item-todos-*` (the person is a link,
-the date plain), `search-unfolded-*`; added: `item-why-person-*`. Tests: `TaskLoopsTest`, `ForYouPartsTest`, `NavStateTest` (a place saved on a gone page comes back on
-what it was opened from; `home()` closes what is open), `BriefSnoozeTest` (the brief's Tomorrow, moved from `LoopsModelTest`). Not
+`day-*`, `person-*` and `loops-*` pictures. Pictures changed: `home-*` (five tasks in the headline) and `capture-pill-*` (drawn
+over it), `brief-night-*` (no "Open today"), `item-todos-*` (the person is a link, the date plain), `search-unfolded-*`; added:
+`home-tasks-*` (the two loop rows in TASKS) and `item-why-person-*`. Tests: `TaskLoopsTest`, `ForYouPartsTest`, `NavStateTest` (a
+place saved on a gone page comes back on what it was opened from; `home()` closes what is open), `BriefSnoozeTest` (the brief's
+Tomorrow, moved from `LoopsModelTest`). Not
 verified on the phone: a window restored by Android after an update from a version with the Day page open.
 
 **D341. A person's corrections move under "Why Engram noticed this".** The person page was where a wrong person was fixed. Three of
