@@ -35,4 +35,28 @@ class PrefsMirrorTest {
         assertEquals(true, AppPrefs.hideFrom(stored = true))
         assertEquals(false, AppPrefs.hideFrom(stored = false))
     }
+
+    // D372: the three-way AI choice becomes "Use Atom's AI"
+
+    @Test fun atomsAiIsOnForANewInstall() {
+        assertEquals(true, AppPrefs.AI_USE_DEFAULT)
+        assertEquals(true, AppPrefs.aiUseFrom(stored = null, oldMode = null))
+    }
+
+    @Test fun theOldOnDeviceAndCloudChoicesBothBecomeOn() {
+        // the cloud is gone: a person who chose it gets the on-device switch on, never a cloud request
+        assertEquals(true, AppPrefs.aiUseFrom(stored = null, oldMode = "on_device"))
+        assertEquals(true, AppPrefs.aiUseFrom(stored = null, oldMode = "cloud"))
+        assertEquals(true, AppPrefs.aiUseFrom(stored = null, oldMode = "something new"))
+    }
+
+    @Test fun anOffThePersonChoseStaysOff() {
+        // "off" was written only when the person switched AI off after having it on; nothing stored means they never chose
+        assertEquals(false, AppPrefs.aiUseFrom(stored = null, oldMode = "off"))
+    }
+
+    @Test fun theNewSwitchWinsOverTheOldMode() {
+        assertEquals(false, AppPrefs.aiUseFrom(stored = false, oldMode = "cloud"))
+        assertEquals(true, AppPrefs.aiUseFrom(stored = true, oldMode = "off"))
+    }
 }
