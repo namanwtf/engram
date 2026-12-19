@@ -3027,3 +3027,18 @@ preview is the widget's own layout (`previewLayout`, Android 12 on); older launc
 `widget-capture-light`, `widget-capture-dark` (the layout applied as a launcher does, over a plain wallpaper, in Robolectric); the
 Sources row is below the fold of `settings-sources-*`, so those pictures do not change. Not verified on the phone: the MagicOS
 launcher preview and resize, and the pin request on MagicOS's launcher.
+
+## 2026-12-19 (the first pins)
+
+**D386. Every model file is pinned from the first run of the Models workflow.** Run 50440613852 (on `main` at 44965fa) downloaded
+all 13 files from their `downloadUrl`, and each matched what its publisher states (Hugging Face's LFS SHA-256 or blob id, GitHub's
+blob id). Their sizes and SHA-256 are copied into `models.json` as they were printed by the run's fetch step, which is the same
+`models.pinned.json` the artifact holds; the artifact itself could not be fetched from this environment, so the values were read
+from the job's log, where `fetch.py` prints each one, and cross-checked against the hashes the app logged when it imported the
+same files on the emulator (`trust=confirmed`). The run's real-model tests all passed: the OCR files read every word of the three
+fixture screenshots, with both recognizers and with each alone, and a captured screenshot was read and then found by search; both
+Whisper models opened, fit (D83) and transcribed the two synthetic sounds to the end. The PP-OCRv5 exports carry no character list
+in their metadata, and their class counts (438 Latin, 570 Devanagari) fit the imported dictionaries, so the dictionaries stay
+required. The sizes, memory and times measured on the emulator are in `docs/models.md`. With pins, an import of the right file needs
+no typed confirmation, and any other bytes are refused (D385's test covers every entry). Not verified: any of this on an arm64
+phone, and Whisper on real speech; both are on the phone checklist. A later revision of any file needs a new run and a new pin.
