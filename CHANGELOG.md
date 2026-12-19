@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.6.1
+
+Privacy fixes since 0.6.0: a one-time code, PIN, CVV or password in a capture no longer shows outside the capture's own page, in
+Hindi or English digits, and an address's PIN code no longer makes it sensitive. Nothing else changes.
 
 - One-time codes, passwords and PINs written in Hindi digits, with a Hindi word glued to the code's word or to the warning ("आपकाotp
   482913", "share mat karnaहै"), or in read text that lost its spaces ("YourOTP is 482913", "पासवर्डhunter22"), are now marked
@@ -10,7 +13,9 @@
   password it holds, in either kind of digit, is no longer shown in a title, a summary line, a to-do, a card, an open loop, the brief,
   a list's or a search result's line, or the screenshots to clear: a question or a promise keeps its words without it ("Riya asked: Is
   the PIN?", "Share the OTP with you"), or says "Sign-in or one-time code". To-dos saved before lose theirs in the background after
-  the next unlock. The capture's own page still shows it.
+  the next unlock. The capture's own page still shows it. A password noted as "Pwd: …", the way a phone keyboard types it, counts
+  too; "PWD" (Public Works Department) and "PwD" (Persons with Disabilities) do not, and neither do "Bowling pin 300 points" or
+  "Dropped a pin 500 m away".
 
 ## 0.6.0
 
