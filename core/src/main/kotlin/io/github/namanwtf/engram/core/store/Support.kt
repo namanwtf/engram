@@ -231,7 +231,7 @@ object SensitivityRules {
     private const val NE = WordEdge.NUMBER_AFTER
 
     private val sensitive = listOf(
-        Regex("""(?i)${B}(otp|one[- ]time (password|code)|verification code|security code|passcode|cvv|cvc|password|passwd|pwd|seed phrase|recovery phrase|private key)"""),
+        Regex("""(?i)${B}(otp|one[- ]time (password|code)|verification code|security code|passcode|cvv|cvc|password|passwd|seed phrase|recovery phrase|private key)"""),
         // the same acronyms in capitals glued to a lower-case word, as OCR reads text whose spaces it lost ("YourOTP is 482913"), and the
         // Hindi words with whatever is glued to them ("पासवर्डhunter22"): "hotpot" and "HOTPOT" hold no OTP (D411)
         Regex("""(?<![A-Z0-9])(OTP|CVV|CVC|MPIN|UPI ?PIN)(?![a-z])"""),

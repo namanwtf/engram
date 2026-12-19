@@ -43,7 +43,12 @@ object SecretWords {
     private const val PIN = """${LB}pin$LA|${DB}पिन$DA|(?-i:(?<![A-Z0-9])PIN(?![A-Za-z]))"""
 
     /** The Latin words for a password. */
-    private const val PASSWORD_WORD = """passcode|password|passwd|pwd"""
+    private const val PASSWORD_WORD = """passcode|password|passwd"""
+    /**
+     * "pwd", only in small letters and only with a value after it ("wifi pwd: Hunter22", "the pwd is hunter22"): in capitals it is the
+     * Public Works Department ("PWD office", "PWD Colony") or Persons with Disabilities ("PwD candidates"), so it is no strong word.
+     */
+    private const val PWD = """$LB(?-i:pwd)$LA"""
 
     /** Words that only come with a secret code. */
     private const val STRONG_LATIN =
@@ -86,7 +91,7 @@ object SecretWords {
      * of six digits on an address's line is its postal code ([postal]).
      */
     private val GIVEN = Regex(
-        """(?:$PIN|$LB(?:$PASSWORD_WORD)$LA|पासवर्ड)""" +
+        """(?:$PIN|$LB(?:$PASSWORD_WORD)$LA|$PWD|पासवर्ड)""" +
             """\s{0,2}(?:(?:for\s+(?:[\p{L}\p{N}'’]+\s+){1,3}?)?is\s+|[:\-=]\s{0,2}|(?:(?:set|changed)\s+)?to\s+)?(?:$CODE|(?:19|20)\p{Nd}{2}(?![\p{L}\p{N}]))""",
         IC,
     )
@@ -96,7 +101,7 @@ object SecretWords {
      * symbol) in it: "Wifi password: HOME2026guest", not "Password: reset link sent to your email".
      */
     private val PASSWORD = Regex(
-        """(?:$LB(?:$PASSWORD_WORD)$LA|पासवर्ड)\s{0,2}(?:[:=]\s{0,2}(?=$PW*[\p{Nd}@#$%&*!_\-])$PW{4,64}|""" +
+        """(?:$LB(?:$PASSWORD_WORD)$LA|$PWD|पासवर्ड)\s{0,2}(?:[:=]\s{0,2}(?=$PW*[\p{Nd}@#$%&*!_\-])$PW{4,64}|""" +
             """(?:for\s+(?:[\p{L}\p{N}'’]+\s+){1,3}?)?is\s+(?=$PW*\p{Nd})$PW{4,64})(?![\p{L}\p{N}])""",
         IC,
     )
@@ -107,17 +112,18 @@ object SecretWords {
      * HOME2026guest", "पासवर्डhunter22", "PIN is 1947". The value is group 1.
      */
     private val VALUE = Regex(
-        """(?:$PIN|$LB(?:$PASSWORD_WORD|otp|code)$LA|पासवर्ड|ओटीपी|कोड|$ACRONYM)\s{0,2}(?:is\s+|[:=,\-]\s{0,2})?(?=$PW*\p{Nd})($PW{4,64})(?![\p{L}\p{N}])""",
+        """(?:$PIN|$LB(?:$PASSWORD_WORD|otp|code)$LA|$PWD|पासवर्ड|ओटीपी|कोड|$ACRONYM)\s{0,2}(?:is\s+|[:=,\-]\s{0,2})?(?=$PW*\p{Nd})($PW{4,64})(?![\p{L}\p{N}])""",
         IC,
     )
 
     /**
      * A CVV, an MPIN, an OTP or a PIN of three or four digits given ("CVV 482", "card CVV: 482", "MPIN is 4821"): shorter than a code,
      * but a secret right after its word. Not the first group of digits in groups ("PIN 110 001": [CODE] reads those), nor two digits
-     * ("PIN 48"). The value is group 1.
+     * ("PIN 48"). The PIN in capitals or in Hindi, or "pin" with "is" or a colon after it: a "bowling pin 300" or a map's "pin 500 m
+     * away" is none. The value is group 1.
      */
     private val SHORT_SECRET = Regex(
-        """(?:$LB(?:cvv|cvc|mpin)$LA|$ACRONYM|$PIN)\s{0,2}(?:is\s+|[:=\-]\s{0,2})?(\p{Nd}{3,4})(?![\p{L}\p{N}])(?![-\s]\p{Nd})""", IC,
+        """(?:$LB(?:cvv|cvc|mpin)$LA|$ACRONYM|${DB}पिन$DA|(?-i:(?<![A-Z0-9])PIN(?![A-Za-z]))|${LB}pin$LA(?=\s{0,2}(?:is\s|[:=])))\s{0,2}(?:is\s+|[:=\-]\s{0,2})?(\p{Nd}{3,4})(?![\p{L}\p{N}])(?![-\s]\p{Nd})""", IC,
     )
 
     /** One character of a value written out in Latin letters, digits of any script and symbols: what [MIXED] is made of. */
@@ -314,9 +320,9 @@ object SecretWords {
 
     /**
      * [what] (a to-do, a promise, a question) as it may be shown away from its capture's own page: [withoutSecret], or the secret
-     * title when nothing safe is left of it (D411).
+     * title, in the language of [text] (the capture's, when known), when nothing safe is left of it (D411).
      */
-    fun shown(what: String, secretText: Boolean): String = withoutSecret(what, secretText) ?: GistRules.secretTitle(what)
+    fun shown(what: String, secretText: Boolean, text: CharSequence = what): String = withoutSecret(what, secretText) ?: GistRules.secretTitle(text)
 
     /** Up to [reach] characters either side of [from]..[to], not crossing a line break. */
     private fun sameLine(text: CharSequence, from: Int, to: Int, reach: Int): CharSequence {
