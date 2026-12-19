@@ -26,11 +26,14 @@
   authentication, access or 2FA code, password, passcode, "do not share it" (or give, tell, send, forward; this, the code, your
   OTP), "don't share", "never share", ओटीपी, पासवर्ड, "शेयर न करें", "share mat karo"; or it says "use 482910 to sign in",
   "482910 is your code" or "4829 is the code to log in". A PIN or password given ("Your PIN is 4821", "Card PIN: 4821",
-  "Password: Hunter22") and a PIN that is yours or a card's ("ATM PIN", "UPI PIN", "debit card PIN", "phone PIN") count too.
+  "PIN: 482913", "Set the PIN to 482913", "Password: Hunter22", "Wifi password: HOME2026guest", "the password for the router is
+  ZX81Q7") and a PIN that is yours or a card's ("ATM PIN", "UPI PIN", "debit card PIN", "phone PIN") count too.
   Codes written in groups ("482-913", "123 456") count, and in a short message the words may be on another line. A year is not a
   code, a shop's coupon that says "don't share this code" or "your code is SAVE20" is still a coupon, and "security", "login" or
   "verify" next to an ordinary number (a flat, an order, a form) no longer hide anything but a line with the number right after the
-  word. The word PIN still marks a capture sensitive, but an address's PIN code ("PIN 560001") does not. A code with none of these
+  word. The word PIN still marks a capture sensitive, but an address's PIN code does not: "PIN code" with six digits, or six digits
+  after PIN on a line that shows an address ("Bengaluru, PIN 560001", "Mumbai - PIN 400069", "Delivery to 12 MG Road, Bengaluru
+  PIN 560001"). A code with none of these
   words near it, or of letters only, is not caught.
 - A to-do due on a day with no time says "By Fri, 18 Dec" on Home and the day alone on the capture, not "00:00", and is not overdue
   until that day is over.

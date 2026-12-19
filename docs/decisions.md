@@ -2432,9 +2432,11 @@ Strong, which only come with a secret: "otp", "one-time password / passcode / co
 "security PIN", "passcode", "password", "login / log in / sign in / auth / authentication / access / 2FA / two-factor code", "2FA",
 "two-factor", "ओटीपी", "पासवर्ड", and a PIN that is someone's or a card's ("your / ATM / card / debit / credit / UPI / SIM / phone /
 bank / locker / door PIN": "ATM PIN 4821", "UPI PIN 482913", "New debit card PIN set to 7731"); a PIN or a password given ("PIN /
-password / passcode", then "is", ":", "-", "=", "set to" or nothing, then a code, where a year right after the word counts: "Your PIN
-is 4821", "Card PIN: 4821", "Mom's phone PIN is 1947", "Password: Hunter22"; not "PIN 560001", six digits right after a PIN alone,
-which is an address's postal code); and three phrasings, "use / enter / type <code> to sign in / log in / verify" ("Use code K9F2XQ
+password / passcode", then "is", "for <a few words> is", ":", "-", "=", "to", "set to", "changed to" or nothing, then a code, where a
+year right after the word counts: "Your PIN is 4821", "Card PIN: 4821", "PIN: 482913", "Set the PIN to 482913", "Mom's phone PIN is
+1947", "Password: Hunter22", "The password for the router is ZX81Q7"; after "password:" or "password is" also a password of up to 20
+letters, digits and symbols, "Wifi password: HOME2026guest", which is longer than a code; but not an address's postal code, below);
+and three phrasings, "use / enter / type <code> to sign in / log in / verify" ("Use code K9F2XQ
 to sign in"), "<code> is your code / OTP / PIN" ("482910 is your Instagram code") and "<code> is the code / OTP / PIN to / for ..."
 ("Paytm: 4829 is the code to log in"). "Your code is <code>" alone is not strong: a shop says it of a coupon ("Your code is SAVE20"
 keeps its to-do). The warning: "do not", "don't" or "never" with
@@ -2457,14 +2459,18 @@ a deadline:
 room 2104", "Please verify the bill for order 40213 and pay Rs 900 by 20 Dec", "Login to the portal and submit form 1099 by 20
 Dec", "PIN code of the new office is 400051", "Meeting at 1830 with the auth team" and "Call me at 98765 43210 about the PIN for the
 new card" keep their titles and to-dos. The word PIN still marks a capture sensitive in `SensitivityRules`, as before: marking an
-address sensitive is the safe side. Only an address's PIN code is not: "PIN 560001" (six digits, the first 1 to 8, right after
-the word) and "PIN code ... 400051" (six digits within 30 characters after "PIN code"; "Pincode" was never the word). So "Call me at
-98765 43210 about the PIN for the new card" is sensitive again, keeping its title and to-dos. These were missed before: "Your Amazon code is AB12CD ... Don't share it", "Your login code is X7K2P9", "Your
+address sensitive is the safe side. Only an address's PIN code is not (`SecretWords.mentionsPin`): "PIN code ... 400051" (six digits
+within 30 characters after "PIN code"; "Pincode" was never the word), and six digits (the first 1 to 8) right after a PIN alone on a
+line that shows an address: a comma or a dash just before the word ("Bengaluru, PIN 560001", "Mumbai - PIN 400069") or an address
+word earlier on the same line (address, road, rd, street, st, nagar, colony, sector, lane, marg, city, district, state, deliver,
+delivery, ship: "Delivery to 12 MG Road, Bengaluru PIN 560001"). The same rule keeps such a postal code from being a PIN given. So
+"PIN: 482913", "PIN 482913", "PIN-482913" and "Netbanking\nPIN: 482913" are secrets, and "Call me at 98765 43210 about the PIN for
+the new card" is sensitive again, keeping its title and to-dos. These were missed before: "Your Amazon code is AB12CD ... Don't share it", "Your login code is X7K2P9", "Your
 security code is QW12ER. It expires on 12 Dec", "Your authentication code: 8XK2LP", "Your WhatsApp code: 482-913\nDon't share this
 code with others", "Your verification code is 123 456". Not caught: a code with no strong word, phrasing or warning near it ("Your
 Amazon code is AB12CD. Valid till 10:30 pm today." alone): it is not a coupon either when its end has a time of day (D311), but
-the capture is not marked sensitive; a password of letters only, or one with no word before it ("Password is hunter"); a PIN of
-six digits right after a PIN alone ("PIN: 482913"), read as a postal code; a code of letters only ("QWERTY"); a strong word more than 60 characters from the code in a text of
+the capture is not marked sensitive; a password of letters only after "is" ("Password is hunter"); a PIN's six digits on a line
+that also names a state or a street ("State Bank PIN 482913"), read as a postal code; a code of letters only ("QWERTY"); a strong word more than 60 characters from the code in a text of
 300 characters or more; and a shop's code that says "don't share" with no strong word, which is read as a coupon. Tested in
 `SecretCodesTest` in English, Hindi and Hinglish.
 
