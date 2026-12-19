@@ -1,0 +1,90 @@
+package io.github.namanwtf.engram.core.extract
+
+import io.github.namanwtf.engram.core.calls.CallRules
+import io.github.namanwtf.engram.core.store.SensitivityRules
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
+/**
+ * Texts whose reading turns on where a word or a number ends, each with the reading expected (D410). The JVM tests (`WordEdgeTest`)
+ * and the phone's regex engine, ICU (`WordEdgeIcuInstrumentedTest`), run the same list, so the two are seen to agree. Only tests use
+ * it; R8 leaves it out of a release build.
+ */
+object WordEdgeCases {
+    class Case(val name: String, val text: String, val expected: String, internal val read: (String) -> String)
+
+    private val ZONE: ZoneId = ZoneId.of("Asia/Kolkata")
+    private val NOW = ZonedDateTime.of(2026, 12, 12, 10, 0, 0, 0, ZONE).toInstant().toEpochMilli()
+
+    private fun sensitivity(name: String, text: String, expected: String) =
+        Case(name, text, expected) { SensitivityRules.classify(it).wire }
+
+    private fun callName(name: String, text: String, expected: String) =
+        Case(name, text, expected) { CallRules.sensitivity("+91 98123 45678", it).wire }
+
+    private fun edge(name: String, pattern: String, text: String, expected: Boolean) =
+        Case(name, text, expected.toString()) { Regex(pattern).containsMatchIn(it).toString() }
+
+    private fun promise(name: String, text: String, expected: Boolean) = Case(name, text, expected.toString()) { t ->
+        RuleExtractor.extract(t, ExtractionContext(NOW, ZONE, Direction.OUTGOING, null)).any { it.kind == ExtractionKind.PROMISE }.toString()
+    }
+
+    private fun digestSummary(name: String, text: String, expected: String) = Case(name, text, expected) { t ->
+        RuleExtractor.digest(t, ExtractionContext(NOW, ZONE, Direction.SELF, null)).summary.joinToString(" | ")
+    }
+
+    val all: List<Case> by lazy {
+        listOf(
+            // the edges themselves
+            edge("a Latin edge before a keyword after a vowel sign", "(?i)${WordEdge.LATIN_BEFORE}otp", "हैOTP", true),
+            edge("a Latin edge before a keyword after a consonant", "(?i)${WordEdge.LATIN_BEFORE}otp", "ठीकOTP", true),
+            edge("a Latin edge after a keyword before Hindi", "(?i)otp${WordEdge.LATIN_AFTER}", "OTPहै", true),
+            edge("no Latin edge inside a Latin word", "(?i)${WordEdge.LATIN_BEFORE}otp", "hotpot", false),
+            edge("an accented letter is a Latin edge", "(?i)${WordEdge.LATIN_BEFORE}code", "écode", true),
+            edge("an underscore is a Latin edge", "(?i)${WordEdge.LATIN_BEFORE}code", "_code", true),
+            edge("no word edge after a vowel sign", "${WordEdge.BEFORE}and", "हैand", false),
+            edge("a word edge after a space", "${WordEdge.BEFORE}and${WordEdge.AFTER}", "है and", true),
+            edge("no word edge before an underscore", "and${WordEdge.AFTER}", "and_", false),
+            edge("Devanagari digits are digits", "${WordEdge.DIGIT}{4}", "४८२९", true),
+            edge("Bengali digits are digits", "${WordEdge.DIGIT}{4}", "৪৮২৯", true),
+            edge("no number edge between two kinds of digit", "1234${WordEdge.NUMBER_AFTER}", "1234५", false),
+            edge("a number edge before Hindi", "${WordEdge.NUMBER_BEFORE}1234${WordEdge.NUMBER_AFTER}", "नंबर1234है", true),
+            // what is marked sensitive
+            sensitivity("an OTP with Hindi glued after it", "OTPहै 482913", "sensitive"),
+            sensitivity("an OTP with Hindi glued before it (vowel sign)", "हैOTP 482913", "sensitive"),
+            sensitivity("an OTP with Hindi glued before it (consonant)", "ठीकOTP 482913", "sensitive"),
+            sensitivity("an OTP after a dash", "-otp 4829", "sensitive"),
+            sensitivity("an OTP after an underscore", "_otp 4829", "sensitive"),
+            sensitivity("an OTP before a dash", "otp-code 4829", "sensitive"),
+            sensitivity("an OTP glued to the Hindi before it", "आपकाotp 4829", "sensitive"),
+            sensitivity("a debit glued to the Hindi after it", "debitedहुआ", "sensitive"),
+            sensitivity("the word code after an accented letter", "écode 4829", "sensitive"),
+            sensitivity("an accented spelling is not the word code", "códe 4829", "personal"),
+            sensitivity("otp inside a Latin word is not an OTP", "hotpot 4829 at 8", "personal"),
+            sensitivity("a PAN between Hindi words", "पैनABCDE1234Fहै", "sensitive"),
+            sensitivity("a PAN glued to a Latin letter is not one", "XABCDE1234F", "personal"),
+            sensitivity("a code in Devanagari digits", "कोड ४८२९", "sensitive"),
+            sensitivity("the word code glued to Devanagari digits", "code४८२९", "sensitive"),
+            sensitivity("a card ending in Devanagari digits", "Card ending १२३४", "sensitive"),
+            sensitivity("a card number between Hindi words", "नंबर4111111111111111है", "sensitive"),
+            sensitivity("a card number in Devanagari digits", "४१११ ११११ ११११ ११११", "sensitive"),
+            sensitivity("Devanagari digits that fail the card check", "१२३४ ५६७८ ९०१२ ३४५६", "personal"),
+            sensitivity("a code in Bengali digits", "code ৪৮২৯", "sensitive"),
+            sensitivity("a spend with Hindi glued to its verb", "Rs 500 debitedहुए", "sensitive"),
+            // a call's name
+            callName("a code service written next to Hindi", "OTPसेवा", "sensitive"),
+            callName("net banking written next to Hindi", "Netbankingहेल्प", "sensitive"),
+            callName("bank inside a name is not a bank", "Bankim Chandra", "personal"),
+            // a promise's clause start, and a deadline's words
+            promise("and, glued to Hindi, opens the clause before will", "ठीक हैand will send the invoice", true),
+            promise("and inside a Latin word does not", "a thousand will send the invoice", false),
+            digestSummary("a filler word glued to Hindi leaves a deadline's subject", "Exam form theफॉर्म deadline 20 Dec", "Exam form फॉर्म by Sun 20 Dec."),
+        )
+    }
+
+    /** Each case whose reading here is not the one expected, as "name: text: expected …, got …". Empty when every case agrees. */
+    fun failures(): List<String> = all.mapNotNull { c ->
+        val got = runCatching { c.read(c.text) }.getOrElse { "an error: $it" }
+        if (got == c.expected) null else "${c.name}: \"${c.text}\": expected ${c.expected}, got $got"
+    }
+}
