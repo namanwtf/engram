@@ -11,9 +11,6 @@ import kotlin.test.assertTrue
  * plain string or `\b` in a raw one; a `\b` in a comment, or `'\b'` (a backspace), is not a regex and is not counted.
  */
 class NoAsciiWordBoundaryTest {
-    /** DigestParser's edges are replaced by plan PR 59; take it off this list when that lands. */
-    private val notYet = setOf("DigestParser.kt")
-
     private val raw = Regex("\"\"\"[\\s\\S]*?\"\"\"")
     private val rawBoundary = Regex("""(?<!\\)\\b""")
 
@@ -40,7 +37,7 @@ class NoAsciiWordBoundaryTest {
     @Test fun noRegexInTheAppUsesBackslashB() {
         val root = root()
         val files = listOf("core/src/main", "app/src/main").flatMap { dir ->
-            File(root, dir).walkTopDown().filter { it.isFile && it.extension == "kt" && it.name !in notYet }.toList()
+            File(root, dir).walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
         }
         assertTrue(files.size > 50, "the sources were found under $root")
         assertEquals(emptyList(), files.flatMap(::offences), "use WordEdge, not \\b (D410)")

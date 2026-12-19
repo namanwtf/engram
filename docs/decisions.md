@@ -3143,5 +3143,5 @@ What changed on the JVM, on purpose: a Latin keyword after a Devanagari vowel si
 "_otp 4829" are sensitive; "हैand will send" opens a clause), and digits of other scripts are digits. No existing test changed.
 Tests: `WordEdgeCases` (core main, so both engines run it; R8 leaves it out of a release) with `WordEdgeTest` on the JVM and
 `WordEdgeIcuInstrumentedTest` on the emulator (compiled here, not run: no emulator); `LinkInTest`; and `NoAsciiWordBoundaryTest`,
-which fails on any regex `\b` in core or app main code (a plain string's `\\b` or a raw string's `\b`), except `DigestParser.kt`,
-whose edges plan PR 59 replaces (take it off the list then). Not verified on the phone: everything above beyond the emulator test.
+which fails on any regex `\b` in core or app main code (a plain string's `\\b` or a raw string's `\b`), with no exception
+(`DigestParser.kt` lost its `\b` in plan PR 59, D397). Not verified on the phone: everything above beyond the emulator test.
