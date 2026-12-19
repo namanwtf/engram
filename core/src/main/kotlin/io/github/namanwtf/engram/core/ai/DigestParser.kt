@@ -35,8 +35,11 @@ object DigestParser {
 
     private enum class Label { TITLE, SUMMARY, TODO }
 
-    /** The label words a line may start with, any case, with the colon (ASCII or full-width). */
-    private val LABEL = Regex("""^(title|summary|to-?\s?do)\s*[:：]\s*(.*)$""", RegexOption.IGNORE_CASE)
+    /**
+     * The label words a line may start with, any case, with the colon (ASCII or full-width). Spaces and tabs only, not `\s`: this
+     * pattern accepts, and ICU's wider `\s` would accept more on the phone than the tests check.
+     */
+    private val LABEL = Regex("""^(title|summary|to-?[ \t]?do)[ \t]*[:：][ \t]*(.*)$""", RegexOption.IGNORE_CASE)
     /**
      * A label word with its colon inside a part: a line of the data copied into the answer, or one planted to look like a part. No
      * word boundary before it, so "subtitle:" is refused too (D397: `\b` is ASCII on the JVM and Unicode on Android).
@@ -52,6 +55,13 @@ object DigestParser {
      *
      * No pattern here uses `\b`, `\d` or `\w`: on the JVM they are ASCII only, on Android (ICU) they are Unicode, so `refünd.com`
      * would be read differently on the phone than in the tests. Word edges are written out ([EDGE_BEFORE], [EDGE_AFTER]) (D397).
+     * `\s` is still used, but only in patterns that refuse, where ICU's wider match (every Unicode space) can only refuse more,
+     * never less: around a scheme's colon, around a MIME type, and in [LABEL_INSIDE]. [LABEL], which accepts, uses
+     * spaces and tabs only.
+     *
+     * The edge before a scheme word, `www.`, `data:` or `file:` is only "no letter or digit just before", so "hotel:" is not "tel:";
+     * a "-", "_" or a mark before one does not protect it (`-tel:+91...`, `x_upi:pay`, U+0301 `www.evil` are refused). An IPv4
+     * address needs only no digit or dot before it.
      */
     private val LINK = Regex(
         """(?i)\p{L}[\p{L}\p{N}+.\-]*:\s*//""" +
@@ -59,7 +69,7 @@ object DigestParser {
             """|${EDGE_BEFORE}data:(?:\s*,|\s*[a-z0-9.+\-]+/[a-z0-9.+\-]+\s*[,;])""" +
             """|${EDGE_BEFORE}file:/""" +
             """|${EDGE_BEFORE}www\.""" +
-            """|(?<![\p{L}\p{N}\p{M}_.\-])[0-9]{1,3}(?:\.[0-9]{1,3}){3}(?![0-9])""" +
+            """|(?<![\p{N}.])[0-9]{1,3}(?:\.[0-9]{1,3}){3}(?![0-9])""" +
             """|[\p{L}\p{N}\p{M}._\-]+@\p{L}[\p{L}\p{N}\p{M}.\-]*""",
     )
     /**
@@ -67,7 +77,7 @@ object DigestParser {
      * pay.рф), read on the [folded] copy; see [hasDomain] for the file names it lets through.
      */
     private val DOMAIN = Regex(
-        """$EDGE_BEFORE[\p{L}\p{N}](?:[\p{L}\p{N}\p{M}\-]*[\p{L}\p{N}\p{M}])?\.(\p{L}[\p{L}\p{M}]{1,23})$EDGE_AFTER""",
+        """[\p{L}\p{N}](?:[\p{L}\p{N}\p{M}\-]*[\p{L}\p{N}\p{M}])?\.(\p{L}[\p{L}\p{M}]{1,23})$EDGE_AFTER""",
     )
     /**
      * Everyday file extensions, none of them a top-level domain (checked against the ICANN section of the Public Suffix List; zip,
@@ -92,7 +102,7 @@ object DigestParser {
             val line = raw.trim()
             if (line.isEmpty()) continue
             val m = LABEL.matchEntire(line) ?: return null
-            val label = when (m.groupValues[1].lowercase().replace(Regex("""[\s-]"""), "")) {
+            val label = when (m.groupValues[1].lowercase().replace(Regex("""[ \t-]"""), "")) {
                 "title" -> Label.TITLE
                 "summary" -> Label.SUMMARY
                 else -> Label.TODO
@@ -229,8 +239,8 @@ object DigestParser {
         return false
     }
 
-    /** A word edge before: no letter, digit, mark, "_" or "-" just before (what `\b` means, the same on the JVM and on Android). */
-    private const val EDGE_BEFORE = """(?<![\p{L}\p{N}\p{M}_\-])"""
+    /** A word edge before: no letter or digit just before, the same on the JVM and on Android. A "-", "_" or mark is no edge. */
+    private const val EDGE_BEFORE = """(?<![\p{L}\p{N}])"""
     /** A word edge after: no letter, digit or mark just after. */
     private const val EDGE_AFTER = """(?![\p{L}\p{N}\p{M}])"""
 

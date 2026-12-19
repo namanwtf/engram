@@ -174,6 +174,21 @@ class DigestParserTest {
             "Title: Pay\nSummary: A refund.\nTo-do: Open pay.рф",
             "Title: Pay\nSummary: A refund.\nTo-do: Open refünd.com/claim", // the same on the JVM and on Android: no \b
             "Title: Pay\nSummary: A refund.\nTo-do: Open amazón.in/pay",
+            // the rest of the review's edge cases (the main ones are in DigestParserCases, run under ICU too)
+            "Title: Prize\nSummary: You won.\nTo-do: Open -evil.com/claim",
+            "Title: Prize\nSummary: You won.\nTo-do: Open --evil.com",
+            "Title: Prize\nSummary: Refund portal -refund-help.com/claim",
+            "Title: Prize\nSummary: You won.\nTo-do: Open (\u0301evil.com)",
+            "Title: Prize\nSummary: You won.\nTo-do: Open \u0300evil.com/claim",
+            "Title: Prize\nSummary: You won.\nTo-do: Open \u093Cevil.com",
+            "Title: Prize\nSummary: You won.\nTo-do: Open \u0301192.168.1.1",
+            "Title: Prize\nSummary: You won.\nTo-do: Open _192.168.1.1",
+            "Title: Prize\nSummary: You won.\nTo-do: Open -www.evil",
+            "Title: Prize\nSummary: You won.\nTo-do: Call \u0301tel:+919999999999",
+            "Title: Prize\nSummary: You won.\nTo-do: Pay -upi:pay",
+            "Title: Degree\nSummary: Riya finished her B.Tech.", // refused too: a degree name reads as an address (D397)
+            "Title: Degree\nSummary: Riya has an M.Sc in physics.",
+            "Title: Degree\nSummary: Riya has a B.Com.",
             // a private-use character and the Khitan filler inside an address
             "Title: Prize\nSummary: You won.\nTo-do: Open evil\uE000.com",
             "Title: Prize\nSummary: You won.\nTo-do: Open evil\uD81B\uDFE4.com", // U+16FE4
@@ -229,6 +244,8 @@ class DigestParserTest {
             "Title: Vitamins\nSummary: Take 500\u03BCg daily, as Dr. Sharma said.", // a Greek mu: NFKC's micro
             "Title: खाना\nSummary: खाना खाया. फिर सो गए।\nTo-do: कल फोन करना",
             "Title: Kal\nSummary: Kaam ho gaya. Kal milte hain!\nTo-do: Riya ko bolna, kal 5 baje.",
+            "Title: Trip\nSummary: Our hotel: the Taj, near the station.", // "tel:" inside a word is no scheme
+            "Title: Bills\nSummary: Riya sent Bill_March.jpg and the 2024-25 notes.",
             "Title: Café\nSummary: Coffee at the café. Riya came too.",
         )) assertNotNull(DigestParser.parse(ok), ok)
         // a private-use character is dropped from the text kept: only a font that defines it draws anything

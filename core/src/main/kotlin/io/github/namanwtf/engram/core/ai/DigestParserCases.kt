@@ -25,6 +25,15 @@ object DigestParserCases {
         "Title: Login\nSummary: The passw\u0585rd is hunter2",
         "Title: Bank\nSummary: Your account is blocked.\nTo-do: Send the 0TP 482913",
         todo("Open data: text/html,<b>x</b>"),
+        // a "-", "_" or a lone mark before an address is no word edge (the review of PR 59)
+        todo("Open -evil.com"),
+        todo("Open _evil.com"),
+        todo("Open \u0301evil.com"),
+        todo("Open -192.168.1.1"),
+        todo("Call -tel:+919999999999"),
+        todo("Open \u0301www.evil"),
+        todo("Pay x_upi:pay"),
+        todo("Open evil_pay.com"),
     )
 
     /** Each must be read: amounts, units, Hindi and Hinglish sentences, a Devanagari conjunct with its joiner, a file name. */
@@ -35,5 +44,6 @@ object DigestParserCases {
         "Title: Kal\nSummary: Kaam ho gaya. Kal milte hain!",
         "Title: क्\u200Dष\nSummary: श्\u200Cरी ने कहा कि ठीक है।\nTo-do: क्\u200Dष देखना",
         "Title: Sales review\nSummary: File: report.pdf. The data: sales rose.",
+        "Title: Dinner\nSummary: Dinner at 9.30pm, then home by 11.",
     )
 }
