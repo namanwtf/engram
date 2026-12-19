@@ -125,7 +125,7 @@ class BriefModel(private val c: AppController, private val scope: CoroutineScope
                     is LineRef.Loop -> {
                         val zone = Format.clock.zone
                         val tomorrow = java.time.Instant.ofEpochMilli(Format.clock.millis()).atZone(zone).toLocalDate().plusDays(1)
-                        loopFix(R.string.msg_brief_snoozed) { loops.snooze(ref.loopId, LoopsModel.snoozeUntil(tomorrow, zone)) }
+                        loopFix(R.string.msg_brief_snoozed) { loops.snooze(ref.loopId, snoozeUntil(tomorrow, zone)) }
                     }
                     else -> Unit
                 }
@@ -148,5 +148,10 @@ class BriefModel(private val c: AppController, private val scope: CoroutineScope
     fun save(s: BriefSettings) {
         _settings.value = s
         scope.launch { withContext(Dispatchers.IO) { Briefs.save(c.app, s) { c.vault.refreshBriefAsync() } } }
+    }
+
+    companion object {
+        /** A snooze ends on the morning of the day picked (06:00, as "tomorrow morning" of a pause, D146). */
+        fun snoozeUntil(day: java.time.LocalDate, zone: java.time.ZoneId): Long = day.atTime(6, 0).atZone(zone).toInstant().toEpochMilli()
     }
 }

@@ -16,7 +16,6 @@ class SeeAllCapturesTest {
         override fun tab(t: HomeTab) { calls += "tab:$t" }
         override fun filter(f: FeedFilter) { calls += "filter:$f" }
         override fun openItem(id: String) = Unit
-        override fun openPerson(id: String) = Unit
         override fun cardAction(card: Card, action: CardAction) = Unit
         override fun promiseDone(p: PromiseEntry) = Unit
         override fun loadMore() = Unit

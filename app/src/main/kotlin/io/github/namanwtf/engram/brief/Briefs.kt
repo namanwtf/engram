@@ -23,7 +23,6 @@ import io.github.namanwtf.engram.core.store.MemoryStore
 import io.github.namanwtf.engram.remind.Reminders
 import io.github.namanwtf.engram.setup.HealthSignals
 import io.github.namanwtf.engram.ui.common.labelRes
-import io.github.namanwtf.engram.ui.day.ResourcePhrases
 import java.time.ZoneId
 
 /**

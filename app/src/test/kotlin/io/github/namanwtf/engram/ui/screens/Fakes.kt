@@ -14,8 +14,6 @@ import io.github.namanwtf.engram.core.model.CardAction
 import io.github.namanwtf.engram.core.model.CardKind
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.Commitment
-import io.github.namanwtf.engram.core.model.Entity
-import io.github.namanwtf.engram.core.model.EntityType
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.Link
@@ -26,14 +24,7 @@ import io.github.namanwtf.engram.core.matters.Candidate
 import io.github.namanwtf.engram.core.matters.Reason
 import io.github.namanwtf.engram.core.matters.ReasonKind
 import io.github.namanwtf.engram.core.matters.Score
-import io.github.namanwtf.engram.core.people.LoopGroup
-import io.github.namanwtf.engram.core.people.LoopKind
-import io.github.namanwtf.engram.core.people.OpenLoop
-import io.github.namanwtf.engram.core.people.PersonSummary
 import io.github.namanwtf.engram.ui.common.PictureLoader
-import io.github.namanwtf.engram.ui.state.LoopActions
-import io.github.namanwtf.engram.ui.state.LoopsState
-import io.github.namanwtf.engram.ui.state.PersonDetail
 import io.github.namanwtf.engram.ui.state.ItemActions
 import io.github.namanwtf.engram.ui.state.LinkView
 import io.github.namanwtf.engram.ui.state.NotifyPrompt
@@ -154,41 +145,6 @@ object Fakes {
     private fun ranked(item: Item, vararg why: Reason) =
         Ranked(Candidate("fake", item.id, item.title, createdAt = item.createdAt), Score(1.0, why.toList()))
 
-    val people = listOf(
-        Entity("e-riya", EntityType.PERSON, "Riya", emptyList(), UserState.AUTO, 4),
-        Entity("e-arjun", EntityType.PERSON, "Arjun Mehta", emptyList(), UserState.AUTO, 2),
-    )
-
-    // open loops (D180): two with Riya, a missed call from Arjun, and a question you asked Arjun in a note
-    val riyaReply = OpenLoop(
-        "reply:i-shot", LoopKind.REPLY_OWED, "e-riya", "Riya", screenshot.id, "Are we still on for Friday dinner?", screenshot.createdAt,
-        source = CaptureSource.SCREENSHOT, why = listOf(Reason(ReasonKind.FROM_PERSON, "Riya")),
-    )
-    val riyaDeck = OpenLoop(
-        "mine:i-promise:1", LoopKind.MY_PROMISE, "e-riya", "Riya", promise.id, "send the deck", promise.createdAt,
-        dueAt = today + 6 * DAY + 18 * HOUR, app = "com.whatsapp", source = CaptureSource.NOTIFICATION,
-    )
-    val arjunCall = OpenLoop(
-        "call:i-call", LoopKind.MISSED_CALL, "e-arjun", "Arjun Mehta", "i-call", "Arjun Mehta", today - 3 * HOUR,
-        count = 2, localOnly = true, source = CaptureSource.CALL_LOG,
-    )
-    val arjunAsked = OpenLoop(
-        "asked:i-ask", LoopKind.I_ASKED, "e-arjun", "Arjun Mehta", "i-ask", "Can you share the January plan?", today - 16 * DAY,
-        probablyDone = true, closesAt = today + 5 * DAY, source = CaptureSource.MANUAL,
-    )
-    val loops = LoopsState(
-        loaded = true,
-        iOwe = listOf(
-            LoopGroup("e-arjun", "e-arjun", "Arjun Mehta", listOf(arjunCall)),
-            LoopGroup("e-riya", "e-riya", "Riya", listOf(riyaReply, riyaDeck)),
-        ),
-        owedToMe = listOf(LoopGroup("e-arjun", "e-arjun", "Arjun Mehta", listOf(arjunAsked))),
-    )
-    val riyaPage = PersonDetail(
-        PersonSummary(people[0].copy(aliases = listOf("Riya", "Riya S")), mentions = 4, calls = 3, recent = 5, lastContact = screenshot.createdAt, lastContactItemId = screenshot.id),
-        iOwe = listOf(riyaReply, riyaDeck), theyOwe = emptyList(), items = listOf(screenshot, promise), hasMore = true, importantId = "m-riya",
-    )
-
     val flightFacts = listOf(
         StoredExtraction("x1", flight.id, "booking", "Flight 6E 2134 BLR to DEL", 0, 40, 0.9f, "rules", today + 3 * DAY + 9 * HOUR + 40 * 60_000, mapOf("type" to "flight", "to" to "Delhi"), UserState.AUTO),
         StoredExtraction("x2", flight.id, "place", "Delhi", 50, 55, 0.8f, "rules", null, emptyMap(), UserState.AUTO),
@@ -269,12 +225,4 @@ class FakeItemActions : ItemActions {
     override val notifyPrompt: StateFlow<NotifyPrompt?> = MutableStateFlow(null)
     override fun notifyContinue() = Unit
     override fun notifyDismiss() = Unit
-}
-
-class FakeLoopActions : LoopActions {
-    override fun done(loop: OpenLoop) = Unit
-    override fun notALoop(loop: OpenLoop) = Unit
-    override fun snooze(loop: OpenLoop, day: LocalDate) = Unit
-    override fun stillOpen(loop: OpenLoop) = Unit
-    override fun openApp(loop: OpenLoop) = Unit
 }

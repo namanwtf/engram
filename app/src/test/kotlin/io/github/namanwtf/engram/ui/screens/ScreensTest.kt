@@ -10,6 +10,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
@@ -25,9 +27,6 @@ import io.github.namanwtf.engram.ui.home.HomeContent
 import io.github.namanwtf.engram.ui.item.ItemDetailContent
 import io.github.namanwtf.engram.ui.state.AuthProblem
 import io.github.namanwtf.engram.ui.lock.LockContent
-import io.github.namanwtf.engram.ui.people.OpenLoopsContent
-import io.github.namanwtf.engram.ui.people.PersonContent
-import io.github.namanwtf.engram.ui.state.PersonLoad
 import io.github.namanwtf.engram.ui.onboarding.FirstRunContent
 import io.github.namanwtf.engram.ui.settings.BackupActions
 import io.github.namanwtf.engram.ui.settings.BackupContent
@@ -52,7 +51,10 @@ import io.github.namanwtf.engram.ui.state.SearchState
 import io.github.namanwtf.engram.core.model.Card
 import io.github.namanwtf.engram.core.model.CardAction
 import io.github.namanwtf.engram.core.model.TranscriptInfo
+import io.github.namanwtf.engram.core.model.EntityType
+import io.github.namanwtf.engram.core.model.Link
 import io.github.namanwtf.engram.core.model.UserState
+import io.github.namanwtf.engram.ui.state.LinkView
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.theme.EngramTheme
 import androidx.compose.ui.platform.LocalDensity
@@ -121,7 +123,6 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
         override fun tab(t: HomeTab) = Unit
         override fun filter(f: FeedFilter) = Unit
         override fun openItem(id: String) = Unit
-        override fun openPerson(id: String) = Unit
         override fun cardAction(card: Card, action: CardAction) = Unit
         override fun promiseDone(p: PromiseEntry) = Unit
         override fun loadMore() = Unit
@@ -151,8 +152,8 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
     }
 
     @Composable
-    private fun Item(d: ItemDetail) {
-        ItemDetailContent(d.item.id, ItemLoad.Ready(d), FakeItemActions(), onBack = {}, onOpenPerson = {}, onGone = {})
+    private fun Item(d: ItemDetail, whyOpen: Boolean = false) {
+        ItemDetailContent(d.item.id, ItemLoad.Ready(d), FakeItemActions(), onBack = {}, onSearch = {}, onGone = {}, whyOpenInitially = whyOpen)
     }
 
     private val flightDetail = ItemDetail(Fakes.flight, Fakes.flightFacts, emptyList(), emptyList())
@@ -271,12 +272,15 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
     // TO-DOS (D281): the found promise with its date, one written by hand, one ticked off, and "+ Add a to-do"
     @Test fun itemTodos() = shoot("item-todos", devices = listOf(Device.PHONE)) { Item(todosDetail) }
 
-    @Test fun openLoops() = shoot("loops") {
-        OpenLoopsContent(Fakes.loops, FakeLoopActions(), onBack = {}, onOpenItem = {}, onOpenPerson = {}, onRetry = {})
-    }
-
-    @Test fun person() = shoot("person") {
-        PersonContent(PersonLoad.Ready(Fakes.riyaPage), FakeLoopActions(), onBack = {}, onOpenItem = {}, selectedItemId = null, onSplit = { _, _ -> }, onMore = {}, onImportant = {})
+    // "Why Engram noticed this" open at its end (D341): "Mentions Riya" searches for her; its "more" button holds what her page offered
+    @Test fun itemWhyPerson() = shoot("item-why-person", devices = listOf(Device.PHONE), before = {
+        rule.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.links_mentions, "Riya")).performScrollTo()
+    }) {
+        val riya = LinkView(
+            Link("l-riya", "item", Fakes.promise.id, "mentions", "entity", "e-riya", 0.9f, Fakes.promise.id, "x4", "extractor:rules", UserState.AUTO),
+            "Riya", "e-riya", EntityType.PERSON,
+        )
+        Item(todosDetail.copy(links = listOf(riya)), whyOpen = true)
     }
 
     @Test fun settings() = shoot("settings") { two ->

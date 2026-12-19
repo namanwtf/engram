@@ -56,7 +56,6 @@ fun EventEffects(models: SessionModels, nav: NavState, snackbar: SnackbarHostSta
                 is UiEvent.Share -> share(context, e.text) { models.controller.message(it) }
                 is UiEvent.SendToApp -> sendToApp(context, e, onSent = { models.controller.prefs.openInAtomNoteSeen = true }) { models.controller.message(it) }
                 is UiEvent.OpenInApp -> openInApp(context, e) { models.controller.message(it) }
-                is UiEvent.OpenApp -> openApp(context, e.packageName) { models.controller.message(it) }
                 UiEvent.AskNotifications -> host.askNotifications()
                 UiEvent.OpenAppSettings -> host.openAppSettings()
             }
@@ -124,16 +123,6 @@ private fun sendToApp(context: Context, e: UiEvent.SendToApp, onSent: () -> Unit
 /** Another app's own screen, by action, in that app's package only (Atom asks the person there whether Engram may use it). */
 private fun openInApp(context: Context, e: UiEvent.OpenInApp, onShown: (Int) -> Unit) {
     try { context.startActivity(Intent(e.action).setPackage(e.packageName)) } catch (_: ActivityNotFoundException) { onShown(R.string.ai_open_atom_failed) } catch (_: SecurityException) { onShown(R.string.ai_open_atom_failed) }
-}
-
-/**
- * An owed reply's app, opened on its own launch screen (D180): the package manager resolves the launch activity first (an explicit intent
- * to that one component; an app without one, or not visible to Engram, is not opened). Nothing is handed to it: the person replies there.
- */
-private fun openApp(context: Context, packageName: String, onShown: (Int) -> Unit) {
-    val launch = runCatching { context.packageManager.getLaunchIntentForPackage(packageName) }.getOrNull()
-    if (launch?.component == null) { onShown(R.string.msg_no_app); return }
-    try { context.startActivity(launch) } catch (_: ActivityNotFoundException) { onShown(R.string.msg_no_app) } catch (_: SecurityException) { onShown(R.string.msg_no_app) }
 }
 
 private fun share(context: Context, text: String, onShown: (Int) -> Unit) {

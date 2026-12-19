@@ -31,7 +31,7 @@ class TodoSectionShownTest {
 
     private fun show(item: Item) = rule.setContent {
         EngramTheme(dark = false) {
-            ItemDetailContent(item.id, ItemLoad.Ready(ItemDetail(item, emptyList(), emptyList(), emptyList())), FakeItemActions(), onBack = {}, onOpenPerson = {}, onGone = {}, onOpenDay = {})
+            ItemDetailContent(item.id, ItemLoad.Ready(ItemDetail(item, emptyList(), emptyList(), emptyList())), FakeItemActions(), onBack = {}, onSearch = {}, onGone = {})
         }
     }
 

@@ -163,7 +163,6 @@ interface HomeActions {
     fun tab(t: HomeTab)
     fun filter(f: FeedFilter)
     fun openItem(id: String)
-    fun openPerson(id: String)
     fun cardAction(card: Card, action: CardAction)
     fun promiseDone(p: PromiseEntry)
     fun loadMore()
@@ -204,8 +203,6 @@ interface HomeActions {
     fun feedback(r: Ranked, signal: Signal) {}
     fun openMatters() {}
     fun dismissMatters() {}
-    // the Day page (D153); a day's heading in Captures no longer opens it (D330)
-    fun openDay(date: java.time.LocalDate) {}
 }
 
 /** What Home shows of the setup guide and the health report: the quiet card ([progress] done of all) and the one line when something is wrong. */
@@ -218,10 +215,9 @@ data class HomeSetup(val progress: Pair<Int, Int>? = null, val problem: HealthPr
  */
 @Composable
 fun HomeScreen(
-    models: SessionModels, selectedItemId: String?, onOpenItem: (String) -> Unit, onOpenPerson: (String) -> Unit, onSettings: () -> Unit, onOpenBackup: () -> Unit,
+    models: SessionModels, selectedItemId: String?, onOpenItem: (String) -> Unit, onSettings: () -> Unit, onOpenBackup: () -> Unit,
     onOpenSetup: () -> Unit = {},
     onOpenMatters: () -> Unit = {},
-    onOpenDay: (java.time.LocalDate) -> Unit = {},
     onOpenPage: (SettingsPage) -> Unit = {},
     onAdd: () -> Unit = {},
     onHoldAdd: (Boolean) -> Unit = {},
@@ -246,7 +242,6 @@ fun HomeScreen(
         override fun tab(t: HomeTab) { home.tab.value = t }
         override fun filter(f: FeedFilter) = home.setFilter(f)
         override fun openItem(id: String) = onOpenItem(id)
-        override fun openPerson(id: String) = onOpenPerson(id)
         override fun cardAction(card: Card, action: CardAction) = home.onCardAction(card, action)
         override fun promiseDone(p: PromiseEntry) = home.promiseDone(p)
         override fun loadMore() = home.loadMore()
@@ -284,7 +279,6 @@ fun HomeScreen(
         override fun feedback(r: Ranked, signal: Signal) = home.feedback(r, signal)
         override fun openMatters() = onOpenMatters()
         override fun dismissMatters() = home.dismissMattersCard()
-        override fun openDay(date: java.time.LocalDate) = onOpenDay(date)
         override fun openOldShots() = onOpenPage(SettingsPage.OLD_SCREENSHOTS)
         override fun dismissOldShots() = home.dismissOldShots()
     }

@@ -15,10 +15,10 @@ class NavStateTest {
     private fun restore(saved: Any): NavState? = NavState.Saver.restore(saved)
 
     @Test fun aPlaceSurvivesSavingAndRestoring() {
-        val n = NavState(Dest.HOME, listOf(Detail.Person("p1"), Detail.Item("i1")))
+        val n = NavState(Dest.HOME, listOf(Detail.Brief(), Detail.Item("i1")))
         val back = restore(save(n))!!
         assertEquals(Dest.HOME, back.dest)
-        assertEquals(listOf<Detail>(Detail.Person("p1"), Detail.Item("i1")), back.stack.toList())
+        assertEquals(listOf(Detail.Brief(), Detail.Item("i1")), back.stack.toList())
         assertEquals(Detail.Item("i1"), back.top)
     }
 
@@ -27,28 +27,31 @@ class NavStateTest {
     }
 
     @Test fun onlyIdsAreSaved() {
-        val saved = save(NavState(Dest.HOME, listOf(Detail.Item("abc"), Detail.Person("def")))) as List<*>
-        assertEquals(listOf("HOME", "i:abc", "p:def"), saved)
+        val saved = save(NavState(Dest.HOME, listOf(Detail.Item("abc"), Detail.Item("def")))) as List<*>
+        assertEquals(listOf("HOME", "i:abc", "i:def"), saved)
     }
 
     @Test fun idsThatLookLikeOurEncodingSurvive() {
         // an id with a colon or the other prefix inside must come back as it went in
-        val n = NavState(Dest.HOME, listOf(Detail.Item("p:odd"), Detail.Person("i:odd:2")))
-        assertEquals(listOf<Detail>(Detail.Item("p:odd"), Detail.Person("i:odd:2")), restore(save(n))!!.stack.toList())
+        val n = NavState(Dest.HOME, listOf(Detail.Item("p:odd"), Detail.Item("i:odd:2")))
+        assertEquals(listOf<Detail>(Detail.Item("p:odd"), Detail.Item("i:odd:2")), restore(save(n))!!.stack.toList())
     }
 
-    @Test fun theOpenLoopsScreenRoundTrips() {
-        val n = NavState(Dest.HOME, listOf(Detail.Loops, Detail.Person("p1")))
-        assertEquals(listOf("HOME", "l:", "p:p1"), save(n))
-        assertEquals(listOf(Detail.Loops, Detail.Person("p1")), restore(save(n))!!.stack.toList())
-        // "l:" with anything after it is not ours
-        assertEquals(listOf<Detail>(), restore(listOf("HOME", "l:x", "l"))!!.stack.toList())
+    @Test fun aPlaceSavedOnAPageThatIsGoneComesBackOnWhatItWasOpenedFrom() {
+        // D340: a person, the open loops and a day were saved as "p:", "l:" and "d:"; they are dropped, what they were opened from stays
+        assertEquals(listOf<Detail>(Detail.Item("i1")), restore(listOf("HOME", "i:i1", "p:p1"))!!.stack.toList())
+        assertEquals(listOf<Detail>(Detail.Item("i1")), restore(listOf("HOME", "d:2026-12-11", "i:i1", "l:"))!!.stack.toList())
+        // on its own, Home with nothing open
+        val home = restore(listOf("HOME", "d:2026-12-11:e1"))!!
+        assertEquals(Dest.HOME, home.dest)
+        assertTrue(home.stack.isEmpty())
+        for (gone in listOf("p:p1", "l:", "d:2026-12-11", "d:2026-12-11:e1")) assertNull(decodeDetail(gone), gone)
     }
 
     @Test fun malformedDetailsAreDroppedNotFatal() {
-        val back = restore(listOf("SETTINGS", "i:", "p:", "x:1", "", "s:", "s:NOPE", "i:ok", "nonsense", "p:also-ok", "s:BACKUP"))!!
+        val back = restore(listOf("SETTINGS", "i:", "p:", "x:1", "", "s:", "s:NOPE", "i:ok", "nonsense", "i:also-ok", "s:BACKUP"))!!
         assertEquals(Dest.SETTINGS, back.dest)
-        assertEquals(listOf(Detail.Item("ok"), Detail.Person("also-ok"), Detail.Settings(SettingsPage.BACKUP)), back.stack.toList())
+        assertEquals(listOf(Detail.Item("ok"), Detail.Item("also-ok"), Detail.Settings(SettingsPage.BACKUP)), back.stack.toList())
     }
 
     @Test fun anUnknownDestinationFallsBackToHome() {
@@ -76,8 +79,8 @@ class NavStateTest {
     @Test fun movesBetweenDestinationsAndDetails() {
         val n = NavState(Dest.HOME, emptyList())
         n.select(Detail.Item("a"))
-        n.push(Detail.Person("b"))
-        n.push(Detail.Person("b")) // the same thing twice is not stacked twice
+        n.push(Detail.Settings(SettingsPage.BACKUP))
+        n.push(Detail.Settings(SettingsPage.BACKUP)) // the same thing twice is not stacked twice
         assertEquals(2, n.stack.size)
         assertTrue(n.back())
         assertEquals(Detail.Item("a"), n.top)
@@ -105,85 +108,13 @@ class NavStateTest {
         assertEquals(listOf<Detail>(Detail.Item("r1")), n.stack.toList())
     }
 
-    // ---- the Day page (D153) ----
-
     private val d1 = java.time.LocalDate.of(2026, 12, 11)
-    private val d2 = d1.plusDays(1)
 
-    @Test fun aDaySurvivesSavingAndABadDateIsDropped() {
-        val n = NavState(Dest.HOME, listOf(Detail.Item("i1"), Detail.Day(d1)))
-        assertEquals(listOf("HOME", "i:i1", "d:2026-12-11"), save(n))
-        assertEquals(listOf<Detail>(Detail.Item("i1"), Detail.Day(d1)), restore(save(n))!!.stack.toList())
-        assertNull(decodeDetail("d:"))
-        assertNull(decodeDetail("d:2026-13-40"))
-        assertNull(decodeDetail("d:yesterday"))
-    }
-
-    @Test fun aDayOpenedFromAMemoryShowsBesideItAndBackReturnsToIt() {
-        val n = NavState(Dest.HOME, listOf(Detail.Item("i1")))
-        n.openDay(d1)
-        assertEquals(Detail.Day(d1), n.day)
-        assertEquals(Detail.Day(d1), n.top)
-        // wide screen: the day in the list's place, the memory it came from beside it; back closes the day, not the memory
-        assertEquals(Detail.Item("i1"), n.besideDay)
-        assertEquals(false, n.besideDayCloses)
-        assertTrue(n.back())
-        assertNull(n.day)
-        assertEquals(Detail.Item("i1"), n.top)
-    }
-
-    @Test fun whatIsPickedInADayOpensBesideItAndMovingDayClosesIt() {
-        val n = NavState(Dest.HOME, emptyList())
-        n.openDay(d1)
-        assertNull(n.besideDay)
-        n.openFromDay(Detail.Item("a"))
-        n.openFromDay(Detail.Item("b")) // replaces "a": one thing beside the day at a time
-        assertEquals(listOf<Detail>(Detail.Day(d1), Detail.Item("b")), n.stack.toList())
-        assertEquals(Detail.Item("b"), n.besideDay)
-        assertTrue(n.besideDayCloses)
-        n.push(Detail.Person("p")) // a person from that memory stacks over it, still beside the day
-        assertEquals(Detail.Person("p"), n.besideDay)
-        n.moveDay(d2)
-        assertEquals(listOf<Detail>(Detail.Day(d2)), n.stack.toList())
-        n.openDay(d1) // a date tapped while a day is on top: the same place, another day
-        assertEquals(listOf<Detail>(Detail.Day(d1)), n.stack.toList())
-    }
-
-    @Test fun aDayFromSettingsLandsOnHome() {
-        val n = NavState(Dest.SETTINGS, listOf(Detail.Settings(SettingsPage.entries.first())))
-        n.openDay(d1)
+    @Test fun homeClosesWhateverIsOpen() {
+        val n = NavState(Dest.SETTINGS, listOf(Detail.Settings(SettingsPage.BACKUP)))
+        n.home()
         assertEquals(Dest.HOME, n.dest)
-        assertEquals(listOf<Detail>(Detail.Day(d1)), n.stack.toList())
-        assertNull(n.besideDay)
-    }
-
-    @Test fun theDaysFilterIsKeptAndOnlyItsIdIsSaved() {
-        val n = NavState(Dest.HOME, listOf(Detail.Day(d1)))
-        n.openFromDay(Detail.Item("a"))
-        n.filterDay("ravi kumar", "e1")
-        assertEquals(Detail.Day(d1, "ravi kumar", "e1"), n.day)
-        assertEquals(Detail.Item("a"), n.top, "filtering keeps what is open beside the day")
-        // a name is memory text: only the graph id goes into saved state, and the day finds the person again by it
-        assertEquals(listOf("HOME", "d:2026-12-11:e1", "i:a"), save(n))
-        assertEquals(Detail.Day(d1, personId = "e1"), restore(save(n))!!.day)
-        n.filterDay("asha", null) // a name only on a call: kept while the app runs, not saved
-        assertEquals(listOf("HOME", "d:2026-12-11", "i:a"), save(n))
-        n.filterDay(null, "ignored")
-        assertEquals(Detail.Day(d1), n.day)
-        n.filterDay("ravi kumar", "e1")
-        n.moveDay(d2) // another day starts with everyone
-        assertEquals(Detail.Day(d2), n.day)
-    }
-
-    @Test fun theSameDayIsNotOpenedTwice() {
-        val n = NavState(Dest.HOME, emptyList())
-        n.openDay(d1)
-        n.openFromDay(Detail.Item("a"))
-        n.openDay(d1) // the memory's date is the day it was opened from: back to that day
-        assertEquals(listOf<Detail>(Detail.Day(d1)), n.stack.toList())
-        n.openFromDay(Detail.Item("a"))
-        n.openDay(d2) // another date: a day over the memory, back returns to it
-        assertEquals(listOf<Detail>(Detail.Day(d1), Detail.Item("a"), Detail.Day(d2)), n.stack.toList())
+        assertTrue(n.stack.isEmpty())
     }
 
     @Test fun theBriefOpensOnHomeAndOnlyItsKindAndDateAreSaved() {

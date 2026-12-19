@@ -138,11 +138,10 @@
     <string name="brief_section_confirm">Started today</string>
     <string name="brief_section_tidy">To tidy</string>
     <string name="brief_section_tomorrow">Tomorrow</string>
-    <string name="brief_open_day">Open today</string>
-    <!-- After the first ten open loops of the morning brief: the rest are on the Open loops screen -->
+    <!-- After the first ten open loops of the morning brief: the rest are in Tasks on Home -->
     <plurals name="brief_more_loops">
-        <item quantity="one">%d more open loop</item>
-        <item quantity="other">%d more open loops</item>
+        <item quantity="one">%d more in Tasks</item>
+        <item quantity="other">%d more in Tasks</item>
     </plurals>
     <string name="brief_fix_done">Done</string>
     <string name="brief_fix_not_loop">Not a loop</string>
