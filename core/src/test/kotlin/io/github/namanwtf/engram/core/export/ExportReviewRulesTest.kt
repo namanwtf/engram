@@ -104,8 +104,8 @@ class ExportReviewRulesTest {
             listOf(Table.ENTITIES to entity, Table.ALIASES to listOf("P 1", "asha k")),
             listOf(Table.ENTITIES to entity, Table.LINKS to listOf("L-1", "item", "A1", "mentions", "entity", "P1", 1.0, "A1", null, "user", 1L, "confirmed")),
             listOf(Table.ENTITIES to entity, Table.LINKS to listOf("L1", "item", "A1", "mentions", "entity", "../P1", 1.0, "A1", null, "user", 1L, "confirmed")),
-            listOf(Table.COMMITMENTS to listOf("C1", "A1", "X;1", "outgoing", null, "send deck", null, "done", 0.9, 1L, "confirmed")),
-            listOf(Table.COMMITMENTS to listOf("C1", "A1", null, "outgoing", "", "send deck", null, "done", 0.9, 1L, "confirmed")),
+            listOf(Table.COMMITMENTS to listOf("C1", "A1", "X;1", "outgoing", null, "send deck", null, "done", 0.9, 1L, "confirmed", "rules")),
+            listOf(Table.COMMITMENTS to listOf("C1", "A1", null, "outgoing", "", "send deck", null, "done", 0.9, 1L, "confirmed", "rules")),
         )
         for (rows in cases) {
             val bytes = craft(p) { w -> w.row(Table.ITEMS, item); for ((t, v) in rows) w.row(t, v); w.end() }
@@ -120,7 +120,7 @@ class ExportReviewRulesTest {
         assertEquals(ExportException.Reason.DAMAGED, rejected(old))
         val b = fixture()
         Restorer(b.store).restore(ByteArrayInputStream(craft(p, schema = 9) { w -> w.row(Table.ITEMS, item); w.row(Table.COMMITMENTS, todo); w.end() }), p.words)
-        assertEquals(1, b.db.count("SELECT COUNT(*) FROM commitments WHERE id = 'C1' AND user_state = 'kept'"))
+        assertEquals(1, b.db.count("SELECT COUNT(*) FROM commitments WHERE id = 'C1' AND user_state = 'kept' AND origin = 'person'"))
         // a schema 8 file without one is still read as it is
         val c = fixture()
         Restorer(c.store).restore(ByteArrayInputStream(craft(p, schema = 8) { w -> w.row(Table.ITEMS, item); w.end() }), p.words)

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Extension
@@ -62,7 +63,10 @@ enum class SettingsPage(val titleRes: Int, val icon: ImageVector, val listed: Bo
     /** "Privacy and lock" (D303): the lock, other apps and the activity log are rows of its page. */
     PRIVACY(R.string.settings_privacy, Icons.Outlined.Shield),
     LOCK(R.string.settings_lock, Icons.Outlined.Lock, listed = false),
-    MODELS(R.string.settings_models, Icons.Outlined.Memory),
+    /** Atom's AI and how Engram reads text in pictures and voice (D370): one page instead of the AI section and Models. */
+    AI_READING(R.string.settings_ai_reading, Icons.Outlined.AutoAwesome),
+    /** The reading files (D374): from the Reading row of AI and reading, and from the setup guide, until reading is built in. */
+    MODELS(R.string.reading_files, Icons.Outlined.Memory, listed = false),
     LINK(R.string.privacy_apps, Icons.Outlined.Apps, listed = false),
     ACTIVITY(R.string.audit_log, Icons.Outlined.History, listed = false),
     /** The extras, each one switch, off for a new memory (D300). */
@@ -79,7 +83,7 @@ enum class SettingsPage(val titleRes: Int, val icon: ImageVector, val listed: Bo
 internal val SettingsGroups: List<Pair<Int?, List<SettingsPage>>> = listOf(
     null to listOf(SettingsPage.SETUP),
     R.string.settings_group_capture to listOf(SettingsPage.SOURCES, SettingsPage.SCREENSHOTS, SettingsPage.CALLS_PLACES),
-    R.string.settings_group_ai to listOf(SettingsPage.MODELS),
+    R.string.settings_group_ai to listOf(SettingsPage.AI_READING),
     R.string.settings_group_safety to listOf(SettingsPage.BACKUP, SettingsPage.PRIVACY, SettingsPage.EXTRAS),
     null to listOf(SettingsPage.FORGET),
 )
@@ -126,6 +130,7 @@ fun SettingsPageScreen(page: SettingsPage, models: SessionModels, onBack: (() ->
         SettingsPage.OLD_SCREENSHOTS -> OldScreenshotsScreen(models.shots, onBack)
         SettingsPage.BRIEFS -> BriefSettingsScreen(models.brief, onBack, onOpenSetup = { onOpenPage(SettingsPage.SETUP) })
         SettingsPage.SCREENSHOTS -> ScreenshotsScreen(models.shots, onBack) { onOpenPage(SettingsPage.OLD_SCREENSHOTS) }
+        SettingsPage.AI_READING -> AiReadingScreen(models.ai, models.controller.models, onBack, onOpenPage)
         SettingsPage.MODELS -> ModelsScreen(models.controller.models, onBack)
         SettingsPage.CALLS_PLACES -> CallsPlacesScreen(models.local, models.privacy, onBack)
         SettingsPage.SOURCES, SettingsPage.PRIVACY, SettingsPage.LOCK, SettingsPage.LINK, SettingsPage.ACTIVITY, SettingsPage.FORGET ->

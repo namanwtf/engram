@@ -6,6 +6,7 @@ import io.github.namanwtf.engram.core.model.Attachment
 import io.github.namanwtf.engram.core.model.CallType
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.Commitment
+import io.github.namanwtf.engram.core.model.CommitmentOrigin
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewCapture
@@ -116,7 +117,8 @@ class DayAssembler(private val store: MemoryStore) {
             db.query(q, listOf(w.from, w.to)) {
                 PromiseRow(
                     Commitment(it.getString(0), it.getString(1), it.getString(2), it.getStringOrNull(3), it.getString(4), it.getLongOrNull(5), it.getString(6),
-                        it.getDouble(7).toFloat(), UserState.parse(it.getString(8)), dueDayOnly = it.getInt(11) == 1),
+                        it.getDouble(7).toFloat(), UserState.parse(it.getString(8)), dueDayOnly = it.getInt(11) == 1,
+                        origin = CommitmentOrigin.parse(it.getString(12))),
                     it.getLong(9), it.getStringOrNull(10),
                 )
             }.forEach { promises.putIfAbsent(it.commitment.id, it) }
@@ -220,7 +222,7 @@ class DayAssembler(private val store: MemoryStore) {
         internal const val Q_EVENT_FACTS = "SELECT item_id, attrs FROM extractions WHERE item_id IN (%IDS%) AND extractor = ? AND user_state != 'rejected' ORDER BY created_at DESC"
 
         private const val PROMISE_COLS = "c.id, c.item_id, c.direction, c.entity_id, c.what, c.due_at, c.state, c.confidence, c.user_state, i.created_at, e.name, " +
-            CommitmentFacts.DAY_ONLY
+            CommitmentFacts.DAY_ONLY + ", c.origin"
         private const val PROMISE_KEPT = "c.user_state != 'rejected' AND c.state != 'dropped' AND i.state != 'archived'"
 
         /** Promises in what was kept in the day: by `items_created`, then `commitments_item`. */

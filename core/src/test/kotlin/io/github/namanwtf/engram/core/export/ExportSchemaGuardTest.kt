@@ -8,7 +8,8 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
- * Format 1 holds schemas 5 to 9 (schemas 6 and 7 only added tables, D145 and D170; schema 8 a table and a file kind, D193; schema 9 a user state, D285). This walks every table and column of a migrated store and checks that each one is either in the
+ * Format 1 holds schemas 5 to 9 (schemas 6 and 7 only added tables, D145 and D170; schema 8 a table and a file kind, D193; schema 9 a user state, D285),
+ * format 2 schema 10 (a commitment's origin, and the digests left out, D352). This walks every table and column of a migrated store and checks that each one is either in the
  * export or left out on purpose, so a migration that adds a table or a column cannot quietly drop data from exports: it fails here
  * until the column is exported (a new format) or put on the list below with the reason.
  */
@@ -23,6 +24,7 @@ class ExportSchemaGuardTest {
         "pending_confirmations" to "requests of other apps waiting on the old phone",
         "metrics" to "counters of the old phone",
         "forget_lock" to "a lock row, no data",
+        "digests" to "Atom's titles and summaries, made again from the text after a restore (D350, D352)",
     )
 
     /** The full-text table and the tables SQLite keeps for it: made again by analysis. */
@@ -42,8 +44,8 @@ class ExportSchemaGuardTest {
 
     @Test fun everyTableAndColumnIsExportedOrLeftOutOnPurpose() {
         assertEquals(
-            ExportFormat.FORMAT1_SCHEMA, Schema.VERSION,
-            "the schema moved on: decide what format 1 does with it (a new format, or new columns in this test's lists), then update FORMAT1_SCHEMA",
+            ExportFormat.SCHEMA, Schema.VERSION,
+            "the schema moved on: decide what the export does with it (a new format, or new columns in this test's lists), then update ExportFormat.SCHEMA",
         )
         val db = StoreFixture().db
         val exported: Map<String, List<Col>> = Table.entries.associate { it.sqlName to it.cols } + ("attachments" to FILE_COLS)

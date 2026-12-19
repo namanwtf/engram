@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- One Settings page, "AI and reading", replaces the AI part of Privacy and the Models page. It says whether Engram is using Atom's
+  on-device AI, Atom isn't set up for on-device AI, or Atom isn't installed, and has one switch, "Use Atom's AI", on by default.
+  Engram now asks Atom only for its on-device model, never a cloud model: the cloud choice, "My company allows work material in
+  cloud AI" and the "Work question" chip are gone. Your messages and notifications may now go to Atom's on-device model when you
+  tap Ask, Draft or Summarize; sensitive items, calls and places never go. If you had switched AI off, it stays off. Without Atom,
+  Ask and the Atom buttons on cards are not shown. Text in pictures and voice notes are still read by Engram on this phone: the
+  page says whether each works, and "Reading files" opens the import that used to be the Models page.
 - Fewer pages, as in Essential Space: the Day page, the person pages and the Open loops page are gone. A person's name on a capture
   searches for them. Under "Why Engram noticed this", ⋯ next to a person offers "About someone else", "This is not a person" and
   "Forget this person". The brief's day line opens Captures, and "N more in Tasks" opens For you. Tasks on Home now also lists missed calls
@@ -93,6 +100,9 @@
   - Restoring an export of a memory that used What matters turns it back on. The activity log says so.
   - The activity log no longer writes "Allowed" under a change of a setting.
 - After Forget everything, screenshots of Engram are allowed again, as for a new install. Before, the new memory hid them.
+- The memory moves to schema 10: room for the summaries Atom will make on the phone (none are made yet), and each to-do says
+  whether Engram's rules found it or you wrote or edited it. Exports are now format 2: an older Engram says such a file was made by
+  a newer Engram. Exports made by earlier versions still restore; to-dos you wrote by hand come back as yours.
 
 ## 0.5.2
 

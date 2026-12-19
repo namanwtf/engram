@@ -62,9 +62,10 @@
 - `:app` is Android: Keystore wrap, SQLCipher `SqlDb`, encrypted file store, capture sources, job scheduling, Compose UI, the
   bound provider service. The parts of a capture source that decide something are plain Kotlin in `:app` too, tested on the JVM:
   `NotificationRules` (what a notification becomes, or why it is skipped) and `PermissionFlow` (the guided request for an access).
-- AI from Atom: `:app` `link/AiClient` finds Atom's provider service, checks it, binds it for one request off the main thread and
-  unbinds; `ui/state/AiModel` holds the setting, the status and the running request (Ask on search, Draft reply and Summarize on
-  cards); answers live only in memory unless saved as a note. "Open in Atom" is an explicit share intent. Atom does not offer the
+- Atom's AI: `:app` `link/AiClient` finds Atom's provider service, checks it, binds it for one request off the main thread and
+  unbinds; every request is `on_device_only` (D370). `ui/state/AiModel` holds the one switch "Use Atom's AI", the status shown on
+  Settings > AI and reading (`ui/settings/AiReadingScreen`, D373) and the running request (Ask on search, Draft reply and Summarize
+  on cards, offered only with the switch on and Atom on the phone); answers live only in memory unless saved as a note. "Open in Atom" is an explicit share intent. Atom does not offer the
   role yet, so only the share works end to end. A fake provider for instrumented tests is in the debug source set only.
 - What matters: `:app` `ui/state/MattersModel` and `ui/matters/MattersScreen` (Settings > "What matters to me"); `HomeModel` ranks
   For you with `Ranker` and keeps each thing's candidate for "Not important" and "More like this"; `ui/home/Why` words the reasons.
@@ -143,7 +144,7 @@ A screenshot is kept with its full image and a small preview made at capture (`T
 at quality 60, an attachment of kind `thumb`, encrypted like every file). Its OCR job is read while charging (`OcrJobService`, 4204)
 or on "Read now", the newest of the last two days first, then the backlog, longest waiting first (`ScreenshotBacklog.order`).
 `ScreenshotBacklog.backlog(now)` says how many wait, how many were taken five or more days ago, and how many failed; the health report
-shows "n screenshots have waited 5 days for their text" from five days on, with "Read now" (or Models when no reading model is in),
+shows "n screenshots have waited 5 days for their text" from five days on, with "Read now" (or Reading files when no reading model is in),
 and failed readings with "Read again". `ShotsJobService` (4230, charging and battery not low, armed at unlock when needed, cancelled
 at lock) makes the previews of older screenshots (`PreviewSteps` tells a picture that cannot be decoded, remembered as a failed
 `preview` job, from a failure that may pass). After the person's setting (30, 60 or 90 days, or never; vault `meta`),
@@ -184,8 +185,9 @@ prepared-while-quiet are kept per day and shown in Settings > Privacy.
  Settings (gear): Set up Engram (steps, source health)
    You: What matters to me | Morning brief and night review (switches, times, lines or counts)
    What Engram keeps: Sources | Screenshots (reading, old images ──► Old screenshots you may not need) | Calls and places
-   Safety: Backup (words, export, restore while empty) | Privacy (screenshot switch, AI, numbers) | Lock
-   Advanced: Models | Other apps | Activity log;  Forget (red, last)
+   AI: AI and reading (Atom's status, Use Atom's AI, reading lines ──► Reading files)
+   Safety: Backup (words, export, restore while empty) | Privacy (screenshot switch, numbers) | Lock
+   Advanced: Other apps | Activity log;  Forget (red, last)
 ```
 
 `NavState` keeps a destination (Home or Settings) and a stack of opened things (item, Settings page, brief), ids, dates and a brief's kind only,
@@ -193,7 +195,7 @@ saved with the Activity; a saved day, person or open loops page (gone, D340) is 
 the opened thing side by side when the window is not compact (`WindowSizeClass`), else one at a time. The screens are split into a stateful wrapper and a stateless part (`HomeContent`, `ItemDetailContent`, `CapturePillContent`,
 `BriefContent`, `BackupContent`, `FirstRunContent`, `LockContent`,
 `RestoreContent`, `RecoveryContent`, and each Settings page: `SourcesPage`, `PrivacyPage`, `LockPage`, `LinkPage`, `ActivityPage`, `ForgetPage`,
-`CallsPlacesPage`, `ScreenshotsContent`, `BriefSettingsContent`, `SetupContent`, `MattersContent`, `ModelsContent`), which the JVM screenshot
+`CallsPlacesPage`, `ScreenshotsContent`, `BriefSettingsContent`, `SetupContent`, `MattersContent`, `AiReadingContent`, `ModelsContent`), which the JVM screenshot
 tests draw (docs/screens). The Settings pages are built from `ui/common/SettingsBlocks.kt` (`SettingsPage`'s list page, `SettingsGroup`,
 the rows, D220 to D224) and `ui/common/PageBlocks.kt` (the calm dialogs, D210); a Settings page's actions are an interface with no-op
 defaults (`PrivacyActions`, `CallsPlacesActions`, `ShotsActions`, ...).

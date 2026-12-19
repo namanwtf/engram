@@ -5,7 +5,7 @@ package io.github.namanwtf.engram.core.db
  * `PRAGMA user_version` holds the applied version.
  */
 object Schema {
-    const val VERSION = 9
+    const val VERSION = 10
 
     val MIGRATIONS: List<String> = listOf(
         """
@@ -372,6 +372,31 @@ object Schema {
         // damaged (D285). The one statement changes nothing.
         """
         UPDATE commitments SET user_state = user_state WHERE 0;
+        """.trimIndent(),
+        // 10: a capture's digest from Atom, and who wrote each commitment (D350, D351). `digests` holds only what Atom's on-device model
+        // made of an item (the rules' title and summary stay in items.auto_title and auto_summary): made again when input_hash (a hash of
+        // what it was made from) or template_v changes, never exported, forgotten with its item. `origin` says whose words a commitment
+        // is: the rules', Atom's, or the person's (written by hand, or edited). A hand-written to-do keeps user_state 'kept' (D281), the
+        // one marker the rules read; the trigger makes sure such a row is always the person's, so the two columns cannot disagree.
+        """
+        CREATE TABLE digests(
+            item_id TEXT PRIMARY KEY,
+            summary TEXT NOT NULL DEFAULT '',
+            title TEXT NOT NULL DEFAULT '',
+            engine TEXT NOT NULL,
+            model TEXT NOT NULL DEFAULT '',
+            input_hash TEXT NOT NULL,
+            template_v INTEGER NOT NULL,
+            created_at INTEGER NOT NULL
+        );
+        ALTER TABLE commitments ADD COLUMN origin TEXT NOT NULL DEFAULT 'rules';
+        UPDATE commitments SET origin = 'person' WHERE user_state = 'kept';
+        CREATE TRIGGER commitments_origin_insert BEFORE INSERT ON commitments
+            WHEN NEW.origin NOT IN ('rules', 'atom', 'person') OR (NEW.user_state = 'kept' AND NEW.origin != 'person')
+            BEGIN SELECT RAISE(ABORT, 'a commitment of no known origin, or a hand-written one that is not the person''s'); END;
+        CREATE TRIGGER commitments_origin_update BEFORE UPDATE OF origin, user_state ON commitments
+            WHEN NEW.origin NOT IN ('rules', 'atom', 'person') OR (NEW.user_state = 'kept' AND NEW.origin != 'person')
+            BEGIN SELECT RAISE(ABORT, 'a commitment of no known origin, or a hand-written one that is not the person''s'); END;
         """.trimIndent(),
     )
 

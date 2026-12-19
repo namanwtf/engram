@@ -20,7 +20,6 @@ import io.github.namanwtf.engram.ui.matters.MattersActions
 import io.github.namanwtf.engram.ui.matters.MattersContent
 import io.github.namanwtf.engram.ui.onboarding.RestoreContent
 import io.github.namanwtf.engram.ui.privacy.ActivityPage
-import io.github.namanwtf.engram.ui.privacy.AiSectionContent
 import io.github.namanwtf.engram.ui.privacy.CallsPlacesActions
 import io.github.namanwtf.engram.ui.privacy.CallsPlacesPage
 import io.github.namanwtf.engram.ui.privacy.ForgetPage
@@ -31,6 +30,7 @@ import io.github.namanwtf.engram.ui.privacy.ModelsContent
 import io.github.namanwtf.engram.ui.privacy.PrivacyActions
 import io.github.namanwtf.engram.ui.privacy.PrivacyPage
 import io.github.namanwtf.engram.ui.privacy.SourcesPage
+import io.github.namanwtf.engram.ui.settings.AiReadingContent
 import io.github.namanwtf.engram.ui.settings.SettingsList
 import io.github.namanwtf.engram.ui.settings.ExtrasContent
 import io.github.namanwtf.engram.ui.settings.SettingsPage
@@ -114,16 +114,12 @@ class SettingsScreensTest(private val device: ScreensTest.Device, private val da
 
     @Test fun privacy() = shoot("settings-privacy", devices = ScreensTest.Device.entries) { two ->
         InSettings(SettingsPage.PRIVACY, two) {
-            PrivacyPage(SettingsFakes.privacy, SettingsFakes.lock, privacyActions, onBack = if (two) null else ({}), onOpenPage = {}) {
-                AiSectionContent(SettingsFakes.aiSettings, AiStatus.NotInstalled, onMode = {}, onPersonal = {}, onCheck = {}, onApproval = {})
-            }
+            PrivacyPage(SettingsFakes.privacy, SettingsFakes.lock, privacyActions, onBack = if (two) null else ({}), onOpenPage = {})
         }
     }
 
     @Test fun privacyWithoutOtherApps() = shoot("settings-privacy-no-apps") {
-        PrivacyPage(SettingsFakes.privacy.copy(linkApps = emptyList(), pending = emptyList(), callers = emptyList()), SettingsFakes.lock, privacyActions, onBack = {}, onOpenPage = {}) {
-            AiSectionContent(SettingsFakes.aiSettings, AiStatus.NotInstalled, onMode = {}, onPersonal = {}, onCheck = {}, onApproval = {})
-        }
+        PrivacyPage(SettingsFakes.privacy.copy(linkApps = emptyList(), pending = emptyList(), callers = emptyList()), SettingsFakes.lock, privacyActions, onBack = {}, onOpenPage = {})
     }
 
     @Test fun extras() = shoot("settings-extras", devices = ScreensTest.Device.entries) { two ->
@@ -159,6 +155,21 @@ class SettingsScreensTest(private val device: ScreensTest.Device, private val da
     }
 
     @Test fun matters() = shoot("settings-matters") { MattersContent(SettingsFakes.matters, object : MattersActions {}, onBack = {}) }
+
+    // AI and reading (D370, D373): Atom ready on this phone, installed but not set up for on-device AI, and not installed
+
+    @Test fun aiReadingReady() = shoot("settings-ai-reading-ready", devices = ScreensTest.Device.entries) { two ->
+        InSettings(SettingsPage.AI_READING, two) { aiReading(AiStatus.Ready(SettingsFakes.atomInfo), onBack = if (two) null else ({})) }
+    }
+
+    @Test fun aiReadingNotSetUp() = shoot("settings-ai-reading-not-set-up") { aiReading(AiStatus.Ready(SettingsFakes.atomCloudOnly)) }
+
+    @Test fun aiReadingNotInstalled() = shoot("settings-ai-reading-not-installed") { aiReading(AiStatus.NotInstalled) }
+
+    @Composable
+    private fun aiReading(status: AiStatus, onBack: (() -> Unit)? = {}) = AiReadingContent(
+        SettingsFakes.aiSettings, status, SettingsFakes.reading, onUse = {}, onCheck = {}, onApproval = {}, onOpenFiles = {}, onBack = onBack,
+    )
 
     @Test fun models() = shoot("settings-models") { ModelsContent(SettingsFakes.models, ImportStep.Idle, object : ModelsActions {}, onBack = {}) }
 
