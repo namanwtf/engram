@@ -14,6 +14,9 @@
   English and Devanagari, with their PP-OCRv5 character lists. Nothing is pinned yet, so an import still asks you to type the
   first 8 characters of the file's SHA-256. A new manual workflow (Actions > Models) downloads the files, measures them, checks
   them against their publishers and runs them on an emulator on made-up screenshots and sounds; its results become the pins.
+- A home-screen widget with Note and Record: one tap opens the capture pill, as the app shortcuts do. It shows nothing from your
+  memory, so it works while Engram is locked, and it does nothing between taps. Settings > Sources has a "Home screen widget" row
+  that places it (or says how).
 - Fewer pages, as in Essential Space: the Day page, the person pages and the Open loops page are gone. A person's name on a capture
   searches for them. Under "Why Engram noticed this", ⋯ next to a person offers "About someone else", "This is not a person" and
   "Forget this person". The brief's day line opens Captures, and "N more in Tasks" opens For you. Tasks on Home now also lists missed calls

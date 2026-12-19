@@ -351,6 +351,25 @@ Settings tiles (Note, Record) and `ShortcutActivity` open it, with an explicit i
 - **Press and hold (D291)** adds no new reach: it records only while a finger is on "+" or the microphone inside Engram's own screen,
   and it never asks for the microphone during a hold (a hold without the permission records nothing and explains first).
 
+## The home-screen widget (D400 to D402)
+
+`CaptureWidget` puts two buttons, Note and Record, on the home screen. It is one more way to reach the same door as the app
+shortcuts, and adds no new reach:
+
+- **It shows nothing from the memory.** Its layout is two icons and two words from resources. It reads no capture, count, title or
+  setting, so it looks the same while Engram is locked, and anyone looking at the home screen learns only that Engram is installed.
+- **It passes only the mode.** Each button is a `PendingIntent.getActivity` with `FLAG_IMMUTABLE` on an explicit intent to
+  `ShortcutActivity` with one string extra, `mode` (`note` or `record`), exactly what the app shortcuts send. The launcher holding
+  the pending intents can neither fill in nor redirect them. `ShortcutActivity` then opens the pill with the mode and `manual`, as
+  above. What another app could do through the widget, it can already do by starting `ShortcutActivity` itself.
+- **It does nothing between taps.** `updatePeriodMillis` is 0 and `onUpdate` only sets the two pending intents: no polling, alarm,
+  job or service. Its receiver takes only `APPWIDGET_UPDATE` and is not exported: the system's AppWidget service reaches it as the
+  system. `manifest_check` fails the build if the widget or the pill is ever exported. No new permission.
+- Tests: `CaptureWidgetTest` (Robolectric), `CaptureInstrumentedTest.theWidgetIsInstalledWithNoUpdatePeriod` and
+  `theWidgetsButtonsOpenThePillInTheirModeWithNothingElse` (compiled here, not run: no emulator), `test_manifest_check.py`.
+- **Not verified on the phone:** the MagicOS launcher preview and resize, the pin request from Settings > Sources on MagicOS's
+  launcher, and that the system binds the unexported receiver there as on stock Android.
+
 ## After a screenshot: the notification and the note for it (D320 to D322)
 
 - **The notification shows nothing of the screenshot.** It says "Screenshot kept", with "Add a note" and "Add voice"; no picture, no
