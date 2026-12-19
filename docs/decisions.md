@@ -702,8 +702,9 @@ It states what a provider must do (treat data as untrusted, return text only, ke
 before a new caller, log, check the caller, no background work) and has a checklist. Section 5 says what Engram does; it is
 informative, not part of the contract. Section 7 of spec/cosmos-link-v1.md points to it.
 
-**D112. The provider is checked by package and certificate, and bound only for one request.** *(Still true. The binding for `ai.info`
-is adjusted by D373.)* The client finds services for the
+**D112. The provider is checked by package and certificate, and bound only for one request.** *(Still true for a tap's request. The
+binding for `ai.info` is adjusted by D373; the digests of captures share one binding per batch while Engram is open, D390, with every
+other guarantee here kept.)* The client finds services for the
 Link action whose meta-data offer the AI role, takes only Atom's package from the pinned allowlist (config/cosmos-trust.json, the
 same `ATOM_CERT_SHA256` fingerprint), compares the signing certificate SHA-256 before binding and again once connected, binds the
 explicit component, sends `initialize` and one request off the main thread, stops waiting at its deadline (45 s by default, never
@@ -2796,9 +2797,93 @@ carry (its records have a fixed field count), so the export moves to format 2 at
 tables, and `origin` as the last field of a commitment's record (`Col.since = 10`; a record is decoded with the columns of the file's
 own schema, `Table.colsAt`). The format byte and the `format` line move to 2, so an Engram that reads format 1 only refuses the file
 as made by a newer Engram, not as damaged. This build still reads format 1 (schemas 5 to 9): a commitment from it is restored with
-origin `person` when it is `kept` and `rules` otherwise, as the migration does. The writer also takes every `person` row (they are
-all judged already). A restore refuses as damaged an unknown origin, a `kept` row that is not `person`, a `person` row that is
+origin `person` when it is `kept` and `rules` otherwise, as the migration does. Every `person` row is taken, since none is `auto`
+(they are all judged already; D394 drops the writer's own clause for them, which said the same). A restore refuses as damaged an unknown origin, a `kept` row that is not `person`, a `person` row that is
 `auto`, and a record with the wrong number of fields for its format. `digests` is left out on purpose (the schema guard test lists
 it). docs/export-format.md says the same. Tested in `ExportOriginTest` (a round trip with a hand-written and an edited to-do and a
 digest, schema 9 and schema 8 files, format 2 records refused) and `ExportRejectTest` (versions of both formats, older and newer).
 Not verified on a phone: restoring a real backup made by 0.6 on the new build.
+
+## 2026-12-19 (Atom's digests of captures)
+
+**D390. Atom summarises captures while Engram is open, in one binding per batch (plan PR 9; supersedes D112's "one request, on a
+tap" for this use only).** With "Use Atom's AI" on (D370), each new or changed capture gets a digest from Atom's on-device model: a
+title, a summary of one to three sentences, and up to five to-dos (`AiTask.DIGEST`, wire task `summarize`, one capture per request,
+`deadline_ms` 30 000, `max_output_chars` 900, fixed English instructions asking for the language of the data,
+`AiTemplates.DIGEST_V` 1). The queue (`app/ai/DigestQueue`, the work in `core/ai/DigestWork`) runs only while Engram is unlocked,
+its main screen is in the foreground (`EngramApp.foreground`, set by the activity's start and stop) and the switch is on; at most
+`DigestWork.PER_OPENING` = 20 requests each time that becomes true (an opening: unlock, return to the foreground, the switch turned
+on), newest capture first, one at a time. It starts on an opening and after a change of the memory (a capture drained from the
+inbox, a picture read), two seconds later so the capture's own analysis is over. The moment any condition ends the run is cancelled:
+`AiModel.setUse(false)` tells the queue first, leaving the foreground and locking cancel it through the same flow, and locking also
+ends the session's models. Atom is bound once per run (`AiClient.batch`): locate and check the package and certificate, bind the
+explicit component, check again once connected, `initialize`, `ai.info` (an Atom with no `on_device` model is asked nothing:
+`cloud_refused`, "not set up"), then the requests, each with the certificate checked once more just before it, the audit row
+written first (D113) and the forget watch asked before the hand-over; then unbind. D112's other guarantees hold per request: the
+abandoned mark under a lock before the unbind (a request Engram gave up on never sends its data, even if an earlier call answers
+late), the two process-wide call threads, nothing held between batches. A batch never holds the binding past
+`AiClient.BATCH_HOLD_MS` (11 minutes: twenty requests and the set-up); in practice it ends when its requests are done. Errors of the
+provider or the binding (`busy`, `cloud_refused`, `approval_required`, `user_disabled`, `not_allowed`, an answer from the cloud,
+a missed deadline, Atom gone or replaced) end the batch, give back the capture's try, and are not retried in the same opening; an
+answer that is not a digest, too large, or Atom's own timeout counts one of the capture's three tries (`MAX_ATTEMPTS`), after which
+its job is marked failed and the rules' digest stays. Audit rows name the task `digest` (`AiTask.audit`), shown as "Summary of a
+capture" in the activity log. No alarm, wake lock, foreground service or polling: the queue is a coroutine of the open screens.
+Not verified on a phone: a real Atom (it has no AI role yet), how long twenty requests take, and the battery used; the instrumented
+tests against the debug build's fake provider are compiled, not run (no emulator).
+
+**D391. What waits for a digest, and when one is made again.** The store's analysis (`MemoryStore.analyze`, which every capture, edit,
+reading of a picture and transcript goes through) calls `DigestWork.queueIn` in its transaction: a digest made from other words
+(`Digests.inputHash` of title, text and the text read from pictures; a voice note's transcript is its text) or with another
+template is deleted, and the capture gets a pending job of kind `digest` unless it has a current one. A capture that may not go
+(`DigestWork.mayQueue`: sensitive, a call or a stay, or no words) has no job and no digest, so a capture later marked sensitive
+by an edit loses Atom's digest too. The queue checks again when it takes a job (`DigestWork.next`): a job for an item that is
+gone, may no longer be sent, or has a current digest is closed without a request, so the same words are never sent twice. A new
+model in Atom alone never makes a digest again (plan §4.3). Captures made before this build get no job until they are analysed
+again: asking about months of old captures, twenty per opening, would spend battery on what the person is not looking at. A
+restore analyses every capture, so they all wait again (digests are not exported, D350). "Summarise again" in a capture's menu
+(plan §4.2) is not built yet. Atom's words are not added to the search index or the vectors, and other apps never see them through
+Cosmos Link: search and Link find what was captured and what Engram's rules made, not what a model wrote.
+
+**D392. Atom's answer is read strictly; anything else keeps the rules' digest.** `DigestParser` takes only a "Title:" line, then a
+"Summary:" line, then at most five "To-do:" lines (blank lines aside; labels in any case, "To do"/"Todo" and a full-width colon
+accepted, "To-do: none" read as nothing to do). It refuses the whole answer for a line before, between or after them, a second
+title or summary, a label word inside a part (a line of the data copied in, or one planted to look like a part), a part over its
+limit (title 120, summary 600, to-do 200 characters) or an answer over 1,200 characters (`AiTask.DIGEST.keepChars` lets it see an
+answer longer than that rather than a cut one), a web address, the words of a secret (OTP, password, passcode, CVV, in English and
+Hindi) or anything `SensitivityRules` would call sensitive. Control and direction characters are dropped first. A capture that held a
+secret is never sent, so a digest that names one was made up or planted. What passes is shown as words, never followed.
+`DigestParserTest` fuzzes it with twenty thousand answers made of label words, injected orders, links, codes and noise.
+
+**D393. Atom's to-dos are Atom's, and each engine rewrites only its own rows.** A digest is kept with `digests.put` (engine `atom`,
+the model Atom named) in one transaction with its to-dos and the job's close, and only when the capture's words are still the ones
+sent (else the analysis of the new words queued it again, and the answer is dropped). Atom's to-dos are commitments of the person's
+own (`mine`), origin `atom`, `user_state` `auto`, with no fact, no due and no reminder (a model's date is not trusted to set an
+alarm). A new digest replaces only Atom's to-dos that are still open and untouched; one ticked off, deleted ("not a to-do" leaves
+it dropped) or edited (then the person's, D351) stays, and a to-do whose words any to-do of the capture already has, in any state,
+is not added. The rules' re-analysis (`Graph.replaceExtractions`) now drops and re-adds only their own untouched rows
+(`origin = 'rules' AND user_state = 'auto'`): never Atom's, never the person's, and never a row the person judged whatever its
+origin, since a row corrected before schema 10 still says `rules` (the PR 53 review). A rules' to-do with the same words as an open
+Atom to-do replaces it (the rules' one has the fact, its due and its "Why"), and the rules do not add one beside an Atom to-do the
+person ticked off or deleted. Atom's to-dos sit beside the rules' rather than replacing them, unlike plan §4.1: the rules' to-dos
+carry the dues, reminders and follow-ups that Atom's lack, and hiding them would lose a bill's due date whenever Atom answers. On
+the screen Atom's summary replaces the rules' one, which is where a model helps most. Tested in `DigestWorkTest`, among them a
+corrected rules row that survives an Atom digest and two re-analyses.
+
+**D394. No charging job asks Atom, and a person's row is never `auto`.** The plan let the existing charging jobs (D51) add `digest`
+"if it may, without new wake locks". It may not: a charging job runs with Engram in the background, often with the screen off and
+the memory locked, so asking Atom there would bind another app and run its model from the background, which D390's guarantee (bound
+only while Engram is open, let go at once on background or lock) rules out, and Atom's own consent screen (`approval_required`)
+could not be shown. So the digests wait for the next opening; the charging jobs are unchanged. Also from the PR 53 review: the
+export's commitment filter no longer has its own `OR origin = 'person'` clause. No writer makes a `person` row that is `auto`
+(`Todos.add` writes `kept`, `Todos.edit` `corrected`, Atom writes `atom`), the Restorer refuses one, and `user_state != 'auto'`
+already takes every row of the person's; keeping a clause for a row that cannot exist would let the two sides drift. Pinned by
+`DigestWorkTest.noWriterMakesARowOfThePersonsThatIsAuto` and `ExportOriginTest`.
+
+**D395. On the screen: Atom's digest first after the person's, one caption, no new switch.** A capture's title is the person's,
+else Atom's current one, else the rules', else its first line; its summary likewise (`Item.atom`, read with the item when its
+template is this build's). The capture's page says "✦ Summary by Atom · on this phone" under Atom's summary and "Summarising…"
+while the queue is asking about that capture; a tile or a row adds "✦ Atom" to its grey line (TalkBack: "summary by Atom").
+Settings > AI and reading shows, while the switch is on, "Summaries by Atom": how many captures have a current digest and how many
+wait, or "None yet". There is no new switch: "Use Atom's AI" governs the digests too, and its footer and "What Atom gets" now say
+so. Picture `item-atom-summary-*`; `settings-ai-reading-ready-*` shows the summaries line.
+

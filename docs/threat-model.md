@@ -558,9 +558,9 @@ reading says "Atom isn't installed" or "Atom isn't set up for on-device AI", Ask
   key is shown as "not the real Atom" and never bound. A debug build of Engram also trusts the debug build of Atom
   (`io.github.namanwtf.atom.debug`) when it is signed with the same debug key; that entry and its `<queries>` line exist only in
   debug builds (BuildConfig.DEBUG_TRUST, checked in CI on the release dex and manifest).
-- **The provider gets nothing more than the request.** Engram binds for one request and unbinds at once (and for `ai.info`: once per
-  run of the app when the AI and reading page is shown with the switch on, and on "Check again", D373); a binding never lasts more
-  than 60 seconds, Engram stops waiting at its own deadline, and nothing polls or runs in the background. Once Engram stops waiting
+- **The provider gets nothing more than the request.** For a tap's request Engram binds for that request and unbinds at once (and for
+  `ai.info`: once per run of the app when the AI and reading page is shown with the switch on, and on "Check again", D373); such a
+  binding never lasts more than 60 seconds (the digests' one binding for a batch is below), Engram stops waiting at its own deadline, and nothing polls or runs in the background. Once Engram stops waiting
   (deadline, Stop, a change of the setting, a lock) the exchange is marked abandoned before the unbind, and an abandoned exchange
   never sends the items, even if Atom answers `initialize` later (an instrumented test checks this). A provider that never answers
   can hold at most two threads of Engram (binder calls cannot be interrupted); it cannot make Engram wait past its deadline. Atom gets no Cosmos Link
@@ -584,6 +584,21 @@ reading says "Atom isn't installed" or "Atom isn't set up for on-device AI", Ask
   holds no item text, no question and no answer. Item ids are ULIDs and carry the time the item was made, so forgetting an item
   removes its id from every AI row in the same transaction (the count of items sent stays). Other Cosmos Link audit rows hold
   counts, not ids.
+- **Digests of captures (D390 to D394).** With the switch on, Engram also asks Atom for a title, a summary and up to five to-dos of
+  each new or changed capture, by itself, without a tap. The same rules hold: `on_device_only`, never a sensitive item, a call or a
+  stay, the certificate checked before and after binding and again before each request, an audit row before anything is sent, and
+  a forget during the request stops the hand-over or, after it, drops the answer. What is new: the requests are not started by a
+  tap, and one binding serves up to 20 of them. They run only while Engram is unlocked and its main screen is in the foreground, at
+  most 20 each time it is opened, and the binding is let go the moment Engram goes to the background, locks or the switch is turned
+  off (the run is cancelled; a request not yet handed over is never sent later). No alarm, wake lock, service or charging job asks
+  Atom anything (D393), so a locked or closed Engram never sends a capture. A capture whose words did not change is never sent
+  again. The answer is untrusted output made from untrusted text: it is read strictly (`DigestParser`: exactly the asked-for lines,
+  length limits, no label inside a part, no web address, nothing that names or looks like a secret) and discarded whole otherwise,
+  leaving the rules' digest. What is kept is shown as text, marked "Summary by Atom", never followed: no link is opened, nothing is
+  captured or sent from it, and Atom's to-dos are only to-dos (origin `atom`, no due, no reminder) that the person can edit or remove.
+  A planted capture can still make Atom write a misleading title, summary or to-do for that capture; it cannot reach another capture
+  (one capture per request), and the person's own title, summary and to-dos are never written over. The digest is kept in the
+  encrypted database (`digests`), forgotten with its capture and not exported. Not verified on a phone: a real Atom's answers.
 - **Open in Atom** shares an item's text to Atom's share screen with an explicit package, only when Atom is installed and passes the
   same package and certificate check, which runs again at the tap; it is offered for no sensitive item. After the share, the text is
   Atom's, under Atom's own settings, which may use a cloud model: this is the one way an item can reach a cloud model through Atom,
@@ -954,7 +969,12 @@ Atom on Android 11+, the share to Atom's share screen, answers from a real model
 models take. Since D370 every request is `on_device_only`: that is tested on the JVM (`AiOnDeviceRuleTest`: personal and work items
 go on the device, sensitive items, calls and stays never, a cloud answer is refused) and in the compiled instrumented tests against
 the fake (`everyRequestAsksForOnDeviceOnly`, `aCloudAnswerIsRefused`, `cloudRefusedIsAtomNotSetUp`, `aSensitiveItemIsNeverSent`,
-`aCallOrAStayIsNeverSent`); that a real Atom honours `on_device_only`, and the AI and reading page with a real Atom, are not verified.
+`aCallOrAStayIsNeverSent`); that a real Atom honours `on_device_only`, and the AI and reading page with a real Atom, are not verified. The digests' batch (D390) is tested on the JVM (`DigestWorkTest`: what waits, the cap, the
+same words never sent twice, errors that end a batch, a cancelled request, a forget or an edit during a request, Atom's to-dos
+beside the rules' and the person's; `DigestParserTest`: injected and malformed answers; `DigestQueueTest`: pause and resume) and in
+compiled, not run, instrumented tests against the fake (`aBatchBindsOnceForManyRequests`, `aBatchRequestStopsAtItsDeadline`,
+`aBatchIsLetGoAtOnceWhenEngramLocksOrLeaves`, `aBatchTakesCloudRefusedAsNotSetUp`, `anAtomWithNoOnDeviceModelIsAskedNothing`,
+`aCloudAnswerInABatchIsRefused`). Not verified: a real Atom, how long 20 requests take on a real phone, and the battery cost.
 
 Morning brief and night review (0.4.0): the digest's composition, caps and modes, the forget cascade on the digest, the scheduling
 rules (time zones, clock changes, skipping late briefs, one a day) and the fire-time decisions were tested on the JVM; the sealed file

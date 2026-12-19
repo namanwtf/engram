@@ -148,9 +148,22 @@ Engram is the first caller. This section describes it; it is not part of what a 
   offers Ask and the reply and follow-up cards offer Draft and Summarize; without Atom, nothing about AI is shown outside that page.
 - It looks for the provider only in Atom's package (and, in a debug build, Atom's debug build signed with the same debug key), checks
   the meta-data, the package and the certificate pinned in `config/cosmos-trust.json` (`ATOM_CERT_SHA256`), and binds the explicit
-  component only for a request the person tapped (Ask, Draft reply, Summarize) and for `ai.info`: once per run of the app when the
-  AI and reading page is shown with the switch on, and on "Check again". It unbinds right after the answer, never holds the binding
+  component for a request the person tapped (Ask, Draft reply, Summarize) and for `ai.info`: once per run of the app when the
+  AI and reading page is shown with the switch on, and on "Check again". It unbinds right after the answer, holds such a binding no
   longer than 60 seconds, and never polls.
+- It also asks for a digest of each new or changed capture (a title, a summary, and up to five to-dos), with task `summarize`, one
+  capture per request, `deadline_ms` 30 000. These requests run only while Engram is unlocked, in the foreground and the switch is
+  on, newest capture first, at most 20 each time Engram is opened. They share one binding: bind, check the certificate again,
+  `initialize`, `ai.info` (a provider that lists no `on_device` model is asked nothing), then the requests one at a time, each with
+  the certificate checked again just before it, then unbind. The binding is let go when the requests are done, and at once when
+  Engram goes to the background, locks, or the switch is turned off; a request Engram stopped waiting for never sends its data later.
+  `busy`, `cloud_refused`, `approval_required`, `user_disabled`, `not_allowed`, an answer from the cloud, or a missed deadline end
+  the batch, and the rest wait for the next opening. There are no alarms, wake locks, background services or jobs for it.
+- The digest answer must be exactly a "Title:" line, a "Summary:" line and up to five "To-do:" lines. Anything else (a line before
+  or after, a second title, a label inside a part, a web address, the words of a secret, more than about 1,200 characters) is
+  discarded whole, and Engram keeps its own rules' title, summary and to-dos. What it keeps is shown as the capture's title and
+  summary (marked "Summary by Atom") unless the person wrote their own, and the to-dos as the capture's to-dos marked as Atom's;
+  the person can edit or remove each. A capture whose words are unchanged is never asked about again, even when Atom's model changes.
 - It sends only items it chose with its own search: at most 8, at most about 24 KB of text, each text cut on a character boundary
   (never inside a UTF-8 sequence or a grapheme). The person's own notes and what other people wrote (notifications, messages) may go,
   since every request is on-device; an item of the `sensitive` class (codes, bank, card and health details) never does, and neither
@@ -160,8 +173,8 @@ Engram is the first caller. This section describes it; it is not part of what a 
   sent as `question`.
 - It shows the result as text only, with the cited items as chips that open them and a line saying which model answered and where.
   The result is not kept unless the person taps Save (then it is a typed note marked as from Atom). It never acts on the text.
-- It writes one audit row per `ai.generate` call: provider package, task, number of items and characters sent, their ids, the
-  privacy mode, where the provider says it ran, and the result or error.
+- It writes one audit row per `ai.generate` call (a digest's row names the task `digest`): provider package, task, number of items
+  and characters sent, their ids, the privacy mode, where the provider says it ran, and the result or error.
 - Until Atom ships this role, Engram also offers "Open in Atom" on an item: an explicit `ACTION_SEND` of the item's text to Atom's
   package, which works with released Atom today and is subject to Atom's own settings (it may use a cloud model).
 - Proposed, not part of the contract: reading the text in pictures and transcribing voice notes with the provider's on-device

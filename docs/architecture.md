@@ -67,6 +67,9 @@
   Settings > AI and reading (`ui/settings/AiReadingScreen`, D373) and the running request (Ask on search, Draft reply and Summarize
   on cards, offered only with the switch on and Atom on the phone); answers live only in memory unless saved as a note. "Open in Atom" is an explicit share intent. Atom does not offer the
   role yet, so only the share works end to end. A fake provider for instrumented tests is in the debug source set only.
+  Atom's digests of captures (D390 to D395): `:core` `ai/DigestWork` (what waits, the request, the strict `ai/DigestParser`, writing
+  the digest and Atom's to-dos) and `:app` `ai/DigestQueue`, which runs it while Engram is unlocked and in the foreground with the
+  switch on, at most 20 requests per opening, over one `AiClient.batch` binding that is let go on background or lock.
 - What matters: `:app` `ui/state/MattersModel` and `ui/matters/MattersScreen` (Settings > "What matters to me"); `HomeModel` ranks
   For you with `Ranker` and keeps each thing's candidate for "Not important" and "More like this"; `ui/home/Why` words the reasons.
 - Setup and health: `:app` `setup/SystemScreens` reads Android's answers (battery optimisation, screen lock) and opens settings pages
@@ -135,7 +138,8 @@ points back to the event or item it came from (`provenance`) with a `confidence`
 
 1. A source writes a sealed envelope (works locked). 2. On unlock, the envelope is opened and an `events` row plus an item
 are written in one transaction. 3. A job queue (`jobs` table) holds work: `extract` (rules, immediate), `ocr`, `transcribe`,
-`embed`. Heavy jobs run on demand or while charging, and only while unlocked. 4. Extraction output are rows with provenance;
+`embed`, `digest` (Atom's, only while Engram is open in the foreground, D390). Heavy jobs run on demand or while charging, and only
+while unlocked. 4. Extraction output are rows with provenance;
 the graph and cards are recomputed from them.
 
 ## Screenshots: read within a week, old images offered (D190 to D195)
