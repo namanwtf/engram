@@ -2,10 +2,13 @@
 
 ## Unreleased
 
-- One-time codes, passwords and PINs written in Hindi digits, or with Hindi words glued to the warning ("share mat karnaहै"), are
-  now marked sensitive on the phone exactly as in the tests, and a PIN in Hindi digits is no longer taken for an address's postal
-  code. A one-time code, in either kind of digit, is no longer shown in a list's line, a search result's line, the brief or the
-  screenshots to clear: they say "Sign-in or one-time code" or nothing, and the capture's own page still shows it.
+- One-time codes, passwords and PINs written in Hindi digits, with a Hindi word glued to the code's word or to the warning
+  ("आपकाotp 482913", "share mat karnaहै"), or in read text that lost its spaces ("YourOTP is 482913", "पासवर्डhunter22"), are now
+  marked sensitive, by the same rules on the phone as in the tests, and a PIN in Hindi digits is no longer taken for an address's
+  postal code. In a text about a secret, the code, PIN or password it holds, in either kind of digit, is no longer shown in a title,
+  a summary line, a to-do, a card, an open loop, the brief, a list's or a search result's line, or the screenshots to clear: a
+  question or a promise keeps its words without it ("Riya asked: Is the PIN?", "Share the OTP with you"), or says "Sign-in or
+  one-time code". To-dos saved before lose theirs in the background after the next unlock. The capture's own page still shows it.
 
 ## 0.6.0
 

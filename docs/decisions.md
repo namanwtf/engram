@@ -3170,17 +3170,55 @@ char literals, `\u` escapes), so a `"""` in a comment or a `"\b"` backspace no l
 The engine-sensitive cases above are in `WordEdgeCases`, run on the JVM and on the emulator (compiled here, not run). No existing
 test changed. Left: `\s` (D410). Not verified on the phone.
 
-*Addendum to D411 (a code's own digits, and the lines that fall back to the text).* A code's ungrouped forms (4 to 10 capitals and
-digits, and capitals and digits in groups) were still ASCII-only, though they make a secret: "Your OTP is ४८२९१३" was sensitive but
-not a token, so `hides` let a line holding it through. They now take a digit of any script (`[A-Z\p{Nd}]`, a digit required, as
-before); the year exclusion stays ASCII. Every line the rules build (`GistRules.titleOf`, the digest's summary and fallback lines)
-already went through `hides`; a question holding a code gives the secret title and no line too (a case says so). But some places fell
-back to the capture's raw text when the rules gave nothing: a list's title and the line under it (`headline`, `preview`, which
-`displaySummary` uses whenever the rules' summary is empty, as it always is for a secret, so "Hi\nYour OTP is 482913" showed the code
-under "Sign-in or one-time code" in ASCII digits too), the brief's title of a reminder, "Not important"'s list, the screenshots to
-clear, and the in-app search row's matched words. They now go through `SecretWords.titleFrom` (the secret title, in the text's
-language, when the line would show a code) or `lineFrom` (nothing). Search itself is unchanged: a Cosmos Link app granted the
-sensitive class still gets the snippet (`LinkOcrTextTest`); only Engram's own row hides it, and the capture's page shows the code.
-Atom's title and summary are never made for a sensitive capture (D371), so they cannot hold one unless the person marks it otherwise.
-Tests: the cases in `WordEdgeCases` (hides, every line of a digest, the fallbacks) and `SecretLinesTest` (app: the list's title,
-summary and search row, in both kinds of digit). Not verified on the phone.
+*Addendum to D411 (a code's own digits, what showed a code, and words glued to their neighbours).* A code's ungrouped forms (4 to
+10 capitals and digits, and capitals and digits in groups) were still ASCII-only, though they make a secret: "Your OTP is ४८२९१३"
+was sensitive but not a token, so `hides` let a line holding it through. They now take a digit of any script (`[A-Z\p{Nd}]`, a
+digit required, as before). The year a code is not (19xx, 20xx) stays ASCII on purpose: in a secret text "Valid till २०२६" is
+hidden while "Valid till 2026" is shown, which errs towards hiding (a case says so).
+
+What still showed a code, and what each place shows now (in a text that speaks of a secret; a line with a weak word right before a
+code, or giving a PIN or a password, everywhere, as before):
+- The rules' titles from a promise or a question ("Riya asked: Is the PIN 4821?", "You said you'd share the OTP 482913 with you")
+  and the summary's fact lines did not go through `hides`; only the date's title and the first lines did. A title from a booking,
+  a promise, a question or a deadline that would show a code is now the secret title (checked before the title is cut, so a cut
+  cannot leave half a code); a fact line is kept without the code ("Riya asked: Is the PIN?") or dropped.
+- To-dos: the digest's, and each promise's words as `Graph` stores them, held the code ("Share the OTP 482913 with you").
+  `SecretWords.withoutSecret` takes out each code that is not an amount and each secret's value, and keeps the verb ("Share the
+  OTP with you", "Give you the PIN", "Password bhej dunga"); the secret title when no letter is left or what is left still hides.
+  A promise's words are stored that way, so Home's tasks, the brief, the ranked list, the promise's open loop and the follow-up
+  card get them. To-dos stored by older rules (the rules' and Atom's, never the person's own) lose their codes when the item's gist
+  is made again: `GistRules.VERSION` is 3, so the existing background pass after an unlock reaches every item
+  (`Graph.hideCodesInTodos`). Until it has, Home's tasks, the brief, the ranked list, the open loops, and the follow-up card and its
+  draft take the code out as they show it, any code counting when the capture is marked sensitive. The Day page and an export read
+  the stored words. A promise's open loop is known by its stored words, so the loop of a promise that held a code gets a new id
+  once and a snooze or a "still open" on it is lost; a rejected promise finds its to-do by either form of its words.
+- A question's own text, which stays as found: the reply-owed card's words and its draft, and the question's open loop (Home, the
+  brief, the ranked list), now show it without the code; the card says "Riya asked you something" when nothing safe is left.
+- A secret's value that is not a code: "Is the password Hunter22?", "What is the wifi password, HOME2026guest?" and
+  "पासवर्डhunter22" held no token, so nothing hid them. A secret's word (password, passcode, PIN, OTP, code, and the Hindi ones)
+  with a value of up to 20 letters, digits and symbols with a digit in it, right after it or after "is", a colon, a comma or a dash,
+  now hides its line like a code, and is what `withoutSecret` takes out.
+- Places that fell back to the capture's raw text when the rules gave nothing: a list's title and the line under it (`headline`,
+  `preview`, which `displaySummary` uses whenever the rules' summary is empty, as it always is for a secret, so "Hi\nYour OTP is
+  482913" showed the code under "Sign-in or one-time code"), the brief's title of a reminder, "Not important"'s list, the
+  screenshots to clear, and the in-app search row's matched words. They go through `SecretWords.titleFrom` (the secret title, in the
+  text's language) or `lineFrom` (nothing). Search itself is unchanged: a Cosmos Link app granted the sensitive class still gets the
+  snippet (`LinkOcrTextTest`); only Engram's own row hides it. The capture's own page shows the code, its to-dos the stored words.
+  Atom's title, summary and to-dos are never made for a sensitive capture (D371).
+
+Words glued to their neighbours. `SecretWords`' edges, no letter or mark either side, missed a keyword glued to Hindi: "आपकाotp
+482913 है", "OTPहै 482913" and "हैOTP 482913" did not speak of a secret, so the list's title showed the code. A Latin word's edge
+is now no ASCII letter either side (D410's Latin edge without the digit, so "OTP482913" still counts, as it did); a Hindi word's
+is no Devanagari letter or sign, so Latin or digits glued after it count ("पिनhunter22"); "ओटीपी" and "पासवर्ड" take none, since
+no Hindi word holds them. Read text that lost its spaces was not even sensitive ("Hi\nYourOTP is 482913", "पासवर्डhunter22 है"):
+the Latin edge rejects the "r" before "OTP", as it must for "hotpot". So the acronyms OTP, CVV, CVC, MPIN, UPI PIN and PIN also
+match case by case, in capitals right after a lower-case letter or Devanagari: never after a capital or a digit, and never before a
+lower-case letter (`(?<![A-Z0-9])OTP(?![a-z])`), PIN before no letter at all ("PINK" is not one); "YourOTP" counts, "hotpot" and
+"HOTPOT" do not. The rule is in `SensitivityRules` (a rule for the acronyms, one for "पासवर्ड" and "ओटीपी" wherever they are)
+and in `SecretWords` (the strong words, the warning, the weak words, the phrases, a PIN or a password given, the word PIN, now with
+"पिन"); CVV, CVC and MPIN are strong words now. Both engines document the inline `(?-i:…)` and `\uhhhh` used for this.
+Tests: in `WordEdgeCases` (both engines), every line of the digest and every text a card, a draft, a loop or a stored promise
+shows for each of the reviewer's questions and promises, the glued and space-less texts, and the year line; `SecretTodosTest`
+(the store: titles, stored to-dos, cards, drafts and loops, and the remake of a to-do stored with a code); `SecretLinesTest`
+(app: the list's title, summary and search row). No existing test changed. Not verified on the phone; the ICU cases are compiled,
+not run (no emulator).
