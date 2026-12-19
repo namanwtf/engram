@@ -2994,16 +2994,17 @@ rows stay), and `Item.atom` is never read for a sensitive item (`markingADigeste
 to-dos now carry the "✦ Atom" mark the threat model and the spec described (picture `item-atom-summary-*`); an edited one is the
 person's and loses it.
 
-**D397. The digest parser's follow-up: more dots, blanks and look-alikes, and fewer false links.** A second review of D396 found
+**D397. The digest parser's follow-up: more dots, blanks and look-alikes, addresses in any script, and fewer false links.** A second review of D396 found
 answers that still passed. The fixes, each with a case in `DigestParserTest`:
 - The ideographic full stop (U+3002), its half-width form (U+FF61) and the small full stop (U+FE52) become a dot in the checks'
   copy, because a browser reads each as the dot of an address (`evil。com/claim` is refused).
 - Characters that draw nothing are dropped (`DigestParser.invisible`):
-  - The set is every format character (`\p{Cf}`), every unassigned code point (`\p{Cn}`), the blank Braille pattern U+2800, and
+  - The set is every format character (`\p{Cf}`), every unassigned code point (`\p{Cn}`), every private-use one (`\p{Co}`: only a
+    font that defines it draws it), the Khitan filler U+16FE4, the blank Braille pattern U+2800, and
     Unicode's whole Default_Ignorable_Code_Point set: 00AD, 034F, 061C, 115F–1160, 17B4–17B5, 180B–180F, 200B–200F, 202A–202E,
     2060–206F, 3164, FE00–FE0F, FEFF, FFA0, FFF0–FFF8, 1BCA0–1BCA3, 1D173–1D17A and E0000–E0FFF.
   - The checks' copy drops all of them. `evil` U+3164 `.com`, `evil` U+2800 `.com`, and the review of PR 59's `evil` + U+180B,
-    U+180F, U+FFF0, U+2065 or U+E0080 + `.com` are refused.
+    U+180F, U+FFF0, U+2065, U+E0080, U+E000 or U+16FE4 + `.com` are refused.
   - The kept text drops them too, except the zero-width joiner and non-joiner (Devanagari conjuncts need them) and the variation
     selectors FE00–FE0F and E0100–E01EF (they pick how an emoji is drawn; the checks never see them, so they open no gap).
 - Look-alikes:
@@ -3015,30 +3016,36 @@ answers that still passed. The fixes, each with a case in `DigestParserTest`:
   - The map is partial by design. It is not the full confusable skeleton of UTS #39, only the look-alikes a planted answer would
     reach for first. A letter it misses is often still caught by the mixed-script rule, and a false refusal costs only Atom's
     digest for that capture: the rules' digest stays.
-- False links:
-  - A title written with a dot and no space before a name is not an address (`DigestParser.undotted`, in the text as written,
-    before folding). The title is one of S, No, Nos, Dr, Mr, Mrs, Ms, St, Sr, Jr, Pvt, Ltd, Co, Rs, Sh, Shri, Smt, Kum, Prof, vs,
-    etc, Govt, Dept, Ref, Rd, Mt, Ft and approx, in any case. The name must be plain ASCII letters: a capital, then small letters
-    only, at least four in all, and not a real ending of four letters or more (`LONG_TLDS`: online, site, shop, live, link,
-    click, info, store, tech, space, website, club, life, world, today, news, cloud, email, page, blog, mobi, asia, name, host,
-    fund, cash, loan, bank, money and others). Nothing may follow but the end, a space not followed by "/", or a closing mark.
-    So "Dr.Sharma", "St.Mary's", "Smt.Devi" and "Govt.Hospital" are read.
-  - The first version of this rule (any word of the list before any ending) let real addresses through: `co.in`, `st.ly`,
-    `rs.app`, `ms.gd`, `govt.online`, `pvt.ltd`, `DR.COM`, full-width `ｄｒ．ｃｏｍ`, `dr.com.`, `dr.com /x` and `govt。online`
-    (the review of PR 59). Each is refused now, as are "Govt.Online", "Dr.Sharma/claim", "Dr.Sharma.com" and "Dr.Sharma /claim".
-  - The price is a few honest words: "S.No" and "Pvt.Ltd" are refused (.no and .ltd are real endings), and so is a name with a
-    dot after it, such as "Ask Dr.Sharma." at the end of a sentence (a trailing dot can end a real address). A refusal only
-    falls back to the rules' digest for that capture.
+- Addresses, and the honest words they cost:
+  - A word, a dot and an ending of 2 to 24 letters in any script is an address (`DOMAIN`): labels may hold letters, digits and
+    marks of any script, the ending letters and marks. Before the review of PR 59 only ASCII was read, so `café.com`,
+    `भुगतान.com/claim`, `evil.भारत`, `evil.中国`, `支付.com` and `pay.рф` passed; they are refused now.
+  - No title before a name is let through. A first version of this PR let a short word from a list (Dr, Smt, St, Pvt, Govt, ...)
+    before a dot through, which passed real addresses (`co.in`, `st.ly`, `rs.app`, `ms.gd`, `govt.online`, `pvt.ltd`, `DR.COM`,
+    `ｄｒ．ｃｏｍ`, `dr.com.`, `dr.com /x`, `govt。online`). A second version kept only a capitalised name of four letters or
+    more that was not in a list of long endings, and the review of PR 59 showed that list held about 120 of the 822 real endings
+    of that length: "Dept.Bond", "Co.Cyou", "St.Quest", "Rs.Monster", "Dr.Beauty", "Govt.Events" and "Govt.Hospital" are all
+    addresses anyone can register. So the exemption is gone. No list shipped in the app can tell a title-cased name from an
+    ending, and new endings keep being added. "Dr.Sharma", "Smt.Devi", "St.Mary's", "S.No" and "Pvt.Ltd" are refused, like
+    any address, as are two sentences joined with no space ("ho gaya.Kal"). A refusal only falls back to the rules' digest for
+    that capture; with a space after the dot ("Dr. Sharma", "खाना खाया. फिर") the words are read.
   - "Rs.18,000" has a digit after the dot, so it was never an address.
-  - A file name with an everyday extension is not an address either: pdf, doc, docx, xls, xlsx, ppt, pptx, jpg, jpeg, png, gif,
-    heic, webp, txt, csv, odt, ods, odp and rtf. None of them is a top-level domain, so "File: report.pdf" is read, even at the
-    end of a sentence. ".zip", ".mov" and ".md" are real endings and stay refused, and so does a path after the name
-    ("report.pdf/claim").
+  - A file name with an everyday extension is not an address: pdf, doc, docx, xls, xlsx, ppt, pptx, jpg, jpeg, png, gif, heic,
+    webp, txt, csv, odt, ods, odp and rtf. None of them is a top-level domain; this was checked against the ICANN section of the
+    Public Suffix List, where zip, mov and md are endings, so those stay refused. "File: report.pdf" is read, even at the end of a
+    sentence; a path or another dotted part after it ("report.pdf/claim", "report.pdf.com") is not.
   - "Amazon.in" stays refused: it is a real address, and a summary naming a shop needs no link.
   - `data:`, `file:` and `content:` were refused after any colon, so "The data: sales rose", "File: report.pdf" and "Its
-    content: two slides" were too. These three are now refused only in the shape of a link: `data:` directly followed by a MIME
-    type and then "," or ";", `file:` followed by "/", and `content://` (as every scheme with "//" is). Every other scheme is
-    unchanged.
+    content: two slides" were too. These three are now refused only in the shape of a link: `data:` followed by "," (`data:,hello`)
+    or by spaces, a MIME type and "," or ";" (`data: text/html,...`), `file:` followed by "/", and `content://` (as every scheme
+    with "//" is). Every other scheme is unchanged.
+  - No pattern uses `\b`, `\d` or `\w`. On the JVM of the tests they are ASCII only; on Android (ICU) they are Unicode, so
+    `refünd.com/claim` was refused by the tests but would most likely have passed on the phone. Word edges are written out as
+    lookarounds over letters, digits and marks, so both read the same; `refünd.com/claim` and `amazón.in/pay` are tested. The
+    label check inside a part has no edge before it at all ("subtitle:" is refused too). `\s` stays: the checks' copy is NFKC,
+    which turns other spaces into plain ones, and where Android's wider `\s` still differs it refuses more, not less. The other
+    patterns in `core/ai` use none of these for a check; `SensitivityRules` (`core/store`), which the parser also asks, does use
+    `\b` and is left for its own change.
   - The micro sign, and the Greek mu NFKC makes of it, count as a Latin u in the checks' copy, so "500µg" is read. Read as u, it
     can only make a check match, never hide a word from one.
 - Accepted on purpose: defanged or split addresses such as "claim-now[.]app", "claim-now dot app" or an address split across two

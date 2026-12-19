@@ -622,8 +622,9 @@ reading says "Atom isn't installed" or "Atom isn't set up for on-device AI", Ask
   every format, unassigned and default-ignorable character removed, full-width forms, ideographic full stops and look-alike letters (Cyrillic, Greek,
   Armenian, Latin IPA and small capitals) folded, and no word mixing Latin with Cyrillic, Greek, Armenian or Cherokee, D396 and
   D397; the look-alike list is partial by design, and a defanged address such as "claim-now[.]app" is let through as words, since
-  nothing opens it, as are a title before a capitalised name such as "Dr.Sharma" and a file name such as "report.pdf", while a
-  real ending such as "govt.online" or "S.No" is refused) and discarded whole otherwise, leaving the rules' digest. What is kept is shown as text, marked "Summary by Atom", never followed: no link is opened, nothing is
+  nothing opens it, as is a file name such as "report.pdf" (an extension that is no ending on the Public Suffix List), while an
+  address in any script ("café.com", "evil.भारत") and any word, dot and ending with no space, "Dr.Sharma" included, is refused;
+  word edges are written out, not `\b`, so the JVM tests and Android's ICU read alike) and discarded whole otherwise, leaving the rules' digest. What is kept is shown as text, marked "Summary by Atom", never followed: no link is opened, nothing is
   captured or sent from it, and Atom's to-dos are only to-dos (origin `atom`, marked "✦ Atom", no due, no reminder) that the person can edit or remove. A
   capture marked sensitive, by the rules or by hand, loses Atom's digest and its untouched to-dos at once.
   A planted capture can still make Atom write a misleading title, summary or to-do for that capture; it cannot reach another capture
