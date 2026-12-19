@@ -6,8 +6,9 @@
   capture, while Engram is open: newest first, at most 20 each time you open Engram, and never while it is locked or in the
   background. The capture's page shows Atom's summary with "✦ Summary by Atom · on this phone", and its tile and row a small
   "✦ Atom"; your own title and summary always come first, and Engram's own summary is kept whenever Atom gives none or an answer it
-  cannot read. Atom's to-dos sit with the capture's other to-dos; the ones you tick off, edit or delete stay as you left them.
-  Sensitive items, calls and places are never sent, and a capture is not sent again unless its words change. Settings > AI and
+  cannot read. Atom's to-dos sit with the capture's other to-dos, marked "✦ Atom"; the ones you tick off, edit or delete stay as
+  you left them. Sensitive items, calls and places are never sent, a capture you mark sensitive loses what Atom wrote for it, and a
+  capture is not sent again unless its words change. Settings > AI and
   reading says how many captures Atom has summarised and how many wait. Atom does not offer its AI to other apps yet, so on most
   phones today this shows "Atom isn't set up for on-device AI" and Engram's own summaries do the work.
 - One Settings page, "AI and reading", replaces the AI part of Privacy and the Models page. It says whether Engram is using Atom's

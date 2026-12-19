@@ -160,9 +160,9 @@ Engram is the first caller. This section describes it; it is not part of what a 
   `busy`, `cloud_refused`, `approval_required`, `user_disabled`, `not_allowed`, an answer from the cloud, or a missed deadline end
   the batch, and the rest wait for the next opening. There are no alarms, wake locks, background services or jobs for it.
 - The digest answer must be exactly a "Title:" line, a "Summary:" line and up to five "To-do:" lines. Anything else (a line before
-  or after, a second title, a label inside a part, a web address, the words of a secret, more than about 1,200 characters) is
-  discarded whole, and Engram keeps its own rules' title, summary and to-dos. What it keeps is shown as the capture's title and
-  summary (marked "Summary by Atom") unless the person wrote their own, and the to-dos as the capture's to-dos marked as Atom's;
+  or after, a second title, a label inside a part, a link of any kind, the words of a secret, more than about 1,200 characters,
+  each checked with invisible characters removed and full-width and look-alike letters folded) is discarded whole, and Engram keeps its own rules' title, summary and to-dos. What it keeps is shown as the capture's title and
+  summary (marked "Summary by Atom") unless the person wrote their own, and the to-dos as the capture's to-dos marked "✦ Atom";
   the person can edit or remove each. A capture whose words are unchanged is never asked about again, even when Atom's model changes.
 - It sends only items it chose with its own search: at most 8, at most about 24 KB of text, each text cut on a character boundary
   (never inside a UTF-8 sequence or a grapheme). The person's own notes and what other people wrote (notifications, messages) may go,

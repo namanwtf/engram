@@ -584,18 +584,20 @@ reading says "Atom isn't installed" or "Atom isn't set up for on-device AI", Ask
   holds no item text, no question and no answer. Item ids are ULIDs and carry the time the item was made, so forgetting an item
   removes its id from every AI row in the same transaction (the count of items sent stays). Other Cosmos Link audit rows hold
   counts, not ids.
-- **Digests of captures (D390 to D394).** With the switch on, Engram also asks Atom for a title, a summary and up to five to-dos of
+- **Digests of captures (D390 to D396).** With the switch on, Engram also asks Atom for a title, a summary and up to five to-dos of
   each new or changed capture, by itself, without a tap. The same rules hold: `on_device_only`, never a sensitive item, a call or a
   stay, the certificate checked before and after binding and again before each request, an audit row before anything is sent, and
   a forget during the request stops the hand-over or, after it, drops the answer. What is new: the requests are not started by a
   tap, and one binding serves up to 20 of them. They run only while Engram is unlocked and its main screen is in the foreground, at
   most 20 each time it is opened, and the binding is let go the moment Engram goes to the background, locks or the switch is turned
   off (the run is cancelled; a request not yet handed over is never sent later). No alarm, wake lock, service or charging job asks
-  Atom anything (D393), so a locked or closed Engram never sends a capture. A capture whose words did not change is never sent
+  Atom anything (D394), so a locked or closed Engram never sends a capture. A capture whose words did not change is never sent
   again. The answer is untrusted output made from untrusted text: it is read strictly (`DigestParser`: exactly the asked-for lines,
-  length limits, no label inside a part, no web address, nothing that names or looks like a secret) and discarded whole otherwise,
-  leaving the rules' digest. What is kept is shown as text, marked "Summary by Atom", never followed: no link is opened, nothing is
-  captured or sent from it, and Atom's to-dos are only to-dos (origin `atom`, no due, no reminder) that the person can edit or remove.
+  length limits, no label inside a part, no link of any kind, nothing that names or looks like a secret, all checked on a copy with
+  invisible characters removed, full-width forms and look-alike Cyrillic and Greek letters folded, and no word mixing Latin with
+  those scripts, D396) and discarded whole otherwise, leaving the rules' digest. What is kept is shown as text, marked "Summary by Atom", never followed: no link is opened, nothing is
+  captured or sent from it, and Atom's to-dos are only to-dos (origin `atom`, marked "✦ Atom", no due, no reminder) that the person can edit or remove. A
+  capture marked sensitive, by the rules or by hand, loses Atom's digest and its untouched to-dos at once.
   A planted capture can still make Atom write a misleading title, summary or to-do for that capture; it cannot reach another capture
   (one capture per request), and the person's own title, summary and to-dos are never written over. The digest is kept in the
   encrypted database (`digests`), forgotten with its capture and not exported. Not verified on a phone: a real Atom's answers.
@@ -971,7 +973,8 @@ go on the device, sensitive items, calls and stays never, a cloud answer is refu
 the fake (`everyRequestAsksForOnDeviceOnly`, `aCloudAnswerIsRefused`, `cloudRefusedIsAtomNotSetUp`, `aSensitiveItemIsNeverSent`,
 `aCallOrAStayIsNeverSent`); that a real Atom honours `on_device_only`, and the AI and reading page with a real Atom, are not verified. The digests' batch (D390) is tested on the JVM (`DigestWorkTest`: what waits, the cap, the
 same words never sent twice, errors that end a batch, a cancelled request, a forget or an edit during a request, Atom's to-dos
-beside the rules' and the person's; `DigestParserTest`: injected and malformed answers; `DigestQueueTest`: pause and resume) and in
+beside the rules' and the person's; `DigestParserTest`: injected and malformed answers, including links, secrets and labels hidden by zero-width, full-width or
+look-alike characters; `DigestQueueTest`: pause and resume) and in
 compiled, not run, instrumented tests against the fake (`aBatchBindsOnceForManyRequests`, `aBatchRequestStopsAtItsDeadline`,
 `aBatchIsLetGoAtOnceWhenEngramLocksOrLeaves`, `aBatchTakesCloudRefusedAsNotSetUp`, `anAtomWithNoOnDeviceModelIsAskedNothing`,
 `aCloudAnswerInABatchIsRefused`). Not verified: a real Atom, how long 20 requests take on a real phone, and the battery cost.

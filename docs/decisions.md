@@ -2836,7 +2836,7 @@ reading of a picture and transcript goes through) calls `DigestWork.queueIn` in 
 (`Digests.inputHash` of title, text and the text read from pictures; a voice note's transcript is its text) or with another
 template is deleted, and the capture gets a pending job of kind `digest` unless it has a current one. A capture that may not go
 (`DigestWork.mayQueue`: sensitive, a call or a stay, or no words) has no job and no digest, so a capture later marked sensitive
-by an edit loses Atom's digest too. The queue checks again when it takes a job (`DigestWork.next`): a job for an item that is
+by an edit, or by hand (D396), loses Atom's digest and its untouched to-dos too. The queue checks again when it takes a job (`DigestWork.next`): a job for an item that is
 gone, may no longer be sent, or has a current digest is closed without a request, so the same words are never sent twice. A new
 model in Atom alone never makes a digest again (plan §4.3). Captures made before this build get no job until they are analysed
 again: asking about months of old captures, twenty per opening, would spend battery on what the person is not looking at. A
@@ -2849,7 +2849,7 @@ Cosmos Link: search and Link find what was captured and what Engram's rules made
 accepted, "To-do: none" read as nothing to do). It refuses the whole answer for a line before, between or after them, a second
 title or summary, a label word inside a part (a line of the data copied in, or one planted to look like a part), a part over its
 limit (title 120, summary 600, to-do 200 characters) or an answer over 1,200 characters (`AiTask.DIGEST.keepChars` lets it see an
-answer longer than that rather than a cut one), a web address, the words of a secret (OTP, password, passcode, CVV, in English and
+answer longer than that rather than a cut one), a link of any kind (D396), the words of a secret (OTP, password, passcode, CVV, in English and
 Hindi) or anything `SensitivityRules` would call sensitive. Control and direction characters are dropped first. A capture that held a
 secret is never sent, so a digest that names one was made up or planted. What passes is shown as words, never followed.
 `DigestParserTest` fuzzes it with twenty thousand answers made of label words, injected orders, links, codes and noise.
@@ -2882,8 +2882,28 @@ already takes every row of the person's; keeping a clause for a row that cannot 
 **D395. On the screen: Atom's digest first after the person's, one caption, no new switch.** A capture's title is the person's,
 else Atom's current one, else the rules', else its first line; its summary likewise (`Item.atom`, read with the item when its
 template is this build's). The capture's page says "✦ Summary by Atom · on this phone" under Atom's summary and "Summarising…"
-while the queue is asking about that capture; a tile or a row adds "✦ Atom" to its grey line (TalkBack: "summary by Atom").
+while the queue is asking about that capture; a tile or a row adds "✦ Atom" to its grey line (TalkBack: "summary by Atom"), and so does
+each of Atom's to-dos on the capture's page (TalkBack: "to-do by Atom"; D396).
 Settings > AI and reading shows, while the switch is on, "Summaries by Atom": how many captures have a current digest and how many
 wait, or "None yet". There is no new switch: "Use Atom's AI" governs the digests too, and its footer and "What Atom gets" now say
 so. Picture `item-atom-summary-*`; `settings-ai-reading-ready-*` shows the summaries line.
 
+**D396. The review of PR 56: the parser's checks read a folded copy, and a capture marked sensitive by hand keeps nothing of
+Atom's.** The review sent `DigestParser` hostile answers that D392's checks let through: links with other endings (`pay.dev`,
+`bit.co/x`, `claim-now.app/win`), an IPv4 address, `upi://`, and links, secrets and labels hidden by one zero-width character
+(`pass` U+200B `word`, `O` U+200D `TP`, `evil` U+200B `.com`), a soft hyphen, full-width letters (`ｅｖｉｌ．ｃｏｍ`) or a Cyrillic "Т" in "Title:".
+`AiProtocol.clean` keeps those characters, and the checks read the cleaned text. Now every check reads a folded copy: NFKC, then
+every format character (`\p{Cf}`) removed, then the Cyrillic and Greek letters drawn like Latin ones made Latin. A word that mixes
+Latin with Cyrillic or Greek letters refuses the answer outright, since no honest digest in English, Hindi or Hinglish has one. The
+text kept is the answer as written, less every format character but the zero-width joiner and non-joiner, which Devanagari
+conjuncts need. A link is now any scheme with `//`, a scheme a phone opens without one (`upi:`, `intent:`, `tel:`, `mailto:`,
+`sms:`, `geo:`, `market:`, `whatsapp:`, `javascript:` and a few more), `www.`, any name with a dot and an ending of 2 to 24 letters,
+an IPv4 address, or a mail or UPI address. That also refuses honest words such as "St.Mary" written without a space; a false
+refusal only keeps the rules' digest. `DigestParserTest.injectedTextIsNeverObeyedOrKept` holds every case from the review, and the
+fuzz test adds zero-width, full-width and look-alike pieces, checked against a copy folded by the test itself. `clean` itself is
+unchanged: its other callers are outside this review. Also from the review: `updateItem` with only a new sensitivity did not run
+the analysis, so a capture marked sensitive by hand kept showing Atom's title, summary and to-dos. It now calls
+`DigestWork.queueIn`, which for an item that may not go deletes the digest and Atom's open, untouched to-dos (the person's own
+rows stay), and `Item.atom` is never read for a sensitive item (`markingADigestedItemSensitiveByHandTakesAtomsWorkAway`). Atom's
+to-dos now carry the "✦ Atom" mark the threat model and the spec described (picture `item-atom-summary-*`); an edited one is the
+person's and loses it.
