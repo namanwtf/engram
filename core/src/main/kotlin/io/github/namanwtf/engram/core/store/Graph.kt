@@ -269,10 +269,10 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
             "SELECT id, kind, value, span_start FROM extractions WHERE item_id = ? AND user_state = 'auto' AND extractor LIKE 'extractor:%' ORDER BY created_at, id", item.id,
         ) { "${it.getString(1)}\n${it.getString(2)}\n${it.getInt(3)}" }
         val oldCommitments = OldCommitments(
-            idsBy("SELECT id, direction, what FROM commitments WHERE item_id = ? AND user_state = 'auto' ORDER BY created_at, id", item.id) {
+            idsBy("SELECT id, direction, what FROM commitments WHERE item_id = ? AND $RULES_OWN ORDER BY created_at, id", item.id) {
                 "${it.getString(1)}\n${it.getString(2)}"
             },
-            db.query("SELECT extraction_id, id, state FROM commitments WHERE item_id = ? AND user_state = 'auto' AND extraction_id IS NOT NULL ORDER BY created_at, id", listOf(item.id)) {
+            db.query("SELECT extraction_id, id, state FROM commitments WHERE item_id = ? AND $RULES_OWN AND extraction_id IS NOT NULL ORDER BY created_at, id", listOf(item.id)) {
                 it.getString(0) to (it.getString(1) to it.getString(2))
             }.toMap(),
         )
@@ -280,8 +280,9 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
         db.execute("DELETE FROM extractions WHERE item_id = ? AND user_state = 'auto' AND extractor LIKE 'extractor:%'", listOf(item.id))
         db.execute("DELETE FROM links WHERE item_id = ? AND user_state = 'auto' AND how LIKE 'extractor:%'", listOf(item.id))
         // a promise the user already ticked off stays done when the text is analysed again
-        val finished = db.query("SELECT direction, what, state FROM commitments WHERE item_id = ? AND user_state = 'auto' AND state != 'open'", listOf(item.id)) { Triple(it.getString(0), it.getString(1), it.getString(2)) }
-        db.execute("DELETE FROM commitments WHERE item_id = ? AND user_state = 'auto'", listOf(item.id))
+        val finished = db.query("SELECT direction, what, state FROM commitments WHERE item_id = ? AND $RULES_OWN AND state != 'open'", listOf(item.id)) { Triple(it.getString(0), it.getString(1), it.getString(2)) }
+        // only the rules' own rows (D392): Atom's to-dos and every row the person wrote, edited or judged stay as they are
+        db.execute("DELETE FROM commitments WHERE item_id = ? AND $RULES_OWN", listOf(item.id))
         val rejected = db.query("SELECT kind, value, span_start FROM extractions WHERE item_id = ? AND user_state = 'rejected'", listOf(item.id)) { Triple(it.getString(0), it.getString(1), it.getInt(2)) }.toSet()
         val stored = ArrayList<Pair<String, Extraction>>()
         for (e in found) {
@@ -304,7 +305,13 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
         }
         // the rules' other to-dos (D314), from the facts as now stored, beside the promises: they keep their ids and ticks the same way
         for (t in ruleTodos()) addRuleTodo(item, t, oldCommitments)
-        for ((dir, what, state) in finished) db.execute("UPDATE commitments SET state = ? WHERE item_id = ? AND direction = ? AND what = ? AND state = 'open'", listOf(state, item.id, dir, what))
+        for ((dir, what, state) in finished) db.execute("UPDATE commitments SET state = ? WHERE item_id = ? AND direction = ? AND what = ? AND state = 'open' AND $RULES_OWN", listOf(state, item.id, dir, what))
+        // a to-do of Atom's that the rules now find too gives way to the rules' one, which has the fact, its due and its "Why"
+        db.execute(
+            "DELETE FROM commitments WHERE item_id = ? AND origin = 'atom' AND user_state = 'auto' AND state = 'open' AND lower(what) IN " +
+                "(SELECT lower(what) FROM commitments WHERE item_id = ? AND $RULES_OWN)",
+            listOf(item.id, item.id),
+        )
         relinkJudged(item, stored)
     }
 
@@ -397,8 +404,10 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
                 "SELECT COUNT(*) FROM commitments WHERE item_id = ? AND direction = 'mine' AND (" +
                     "(user_state != 'auto' AND (what = ? OR extraction_id = ?)) OR " +
                     "(user_state IN ('corrected', 'rejected') AND due_at IS NOT NULL AND due_at = ?) OR " +
-                    "(user_state = 'auto' AND what = ?))",
-                listOf(item.id, t.what, t.extractionId, t.dueAt, t.what),
+                    "($RULES_OWN AND what = ?) OR " +
+                    // one of Atom's with these words that the person ticked off or deleted: not made again beside it
+                    "(origin = 'atom' AND state != 'open' AND lower(what) = lower(?)))",
+                listOf(item.id, t.what, t.extractionId, t.dueAt, t.what, t.what),
             ) > 0) return
         val (oldId, state) = old.take("mine", t.what, t.extractionId)
         val id = oldId ?: Ids.new(now())
@@ -456,3 +465,10 @@ internal object CommitmentFacts {
     const val DAY_ONLY = "(CASE WHEN c.due_at IS NOT NULL AND ((x.kind = 'promise' AND x.attrs LIKE '%\"duePrecision\":\"day\"%') " +
         "OR (x.kind = 'date' AND x.attrs LIKE '%\"precision\":\"day\"%')) THEN 1 ELSE 0 END)"
 }
+
+/**
+ * The rows of `commitments` the rules may write over (D392): their own, untouched. Not Atom's (origin `atom`), not the person's (origin
+ * `person`), and not any row the person judged (`user_state` other than `auto`), whatever its origin: a row corrected under schema 9
+ * still says `rules`.
+ */
+private const val RULES_OWN = "origin = 'rules' AND user_state = 'auto'"
