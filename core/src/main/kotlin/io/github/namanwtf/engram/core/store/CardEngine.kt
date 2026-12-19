@@ -38,6 +38,8 @@ class DoneUndo internal constructor(
     internal val commitment: Pair<String, String>?,
     internal val item: Pair<String, String>?,
     internal val countedDay: String?,
+    /** A loop's mark in meta (key, value) that "done" cleared, for a loop ticked off on Home (D340): put back with the rest. */
+    internal val meta: Pair<String, String>? = null,
 )
 
 internal data class CardBefore(val id: String, val state: String, val actedAt: Long?, val snoozeUntil: Long?)
@@ -218,7 +220,18 @@ class CardEngine(private val store: MemoryStore) {
             u.commitment?.let { (id, state) -> if (state != "done") db.execute("UPDATE commitments SET state = ? WHERE id = ? AND state = 'done'", listOf(state, id)) }
             u.item?.let { (id, state) -> if (state != "done") db.execute("UPDATE items SET state = ? WHERE id = ? AND state = 'done'", listOf(state, id)) }
             u.countedDay?.let { store.metrics.unbump(Metrics.CARD_ACTED, it) }
+            u.meta?.let { (key, value) -> db.execute("INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO NOTHING", listOf(key, value)) }
         }
+    }
+
+    /**
+     * What marking the memory [itemId] done is about to change (a loop's "done" on Home, D340): the memory's state and every card made
+     * from it, which the next [refresh] may resolve. [meta]: the loop's mark that "done" clears.
+     */
+    internal fun beforeItemDone(itemId: String, meta: Pair<String, String>?): DoneUndo? {
+        val state = db.query("SELECT state FROM items WHERE id = ?", listOf(itemId)) { it.getString(0) }.firstOrNull() ?: return null
+        val cards = db.query("SELECT id FROM cards WHERE item_id = ?", listOf(itemId)) { it.getString(0) }
+        return DoneUndo(cardsBefore(*cards.toTypedArray()), commitment = null, item = itemId to state, countedDay = null, meta = meta)
     }
 
     /** A starting point for a message, never sent by Engram: the user edits it and sends it from the app they choose. */

@@ -13,6 +13,7 @@ import io.github.namanwtf.engram.core.model.CallType
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.search.Text
+import io.github.namanwtf.engram.core.store.DoneUndo
 import io.github.namanwtf.engram.core.store.Graph
 import io.github.namanwtf.engram.core.store.MemoryStore
 import kotlinx.serialization.json.Json
@@ -58,6 +59,29 @@ class OpenLoops internal constructor(private val store: MemoryStore) {
                 (filter.includeSnoozed || (marks[l.id] as? Mark.Snooze)?.let { it.until <= now } != false)
         }
         LoopList(ranker.rank(kept, now))
+    }
+
+    /**
+     * The loops that TASKS on Home lists themselves (D340): a missed call not returned and a question the owner asked, which no card
+     * stands for, so they had no list of their own once the open loops page went. A loop whose memory already has a card on Home
+     * ([cardItems], the cards' items) is left to that card. The usual order. Engram's own screen only: missed calls are local (D142),
+     * and nothing here is a card or reaches Cosmos Link.
+     */
+    fun forTasks(now: Long = store.now(), cardItems: Set<String> = emptySet()): List<OpenLoop> =
+        list(now, LoopFilter(includeLocal = true)).loops.filter { it.kind in TASK_KINDS && it.itemId !in cardItems }
+
+    /**
+     * "Done" on a loop that lives on its memory (a reply owed, a question asked, a missed call), with what puts it back: the memory's
+     * state, the cards made from it and the loop's mark ([io.github.namanwtf.engram.core.store.CardEngine.undoDone]). Null when there
+     * was no such open loop, or it is a promise (whose circle is [io.github.namanwtf.engram.core.store.CardEngine.promiseDone]).
+     */
+    fun doneWithUndo(id: String): DoneUndo? = synchronized(store.lock) {
+        val loop = get(id) ?: return null
+        if (loop.kind == LoopKind.MY_PROMISE || loop.kind == LoopKind.THEIR_PROMISE) return null
+        val mark = db.queryOne("SELECT value FROM meta WHERE key = ?", listOf(MARK_PREFIX + id)) { it.getString(0) }?.let { MARK_PREFIX + id to it }
+        val undo = store.cards.beforeItemDone(loop.itemId, mark) ?: return null
+        if (!done(id)) return null
+        undo
     }
 
     /** One loop by id, snoozed or not; null when it is closed or gone. */
@@ -509,6 +533,8 @@ class OpenLoops internal constructor(private val store: MemoryStore) {
         /** A promise whose date is more than this after it was made ages as if it had no date ("by 1 January 2099"; D183). */
         const val FAR_DATE_MS = 731 * OpenLoop.DAY
         internal const val MARK_PREFIX = "loop:"
+        /** The kinds TASKS lists as loops ([forTasks]); the others are there as cards or as promises. */
+        val TASK_KINDS: Set<LoopKind> = setOf(LoopKind.MISSED_CALL, LoopKind.I_ASKED)
         /** Meta: the version of the rules the owner's recent notes were last analysed with ([reanalyzeOwnerNotes]). */
         internal const val ASK_RULES_KEY = "ask_rules_v"
         /** The links that say who sent a memory: the rules' own, and one the person moved to someone else (D184). */
