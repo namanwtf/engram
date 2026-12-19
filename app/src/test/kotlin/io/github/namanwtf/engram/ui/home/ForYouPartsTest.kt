@@ -9,6 +9,7 @@ import io.github.namanwtf.engram.ui.state.PromiseEntry
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * The headline of For you counts what its sections hold (D270): "tasks" are all the tasks of TASKS, also those behind "N more" past the
@@ -26,6 +27,15 @@ class ForYouPartsTest {
         assertEquals(2, p.events, "the trip and tomorrow's date")
         assertEquals(listOf(Fakes.travelCard), p.travel)
         assertEquals(0, p.moreTasks)
+    }
+
+    @Test fun aMissedCallAndAQuestionAskedAreTasksAfterWhatIsDue() {
+        val p = ForYouParts(HomeState(loaded = true, cards = Fakes.cards, promises = Fakes.promises, loops = Fakes.loops, ranked = Fakes.ranked))
+        assertEquals(5, p.tasks.size, "the reply owed, two promises, the missed call and the question asked")
+        assertEquals("promise:k1", p.tasks.first().key, "what has a due time comes first")
+        assertEquals(setOf("loop:call:i-call", "loop:asked:i-voice:1"), p.tasks.map { it.key }.filter { it.startsWith("loop:") }.toSet())
+        assertEquals(0, p.moreTasks)
+        assertTrue(!HomeState(loaded = true, loops = Fakes.loops).forYouEmpty, "a loop alone is something to show")
     }
 
     @Test fun aDateTodayIsAnEventNotATask() {

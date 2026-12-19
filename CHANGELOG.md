@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Fewer pages, as in Essential Space: the Day page, the person pages and the Open loops page are gone. A person's name on a capture
+  searches for them. Under "Why Engram noticed this", ⋯ next to a person offers "About someone else", "This is not a person" and
+  "Forget this person". The brief's day line opens Captures, and "N more in Tasks" opens For you. Tasks on Home now also lists missed calls
+  you have not returned ("Call back Mom") and questions you asked someone ("You asked Arjun: …"); tap the circle to mark one done,
+  with Undo. "Forget this person" says how many captures its switch would forget. Calls and places stay, with
+  their own pages and the "Name this place?" card on Home. What others owe you still shows on each capture, under Why.
 - After a screenshot, a silent notification says "Screenshot kept" for 20 seconds, with "Add a note" and "Add voice". What you add
   joins that screenshot: your words become its note, your voice note plays on its page and its transcript becomes its text. The
   lock screen shows only "Screenshot kept". Switch it off in Settings > Screenshots, "Offer a note after a screenshot".
@@ -62,7 +68,6 @@
 - "See all" under the captures always opens every capture, also after you picked a tile such as Screenshots on the Captures tab.
 - "Not now" on a card of Home never hides it for longer than it said, even when the phone's clock is moved back.
 - The date row and its buttons are gone from the top of Home. "Lock Engram now" is in Settings, Privacy and lock.
-  A day still opens from a capture's date.
 - A memory's page reads more like Essential Space: the picture, the title and its pills, then a Summary card, your To-dos, your
   note (or the text, or the voice note), one row of buttons that apply (Add to calendar, Remind me, Open link), and, folded away,
   Text from image and Why Engram noticed this. Share, Edit, Open in Atom, Keep this image and Forget this are in the ⋮ menu at the

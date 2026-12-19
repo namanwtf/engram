@@ -746,19 +746,23 @@ granted, and nothing derived from them (a person in the graph, an entity, a link
 made where a shareable item could reach it. They are in the encrypted export, like everything else (D145). Pauses (D146) are kept as
 times only in the plain preferences, so someone who can read app data learns when Calls or Places were paused, not what was there.
 
-**Open loops and person pages (D180 to D186).** They are views over what is already in the vault; they add no source, no permission,
+**Open loops and people (D180 to D186).** The open loops page and the person pages are gone (D340); the loops stay in the brief, what
+others owe the owner stays on each capture under Why, and a person's corrections (about someone else, not a person, forget them)
+are under Why on a capture that mentions them (D341), with the same store calls and audit rows. Missed calls not returned and
+questions the owner asked are rows of TASKS on Home (D340), read for that screen only: anyone who sees the unlocked Home sees who
+called and was not called back, as the open loops page showed before; neither becomes a card, and a test checks that Cosmos Link's
+`cards.list`, `memory.search` and `memory.get` show nothing of them. The loops are views over what is already in the vault; they add no source, no permission,
 no network and no background work, and post nothing. A missed call becomes a loop only on the owner's screen: it is joined to a person
 at read time (calls stay out of the graph, D142), marked local-only, has no card, and no Cosmos Link tool or AI request reads loops
 (a test checks `cards.list` with a missed call open). Missed calls come only to a caller that asks for local-only loops
 (`LoopFilter.includeLocal`, false by default; Engram's own screens ask), and they are never given to the "What matters" ranking or
-its learning, so no caller's name or number reaches either (D185; tests in `LoopRulesTest`). "Open the app" for an owed reply starts that app's own launch screen with an
-explicit intent resolved first; nothing is filled in, typed or sent. Done and Not a loop change exported states (D183); snooze and
+its learning, so no caller's name or number reaches either (D185; tests in `LoopRulesTest`). The loops page's "Open the app" for an owed reply went with
+the page (D340): Engram no longer starts another app's launch screen. Done and Not a loop change exported states (D183); snooze and
 "Still open" marks are times in the meta table, keyed by item ids and a hash of a promise's text, not exported, and forgotten with the
 item, the person or everything (tests in `OpenLoopsTest`). Because they are not exported, a restore brings every loop back as if it
 had never been snoozed or kept open: a snoozed loop shows again, and one kept open by "Still open" past its age goes (D186).
 Text in a captured message is only matched by the rules; a question in it is a question to the owner, never an instruction. Splitting a memory to another person, renaming and merging keep provenance
-and are audited without names. Not verified without a real phone: which apps' launch screens open as expected on MagicOS (and
-whether an app hidden from the launcher can be opened at all), how dialers name calls in the call log and so how often a call
+and are audited without names. Not verified without a real phone: how dialers name calls in the call log and so how often a call
 finds its person, and how the rules do on the owner's real messages in Hindi and Hinglish.
 
 **Not verified without a real phone (calls and places).** Unit tests cover the reader against a fake call log and a fake store, the
@@ -793,17 +797,13 @@ it (the person, a linked app, a source), removes the reminder of what it forgot 
 the next unlock also drops reminders of items that are gone. Deleting the vault clears the book and every notification of Engram's.
 Alarms are armed again at boot and whenever a reminder is set, not at every start of the process.
 
-## The Day page
+## The Day page (removed)
 
-The Day page (D150 to D154) reads one day from the open memory when it is shown and keeps nothing: no cache, no file, no index of
-days beyond the two time indexes on columns the memory already had (D151). It shows calls and stays because it is Engram's own
-screen; it hands nothing to Cosmos Link, an AI request, a card or the people graph, and a name only on a call stays a filter chip.
-It posts no notification and schedules nothing. Its corrections are the store's existing ones, with their audit rows; a note
-typed on it is a typed note under the typed notes' switch (D152). The saved navigation state gains a date (the day open) and, when
-the day is filtered to a person of the people graph, that person's id; never a name, and nothing of what the day holds. A note being
-typed on the page is not saved with the Activity either. Anyone who can see the unlocked screen sees a whole day at once, calls and places included: the same as
-the item screens, gathered in one place. If the time indexes cannot be made (a full phone), the memory opens without them; the
-activity log notes it with the error's class only.
+The Day page (D150 to D154) is gone (D340). What it was built on stays: `core/day` reads one day from the open memory for the
+brief's day sentence and keeps nothing (no cache, no file, no index of days beyond the two time indexes on columns the memory
+already had, D151). If the time indexes cannot be made (a full phone), the memory opens without them; the activity log notes it
+with the error's class only. The saved navigation state no longer holds a date of a day open or a person's id: a place saved by an
+older version with a day, a person or the open loops page open is dropped when read, so nothing of it outlives the update.
 
 ## Setup and source health
 

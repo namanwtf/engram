@@ -71,6 +71,14 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
         r
     }
 
+    /** How many items [forgetEntity] with `withItems` forgets: the number "Forget this person" says on its switch (D341). */
+    fun countItemsOf(entityId: String): Int = synchronized(store.lock) { itemsOf(entityId).size }
+
+    /** Every item that mentions [entityId], whatever its state and whatever the user said about the link. */
+    private fun itemsOf(entityId: String): List<String> =
+        (db.query("SELECT DISTINCT src_id FROM links WHERE dst_type = 'entity' AND dst_id = ? AND src_type = 'item'", listOf(entityId)) { it.getString(0) } +
+            db.query("SELECT DISTINCT item_id FROM commitments WHERE entity_id = ?", listOf(entityId)) { it.getString(0) }).distinct()
+
     /**
      * Forgets a person (or organisation, or place). Always: the entity, its aliases, links and commitments, the cards about them, the
      * extracted facts that name them and their name in the full-text index. With [withItems] the items that mention them go too.
@@ -81,9 +89,7 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
         val row = db.query("SELECT name, norm FROM entities WHERE id = ?", listOf(entityId)) { it.getString(0) to it.getString(1) }.firstOrNull()
             ?: return ForgetReport(0, 0)
         val names = (listOf(row.second, Text.normName(row.first)) + store.graph.aliases(entityId)).filter { it.isNotEmpty() }.toSet()
-        // every item that mentions it, whatever its state and whatever the user said about the link
-        val items = (db.query("SELECT DISTINCT src_id FROM links WHERE dst_type = 'entity' AND dst_id = ? AND src_type = 'item'", listOf(entityId)) { it.getString(0) } +
-            db.query("SELECT DISTINCT item_id FROM commitments WHERE entity_id = ?", listOf(entityId)) { it.getString(0) }).distinct()
+        val items = itemsOf(entityId)
         if (withItems) {
             val r = forgetItems(items, "entity")
             db.transaction {

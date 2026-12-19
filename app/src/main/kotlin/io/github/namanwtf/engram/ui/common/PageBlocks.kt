@@ -73,7 +73,7 @@ import top.yukonga.miuix.kmp.window.WindowDialog
 // a white card, a quiet row that folds something away, and a calm dialog. Drawn with miuix, 48 dp targets, named for TalkBack.
 
 /**
- * A secondary page in the HyperOS look (the Day page, a brief): miuix's large title on the grey page, which folds into the bar as
+ * A secondary page in the HyperOS look (a brief, a Settings page): miuix's large title on the grey page, which folds into the bar as
  * the content scrolls (the content's scrolling reaches the bar through nested scrolling, so [content] only has to scroll), a back
  * arrow when [onBack] is given, and round [actions] on the right ([PageIconButton]).
  */
@@ -385,7 +385,7 @@ fun extractionIcon(kind: String): ImageVector? = when (kind) {
 }
 
 /**
- * One row of a white card that is drawn row by row in a lazy list (search results, the Day page): the [index]th of [count] rows gets
+ * One row of a white card that is drawn row by row in a lazy list (search results on Home, a brief): the [index]th of [count] rows gets
  * the card's white and, when it is the first or the last, the card's round corners, so the rows read as one [GroupCard] while the list
  * still only draws what is on screen.
  */

@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.Checklist
-import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.runtime.Composable
@@ -63,13 +62,14 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 /** Where a line of the brief leads (D164). */
 interface BriefNav {
     fun openItem(id: String)
-    fun openDay(date: LocalDate)
+    /** The day's line: Home's Captures tab, every capture by day (the Day page is gone, D340). */
+    fun openCaptures()
     /** A Settings page named by [Pages] ("setup", "backup", ...). */
     fun openPage(page: String)
     fun openSettings()
     fun switchTo(kind: BriefKind)
-    /** Part 7's Open loops screen, for the loops past the first ten. */
-    fun openLoops()
+    /** The loops past the first ten: Home's For you, where TASKS are (the open loops page is gone, D340). */
+    fun openTasks()
 }
 
 /**
@@ -181,9 +181,8 @@ private fun BriefList(kind: BriefKind, date: LocalDate, rows: List<BriefRow>, mo
             val section = rows.filter { it.line.kind in kinds }
             if (section.isEmpty()) continue
             val loops = title == R.string.brief_section_loops && more > 0
-            val day = title == R.string.brief_section_day
             // the link at the end of a section is the last row of its card
-            val count = section.size + if (loops || day) 1 else 0
+            val count = section.size + if (loops) 1 else 0
             item(key = "h$title") { SectionLabel(stringResource(title), Modifier.padding(top = 8.dp)) }
             // keys are unique even for two identical events
             items(section.size, key = { i -> "${section[i].line.kind}:${section[i].line.key}:$i" }) { i ->
@@ -195,13 +194,7 @@ private fun BriefList(kind: BriefKind, date: LocalDate, rows: List<BriefRow>, mo
             if (loops) item(key = "more-loops") {
                 Column(Modifier.cardSlice(count - 1, count, card)) {
                     RowDivider()
-                    CardRow(pluralStringResource(R.plurals.brief_more_loops, more, more), nav::openLoops, icon = Icons.Outlined.Checklist, accent = true, chevron = true)
-                }
-            }
-            if (day) item(key = "open-day") {
-                Column(Modifier.cardSlice(count - 1, count, card)) {
-                    RowDivider()
-                    CardRow(stringResource(R.string.brief_open_day), { nav.openDay(date) }, icon = Icons.Outlined.Today, accent = true, chevron = true)
+                    CardRow(pluralStringResource(R.plurals.brief_more_loops, more, more), nav::openTasks, icon = Icons.Outlined.Checklist, accent = true, chevron = true)
                 }
             }
         }
@@ -217,7 +210,7 @@ private fun Line(row: BriefRow, onFix: (BriefLine, Fix) -> Unit, nav: BriefNav) 
         is LineRef.Item -> ({ nav.openItem(ref.itemId) })
         is LineRef.Promise -> ({ nav.openItem(ref.itemId) })
         is LineRef.Loop -> ({ nav.openItem(ref.itemId) })
-        is LineRef.Page -> ({ if (ref.page.startsWith(Pages.DAY_PREFIX)) runCatching { LocalDate.parse(ref.page.removePrefix(Pages.DAY_PREFIX)) }.getOrNull()?.let(nav::openDay) else nav.openPage(ref.page) })
+        is LineRef.Page -> ({ if (ref.page.startsWith(Pages.DAY_PREFIX)) nav.openCaptures() else nav.openPage(ref.page) })
         null -> null
     }
     val openLabel = stringResource(R.string.brief_open_line, row.text)

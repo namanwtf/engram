@@ -209,6 +209,34 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
 
     override fun setCommitmentState(id: String, state: String) = change { graph.setCommitmentState(id, state) }
 
+    override fun personIsSomeoneElse(personId: String, itemId: String, name: String) {
+        val who = name.trim()
+        if (who.isEmpty()) return
+        scope.launch {
+            when (val r = c.change { people.split(personId, itemId, who) }) {
+                is Outcome.Ok -> if (r.value != null) c.message(R.string.msg_split, who) else c.message(R.string.msg_action_failed)
+                is Outcome.Failed -> c.message(R.string.msg_action_failed)
+                Outcome.Locked -> Unit
+            }
+        }
+    }
+
+    override fun notAPerson(personId: String) {
+        scope.launch {
+            when (val r = c.change { people.notAPerson(personId) }) {
+                is Outcome.Ok -> c.message(if (r.value) R.string.msg_person_removed else R.string.msg_action_failed)
+                is Outcome.Failed -> c.message(R.string.msg_action_failed)
+                Outcome.Locked -> Unit
+            }
+        }
+    }
+
+    override suspend fun capturesOf(personId: String): Int? = c.store { forgetter.countItemsOf(personId) }
+
+    override fun forgetPerson(personId: String, withItems: Boolean) {
+        scope.launch { c.changeAndSay(R.string.msg_forgotten, R.string.msg_forget_failed) { forgetter.forgetEntity(personId, withItems) } }
+    }
+
     /** The person's name on a fact was spelled wrong or is someone else: rename the person it points at (this may merge two people). */
     override fun renameEntity(entityId: String, name: String) {
         if (name.isBlank()) return

@@ -74,7 +74,6 @@
     <string name="msg_item_updated">Updated</string>
     <string name="msg_forgotten">Forgotten</string>
     <string name="msg_forgotten_all">Everything has been forgotten</string>
-    <string name="msg_merged">Merged</string>
     <string name="msg_person_removed">Removed</string>
     <string name="msg_no_calendar">No calendar app found on this phone</string>
     <string name="msg_no_share_app">Nothing to share with</string>
@@ -89,7 +88,6 @@
     <string name="action_share">Share</string>
     <string name="action_close">Close</string>
     <string name="action_forget">Forget</string>
-    <string name="action_rename">Rename</string>
     <string name="action_remove">Remove</string>
     <string name="action_confirm">Confirm</string>
     <string name="action_undo">Undo</string>
@@ -198,32 +196,12 @@
     <string name="edit_title_label">Title</string>
     <string name="edit_text_label">Text</string>
 
-    <!-- people -->
-    <plurals name="people_memories">
-        <item quantity="one">%1$d memory</item>
-        <item quantity="other">%1$d memories</item>
-    </plurals>
-    <string name="person_title">Person</string>
-    <string name="person_more">More about this person</string>
-    <string name="person_gone_title">This person is gone</string>
-    <string name="person_gone_body">They were removed, merged or forgotten. Go back to the list.</string>
-    <string name="person_also">Also written as %1$s</string>
-    <string name="person_no_memories">No memories mention them any more.</string>
-    <string name="person_merge">Same as another person</string>
-    <string name="person_merge_title">Merge %1$s into…</string>
-    <string name="person_merge_body">Pick the person they are the same as. Their memories and promises move there.</string>
-    <string name="person_merge_none">There is nobody else to merge with.</string>
-    <string name="person_merge_confirm">Merge</string>
     <string name="person_not_person">This is not a person</string>
     <string name="person_not_person_title">Remove %1$s?</string>
-    <string name="person_not_person_body">They are hidden from People and Engram will not make them again. The memories that mention them stay.</string>
+    <string name="person_not_person_body">Engram will not make them again. The captures that mention them stay.</string>
     <string name="person_forget">Forget this person</string>
     <string name="person_forget_title">Forget %1$s?</string>
     <string name="person_forget_body">Engram forgets the person, their links and their promises. This cannot be undone.</string>
-    <plurals name="person_forget_items">
-        <item quantity="one">Also forget the %1$d memory that mentions them</item>
-        <item quantity="other">Also forget the %1$d memories that mention them</item>
-    </plurals>
 
     <string name="capture_open">Add</string>
 

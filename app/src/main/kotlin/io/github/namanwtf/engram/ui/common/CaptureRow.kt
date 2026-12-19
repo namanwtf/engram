@@ -31,8 +31,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * One capture as a calm row of a white card (D213): its picture as a small rounded square (or its kind's icon in a soft round badge),
- * its title, one grey line ([supporting], or its summary), and where it came from and when, small. Search results and the Day page are
- * drawn with it. The whole row is one tap target, read as one by TalkBack; [selected]: it is open beside the list (pale blue).
+ * its title, one grey line ([supporting], or its summary), and where it came from and when, small. Search results are drawn
+ * with it. The whole row is one tap target, read as one by TalkBack; [selected]: it is open beside the list (pale blue).
  * [trailing]: a "more" button at the end. [withDate]: say the day too, not only the time (a search reaches back over many days).
  */
 @Composable

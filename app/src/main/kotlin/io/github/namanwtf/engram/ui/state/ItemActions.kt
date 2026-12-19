@@ -32,6 +32,16 @@ interface ItemActions {
     fun rejectLink(l: Link)
     fun setCommitmentState(id: String, state: String)
     fun renameEntity(entityId: String, name: String)
+
+    // a person this capture mentions (D341): what their page offered, now under "Why Engram noticed this"
+    /** "About someone else": this capture's mention of [personId] moves to [name]. */
+    fun personIsSomeoneElse(personId: String, itemId: String, name: String) {}
+    /** "This is not a person": hidden, and never made again. The captures that mention them stay. */
+    fun notAPerson(personId: String) {}
+    /** "Forget this person", and with [withItems] every capture that mentions them. */
+    fun forgetPerson(personId: String, withItems: Boolean) {}
+    /** How many captures "Forget this person" with its switch on would forget; null while it cannot be read (locked). */
+    suspend fun capturesOf(personId: String): Int? = null
     fun setSensitivity(id: String, s: Sensitivity)
     fun clearDue(id: String)
     /** The edit sheet: the person's title, one-line summary and text (D103: a title or summary they write is never replaced). */

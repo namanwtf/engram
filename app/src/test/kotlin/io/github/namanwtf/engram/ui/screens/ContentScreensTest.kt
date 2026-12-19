@@ -20,31 +20,19 @@ import io.github.namanwtf.engram.core.brief.LineKind
 import io.github.namanwtf.engram.core.brief.LineRef
 import io.github.namanwtf.engram.core.brief.Why
 import io.github.namanwtf.engram.core.brief.WhyKind
-import io.github.namanwtf.engram.core.day.Day
-import io.github.namanwtf.engram.core.day.DayEntry
-import io.github.namanwtf.engram.core.day.DayPerson
-import io.github.namanwtf.engram.core.day.DaySummary
-import io.github.namanwtf.engram.core.day.DayWindow
 import io.github.namanwtf.engram.core.extract.Direction
 import io.github.namanwtf.engram.core.model.Attachment
-import io.github.namanwtf.engram.core.model.CallDetails
-import io.github.namanwtf.engram.core.model.CallType
 import io.github.namanwtf.engram.core.model.Card
 import io.github.namanwtf.engram.core.model.CardAction
 import io.github.namanwtf.engram.core.model.CaptureSource
-import io.github.namanwtf.engram.core.model.Commitment
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.ItemKind
-import io.github.namanwtf.engram.core.store.PlaceLabel
 import io.github.namanwtf.engram.core.model.Sensitivity
-import io.github.namanwtf.engram.core.model.StayDetails
-import io.github.namanwtf.engram.core.model.UserState
 import io.github.namanwtf.engram.core.store.SearchHit
 import io.github.namanwtf.engram.ui.brief.BriefContent
 import io.github.namanwtf.engram.ui.brief.BriefNav
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.LocalPictureLoader
-import io.github.namanwtf.engram.ui.day.DayContent
 import io.github.namanwtf.engram.ui.home.HomeActions
 import io.github.namanwtf.engram.ui.home.HomeAi
 import io.github.namanwtf.engram.ui.home.HomeContent
@@ -55,8 +43,6 @@ import io.github.namanwtf.engram.ui.state.AiOrigin
 import io.github.namanwtf.engram.ui.state.AiRun
 import io.github.namanwtf.engram.ui.state.BriefLoad
 import io.github.namanwtf.engram.ui.state.BriefRow
-import io.github.namanwtf.engram.ui.state.DayActions
-import io.github.namanwtf.engram.ui.state.DayLoad
 import io.github.namanwtf.engram.ui.state.FeedFilter
 import io.github.namanwtf.engram.ui.state.HomeState
 import io.github.namanwtf.engram.ui.state.HomeTab
@@ -79,7 +65,7 @@ import java.io.File
 import java.time.LocalDate
 
 /**
- * The screenshots of the content pages in the miuix look (D218): the Day page, the brief, search results, recording a voice note. As
+ * The screenshots of the content pages in the miuix look (D218): the brief, search results, recording a voice note. As
  * [ScreensTest]: drawn on the JVM, light and dark, phone and unfolded, with made-up data ([DayFakes] and [Fakes]).
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -115,29 +101,8 @@ class ContentScreensTest(private val device: ScreensTest.Device, private val dar
 
     @Composable
     private fun Item(d: ItemDetail) {
-        ItemDetailContent(d.item.id, ItemLoad.Ready(d), FakeItemActions(), onBack = {}, onOpenPerson = {}, onGone = {}, onOpenDay = {})
+        ItemDetailContent(d.item.id, ItemLoad.Ready(d), FakeItemActions(), onBack = {}, onSearch = {}, onGone = {})
     }
-
-    @Composable
-    private fun DayPage(load: DayLoad, selected: String? = null) {
-        DayContent(DayFakes.date, load, NoDay, selected, onPerson = { _, _ -> }, onBack = {}, onMove = {}, onOpenItem = {}, onOpenPerson = {})
-    }
-
-    // ---- the Day page -------------------------------------------------------------------------------------------------------------
-
-    /** Unfolded: the day beside the screenshot opened from it. */
-    @Test fun day() = shoot("day") { two ->
-        if (two) TwoPaneLayout(list = { DayPage(DayFakes.ready, DayFakes.shot.id) }, detail = { Item(ItemDetail(DayFakes.shot, emptyList(), emptyList(), emptyList())) }, fab = null)
-        else SinglePaneLayout({ DayPage(DayFakes.ready) }, fab = null)
-    }
-
-    /** Filtered to one person: their pill is on, the line says so, with the way back to everyone and to their page. */
-    @Test fun dayPerson() = shoot("day-person", devices = phone) { DayPage(DayFakes.riyaOnly) }
-
-    @Test fun dayEmpty() = shoot("day-empty", devices = phone) { DayPage(DayFakes.empty) }
-
-    // the largest font size: every row's words wrap and its pills flow onto a line of their own
-    @Test fun dayLargeFont() = shoot("day-font-200", devices = phone, fontScale = 2f) { DayPage(DayFakes.ready) }
 
     // ---- the brief --------------------------------------------------------------------------------------------------------------
 
@@ -179,24 +144,13 @@ class ContentScreensTest(private val device: ScreensTest.Device, private val dar
         )
     }
 
-    private object NoDay : DayActions {
-        override fun addNote(date: LocalDate, text: String) = Unit
-        override fun notMine(itemId: String) = Unit
-        override fun notMine(stay: DayEntry.Stay) = Unit
-        override fun edit(item: Item, title: String, summary: String, text: String) = Unit
-        override fun renameCall(itemId: String, name: String) = Unit
-        override fun namePlace(stay: DayEntry.Stay, name: String, label: PlaceLabel) = Unit
-        override fun deleteHour(from: Long, to: Long, calls: Boolean, places: Boolean) = Unit
-        override fun retry() = Unit
-    }
-
     private object NoBrief : BriefNav {
         override fun openItem(id: String) = Unit
-        override fun openDay(date: LocalDate) = Unit
+        override fun openCaptures() = Unit
         override fun openPage(page: String) = Unit
         override fun openSettings() = Unit
         override fun switchTo(kind: BriefKind) = Unit
-        override fun openLoops() = Unit
+        override fun openTasks() = Unit
     }
 
     private object NoHome : HomeActions {
@@ -204,7 +158,6 @@ class ContentScreensTest(private val device: ScreensTest.Device, private val dar
         override fun tab(t: HomeTab) = Unit
         override fun filter(f: FeedFilter) = Unit
         override fun openItem(id: String) = Unit
-        override fun openPerson(id: String) = Unit
         override fun cardAction(card: Card, action: CardAction) = Unit
         override fun promiseDone(p: PromiseEntry) = Unit
         override fun loadMore() = Unit
@@ -227,8 +180,7 @@ object DayFakes {
     private const val MIN = 60_000L
     private const val HOUR = 60 * MIN
     val date: LocalDate = LocalDate.of(2026, 12, 11)
-    private val window = DayWindow(date, Fakes.zone)
-    private val t0 = window.from
+    private val t0 = date.atStartOfDay(Fakes.zone).toInstant().toEpochMilli()
 
     private fun item(
         id: String, kind: ItemKind, source: CaptureSource, at: Long, text: String, title: String, summary: String = "",
@@ -250,33 +202,6 @@ object DayFakes {
         item("d-n3", ItemKind.MESSAGE, CaptureSource.NOTIFICATION, t0 + 11 * HOUR + 9 * MIN, "Lunch at 1?", "Mom: Lunch at 1?", sender = "Mom", app = "com.whatsapp"),
     )
     val note = item("d-note", ItemKind.NOTE, CaptureSource.MANUAL, t0 + 8 * HOUR, "Riya's birthday next week: get the book she mentioned", "Riya's birthday next week", "get the book she mentioned")
-
-    private val entries = listOf(
-        DayEntry.Stay("d-home", t0, t0 + 9 * HOUR + 10 * MIN, StayDetails(12.97, 77.59, 20.0, t0 - 9 * HOUR, t0 + 9 * HOUR + 10 * MIN, placeName = "Home"), startsBefore = true, endsAfter = false),
-        DayEntry.Gap(t0 + 9 * HOUR + 10 * MIN, t0 + 9 * HOUR + 35 * MIN, moving = true),
-        DayEntry.Stay("d-work", t0 + 9 * HOUR + 35 * MIN, t0 + 11 * HOUR + 30 * MIN, StayDetails(12.93, 77.62, 15.0, t0 + 9 * HOUR + 35 * MIN, t0 + 11 * HOUR + 30 * MIN, placeName = "Work"), startsBefore = false, endsAfter = false),
-        DayEntry.Meeting(meeting, t0 + 10 * HOUR, t0 + 10 * HOUR + 30 * MIN, allDay = false, location = "Room 4B", attendees = listOf("Riya", "Arjun"), people = setOf("riya", "arjun")),
-        DayEntry.Call("d-call1", t0 + 10 * HOUR + 42 * MIN, CallDetails("+91 98450 12345", "Asha", CallType.MISSED, t0 + 10 * HOUR + 42 * MIN, 0), setOf("asha")),
-        DayEntry.Capture(shot, emptySet()),
-        DayEntry.Notifications("com.whatsapp", t0 + 11 * HOUR, t0 + 11 * HOUR + 2 * MIN, messages, listOf("Riya", "Arjun", "Mom"), setOf("riya", "arjun", "mom")),
-        DayEntry.Call("d-call2", t0 + 11 * HOUR + 12 * MIN, CallDetails("+91 99000 54321", "Riya", CallType.INCOMING, t0 + 11 * HOUR + 12 * MIN, 260), setOf("riya")),
-        DayEntry.Promise(
-            Commitment("d-k1", "d-n1", "mine", "e-riya", "send the deck", t0 + 6 * 24 * HOUR + 18 * HOUR, "open", 0.9f, UserState.AUTO),
-            t0 + 11 * HOUR + 15 * MIN, made = true, due = false, toName = "Riya", people = setOf("riya"),
-        ),
-        DayEntry.Reminder(Fakes.voice, t0 + 18 * HOUR, emptySet()),
-    )
-    private val people = listOf(
-        DayPerson("riya", "Riya", "e-riya", 4), DayPerson("arjun", "Arjun", "e-arjun", 2), DayPerson("asha", "Asha", null, 1), DayPerson("mom", "Mom", null, 1),
-    )
-    private val summary = DaySummary(listOf("Home", "Work"), 0, listOf("Riya", "Arjun"), 0, calls = 2, missedCalls = 1, promises = 1, kept = 5)
-    private val day = Day(window, entries, listOf(note), people, summary)
-    private val apps = mapOf("com.whatsapp" to "WhatsApp")
-
-    val ready = DayLoad.Ready(day, day, apps)
-    val riyaOnly = DayLoad.Ready(day.copy(entries = entries.filter { "riya" in it.people }, notes = emptyList(), person = "riya"), day, apps)
-    private val nothing = Day(DayWindow(date.minusDays(3), Fakes.zone), emptyList(), emptyList(), emptyList(), DaySummary(emptyList(), 0, emptyList(), 0, 0, 0, 0, 0))
-    val empty = DayLoad.Ready(nothing, nothing, emptyMap())
 
     // ---- briefs ---------------------------------------------------------------------------------------------------------
 

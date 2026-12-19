@@ -2599,3 +2599,52 @@ source` Home already ran for the chips, summed into tiles in memory; each shown 
 query on the `items_created` order, and those items are read together for their previews. Archived captures are not counted, as
 before. With the People chip gone, the People list and the open-loops page are no longer reachable from Home (a person pill on a
 capture and old brief links still open them); plan PR 14 removes those pages next.
+
+## 2026-12-19 (fewer pages: no Day, person or open loops page)
+
+**D340. The Day page, the person pages and the open loops page leave the app (plan PR 14; supersedes D153 and the screens of D150
+and D180 to D184).** Essential Space has none of them, and the owner chose to simplify: open loops become the TASKS list on Home.
+What goes is the UI only: `DayScreen`, `DayModel`, `OpenLoopsScreen`, `LoopsModel`, `PersonDetailScreen`, `PeopleModel` and their
+entry points, and the "Open the app" of an owed reply (`UiEvent.OpenApp`, D180), which only that page used. What stays, because other parts use it: `core/day` (the brief's day sentence and headline, D160, read through
+`DayPhrases`, whose strings now live in `brief/ResourcePhrases.kt`), `core/people` (`OpenLoops` for the brief's loop lines,
+`People` for the corrections of D341, `MattersRanker`), every table and every stored mark (snoozes and "Still open" of D186 keep
+working from the brief). Calls and places stay, by the owner's choice (D140, D141): a call's or a stay's own capture page stays, and
+so does Home's "name a place" card; only the Day page that gathered them goes. Where the old ways in lead now:
+- A person pill on a capture, and a person row under "Why Engram noticed this", run a search for that name on Home (the capture
+  closes, the search field holds the name, as if it had been typed; `SessionModels.searchFor`). Nothing new is stored.
+- A capture's date pill is a plain pill, no longer a link to its day.
+- The brief: its day line ("Today you ...", a `LineRef.Page` with the day prefix) opens Home's Captures tab with every capture;
+  the "Open today" row of the night review goes; "N more" under the loops (past the first ten) reads "N more in Tasks" and opens
+  For you.
+- Every open loop keeps a list on Home, also with the briefs off (their default for new installs). TASKS already had replies owed
+  (the reply-owed card), the owner's promises, and promises owed to the owner once their date has passed (the follow-up card); "others
+  owe you" also stays on each capture, under Why. The two kinds no card stands for now get their own rows in TASKS
+  (`OpenLoops.forTasks`): a missed call not returned ("Call back Mom", under it how many missed calls and when the last was) and a
+  question the owner asked ("You asked Arjun: the plumber's number", under it when). A loop whose capture already has a card on Home
+  is left to that card. They sort with the other tasks (due time first, then the ranking; they have neither, so they come after
+  what is due) and count in the headline and in "N more". A tap opens the capture; the circle is the loop's own Done (the capture
+  marked done, D183) with Undo, which puts back the capture's state, its cards and the loop's mark (`OpenLoops.doneWithUndo`,
+  `CardEngine.undoDone`). After two weeks with nothing either way the row says "Probably done?" and goes a week later (D183).
+  These rows are read only for Engram's own screen: a missed call stays local (D142), neither is a card, and nothing of them reaches
+  Cosmos Link (`TaskLoopsTest`: `cards.list`, `memory.search` and `memory.get` of another app with every data class).
+- A place saved with the Activity (`NavState`) that names a gone page (`d:`, `p:`, `l:`) is dropped when read, so a restored
+  window shows what it was opened from (a capture) or Home. A brief notification opens its brief as before; a reminder its capture.
+The saved navigation state now holds only capture ids, Settings pages and a brief's kind and date: no date of a day open and no
+person id. Removed with the pages: 125 strings that nothing uses any more (checked with a scan of the code and resources), and the
+`day-*`, `person-*` and `loops-*` pictures. Pictures changed: `home-*` (five tasks in the headline) and `capture-pill-*` (drawn
+over it), `brief-night-*` (no "Open today"), `item-todos-*` (the person is a link, the date plain), `search-unfolded-*`; added:
+`home-tasks-*` (the two loop rows in TASKS) and `item-why-person-*`. Tests: `TaskLoopsTest`, `ForYouPartsTest`, `NavStateTest` (a
+place saved on a gone page comes back on what it was opened from; `home()` closes what is open), `BriefSnoozeTest` (the brief's
+Tomorrow, moved from `LoopsModelTest`). Not
+verified on the phone: a window restored by Android after an update from a version with the Day page open.
+
+**D341. A person's corrections move under "Why Engram noticed this".** The person page was where a wrong person was fixed. Three of
+its corrections now sit in a ⋯ menu on each person row under Why on a capture that mentions them (the row itself searches, D340;
+its unlink button stays): "About someone else" (this capture's mention moves to another name: `People.split`, not offered on a
+local-only capture, as before), "This is not a person" (`People.notAPerson`: hidden and never made again; the captures stay) and
+"Forget this person" (`Forgetter.forgetEntity`, with a switch, off by default, to also forget the captures that mention them; the
+switch says how many, counted as the forget counts them, `Forgetter.countItemsOf`, and is not shown for none; the same cascade as before, which also takes their name off their calls, D184). They are the store's existing calls, with their audit
+rows (`person_split`, `person_rejected`, no names); no new write. Dropped with the page: "Rename" and "Merge" of a person (a
+fact's person can still be renamed from the capture, which may merge two, as before), the page's "important" switch (important
+people are still set on "What matters to me", Settings > Extras, D170), the person's header and their "Open with" and paged
+"Recent". Pictures: `item-why-person-*`. Not verified on the phone: the menu with TalkBack and at 200 % font.

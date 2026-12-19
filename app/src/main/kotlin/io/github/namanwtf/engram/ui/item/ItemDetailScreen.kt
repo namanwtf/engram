@@ -105,18 +105,17 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * One capture, the way Essential Space shows one (D280): its picture large on top with round corners; its title (24 sp) with where it
- * came from, when (the date opens its day) and what Engram found as pills; SUMMARY; TO-DOS (D281); the capture itself as YOUR NOTE (its
+ * came from, when, and what Engram found as pills (a name searches for it, D340); SUMMARY; TO-DOS (D281); the capture itself as YOUR NOTE (its
  * text, its voice, or its call or stay); one row of the actions that apply as pills ("Add to calendar", "Remind me", "Open link");
  * then, folded away, "Text from image" (D283) and "Why Engram noticed this". "Share", "Edit", "Open in Atom", "Keep this image" and
  * "Forget this" (in red) are in the ⋮ menu of the top bar; each keeps its confirmation.
  */
 @Composable
 fun ItemDetailScreen(
-    itemId: String, model: ItemModel, onBack: (() -> Unit)?, onOpenPerson: (String) -> Unit, onGone: () -> Unit,
-    onOpenDay: ((java.time.LocalDate) -> Unit)? = null,
+    itemId: String, model: ItemModel, onBack: (() -> Unit)?, onSearch: (String) -> Unit, onGone: () -> Unit,
 ) {
     val load by remember(itemId) { model.detail(itemId) }.collectAsStateWithLifecycle(initialValue = ItemLoad.Loading)
-    ItemDetailContent(itemId, load, model, onBack, onOpenPerson, onGone, onOpenDay = onOpenDay)
+    ItemDetailContent(itemId, load, model, onBack, onSearch, onGone)
 }
 
 @Composable
@@ -125,10 +124,9 @@ fun ItemDetailContent(
     load: ItemLoad,
     actions: ItemActions,
     onBack: (() -> Unit)?,
-    onOpenPerson: (String) -> Unit,
+    onSearch: (String) -> Unit,
     onGone: () -> Unit,
     whyOpenInitially: Boolean = false,
-    onOpenDay: ((java.time.LocalDate) -> Unit)? = null,
     textOpenInitially: Boolean = false,
 ) {
     var editing by remember(itemId) { mutableStateOf(false) }
@@ -155,7 +153,7 @@ fun ItemDetailContent(
                 ItemLoad.Loading -> Unit
                 ItemLoad.Failed -> LoadError(actions::retry)
                 ItemLoad.Gone -> EmptyState(Icons.Outlined.ErrorOutline, stringResource(R.string.item_gone_title), stringResource(R.string.item_gone_body))
-                is ItemLoad.Ready -> ItemBody(load.detail, actions, onOpenPerson, whyOpenInitially, textOpenInitially, onOpenDay)
+                is ItemLoad.Ready -> ItemBody(load.detail, actions, onSearch, whyOpenInitially, textOpenInitially)
             }
         }
     }
@@ -231,8 +229,7 @@ private fun ItemMenu(d: ItemDetail, actions: ItemActions, onEdit: () -> Unit, on
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun ItemBody(
-    d: ItemDetail, actions: ItemActions, onOpenPerson: (String) -> Unit, whyOpenInitially: Boolean, textOpenInitially: Boolean,
-    onOpenDay: ((java.time.LocalDate) -> Unit)?,
+    d: ItemDetail, actions: ItemActions, onSearch: (String) -> Unit, whyOpenInitially: Boolean, textOpenInitially: Boolean,
 ) {
     val item = d.item
     var whyOpen by rememberSaveable(item.id) { mutableStateOf(whyOpenInitially) }
@@ -252,18 +249,20 @@ private fun ItemBody(
         Column(Modifier.padding(horizontal = 4.dp, vertical = Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
             val title = localTitle(item) ?: item.displayTitle()
             if (title.isNotBlank()) MiuixText(title, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium, modifier = Modifier.semantics { heading() })
-            // the date opens its day (D153): a calendar event's own day, anything else the day it was kept
+            // when: a calendar event's own start, anything else when it was kept (the Day page it opened is gone, D340)
             val event = item.kind == ItemKind.EVENT && item.source == CaptureSource.CALENDAR && item.dueAt != null
             val shownAt = if (event) item.dueAt!! else item.createdAt
             val facts = d.extractions.filter { it.userState != UserState.REJECTED && it.kind != "question" && it.kind != "promise" }.distinctBy { it.value }.take(6)
             FlowRow(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 PillChip(stringResource(item.source.labelRes()), icon = item.source.icon())
-                // a calendar event is said by when it starts, the day it opens (not when it was read from the calendar)
-                if (onOpenDay != null) {
-                    LinkPill(Format.dateTime(shownAt), onClick = { onOpenDay(Format.day(shownAt)) }, onClickLabel = stringResource(R.string.daypage_open_this_day))
-                } else PillChip(Format.dateTime(shownAt))
-                // what Engram found, at a glance; each with its reason and corrections under "Why Engram noticed this"
-                for (f in facts) PillChip(f.value, icon = extractionIcon(f.kind))
+                // a calendar event is said by when it starts (not when it was read from the calendar)
+                PillChip(Format.dateTime(shownAt))
+                // what Engram found, at a glance; each with its reason and corrections under "Why Engram noticed this". A name is a
+                // search for it (D340)
+                for (f in facts) {
+                    if (f.kind == "person") LinkPill(f.value, onClick = { onSearch(f.value) }, icon = extractionIcon(f.kind), onClickLabel = stringResource(R.string.links_search, f.value))
+                    else PillChip(f.value, icon = extractionIcon(f.kind))
+                }
             }
         }
         // a call or a stay has no summary to show: what it holds is said in its own card, and never leaves the phone (D142)
@@ -280,7 +279,7 @@ private fun ItemBody(
                     ItemMeta(item, actions)
                     FactsSection(d, actions)
                     CommitmentsSection(d, actions)
-                    LinksSection(d, actions, onOpenPerson)
+                    LinksSection(d, actions, onSearch)
                     AttachmentsSection(item)
                 }
             }

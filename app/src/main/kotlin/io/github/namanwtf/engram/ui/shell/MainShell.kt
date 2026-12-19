@@ -21,10 +21,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,18 +70,7 @@ fun MainShell(models: SessionModels) {
 
     BackHandler(enabled = nav.stack.isNotEmpty() || nav.dest != Dest.HOME) { nav.back() }
 
-    // the open days keep their state wherever they are drawn (D153); a day no longer in the stack lets its state go, so the saved
-    // state does not grow with every day browsed
-    val dayStates = rememberSaveableStateHolder()
-    val openDays = nav.stack.mapNotNullTo(HashSet()) { (it as? Detail.Day)?.date }
-    val keptDays = remember { HashSet<java.time.LocalDate>() }
-    SideEffect {
-        keptDays += openDays
-        val gone = keptDays - openDays
-        gone.forEach { dayStates.removeState(dayStateKey(it)) }
-        keptDays -= gone
-    }
-    CompositionLocalProvider(LocalPictureLoader provides models.pictures, LocalDayStates provides dayStates) {
+    CompositionLocalProvider(LocalPictureLoader provides models.pictures) {
         Scaffold(
             contentWindowInsets = WindowInsets(0),
             snackbarHost = {
@@ -107,14 +94,9 @@ fun MainShell(models: SessionModels) {
                 }
                 val top = nav.top
                 when {
-                    // an open day takes the list's place; what was opened from it (or what it was opened from) is beside it (D153)
                     twoPane -> TwoPaneLayout(
                         list = { ListContent(models, nav, onAdd = add, onHoldAdd = holdAdd) },
-                        detail = {
-                            val shown = if (nav.day != null) nav.besideDay else top
-                            val back = if (nav.day != null) nav.besideDayCloses else nav.stack.size > 1
-                            if (shown == null) DetailPlaceholder(nav.dest, day = nav.day != null) else DetailContent(models, nav, shown, showBack = back)
-                        },
+                        detail = { if (top == null) DetailPlaceholder(nav.dest) else DetailContent(models, nav, top, showBack = nav.stack.size > 1) },
                         fab = null,
                     )
                     top != null -> DetailContent(models, nav, top, showBack = true)

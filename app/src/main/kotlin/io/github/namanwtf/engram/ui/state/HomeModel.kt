@@ -21,6 +21,7 @@ import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewCapture
 import io.github.namanwtf.engram.core.store.ActResult
 import io.github.namanwtf.engram.core.brief.OLD_SHOTS_CAP
+import io.github.namanwtf.engram.core.people.OpenLoop
 import io.github.namanwtf.engram.core.shots.ExpiryCandidates
 import io.github.namanwtf.engram.core.store.DoneUndo
 import io.github.namanwtf.engram.shots.Shots
@@ -80,6 +81,11 @@ data class HomeState(
     val later: List<Card> = emptyList(),
     val dates: List<DateEntry> = emptyList(),
     val promises: List<PromiseEntry> = emptyList(),
+    /**
+     * The loops no card stands for (D340): a missed call not returned, a question the person asked. TASKS lists them with the cards and
+     * the promises; they are the person's own and never become a card or reach another app (D142).
+     */
+    val loops: List<OpenLoop> = emptyList(),
     /** The Captures tab, newest first, for the kind tile that is on (all of them when none is). */
     val feed: List<Item> = emptyList(),
     val feedEnd: Boolean = true,
@@ -100,7 +106,7 @@ data class HomeState(
     /** Old screenshots the person may not need, when there are enough to be worth a suggestion and "Not now" does not hold (D273). */
     val oldShots: OldShotsHint? = null,
 ) {
-    val forYouEmpty: Boolean get() = cards.isEmpty() && later.isEmpty() && dates.isEmpty() && promises.isEmpty()
+    val forYouEmpty: Boolean get() = cards.isEmpty() && later.isEmpty() && dates.isEmpty() && promises.isEmpty() && loops.isEmpty()
 }
 
 /**
@@ -194,6 +200,8 @@ class HomeModel(private val c: AppController, private val scope: CoroutineScope)
                 .sortedByDescending { it.third.value }
                 .take(MAX_PROMISES)
                 .map { (p, cand, score) -> p.also { ranked[RankKey.promise(it)] = Ranked(cand, score) } }
+            // a missed call and a question asked, which no card stands for (D340); what a card on Home is about is left to the card
+            val taskLoops = loops.forTasks(now, listed.filter { it.kind != CardKind.TRAVEL }.map { it.sourceRef }.toSet()).take(MAX_LOOPS)
             // the gentle card: after a few days of use, while nothing is set
             val firstKept = db.queryOne("SELECT MIN(created_at) FROM items") { it.getLongOrNull(0) }
             val mattersCard = matters.enabled && firstKept != null && firstKept <= now - MATTERS_CARD_AFTER_MS && !snoozeHolds(mattersSnoozedUntil, now, MATTERS_CARD_SNOOZE_MS) && matters.isEmpty()
@@ -236,6 +244,7 @@ class HomeModel(private val c: AppController, private val scope: CoroutineScope)
                 later = all.map { it.first }.filter { it !in front },
                 dates = dates,
                 promises = promises,
+                loops = taskLoops,
                 feed = itemsByIds(feedIds),
                 feedEnd = feedIds.size < n,
                 tiles = tiles,
@@ -262,6 +271,19 @@ class HomeModel(private val c: AppController, private val scope: CoroutineScope)
         if (!inFlight.add("promise:" + p.commitment.id)) return
         scope.launch {
             val o = try { c.change { cards.promiseDone(p.commitment.id) } } finally { inFlight.remove("promise:" + p.commitment.id) }
+            when (o) {
+                is Outcome.Ok -> o.value?.let { offerUndo(it) }
+                is Outcome.Failed -> c.message(R.string.msg_action_failed)
+                Outcome.Locked -> Unit
+            }
+        }
+    }
+
+    /** The circle of a missed call or a question asked on Home (D340): done, through the loop's own "done", with Undo. */
+    fun loopDone(l: OpenLoop) {
+        if (!inFlight.add("loop:" + l.id)) return
+        scope.launch {
+            val o = try { c.change { loops.doneWithUndo(l.id) } } finally { inFlight.remove("loop:" + l.id) }
             when (o) {
                 is Outcome.Ok -> o.value?.let { offerUndo(it) }
                 is Outcome.Failed -> c.message(R.string.msg_action_failed)
@@ -320,7 +342,7 @@ class HomeModel(private val c: AppController, private val scope: CoroutineScope)
 
     fun cancelPending() = gate.cancel()
 
-    /** The circles being written now ("card:" or "promise:" and its id): a second tap on one of them is ignored. */
+    /** The circles being written now ("card:", "promise:" or "loop:" and its id): a second tap on one of them is ignored. */
     private val inFlight: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
 
     private fun perform(card: Card, action: CardAction, confirmed: Boolean) {
@@ -375,6 +397,8 @@ class HomeModel(private val c: AppController, private val scope: CoroutineScope)
         const val DATE_DAYS = 14
         const val MAX_DATES = 12
         const val MAX_PROMISES = 12
+        /** Missed calls and questions asked, read for TASKS (D340). */
+        const val MAX_LOOPS = 30
         /** Open promises read for the ranking; the best [MAX_PROMISES] are shown. */
         const val MAX_OPEN = 100
         /** A card below [LATER_BELOW] comes forward when the ranking puts it at least this high (an important person, a goal). */
