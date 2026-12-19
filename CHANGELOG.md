@@ -3,8 +3,8 @@
 ## 0.6.1
 
 Privacy fixes since 0.6.0. When a capture is about a secret, its one-time code, PIN, CVV or password, in Hindi or English digits,
-no longer shows in a title, a summary line, a to-do, a card, an open loop, the brief, or a list's or search result's line; the
-capture's own page still shows it. An address's PIN code no longer makes a capture sensitive. Still shown: a password with no digit
+no longer shows in a title, a summary line, a to-do, a card, an open loop, the brief, or a list's line or Engram's own search
+line; the capture's own page still shows it. An address's PIN code no longer makes a capture sensitive. Still shown: a password with no digit
 in it, and a PIN written in pairs or as a small "pin" with three digits. Nothing else changes.
 
 - One-time codes, passwords and PINs written in Hindi digits, with a Hindi word glued to the code's word or to the warning ("आपकाotp
