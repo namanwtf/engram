@@ -121,7 +121,7 @@ class BriefModel(private val c: AppController, private val scope: CoroutineScope
                     else -> Unit
                 }
                 Fix.SNOOZE -> when (val ref = line.ref) {
-                    // back tomorrow morning, as the Open loops screen's "Tomorrow" (part 7)
+                    // back tomorrow morning (the open loops page's "Tomorrow" of part 7 is gone, D340)
                     is LineRef.Loop -> {
                         val zone = Format.clock.zone
                         val tomorrow = java.time.Instant.ofEpochMilli(Format.clock.millis()).atZone(zone).toLocalDate().plusDays(1)

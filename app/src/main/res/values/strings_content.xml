@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The content pages in the miuix look (D210 to D219): search, the Day page, the brief. -->
+<!-- The content pages in the miuix look (D210 to D219): search and the brief. -->
 <resources>
     <string name="search_results_label">Best matches</string>
     <!-- the headline of the Brief screen (D215); "Nothing due today" and "Nothing to confirm today" stand in when the count is 0 -->

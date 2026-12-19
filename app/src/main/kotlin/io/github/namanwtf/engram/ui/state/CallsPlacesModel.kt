@@ -91,7 +91,7 @@ class CallsPlacesModel(private val c: AppController, private val scope: Coroutin
     /** "Delete an hour or a day": what [source] kept from [from] to [to], and for places the fixes still waiting in that time. */
     fun deleteBetween(source: CaptureSource, from: Long, to: Long) = deleteBetween(listOf(source), from, to)
 
-    /** The same for several sources at once (calls and places of an hour, from the Day page), said in one message. */
+    /** The same for several sources at once, said in one message. */
     fun deleteBetween(sources: List<CaptureSource>, from: Long, to: Long) {
         if (sources.isEmpty()) return
         val places = CaptureSource.PLACES in sources
