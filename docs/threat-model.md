@@ -368,10 +368,13 @@ Settings tiles (Note, Record) and `ShortcutActivity` open it, with an explicit i
   content; they go when the note is forgotten (or joins) and with a full forget, and are not exported.
 - **The pill over the lock screen shows no screenshot.** The thumbnail is read from the media database (with the photo access the
   source already has) only while the keyguard is not locked. A pill opened while unlocked can stay on screen over the lock screen,
-  so the picture is dropped when the screen goes off (`ACTION_SCREEN_OFF`, listened to only while the pill is started), when the pill
-  stops, and when it starts or resumes over a locked keyguard. Words typed in it stay, as in any pill over the lock screen: the person
-  typed them, and the pill never hid them. What is typed or recorded there goes into the sealed inbox like any pill capture, under its
-  own switch.
+  so the picture is dropped when the screen goes off (`ACTION_SCREEN_OFF`, listened to while the pill is started and aimed at a
+  screenshot, also one it was aimed at after it opened), when the pill stops, and when it starts or resumes over a locked keyguard;
+  it is read again at the unlock (`ACTION_USER_PRESENT`, D326). The late read is set on the main thread, so a picture hidden meanwhile
+  never comes back by itself. Words typed in it stay, as in any pill over the lock screen: the person typed them, and the pill never
+  hid them. What is typed or recorded there goes into the sealed inbox like any pill capture, under its own switch.
+- **Words go only where they were written (D325).** An offer for another screenshot never moves what an open pill holds onto that
+  screenshot: it is kept first for the screenshot it was written for, or as a note of its own, then the pill starts empty.
 - **A changed note is not merged away.** A note that waited for its screenshot and was changed meanwhile (a to-do, a judged fact, a
   reminder, a mark) stays on its own; a join never drops what the person did.
 - **Forget.** Joined words and recordings belong to the screenshot: forgetting it (or the screenshots source) removes them, the moved

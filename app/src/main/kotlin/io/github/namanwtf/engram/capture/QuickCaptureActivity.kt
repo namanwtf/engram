@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -28,6 +30,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.app.ActivityCompat
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -82,29 +86,19 @@ class QuickCaptureActivity : ComponentActivity() {
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
             }
         }
-        val attachTo = intent.getStringExtra(EXTRA_ATTACH)?.takeIf(::isShotKey)
-        // for a screenshot the pill offers words or a voice, not another picture
-        val mode = (QuickMode.parse(intent.getStringExtra(EXTRA_MODE)) ?: QuickMode.NOTE).let { if (attachTo != null && it == QuickMode.PICTURE) QuickMode.NOTE else it }
-        val source = if (intent.getStringExtra(EXTRA_SOURCE) == CaptureSource.TILE.wire) CaptureSource.TILE else CaptureSource.MANUAL
-        val actor = when {
-            attachTo != null -> FROM_SCREENSHOT
-            source == CaptureSource.TILE -> CaptureSource.TILE.wire
-            else -> FROM_SHORTCUT
-        }
-        val voice = model.voice(this, actor)
+        val attachTo = read(intent)
+        val first = model.voice(this, actor)
         if (attachTo != null) adopt(attachTo, intent.getLongExtra(EXTRA_SHOT, -1L))
-        // the keyboard comes up only for a note; recording or picking, it would cover the page for nothing
-        window.setSoftInputMode(
-            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
-                if (mode == QuickMode.NOTE) WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE else WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN,
-        )
         if (savedInstanceState == null) when (mode) {
             QuickMode.NOTE -> Unit
-            QuickMode.RECORD -> voice.toggle() // asks for the microphone first if it was never allowed
+            QuickMode.RECORD -> first.toggle() // asks for the microphone first if it was never allowed
             QuickMode.PICTURE -> pickPicture()
         }
         setContent {
-            CaptureTheme {
+            // a fresh pill for another screenshot (D325) is a new subtree: nothing of the pill before it (its microphone, its "saving"
+            // that closes the pill) is watched any more
+            key(model.generation) { CaptureTheme {
+                val voice = model.voice(this)
                 val state by voice.state.collectAsStateWithLifecycle()
                 val saving by voice.saving.collectAsStateWithLifecycle()
                 val rec = state as? RecorderState.Recording
@@ -133,49 +127,104 @@ class QuickCaptureActivity : ComponentActivity() {
                     )
                 }
                 MicPromptDialogs(voice, onAskPermission = ::askMicrophone, onOpenSettings = ::openAppSettings)
-            }
+            } }
         }
+    }
+
+    /** What the pill keeps and how it opens, from [intent]; the screenshot's key when it is for one (D320). */
+    private var mode = QuickMode.NOTE
+    private var source = CaptureSource.MANUAL
+    private var actor = FROM_SHORTCUT
+
+    private fun read(intent: Intent): String? {
+        val attachTo = intent.getStringExtra(EXTRA_ATTACH)?.takeIf(::isShotKey)
+        // for a screenshot the pill offers words or a voice, not another picture
+        mode = (QuickMode.parse(intent.getStringExtra(EXTRA_MODE)) ?: QuickMode.NOTE).let { if (attachTo != null && it == QuickMode.PICTURE) QuickMode.NOTE else it }
+        source = if (intent.getStringExtra(EXTRA_SOURCE) == CaptureSource.TILE.wire) CaptureSource.TILE else CaptureSource.MANUAL
+        actor = when {
+            attachTo != null -> FROM_SCREENSHOT
+            source == CaptureSource.TILE -> CaptureSource.TILE.wire
+            else -> FROM_SHORTCUT
+        }
+        // the keyboard comes up only for a note; recording or picking, it would cover the page for nothing
+        window.setSoftInputMode(
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+                if (mode == QuickMode.NOTE) WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE else WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN,
+        )
+        return attachTo
     }
 
     /** The pill is for this screenshot (D320, D322): what is kept joins it. Its picture shows from [onStart], only while unlocked. */
     private fun adopt(attachTo: String, mediaId: Long) {
         ShotFollowUp.cancel(this) // the offer was taken
         model.attachTo = attachTo
-        model.voice(this).attachTo = attachTo
+        model.voice(this, actor).attachTo = attachTo
         model.shotMediaId = mediaId
+        // aimed at a screenshot while on screen (an offer tapped with the pill open): the screen's comings and goings matter from now
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) listen()
     }
 
     /**
-     * "Add a note" or "Add voice" while a pill is already open (D322): the same pill is used, so nothing typed or recorded in it is
-     * thrown away; from now on it is for that screenshot, and its picture shows. A pill holding a picture of its own stays as it is (a
+     * "Add a note" or "Add voice" while a pill is already open (D322, D325). The same screenshot's offer again changes nothing (but
+     * "Add voice" starts a recording). An offer for another screenshot never re-aims what the pill holds: its words or its recording
+     * are kept first, for the screenshot they were meant for, or as a note or voice note of their own when the pill was for none (a
+     * tile or a shortcut), then the pill starts afresh for the new screenshot. A pill holding a picture of its own stays as it is (a
      * photo is not a note for a screenshot).
      */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         val attachTo = intent.getStringExtra(EXTRA_ATTACH)?.takeIf(::isShotKey) ?: return
-        if (model.picture != null) return
-        setIntent(intent)
-        adopt(attachTo, intent.getLongExtra(EXTRA_SHOT, -1L))
-        model.hideShot()
-        showShotIfUnlocked()
-        val voice = model.voice(this)
+        when (offerTapped(model.attachTo, attachTo, holdsPicture = model.picture != null)) {
+            OfferTap.IGNORE -> return
+            OfferTap.SAME -> Unit
+            OfferTap.FRESH -> {
+                keepWhatItHolds()
+                model.startFresh()
+                setIntent(intent)
+                read(intent)
+                adopt(attachTo, intent.getLongExtra(EXTRA_SHOT, -1L))
+                showShotIfUnlocked()
+            }
+        }
+        val voice = model.voice(this, actor)
         if (QuickMode.parse(intent.getStringExtra(EXTRA_MODE)) == QuickMode.RECORD && !voice.recorder.isRecording && !voice.saving.value) voice.toggle()
     }
 
-    /** Drops the screenshot's picture as soon as the screen goes off, so it is never on screen over the lock screen (D322). */
-    private val screenOff = object : android.content.BroadcastReceiver() {
+    /**
+     * What the pill holds, kept where it was meant to go before the pill is aimed elsewhere (D325): a recording is stopped and kept
+     * (with the words typed beside it, as ✓ would), else the words are kept as a note. Each says "Saved" as it always does.
+     */
+    private fun keepWhatItHolds() {
+        val voice = model.voice(this)
+        if (voice.recorder.isRecording) voice.stopAndSave()
+        else model.capture(source, actor)?.let { Capturer.toast(this, Capturer.submit(this, it)) }
+    }
+
+    /**
+     * While the pill is for a screenshot: drops its picture as soon as the screen goes off, so it is never on screen over the lock
+     * screen, and shows it again once the phone is unlocked, which does not resume a pill that shows over the lock screen (D322, D325).
+     */
+    private val screen = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_SCREEN_OFF) model.hideShot()
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> model.hideShot()
+                Intent.ACTION_USER_PRESENT -> showShotIfUnlocked()
+            }
         }
     }
     private var listening = false
 
+    /** Listens to [screen] while started and aimed at a screenshot, from [onStart] or from [adopt]; [onStop] ends it. */
+    private fun listen() {
+        if (listening || model.attachTo == null) return
+        val filter = android.content.IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_USER_PRESENT) }
+        androidx.core.content.ContextCompat.registerReceiver(this, screen, filter, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+        listening = true
+    }
+
     override fun onStart() {
         super.onStart()
-        if (model.attachTo != null && !listening) {
-            androidx.core.content.ContextCompat.registerReceiver(this, screenOff, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
-            listening = true
-        }
+        listen()
         showShotIfUnlocked()
     }
 
@@ -192,7 +241,7 @@ class QuickCaptureActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        if (listening) { runCatching { unregisterReceiver(screenOff) }; listening = false }
+        if (listening) { runCatching { unregisterReceiver(screen) }; listening = false }
         model.hideShot()
         super.onStop()
         // leaving the pill (home, the screen turning off, another app) ends the recording and keeps it
@@ -240,6 +289,17 @@ class QuickCaptureActivity : ComponentActivity() {
         const val EXTRA_ATTACH = "attach_to"
         const val EXTRA_SHOT = "shot_media_id"
 
+        /**
+         * What an open pill does with an offer for the screenshot [offered] (D325), aimed at [target] (null: a tile's or a shortcut's
+         * pill). A pill holding a picture of its own ignores it (D322); the same screenshot's offer again keeps the pill as it is; any
+         * other starts a fresh pill once what this one holds is kept where it was meant to go.
+         */
+        fun offerTapped(target: String?, offered: String, holdsPicture: Boolean): OfferTap = when {
+            holdsPicture -> OfferTap.IGNORE
+            target == offered -> OfferTap.SAME
+            else -> OfferTap.FRESH
+        }
+
         /** The keys [ScreenshotWatcher] gives screenshots: anything else in [EXTRA_ATTACH] is ignored. */
         fun isShotKey(key: String): Boolean = key.length in 8..64 && key.startsWith("shot:") && key.drop(5).all { it.isLetterOrDigit() }
 
@@ -267,6 +327,9 @@ class QuickCaptureActivity : ComponentActivity() {
  */
 class QuickCaptureModel(application: Application) : AndroidViewModel(application) {
     private var notes: VoiceNotes? = null
+    /** Counts the fresh starts of this pill (D325); the screen draws each one anew. */
+    var generation by mutableIntStateOf(0)
+        private set
     var text by mutableStateOf("")
     var picture by mutableStateOf<ImageBitmap?>(null)
         private set
@@ -304,9 +367,23 @@ class QuickCaptureModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /**
+     * The pill as new, for another screenshot (D325), once what it held was kept: a new microphone (the old one finishes keeping its
+     * recording on its own), no words, no picture, no screenshot.
+     */
+    fun startFresh() {
+        notes = null
+        attachTo = null
+        shotMediaId = -1L
+        hideShot()
+        clear()
+        generation++
+    }
+
     /** Takes the screenshot's picture off the pill (the screen went off, or the phone is locked); [showShot] reads it again. */
     fun hideShot() { shotGeneration++; shot = null }
 
+    /** Read and written on the main thread only, as [shot] is: a picture read late is set only if nothing hid it meanwhile. */
     private var shotGeneration = 0
 
     /** The screenshot's small picture, read from the media database (the screenshots source has photo access). Nothing when it fails. */
@@ -315,7 +392,8 @@ class QuickCaptureModel(application: Application) : AndroidViewModel(application
         if (mediaId < 0 || shot != null) return
         val generation = ++shotGeneration
         val app = getApplication<Application>()
-        app.engram.appScope.launch {
+        // on the main thread (viewModelScope): the check and the set below cannot interleave with [hideShot]
+        viewModelScope.launch(Dispatchers.Main.immediate) {
             val bmp = withContext(Dispatchers.IO) {
                 runCatching {
                     val uri = android.content.ContentUris.withAppendedId(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, mediaId)
@@ -365,3 +443,6 @@ class QuickCaptureModel(application: Application) : AndroidViewModel(application
         const val SHOT_PX = 192
     }
 }
+
+/** What an open pill does with an offer after a screenshot (D325); see [QuickCaptureActivity.offerTapped]. */
+enum class OfferTap { IGNORE, SAME, FRESH }

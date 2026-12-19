@@ -2537,3 +2537,30 @@ lock-screen pill has never hidden what was typed in it). A pill that is already 
 screenshot; a pill holding a picture of its own stays as it is. Pictures: `capture-pill-screenshot-*`. Test:
 `ShotFollowUpInstrumentedTest.anOfferTappedWhileAPillIsOpenReusesItAndKeepsItsWords` (compiled, not run). To check on the phone: the
 picture is gone after power off and on with the pill open, and is back after the unlock; the reuse of an open pill from the tile.
+
+## 2026-12-18 (the pill after a screenshot: one target)
+
+**D325. A pill is never re-aimed at another screenshot (supersedes D322's reuse).** "Add a note" or "Add voice" while a pill is open
+(`onNewIntent`) decides with `QuickCaptureActivity.offerTapped` (tested in `OfferTapTest`): the same screenshot's offer again leaves
+the pill as it is ("Add voice" starts a recording); a pill holding a picture of its own still ignores it (D322); any other offer
+first keeps what the pill holds where it was meant to go, then starts a fresh pill for the new screenshot. A recording is stopped and
+kept, with the words typed beside it, as ✓ would; words alone are kept as a note. Both go through `Capturer` and the sealed inbox
+with the target the pill had: the first screenshot's key, or none. For a pill from a tile or a shortcut (no target) we chose to keep
+its words as a note of their own rather than leave them and not take the offer: the offer then always does what it says, and words
+written for nothing in particular never become a screenshot's note. Each keeping says "Saved" as usual. The fresh pill is the same
+activity with a new start (`QuickCaptureModel.startFresh`: a new microphone, no words, no picture, no screenshot), drawn as a new
+subtree (`key(generation)`), so the old microphone's "saving", which closes a pill, is no longer watched; it finishes keeping its
+recording on its own, in the app's scope. Tests (compiled, not run: no emulator):
+`ShotFollowUpInstrumentedTest.anOfferForAnotherScreenshotKeepsTheWordsForTheFirstThenStartsAFreshPill`,
+`wordsInAShortcutPillAreKeptAsTheirOwnNoteBeforeTheScreenshotsPill`, `theSameScreenshotsOfferAgainKeepsThePillAsItIs`. To check on
+the phone: a recording running in a pill for one screenshot, then "Add voice" on a second screenshot's offer: two voice notes, one
+on each screenshot, and the second pill recording; words in a tile pill, then "Add a note": a note of its own, and an empty pill
+with the screenshot.
+
+**D326. The screenshot's picture in the pill: unlock, adoption, and one thread.** The picture read late is set on the main thread
+(`viewModelScope`, the read itself on `Dispatchers.IO`), where `hideShot` runs, so "hidden meanwhile" is checked and the picture set
+without anything in between. The receiver now also listens for `ACTION_USER_PRESENT`: a pill shown over the lock screen is not
+resumed again by the unlock, so the picture came back only on the next start; now it comes back at the unlock. The receiver is
+registered whenever the started pill is aimed at a screenshot, also when it was aimed through `onNewIntent` (before, only when it
+was opened for one), and unregistered when it stops. To check on the phone: open a pill from the tile, take a screenshot, tap "Add a
+note", turn the screen off and on: no picture over the lock screen; unlock: the picture is back without leaving the pill.

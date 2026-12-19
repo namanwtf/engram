@@ -1,6 +1,10 @@
 package io.github.namanwtf.engram
 
 import android.Manifest
+import io.github.namanwtf.engram.core.model.CaptureSource
+import io.github.namanwtf.engram.capture.QuickCaptureModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.activity.ComponentActivity
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.ContentValues
@@ -116,24 +120,85 @@ class ShotFollowUpInstrumentedTest {
         assertNull(offer())
     }
 
-    @Test fun anOfferTappedWhileAPillIsOpenReusesItAndKeepsItsWords() {
-        // D322: "Add a note" on a newer offer must not clear away a pill that holds words not yet saved
-        val monitor = inst.addMonitor(QuickCaptureActivity::class.java.name, null, false)
-        ctx.startActivity(QuickCaptureActivity.forScreenshot(ctx, QuickMode.NOTE, "shot:01JAAAAAAAAAAAAAAAAAAAAAAA", -1L))
+    /** Opens the pill with [intent] and types [words] in it. */
+    private fun openPill(intent: android.content.Intent, words: String, monitor: android.app.Instrumentation.ActivityMonitor): android.app.Activity {
+        ctx.startActivity(intent)
         val pill = inst.waitForMonitorWithTimeout(monitor, 10_000)
         assertNotNull(pill)
+        compose.onNode(hasSetTextAction()).performTextInput(words)
+        return pill
+    }
+
+    private fun model(pill: android.app.Activity): QuickCaptureModel {
+        var m: QuickCaptureModel? = null
+        inst.runOnMainSync { m = ViewModelProvider(pill as ComponentActivity)[QuickCaptureModel::class.java] }
+        return m!!
+    }
+
+    private fun waitForInbox(n: Int) {
+        val deadline = System.currentTimeMillis() + 10_000
+        while (app.vault.pendingInbox.value < n && System.currentTimeMillis() < deadline) Thread.sleep(100)
+    }
+
+    @Test fun anOfferForAnotherScreenshotKeepsTheWordsForTheFirstThenStartsAFreshPill() {
+        // D325: words typed for screenshot A are never re-aimed at B; they are kept for A, and the pill starts afresh for B
+        val monitor = inst.addMonitor(QuickCaptureActivity::class.java.name, null, false)
+        val pill = openPill(QuickCaptureActivity.forScreenshot(ctx, QuickMode.NOTE, SHOT_A, -1L), "Words for the first screenshot", monitor)
         try {
-            compose.onNode(hasSetTextAction()).performTextInput("Words not saved yet")
-            ctx.startActivity(QuickCaptureActivity.forScreenshot(ctx, QuickMode.NOTE, "shot:01JBBBBBBBBBBBBBBBBBBBBBBB", -1L))
+            assertEquals(0, app.vault.pendingInbox.value)
+            ctx.startActivity(QuickCaptureActivity.forScreenshot(ctx, QuickMode.NOTE, SHOT_B, -1L))
             inst.waitForIdleSync()
-            Thread.sleep(500)
+            waitForInbox(1)
+            assertEquals("the words were kept, for the first screenshot", 1, app.vault.pendingInbox.value)
             assertTrue("the same pill is still open", !pill.isFinishing && !pill.isDestroyed)
-            compose.onNode(hasText("Words not saved yet")).assertExists()
-            // the open pill took the newer screenshot (onNewIntent), with the words it held
-            assertEquals("shot:01JBBBBBBBBBBBBBBBBBBBBBBB", pill.intent.getStringExtra(QuickCaptureActivity.EXTRA_ATTACH))
+            compose.onNode(hasText("Words for the first screenshot")).assertDoesNotExist()
+            val m = model(pill)
+            assertEquals(SHOT_B, m.attachTo)
+            assertEquals("", m.text)
+            assertEquals(SHOT_B, pill.intent.getStringExtra(QuickCaptureActivity.EXTRA_ATTACH))
         } finally {
             pill.finish()
             inst.removeMonitor(monitor)
         }
+    }
+
+    @Test fun wordsInAShortcutPillAreKeptAsTheirOwnNoteBeforeTheScreenshotsPill() {
+        // D325: a pill for no screenshot does not adopt one with its words in it
+        val monitor = inst.addMonitor(QuickCaptureActivity::class.java.name, null, false)
+        val pill = openPill(QuickCaptureActivity.intent(ctx, QuickMode.NOTE, CaptureSource.MANUAL), "Renew the bike insurance", monitor)
+        try {
+            ctx.startActivity(QuickCaptureActivity.forScreenshot(ctx, QuickMode.NOTE, SHOT_B, -1L))
+            inst.waitForIdleSync()
+            waitForInbox(1)
+            assertEquals("the words were kept as a note of their own", 1, app.vault.pendingInbox.value)
+            val m = model(pill)
+            assertEquals(SHOT_B, m.attachTo)
+            assertEquals("", m.text)
+        } finally {
+            pill.finish()
+            inst.removeMonitor(monitor)
+        }
+    }
+
+    @Test fun theSameScreenshotsOfferAgainKeepsThePillAsItIs() {
+        val monitor = inst.addMonitor(QuickCaptureActivity::class.java.name, null, false)
+        val pill = openPill(QuickCaptureActivity.forScreenshot(ctx, QuickMode.NOTE, SHOT_A, -1L), "Words not saved yet", monitor)
+        try {
+            ctx.startActivity(QuickCaptureActivity.forScreenshot(ctx, QuickMode.NOTE, SHOT_A, -1L))
+            inst.waitForIdleSync()
+            Thread.sleep(500)
+            assertTrue("the same pill is still open", !pill.isFinishing && !pill.isDestroyed)
+            compose.onNode(hasText("Words not saved yet")).assertExists()
+            assertEquals("nothing is kept until the person saves", 0, app.vault.pendingInbox.value)
+            assertEquals(SHOT_A, model(pill).attachTo)
+        } finally {
+            pill.finish()
+            inst.removeMonitor(monitor)
+        }
+    }
+
+    private companion object {
+        const val SHOT_A = "shot:01JAAAAAAAAAAAAAAAAAAAAAAA"
+        const val SHOT_B = "shot:01JBBBBBBBBBBBBBBBBBBBBBBB"
     }
 }
