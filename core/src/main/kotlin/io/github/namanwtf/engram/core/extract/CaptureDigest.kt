@@ -63,7 +63,8 @@ data class CaptureDigest(val title: String, val summary: List<String>, val todos
  *    day that was over when the capture was made.
  *
  * Never from a quoted reply or a forwarded message: those words are someone else's (the summary may still say what a forwarded
- * booking is, the to-dos never come from it). Only facts at or above [MIN_CONFIDENCE]. Calls and places ([localOnly]) get nothing:
+ * booking is, the to-dos never come from it). No title, line or to-do shows a code or a secret's value in a text that speaks of one
+ * ([SecretWords.hides], D411). Only facts at or above [MIN_CONFIDENCE]. Calls and places ([localOnly]) get nothing:
  * they are the phone's own records, not something the person wrote or kept. Text in Devanagari gets Hindi words, Latin text (English
  * and Hinglish) English ones. Deterministic: the result depends only on the arguments, never on the clock, the locale or chance.
  */
@@ -105,7 +106,7 @@ object CaptureDigestRules {
                 }
                 val title = GistRules.titleOf(t, titleFacts, ctx, ownTitle, hindi, deadlineTitle, secret, secretText)
                 val summary = summaryOf(t, sure, deadlines, ctx, hindi, title, ownTitle, secret, secretText)
-                val todos = todosOf(t, masked, sure, ahead, ctx, hindi, ownWords)
+                val todos = todosOf(t, masked, sure, ahead, ctx, hindi, ownWords, secretText)
                 CaptureDigest(title, summary, todos)
             } catch (e: DeadlineExceeded) {
                 Deadline.recordTrip()
@@ -154,7 +155,8 @@ object CaptureDigestRules {
         for (b in facts.filter { it.kind == "booking" && it.attrs[BookingExtraAttrs.STATUS] == null }) bookingLine(text, b, facts, ctx, hindi)?.let(lines::add)
         for (d in deadlines) lines.add(deadlineLine(d, ctx, hindi))
         for (q in facts.filter { it.kind == "question" && it.attrs[QuestionAttrs.ASKED_OF] == "me" }) questionLine(text, q, ctx, hindi)?.let(lines::add)
-        val facts3 = lines.map { GistRules.cut(it, MAX_LINE) }.distinctBy(::norm).filter { norm(it) != norm(title) }.take(MAX_LINES)
+        // a fact's line never shows a code (D411): the question without it ("Riya asked: What is the wifi password?"), or no line
+        val facts3 = lines.mapNotNull { SecretWords.withoutSecret(it, secretText) }.map { GistRules.cut(it, MAX_LINE) }.distinctBy(::norm).filter { norm(it) != norm(title) }.take(MAX_LINES)
         return facts3.ifEmpty { fallbackLines(text, title, ownTitle, secret, secretText) }
     }
 
@@ -215,8 +217,11 @@ object CaptureDigestRules {
 
     // ---- the to-dos ----------------------------------------------------------------------------------------------------------
 
+    private fun secretTitle(hindi: Boolean) = if (hindi) GistRules.SECRET_TITLE_HI else GistRules.SECRET_TITLE
+
     private fun todosOf(
         text: String, masked: String, facts: List<GistFact>, deadlines: List<DeadlineRules.Hit>, ctx: ExtractionContext, hindi: Boolean, ownEnd: Int,
+        secretText: Boolean,
     ): List<DigestTodo> {
         // the person's own words only: not a quoted reply (blanked in [masked]), not a forwarded message (after [ownEnd])
         fun own(start: Int, end: Int) = start < ownEnd && end <= masked.length && (start until end).any { masked[it] != ' ' && masked[it] != '\n' }
@@ -260,7 +265,8 @@ object CaptureDigestRules {
         val today = java.time.Instant.ofEpochMilli(ctx.nowMs).atZone(ctx.zone).toLocalDate().atStartOfDay(ctx.zone).toInstant().toEpochMilli()
         return out
             .filter { it.confidence >= MIN_CONFIDENCE && it.text.isNotBlank() && (it.dueAt == null || it.dueAt >= today) }
-            .map { it.copy(text = GistRules.cut(it.text, MAX_TODO)) }
+            // no to-do shows a code (D411): the verb stays ("Share the OTP with you"), or the secret title when nothing safe is left
+            .map { it.copy(text = GistRules.cut(SecretWords.withoutSecret(it.text, secretText) ?: secretTitle(hindi), MAX_TODO)) }
             .distinctBy { norm(it.text) }
             .sortedWith(compareBy<DigestTodo>({ it.dueAt == null }, { it.dueAt ?: 0L }, { it.start }, { it.kind.ordinal }))
             .take(MAX_TODOS)

@@ -6,7 +6,7 @@ package io.github.namanwtf.engram.core.extract
  * a code), the digest (no line holding the code) and the sensitivity rules (the capture is marked sensitive).
  *
  * Three kinds of word:
- *  - strong: only ever come with a secret ("OTP", "verification code", "security code", "password", "login code", "2FA", a PIN that is
+ *  - strong: only ever come with a secret ("OTP", "CVV", "MPIN", "verification code", "password", "login code", "2FA", a PIN that is
  *    someone's or a card's: "your PIN", "ATM / card / debit / credit / UPI / SIM / phone / bank / locker / door PIN"), a PIN or a
  *    password given ("PIN is 4821", "PIN: 4821", "Password: Hunter22", "PIN is 1947": a year right after the word counts), and the
  *    phrasings "use / enter / type <code> to sign in / log in / verify", "<code> is your code / OTP / PIN" and "<code> is the code /
@@ -26,21 +26,38 @@ package io.github.namanwtf.engram.core.extract
 object SecretWords {
     private val IC = RegexOption.IGNORE_CASE
 
+    /*
+     * The edges of a word (D411). A Latin word's: no ASCII letter right before or after it, so one written right next to Hindi
+     * ("आपकाotp 482913", "OTPहै") or to its code ("OTP482913") still counts, and "hotpot" holds no OTP. A Hindi word's: no Devanagari
+     * letter or sign, so Latin or digits glued on ("पिनhunter22") leave it a word. The acronyms (OTP, CVV, CVC, MPIN, UPI PIN, PIN)
+     * also count in capitals glued to a lower-case word or to Hindi ("YourOTP is 482913", read text that lost its spaces): read case
+     * by case, never after a capital or a digit and never before a small letter ("HOTPOT" no, "OTPs" no); PIN, which starts words
+     * ("PINK"), before no letter at all. "ओटीपी" and "पासवर्ड" have no edge: no Hindi word holds them.
+     */
+    private const val LB = """(?<![A-Za-z])"""
+    private const val LA = """(?![A-Za-z])"""
+    private const val DB = """(?<![\u0900-\u0963\u0971-\u097F])"""
+    private const val DA = """(?![\u0900-\u0963\u0971-\u097F])"""
+    private const val ACRONYM = """(?-i:(?<![A-Z0-9])(?:OTP|CVV|CVC|MPIN|UPI\s?PIN)(?![a-z]))"""
+    /** The word PIN in any of its forms; all three are three characters long ([postal]). */
+    private const val PIN = """${LB}pin$LA|${DB}पिन$DA|(?-i:(?<![A-Z0-9])PIN(?![A-Za-z]))"""
+
     /** Words that only come with a secret code. */
-    private const val STRONG =
-        """otp|one[\s-]?time\s+(?:password|passcode|code|pin)|verification\s+code|security\s+(?:code|pin)|passcode|password|""" +
-            """(?:login|log[\s-]?in|sign[\s-]?in|auth|authentication|access|2fa|two[\s-]?factor)\s+code|2fa|two[\s-]?factor|ओटीपी|पासवर्ड|""" +
+    private const val STRONG_LATIN =
+        """otp|one[\s-]?time\s+(?:password|passcode|code|pin)|verification\s+code|security\s+(?:code|pin)|passcode|password|cvv|cvc|mpin|""" +
+            """(?:login|log[\s-]?in|sign[\s-]?in|auth|authentication|access|2fa|two[\s-]?factor)\s+code|2fa|two[\s-]?factor|""" +
             // a PIN said to be someone's or a card's: "your PIN", "ATM PIN", "UPI PIN", "Mom's phone PIN", "debit card PIN"
             """(?:your|atm|card|debit|credit|upi|sim|phone|bank|locker|door)\s+pin"""
+    private const val STRONG = """$LB(?:$STRONG_LATIN)$LA|ओटीपी|पासवर्ड|$ACRONYM"""
 
     /** "Don't share it": in English only when what is not to be shared or given is the code ("the party photos" is not). */
-    private const val WARN =
+    private const val WARN_LATIN =
         """(?:do\s+not|don['’]?t|never)\s+(?:share|give|tell|send|forward)\s+(?:[\p{L}\p{N}]+\s+){0,2}?(?:it|this|that|code|otp|pin|password)|""" +
-            """(?:शेयर|साझा)\s+न\s+(?:करें|करे|करो)|""" +
             """share\s+(?:mat|na|nahi|nahin)\s+kar[\p{L}\p{M}\p{N}_]*|kisi\s+ko\s+(?:mat|na)\s+(?:batao|bataye[\p{L}\p{M}\p{N}_]*|bataiye|bataen|share\s+kar[\p{L}\p{M}\p{N}_]*)"""
+    private const val WARN = """$LB(?:$WARN_LATIN)$LA|$DB(?:शेयर|साझा)\s+न\s+(?:करें|करे|करो)$DA"""
 
     /** Only beside a code, and only to keep that line out of a title or a summary. */
-    private const val WEAK = """verification|verify|login|log[\s-]?in|sign[\s-]?in|security|auth|authentication|pin"""
+    private const val WEAK = """$LB(?:verification|verify|login|log[\s-]?in|sign[\s-]?in|security|auth|authentication)$LA|$PIN"""
 
     /** A shop's code: the warning alone does not make it secret. */
     private const val COUPON = """use\s+(?:the\s+)?code|coupon|promo(?:\s*code)?|voucher|discount|cashback|cash\s+back|कूपन"""
@@ -54,9 +71,9 @@ object SecretWords {
 
     /** "Use 482910 to log in", "enter code K9F2XQ to sign in", "482910 is your Instagram code". */
     private val PHRASE = Regex(
-        """(?<![\p{L}])(?:use|enter|type)\s+(?:the\s+|this\s+)?(?:code|otp|pin)?\s*[:\-]?\s*$CODE\s+(?:to|for)\s+(?:sign[\s-]?in|log[\s-]?in|login|verify|verification)(?![\p{L}])|""" +
-            """$CODE\s+is\s+your\s+(?:[\p{L}\p{N}]+\s+){0,2}?(?:code|otp|pin)(?![\p{L}])|""" +
-            """$CODE\s+is\s+the\s+(?:[\p{L}\p{N}]+\s+){0,2}?(?:code|otp|pin)\s+(?:to|for)(?![\p{L}])""",
+        """$LB(?:use|enter|type)\s+(?:the\s+|this\s+)?(?:code|otp|pin)?\s*[:\-]?\s*$CODE\s+(?:to|for)\s+(?:sign[\s-]?in|log[\s-]?in|login|verify|verification)$LA|""" +
+            """$CODE\s+is\s+your\s+(?:[\p{L}\p{N}]+\s+){0,2}?(?:code|otp|pin)$LA|""" +
+            """$CODE\s+is\s+the\s+(?:[\p{L}\p{N}]+\s+){0,2}?(?:code|otp|pin)\s+(?:to|for)$LA""",
         IC,
     )
 
@@ -66,7 +83,7 @@ object SecretWords {
      * of six digits on an address's line is its postal code ([postal]).
      */
     private val GIVEN = Regex(
-        """(?<![\p{L}\p{M}])(?:pin|password|passcode|पासवर्ड)(?![\p{L}\p{M}])""" +
+        """(?:$PIN|$LB(?:password|passcode)$LA|पासवर्ड)""" +
             """\s{0,2}(?:(?:for\s+(?:[\p{L}\p{N}'’]+\s+){1,3}?)?is\s+|[:\-=]\s{0,2}|(?:(?:set|changed)\s+)?to\s+)?(?:$CODE|(?:19|20)\p{Nd}{2}(?![\p{L}\p{N}]))""",
         IC,
     )
@@ -76,13 +93,23 @@ object SecretWords {
      * symbol) in it: "Wifi password: HOME2026guest", not "Password: reset link sent to your email".
      */
     private val PASSWORD = Regex(
-        """(?<![\p{L}\p{M}])(?:password|passcode|पासवर्ड)(?![\p{L}\p{M}])\s{0,2}(?:[:=]\s{0,2}(?=$PW*[\p{Nd}@#$%&*!_\-])$PW{4,20}|""" +
+        """(?:$LB(?:password|passcode)$LA|पासवर्ड)\s{0,2}(?:[:=]\s{0,2}(?=$PW*[\p{Nd}@#$%&*!_\-])$PW{4,20}|""" +
             """(?:for\s+(?:[\p{L}\p{N}'’]+\s+){1,3}?)?is\s+(?=$PW*\p{Nd})$PW{4,20})(?![\p{L}\p{N}])""",
         IC,
     )
 
+    /**
+     * What a secret's word gives in a text that speaks of one, when it is not a code ([CODE]): a value with a digit in it right after
+     * the word, or after "is", a colon, a comma or a dash: "password Hunter22", "wifi password, HOME2026guest", "पासवर्डhunter22", "PIN
+     * is 1947". The value is group 1.
+     */
+    private val VALUE = Regex(
+        """(?:$PIN|$LB(?:password|passcode|otp|code)$LA|पासवर्ड|ओटीपी|कोड|$ACRONYM)\s{0,2}(?:is\s+|[:=,\-]\s{0,2})?(?=$PW*\p{Nd})($PW{4,20})(?![\p{L}\p{N}])""",
+        IC,
+    )
+
     /** The word PIN, and what shows that a PIN with six digits after it is an address's postal code. */
-    private val PIN_WORD = Regex("""(?<![\p{L}\p{M}])pin(?![\p{L}\p{M}])""", IC)
+    private val PIN_WORD = Regex(PIN, IC)
     private val POSTAL_AFTER = Regex("""^\s{0,2}[:.#\-–]?\s{0,2}[1-8][0-9]{5}(?![\p{L}\p{N}])""")
     private val PIN_CODE_AFTER = Regex("""^\s*code(?![\p{L}])[^\n\p{Nd}]{0,30}[1-8][0-9]{5}(?!\p{Nd})""", IC)
     private val ADDRESS_WORD = Regex(
@@ -122,17 +149,17 @@ object SecretWords {
     }
 
     private fun given(s: CharSequence) = PASSWORD.containsMatchIn(s) ||
-        GIVEN.findAll(s).any { m -> !(m.value.startsWith("pin", ignoreCase = true) && postal(s, m.range.first)) }
+        GIVEN.findAll(s).any { m -> !(PIN_START.containsMatchIn(m.value) && postal(s, m.range.first)) }
 
     /** The text names a PIN that is not an address's postal code: the sensitivity rules mark it sensitive, the safe side. */
     fun mentionsPin(text: CharSequence): Boolean = PIN_WORD.findAll(text).any { !postal(text, it.range.first) }
 
-    private fun words(alts: String) = Regex("""(?<![\p{L}\p{M}])(?:$alts)(?![\p{L}\p{M}])""", IC)
-    private val STRONG_RE = words(STRONG)
-    private val WARN_RE = words(WARN)
+    private val PIN_START = Regex("""^(?:pin|पिन)""", IC)
+    private val STRONG_RE = Regex(STRONG, IC)
+    private val WARN_RE = Regex(WARN, IC)
     private val COUPON_RE = Regex("""(?<![\p{L}\p{M}])(?:$COUPON)(?![\p{L}\p{M}])|[0-9]\s?%\s?off(?![\p{L}])""", IC)
     /** A weak word followed at once by a code: "login: AB12CD", "verify with 482913". */
-    private val WEAK_CODE = Regex("""(?<![\p{L}\p{M}])(?:$WEAK)(?![\p{L}\p{M}])\s{0,2}(?:code\s+|no\.?\s*|number\s+|with\s+)?(?:is\s+)?[:\-#]?\s{0,2}$CODE""", IC)
+    private val WEAK_CODE = Regex("""(?:$WEAK)\s{0,2}(?:code\s+|no\.?\s*|number\s+|with\s+)?(?:is\s+)?[:\-#]?\s{0,2}$CODE""", IC)
 
     /** A code: capitals and digits with a digit, alone or in groups. Years and amounts are taken out by [hasToken]. */
     private val TOKEN = Regex(CODE)
@@ -160,12 +187,12 @@ object SecretWords {
     fun speaksOfSecret(s: CharSequence): Boolean = strong(s) || (WARN_RE.containsMatchIn(s) && !couponOnly(s))
 
     /**
-     * A line never shown as a title or a summary line: one holding a code in a text that [speaksOfSecret] ([secretText]), one that
-     * holds a code beside a strong word or the warning, one where a weak word is followed at once by a code ("login: AB12CD"), or one
-     * giving a PIN or a password ("Mom's phone PIN is 1947").
+     * A line never shown as a title, a summary line, a to-do or a card's words: one holding a code, or a secret's word with its value
+     * ([VALUE]: "the password Hunter22"), in a text that [speaksOfSecret] ([secretText]) or beside a strong word or the warning; one
+     * where a weak word is followed at once by a code ("login: AB12CD"); or one giving a PIN or a password ("Mom's phone PIN is 1947").
      */
     fun hides(line: CharSequence, secretText: Boolean): Boolean =
-        (hasToken(line) && (secretText || speaksOfSecret(line))) || WEAK_CODE.containsMatchIn(line) || given(line)
+        ((hasToken(line) || VALUE.containsMatchIn(line)) && (secretText || speaksOfSecret(line))) || WEAK_CODE.containsMatchIn(line) || given(line)
 
     /**
      * The text holds a secret code: a strong phrase, or a strong word or the warning with a code near it (anywhere in a short text; in
@@ -191,6 +218,39 @@ object SecretWords {
 
     /** [line], cut from [text] to be shown under a title or as a search's snippet: nothing when it would show a code (D411). */
     fun lineFrom(line: String, text: CharSequence): String = if (line.isNotBlank() && hides(line, speaksOfSecret(text))) "" else line
+
+    /**
+     * [line] (a to-do, a promise, a question) with what would show a secret taken out, when it [hides]: each code that is not an amount
+     * and each secret's value ([VALUE]), so the verb stays ("Share the OTP 482913 with you" is "Share the OTP with you", "Send you the
+     * password Hunter22" is "Send you the password"). Null when no letter is left or what is left still [hides]. [line] as it is when it
+     * does not hide.
+     */
+    fun withoutSecret(line: String, secretText: Boolean): String? {
+        if (!hides(line, secretText)) return line
+        val cuts = ArrayList<IntRange>()
+        for (m in VALUE.findAll(line)) m.groups[1]?.range?.let(cuts::add)
+        for (m in TOKEN.findAll(line)) if (!MONEY_BEFORE.containsMatchIn(line.subSequence(maxOf(0, m.range.first - 20), m.range.first))) cuts += m.range
+        val kept = StringBuilder()
+        for (i in line.indices) if (cuts.none { i in it }) kept.append(line[i])
+        val left = kept.toString()
+            .replace(SPACES, " ")
+            .replace(SPACE_BEFORE_MARK, "$1")
+            .replace(MARK_LEFT_EMPTY, "")
+            .replace(SPACES, " ")
+            .trim()
+        return left.takeIf { s -> s.any(Char::isLetter) && !hides(s, secretText) }
+    }
+
+    private val SPACES = Regex("""[ \t]{2,}""")
+    private val SPACE_BEFORE_MARK = Regex("""[ \t]+([?.!,:;।])""")
+    /** A comma, colon or dash left with nothing after it: "password, ?" is "password?". */
+    private val MARK_LEFT_EMPTY = Regex("""[ \t]*[,:;=\-–](?=[ \t]*(?:[?.!।]|$))""")
+
+    /**
+     * [what] (a to-do, a promise, a question) as it may be shown away from its capture's own page: [withoutSecret], or the secret
+     * title when nothing safe is left of it (D411).
+     */
+    fun shown(what: String, secretText: Boolean): String = withoutSecret(what, secretText) ?: GistRules.secretTitle(what)
 
     /** Up to [reach] characters either side of [from]..[to], not crossing a line break. */
     private fun sameLine(text: CharSequence, from: Int, to: Int, reach: Int): CharSequence {

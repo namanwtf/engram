@@ -42,8 +42,11 @@ data class GistFact(
  * The person's own title and summary are kept apart (items.title, items.summary) and are never replaced by these.
  */
 object GistRules {
-    /** Bumped when the rules change, so stored gists are made again at the next opening. 2: the summary is the digest's (D310). */
-    const val VERSION = 2
+    /**
+     * Bumped when the rules change, so stored gists are made again at the next opening. 2: the summary is the digest's (D310). 3: no
+     * title, line or stored to-do shows a code (D411); the remake also takes the codes out of the item's stored to-dos.
+     */
+    const val VERSION = 3
     const val MAX_TITLE = 60
     const val MAX_SUMMARY = 140
 
@@ -58,10 +61,12 @@ object GistRules {
         text: String, sure: List<GistFact>, ctx: ExtractionContext, ownTitle: String, hindi: Boolean, deadline: String? = null, secret: Boolean = false,
         secretText: Boolean = secret,
     ): String =
-        (fromBooking(text, sure, ctx, hindi)
-            ?: fromPromise(sure, ctx, hindi)
-            ?: fromQuestion(text, sure, ctx, hindi)
-            ?: deadline
+        ((fromBooking(text, sure, ctx, hindi)
+            ?: fromPromise(sure, ctx, hindi, secretText)
+            ?: fromQuestion(text, sure, ctx, hindi, secretText)
+            ?: deadline)
+            // a title the rules made that would show a code ("Riya asked: Is the PIN 4821?") is the secret title instead (D411)
+            ?.let { if (SecretWords.hides(it, secretText)) (if (hindi) SECRET_TITLE_HI else SECRET_TITLE) else it }
             // a secret code's date names nothing ("Valid till · Sat 10:20"), and a line holding the code is never the title (D317)
             ?: (if (secret) null else fromDate(text, sure, ctx, hindi)?.takeUnless { SecretWords.hides(it, secretText) })
             ?: (if (secret) (if (hindi) SECRET_TITLE_HI else SECRET_TITLE)
@@ -94,7 +99,7 @@ object GistRules {
         return joinWhen(what, whenText)
     }
 
-    private fun fromPromise(facts: List<GistFact>, ctx: ExtractionContext, hindi: Boolean): String? {
+    private fun fromPromise(facts: List<GistFact>, ctx: ExtractionContext, hindi: Boolean, secretText: Boolean): String? {
         val p = facts.firstOrNull { it.kind == "promise" } ?: return null
         val what = clean(p.attrs[PromiseAttrs.WHAT] ?: p.value).ifEmpty { return null }
         val mine = p.attrs[PromiseAttrs.WHO] != "them"
@@ -105,10 +110,14 @@ object GistRules {
             mine -> "You said you'd ${lowerFirst(what)}"
             else -> "${who ?: "They"} said they'd ${lowerFirst(what)}"
         }
-        return cut(sentence, MAX_TITLE)
+        return titled(sentence, hindi, secretText)
     }
 
-    private fun fromQuestion(text: String, facts: List<GistFact>, ctx: ExtractionContext, hindi: Boolean): String? {
+    /** [sentence] cut to a title; the secret title when the whole of it would show a code (D411), before a cut could split the code. */
+    private fun titled(sentence: String, hindi: Boolean, secretText: Boolean): String =
+        if (SecretWords.hides(sentence, secretText)) (if (hindi) SECRET_TITLE_HI else SECRET_TITLE) else cut(sentence, MAX_TITLE)
+
+    private fun fromQuestion(text: String, facts: List<GistFact>, ctx: ExtractionContext, hindi: Boolean, secretText: Boolean): String? {
         val q = facts.firstOrNull { it.kind == "question" && it.attrs[QuestionAttrs.ASKED_OF] == "me" } ?: return null
         // the sender of the item only: a person forgotten from the item (sender cleared) is not named again from a fact's details
         val asker = ctx.sender?.trim()?.takeIf { it.isNotEmpty() }
@@ -121,7 +130,7 @@ object GistRules {
             val asked = clean(text.substring(q.start.coerceIn(0, text.length), q.end.coerceIn(0, text.length))).ifEmpty { return null }
             if (hindi) "${asker ?: "किसी"} ने पूछा: $asked" else "${asker ?: "Someone"} asked: $asked"
         }
-        return cut(sentence, MAX_TITLE)
+        return titled(sentence, hindi, secretText)
     }
 
     private fun fromDate(text: String, facts: List<GistFact>, ctx: ExtractionContext, hindi: Boolean): String? {
