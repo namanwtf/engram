@@ -13,6 +13,7 @@ import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.store.MemoryStore
 import io.github.namanwtf.engram.core.extract.EventAttrs
+import io.github.namanwtf.engram.core.extract.SecretWords
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -212,7 +213,7 @@ class BriefAssembler(private val store: MemoryStore, private val feeds: BriefFee
 
     private fun itemsOf(ids: Collection<String>): Map<String, Item> = store.itemsByIdsLight(ids.distinct()).associateBy { it.id }
 
-    private fun titleOf(i: Item) = i.title.ifEmpty { i.autoTitle }.ifEmpty { i.text.take(80) }
+    private fun titleOf(i: Item) = i.title.ifEmpty { i.autoTitle }.ifEmpty { SecretWords.titleFrom(i.text.take(80), i.text) }
 
     private fun isLocal(i: Item) = i.kind == ItemKind.CALL || i.kind == ItemKind.STAY
 

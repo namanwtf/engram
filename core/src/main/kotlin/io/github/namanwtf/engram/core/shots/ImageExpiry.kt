@@ -3,6 +3,7 @@ package io.github.namanwtf.engram.core.shots
 import io.github.namanwtf.engram.core.Ids
 import io.github.namanwtf.engram.core.db.count
 import io.github.namanwtf.engram.core.db.queryOne
+import io.github.namanwtf.engram.core.extract.SecretWords
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.store.MemoryStore
@@ -236,7 +237,9 @@ class ExpiryCandidates(private val store: MemoryStore, private val importance: I
 
         /** The rule-made title, else the first [WORDS] words read from the picture (data to show, never instructions). */
         fun words(autoTitle: String, text: String?): String =
-            autoTitle.trim().ifEmpty { text.orEmpty().trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(WORDS).joinToString(" ") }
+            autoTitle.trim().ifEmpty {
+                SecretWords.titleFrom(text.orEmpty().trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(WORDS).joinToString(" "), text.orEmpty())
+            }
 
         /**
          * Screenshots of the watcher, older than the cut-off (an index on source and time), with their full image, minus everything that

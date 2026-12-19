@@ -72,6 +72,9 @@ object GistRules {
     const val SECRET_TITLE = "Sign-in or one-time code"
     const val SECRET_TITLE_HI = "साइन-इन या एक बार का कोड"
 
+    /** [SECRET_TITLE] in the language of [text]. */
+    fun secretTitle(text: CharSequence): String = if (isMostlyDevanagari(text.toString())) SECRET_TITLE_HI else SECRET_TITLE
+
 
     // ---- the rules -----------------------------------------------------------------------------------------------------------
 

@@ -3,6 +3,7 @@ package io.github.namanwtf.engram.core.matters
 import io.github.namanwtf.engram.core.Ids
 import io.github.namanwtf.engram.core.db.count
 import io.github.namanwtf.engram.core.db.queryOne
+import io.github.namanwtf.engram.core.extract.SecretWords
 import io.github.namanwtf.engram.core.model.AnalysedText
 import io.github.namanwtf.engram.core.model.Card
 import io.github.namanwtf.engram.core.model.CardKind
@@ -260,7 +261,7 @@ class Matters internal constructor(private val store: MemoryStore) {
     fun hiddenThings(): List<HiddenThing> = synchronized(store.lock) {
         val hiding = events().filter { it.signal == Signal.LESS && !it.undone }
         val items = store.itemsByIdsLight(hiding.map { it.itemId }.distinct()).associateBy { it.id }
-        hiding.mapNotNull { e -> items[e.itemId]?.let { HiddenThing(e.id, e.itemId, e.shown, it.title.ifEmpty { it.autoTitle }.ifEmpty { it.text.take(80) }, e.ts) } }
+        hiding.mapNotNull { e -> items[e.itemId]?.let { HiddenThing(e.id, e.itemId, e.shown, it.title.ifEmpty { it.autoTitle }.ifEmpty { SecretWords.titleFrom(it.text.take(80), it.text) }, e.ts) } }
     }
 
     /**

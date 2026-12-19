@@ -45,9 +45,9 @@ object SecretWords {
     /** A shop's code: the warning alone does not make it secret. */
     private const val COUPON = """use\s+(?:the\s+)?code|coupon|promo(?:\s*code)?|voucher|discount|cashback|cash\s+back|कूपन"""
 
-    /** A code inside a phrase: as [TOKEN], with no year. */
+    /** A code inside a phrase: as [TOKEN], with no year. Its digits are of any script ("४८२९१३"), its year ASCII (D411). */
     private const val CODE =
-        """(?<![\p{L}\p{N}])(?!(?:19|20)[0-9]{2}(?![\p{L}\p{N}]))(?:\p{Nd}{3,4}[-\s]\p{Nd}{3,4}|(?=[A-Z0-9-]*[0-9])[A-Z0-9]{2,5}(?:-[A-Z0-9]{2,5})+|(?=[A-Z]*[0-9])[A-Z0-9]{4,10})(?![\p{L}\p{N}])"""
+        """(?<![\p{L}\p{N}])(?!(?:19|20)[0-9]{2}(?![\p{L}\p{N}]))(?:\p{Nd}{3,4}[-\s]\p{Nd}{3,4}|(?=[A-Z\p{Nd}-]*\p{Nd})[A-Z\p{Nd}]{2,5}(?:-[A-Z\p{Nd}]{2,5})+|(?=[A-Z\p{Nd}]*\p{Nd})[A-Z\p{Nd}]{4,10})(?![\p{L}\p{N}])"""
 
     /** One character of a password written out. */
     private const val PW = """[\p{L}\p{N}@#$%&*!._\-]"""
@@ -181,6 +181,16 @@ object SecretWords {
         if (couponOnly(text)) return false
         return near(WARN_RE)
     }
+
+    /**
+     * [line], cut from [text] to stand for it as a title where the rules made none (a list's first line, the brief, "Not important",
+     * the screenshots to clear): the secret title instead when it would show a code ([hides], D411).
+     */
+    fun titleFrom(line: String, text: CharSequence): String =
+        if (line.isNotBlank() && hides(line, speaksOfSecret(text))) GistRules.secretTitle(text) else line
+
+    /** [line], cut from [text] to be shown under a title or as a search's snippet: nothing when it would show a code (D411). */
+    fun lineFrom(line: String, text: CharSequence): String = if (line.isNotBlank() && hides(line, speaksOfSecret(text))) "" else line
 
     /** Up to [reach] characters either side of [from]..[to], not crossing a line break. */
     private fun sameLine(text: CharSequence, from: Int, to: Int, reach: Int): CharSequence {
