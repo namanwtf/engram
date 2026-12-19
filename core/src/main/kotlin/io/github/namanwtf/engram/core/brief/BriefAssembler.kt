@@ -94,7 +94,7 @@ class BriefAssembler(private val store: MemoryStore, private val feeds: BriefFee
             if (rank.learned.isHidden(cand.itemId, cand.kind)) continue
             listedPromises += c.id
             out += BriefLine(
-                if (isOverdue) LineKind.PROMISE_OVERDUE else LineKind.PROMISE_DUE, "promise:${c.id}", c.what,
+                if (isOverdue) LineKind.PROMISE_OVERDUE else LineKind.PROMISE_DUE, "promise:${c.id}", shownWhat(c, item),
                 if (isOverdue) Why(WhyKind.OVERDUE, at = c.dueAt) else Why(WhyKind.DUE_TODAY, at = c.dueAt),
                 who = nameOf(c), at = c.dueAt, ref = LineRef.Promise(c.id, c.itemId), fixes = listOf(Fix.DONE, Fix.NOT_A_LOOP, Fix.NOT_IMPORTANT),
                 sensitive = item?.sensitivity == Sensitivity.SENSITIVE, candidate = cand,
@@ -114,7 +114,7 @@ class BriefAssembler(private val store: MemoryStore, private val feeds: BriefFee
             val item = items[c.itemId]
             listedPromises += c.id
             out += BriefLine(
-                LineKind.THEIR_PROMISE, "theirs:${c.id}", c.what, Why(WhyKind.DUE_TODAY, at = c.dueAt), who = nameOf(c), at = c.dueAt,
+                LineKind.THEIR_PROMISE, "theirs:${c.id}", shownWhat(c, item), Why(WhyKind.DUE_TODAY, at = c.dueAt), who = nameOf(c), at = c.dueAt,
                 ref = LineRef.Promise(c.id, c.itemId), fixes = listOf(Fix.DONE, Fix.NOT_A_LOOP, Fix.NOT_IMPORTANT),
                 sensitive = item?.sensitivity == Sensitivity.SENSITIVE, candidate = Candidates.ofPromise(c, item, nameOf(c)).copy(kind = Shown.FOLLOW_UP),
             )
@@ -164,7 +164,7 @@ class BriefAssembler(private val store: MemoryStore, private val feeds: BriefFee
             val item = items[c.itemId]
             val who = c.entityId?.let { madeNames[it] }
             out += BriefLine(
-                LineKind.PROMISE_MADE, "made:${c.id}", c.what, Why(WhyKind.OPENED_TODAY), who = who, at = item?.createdAt,
+                LineKind.PROMISE_MADE, "made:${c.id}", shownWhat(c, item), Why(WhyKind.OPENED_TODAY), who = who, at = item?.createdAt,
                 ref = LineRef.Promise(c.id, c.itemId), fixes = listOf(Fix.DONE, Fix.NOT_A_LOOP, Fix.NOT_IMPORTANT),
                 sensitive = item?.sensitivity == Sensitivity.SENSITIVE, candidate = Candidates.ofPromise(c, item, who),
             )
@@ -210,6 +210,9 @@ class BriefAssembler(private val store: MemoryStore, private val feeds: BriefFee
             val start = r.getLong(2)
             BriefEvent(r.getString(1), start, attr(EventAttrs.END)?.toLongOrNull() ?: start, attr(EventAttrs.ALL_DAY) == "true", r.getString(0))
         }.distinctBy { it.itemId }.sortedWith(compareBy<BriefEvent>({ !it.allDay }, { it.start }))
+
+    /** A promise's words in the brief: stored without a code since D411, and one stored before is shown without it too. */
+    private fun shownWhat(c: Commitment, item: Item?): String = SecretWords.shown(c.what, item?.sensitivity == Sensitivity.SENSITIVE)
 
     private fun itemsOf(ids: Collection<String>): Map<String, Item> = store.itemsByIdsLight(ids.distinct()).associateBy { it.id }
 

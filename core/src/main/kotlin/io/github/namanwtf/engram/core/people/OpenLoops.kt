@@ -7,6 +7,7 @@ import io.github.namanwtf.engram.core.db.queryOne
 import io.github.namanwtf.engram.core.extract.AskRules
 import io.github.namanwtf.engram.core.extract.QuestionAttrs
 import io.github.namanwtf.engram.core.extract.RuleExtractor
+import io.github.namanwtf.engram.core.extract.SecretWords
 import io.github.namanwtf.engram.core.matters.Signal
 import io.github.namanwtf.engram.core.model.CallDetails
 import io.github.namanwtf.engram.core.model.CallType
@@ -219,6 +220,12 @@ class OpenLoops internal constructor(private val store: MemoryStore) {
         }
     }
 
+    /**
+     * A loop's words as Home, the brief and the ranked list show them: the question or the promise without a code or a secret's value
+     * (D411). The loop's id is made from the words as stored, so it does not change with this.
+     */
+    private fun shownWhat(what: String, sensitivity: Sensitivity): String = SecretWords.shown(what, sensitivity == Sensitivity.SENSITIVE)
+
     /** For forgetting everything. */
     internal fun forgetAllMarks() { db.execute("DELETE FROM meta WHERE key LIKE ?", listOf("$MARK_PREFIX%")) }
 
@@ -252,7 +259,7 @@ class OpenLoops internal constructor(private val store: MemoryStore) {
             val id = "${LoopKind.REPLY_OWED.wire}:${r.itemId}"
             loopWithAge(id, r.created, now, marks)?.let { (probably, closes) ->
                 out += OpenLoop(
-                    id, LoopKind.REPLY_OWED, person?.first, person?.second ?: r.sender, r.itemId, r.value, r.created,
+                    id, LoopKind.REPLY_OWED, person?.first, person?.second ?: r.sender, r.itemId, shownWhat(r.value, r.sensitivity), r.created,
                     probablyDone = probably, closesAt = closes, app = r.app, sensitivity = r.sensitivity, source = r.source,
                 )
             }
@@ -303,7 +310,7 @@ class OpenLoops internal constructor(private val store: MemoryStore) {
             if (answered) continue
             loopWithAge(id, r.created, now, marks)?.let { (probably, closes) ->
                 out += OpenLoop(
-                    id, LoopKind.I_ASKED, personId, name, r.itemId, r.value, r.created, probablyDone = probably, closesAt = closes, app = r.app,
+                    id, LoopKind.I_ASKED, personId, name, r.itemId, shownWhat(r.value, r.sensitivity), r.created, probablyDone = probably, closesAt = closes, app = r.app,
                     sensitivity = r.sensitivity, source = r.source,
                 )
             }
@@ -427,7 +434,7 @@ class OpenLoops internal constructor(private val store: MemoryStore) {
             val closes = probablyAt + (AGE_OUT_MS - PROBABLY_DONE_MS)
             if (now >= closes) continue
             out[id] = OpenLoop(
-                id, if (isMine) LoopKind.MY_PROMISE else LoopKind.THEIR_PROMISE, p.entityId, p.name, p.itemId, p.what, p.created, p.dueAt,
+                id, if (isMine) LoopKind.MY_PROMISE else LoopKind.THEIR_PROMISE, p.entityId, p.name, p.itemId, shownWhat(p.what, p.sensitivity), p.created, p.dueAt,
                 probablyDone = now >= probablyAt, closesAt = closes, app = p.app, sensitivity = p.sensitivity, source = p.source,
             )
         }

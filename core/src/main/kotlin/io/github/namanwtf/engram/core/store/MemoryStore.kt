@@ -442,6 +442,7 @@ class MemoryStore(
             .map { GistFact(it.kind, it.value, it.start, it.end, it.confidence, it.epochMs, it.attrs) }
         val g = runCatching { GistRules.of(AnalysedText.of(item), facts, ctx, item.title) }.getOrDefault(Gist.EMPTY)
         db.execute("UPDATE items SET auto_title = ?, auto_summary = ?, gist_v = ? WHERE id = ?", listOf(g.title, g.summary, GistRules.VERSION, item.id))
+        graph.hideCodesInTodos(item) // to-dos stored by older rules may hold a code (D411)
     }
 
     /** After a fact was confirmed, rejected or restored: the title may have come from it. Rebuilds the gist and the full-text row. */

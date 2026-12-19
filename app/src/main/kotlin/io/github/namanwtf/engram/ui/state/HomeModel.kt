@@ -3,6 +3,7 @@ package io.github.namanwtf.engram.ui.state
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.db.queryOne
 import io.github.namanwtf.engram.core.extract.BookingAttrs
+import io.github.namanwtf.engram.core.extract.SecretWords
 import io.github.namanwtf.engram.core.matters.Candidate
 import io.github.namanwtf.engram.core.matters.Candidates
 import io.github.namanwtf.engram.core.matters.Due
@@ -17,6 +18,7 @@ import io.github.namanwtf.engram.core.model.CardAction
 import io.github.namanwtf.engram.core.model.CardKind
 import io.github.namanwtf.engram.core.model.Commitment
 import io.github.namanwtf.engram.core.model.Item
+import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewCapture
 import io.github.namanwtf.engram.core.store.ActResult
@@ -193,7 +195,9 @@ class HomeModel(private val c: AppController, private val scope: CoroutineScope)
             val open = graph.commitments(openOnly = true).filter { it.direction == "mine" && it.id !in cardPromises }.take(MAX_OPEN)
             val names = open.mapNotNull { it.entityId }.distinct().associateWith { graph.entity(it)?.name }
             val promiseItems = itemsByIds(open.map { it.itemId }.distinct()).associateBy { it.id }
-            val promises = open.map { PromiseEntry(it, promiseItems[it.itemId], it.entityId?.let { e -> names[e] }) }
+            // a promise's words without a code (stored so since D411; one stored before is shown so too)
+            val promises = open.map { c -> promiseItems[c.itemId].let { i -> c.copy(what = SecretWords.shown(c.what, i?.sensitivity == Sensitivity.SENSITIVE)) } }
+                .map { PromiseEntry(it, promiseItems[it.itemId], it.entityId?.let { e -> names[e] }) }
                 .map { p -> p to Candidates.ofPromise(p.commitment, p.item, p.toName) }
                 .filter { (_, cand) -> !ctx.learned.isHidden(cand.itemId, cand.kind) }
                 .map { (p, cand) -> Triple(p, cand, Ranker.score(cand, ctx)) }

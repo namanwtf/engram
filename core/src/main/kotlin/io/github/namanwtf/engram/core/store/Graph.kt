@@ -10,6 +10,8 @@ import io.github.namanwtf.engram.core.extract.Extraction
 import io.github.namanwtf.engram.core.extract.ExtractionKind
 import io.github.namanwtf.engram.core.extract.Extractor
 import io.github.namanwtf.engram.core.extract.PromiseAttrs
+import io.github.namanwtf.engram.core.extract.SecretWords
+import io.github.namanwtf.engram.core.model.AnalysedText
 import io.github.namanwtf.engram.core.model.Commitment
 import io.github.namanwtf.engram.core.model.CommitmentOrigin
 import io.github.namanwtf.engram.core.model.LocalOnly
@@ -285,6 +287,7 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
         db.execute("DELETE FROM commitments WHERE item_id = ? AND $RULES_OWN", listOf(item.id))
         val rejected = db.query("SELECT kind, value, span_start FROM extractions WHERE item_id = ? AND user_state = 'rejected'", listOf(item.id)) { Triple(it.getString(0), it.getString(1), it.getInt(2)) }.toSet()
         val stored = ArrayList<Pair<String, Extraction>>()
+        val secretText = SecretWords.speaksOfSecret(AnalysedText.of(item))
         for (e in found) {
             if (Triple(e.kind.name.lowercase(), e.value, e.start) in rejected) continue
             val id = oldExtractions["${e.kind.name.lowercase()}\n${e.value}\n${e.start}"]?.removeFirstOrNull() ?: Ids.new(now())
@@ -299,7 +302,7 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
                 ExtractionKind.PERSON -> if (e.confidence >= 0.6f) mention(item.id, "person", e.value, e.confidence, id, how)
                 ExtractionKind.ORG -> if (e.confidence >= 0.6f) mention(item.id, "org", e.value, e.confidence, id, how)
                 ExtractionKind.PLACE -> if (e.confidence >= 0.6f) mention(item.id, "place", e.value, e.confidence, id, how)
-                ExtractionKind.PROMISE -> if (e.confidence >= 0.5f) addCommitment(item, id, e, stored.map { it.second }, oldCommitments)
+                ExtractionKind.PROMISE -> if (e.confidence >= 0.5f) addCommitment(item, id, e, stored.map { it.second }, oldCommitments, secretText)
                 else -> {}
             }
         }
@@ -312,7 +315,7 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
                 "(SELECT lower(what) FROM commitments WHERE item_id = ? AND $RULES_OWN)",
             listOf(item.id, item.id),
         )
-        relinkJudged(item, stored)
+        relinkJudged(item, stored, secretText)
     }
 
     /**
@@ -321,7 +324,7 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
      * gone is tied to a promise found now on the same item with the same direction and words, one each. One that matches none stays
      * as it is: of no known kind, a task only, never a follow-up (`CommitmentFacts.PROMISE_OR_HAND`).
      */
-    private fun relinkJudged(item: Item, stored: List<Pair<String, Extraction>>) {
+    private fun relinkJudged(item: Item, stored: List<Pair<String, Extraction>>, secretText: Boolean) {
         val lost = db.query(
             "SELECT c.id, c.direction, c.what FROM commitments c WHERE c.item_id = ? AND c.user_state NOT IN ('auto', 'kept') AND c.extraction_id IS NOT NULL " +
                 "AND NOT EXISTS (SELECT 1 FROM extractions x WHERE x.id = c.extraction_id) ORDER BY c.created_at, c.id",
@@ -333,7 +336,7 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
             if (e.kind != ExtractionKind.PROMISE) continue
             val direction = if (e.attrs[PromiseAttrs.WHO] != "them") "mine" else "theirs"
             val inUse = db.count("SELECT COUNT(*) FROM commitments WHERE extraction_id = ?", listOf(id)) > 0
-            if (!inUse) free.getOrPut("$direction\n${e.attrs[PromiseAttrs.WHAT] ?: e.value}") { ArrayDeque() }.addLast(id)
+            if (!inUse) free.getOrPut("$direction\n${promiseWords(e, secretText)}") { ArrayDeque() }.addLast(id)
         }
         for ((cid, direction, what) in lost) {
             val fact = free["$direction\n$what"]?.removeFirstOrNull() ?: continue
@@ -367,7 +370,29 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
         }
     }
 
-    private fun addCommitment(item: Item, extractionId: String, e: Extraction, all: List<Extraction>, old: OldCommitments) {
+    /**
+     * A promise's words as stored, and so as shown on Home, in the brief, on a card and in a loop: without a code or a secret's value
+     * when the item's text speaks of a secret ([secretText]), "Share the OTP with you", not "... 482913 ..." (D411).
+     */
+    private fun promiseWords(e: Extraction, secretText: Boolean): String = SecretWords.shown(e.attrs[PromiseAttrs.WHAT] ?: e.value, secretText)
+
+    /** The words [what] of one of [item]'s promises as they are stored ([promiseWords]): to find the to-do the promise made. */
+    fun storedPromiseWords(item: Item, what: String): String = SecretWords.shown(what, SecretWords.speaksOfSecret(AnalysedText.of(item)))
+
+    /**
+     * The words of the item's to-dos made by the rules or by Atom, never the person's, with the codes taken out (D411): run by every
+     * remake of the item's gist, so to-dos stored before [io.github.namanwtf.engram.core.extract.GistRules.VERSION] 3 lose theirs too.
+     */
+    internal fun hideCodesInTodos(item: Item) {
+        val secretText = SecretWords.speaksOfSecret(AnalysedText.of(item))
+        val rows = db.query("SELECT id, what FROM commitments WHERE item_id = ? AND user_state = 'auto'", listOf(item.id)) { it.getString(0) to it.getString(1) }
+        for ((id, what) in rows) {
+            val shown = SecretWords.shown(what, secretText)
+            if (shown != what) db.execute("UPDATE commitments SET what = ? WHERE id = ?", listOf(shown, id))
+        }
+    }
+
+    private fun addCommitment(item: Item, extractionId: String, e: Extraction, all: List<Extraction>, old: OldCommitments, secretText: Boolean) {
         val mine = e.attrs[PromiseAttrs.WHO] != "them"
         val entityId = if (mine) {
             // who the user promised it to: the nearest person named in the same text, else the person they were writing to
@@ -375,7 +400,7 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
             near?.let { resolve("person", it.value) } ?: item.sender?.let { resolve("person", it) }
         } else item.sender?.let { resolve("person", it) }
         val direction = if (mine) "mine" else "theirs"
-        val what = e.attrs[PromiseAttrs.WHAT] ?: e.value
+        val what = promiseWords(e, secretText)
         // a promise the person already judged (moved to another person, said is not one, put in their own words: D282) is not made a
         // second time beside it; a fact found again keeps its id, so a reworded one is known by the fact it came from
         if (db.count(

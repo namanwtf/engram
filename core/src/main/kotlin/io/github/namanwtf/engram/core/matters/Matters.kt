@@ -9,6 +9,7 @@ import io.github.namanwtf.engram.core.model.Card
 import io.github.namanwtf.engram.core.model.CardKind
 import io.github.namanwtf.engram.core.model.Commitment
 import io.github.namanwtf.engram.core.model.Item
+import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.search.Text
 import io.github.namanwtf.engram.core.store.MemoryStore
 
@@ -479,8 +480,10 @@ object Candidates {
 
     /** A promise of the person's, still open, made to [toName]. */
     fun ofPromise(c: Commitment, item: Item?, toName: String?): Candidate {
-        val base = Candidate(kind = Shown.PROMISE, itemId = c.itemId, title = c.what, createdAt = item?.createdAt ?: 0L)
-        val withItem = item?.let { ofItem(it, Shown.PROMISE, people = listOfNotNull(toName)) }?.copy(title = c.what) ?: base.copy(people = listOfNotNull(toName))
+        // its words without a code, as the brief and Home show them (D411)
+        val what = SecretWords.shown(c.what, item?.sensitivity == Sensitivity.SENSITIVE)
+        val base = Candidate(kind = Shown.PROMISE, itemId = c.itemId, title = what, createdAt = item?.createdAt ?: 0L)
+        val withItem = item?.let { ofItem(it, Shown.PROMISE, people = listOfNotNull(toName)) }?.copy(title = what) ?: base.copy(people = listOfNotNull(toName))
         return withItem.copy(loop = Loop(LoopType.PROMISED, withItem.createdAt, toName), due = c.dueAt?.let { Due(it) }, fromFirst = false)
     }
 }

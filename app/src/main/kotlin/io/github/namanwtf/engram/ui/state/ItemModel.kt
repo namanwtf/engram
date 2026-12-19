@@ -195,7 +195,9 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
                     links.filter { it.link.extractionId == e.id }.forEach { graph.setLinkState(it.link.id, UserState.REJECTED) }
                     if (e.kind == "promise") {
                         val what = e.attrs["what"] ?: e.value
-                        commitments.filter { it.what == what && it.state == "open" }.forEach { graph.setCommitmentState(it.id, "dropped") }
+                        // stored without a code when the text speaks of a secret (D411)
+                        val stored = getItem(e.itemId)?.let { graph.storedPromiseWords(it, what) } ?: what
+                        commitments.filter { (it.what == what || it.what == stored) && it.state == "open" }.forEach { graph.setCommitmentState(it.id, "dropped") }
                     }
                     refreshGist(e.itemId) // the title may have come from this fact
                 }

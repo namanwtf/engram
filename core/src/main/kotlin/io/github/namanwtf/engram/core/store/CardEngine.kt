@@ -241,13 +241,13 @@ class CardEngine(private val store: MemoryStore) {
         val who = item.sender ?: item.people.firstOrNull()
         val hello = if (who != null) "Hi ${who.substringBefore(' ')}, " else "Hi, "
         return when (r.first) {
-            "reply_owed" -> {
-                val q = store.graph.extractionsOf(item.id).firstOrNull { it.kind == "question" }?.value
-                hello + (if (q != null) "sorry for the late reply. About \"${q.take(120)}\": " else "sorry for the late reply. ")
-            }
+            "reply_owed" -> CardWords.replyDraft(
+                hello, store.graph.extractionsOf(item.id).firstOrNull { it.kind == "question" }?.value, item.sensitivity == Sensitivity.SENSITIVE,
+            )
             "follow_up" -> {
                 val c = store.graph.commitments(false, item.id).firstOrNull()
-                if (c == null) hello + "following up." else if (c.direction == "mine") hello + "as promised: ${c.what}." else hello + "checking in on ${c.what}. Any update?"
+                if (c == null) hello + "following up."
+                else CardWords.followUpDraft(hello, c.direction == "mine", CardWords.promised(c.what, item.sensitivity == Sensitivity.SENSITIVE))
             }
             else -> null
         }
@@ -276,7 +276,8 @@ class CardEngine(private val store: MemoryStore) {
             val name = sender ?: "them"
             out += Card(
                 id = "reply_owed:$itemId", kind = CardKind.REPLY_OWED, title = "Reply to $name",
-                subtitle = "asked " + ago(now - created), reason = "$name asked \"${(r[6] as String).take(100)}\" ${ago(now - created)} and you have not replied.",
+                subtitle = "asked " + ago(now - created),
+                reason = CardWords.replyReason(name, r[6] as String, Sensitivity.parse(r[4] as String) == Sensitivity.SENSITIVE, ago(now - created)),
                 sourceRef = itemId, priority = (55 + minOf(ageDays, 10) * 3 + if (ageDays == 0) 5 else 0).coerceIn(0, 95),
                 sensitivity = Sensitivity.parse(r[4] as String), expiresAt = created + 30L * 86_400_000L,
                 actions = listOf(openAction, draftAction, doneReply, snooze, dismiss),
@@ -293,7 +294,8 @@ class CardEngine(private val store: MemoryStore) {
                 "WHERE c.state = 'open' AND c.user_state != 'rejected' AND i.state != 'archived' AND c.confidence >= 0.5 AND ${CommitmentFacts.PROMISE_OR_HAND}",
         ) { arrayOf<Any?>(it.getString(0), it.getString(1), it.getString(2), it.getString(3), it.getLongOrNull(4), it.getDouble(5), it.getLong(6), it.getString(7), it.getStringOrNull(8), it.getInt(9) == 1) }
         for (r in rows) {
-            val cid = r[0] as String; val itemId = r[1] as String; val mine = r[2] == "mine"; val what = r[3] as String
+            val cid = r[0] as String; val itemId = r[1] as String; val mine = r[2] == "mine"
+            val what = CardWords.promised(r[3] as String, Sensitivity.parse(r[7] as String) == Sensitivity.SENSITIVE)
             val due = r[4] as Long?; val created = r[6] as Long; val who = r[8] as String?
             val soonMs = 3L * 86_400_000L
             val show = if (due != null) due - now <= soonMs else now - created >= 2L * 86_400_000L
@@ -301,14 +303,13 @@ class CardEngine(private val store: MemoryStore) {
             // a due that names only a day is due until that day is over (D315), not from its midnight
             val dueEnd = if (due != null && r[9] == true) Instant.ofEpochMilli(due).atZone(store.zone).toLocalDate().plusDays(1).atStartOfDay(store.zone).toInstant().toEpochMilli() else due
             val overdue = dueEnd != null && dueEnd <= now
-            val title = if (mine) (if (who != null) "Follow up with $who" else "Follow up: $what".take(60)) else (if (who != null) "Check in with $who" else "Waiting on a promise")
+            val title = CardWords.followUpTitle(mine, who, what)
             val sub = when {
                 due == null -> "noted ${ago(now - created)}"
                 overdue -> "was due " + dayLabel(due)
                 else -> "due " + dayLabel(due)
             }
-            val reasonWho = if (mine) "You said you would" else (who ?: "They") + " said they would"
-            val reason = "$reasonWho $what" + (if (due != null) " (${dayLabel(due)})" else "") + (if (overdue) " and it is not marked done." else ".")
+            val reason = CardWords.followUpReason(mine, who, what, due?.let(::dayLabel), overdue)
             val pr = when {
                 overdue -> 85
                 due != null -> 70
