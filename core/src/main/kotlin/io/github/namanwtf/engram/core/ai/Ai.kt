@@ -11,13 +11,19 @@ import io.github.namanwtf.engram.core.model.Sensitivity
 
 /**
  * What Engram asks an AI provider (spec/cosmos-link-v1-ai.md) to do. The wire names are the contract's; the task is only a hint for
- * the provider, the instructions ([AiTemplates]) say the rest.
+ * the provider, the instructions ([AiTemplates]) say the rest. [audit] names the task in the audit log; [keepChars] is how much of an
+ * answer is read before the rest is cut off (the asked-for [maxOutputChars], except where a longer answer must be seen to be refused).
  */
-enum class AiTask(val wire: String, val maxOutputChars: Int) {
+enum class AiTask(val wire: String, val maxOutputChars: Int, val audit: String = wire, val keepChars: Int = maxOutputChars) {
     ANSWER("answer", 1_200),
     SUMMARIZE("summarize", 800),
     DRAFT_REPLY("draft_reply", 600),
     EXTRACT("extract", 800),
+    /**
+     * The digest of one capture (D390): "Title:", "Summary:" and "To-do:" lines, asked for on the contract's `summarize`. An answer
+     * longer than [DigestParser.MAX_CHARS] is refused whole ([keepChars] lets the parser see that it was), never cut and kept.
+     */
+    DIGEST("summarize", 900, audit = "digest", keepChars = 4_000),
 }
 
 /**

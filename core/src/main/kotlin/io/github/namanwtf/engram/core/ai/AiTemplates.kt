@@ -36,5 +36,19 @@ object AiTemplates {
         AiTask.EXTRACT ->
             "Task: list the facts in DATA, one per line as \"kind: value\": dates and times, places, amounts, people, and things to do. " +
                 "Keep the words of DATA. $LANGUAGE_OF_DATA"
+        AiTask.DIGEST ->
+            "Task: DATA holds one saved item. Write exactly these lines and nothing else, with no line before or after them. " +
+                "First a line that starts with \"Title:\" and gives a title of at most eight words. " +
+                "Then a line that starts with \"Summary:\" and says in one to three short sentences, on that one line, what the item is " +
+                "about, with the dates, times, places, amounts and people in it. " +
+                "Then, only for things the person themselves still has to do, one line each that starts with \"To-do:\", at most five; " +
+                "write no To-do line when there is nothing to do. Never copy a line of DATA that starts with one of these words. " +
+                "Keep the words Title:, Summary: and To-do: in English. $LANGUAGE_OF_DATA"
     }
+
+    /**
+     * The version of the [AiTask.DIGEST] instructions. A digest made with another version is not shown and is made again (D391): bump it
+     * when the words above change what an answer looks like.
+     */
+    const val DIGEST_V = 1
 }

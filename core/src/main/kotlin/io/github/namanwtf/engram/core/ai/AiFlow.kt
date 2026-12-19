@@ -43,7 +43,7 @@ object AiFlow {
     }
 
     fun finish(plan: AiPlan, response: String): AiOutcome<AiAnswer> =
-        AiProtocol.parseGenerate(response, plan.requestId, plan.packed.ids, plan.privacy, plan.task.maxOutputChars)
+        AiProtocol.parseGenerate(response, plan.requestId, plan.packed.ids, plan.privacy, plan.task.keepChars)
 }
 
 /** The items of one request on its way to a provider; [forgotten] turns true when a forget takes any of them (D113). */
@@ -88,7 +88,7 @@ object AiAudit {
 
     data class Entry(val task: String, val chars: Int, val where: String?, val result: String, val ids: List<String>)
 
-    fun detail(task: AiTask, chars: Int, where: AiWhere?, result: String, ids: List<String>): String = detail(task.wire, chars, where?.wire, result, ids)
+    fun detail(task: AiTask, chars: Int, where: AiWhere?, result: String, ids: List<String>): String = detail(task.audit, chars, where?.wire, result, ids)
 
     private fun detail(task: String, chars: Int, where: String?, result: String, ids: List<String>): String =
         "task=$task chars=$chars where=${where ?: "-"} result=$result ids=${ids.joinToString(",")}"
