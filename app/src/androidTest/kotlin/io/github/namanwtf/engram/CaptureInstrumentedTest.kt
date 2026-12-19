@@ -1,6 +1,8 @@
 package io.github.namanwtf.engram
 
+import android.app.ActivityOptions
 import android.app.job.JobScheduler
+import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.os.Build
 import androidx.compose.ui.test.hasSetTextAction
@@ -10,6 +12,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.namanwtf.engram.capture.CaptureWidget
+import io.github.namanwtf.engram.capture.QuickMode
 import io.github.namanwtf.engram.capture.ScreenshotWatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -23,7 +27,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
-/** The capture entry points on a real device: the screenshot watcher's job, what an app that shares to Engram can do, and the shortcuts. */
+/**
+ * The capture entry points on a real device: the screenshot watcher's job, what an app that shares to Engram can do, the shortcuts and
+ * the home-screen widget.
+ */
 @RunWith(AndroidJUnit4::class)
 class CaptureInstrumentedTest {
     private val inst = InstrumentationRegistry.getInstrumentation()
@@ -99,6 +106,44 @@ class CaptureInstrumentedTest {
         } finally {
             pill.finish()
             inst.removeMonitor(monitor)
+        }
+    }
+
+    @Test fun theWidgetIsInstalledWithNoUpdatePeriod() {
+        // D401: the system's widget service lists the provider although its receiver is not exported, and never wakes Engram for it
+        val providers = AppWidgetManager.getInstance(ctx).getInstalledProvidersForPackage(ctx.packageName, null)
+        val widget = providers.singleOrNull { it.provider.className == CaptureWidget::class.java.name }
+        assertNotNull("the widget is offered to the launcher: $providers", widget)
+        assertEquals(0, widget!!.updatePeriodMillis)
+        assertEquals(R.layout.capture_widget, widget.initialLayout)
+    }
+
+    @Test fun theWidgetsButtonsOpenThePillInTheirModeWithNothingElse() {
+        // D400: each button's pending intent, as the launcher sends it, reaches the pill through the shortcut door with only the mode
+        for (mode in CaptureWidget.MODES) {
+            val monitor = inst.addMonitor(io.github.namanwtf.engram.capture.QuickCaptureActivity::class.java.name, null, false)
+            try {
+                val options = ActivityOptions.makeBasic()
+                if (Build.VERSION.SDK_INT >= 34) {
+                    // the launcher in front may start activities; this test stands in for it
+                    options.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                }
+                CaptureWidget.pendingIntent(ctx, mode).send(ctx, 0, null, null, null, null, options.toBundle())
+                val pill = inst.waitForMonitorWithTimeout(monitor, 10_000)
+                assertNotNull("$mode opens the pill", pill)
+                try {
+                    val got = pill.intent
+                    assertEquals(setOf("mode", "source"), got.extras!!.keySet())
+                    assertEquals(mode.wire, got.getStringExtra("mode"))
+                    assertEquals("manual", got.getStringExtra("source"))
+                    assertNull(got.data)
+                    if (mode == QuickMode.NOTE) {
+                        Thread.sleep(500)
+                        assertEquals("nothing is kept until the person saves", 0, app.vault.pendingInbox.value)
+                    }
+                    // Record may start recording at once (when the microphone was allowed earlier); closing the pill then keeps it
+                } finally { pill.finish() }
+            } finally { inst.removeMonitor(monitor) }
         }
     }
 }

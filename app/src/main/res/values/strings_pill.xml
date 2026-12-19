@@ -20,4 +20,13 @@
     <string name="shortcut_picture_short">Picture</string>
     <string name="shortcut_picture_long">Keep a picture</string>
     <string name="shortcut_disabled">Open Engram to use this</string>
+    <!-- the home-screen widget (D400): its name and description in the launcher's widget list, what TalkBack says on its buttons -->
+    <string name="widget_label">Engram</string>
+    <string name="widget_description">Note and Record, one tap each. Shows nothing from your memory.</string>
+    <string name="widget_note_description">New note in Engram</string>
+    <string name="widget_record_description">Record a voice note in Engram</string>
+    <!-- Settings, Sources: the row that adds the widget, and the steps when the launcher cannot add it from here -->
+    <string name="widget_row_title">Home screen widget</string>
+    <string name="widget_row_summary">Note and Record on your home screen, one tap each, even while Engram is locked</string>
+    <string name="widget_steps">Touch and hold an empty spot on your home screen, tap Widgets, then choose Engram. Its Note and Record open the same pill as the shortcuts, and it shows nothing from your memory.</string>
 </resources>

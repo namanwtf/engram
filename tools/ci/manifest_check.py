@@ -8,7 +8,7 @@ Checks, per APK (by aapt2) and, when given, on the merged manifest XML that Grad
   * the permissions are within ALLOWED_PERMISSIONS (every new permission is a deliberate edit of this file, with a reason);
   * android:allowBackup is false;
   * no foreground-service or wake-lock permission (no background polling, no wake locks);
-  * every exported component is on the EXPECTED_EXPORTED list;
+  * every exported component is on the EXPECTED_EXPORTED list, and none is on the NEVER_EXPORTED list;
   * no analytics, crash-reporting or ad SDK class names in the dex files;
   * no class of the app reaches the network classes of the JDK or Android (checked in the dex strings).
 """
@@ -83,6 +83,13 @@ EXPECTED_EXPORTED = {
     APP_ID + ".link.CosmosLinkService",       # Cosmos Link provider; callers are checked by UID, package and certificate
     APP_ID + ".link.LinkApprovalActivity",    # approval screen another app can open
     "androidx.profileinstaller.ProfileInstallReceiver",  # library receiver, protected by the DUMP permission
+}
+# Components that must never be exported, with the reason: an edit that exports one fails with that reason, not only as "unexpected"
+NEVER_EXPORTED = {
+    # the capture pill: only Engram's own intents (tiles, the shortcut door, the screenshot notification) may open it (D292)
+    APP_ID + ".capture.QuickCaptureActivity": "the capture pill is opened only through the shortcut door, which passes only the mode",
+    # the home-screen widget (D401): the system's widget service reaches an unexported receiver; exporting it would let any app send it
+    APP_ID + ".capture.CaptureWidget": "the widget's receiver needs no caller but the system's widget service",
 }
 # components that must carry a system permission when exported
 NEEDS_PERMISSION = {
@@ -195,7 +202,9 @@ def check_components(tree, label, errors, debug):
             j += 1
         seen += 1
         if exported and name:
-            if name not in allowed:
+            if name in NEVER_EXPORTED:
+                errors.append(f"{label}: {kind} {name} must not be exported: {NEVER_EXPORTED[name]}")
+            elif name not in allowed:
                 errors.append(f"{label}: unexpected exported {kind} {name}")
             elif name in NEEDS_PERMISSION and perm != NEEDS_PERMISSION[name]:
                 errors.append(f"{label}: exported {name} must require {NEEDS_PERMISSION[name]} (has {perm})")

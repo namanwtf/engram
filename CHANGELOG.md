@@ -18,6 +18,9 @@
   tap Ask, Draft or Summarize; sensitive items, calls and places never go. If you had switched AI off, it stays off. Without Atom,
   Ask and the Atom buttons on cards are not shown. Text in pictures and voice notes are still read by Engram on this phone: the
   page says whether each works, and "Reading files" opens the import that used to be the Models page.
+- A home-screen widget with Note and Record: one tap opens the capture pill, as the app shortcuts do. It shows nothing from your
+  memory, so it works while Engram is locked, and it does nothing between taps. Settings > Sources has a "Home screen widget" row
+  that places it (or says how).
 - Fewer pages, as in Essential Space: the Day page, the person pages and the Open loops page are gone. A person's name on a capture
   searches for them. Under "Why Engram noticed this", ⋯ next to a person offers "About someone else", "This is not a person" and
   "Forget this person". The brief's day line opens Captures, and "N more in Tasks" opens For you. Tasks on Home now also lists missed calls
