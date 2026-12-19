@@ -28,17 +28,12 @@ the page should show under a band. The clock is fixed (Friday 11 December 2026, 
 | An item with a voice note | `item-voice-*` |
 | A booking with its one-tap actions | `item-booking-*` |
 | An item's to-dos: one found with its date, one written by hand, one ticked off (phone only) | `item-todos-*` |
+| Why Engram noticed this: a person mentioned, a tap searches for them, ⋯ for the corrections (phone only) | `item-why-person-*` |
 | Search results; unfolded, beside the item opened | `search-*` |
 | Search with an Ask answer (phone only) | `search-ask-*` |
-| The Day page; unfolded, beside an item opened from it | `day-*` |
-| The Day page filtered to one person (phone only) | `day-person-*` |
-| A day with nothing kept (phone only) | `day-empty-*` |
-| The Day page at the largest font size (200 %, phone only) | `day-font-200-*` |
 | The morning brief | `brief-morning-*` |
 | The night review (phone only) | `brief-night-*` |
 | A morning with nothing due: the headline says so (phone only) | `brief-nothing-due-*` |
-| Open loops: what you owe, grouped by person | `loops-*` |
-| A person: header, what is open with them, recent | `person-*` |
 | Settings: nine rows in three groups under the monogram | `settings-*` |
 | Settings, Backup: the backup words shown | `backup-words-*` |
 | Settings, Backup for a memory set up with 0.1.0 (phone only) | `backup-from-0.1.0-*` |
