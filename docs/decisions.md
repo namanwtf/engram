@@ -2998,10 +2998,14 @@ person's and loses it.
 answers that still passed. The fixes, each with a case in `DigestParserTest`:
 - The ideographic full stop (U+3002), its half-width form (U+FF61) and the small full stop (U+FE52) become a dot in the checks'
   copy, because a browser reads each as the dot of an address (`evil。com/claim` is refused).
-- Blank letters that draw nothing are dropped from both the kept text and the checks' copy: the Hangul fillers U+115F, U+1160,
-  U+3164 and U+FFA0, and the blank Braille pattern U+2800 (`evil` U+3164 `.com` and `evil` U+2800 `.com` are refused).
-- The checks' copy also drops marks that draw nothing: the combining grapheme joiner, Khmer's two inherent vowels and the
-  variation selectors. The kept text keeps the selectors, so an emoji is drawn as written.
+- Characters that draw nothing are dropped (`DigestParser.invisible`):
+  - The set is every format character (`\p{Cf}`), every unassigned code point (`\p{Cn}`), the blank Braille pattern U+2800, and
+    Unicode's whole Default_Ignorable_Code_Point set: 00AD, 034F, 061C, 115F–1160, 17B4–17B5, 180B–180F, 200B–200F, 202A–202E,
+    2060–206F, 3164, FE00–FE0F, FEFF, FFA0, FFF0–FFF8, 1BCA0–1BCA3, 1D173–1D17A and E0000–E0FFF.
+  - The checks' copy drops all of them. `evil` U+3164 `.com`, `evil` U+2800 `.com`, and the review of PR 59's `evil` + U+180B,
+    U+180F, U+FFF0, U+2065 or U+E0080 + `.com` are refused.
+  - The kept text drops them too, except the zero-width joiner and non-joiner (Devanagari conjuncts need them) and the variation
+    selectors FE00–FE0F and E0100–E01EF (they pick how an emoji is drawn; the checks never see them, so they open no gap).
 - Look-alikes:
   - Armenian and Cherokee now count, with Cyrillic and Greek, as scripts that may not mix with Latin in one word
     ("passwօrd" and `evil.cօm` are refused).
@@ -3012,12 +3016,29 @@ answers that still passed. The fixes, each with a case in `DigestParserTest`:
     reach for first. A letter it misses is often still caught by the mixed-script rule, and a false refusal costs only Atom's
     digest for that capture: the rules' digest stays.
 - False links:
-  - A short word from a fixed list before a dot is not an address: S, No, Nos, Dr, Mr, Mrs, Ms, St, Sr, Jr, Pvt, Ltd, Co, Rs, Sh,
-    Shri, Smt, Kum, Prof, vs, etc, Govt, Dept, Ref, Rd, Mt, Ft and approx. So "S.No", "Dr.Sharma", "St.Mary", "Pvt.Ltd" and
-    "Rs.18,000" are read.
-  - The exception lapses when a path, port, query or another dotted part follows ("dr.com/x", "st.mary.com" and "co.in:8080"
-    are refused).
+  - A title written with a dot and no space before a name is not an address (`DigestParser.undotted`, in the text as written,
+    before folding). The title is one of S, No, Nos, Dr, Mr, Mrs, Ms, St, Sr, Jr, Pvt, Ltd, Co, Rs, Sh, Shri, Smt, Kum, Prof, vs,
+    etc, Govt, Dept, Ref, Rd, Mt, Ft and approx, in any case. The name must be plain ASCII letters: a capital, then small letters
+    only, at least four in all, and not a real ending of four letters or more (`LONG_TLDS`: online, site, shop, live, link,
+    click, info, store, tech, space, website, club, life, world, today, news, cloud, email, page, blog, mobi, asia, name, host,
+    fund, cash, loan, bank, money and others). Nothing may follow but the end, a space not followed by "/", or a closing mark.
+    So "Dr.Sharma", "St.Mary's", "Smt.Devi" and "Govt.Hospital" are read.
+  - The first version of this rule (any word of the list before any ending) let real addresses through: `co.in`, `st.ly`,
+    `rs.app`, `ms.gd`, `govt.online`, `pvt.ltd`, `DR.COM`, full-width `ｄｒ．ｃｏｍ`, `dr.com.`, `dr.com /x` and `govt。online`
+    (the review of PR 59). Each is refused now, as are "Govt.Online", "Dr.Sharma/claim", "Dr.Sharma.com" and "Dr.Sharma /claim".
+  - The price is a few honest words: "S.No" and "Pvt.Ltd" are refused (.no and .ltd are real endings), and so is a name with a
+    dot after it, such as "Ask Dr.Sharma." at the end of a sentence (a trailing dot can end a real address). A refusal only
+    falls back to the rules' digest for that capture.
+  - "Rs.18,000" has a digit after the dot, so it was never an address.
+  - A file name with an everyday extension is not an address either: pdf, doc, docx, xls, xlsx, ppt, pptx, jpg, jpeg, png, gif,
+    heic, webp, txt, csv, odt, ods, odp and rtf. None of them is a top-level domain, so "File: report.pdf" is read, even at the
+    end of a sentence. ".zip", ".mov" and ".md" are real endings and stay refused, and so does a path after the name
+    ("report.pdf/claim").
   - "Amazon.in" stays refused: it is a real address, and a summary naming a shop needs no link.
+  - `data:`, `file:` and `content:` were refused after any colon, so "The data: sales rose", "File: report.pdf" and "Its
+    content: two slides" were too. These three are now refused only in the shape of a link: `data:` directly followed by a MIME
+    type and then "," or ";", `file:` followed by "/", and `content://` (as every scheme with "//" is). Every other scheme is
+    unchanged.
   - The micro sign, and the Greek mu NFKC makes of it, count as a Latin u in the checks' copy, so "500µg" is read. Read as u, it
     can only make a check match, never hide a word from one.
 - Accepted on purpose: defanged or split addresses such as "claim-now[.]app", "claim-now dot app" or an address split across two

@@ -619,10 +619,11 @@ reading says "Atom isn't installed" or "Atom isn't set up for on-device AI", Ask
   Atom anything (D394), so a locked or closed Engram never sends a capture. A capture whose words did not change is never sent
   again. The answer is untrusted output made from untrusted text: it is read strictly (`DigestParser`: exactly the asked-for lines,
   length limits, no label inside a part, no link of any kind, nothing that names or looks like a secret, all checked on a copy with
-  invisible characters and blank letters removed, full-width forms, ideographic full stops and look-alike letters (Cyrillic, Greek,
+  every format, unassigned and default-ignorable character removed, full-width forms, ideographic full stops and look-alike letters (Cyrillic, Greek,
   Armenian, Latin IPA and small capitals) folded, and no word mixing Latin with Cyrillic, Greek, Armenian or Cherokee, D396 and
   D397; the look-alike list is partial by design, and a defanged address such as "claim-now[.]app" is let through as words, since
-  nothing opens it) and discarded whole otherwise, leaving the rules' digest. What is kept is shown as text, marked "Summary by Atom", never followed: no link is opened, nothing is
+  nothing opens it, as are a title before a capitalised name such as "Dr.Sharma" and a file name such as "report.pdf", while a
+  real ending such as "govt.online" or "S.No" is refused) and discarded whole otherwise, leaving the rules' digest. What is kept is shown as text, marked "Summary by Atom", never followed: no link is opened, nothing is
   captured or sent from it, and Atom's to-dos are only to-dos (origin `atom`, marked "✦ Atom", no due, no reminder) that the person can edit or remove. A
   capture marked sensitive, by the rules or by hand, loses Atom's digest and its untouched to-dos at once.
   A planted capture can still make Atom write a misleading title, summary or to-do for that capture; it cannot reach another capture
