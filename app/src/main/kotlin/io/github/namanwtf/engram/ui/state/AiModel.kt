@@ -8,7 +8,6 @@ import io.github.namanwtf.engram.core.ai.AiError
 import io.github.namanwtf.engram.core.ai.AiErrorKind
 import io.github.namanwtf.engram.core.ai.AiFlow
 import io.github.namanwtf.engram.core.ai.AiInfo
-import io.github.namanwtf.engram.core.ai.AiMode
 import io.github.namanwtf.engram.core.ai.AiOutcome
 import io.github.namanwtf.engram.core.ai.AiInFlight
 import io.github.namanwtf.engram.core.ai.AiPending
@@ -21,8 +20,6 @@ import io.github.namanwtf.engram.core.model.CardKind
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.ItemKind
-import io.github.namanwtf.engram.core.model.Sensitivity
-import io.github.namanwtf.engram.core.matters.WorkLabels
 import io.github.namanwtf.engram.core.store.SearchFilter
 import io.github.namanwtf.engram.link.AiClient
 import io.github.namanwtf.engram.link.AiTrust
@@ -39,7 +36,7 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
-/** What Settings says about Atom as an AI provider. */
+/** What Settings, AI and reading says about Atom as an AI provider (D373). */
 sealed interface AiStatus {
     data object Checking : AiStatus
     data object NotInstalled : AiStatus
@@ -49,7 +46,7 @@ sealed interface AiStatus {
     data object CertMismatch : AiStatus
     /** This build has no fingerprint for Atom, so it cannot be checked: refused. */
     data object Unverified : AiStatus
-    /** Atom checks out; not asked anything because the setting is off. */
+    /** Atom checks out; not asked anything (the switch is off, or it was not asked yet). */
     data object Found : AiStatus
     data class Ready(val info: AiInfo) : AiStatus
     /** Atom answered with an error (it needs the person's OK, it is switched off there, ...). */
@@ -58,8 +55,7 @@ sealed interface AiStatus {
 
 /** Where an AI result is shown: under the search field (Ask) or over a card. */
 sealed interface AiOrigin {
-    /** [work]: the person marked this one question as work (D174); a typed question is personal otherwise and stays on the phone. */
-    data class Ask(val question: String, val work: Boolean = false) : AiOrigin
+    data class Ask(val question: String) : AiOrigin
     data class FromCard(val cardId: String) : AiOrigin
 }
 
@@ -76,16 +72,13 @@ sealed interface AiRun {
         /** Some item that was sent is what someone else wrote: a saved copy stays personal (D115). */
         val personal: Boolean = false,
     ) : AiRun
-    data class Failed(
-        override val origin: AiOrigin, override val task: AiTask, val error: AiError, val provider: String?,
-        /** Something matched but was not sent because it is what someone else wrote and that switch is off. */
-        val personalHeld: Boolean = false,
-    ) : AiRun
+    data class Failed(override val origin: AiOrigin, override val task: AiTask, val error: AiError, val provider: String?) : AiRun
 }
 
 /**
- * "AI from Atom" (D110 to D116): the setting, the status in Settings, and the requests the person makes with a tap (Ask on the search
- * screen, Draft reply or Summarize on a card). Every request is audited; no answer is kept unless the person saves it as a note.
+ * "Use Atom's AI" (D370 to D373, after D110 to D116): the switch, the status on Settings, AI and reading, and the requests the person
+ * makes with a tap (Ask on the search screen, Draft reply or Summarize on a card). Every request asks for Atom's on-device model only
+ * and is audited; no answer is kept unless the person saves it as a note.
  */
 class AiModel(private val c: AppController, private val scope: CoroutineScope, private val client: AiClient = AiClient(c.app)) {
     private val _settings = MutableStateFlow(read())
@@ -93,6 +86,13 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
 
     private val _status = MutableStateFlow<AiStatus>(AiStatus.Checking)
     val status: StateFlow<AiStatus> = _status
+
+    private val _present = MutableStateFlow(false)
+    /**
+     * Atom is installed, signed with its pinned key and offers the AI role (the package manager only, never a bind). Ask and the card
+     * buttons are offered only then and with the switch on (D373), so a phone without Atom shows no AI at all.
+     */
+    val present: StateFlow<Boolean> = _present
 
     private val _ask = MutableStateFlow<AiRun?>(null)
     /** The Ask result shown under the search field. */
@@ -105,60 +105,47 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
     /** One request per place it is shown: an Ask and a card request do not cancel each other. */
     private val jobs = HashMap<MutableStateFlow<AiRun?>, Job>()
     private var statusJob: Job? = null
-    /** What Atom said at the last "Check again" (or when AI was switched on), shown until the next one. Never stored. */
+    /** What Atom said at the last check, shown until the next one. Never stored. */
     private var lastInfo: AiInfo? = null
+    /** Atom was asked for `ai.info` once in this process (D373): opening the page again only reads the package manager. */
+    private val askedOnce = AtomicBoolean(false)
 
-    /** The labels are read from the memory with the items of each request ([run]); here they are empty. */
-    private fun read() = AiSettings(AiMode.parse(c.prefs.aiMode), c.prefs.aiIncludePersonal, workInCloud = c.prefs.aiWorkInCloud)
+    private fun read() = AiSettings(on = c.prefs.aiUseAtom)
 
-    /** Off, on-device only, or cloud allowed. The screen asks for the cloud confirmation before it calls this with [AiMode.CLOUD]. */
-    /** A change of a setting stops any request that was made under the old one (it would not be sent the same way now). */
-    fun setMode(mode: AiMode) {
-        val was = _settings.value.mode
-        if (mode == was) return
+    /** "Use Atom's AI". A change stops any request made under the old setting (it would not be sent the same way now). */
+    fun setUse(on: Boolean) {
+        if (on == _settings.value.on) return
         cancelAll()
-        c.prefs.aiMode = mode.wire
+        c.prefs.aiUseAtom = on
         _settings.value = read()
-        if (mode == AiMode.OFF) { _ask.value = null; _card.value = null; lastInfo = null }
-        scope.launch { c.store { audit.log("user", SETTING, "none", "mode=${mode.wire}") } }
-        // the first time AI is switched on, Atom is asked once which models it has; after that only on "Check again"
-        if (was == AiMode.OFF) checkAgain() else showStatus()
-    }
-
-    fun setIncludePersonal(on: Boolean) {
-        if (on == _settings.value.includePersonal) return
-        cancelAll()
-        c.prefs.aiIncludePersonal = on
-        _settings.value = read()
-        scope.launch { c.store { audit.log("user", SETTING, "none", "include_personal=$on") } }
+        if (!on) { _ask.value = null; _card.value = null; lastInfo = null }
+        scope.launch { c.store { audit.log("user", SETTING, "none", if (on) USE_ON else USE_OFF) } }
+        if (on) checkAgain() else showStatus()
     }
 
     /**
-     * "My company allows work material in cloud AI" (D174). The screen asks for the confirmation before it calls this with true. Off, every
-     * request asks for Atom's on-device model.
+     * The page AI and reading is shown (D373): with the switch on, Atom is asked once in this process which models it has (bound for
+     * `ai.info` only, and let go); after that, and with the switch off, only the package manager is read and the last answer shown.
      */
-    fun setWorkInCloud(on: Boolean) {
-        if (on == _settings.value.workInCloud) return
-        cancelAll()
-        c.prefs.aiWorkInCloud = on
-        _settings.value = read()
-        scope.launch { c.store { audit.log("user", SETTING, "none", "work_in_cloud=$on") } }
-    }
+    fun pageShown() = if (_settings.value.on && !askedOnce.get()) checkAgain() else showStatus()
 
-    /**
-     * When the section is shown: reads the package manager only (installed, offers the role, signed with the pinned key) and shows what
-     * Atom said at the last check. It never binds Atom.
-     */
+    /** Home is shown: whether Atom is there, from the package manager only. */
+    fun checkPresent() { scope.launch { _present.value = client.locate() is AiOutcome.Ok } }
+
+    /** Reads the package manager only (installed, offers the role, signed with the pinned key) and shows the last answer. Never binds. */
     fun showStatus() = lookUp(bind = false)
 
-    /** "Check again": with AI on, Atom is bound once for `ai.info` (which models are ready) and unbound; with it off, as [showStatus]. */
+    /** "Check again": with the switch on, Atom is bound once for `ai.info` and let go; with it off, as [showStatus]. */
     fun checkAgain() = lookUp(bind = _settings.value.on)
 
     private fun lookUp(bind: Boolean) {
         statusJob?.cancel()
         _status.value = AiStatus.Checking
+        if (bind) askedOnce.set(true)
         statusJob = scope.launch {
-            _status.value = when (val f = client.locate()) {
+            val f = client.locate()
+            _present.value = f is AiOutcome.Ok
+            _status.value = when (f) {
                 is AiOutcome.Err -> { lastInfo = null; locateStatus(f.error.kind) ?: AiStatus.Problem(f.error, AiTrust.ATOM_PACKAGE) }
                 is AiOutcome.Ok -> if (!bind) lastInfo?.let { AiStatus.Ready(it) } ?: AiStatus.Found else {
                     val r = client.info()
@@ -183,12 +170,10 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
     // ---- requests ---------------------------------------------------------------------------------------------------------
 
     /** Ask: Engram's own search finds the items, the best allowed ones go to Atom with the question. */
-    fun ask(question: String, work: Boolean = false) {
+    fun ask(question: String) {
         val q = question.trim()
         if (q.isEmpty() || !_settings.value.on) return
-        // only a question marked work, with the company switch on, may go to the cloud; otherwise it is personal (D174)
-        val origin = AiOrigin.Ask(q, work && _settings.value.workInCloud)
-        run(origin, AiTask.ANSWER, _ask) {
+        run(AiOrigin.Ask(q), AiTask.ANSWER, _ask) {
             c.store { search.search(q, SEARCH_POOL, 0, SearchFilter()).map { it.item } }
         }
     }
@@ -205,16 +190,10 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
         into.value = AiRun.Working(origin, task)
         jobs[into] = scope.launch {
             val found = items() ?: run { into.value = null; return@launch } // locked or unreadable: the lock screen or nothing
-            // what the person marked as work (D174), read now; the audit reads it again under the memory's lock before anything is sent
-            val labels = if (_settings.value.workInCloud) c.store { matters.workLabels() } ?: run { into.value = null; return@launch } else WorkLabels.NONE
-            val settings = _settings.value.copy(labels = labels)
-            val plan = when (val p = withContext(Dispatchers.Default) { AiFlow.plan(task, found, settings, (origin as? AiOrigin.Ask)?.question, questionIsWork = (origin as? AiOrigin.Ask)?.work == true) }) {
+            val settings = _settings.value
+            val plan = when (val p = withContext(Dispatchers.Default) { AiFlow.plan(task, found, settings, (origin as? AiOrigin.Ask)?.question) }) {
                 is AiOutcome.Ok -> p.value
-                is AiOutcome.Err -> {
-                    val held = found.any { it.sensitivity != Sensitivity.SENSITIVE && AiEligibility.isPersonal(it) } && !settings.includePersonal
-                    into.value = AiRun.Failed(origin, task, p.error, null, personalHeld = held)
-                    return@launch
-                }
+                is AiOutcome.Err -> { into.value = AiRun.Failed(origin, task, p.error, null); return@launch }
             }
             val handedOver = AtomicBoolean(false)
             // the row is written before anything is sent: no row (locked, a database error, an item forgotten meanwhile), nothing sent
@@ -331,8 +310,10 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
 
         fun sameQuestion(a: String, b: String): Boolean = a.trim().lowercase() == b.trim().lowercase()
 
-        /** The audit action of a change of the AI settings; the detail is the new value. */
+        /** The audit action of a change of the AI settings; the detail is the new value ([USE_ON], [USE_OFF]; older rows: `mode=...`). */
         const val SETTING = "ai_setting"
+        const val USE_ON = "use_atom=on"
+        const val USE_OFF = "use_atom=off"
 
         fun taskFor(card: Card): AiTask? = when (card.kind) {
             CardKind.REPLY_OWED -> AiTask.DRAFT_REPLY

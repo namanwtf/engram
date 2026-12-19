@@ -65,7 +65,7 @@ class AiProtocolTest {
     @Test fun aFullRequestStaysFarUnderTheMessageLimit() {
         val big = (1..8).map { AiDataItem("0".repeat(26) + it, "note", "\"\n\\".repeat(10_000)) }
         val packed = AiPacker.pack(big)
-        val s = AiProtocol.generateRequest(2, AiTask.ANSWER, "q".repeat(5_000), packed.items, AiPrivacy.ALLOW_CLOUD)!!
+        val s = AiProtocol.generateRequest(2, AiTask.ANSWER, "q".repeat(5_000), packed.items, AiPrivacy.ON_DEVICE_ONLY)!!
         assertTrue(s.toByteArray(Charsets.UTF_8).size < 40_000)
         // the question is cut to its limit
         val q = json.parseToJsonElement(s).jsonObject["params"]!!.jsonObject["arguments"]!!.jsonObject["question"]!!.jsonPrimitive.content
@@ -95,8 +95,6 @@ class AiProtocolTest {
         val r = answer(ok("""{"v":1,"text":"x","model":"m","where":"cloud","citations":[]}"""))
         assertEquals(AiErrorKind.PRIVACY_BROKEN, assertIs<AiOutcome.Err>(r).error.kind)
         assertEquals(AiWhere.CLOUD, assertIs<AiOutcome.Err>(r).error.where)
-        val allowed = answer(ok("""{"v":1,"text":"x","model":"m","where":"cloud","citations":[]}"""), privacy = AiPrivacy.ALLOW_CLOUD)
-        assertEquals(AiWhere.CLOUD, assertIs<AiOutcome.Ok<AiAnswer>>(allowed).value.where)
     }
 
     @Test fun missingOrOddFieldsAreABadResponse() {
@@ -175,7 +173,7 @@ class AiProtocolTest {
 
     // ---- what may be sent ----------------------------------------------------------------------------------------------------
 
-    @Test fun sensitiveIsNeverSentAndPersonalOnlyWhenSwitchedOn() {
+    @Test fun sensitiveIsNeverSentAndPersonalGoesWhenSwitchedOn() {
         val general = aiItem("g", "dentist on thursday")
         val personal = aiItem("p", "asha's address", Sensitivity.PERSONAL)
         val sensitive = aiItem("s", "OTP 482913", Sensitivity.SENSITIVE)
@@ -184,12 +182,9 @@ class AiProtocolTest {
         val received = aiItem("r", "can you send the deck?", Sensitivity.PERSONAL, source = CaptureSource.SHARE).copy(direction = Direction.INCOMING, sender = "Asha")
         val sensitiveMessage = aiItem("sm", "your code is 4829", Sensitivity.SENSITIVE, source = CaptureSource.NOTIFICATION)
         val all = listOf(general, personal, sensitive, notification, message, received, sensitiveMessage)
-        for (mode in listOf(AiMode.ON_DEVICE, AiMode.CLOUD)) {
-            // the person's own notes (personal by default) go; what other people wrote waits for the switch; sensitive never
-            assertEquals(listOf("g", "p"), all.filter { AiEligibility.mayUse(it, AiSettings(mode, includePersonal = false)) }.map { it.id })
-            assertEquals(listOf("g", "p", "n", "m", "r"), all.filter { AiEligibility.mayUse(it, AiSettings(mode, includePersonal = true)) }.map { it.id })
-        }
-        assertTrue(all.none { AiEligibility.mayUse(it, AiSettings(AiMode.OFF, includePersonal = true)) })
+        // the person's own notes and what other people wrote go, on the device only (D371); sensitive never
+        assertEquals(listOf("g", "p", "n", "m", "r"), all.filter { AiEligibility.mayUse(it, AiSettings(on = true)) }.map { it.id })
+        assertTrue(all.none { AiEligibility.mayUse(it, AiSettings(on = false)) })
         assertFalse(AiEligibility.mayOpenInAtom(sensitive))
         assertTrue(AiEligibility.mayOpenInAtom(personal))
     }
@@ -197,13 +192,13 @@ class AiProtocolTest {
     @Test fun planSendsOnlyWhatIsAllowed() {
         val items = listOf(aiItem("s", "OTP 482913", Sensitivity.SENSITIVE), aiItem("g", "flight friday 9:40", title = "Flight"), aiItem("p", "x", source = CaptureSource.NOTIFICATION))
         assertEquals(AiErrorKind.OFF, assertIs<AiOutcome.Err>(AiFlow.plan(AiTask.ANSWER, items, AiSettings())).error.kind)
-        val plan = assertIs<AiOutcome.Ok<AiPlan>>(AiFlow.plan(AiTask.ANSWER, items, AiSettings(AiMode.ON_DEVICE), "flight?")).value
-        assertEquals(listOf("g"), plan.packed.ids)
-        assertEquals(2, plan.skipped)
+        val plan = assertIs<AiOutcome.Ok<AiPlan>>(AiFlow.plan(AiTask.ANSWER, items, AiSettings(on = true), "flight?")).value
+        assertEquals(setOf("g", "p"), plan.packed.ids.toSet())
+        assertEquals(1, plan.skipped) // the sensitive one; the notification goes (D371)
         assertEquals(AiPrivacy.ON_DEVICE_ONLY, plan.privacy)
         assertFalse("482913" in plan.request)
         assertTrue("Flight\\nflight friday 9:40" in plan.request) // title and text
-        val none = AiFlow.plan(AiTask.ANSWER, items.take(1), AiSettings(AiMode.CLOUD, includePersonal = true))
+        val none = AiFlow.plan(AiTask.ANSWER, items.take(1), AiSettings(on = true))
         assertEquals(AiErrorKind.NOTHING_TO_SEND, assertIs<AiOutcome.Err>(none).error.kind)
         // the answer is checked against what this plan sent
         val r = AiFlow.finish(plan, ok("""{"v":1,"text":"Friday","where":"on_device","citations":["g","s"]}"""))
