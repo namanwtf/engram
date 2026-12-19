@@ -32,8 +32,13 @@ data class ModelSpec(
     val fileName: String,
     /** SPDX id of the file's licence; only OSI-approved licences are allowed (the test checks [OsiLicences]). */
     val licence: String,
-    /** Where the file comes from. */
+    /** Where the file comes from: the publisher's repository at the revision the candidate was taken from. */
     val sourceUrl: String,
+    /**
+     * The direct link to the file's bytes at a fixed revision (a 40-hex commit in the path), for the person's browser and for the
+     * Models workflow (`.github/workflows/models.yml`), which downloads it, measures it and proposes the pin. Engram never fetches it.
+     */
+    val downloadUrl: String,
     /** The page that shows the file's SHA-256 (to compare while it is not pinned). */
     val publisherPage: String,
     /** Exact size in bytes once pinned; null until then. */
@@ -83,6 +88,8 @@ class ModelCatalog(val models: List<ModelSpec>) {
             if (m.maxBytes <= 0 || m.maxBytes > HARD_MAX_BYTES) add("${m.id}: maxBytes out of range")
             if ((m.sha256 == null) != (m.sizeBytes == null)) add("${m.id}: pin the size together with the hash")
             if (!m.sourceUrl.startsWith("https://") || !m.publisherPage.startsWith("https://")) add("${m.id}: URLs must be https")
+            if (!DOWNLOAD.matches(m.downloadUrl)) add("${m.id}: downloadUrl must be an https link to the file at a 40-hex revision")
+            if (m.fileName != m.downloadUrl.substringAfterLast('/')) add("${m.id}: downloadUrl must end with the file name")
             if (m.fileName.contains('/') || m.fileName.contains('\\') || m.fileName.startsWith(".")) add("${m.id}: bad file name")
             if (m.minRamMb <= 0 || m.minSdk < 26) add("${m.id}: bad minimums")
             if (m.model != null && (!ID.matches(m.model) || m.id != "${m.model}-${m.role}")) add("${m.id}: a file of a model must have the id <model>-<role>")
@@ -96,6 +103,14 @@ class ModelCatalog(val models: List<ModelSpec>) {
         private val ID = Regex("[a-z0-9][a-z0-9-]{1,63}")
         private val SHA = Regex("[0-9a-f]{64}")
         private val FORMATS = setOf("onnx", "text")
+        /**
+         * Direct links on the two hosts the candidates come from, pinned to a commit: `huggingface.co/<owner>/<repo>/resolve/<rev>/...`
+         * and `raw.githubusercontent.com/<owner>/<repo>/<rev>/...`. A branch or tag name could move under the pin, so it is refused.
+         */
+        private val DOWNLOAD = Regex(
+            "https://(huggingface\\.co/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/resolve|raw\\.githubusercontent\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)" +
+                "/[0-9a-f]{40}(/[A-Za-z0-9_.-]+)+",
+        )
         private val json = Json { ignoreUnknownKeys = false }
 
         fun parse(text: String): ModelCatalog = ModelCatalog(json.decodeFromString(ModelCatalogFile.serializer(), text).models)

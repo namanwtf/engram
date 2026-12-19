@@ -1,0 +1,100 @@
+{
+  "licence": "CC0-1.0",
+  "madeBy": "tools/fixtures/make_fixtures.py",
+  "screens": [
+    {
+      "name": "ocr-english.png",
+      "script": "latin",
+      "lines": [
+        "Booking confirmed",
+        "Train 12951 to Mumbai",
+        "Departs 21 March at 17:40",
+        "Coach B4, seat 32",
+        "Booking code QX7RTA",
+        "Meet Asha at the station gate"
+      ],
+      "words": [
+        "booking",
+        "confirmed",
+        "train",
+        "12951",
+        "mumbai",
+        "departs",
+        "march",
+        "coach",
+        "seat",
+        "code",
+        "qx7rta",
+        "meet",
+        "asha",
+        "station",
+        "gate"
+      ]
+    },
+    {
+      "name": "ocr-hinglish.png",
+      "script": "latin",
+      "lines": [
+        "Kal subah 9 baje milte hain",
+        "Doctor ka appointment Friday ko hai",
+        "Dawai lena mat bhoolna",
+        "Haan, main reminder laga dunga"
+      ],
+      "words": [
+        "kal",
+        "subah",
+        "baje",
+        "milte",
+        "hain",
+        "doctor",
+        "appointment",
+        "friday",
+        "dawai",
+        "lena",
+        "bhoolna",
+        "haan",
+        "reminder",
+        "laga",
+        "dunga"
+      ]
+    },
+    {
+      "name": "ocr-devanagari.png",
+      "script": "devanagari",
+      "lines": [
+        "कल सुबह नौ बजे मिलते हैं",
+        "डॉक्टर का अपॉइंटमेंट शुक्रवार को है",
+        "दवाई लेना मत भूलना",
+        "बिजली का बिल भरना है"
+      ],
+      "words": [
+        "कल",
+        "सुबह",
+        "बजे",
+        "मिलते",
+        "हैं",
+        "डॉक्टर",
+        "शुक्रवार",
+        "दवाई",
+        "लेना",
+        "भूलना",
+        "बिजली",
+        "बिल"
+      ]
+    }
+  ],
+  "sounds": [
+    {
+      "name": "voice-tone.wav",
+      "sampleRate": 16000,
+      "speech": false,
+      "what": "2 s of a 440 Hz tone, faded in and out, then 0.5 s of silence"
+    },
+    {
+      "name": "voice-chirp.wav",
+      "sampleRate": 16000,
+      "speech": false,
+      "what": "0.5 s of silence, a 3 s sweep from 300 Hz to 3000 Hz with a slow tremolo, 0.5 s of silence"
+    }
+  ]
+}

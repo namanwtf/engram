@@ -18,6 +18,11 @@
   tap Ask, Draft or Summarize; sensitive items, calls and places never go. If you had switched AI off, it stays off. Without Atom,
   Ask and the Atom buttons on cards are not shown. Text in pictures and voice notes are still read by Engram on this phone: the
   page says whether each works, and "Reading files" opens the import that used to be the Models page.
+- Reading files (Settings > AI and reading) now shows, for each reading and speech model file, its page at a fixed revision of its publisher's
+  repository, so the file you download is exactly the one Engram expects. The OCR candidates are new: PP-OCRv5 recognizers for
+  English and Devanagari, with their PP-OCRv5 character lists. Nothing is pinned yet, so an import still asks you to type the
+  first 8 characters of the file's SHA-256. A new manual workflow (Actions > Models) downloads the files, measures them, checks
+  them against their publishers and runs them on an emulator on made-up screenshots and sounds; its results become the pins.
 - A home-screen widget with Note and Record: one tap opens the capture pill, as the app shortcuts do. It shows nothing from your
   memory, so it works while Engram is locked, and it does nothing between taps. Settings > Sources has a "Home screen widget" row
   that places it (or says how).
