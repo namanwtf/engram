@@ -59,6 +59,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -107,7 +108,6 @@ import io.github.namanwtf.engram.ui.common.LinkPill
 import io.github.namanwtf.engram.ui.common.CaptureRow
 import io.github.namanwtf.engram.ui.common.CalmSearchField
 import io.github.namanwtf.engram.core.ai.AiError
-import io.github.namanwtf.engram.core.ai.AiMode
 import io.github.namanwtf.engram.core.health.HealthFix
 import io.github.namanwtf.engram.core.health.HealthProblem
 import io.github.namanwtf.engram.core.matters.Signal
@@ -182,7 +182,7 @@ interface HomeActions {
     fun holdAdd(pressed: Boolean) {}
 
     // AI from Atom (D115): every one of these is a tap; the screenshot tests leave them as no-ops
-    fun ask(question: String, work: Boolean = false) {}
+    fun ask(question: String) {}
     fun stopAi() {}
     fun stopCardAi() {}
     fun closeAsk() {}
@@ -236,6 +236,8 @@ fun HomeScreen(
     val pending by home.pendingConfirm.collectAsStateWithLifecycle()
     val ai = models.ai
     val aiSettings by ai.settings.collectAsStateWithLifecycle()
+    val atomPresent by ai.present.collectAsStateWithLifecycle()
+    LaunchedEffect(ai) { ai.checkPresent() }
     val asked by ai.ask.collectAsStateWithLifecycle()
     val cardAi by ai.card.collectAsStateWithLifecycle()
     val setup by models.setup.state.collectAsStateWithLifecycle()
@@ -257,7 +259,7 @@ fun HomeScreen(
         override fun settings() = onSettings()
         override fun add() = onAdd()
         override fun holdAdd(pressed: Boolean) = onHoldAdd(pressed)
-        override fun ask(question: String, work: Boolean) = ai.ask(question, work)
+        override fun ask(question: String) = ai.ask(question)
         override fun stopAi() = ai.cancelAsk()
         override fun stopCardAi() = ai.cancelCard()
         override fun closeAsk() = ai.clearAsk()
@@ -291,7 +293,7 @@ fun HomeScreen(
         progress = if (setup.cardShown) SetupGuide.progress(setup.steps) else null,
         problem = setup.health?.headline, labels = setup.labels,
     )
-    HomeContent(state, tab, filter, search.query, found, backupCard, selectedItemId, actions, HomeAi(aiSettings.on, asked, workQuestion = aiSettings.mode == AiMode.CLOUD && aiSettings.workInCloud), homeSetup)
+    HomeContent(state, tab, filter, search.query, found, backupCard, selectedItemId, actions, HomeAi(aiSettings.on && atomPresent, asked), homeSetup)
     pending?.let { p -> ConfirmCardActionDialog(p, onConfirm = home::confirmPending, onDismiss = home::cancelPending) }
     cardAi?.let { AiCardDialog(it, actions) }
 }
@@ -999,16 +1001,13 @@ private fun SearchResults(query: String, found: SearchState, selectedItemId: Str
         if (!settled || found.phase == SearchPhase.LOADING) {
             MiuixProgress(progress = null, modifier = Modifier.fillMaxWidth().padding(horizontal = pageMargin + 8.dp, vertical = 4.dp))
         }
-        // Ask (D115): only when the person turned AI from Atom on, and only on this tap
+        // Ask (D115, D373): only with "Use Atom's AI" on and Atom on this phone, and only on this tap
         if (ai.on && ai.ask !is AiRun.Working) {
-            // D174: a typed question is personal and stays on the phone unless the person marks this one question as work; off each time
-            var work by remember(query) { mutableStateOf(false) }
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = pageMargin, vertical = Spacing.xs),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.End), verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (ai.workQuestion) PillChip(stringResource(R.string.ai_ask_work), selected = work, onPage = true, onClick = { work = !work })
-                LinkPill(stringResource(R.string.ai_ask), onClick = { actions.ask(query, work); work = false }, icon = Icons.Outlined.AutoAwesome)
+                LinkPill(stringResource(R.string.ai_ask), onClick = { actions.ask(query) }, icon = Icons.Outlined.AutoAwesome)
             }
         }
         when {

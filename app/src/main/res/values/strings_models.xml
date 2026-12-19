@@ -22,7 +22,6 @@
     <string name="models_ocr_unusable">Not used: %1$s (the model and its dictionary do not match, the dictionary is missing, or the file could not be opened).</string>
 
     <!-- Settings > Models -->
-    <string name="models_title">Models</string>
     <string name="models_body">Engram has no internet, so models are files you import. Download them in a browser, then import them here. They are public files: they stay on this phone, outside backups, and go when you delete the vault.</string>
     <string name="models_ocr_ready">Text in pictures: ready (%1$s).</string>
     <string name="models_ocr_missing">Text in pictures: off. Import the text detection model, a recognition model, and its dictionary unless the model carries its own.</string>

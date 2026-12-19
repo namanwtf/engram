@@ -5,7 +5,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.namanwtf.engram.core.ai.AiErrorKind
 import io.github.namanwtf.engram.core.ai.AiFlow
-import io.github.namanwtf.engram.core.ai.AiMode
 import io.github.namanwtf.engram.core.ai.AiOutcome
 import io.github.namanwtf.engram.core.ai.AiPlan
 import io.github.namanwtf.engram.core.ai.AiPrivacy
@@ -15,8 +14,6 @@ import io.github.namanwtf.engram.core.ai.AiTask
 import io.github.namanwtf.engram.core.ai.AiWhere
 import io.github.namanwtf.engram.core.extract.Direction
 import io.github.namanwtf.engram.core.link.PinnedApp
-import io.github.namanwtf.engram.core.matters.Label
-import io.github.namanwtf.engram.core.matters.WorkLabels
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.ItemKind
@@ -50,24 +47,17 @@ class AiClientInstrumentedTest {
     private fun pinned(certs: Set<String> = selfCerts) = PinnedApp("test provider", ctx.packageName, certs, emptySet())
     private fun client(vararg apps: PinnedApp) = AiClient(ctx, { apps.toList() }, FakeAiProviderService.ACTION)
 
-    private fun item(id: String, text: String, s: Sensitivity = Sensitivity.GENERAL) =
-        Item(id, ItemKind.NOTE, CaptureSource.MANUAL, 1L, 1L, "", text, null, s, Direction.SELF, null, null, null, "active")
+    private fun item(id: String, text: String, s: Sensitivity = Sensitivity.GENERAL, kind: ItemKind = ItemKind.NOTE, source: CaptureSource = CaptureSource.MANUAL) =
+        Item(id, kind, source, 1L, 1L, "", text, null, s, Direction.SELF, null, null, null, "active")
 
     private val items = listOf(item("A1", "Flight to Pune on Friday at 9:40"), item("S1", "OTP 482913 for your bank", Sensitivity.SENSITIVE), item("B2", "Hotel near the station"))
 
-    /** A request of the personal notes above: always `on_device_only` (D174), whatever the mode. */
-    private fun plan(mode: AiMode = AiMode.ON_DEVICE): AiPlan =
-        (AiFlow.plan(AiTask.ANSWER, items, AiSettings(mode), "when is my flight?") as AiOutcome.Ok).value
+    /** A request of the items above with "Use Atom's AI" on: always `on_device_only` (D370). */
+    private fun plan(of: List<Item> = items): AiPlan =
+        (AiFlow.plan(AiTask.ANSWER, of, AiSettings(on = true), "when is my flight?") as AiOutcome.Ok).value
 
-    /**
-     * The one request that may ask for the cloud (D174): the cloud mode, the company confirmation, both notes marked work by the owner,
-     * and the question marked work too.
-     */
-    private fun workPlan(): AiPlan {
-        val labels = WorkLabels(items = mapOf("A1" to Label.WORK, "B2" to Label.WORK))
-        val settings = AiSettings(AiMode.CLOUD, workInCloud = true, labels = labels)
-        return (AiFlow.plan(AiTask.ANSWER, items, settings, "when is my flight?", questionIsWork = true) as AiOutcome.Ok).value
-    }
+    /** The `ai.generate` requests the fake received. */
+    private fun generates() = FakeAiProviderService.received.filter { it.contains("\"ai.generate\"") }
 
     private fun awaitUnbound() {
         val until = System.currentTimeMillis() + 10_000
@@ -132,18 +122,54 @@ class AiClientInstrumentedTest {
         assertEquals(AiErrorKind.NOT_INSTALLED, (client(none).locate() as AiOutcome.Err).error.kind)
     }
 
-    @Test fun aCloudAnswerToAnOnDeviceRequestIsRefused() = runBlocking {
+    @Test fun everyRequestAsksForOnDeviceOnly() = runBlocking {
+        // the person's notes, a message someone sent and a notification: all on the device, never allow_cloud (D370, D371)
+        val message = item("M1", "Dinner at ours on Saturday?", Sensitivity.PERSONAL, ItemKind.MESSAGE, CaptureSource.SHARE).copy(direction = Direction.INCOMING, sender = "Asha")
+        val notification = item("N1", "Your parcel is out for delivery", Sensitivity.PERSONAL, ItemKind.MESSAGE, CaptureSource.NOTIFICATION)
+        val p = plan(items + message + notification)
+        assertEquals(AiPrivacy.ON_DEVICE_ONLY, p.privacy)
+        assertTrue((client(pinned()).generate(p).outcome) is AiOutcome.Ok)
+        val sent = generates().single()
+        assertTrue(sent.contains("\"privacy\":\"on_device_only\""))
+        assertFalse(sent.contains("allow_cloud"))
+        assertTrue("a message someone sent may go on the device", sent.contains("Dinner at ours"))
+        awaitUnbound()
+    }
+
+    @Test fun aCloudAnswerIsRefused() = runBlocking {
         FakeAiProviderService.mode = FakeAiProviderService.Mode.CLOUD_ANSWER
-        // an on-device request, in either mode (personal notes never ask for the cloud): a cloud answer to it is refused
-        for (mode in listOf(AiMode.ON_DEVICE, AiMode.CLOUD)) {
-            val p = plan(mode)
-            assertEquals(AiPrivacy.ON_DEVICE_ONLY, p.privacy)
-            assertEquals(AiErrorKind.PRIVACY_BROKEN, (client(pinned()).generate(p).outcome as AiOutcome.Err).error.kind)
-        }
-        // a request that was allowed the cloud takes a cloud answer
-        val work = workPlan()
-        assertEquals(AiPrivacy.ALLOW_CLOUD, work.privacy)
-        assertEquals(AiWhere.CLOUD, (client(pinned()).generate(work).outcome as AiOutcome.Ok).value.where)
+        val r = client(pinned()).generate(plan())
+        val e = (r.outcome as AiOutcome.Err).error
+        assertEquals(AiErrorKind.PRIVACY_BROKEN, e.kind)
+        assertEquals(AiWhere.CLOUD, e.where)
+        awaitUnbound()
+    }
+
+    @Test fun cloudRefusedIsAtomNotSetUp() = runBlocking {
+        // an Atom with no on-device model refuses the on_device_only request: shown as not set up, nothing else is tried
+        FakeAiProviderService.mode = FakeAiProviderService.Mode.CLOUD_REFUSED
+        assertEquals(AiErrorKind.CLOUD_REFUSED, (client(pinned()).generate(plan()).outcome as AiOutcome.Err).error.kind)
+        assertEquals(1, generates().size)
+        awaitUnbound()
+    }
+
+    @Test fun aSensitiveItemIsNeverSent() = runBlocking {
+        val p = plan()
+        assertFalse("S1" in p.packed.ids)
+        client(pinned()).generate(p)
+        assertTrue(generates().isNotEmpty())
+        assertFalse(FakeAiProviderService.received.any { it.contains("482913") || it.contains("\"S1\"") })
+        awaitUnbound()
+    }
+
+    @Test fun aCallOrAStayIsNeverSent() = runBlocking {
+        val call = item("C1", "Call with Priya Rao, 12 minutes", Sensitivity.PERSONAL, ItemKind.CALL, CaptureSource.CALL_LOG)
+        val stay = item("P1", "Stayed at Koramangala office", Sensitivity.PERSONAL, ItemKind.STAY, CaptureSource.PLACES)
+        assertEquals(AiErrorKind.NOTHING_TO_SEND, (AiFlow.plan(AiTask.ANSWER, listOf(call, stay), AiSettings(on = true), "who?") as AiOutcome.Err).error.kind)
+        val p = plan(items + call + stay)
+        assertEquals(setOf("A1", "B2"), p.packed.ids.toSet())
+        client(pinned()).generate(p)
+        assertFalse(FakeAiProviderService.received.any { it.contains("Priya Rao") || it.contains("Koramangala") })
         awaitUnbound()
     }
 

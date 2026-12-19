@@ -38,8 +38,6 @@
     <string name="settings_calls_places">Calls and places</string>
     <string name="settings_lock">Lock</string>
 
-    <string name="ai_personal_short">Only ever asked of the on-device model.</string>
-    <string name="ai_work_short">Work only. Personal things never go to the cloud.</string>
     <string name="ui_more_for">More for %1$s</string>
     <string name="calls_places_off">Off. Switch it on in Sources.</string>
     <string name="places_gps_short">At most every 15 minutes, after you have moved. Off: only the location other apps asked for.</string>
