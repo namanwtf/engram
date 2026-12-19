@@ -236,11 +236,12 @@ fetch step. The memory figures
 come from `real-models.log` (`VmHWM`, the peak resident memory of the test process, and the native heap, logged after loading and
 after each reading). They are an x86_64 emulator's, not a phone's: they inform the 1.5 GB, 1,700 MB and 2,700 MB floors but do not
 replace a measurement on the owner's phone (arm64).
+Download sizes are in millions of bytes; memory figures are the kernel's kB divided by 1,024 (MiB).
 
 | | OCR (detector + both recognizers) | Whisper tiny | Whisper base |
 | --- | --- | --- | --- |
 | Download size | 20.5 MB (detector 4.7, Latin 7.8, Devanagari 7.9, two lists) | 43.3 MB | 79.4 MB |
-| Memory on the emulator | peak 918 MB with both recognizers (VmHWM); about 650 MB resident with one | about 425 MB resident once loaded | about 430 MB resident once loaded |
+| Memory on the emulator | peak 918 MB with both recognizers (VmHWM); about 650 MB resident with one | about 415 MB resident once loaded | about 420 MB resident once loaded |
 | Time per fixture on the emulator | 0.7–0.8 s with one recognizer, 0.9–1.7 s with both | 1.8 s and 3.5 s | 7.5 s (first, cold) and 2.6 s |
 
 All three screenshots were read in full: 15 of 15 words (English), 15 of 15 (Hinglish) and 12 of 12 (Devanagari), with both

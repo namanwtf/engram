@@ -17,7 +17,7 @@
       "sha256": "d2a7720d45a54257208b1e13e36a8479894cb74155a5efe29462512d42f49da9",
       "minRamMb": 1536,
       "minSdk": 26,
-      "note": "Candidate, not pinned yet: sizeBytes and sha256 are filled in from the first run of the Models workflow (.github/workflows/models.yml, docs/models.md). File PP-OCRv4/ch_PP-OCRv4_det_infer.onnx of the RapidOCR repository; it finds Latin and Devanagari lines alike."
+      "note": "Pinned (D386): sizeBytes and sha256 come from the first run of the Models workflow (.github/workflows/models.yml, docs/models.md). File PP-OCRv4/ch_PP-OCRv4_det_infer.onnx of the RapidOCR repository; it finds Latin and Devanagari lines alike."
     },
     {
       "id": "ocr-rec-latin-ppocrv4",
@@ -36,7 +36,7 @@
       "sha256": "b5f833dfc5d0eb71da397b4efa06ebeee9b431b690a47d6af40d77d8eabc557f",
       "minRamMb": 1536,
       "minSdk": 26,
-      "note": "Candidate, not pinned yet: sizeBytes and sha256 are filled in from the first run of the Models workflow (.github/workflows/models.yml, docs/models.md). The id keeps its first name (a slot, not a version): the candidate is PaddlePaddle's own ONNX export of PP-OCRv5, because RapidOCR has no English PP-OCRv4 recognizer. Its character list is ppocrv5_en_dict.txt (ocr-dict-latin): the export publishes it in inference.yml, and whether its ONNX metadata also carries it is not checked (the instrumented test logs which list was used)."
+      "note": "Pinned (D386): sizeBytes and sha256 come from the first run of the Models workflow (.github/workflows/models.yml, docs/models.md). The id keeps its first name (a slot, not a version): the file is PaddlePaddle's own ONNX export of PP-OCRv5, because RapidOCR has no English PP-OCRv4 recognizer. Its character list is ppocrv5_en_dict.txt (ocr-dict-latin): the export publishes it in inference.yml, and the first Models run found no list in its ONNX metadata, so the dictionary file is required."
     },
     {
       "id": "ocr-rec-devanagari-ppocrv3",
@@ -55,7 +55,7 @@
       "sha256": "cb789212ce96c69d3e74728ae4309d179281d68cb3945d0616b67cafab41c986",
       "minRamMb": 1536,
       "minSdk": 26,
-      "note": "Candidate, not pinned yet: sizeBytes and sha256 are filled in from the first run of the Models workflow (.github/workflows/models.yml, docs/models.md). The id keeps its first name (a slot, not a version): the candidate is PaddlePaddle's own ONNX export of PP-OCRv5. Its character list is ppocrv5_devanagari_dict.txt (ocr-dict-devanagari): the export publishes it in inference.yml, and whether its ONNX metadata also carries it is not checked (the instrumented test logs which list was used)."
+      "note": "Pinned (D386): sizeBytes and sha256 come from the first run of the Models workflow (.github/workflows/models.yml, docs/models.md). The id keeps its first name (a slot, not a version): the file is PaddlePaddle's own ONNX export of PP-OCRv5. Its character list is ppocrv5_devanagari_dict.txt (ocr-dict-devanagari): the export publishes it in inference.yml, and the first Models run found no list in its ONNX metadata, so the dictionary file is required."
     },
     {
       "id": "ocr-dict-latin",
@@ -74,7 +74,7 @@
       "sha256": "e025a66d31f327ba0c232e03f407ae8d105e1e709e7ccb3f408aa778c24e70d6",
       "minRamMb": 1536,
       "minSdk": 26,
-      "note": "Candidate, not pinned yet: sizeBytes and sha256 are filled in from the first run of the Models workflow (.github/workflows/models.yml, docs/models.md). Tag v3.3.0 of PaddleOCR; the same list as character_dict in the model's inference.yml (checked by hand)."
+      "note": "Pinned (D386): sizeBytes and sha256 come from the first run of the Models workflow (.github/workflows/models.yml, docs/models.md). Tag v3.3.0 of PaddleOCR; the same list as character_dict in the model's inference.yml (checked by hand)."
     },
     {
       "id": "ocr-dict-devanagari",
@@ -93,7 +93,7 @@
       "sha256": "09c7440bfc5477e5c41052304b6b185aff8c4a5e8b2b4c23c1c706f6fe1ee9fc",
       "minRamMb": 1536,
       "minSdk": 26,
-      "note": "Candidate, not pinned yet: sizeBytes and sha256 are filled in from the first run of the Models workflow (.github/workflows/models.yml, docs/models.md). Tag v3.3.0 of PaddleOCR; the same list as character_dict in the model's inference.yml (checked by hand)."
+      "note": "Pinned (D386): sizeBytes and sha256 come from the first run of the Models workflow (.github/workflows/models.yml, docs/models.md). Tag v3.3.0 of PaddleOCR; the same list as character_dict in the model's inference.yml (checked by hand)."
     },
     {
       "id": "speech-whisper-base-encoder",
@@ -112,7 +112,7 @@
       "sha256": "5862993336bf33acd23736071aae2b32261d3b1b2f37780194460d4ef974dd46",
       "minRamMb": 2700,
       "minSdk": 26,
-      "note": "Candidate, not pinned yet: sizeBytes and sha256 are filled in from the first run of the Models workflow (.github/workflows/models.yml, docs/models.md). Licence: OpenAI released the Whisper code and weights under MIT; the onnx-community repository of base is labelled Apache-2.0, that of tiny has no label (openai/whisper-tiny is labelled Apache-2.0). Both are OSI licences. maxBytes is a ceiling, not the size."
+      "note": "Pinned (D386): sizeBytes and sha256 come from the first run of the Models workflow (.github/workflows/models.yml, docs/models.md). Licence: OpenAI released the Whisper code and weights under MIT; the onnx-community repository of base is labelled Apache-2.0, that of tiny has no label (openai/whisper-tiny is labelled Apache-2.0). Both are OSI licences. maxBytes is a ceiling, not the size."
     },
     {
       "id": "speech-whisper-base-decoder",
@@ -131,7 +131,7 @@
       "sha256": "fa3ef9902734ce5ae6f9ef2bdb2ba9a6c4b5785b09f4f420ce036573dc9d090b",
       "minRamMb": 2700,
       "minSdk": 26,
-      "note": "Candidate, not pinned yet: sizeBytes and sha256 are filled in from the first run of the Models workflow (.github/workflows/models.yml, docs/models.md). Licence: OpenAI released the Whisper code and weights under MIT; the onnx-community repository of base is labelled Apache-2.0, that of tiny has no label (openai/whisper-tiny is labelled Apache-2.0). Both are OSI licences. maxBytes is a ceiling, not the size."
+      "note": "Pinned (D386): sizeBytes and sha256 come from the first run of the Models workflow (.github/workflows/models.yml, docs/models.md). Licence: OpenAI released the Whisper code and weights under MIT; the onnx-community repository of base is labelled Apache-2.0, that of tiny has no label (openai/whisper-tiny is labelled Apache-2.0). Both are OSI licences. maxBytes is a ceiling, not the size."
     },
     {
       "id": "speech-whisper-base-tokenizer",
@@ -150,7 +150,7 @@
       "sha256": "27fc476bfe7f17299480be2273fc0608e4d5a99aba2ab5dec5374b4482d1a566",
       "minRamMb": 2700,
       "minSdk": 26,
-      "note": "Candidate, not pinned yet: sizeBytes and sha256 are filled in from the first run of the Models workflow (.github/workflows/models.yml, docs/models.md). Licence: OpenAI released the Whisper code and weights under MIT; the onnx-community repository of base is labelled Apache-2.0, that of tiny has no label (openai/whisper-tiny is labelled Apache-2.0). Both are OSI licences."
+      "note": "Pinned (D386): sizeBytes and sha256 come from the first run of the Models workflow (.github/workflows/models.yml, docs/models.md). Licence: OpenAI released the Whisper code and weights under MIT; the onnx-community repository of base is labelled Apache-2.0, that of tiny has no label (openai/whisper-tiny is labelled Apache-2.0). Both are OSI licences."
     },
     {
       "id": "speech-whisper-base-generation-config",
@@ -169,7 +169,7 @@
       "sha256": "61070cf8de25b1e9256e8e102ded49d8d24a8369ed36ef84fdf21549e68125a0",
       "minRamMb": 2700,
       "minSdk": 26,
-      "note": "Candidate, not pinned yet: sizeBytes and sha256 are filled in from the first run of the Models workflow (.github/workflows/models.yml, docs/models.md). Licence: OpenAI released the Whisper code and weights under MIT; the onnx-community repository of base is labelled Apache-2.0, that of tiny has no label (openai/whisper-tiny is labelled Apache-2.0). Both are OSI licences."
+      "note": "Pinned (D386): sizeBytes and sha256 come from the first run of the Models workflow (.github/workflows/models.yml, docs/models.md). Licence: OpenAI released the Whisper code and weights under MIT; the onnx-community repository of base is labelled Apache-2.0, that of tiny has no label (openai/whisper-tiny is labelled Apache-2.0). Both are OSI licences."
     },
     {
       "id": "speech-whisper-tiny-encoder",
@@ -188,7 +188,7 @@
       "sha256": "2af4a414ca47aa30f61246017e5fe82b0a8d229281d1255ba666a2a7f6b84d19",
       "minRamMb": 1700,
       "minSdk": 26,
-      "note": "Candidate, not pinned yet: sizeBytes and sha256 are filled in from the first run of the Models workflow (.github/workflows/models.yml, docs/models.md). Licence: OpenAI released the Whisper code and weights under MIT; the onnx-community repository of base is labelled Apache-2.0, that of tiny has no label (openai/whisper-tiny is labelled Apache-2.0). Both are OSI licences. maxBytes is a ceiling, not the size."
+      "note": "Pinned (D386): sizeBytes and sha256 come from the first run of the Models workflow (.github/workflows/models.yml, docs/models.md). Licence: OpenAI released the Whisper code and weights under MIT; the onnx-community repository of base is labelled Apache-2.0, that of tiny has no label (openai/whisper-tiny is labelled Apache-2.0). Both are OSI licences. maxBytes is a ceiling, not the size."
     },
     {
       "id": "speech-whisper-tiny-decoder",
@@ -207,7 +207,7 @@
       "sha256": "25e807a962b6349356d0ea5d0dfe530b7e5bf0e2a484aeca0359d03143faddd3",
       "minRamMb": 1700,
       "minSdk": 26,
-      "note": "Candidate, not pinned yet: sizeBytes and sha256 are filled in from the first run of the Models workflow (.github/workflows/models.yml, docs/models.md). Licence: OpenAI released the Whisper code and weights under MIT; the onnx-community repository of base is labelled Apache-2.0, that of tiny has no label (openai/whisper-tiny is labelled Apache-2.0). Both are OSI licences. maxBytes is a ceiling, not the size."
+      "note": "Pinned (D386): sizeBytes and sha256 come from the first run of the Models workflow (.github/workflows/models.yml, docs/models.md). Licence: OpenAI released the Whisper code and weights under MIT; the onnx-community repository of base is labelled Apache-2.0, that of tiny has no label (openai/whisper-tiny is labelled Apache-2.0). Both are OSI licences. maxBytes is a ceiling, not the size."
     },
     {
       "id": "speech-whisper-tiny-tokenizer",
@@ -226,7 +226,7 @@
       "sha256": "27fc476bfe7f17299480be2273fc0608e4d5a99aba2ab5dec5374b4482d1a566",
       "minRamMb": 1700,
       "minSdk": 26,
-      "note": "Candidate, not pinned yet: sizeBytes and sha256 are filled in from the first run of the Models workflow (.github/workflows/models.yml, docs/models.md). Licence: OpenAI released the Whisper code and weights under MIT; the onnx-community repository of base is labelled Apache-2.0, that of tiny has no label (openai/whisper-tiny is labelled Apache-2.0). Both are OSI licences."
+      "note": "Pinned (D386): sizeBytes and sha256 come from the first run of the Models workflow (.github/workflows/models.yml, docs/models.md). Licence: OpenAI released the Whisper code and weights under MIT; the onnx-community repository of base is labelled Apache-2.0, that of tiny has no label (openai/whisper-tiny is labelled Apache-2.0). Both are OSI licences."
     },
     {
       "id": "speech-whisper-tiny-generation-config",
@@ -245,7 +245,7 @@
       "sha256": "f5c67e5a4f7102f8cb4d058bc95da276bbc19eeec997267c3bb0f25ef68facd1",
       "minRamMb": 1700,
       "minSdk": 26,
-      "note": "Candidate, not pinned yet: sizeBytes and sha256 are filled in from the first run of the Models workflow (.github/workflows/models.yml, docs/models.md). Licence: OpenAI released the Whisper code and weights under MIT; the onnx-community repository of base is labelled Apache-2.0, that of tiny has no label (openai/whisper-tiny is labelled Apache-2.0). Both are OSI licences."
+      "note": "Pinned (D386): sizeBytes and sha256 come from the first run of the Models workflow (.github/workflows/models.yml, docs/models.md). Licence: OpenAI released the Whisper code and weights under MIT; the onnx-community repository of base is labelled Apache-2.0, that of tiny has no label (openai/whisper-tiny is labelled Apache-2.0). Both are OSI licences."
     }
   ]
 }
