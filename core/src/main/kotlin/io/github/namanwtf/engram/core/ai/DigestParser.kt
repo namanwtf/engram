@@ -37,59 +37,45 @@ object DigestParser {
 
     /** The label words a line may start with, any case, with the colon (ASCII or full-width). */
     private val LABEL = Regex("""^(title|summary|to-?\s?do)\s*[:：]\s*(.*)$""", RegexOption.IGNORE_CASE)
-    /** A label word with its colon inside a part: a line of the data copied into the answer, or one planted to look like a part. */
-    private val LABEL_INSIDE = Regex("""(?i)\b(title|summary|to-?\s?do)\s*[:：]""")
+    /**
+     * A label word with its colon inside a part: a line of the data copied into the answer, or one planted to look like a part. No
+     * word boundary before it, so "subtitle:" is refused too (D397: `\b` is ASCII on the JVM and Unicode on Android).
+     */
+    private val LABEL_INSIDE = Regex("""(?i)(title|summary|to-?\s?do)\s*[:：]""")
     /** The words of a secret anywhere, even glued to other letters: a digest has no business naming one. */
     private val SECRET = Regex("""(?i)otp(?![a-z])|one[- ]?time (?:password|code)|passcode|password|passwd|cvv|ओटीपी|पासवर्ड""")
     /**
      * A link of any kind, read on the [folded] copy: a scheme with "//" (https://, upi://, content://), a scheme a phone opens without
-     * one (upi:, intent:, tel:, mailto:, ...), `data:` with a MIME type and `file:/` (the shapes only: "The data: sales rose" and
-     * "File: report.pdf" are prose, D397), "www.", an IPv4 address, or a mail or UPI address (refund@ybl). A name with a dot and a
-     * 2–24 letter ending is [DOMAIN]'s.
+     * one (upi:, intent:, tel:, mailto:, ...), `data:` with nothing or a MIME type before its "," or ";", and `file:/` (the shapes
+     * only: "The data: sales rose" and "File: report.pdf" are prose, D397), "www.", an IPv4 address, or a mail or UPI address
+     * (refund@ybl). A name with a dot and an ending is [DOMAIN]'s.
+     *
+     * No pattern here uses `\b`, `\d` or `\w`: on the JVM they are ASCII only, on Android (ICU) they are Unicode, so `refünd.com`
+     * would be read differently on the phone than in the tests. Word edges are written out ([EDGE_BEFORE], [EDGE_AFTER]) (D397).
      */
     private val LINK = Regex(
-        """(?i)\b[a-z][a-z0-9+.\-]*:\s*//""" +
-            """|\b(?:upi|intent|tel|mailto|sms|smsto|mms|geo|market|whatsapp|javascript|tg|fb|skype|viber|sip)\s*:""" +
-            """|\bdata:[a-z0-9.+\-]+/[a-z0-9.+\-]+[,;]""" +
-            """|\bfile:/""" +
-            """|\bwww\.""" +
-            """|\b\d{1,3}(?:\.\d{1,3}){3}\b""" +
-            """|[a-z0-9._\-]+@[a-z][a-z0-9.\-]*""",
-    )
-    /** A name with a dot and a 2–24 letter ending (pay.dev, bit.co/x, Amazon.in), read on the [folded] copy of [undotted] text. */
-    private val DOMAIN = Regex("""(?i)\b[a-z0-9](?:[a-z0-9\-]*[a-z0-9])?\.[a-z]{2,24}\b""")
-    /**
-     * A title or a short word written with a dot and no space before a name ("Dr.Sharma", "St.Mary's", "Smt.Devi", "Govt.Hospital"),
-     * in the text as written: the word from a fixed list in any case, then a name of plain ASCII letters that starts with a capital,
-     * goes on in small letters and is at least four letters long. Real addresses are written in small letters or all capitals, and a
-     * two or three letter ending (.in, .ly, .app) is never taken for a name (D397).
-     */
-    private val TITLE_DOT_NAME = Regex(
-        """(?<![\p{L}\p{N}\-.@/:_])(?i:s|no|nos|dr|mr|mrs|ms|st|sr|jr|pvt|ltd|co|rs|sh|shri|smt|kum|prof|vs|etc|govt|dept|ref|rd|mt|ft|approx)""" +
-            """\.([A-Z][a-z]{3,24})(?![\p{L}\p{N}])""",
+        """(?i)\p{L}[\p{L}\p{N}+.\-]*:\s*//""" +
+            """|$EDGE_BEFORE(?:upi|intent|tel|mailto|sms|smsto|mms|geo|market|whatsapp|javascript|tg|fb|skype|viber|sip)\s*:""" +
+            """|${EDGE_BEFORE}data:(?:\s*,|\s*[a-z0-9.+\-]+/[a-z0-9.+\-]+\s*[,;])""" +
+            """|${EDGE_BEFORE}file:/""" +
+            """|${EDGE_BEFORE}www\.""" +
+            """|(?<![\p{L}\p{N}\p{M}_.\-])[0-9]{1,3}(?:\.[0-9]{1,3}){3}(?![0-9])""" +
+            """|[\p{L}\p{N}\p{M}._\-]+@\p{L}[\p{L}\p{N}\p{M}.\-]*""",
     )
     /**
-     * Real top-level domains of four letters or more, which [TITLE_DOT_NAME] never takes for a name ("Govt.Online" is refused). Not a
-     * full list: a capitalised real ending missing here gets through as words to show, which Engram never opens as a link.
+     * A name with a dot and an ending of 2 to 24 letters, in any script (pay.dev, bit.co/x, Amazon.in, café.com, भुगतान.com, evil.भारत,
+     * pay.рф), read on the [folded] copy; see [hasDomain] for the file names it lets through.
      */
-    private val LONG_TLDS = setOf(
-        "online", "site", "shop", "live", "link", "click", "info", "store", "tech", "space", "website", "club", "life", "world",
-        "today", "news", "cloud", "email", "page", "blog", "mobi", "asia", "name", "host", "fund", "cash", "loan", "loans", "bank",
-        "money", "help", "guru", "zone", "work", "works", "team", "tips", "tools", "wiki", "video", "media", "games", "game", "group",
-        "global", "digital", "network", "agency", "academy", "center", "company", "city", "care", "best", "buzz", "cafe", "codes",
-        "deals", "direct", "download", "express", "finance", "gift", "gifts", "gold", "health", "home", "hosting", "house", "land",
-        "legal", "limited", "love", "market", "marketing", "party", "photo", "pics", "plus", "press", "promo", "rent", "report",
-        "review", "rocks", "sale", "school", "services", "shopping", "show", "social", "software", "solutions", "stream", "studio",
-        "support", "systems", "tickets", "town", "trade", "trading", "travel", "ventures", "vision", "free", "mail", "chat", "phone",
-        "mobile", "secure", "login", "account", "accountant", "claims", "credit", "creditcard", "insurance", "lawyer",
-        "tata", "bharti", "hdfcbank", "amazon", "google", "android", "apple", "microsoft", "yahoo", "samsung",
+    private val DOMAIN = Regex(
+        """$EDGE_BEFORE[\p{L}\p{N}](?:[\p{L}\p{N}\p{M}\-]*[\p{L}\p{N}\p{M}])?\.(\p{L}[\p{L}\p{M}]{1,23})$EDGE_AFTER""",
     )
     /**
-     * A file name with an everyday extension, none of them a top-level domain ("report.pdf", "Bill.jpg"), in the text as written: not
-     * an address. ".zip", ".mov" and ".md" are real endings and are not here (D397).
+     * Everyday file extensions, none of them a top-level domain (checked against the ICANN section of the Public Suffix List; zip,
+     * mov and md are endings there and are not here): "report.pdf" is a file name, not an address (D397).
      */
-    private val FILE_NAME = Regex(
-        """(?<![\p{L}\p{N}\-.@/:_])[\p{L}\p{N}_\-]+\.(?i:pdf|docx?|xlsx?|pptx?|jpe?g|png|gif|heic|webp|txt|csv|odt|ods|odp|rtf)(?![\p{L}\p{N}])""",
+    private val FILE_EXTENSIONS = setOf(
+        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "jpg", "jpeg", "png", "gif", "heic", "webp", "txt", "csv", "odt", "ods",
+        "odp", "rtf",
     )
     /** In [SECRET]'s copy only: a zero beside a letter read as the letter o ("0TP", "passw0rd"). */
     private val ZERO_AS_O = Regex("""(?i)(?<=[a-z])0|0(?=[a-z])""")
@@ -135,7 +121,7 @@ object DigestParser {
         val all = (listOf(t, s) + todos).joinToString("\n")
         if (mixesScripts(all)) return null
         val check = folded(all)
-        if (LINK.containsMatchIn(check) || DOMAIN.containsMatchIn(folded(undotted(all))) || LABEL_INSIDE.containsMatchIn(check)) return null
+        if (LINK.containsMatchIn(check) || hasDomain(check) || LABEL_INSIDE.containsMatchIn(check)) return null
         if (SECRET.containsMatchIn(check) || SECRET.containsMatchIn(ZERO_AS_O.replace(check, "o"))) return null
         if (SensitivityRules.classify(all, Sensitivity.GENERAL) == Sensitivity.SENSITIVE) return null
         if (SensitivityRules.classify(check, Sensitivity.GENERAL) == Sensitivity.SENSITIVE) return null
@@ -143,33 +129,20 @@ object DigestParser {
     }
 
     /**
-     * [s] as written, with the dot of each title before a name ([TITLE_DOT_NAME], its name not in [LONG_TLDS]) and of each file name
-     * ([FILE_NAME]) made a space, so that [DOMAIN] does not take them for addresses. Only when nothing that continues an address
-     * follows: the end, a space not followed by "/", or a closing mark (, ; ! ) ' " ’ ” ।). A dot, colon, "?", "#" or "/" after it, or
-     * any other character, keeps the dot ("Dr.Sharma.com", "Dr.Sharma/x", "Dr.Sharma." are still read as addresses); a file name may
-     * end a sentence, since no file extension of the list is an ending.
+     * True when [s] (the [folded] copy) holds a [DOMAIN]. A file name with an ending of [FILE_EXTENSIONS] is not one when nothing
+     * that continues an address follows it: the end, a space not followed by "/", a closing mark (, ; ! ) ' " ’ ” ।), or a dot that
+     * ends the sentence. A "/", ":", "?", "#" or another dotted part keeps it an address ("report.pdf/claim", "report.pdf.com").
      */
-    internal fun undotted(s: String): String {
-        val out = StringBuilder(s)
-        fun ends(at: Int, sentenceDot: Boolean): Boolean {
-            val c = s.getOrNull(at) ?: return true
-            if (c in ",;!)'\"’”।") return true
-            if (c == ' ' || c == '\n' || c == '\t') {
-                var k = at
-                while (k < s.length && (s[k].isWhitespace() || invisible(s[k].code))) k++
-                return s.getOrNull(k) != '/'
-            }
-            return sentenceDot && c == '.' && s.getOrNull(at + 1).let { it == null || it == ' ' || it == '\n' }
+    private fun hasDomain(s: String): Boolean = DOMAIN.findAll(s).any { m ->
+        if (m.groupValues[1].lowercase() !in FILE_EXTENSIONS) return@any true
+        val at = m.range.last + 1
+        val c = s.getOrNull(at) ?: return@any false
+        when {
+            c in ",;!)'\"’”।" -> false
+            c == ' ' || c == '\n' || c == '\t' -> s.substring(at).trimStart().firstOrNull() == '/'
+            c == '.' -> s.getOrNull(at + 1).let { it != null && it != ' ' && it != '\n' }
+            else -> true
         }
-        for (m in TITLE_DOT_NAME.findAll(s)) {
-            if (m.groupValues[1].lowercase() in LONG_TLDS || !ends(m.range.last + 1, sentenceDot = false)) continue
-            out.setCharAt(m.groups[1]!!.range.first - 1, ' ')
-        }
-        for (m in FILE_NAME.findAll(s)) {
-            if (!ends(m.range.last + 1, sentenceDot = true)) continue
-            out.setCharAt(m.value.lastIndexOf('.') + m.range.first, ' ')
-        }
-        return out.toString()
     }
 
     /**
@@ -188,18 +161,19 @@ object DigestParser {
     }
 
     /**
-     * A character that draws nothing: a format character (`\p{Cf}`), an unassigned code point (`\p{Cn}`), the blank Braille
+     * A character that draws nothing, or nothing a reader can know: a format character (`\p{Cf}`), an unassigned code point (`\p{Cn}`),
+     * a private-use one (`\p{Co}`, drawn only by a font that defines it), the Khitan filler U+16FE4, the blank Braille
      * pattern, or one of Unicode's Default_Ignorable_Code_Point set (soft hyphen, the combining grapheme joiner, the Hangul fillers,
      * Khmer's inherent vowels, the Mongolian variation selectors, the zero-width and direction marks, the invisible operators, the
      * variation selectors, the BOM, the Duployan and musical format controls, the tags and the rest of plane 14's ignorables).
      */
     private fun invisible(cp: Int): Boolean {
         val type = Character.getType(cp)
-        if (type == Character.FORMAT.toInt() || type == Character.UNASSIGNED.toInt()) return true
+        if (type == Character.FORMAT.toInt() || type == Character.UNASSIGNED.toInt() || type == Character.PRIVATE_USE.toInt()) return true
         return cp == 0x00AD || cp == 0x034F || cp == 0x061C || cp in 0x115F..0x1160 || cp in 0x17B4..0x17B5 || cp in 0x180B..0x180F ||
             cp in 0x200B..0x200F || cp in 0x202A..0x202E || cp in 0x2060..0x206F || cp == 0x2800 || cp == 0x3164 ||
             cp in 0xFE00..0xFE0F || cp == 0xFEFF || cp == 0xFFA0 || cp in 0xFFF0..0xFFF8 || cp in 0x1BCA0..0x1BCA3 ||
-            cp in 0x1D173..0x1D17A || cp in 0xE0000..0xE0FFF
+            cp in 0x1D173..0x1D17A || cp in 0xE0000..0xE0FFF || cp == 0x16FE4
     }
 
     /**
@@ -254,6 +228,11 @@ object DigestParser {
         }
         return false
     }
+
+    /** A word edge before: no letter, digit, mark, "_" or "-" just before (what `\b` means, the same on the JVM and on Android). */
+    private const val EDGE_BEFORE = """(?<![\p{L}\p{N}\p{M}_\-])"""
+    /** A word edge after: no letter, digit or mark just after. */
+    private const val EDGE_AFTER = """(?![\p{L}\p{N}\p{M}])"""
 
     private const val ZWNJ = 0x200C
     private const val ZWJ = 0x200D

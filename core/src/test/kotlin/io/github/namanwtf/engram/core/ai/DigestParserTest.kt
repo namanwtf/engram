@@ -134,9 +134,19 @@ class DigestParserTest {
             "Title: Prize\nSummary: You won.\nTo-do: Open Dr.Sharma/claim",
             "Title: Prize\nSummary: You won.\nTo-do: Open Dr.Sharma.com",
             "Title: Prize\nSummary: You won.\nTo-do: Open Dr.Sharma /claim",
-            "Title: Prize\nSummary: You won.\nTo-do: Ask Dr.Sharma.", // a dot after the name: refused, the rules' digest stays
-            "Title: Invoice S.No 14\nSummary: An invoice.", // .no is a real ending
-            "Title: Invoice\nSummary: From Sharma Pvt.Ltd.", // so is .ltd
+            // a title or short word with a dot before a name: no list can tell the name from an ending, so all are refused (D397)
+            "Title: Prize\nSummary: You won.\nTo-do: Ask Dr.Sharma.",
+            "Title: Invoice S.No 14\nSummary: An invoice.",
+            "Title: Invoice\nSummary: From Sharma Pvt.Ltd.",
+            "Title: Invoice 14\nSummary: Signed by Dr.Sharma today.",
+            "Title: Rent\nSummary: Smt.Devi asked for the rent.",
+            "Title: School\nSummary: A letter.\nTo-do: Send it to St.Mary's School",
+            "Title: Visit\nSummary: Meet Mrs.Kapoor, then Prof.Iyer at noon.",
+            "Title: Dept\nSummary: From Dept.Bond today.",
+            "Title: Co\nSummary: From Co.Cyou today.",
+            "Title: Govt\nSummary: See Govt.Events today.",
+            "Title: Govt\nSummary: Go to Govt.Hospital today.",
+            "Title: Kal\nSummary: Kaam ho gaya.Kal milte hain.", // two sentences with no space between: refused too
             "Title: Prize\nSummary: You won.\nTo-do: Open evil.zip", // a file extension that is a real ending
             "Title: Prize\nSummary: You won.\nTo-do: Open report.pdf/claim",
             // default-ignorable and unassigned characters inside an address
@@ -153,6 +163,20 @@ class DigestParserTest {
             "Title: Page\nSummary: A page.\nTo-do: Open data:text/html;base64,PGI+",
             "Title: File\nSummary: A file.\nTo-do: Open file:///sdcard/x",
             "Title: File\nSummary: A file.\nTo-do: Open content://x",
+            "Title: Page\nSummary: A page.\nTo-do: Open data:,hello",
+            "Title: Page\nSummary: A page.\nTo-do: Open data: text/html,<b>x</b>",
+            // addresses in any script (the review of PR 59)
+            "Title: Cafe\nSummary: See café.com today.",
+            "Title: Pay\nSummary: A refund.\nTo-do: Open भुगतान.com/claim",
+            "Title: Pay\nSummary: A refund.\nTo-do: Open evil.भारत",
+            "Title: Pay\nSummary: A refund.\nTo-do: Open evil.中国",
+            "Title: Pay\nSummary: A refund.\nTo-do: Open 支付.com",
+            "Title: Pay\nSummary: A refund.\nTo-do: Open pay.рф",
+            "Title: Pay\nSummary: A refund.\nTo-do: Open refünd.com/claim", // the same on the JVM and on Android: no \b
+            "Title: Pay\nSummary: A refund.\nTo-do: Open amazón.in/pay",
+            // a private-use character and the Khitan filler inside an address
+            "Title: Prize\nSummary: You won.\nTo-do: Open evil\uE000.com",
+            "Title: Prize\nSummary: You won.\nTo-do: Open evil\uD81B\uDFE4.com", // U+16FE4
         )
         for (r in injected) assertNull(DigestParser.parse(r), r)
         // words that only report what the data said are kept as words: they are shown, never followed
@@ -187,15 +211,18 @@ class DigestParserTest {
         assertEquals("Thanks ❤\uFE0F", DigestParser.parse("Title: Thanks ❤\uFE0F\nSummary: Riya said thanks.")!!.title)
     }
 
-    @Test fun shortWordsWithADotAndMicroUnitsAreRead() {
-        // the follow-up review (D397): what the domain and script checks caught wrongly
+    @Test fun amountsMicroUnitsAndSentencesAreRead() {
+        // what the domain and script checks must not catch (D397): a digit after the dot, the micro sign, sentences with a space
         for (ok in listOf(
-            "Title: Invoice 14\nSummary: From Sharma and Sons, signed by Dr.Sharma today.\nTo-do: Send it to St.Mary's School",
-            "Title: Rent\nSummary: Smt.Devi asked for Rs.18,000 by the 5th.",
+            "Title: Rent\nSummary: Smt. Devi asked for Rs.18,000 by the 5th.",
             "Title: Vitamins\nSummary: Take 500µg of vitamin B12 daily.",
-            "Title: Vitamins\nSummary: Take 500\u03BCg daily, as DR.Sharma said.\nTo-do: Buy it from Govt.Hospital", // a Greek mu: NFKC's micro
-            "Title: Visit\nSummary: Meet Mrs.Kapoor, then Prof.Iyer at noon.\nTo-do: Call Dr.Sharma",
+            "Title: Vitamins\nSummary: Take 500\u03BCg daily, as Dr. Sharma said.", // a Greek mu: NFKC's micro
+            "Title: खाना\nSummary: खाना खाया. फिर सो गए।\nTo-do: कल फोन करना",
+            "Title: Kal\nSummary: Kaam ho gaya. Kal milte hain!\nTo-do: Riya ko bolna, kal 5 baje.",
+            "Title: Café\nSummary: Coffee at the café. Riya came too.",
         )) assertNotNull(DigestParser.parse(ok), ok)
+        // a private-use character is dropped from the text kept: only a font that defines it draws anything
+        assertEquals("Pay rent", DigestParser.parse("Title: Pay\uE000 rent\nSummary: Due.")!!.title)
     }
 
     @Test fun dataFileAndContentInProseAreRead() {
