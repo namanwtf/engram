@@ -3191,13 +3191,18 @@ code, or giving a PIN or a password, everywhere, as before):
   (`Graph.hideCodesInTodos`). Until it has, Home's tasks, the brief, the ranked list, the open loops, and the follow-up card and its
   draft take the code out as they show it, any code counting when the capture is marked sensitive. The Day page and an export read
   the stored words. A promise's open loop is known by its stored words, so the loop of a promise that held a code gets a new id
-  once and a snooze or a "still open" on it is lost; a rejected promise finds its to-do by either form of its words.
+  once and a snooze or a "still open" on it is lost. A rejected promise finds its to-do, and a judged promise whose fact moved
+  finds its fact again (`relinkJudged`), by either form of its words.
 - A question's own text, which stays as found: the reply-owed card's words and its draft, and the question's open loop (Home, the
   brief, the ranked list), now show it without the code; the card says "Riya asked you something" when nothing safe is left.
 - A secret's value that is not a code: "Is the password Hunter22?", "What is the wifi password, HOME2026guest?" and
-  "पासवर्डhunter22" held no token, so nothing hid them. A secret's word (password, passcode, PIN, OTP, code, and the Hindi ones)
-  with a value of up to 20 letters, digits and symbols with a digit in it, right after it or after "is", a colon, a comma or a dash,
-  now hides its line like a code, and is what `withoutSecret` takes out.
+  "पासवर्डhunter22" held no token, so nothing hid them. A secret's word (password, passcode, passwd, pwd, PIN, OTP, code, and the
+  Hindi ones) with a value of up to 64 letters, digits and symbols with a digit in it, right after it or after "is", a colon, a
+  comma or a dash, now hides its line like a code, and is what `withoutSecret` takes out. So does, in a text that speaks of a
+  secret, any run of 4 to 64 Latin letters, digits and symbols with both a letter and a digit, wherever it is ("What's the wifi
+  password? Is it Hunter22?", "Hunter22 or Hunter23", "पासवर्ड क्या है? hunter22?"), but for an amount, a count, a time or a date
+  ("Rs500", "10min", "5pm", "2nd", "12Dec"). A CVV, CVC, MPIN, OTP or PIN of three or four digits right after its word ("CVV 482")
+  is given like a PIN, so it is a secret code wherever it is (not "PIN 48", nor "PIN 110 001", whose groups `CODE` reads).
 - Places that fell back to the capture's raw text when the rules gave nothing: a list's title and the line under it (`headline`,
   `preview`, which `displaySummary` uses whenever the rules' summary is empty, as it always is for a secret, so "Hi\nYour OTP is
   482913" showed the code under "Sign-in or one-time code"), the brief's title of a reminder, "Not important"'s list, the
@@ -3217,8 +3222,19 @@ lower-case letter (`(?<![A-Z0-9])OTP(?![a-z])`), PIN before no letter at all ("P
 "HOTPOT" do not. The rule is in `SensitivityRules` (a rule for the acronyms, one for "पासवर्ड" and "ओटीपी" wherever they are)
 and in `SecretWords` (the strong words, the warning, the weak words, the phrases, a PIN or a password given, the word PIN, now with
 "पिन"); CVV, CVC and MPIN are strong words now. Both engines document the inline `(?-i:…)` and `\uhhhh` used for this.
+"पिन" made Hindi addresses secret ("पता: मकान 12, गांधी नगर, जयपुर, पिन: 302001"), and the word PIN among the weak words hid English
+ones from a list ("Delivery to 12 MG Road, Bengaluru PIN 560001" showed "Sign-in or one-time code"). An address's postal PIN is
+now known in Hindi as in English: Hindi address words (पता, रोड, नगर, मार्ग, गली, कॉलोनी, सेक्टर, मकान, फ्लैट, जिला, शहर, …),
+"पिन कोड", and Hindi bank and thing words that keep a PIN a PIN (बैंक, कार्ड, फोन, लॉकर, …); a weak word's code is not hidden when
+it is an address's postal PIN; and the sensitivity rules read the text with an address's "PIN code 560001" blanked, so the word
+code beside it no longer marks it sensitive ("Flat 4B, MG Road, Bengaluru PIN code 560001" is personal; "PIN code is 482913" on no
+address's line is still sensitive).
+Known limits, by design: a value with no digit is shown ("Wifi password: sunshine", "password is sunshine"), as under D317, since
+hiding the word after "password is" would hide "wrong" and "expired" too; and a PIN split in short groups ("PIN 48 21") is no code.
 Tests: in `WordEdgeCases` (both engines), every line of the digest and every text a card, a draft, a loop or a stored promise
-shows for each of the reviewer's questions and promises, the glued and space-less texts, and the year line; `SecretTodosTest`
-(the store: titles, stored to-dos, cards, drafts and loops, and the remake of a to-do stored with a code); `SecretLinesTest`
+shows for each of the reviewer's questions and promises, the glued and space-less texts, the year line, the CVVs, the values away
+from their word, the long and the passwd/pwd values, the addresses in Hindi and English (personal, shown as they are), and the known
+limits; `SecretTodosTest` (the store: titles, stored to-dos, cards, drafts and loops for a PIN, a password, a CVV and a guessed
+password, addresses shown as they are, and the remake of a to-do stored with a code); `SecretLinesTest`
 (app: the list's title, summary and search row). No existing test changed. Not verified on the phone; the ICU cases are compiled,
 not run (no emulator).
