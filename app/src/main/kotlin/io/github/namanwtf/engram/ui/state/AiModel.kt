@@ -15,6 +15,8 @@ import io.github.namanwtf.engram.core.ai.AiPlan
 import io.github.namanwtf.engram.core.ai.AiSettings
 import io.github.namanwtf.engram.core.ai.AiTask
 import io.github.namanwtf.engram.core.ai.AiWhere
+import io.github.namanwtf.engram.core.ai.DigestCounts
+import io.github.namanwtf.engram.core.ai.DigestWork
 import io.github.namanwtf.engram.core.model.Card
 import io.github.namanwtf.engram.core.model.CardKind
 import io.github.namanwtf.engram.core.model.CaptureSource
@@ -94,6 +96,13 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
      */
     val present: StateFlow<Boolean> = _present
 
+    private val _summaries = MutableStateFlow<DigestCounts?>(null)
+    /** For Settings, AI and reading (D394): how many captures Atom summarised on this phone, and how many wait. Null until read. */
+    val summaries: StateFlow<DigestCounts?> = _summaries
+
+    /** Told at once when "Use Atom's AI" changes, before anything else: the digest queue stops the moment it is turned off. */
+    var useChanged: (Boolean) -> Unit = {}
+
     private val _ask = MutableStateFlow<AiRun?>(null)
     /** The Ask result shown under the search field. */
     val ask: StateFlow<AiRun?> = _ask
@@ -115,6 +124,7 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
     /** "Use Atom's AI". A change stops any request made under the old setting (it would not be sent the same way now). */
     fun setUse(on: Boolean) {
         if (on == _settings.value.on) return
+        useChanged(on)
         cancelAll()
         c.prefs.aiUseAtom = on
         _settings.value = read()
@@ -127,7 +137,13 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
      * The page AI and reading is shown (D373): with the switch on, Atom is asked once in this process which models it has (bound for
      * `ai.info` only, and let go); after that, and with the switch off, only the package manager is read and the last answer shown.
      */
-    fun pageShown() = if (_settings.value.on && !askedOnce.get()) checkAgain() else showStatus()
+    fun pageShown() {
+        refreshSummaries()
+        if (_settings.value.on && !askedOnce.get()) checkAgain() else showStatus()
+    }
+
+    /** Reads the counts of the summaries line again (the page is shown, or the queue wrote some). */
+    fun refreshSummaries() { scope.launch { c.store { DigestWork.counts(this) }?.let { _summaries.value = it } } }
 
     /** Home is shown: whether Atom is there, from the package manager only. */
     fun checkPresent() { scope.launch { _present.value = client.locate() is AiOutcome.Ok } }

@@ -109,11 +109,24 @@ class EngramApp : Application() {
     /** The system screen answered (or could not be opened): from now on leaving Engram counts as leaving again. */
     fun systemScreenClosed() { act(timing.systemScreenClosed(System.currentTimeMillis(), prefs.lockDelayMs, unlocked())) }
 
+    private val _foreground = MutableStateFlow(false)
+    /**
+     * True while Engram's main screen is in the foreground (started, and not left for another app). Atom's digests are asked for only
+     * then (D390): the queue lets Atom go the moment this turns false.
+     */
+    val foreground: StateFlow<Boolean> = _foreground
+
     /** The main screen left the foreground: lock now, or after the user's delay (a plain timer, no wake lock). */
-    fun onLeft() { act(timing.left(System.currentTimeMillis(), prefs.lockDelayMs, unlocked())) }
+    fun onLeft() {
+        _foreground.value = false
+        act(timing.left(System.currentTimeMillis(), prefs.lockDelayMs, unlocked()))
+    }
 
     /** The main screen came back: if the delay has run out while the process was frozen, lock; otherwise stay open. */
-    fun onReturned() { act(timing.returned(System.currentTimeMillis(), unlocked())) }
+    fun onReturned() {
+        act(timing.returned(System.currentTimeMillis(), unlocked()))
+        _foreground.value = true
+    }
 
     /** Memory is being reclaimed and the UI is hidden: with an immediate lock configured, do not keep keys around. */
     override fun onTrimMemory(level: Int) {

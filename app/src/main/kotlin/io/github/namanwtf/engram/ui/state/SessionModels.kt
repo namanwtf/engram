@@ -1,7 +1,12 @@
 package io.github.namanwtf.engram.ui.state
 
+import io.github.namanwtf.engram.ai.AtomDigests
+import io.github.namanwtf.engram.ai.DigestQueue
+import io.github.namanwtf.engram.link.AiClient
 import io.github.namanwtf.engram.ui.common.PictureLoader
+import io.github.namanwtf.engram.vault.VaultState
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.combine
 
 /** Everything the signed-in screens read and do. Created at unlock, cancelled and dropped at lock. */
 class SessionModels(val controller: AppController, val scope: CoroutineScope) {
@@ -14,8 +19,19 @@ class SessionModels(val controller: AppController, val scope: CoroutineScope) {
     val backup = BackupModel(controller, scope)
     /** Automatic backup into the folder the person picked (D130). */
     val autoBackup = AutoBackupModel(controller, scope)
-    /** AI from Atom (D110): off until the person turns it on; every request is a tap. */
+    /** "Use Atom's AI" (D370 to D373): the switch, the status, and the requests made with a tap. */
     val ai = AiModel(controller, scope)
+    /**
+     * Atom's digests of captures (D390, D391): asked for only while Engram is open, unlocked and in the foreground with the switch on,
+     * at most twenty each time it is opened, and stopped the moment any of that ends.
+     */
+    val digests = DigestQueue(
+        scope,
+        active = combine(controller.app.foreground, controller.vaultState, ai.settings) { fg, v, s -> fg && v == VaultState.UNLOCKED && s.on },
+        nudges = controller.version,
+        worker = AtomDigests(controller, AiClient(controller.app)) { ai.settings.value },
+        afterRun = { controller.changed(); ai.refreshSummaries() },
+    )
     /** "Set up Engram" and the health of the sources (D120, D122): computed when the memory opens or changes, and on return to a screen. */
     val setup = SetupModel(controller, scope)
     /** Calls and places (D140 to D146): pauses, deletes, naming. */
@@ -31,6 +47,7 @@ class SessionModels(val controller: AppController, val scope: CoroutineScope) {
     val shots = ShotsModel(controller, scope)
 
     init {
+        ai.useChanged = { on -> if (!on) digests.pause() }
         setup.readScreenshots = shots::readNow
         setup.readScreenshotsAgain = shots::readAgain
         setup.leaveFailedScreenshots = shots::leaveFailed
