@@ -44,7 +44,8 @@ class ExportOriginTest {
         assertEquals(2, h.format)
         assertEquals(10, h.schema)
         val b = restore(bytes)
-        assertEquals(mapOf("Call the plumber" to ("kept" to "person"), "Send Asha the deck" to ("corrected" to "person")), origins(b).filterValues { it.second == "person" })
+        // the reworded promise keeps its fact through the restore, so the rules do not make it again in their own words
+        assertEquals(mapOf("Call the plumber" to ("kept" to "person"), "Send Asha the deck" to ("corrected" to "person")), origins(b))
         assertEquals(kept.id, b.db.query("SELECT id FROM commitments WHERE user_state = 'kept'") { it.getString(0) }.single())
         // Atom's digest is not in the file: it is made again from the text
         assertEquals(0L, b.db.count("SELECT COUNT(*) FROM digests"))
