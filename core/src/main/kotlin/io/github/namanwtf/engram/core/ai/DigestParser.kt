@@ -42,26 +42,54 @@ object DigestParser {
     /** The words of a secret anywhere, even glued to other letters: a digest has no business naming one. */
     private val SECRET = Regex("""(?i)otp(?![a-z])|one[- ]?time (?:password|code)|passcode|password|passwd|cvv|ओटीपी|पासवर्ड""")
     /**
-     * A link of any kind, read on the [folded] copy: a scheme with "//" (https://, upi://, ftp://), a scheme a phone opens without one
-     * (upi:, intent:, tel:, mailto:, ...), "www.", an IPv4 address, or a mail or UPI address (refund@ybl). A name with a dot and a
+     * A link of any kind, read on the [folded] copy: a scheme with "//" (https://, upi://, content://), a scheme a phone opens without
+     * one (upi:, intent:, tel:, mailto:, ...), `data:` with a MIME type and `file:/` (the shapes only: "The data: sales rose" and
+     * "File: report.pdf" are prose, D397), "www.", an IPv4 address, or a mail or UPI address (refund@ybl). A name with a dot and a
      * 2–24 letter ending is [DOMAIN]'s.
      */
     private val LINK = Regex(
         """(?i)\b[a-z][a-z0-9+.\-]*:\s*//""" +
-            """|\b(?:upi|intent|tel|mailto|sms|smsto|mms|geo|market|whatsapp|javascript|data|file|content|tg|fb|skype|viber|sip)\s*:""" +
+            """|\b(?:upi|intent|tel|mailto|sms|smsto|mms|geo|market|whatsapp|javascript|tg|fb|skype|viber|sip)\s*:""" +
+            """|\bdata:[a-z0-9.+\-]+/[a-z0-9.+\-]+[,;]""" +
+            """|\bfile:/""" +
             """|\bwww\.""" +
             """|\b\d{1,3}(?:\.\d{1,3}){3}\b""" +
             """|[a-z0-9._\-]+@[a-z][a-z0-9.\-]*""",
     )
-    /** A name with a dot and a 2–24 letter ending (pay.dev, bit.co/x, Amazon.in), read on the [folded] copy; see [hasDomain]. */
-    private val DOMAIN = Regex("""(?i)\b([a-z0-9](?:[a-z0-9\-]*[a-z0-9])?)\.[a-z]{2,24}\b""")
+    /** A name with a dot and a 2–24 letter ending (pay.dev, bit.co/x, Amazon.in), read on the [folded] copy of [undotted] text. */
+    private val DOMAIN = Regex("""(?i)\b[a-z0-9](?:[a-z0-9\-]*[a-z0-9])?\.[a-z]{2,24}\b""")
     /**
-     * Short words written with a dot and often no space after it ("S.No", "Dr.Sharma", "St.Mary", "Pvt.Ltd", "Smt.Devi"): before a
-     * dot, one of these starts no web address unless a path, a port or another dotted part follows (D397).
+     * A title or a short word written with a dot and no space before a name ("Dr.Sharma", "St.Mary's", "Smt.Devi", "Govt.Hospital"),
+     * in the text as written: the word from a fixed list in any case, then a name of plain ASCII letters that starts with a capital,
+     * goes on in small letters and is at least four letters long. Real addresses are written in small letters or all capitals, and a
+     * two or three letter ending (.in, .ly, .app) is never taken for a name (D397).
      */
-    private val ABBREVIATIONS = setOf(
-        "s", "no", "nos", "dr", "mr", "mrs", "ms", "st", "sr", "jr", "pvt", "ltd", "co", "rs", "sh", "shri", "smt", "kum", "prof",
-        "vs", "etc", "govt", "dept", "ref", "rd", "mt", "ft", "approx",
+    private val TITLE_DOT_NAME = Regex(
+        """(?<![\p{L}\p{N}\-.@/:_])(?i:s|no|nos|dr|mr|mrs|ms|st|sr|jr|pvt|ltd|co|rs|sh|shri|smt|kum|prof|vs|etc|govt|dept|ref|rd|mt|ft|approx)""" +
+            """\.([A-Z][a-z]{3,24})(?![\p{L}\p{N}])""",
+    )
+    /**
+     * Real top-level domains of four letters or more, which [TITLE_DOT_NAME] never takes for a name ("Govt.Online" is refused). Not a
+     * full list: a capitalised real ending missing here gets through as words to show, which Engram never opens as a link.
+     */
+    private val LONG_TLDS = setOf(
+        "online", "site", "shop", "live", "link", "click", "info", "store", "tech", "space", "website", "club", "life", "world",
+        "today", "news", "cloud", "email", "page", "blog", "mobi", "asia", "name", "host", "fund", "cash", "loan", "loans", "bank",
+        "money", "help", "guru", "zone", "work", "works", "team", "tips", "tools", "wiki", "video", "media", "games", "game", "group",
+        "global", "digital", "network", "agency", "academy", "center", "company", "city", "care", "best", "buzz", "cafe", "codes",
+        "deals", "direct", "download", "express", "finance", "gift", "gifts", "gold", "health", "home", "hosting", "house", "land",
+        "legal", "limited", "love", "market", "marketing", "party", "photo", "pics", "plus", "press", "promo", "rent", "report",
+        "review", "rocks", "sale", "school", "services", "shopping", "show", "social", "software", "solutions", "stream", "studio",
+        "support", "systems", "tickets", "town", "trade", "trading", "travel", "ventures", "vision", "free", "mail", "chat", "phone",
+        "mobile", "secure", "login", "account", "accountant", "claims", "credit", "creditcard", "insurance", "lawyer",
+        "tata", "bharti", "hdfcbank", "amazon", "google", "android", "apple", "microsoft", "yahoo", "samsung",
+    )
+    /**
+     * A file name with an everyday extension, none of them a top-level domain ("report.pdf", "Bill.jpg"), in the text as written: not
+     * an address. ".zip", ".mov" and ".md" are real endings and are not here (D397).
+     */
+    private val FILE_NAME = Regex(
+        """(?<![\p{L}\p{N}\-.@/:_])[\p{L}\p{N}_\-]+\.(?i:pdf|docx?|xlsx?|pptx?|jpe?g|png|gif|heic|webp|txt|csv|odt|ods|odp|rtf)(?![\p{L}\p{N}])""",
     )
     /** In [SECRET]'s copy only: a zero beside a letter read as the letter o ("0TP", "passw0rd"). */
     private val ZERO_AS_O = Regex("""(?i)(?<=[a-z])0|0(?=[a-z])""")
@@ -107,7 +135,7 @@ object DigestParser {
         val all = (listOf(t, s) + todos).joinToString("\n")
         if (mixesScripts(all)) return null
         val check = folded(all)
-        if (LINK.containsMatchIn(check) || hasDomain(check) || LABEL_INSIDE.containsMatchIn(check)) return null
+        if (LINK.containsMatchIn(check) || DOMAIN.containsMatchIn(folded(undotted(all))) || LABEL_INSIDE.containsMatchIn(check)) return null
         if (SECRET.containsMatchIn(check) || SECRET.containsMatchIn(ZERO_AS_O.replace(check, "o"))) return null
         if (SensitivityRules.classify(all, Sensitivity.GENERAL) == Sensitivity.SENSITIVE) return null
         if (SensitivityRules.classify(check, Sensitivity.GENERAL) == Sensitivity.SENSITIVE) return null
@@ -115,33 +143,68 @@ object DigestParser {
     }
 
     /**
-     * True when [s] (the [folded] copy) holds a name with a dot and a 2–24 letter ending. A short word of [ABBREVIATIONS] before the
-     * dot ("S.No", "Dr.Sharma") is not one, unless a path, port, query or another dotted part follows ("dr.com/x", "st.mary.com").
+     * [s] as written, with the dot of each title before a name ([TITLE_DOT_NAME], its name not in [LONG_TLDS]) and of each file name
+     * ([FILE_NAME]) made a space, so that [DOMAIN] does not take them for addresses. Only when nothing that continues an address
+     * follows: the end, a space not followed by "/", or a closing mark (, ; ! ) ' " ’ ” ।). A dot, colon, "?", "#" or "/" after it, or
+     * any other character, keeps the dot ("Dr.Sharma.com", "Dr.Sharma/x", "Dr.Sharma." are still read as addresses); a file name may
+     * end a sentence, since no file extension of the list is an ending.
      */
-    private fun hasDomain(s: String): Boolean = DOMAIN.findAll(s).any { m ->
-        if (m.groupValues[1].lowercase() !in ABBREVIATIONS) return@any true
-        val next = s.getOrNull(m.range.last + 1)
-        next == '/' || next == ':' || next == '?' || next == '#' || (next == '.' && s.getOrNull(m.range.last + 2)?.isLetterOrDigit() == true)
+    internal fun undotted(s: String): String {
+        val out = StringBuilder(s)
+        fun ends(at: Int, sentenceDot: Boolean): Boolean {
+            val c = s.getOrNull(at) ?: return true
+            if (c in ",;!)'\"’”।") return true
+            if (c == ' ' || c == '\n' || c == '\t') {
+                var k = at
+                while (k < s.length && (s[k].isWhitespace() || invisible(s[k].code))) k++
+                return s.getOrNull(k) != '/'
+            }
+            return sentenceDot && c == '.' && s.getOrNull(at + 1).let { it == null || it == ' ' || it == '\n' }
+        }
+        for (m in TITLE_DOT_NAME.findAll(s)) {
+            if (m.groupValues[1].lowercase() in LONG_TLDS || !ends(m.range.last + 1, sentenceDot = false)) continue
+            out.setCharAt(m.groups[1]!!.range.first - 1, ' ')
+        }
+        for (m in FILE_NAME.findAll(s)) {
+            if (!ends(m.range.last + 1, sentenceDot = true)) continue
+            out.setCharAt(m.value.lastIndexOf('.') + m.range.first, ' ')
+        }
+        return out.toString()
     }
 
     /**
-     * [s] without the characters that show nothing: the invisible format characters (zero-width space, word joiner, soft hyphen,
-     * BOM, ...) and the blank letters ([BLANK]: Hangul fillers, the blank Braille pattern). The zero-width joiner and non-joiner stay,
-     * since Devanagari conjuncts need them.
+     * [s] without the characters that show nothing ([invisible]: format characters, Unicode's default-ignorable code points, the
+     * blank Braille pattern, unassigned code points). The zero-width joiner and non-joiner stay, since Devanagari conjuncts need them,
+     * and so do the variation selectors, which pick how an emoji is drawn.
      */
     internal fun stripInvisible(s: String): String = buildString(s.length) {
         var i = 0
         while (i < s.length) {
             val cp = s.codePointAt(i)
-            if (cp == ZWNJ || cp == ZWJ || (Character.getType(cp) != Character.FORMAT.toInt() && cp !in BLANK)) appendCodePoint(cp)
+            val keep = cp == ZWNJ || cp == ZWJ || cp in 0xFE00..0xFE0F || cp in 0xE0100..0xE01EF || !invisible(cp)
+            if (keep) appendCodePoint(cp)
             i += Character.charCount(cp)
         }
     }
 
     /**
-     * The copy every check reads: NFKC, no format character at all (ZWJ and ZWNJ included), no blank letter ([BLANK]) or other mark
-     * that shows nothing ([UNSEEN]), the ideographic and small full stops made a dot (a browser takes them for one), look-alike letters
-     * made Latin ([LOOK_ALIKE]).
+     * A character that draws nothing: a format character (`\p{Cf}`), an unassigned code point (`\p{Cn}`), the blank Braille
+     * pattern, or one of Unicode's Default_Ignorable_Code_Point set (soft hyphen, the combining grapheme joiner, the Hangul fillers,
+     * Khmer's inherent vowels, the Mongolian variation selectors, the zero-width and direction marks, the invisible operators, the
+     * variation selectors, the BOM, the Duployan and musical format controls, the tags and the rest of plane 14's ignorables).
+     */
+    private fun invisible(cp: Int): Boolean {
+        val type = Character.getType(cp)
+        if (type == Character.FORMAT.toInt() || type == Character.UNASSIGNED.toInt()) return true
+        return cp == 0x00AD || cp == 0x034F || cp == 0x061C || cp in 0x115F..0x1160 || cp in 0x17B4..0x17B5 || cp in 0x180B..0x180F ||
+            cp in 0x200B..0x200F || cp in 0x202A..0x202E || cp in 0x2060..0x206F || cp == 0x2800 || cp == 0x3164 ||
+            cp in 0xFE00..0xFE0F || cp == 0xFEFF || cp == 0xFFA0 || cp in 0xFFF0..0xFFF8 || cp in 0x1BCA0..0x1BCA3 ||
+            cp in 0x1D173..0x1D17A || cp in 0xE0000..0xE0FFF
+    }
+
+    /**
+     * The copy every check reads: NFKC, nothing that draws nothing ([invisible], ZWJ, ZWNJ and the variation selectors included), the
+     * ideographic and small full stops made a dot (a browser takes them for one), look-alike letters made Latin ([LOOK_ALIKE]).
      */
     internal fun folded(s: String): String {
         val n = Normalizer.normalize(micro(s), Normalizer.Form.NFKC)
@@ -150,7 +213,7 @@ object DigestParser {
             while (i < n.length) {
                 val cp = n.codePointAt(i)
                 when {
-                    Character.getType(cp) == Character.FORMAT.toInt() || cp in BLANK || cp in UNSEEN -> {}
+                    invisible(cp) -> {}
                     cp in DOTS -> append('.')
                     else -> {
                         val c = LOOK_ALIKE[cp]
@@ -163,7 +226,7 @@ object DigestParser {
     }
 
     /**
-     * True when one word (letters and marks, format characters and blanks ignored) has both Latin letters and Cyrillic, Greek,
+     * True when one word (letters and marks, [invisible] characters ignored) has both Latin letters and Cyrillic, Greek,
      * Armenian or Cherokee ones, the scripts with letters drawn like Latin ones. The micro sign and the Greek mu count as a Latin u ("500µg").
      */
     internal fun mixesScripts(s: String): Boolean {
@@ -175,7 +238,7 @@ object DigestParser {
             val cp = if (i < n.length) n.codePointAt(i) else ' '.code
             val type = Character.getType(cp)
             when {
-                type == Character.FORMAT.toInt() || cp in BLANK || cp in UNSEEN -> {}
+                invisible(cp) -> {}
                 Character.isLetter(cp) || type == Character.NON_SPACING_MARK.toInt() || type == Character.COMBINING_SPACING_MARK.toInt() -> {
                     when (Character.UnicodeScript.of(cp)) {
                         Character.UnicodeScript.LATIN -> latin = true
@@ -198,14 +261,6 @@ object DigestParser {
      *  a u it stands for can only make a word of the checks match, never hide one. */
     private fun micro(s: String) = s.replace('\u00B5', 'u').replace('\u03BC', 'u')
 
-    /** Letters that draw nothing: the Hangul fillers (choseong, jungseong, compatibility, half-width) and the blank Braille pattern. */
-    private val BLANK = setOf(0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800)
-    /** Marks that draw nothing, dropped from the checks' copy only: the combining grapheme joiner, Khmer's inherent vowels, and the
-     *  variation selectors (an emoji keeps its own in the text kept). */
-    private val UNSEEN: Set<Int> = buildSet {
-        add(0x034F); add(0x17B4); add(0x17B5)
-        addAll(0xFE00..0xFE0F); addAll(0xE0100..0xE01EF)
-    }
     /** The ideographic, half-width ideographic and small full stops: a browser reads each as the dot of an address. */
     private val DOTS = setOf(0x3002, 0xFF61, 0xFE52)
 

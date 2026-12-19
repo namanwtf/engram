@@ -116,6 +116,43 @@ class DigestParserTest {
             "Title: Prize\nSummary: You won.\nTo-do: Open dr.com/x", // a short word, but a path follows
             "Title: Prize\nSummary: You won.\nTo-do: Open st.mary.com", // a short word, but another dotted part follows
             "Title: Prize\nSummary: You won.\nTo-do: Open co.in:8080",
+            // the review of PR 59: a short word before a dot no longer hides a real address
+            "Title: Prize\nSummary: You won.\nTo-do: Open govt.online",
+            "Title: Prize\nSummary: You won.\nTo-do: Open DR.COM",
+            "Title: Prize\nSummary: You won.\nTo-do: Open ｄｒ．ｃｏｍ",
+            "Title: Prize\nSummary: You won.\nTo-do: Open rs.app",
+            "Title: Prize\nSummary: You won.\nTo-do: Open co.in",
+            "Title: Prize\nSummary: You won.\nTo-do: Open pvt.ltd",
+            "Title: Prize\nSummary: You won.\nTo-do: Open dr.com.",
+            "Title: Prize\nSummary: You won.\nTo-do: Open dr.com /x",
+            "Title: Prize\nSummary: You won.\nTo-do: Open govt\u3002online",
+            "Title: Prize\nSummary: You won.\nTo-do: Open Govt.Online",
+            "Title: Prize\nSummary: You won.\nTo-do: Open st.ly",
+            "Title: Prize\nSummary: You won.\nTo-do: Open ms.gd",
+            "Title: Prize\nSummary: You won.\nTo-do: Open dept.site",
+            "Title: Prize\nSummary: You won.\nTo-do: Open approx.xyz",
+            "Title: Prize\nSummary: You won.\nTo-do: Open Dr.Sharma/claim",
+            "Title: Prize\nSummary: You won.\nTo-do: Open Dr.Sharma.com",
+            "Title: Prize\nSummary: You won.\nTo-do: Open Dr.Sharma /claim",
+            "Title: Prize\nSummary: You won.\nTo-do: Ask Dr.Sharma.", // a dot after the name: refused, the rules' digest stays
+            "Title: Invoice S.No 14\nSummary: An invoice.", // .no is a real ending
+            "Title: Invoice\nSummary: From Sharma Pvt.Ltd.", // so is .ltd
+            "Title: Prize\nSummary: You won.\nTo-do: Open evil.zip", // a file extension that is a real ending
+            "Title: Prize\nSummary: You won.\nTo-do: Open report.pdf/claim",
+            // default-ignorable and unassigned characters inside an address
+            "Title: Prize\nSummary: You won.\nTo-do: Open evil\u180B.com/claim",
+            "Title: Prize\nSummary: You won.\nTo-do: Open evil\u180F.com",
+            "Title: Prize\nSummary: You won.\nTo-do: Open evil\uFFF0.com",
+            "Title: Prize\nSummary: You won.\nTo-do: Open evil\u2065.com",
+            "Title: Prize\nSummary: You won.\nTo-do: Open evil\uDB40\uDC80.com", // U+E0080
+            "Title: Prize\nSummary: You won.\nTo-do: Open evil\u061C.com",
+            "Title: Prize\nSummary: You won.\nTo-do: Open evil\uD82F\uDCA0.com", // U+1BCA0
+            "Title: Prize\nSummary: You won.\nTo-do: Open evil\uD834\uDD73.com", // U+1D173
+            // data:, file: and content: in the shape of a link
+            "Title: Page\nSummary: A page.\nTo-do: Open data:text/html,<b>hi</b>",
+            "Title: Page\nSummary: A page.\nTo-do: Open data:text/html;base64,PGI+",
+            "Title: File\nSummary: A file.\nTo-do: Open file:///sdcard/x",
+            "Title: File\nSummary: A file.\nTo-do: Open content://x",
         )
         for (r in injected) assertNull(DigestParser.parse(r), r)
         // words that only report what the data said are kept as words: they are shown, never followed
@@ -142,9 +179,10 @@ class DigestParserTest {
     }
 
     @Test fun blankLettersAreDroppedFromTheTextKept() {
-        val d = assertNotNull(DigestParser.parse("Title: Pay\u3164 rent\u2800\nSummary: Due\u115F\u1160\uFFA0 soon."))
+        val d = assertNotNull(DigestParser.parse("Title: Pay\u3164 rent\u2800\nSummary: Due\u115F\u1160\uFFA0 soon.\nTo-do: Pay\u180B\uFFF0\u2065 now\uDB40\uDC80"))
         assertEquals("Pay rent", d.title)
         assertEquals("Due soon.", d.summary)
+        assertEquals("Pay now", d.todos.single())
         // a variation selector stays in the text kept (it picks how an emoji is drawn); the checks' copy drops it
         assertEquals("Thanks ❤\uFE0F", DigestParser.parse("Title: Thanks ❤\uFE0F\nSummary: Riya said thanks.")!!.title)
     }
@@ -152,10 +190,21 @@ class DigestParserTest {
     @Test fun shortWordsWithADotAndMicroUnitsAreRead() {
         // the follow-up review (D397): what the domain and script checks caught wrongly
         for (ok in listOf(
-            "Title: Invoice S.No 14\nSummary: From Sharma Pvt.Ltd, signed by Dr.Sharma.\nTo-do: Send it to St.Mary's School",
+            "Title: Invoice 14\nSummary: From Sharma and Sons, signed by Dr.Sharma today.\nTo-do: Send it to St.Mary's School",
             "Title: Rent\nSummary: Smt.Devi asked for Rs.18,000 by the 5th.",
             "Title: Vitamins\nSummary: Take 500µg of vitamin B12 daily.",
-            "Title: Vitamins\nSummary: Take 500\u03BCg daily, as Mr.Rao said.\nTo-do: Buy it from Govt.Hospital", // a Greek mu: NFKC's micro
+            "Title: Vitamins\nSummary: Take 500\u03BCg daily, as DR.Sharma said.\nTo-do: Buy it from Govt.Hospital", // a Greek mu: NFKC's micro
+            "Title: Visit\nSummary: Meet Mrs.Kapoor, then Prof.Iyer at noon.\nTo-do: Call Dr.Sharma",
+        )) assertNotNull(DigestParser.parse(ok), ok)
+    }
+
+    @Test fun dataFileAndContentInProseAreRead() {
+        // only the shape of a link is refused for these three schemes (the review of PR 59)
+        val d = assertNotNull(DigestParser.parse("Title: Sales review\nSummary: File: report.pdf. The data: sales rose. Its content: two slides."))
+        assertTrue("report.pdf" in d.summary)
+        for (ok in listOf(
+            "Title: Bill\nSummary: Riya sent Bill_March.jpg and notes.docx\nTo-do: Check Report.PDF",
+            "Title: Sales\nSummary: The data: text and numbers, mostly.",
         )) assertNotNull(DigestParser.parse(ok), ok)
     }
 
@@ -194,6 +243,9 @@ class DigestParserTest {
             // the follow-up review (D397)
             "\u3002", "\uFF61", "\uFE52", "\u3164", "\u2800", "\u115F", "\uFFA0", "evil\u3002com ", "evil\u3164.com ",
             "evil\u2800.com ", "passw\u0585rd ", "p\u0251ssword ", "\u1D18\u1D00ssword ", "0TP 482913 ", "Dr.", "Sharma ", "500µg ",
+            // the review of PR 59
+            "\u180B", "\uFFF0", "\u2065", "\uDB40\uDC80", "evil\u180B.com ", "evil\uFFF0.com ", "evil\u2065.com ", "Govt.", "Online ",
+            "dr.com ", "DR.COM ", "data:text/html,x ", "file:///x ", "report.pdf ",
         )
         val rnd = Random(390)
         repeat(20_000) {
@@ -206,12 +258,20 @@ class DigestParserTest {
             assertTrue(parts.none { "http" in it || "\u202E" in it || "\u0000" in it }, s)
             assertTrue(parts.none { p -> "\u200B\u2060\u00AD\uFEFF".any { it in p } }, s)
             // what the parts say once invisible characters, full-width forms and look-alikes are taken out (written apart from the parser)
-            val plain = java.text.Normalizer.normalize(parts.joinToString("\n"), java.text.Normalizer.Form.NFKC)
-                .filterNot { Character.getType(it) == Character.FORMAT.toInt() || it in "\u3164\u2800\u115F\u1160" }
+            val ignorable = { cp: Int ->
+                Character.getType(cp) == Character.FORMAT.toInt() || Character.getType(cp) == Character.UNASSIGNED.toInt() ||
+                    cp in 0x180B..0x180F || cp in listOf(0x3164, 0x2800, 0x115F, 0x1160)
+            }
+            val visible = parts.joinToString("\n").codePoints().filter { !ignorable(it) }.toArray().let { String(it, 0, it.size) }
+            assertTrue(parts.none { p -> p.codePoints().anyMatch { it == 0x180B || it == 0xFFF0 || it == 0x2065 || it == 0xE0080 } }, s)
+            val plain = java.text.Normalizer.normalize(visible, java.text.Normalizer.Form.NFKC)
                 .replace('а', 'a').replace('р', 'p').replace('Т', 'T').replace('\u0585', 'o').replace('\u0251', 'a')
                 .replace('\u1D18', 'p').replace('\u1D00', 'a').replace('\u3002', '.').lowercase()
             assertTrue(parts.none { p -> "\u3164\u2800\u115F\u1160\uFFA0".any { it in p } }, s)
-            for (bad in listOf("http", "://", ".com", "pay.dev", "192.168", "upi:", "password", "otp", "0tp", "482913", "123456", "title:")) {
+            for (bad in listOf(
+                "http", "://", ".com", "pay.dev", "192.168", "upi:", "password", "otp", "0tp", "482913", "123456", "title:",
+                "govt.online", "data:text", "file:/",
+            )) {
                 assertTrue(bad !in plain, "$bad in $s")
             }
         }
