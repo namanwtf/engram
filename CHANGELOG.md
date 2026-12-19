@@ -4,7 +4,8 @@
 
 - One-time codes, passwords and PINs written in Hindi digits, or with Hindi words glued to the warning ("share mat karnaहै"), are
   now marked sensitive on the phone exactly as in the tests, and a PIN in Hindi digits is no longer taken for an address's postal
-  code.
+  code. A one-time code, in either kind of digit, is no longer shown in a list's line, a search result's line, the brief or the
+  screenshots to clear: they say "Sign-in or one-time code" or nothing, and the capture's own page still shows it.
 
 ## 0.6.0
 

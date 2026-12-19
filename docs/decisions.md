@@ -3169,3 +3169,18 @@ exemption: it reads the files as Kotlin (comments, nested block comments, plain 
 char literals, `\u` escapes), so a `"""` in a comment or a `"\b"` backspace no longer confuses it; a self-test holds each case.
 The engine-sensitive cases above are in `WordEdgeCases`, run on the JVM and on the emulator (compiled here, not run). No existing
 test changed. Left: `\s` (D410). Not verified on the phone.
+
+*Addendum to D411 (a code's own digits, and the lines that fall back to the text).* A code's ungrouped forms (4 to 10 capitals and
+digits, and capitals and digits in groups) were still ASCII-only, though they make a secret: "Your OTP is ४८२९१३" was sensitive but
+not a token, so `hides` let a line holding it through. They now take a digit of any script (`[A-Z\p{Nd}]`, a digit required, as
+before); the year exclusion stays ASCII. Every line the rules build (`GistRules.titleOf`, the digest's summary and fallback lines)
+already went through `hides`; a question holding a code gives the secret title and no line too (a case says so). But some places fell
+back to the capture's raw text when the rules gave nothing: a list's title and the line under it (`headline`, `preview`, which
+`displaySummary` uses whenever the rules' summary is empty, as it always is for a secret, so "Hi\nYour OTP is 482913" showed the code
+under "Sign-in or one-time code" in ASCII digits too), the brief's title of a reminder, "Not important"'s list, the screenshots to
+clear, and the in-app search row's matched words. They now go through `SecretWords.titleFrom` (the secret title, in the text's
+language, when the line would show a code) or `lineFrom` (nothing). Search itself is unchanged: a Cosmos Link app granted the
+sensitive class still gets the snippet (`LinkOcrTextTest`); only Engram's own row hides it, and the capture's page shows the code.
+Atom's title and summary are never made for a sensitive capture (D371), so they cannot hold one unless the person marks it otherwise.
+Tests: the cases in `WordEdgeCases` (hides, every line of a digest, the fallbacks) and `SecretLinesTest` (app: the list's title,
+summary and search row, in both kinds of digit). Not verified on the phone.
