@@ -16,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.model.Commitment
+import io.github.namanwtf.engram.core.model.CommitmentOrigin
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.remind.ReminderBook
 import io.github.namanwtf.engram.ui.common.CalmConfirmDialog
@@ -93,9 +94,13 @@ private fun TodoRow(t: Commitment, actions: ItemActions, onEdit: () -> Unit, onR
         if (!done) add(RowMenuEntry(stringResource(R.string.action_remind), Icons.Outlined.NotificationsNone, onClick = onRemind))
         add(RowMenuEntry(stringResource(R.string.item_todo_delete), Icons.Outlined.DeleteOutline, destructive = true, onClick = onDelete))
     }
+    // Atom's to-do carries its mark (D395), as the summary it came with does; once the person edits it, it is theirs and loses it
+    val due = t.dueAt?.let { stringResource(R.string.commitment_due, Format.dueFull(it, t.dueDayOnly)) }
+    val byAtom = t.origin == CommitmentOrigin.ATOM
     TaskRow(
         title = t.what,
-        line = t.dueAt?.let { stringResource(R.string.commitment_due, Format.dueFull(it, t.dueDayOnly)) },
+        line = if (byAtom) listOfNotNull(due, stringResource(R.string.tile_by_atom)).joinToString(" · ") else due,
+        lineDescription = if (byAtom) listOfNotNull(due, stringResource(R.string.todo_by_atom_spoken)).joinToString(", ") else null,
         checked = done,
         onCheck = { if (done) actions.reopenTodo(t) else actions.tickTodo(t) },
         // ticked, the circle opens it again: TalkBack says so, not "Done"

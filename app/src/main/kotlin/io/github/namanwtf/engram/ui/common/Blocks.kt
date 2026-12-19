@@ -246,6 +246,7 @@ fun TaskRow(
     title: String,
     modifier: Modifier = Modifier,
     line: String? = null,
+    lineDescription: String? = null,
     onCheck: (() -> Unit)? = null,
     checkDescription: String? = null,
     onClick: (() -> Unit)? = null,
@@ -276,7 +277,10 @@ fun TaskRow(
                 color = if (checked) colors.onSurfaceVariantSummary else Color.Unspecified,
                 textDecoration = if (checked) TextDecoration.LineThrough else null,
             )
-            if (!line.isNullOrBlank()) Text(line, fontSize = 13.sp, color = colors.onSurfaceVariantSummary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (!line.isNullOrBlank()) Text(
+                line, fontSize = 13.sp, color = colors.onSurfaceVariantSummary, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = if (lineDescription != null) Modifier.semantics { contentDescription = lineDescription } else Modifier,
+            )
         }
         trailing?.invoke()
     }

@@ -8,6 +8,8 @@
     <!-- On a capture's tile or row when its summary is Atom's (D390): shown, and what TalkBack says for it -->
     <string name="tile_by_atom">✦ Atom</string>
     <string name="tile_by_atom_spoken">summary by Atom</string>
+    <!-- after a to-do Atom wrote, on the capture page (D395) -->
+    <string name="todo_by_atom_spoken">to-do by Atom</string>
     <string name="item_todos">To-dos</string>
     <string name="item_todo_add">Add a to-do</string>
     <string name="item_todo_new_title">New to-do</string>
