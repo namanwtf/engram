@@ -1,6 +1,17 @@
 package io.github.namanwtf.engram.ui.home
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.material.icons.automirrored.outlined.Notes
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Screenshot
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,7 +34,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -105,7 +115,6 @@ import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.Card
 import io.github.namanwtf.engram.core.model.CardAction
 import io.github.namanwtf.engram.core.model.CardKind
-import io.github.namanwtf.engram.core.model.Entity
 import io.github.namanwtf.engram.core.store.SearchHit
 import io.github.namanwtf.engram.ui.common.AttachmentPicture
 import io.github.namanwtf.engram.ui.common.BarButton
@@ -125,17 +134,15 @@ import io.github.namanwtf.engram.ui.common.TaskRow
 import io.github.namanwtf.engram.ui.common.displayTitle
 import io.github.namanwtf.engram.ui.common.icon
 import io.github.namanwtf.engram.ui.common.largeFont
-import io.github.namanwtf.engram.ui.common.initialOf
 import io.github.namanwtf.engram.ui.common.labelRes
 import io.github.namanwtf.engram.ui.common.previewId
-import io.github.namanwtf.engram.ui.people.LocalLoopsEntry
-import io.github.namanwtf.engram.ui.people.LoopsEntryRow
 import io.github.namanwtf.engram.ui.settings.SettingsPage
 import io.github.namanwtf.engram.ui.setup.ProblemRow
 import io.github.namanwtf.engram.ui.state.AiRun
 import io.github.namanwtf.engram.ui.state.DateEntry
 import io.github.namanwtf.engram.ui.state.FeedFilter
 import io.github.namanwtf.engram.ui.state.HomeState
+import io.github.namanwtf.engram.ui.state.KindTile
 import io.github.namanwtf.engram.ui.state.HomeTab
 import io.github.namanwtf.engram.ui.state.PromiseEntry
 import io.github.namanwtf.engram.ui.state.RankKey
@@ -197,7 +204,7 @@ interface HomeActions {
     fun feedback(r: Ranked, signal: Signal) {}
     fun openMatters() {}
     fun dismissMatters() {}
-    // the Day page (D153): a day's heading in Everything opens that day
+    // the Day page (D153); a day's heading in Captures no longer opens it (D330)
     fun openDay(date: java.time.LocalDate) {}
 }
 
@@ -206,7 +213,7 @@ data class HomeSetup(val progress: Pair<Int, Int>? = null, val problem: HealthPr
 
 /**
  * Home (D102, D202, D270): "For you" (a headline that counts what is to do and coming, then SUGGESTED, EVENTS, TASKS and the newest
- * CAPTURES) and "Everything" (every capture, as a grid of tiles by day), switched in the floating bar at the bottom, with Settings,
+ * CAPTURES) and "Captures" (kind tiles over every capture, as a grid of tiles by day, D330), switched in the floating bar at the bottom, with Settings,
  * search and Add beside the switch. Nothing sits above the headline: "Lock now" is in Settings' menu (D274).
  */
 @Composable
@@ -321,7 +328,7 @@ fun HomeContent(
                 searching -> SearchResults(query, found, selectedItemId, actions, ai)
                 state.failed -> LoadError(actions::retry)
                 tab == HomeTab.FOR_YOU -> CompositionLocalProvider(LocalFeedbackOn provides state.mattersOn) { ForYou(state, backupCard, selectedItemId, actions, ai.on, setup) }
-                else -> Everything(state, filter, selectedItemId, actions)
+                else -> Captures(state, filter, selectedItemId, actions)
             }
         }
         // at a large font size the switch has a row of its own above the round buttons, so its words are never cut
@@ -330,7 +337,7 @@ fun HomeContent(
             SegmentedPill(
                 options = listOf(
                     stringResource(R.string.home_tab_for_you) to Icons.Outlined.AutoAwesome,
-                    stringResource(R.string.home_tab_everything) to Icons.Outlined.GridView,
+                    stringResource(R.string.home_tab_captures) to Icons.Outlined.GridView,
                 ),
                 selected = tab.ordinal,
                 onSelect = { i -> if (searching) closeSearch(); actions.tab(HomeTab.entries[i]) },
@@ -523,12 +530,12 @@ private fun ForYou(state: HomeState, backupCard: Boolean, selectedItemId: String
 private val LocalFeedbackOn = staticCompositionLocalOf { true }
 
 /**
- * "See all" under CAPTURES: the Everything tab with every capture. The chip is put back to All first: the tab keeps the last chip, so
- * after People or Screenshots it would open on that list instead.
+ * "See all" under CAPTURES: the Captures tab with every capture. The kind tile is put back to none first: the tab keeps the last
+ * one, so after Screenshots it would open on that list instead.
  */
 internal fun seeAllCaptures(actions: HomeActions) {
     actions.filter(FeedFilter.ALL)
-    actions.tab(HomeTab.EVERYTHING)
+    actions.tab(HomeTab.CAPTURES)
 }
 
 /** A row of TASKS. */
@@ -587,7 +594,7 @@ private fun OverlappingPictures(ids: List<String>) {
 }
 
 /**
- * The newest captures (D271) in two fixed columns, each tile put under the shorter column so far, as the grid of Everything does, and
+ * The newest captures (D271) in two fixed columns, each tile put under the shorter column so far, as the grid of Captures does, and
  * a last tile "See all" that opens it. Not a lazy grid: it sits inside For you's list, and eight tiles are drawn at once.
  */
 @Composable
@@ -843,13 +850,12 @@ private fun DateCard(d: DateEntry, ranked: Ranked?, selected: Boolean, actions: 
     )
 }
 
-// ---- Everything ------------------------------------------------------------------------------------------------------------
+// ---- Captures -------------------------------------------------------------------------------------------------------------
 
 @Composable
-private fun Everything(state: HomeState, filter: FeedFilter, selectedItemId: String?, actions: HomeActions) {
+private fun Captures(state: HomeState, filter: FeedFilter, selectedItemId: String?, actions: HomeActions) {
     val resources = LocalResources.current
-    val active = if (filter in state.filters) filter else FeedFilter.ALL
-    val loops = LocalLoopsEntry.current
+    val active = if (state.tiles.any { it.filter == filter }) filter else FeedFilter.ALL
     val full = StaggeredGridItemSpan.FullLine
     LazyVerticalStaggeredGrid(
         columns = StaggeredGridCells.Fixed(2),
@@ -858,28 +864,21 @@ private fun Everything(state: HomeState, filter: FeedFilter, selectedItemId: Str
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalItemSpacing = 10.dp,
     ) {
-        if (state.filters.size > 1) {
-            item(key = "chips", span = full) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                    items(state.filters) { f -> PillChip(stringResource(f.labelRes()), selected = active == f, onPage = true, onClick = { actions.filter(f) }) }
+        // the kind tiles (D330): a tap shows only that kind, a second tap on the same tile shows everything again
+        if (state.tiles.isNotEmpty()) {
+            item(key = "tiles", span = full) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(state.tiles, key = { it.filter }) { t ->
+                        KindTileView(t, selected = active == t.filter, onClick = { actions.filter(tileTapped(active, t.filter)) })
+                    }
                 }
             }
-        }
-        if (active == FeedFilter.PEOPLE) {
-            loops?.let { e -> item(key = "loops", span = full) { LoopsEntryRow(e, showWhenEmpty = true) } }
-            if (state.people.isNotEmpty()) item(key = "people", span = full) {
-                GroupCard { for (p in state.people) PersonRow(p) { actions.openPerson(p.id) } }
-            }
-            return@LazyVerticalStaggeredGrid
         }
         if (state.loaded && state.feed.isEmpty()) item(key = "empty", span = full) { OneLine(stringResource(R.string.home_empty)) }
         // one heading per day, even when the list is not strictly in time order (an import, a page that overlaps): a day twice would be
         // the same key twice, which the grid does not allow
         for ((day, ofDay) in state.feed.groupBy { Format.day(it.createdAt) }) {
-            item(key = "day-$day", span = full) {
-                val heading = Format.dayHeading(resources, day)
-                SectionLabel(heading, onOpen = { actions.openDay(day) }, openLabel = stringResource(R.string.daypage_open_day, heading))
-            }
+            item(key = "day-$day", span = full) { SectionLabel(Format.dayHeading(resources, day)) }
             for (item in ofDay) item(key = item.id) { CaptureTile(item, onClick = { actions.openItem(item.id) }, selected = item.id == selectedItemId) }
         }
         if (!state.feedEnd) item(key = "more", span = full) {
@@ -890,27 +889,62 @@ private fun Everything(state: HomeState, filter: FeedFilter, selectedItemId: Str
     }
 }
 
+/**
+ * One kind tile (D330), in the shape of a collection on the reference: white, the count small and grey at the top, the name at the
+ * bottom, and on the right the newest capture's picture, or the kind's glyph when it has none. One tap target, read as one by TalkBack
+ * ("Screenshots, 108", and whether it is the one that is on). [selected]: the list shows only this kind (an accent ring).
+ */
+@Composable
+private fun KindTileView(t: KindTile, selected: Boolean, onClick: () -> Unit) {
+    val name = stringResource(t.filter.labelRes())
+    val description = stringResource(R.string.captures_tile_description, name, t.count)
+    val shape = RoundedCornerShape(BlockDefaults.TileRadius)
+    val ring = if (selected) Modifier.border(2.dp, MiuixTheme.colorScheme.primary, shape) else Modifier
+    // at a large font size the tile grows with its words, so the name is never cut
+    val scale = LocalDensity.current.fontScale.coerceIn(1f, 2f)
+    Card(Modifier.width(176.dp * scale).height(96.dp * scale).then(ring), cornerRadius = BlockDefaults.TileRadius) {
+        Row(
+            Modifier.fillMaxSize()
+                .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+                .semantics(mergeDescendants = true) { contentDescription = description }
+                .padding(6.dp),
+        ) {
+            Column(Modifier.weight(1f).fillMaxHeight().padding(start = 8.dp, top = 6.dp, bottom = 6.dp, end = 4.dp)) {
+                MiuixText("${t.count}", fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 1)
+                Spacer(Modifier.weight(1f))
+                MiuixText(name, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            val thumb = Modifier.width(46.dp * scale).fillMaxHeight().clip(RoundedCornerShape(12.dp))
+            if (t.thumbId != null) {
+                AttachmentPicture(t.thumbId, maxPx = 240, contentDescription = null, modifier = thumb)
+            } else {
+                Box(thumb.background(MiuixTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
+                    Icon(t.filter.glyph(), contentDescription = null, tint = MiuixTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(24.dp))
+                }
+            }
+        }
+    }
+}
+
+/** What the Captures tab shows after a tap on the tile of [tapped] while [active] is on (D330): that kind, or everything again. */
+internal fun tileTapped(active: FeedFilter, tapped: FeedFilter): FeedFilter = if (active == tapped) FeedFilter.ALL else tapped
+
 private fun FeedFilter.labelRes(): Int = when (this) {
-    FeedFilter.ALL -> R.string.filter_all
+    FeedFilter.ALL -> R.string.home_tab_captures
     FeedFilter.SCREENSHOTS -> R.string.filter_screenshots
     FeedFilter.PICTURES -> R.string.filter_pictures
     FeedFilter.VOICE -> R.string.filter_voice
     FeedFilter.NOTES -> R.string.filter_notes
-    FeedFilter.NOTIFICATIONS -> R.string.filter_notifications
-    FeedFilter.PEOPLE -> R.string.filter_people
+    FeedFilter.SHARED -> R.string.filter_shared
 }
 
-@Composable
-private fun PersonRow(p: Entity, onClick: () -> Unit) {
-    TaskRow(
-        title = p.name, onClick = onClick,
-        leading = {
-            Box(
-                Modifier.size(36.dp).clip(CircleShape).background(MiuixTheme.colorScheme.tertiaryContainer),
-                contentAlignment = Alignment.Center,
-            ) { MiuixText(initialOf(p.name), fontSize = 16.sp, color = MiuixTheme.colorScheme.onTertiaryContainer) }
-        },
-    )
+private fun FeedFilter.glyph(): ImageVector = when (this) {
+    FeedFilter.ALL -> Icons.Outlined.GridView
+    FeedFilter.SCREENSHOTS -> Icons.Outlined.Screenshot
+    FeedFilter.PICTURES -> Icons.Outlined.Image
+    FeedFilter.VOICE -> Icons.Outlined.Mic
+    FeedFilter.NOTES -> Icons.AutoMirrored.Outlined.Notes
+    FeedFilter.SHARED -> Icons.Outlined.Share
 }
 
 // ---- search ------------------------------------------------------------------------------------------------------------------

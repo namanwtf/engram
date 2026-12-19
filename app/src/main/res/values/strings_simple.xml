@@ -5,7 +5,7 @@
 
     <!-- Home (D102) -->
     <string name="home_tab_for_you">For you</string>
-    <string name="home_tab_everything">Everything</string>
+    <string name="home_tab_captures">Captures</string>
     <string name="home_empty">Share anything to Engram, or tap Add to keep a note.</string>
     <string name="home_date_reason">Found in something you saved %1$s</string>
     <string name="home_promise">%1$s</string>
@@ -24,8 +24,9 @@
     <string name="filter_pictures">Pictures</string>
     <string name="filter_voice">Voice</string>
     <string name="filter_notes">Notes</string>
-    <string name="filter_notifications">Notifications</string>
-    <string name="filter_people">People</string>
+    <string name="filter_shared">Shared</string>
+    <!-- a kind tile over Captures, read by TalkBack: "Screenshots, 108" -->
+    <string name="captures_tile_description">%1$s, %2$d</string>
 
     <!-- backup card on Home -->
     <string name="backup_card_title">Save your backup words</string>

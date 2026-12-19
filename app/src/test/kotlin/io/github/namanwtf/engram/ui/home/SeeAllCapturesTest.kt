@@ -8,7 +8,7 @@ import io.github.namanwtf.engram.ui.state.PromiseEntry
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** "See all" under CAPTURES opens every capture, whatever chip the Everything tab was left on. */
+/** "See all" under CAPTURES opens every capture, whatever kind tile the Captures tab was left on (D330). */
 class SeeAllCapturesTest {
     private class Recording : HomeActions {
         val calls = mutableListOf<String>()
@@ -27,9 +27,15 @@ class SeeAllCapturesTest {
         override fun settings() = Unit
     }
 
-    @Test fun putsTheChipBackToAllBeforeOpeningTheTab() {
+    @Test fun putsTheTileBackToAllBeforeOpeningTheTab() {
         val a = Recording()
         seeAllCaptures(a)
-        assertEquals(listOf("filter:ALL", "tab:EVERYTHING"), a.calls)
+        assertEquals(listOf("filter:ALL", "tab:CAPTURES"), a.calls)
+    }
+
+    @Test fun aTileShowsItsKindAndASecondTapShowsEverything() {
+        assertEquals(FeedFilter.SCREENSHOTS, tileTapped(FeedFilter.ALL, FeedFilter.SCREENSHOTS))
+        assertEquals(FeedFilter.ALL, tileTapped(FeedFilter.SCREENSHOTS, FeedFilter.SCREENSHOTS))
+        assertEquals(FeedFilter.SHARED, tileTapped(FeedFilter.SCREENSHOTS, FeedFilter.SHARED))
     }
 }

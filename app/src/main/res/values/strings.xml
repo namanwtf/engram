@@ -143,7 +143,6 @@
     <string name="draft_hint">Edit it here, then send it from the app you choose. Engram never sends anything.</string>
 
     <!-- timeline -->
-    <string name="filter_all">All</string>
 
     <!-- search -->
     <string name="search_hint">Search your memory</string>

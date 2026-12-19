@@ -10,13 +10,12 @@ import io.github.namanwtf.engram.core.matters.Ranker
 import io.github.namanwtf.engram.core.matters.Score
 import io.github.namanwtf.engram.core.matters.Shown
 import io.github.namanwtf.engram.core.matters.Signal
+import io.github.namanwtf.engram.core.model.CaptureKind
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.Card
 import io.github.namanwtf.engram.core.model.CardAction
 import io.github.namanwtf.engram.core.model.CardKind
 import io.github.namanwtf.engram.core.model.Commitment
-import io.github.namanwtf.engram.core.model.Entity
-import io.github.namanwtf.engram.core.model.EntityType
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewCapture
@@ -25,6 +24,7 @@ import io.github.namanwtf.engram.core.brief.OLD_SHOTS_CAP
 import io.github.namanwtf.engram.core.shots.ExpiryCandidates
 import io.github.namanwtf.engram.core.store.DoneUndo
 import io.github.namanwtf.engram.shots.Shots
+import io.github.namanwtf.engram.ui.common.previewId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -39,11 +39,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.ZoneId
 
-/** The two tabs of Home (D102). */
-enum class HomeTab { FOR_YOU, EVERYTHING }
+/** The two tabs of Home (D102): For you and Captures (D330, was "Everything"). */
+enum class HomeTab { FOR_YOU, CAPTURES }
 
-/** The chips over "Everything"; only those with something in them are shown. */
-enum class FeedFilter { ALL, SCREENSHOTS, PICTURES, VOICE, NOTES, NOTIFICATIONS, PEOPLE }
+/** What the Captures tab shows (D330): everything, or the captures of one kind tile. */
+enum class FeedFilter(val kind: CaptureKind?) {
+    ALL(null), SCREENSHOTS(CaptureKind.SCREENSHOTS), PICTURES(CaptureKind.PICTURES), VOICE(CaptureKind.VOICE), NOTES(CaptureKind.NOTES),
+    SHARED(CaptureKind.SHARED),
+}
+
+/**
+ * One kind tile over the Captures tab (D330): how many captures of that kind there are, and the preview of the newest one when it has a
+ * picture ([thumbId], an attachment id); without one the tile shows the kind's glyph.
+ */
+data class KindTile(val filter: FeedFilter, val count: Long, val thumbId: String?)
 
 /** A date found in something the person kept, coming up soon. [savedAt]: when that thing was kept (the one-line reason). */
 data class DateEntry(val item: Item, val at: Long, val savedAt: Long)
@@ -71,13 +80,11 @@ data class HomeState(
     val later: List<Card> = emptyList(),
     val dates: List<DateEntry> = emptyList(),
     val promises: List<PromiseEntry> = emptyList(),
-    /** "Everything", newest first, for the chip that is on. */
+    /** The Captures tab, newest first, for the kind tile that is on (all of them when none is). */
     val feed: List<Item> = emptyList(),
     val feedEnd: Boolean = true,
-    /** The chips that have something in them ("All" always). */
-    val filters: List<FeedFilter> = listOf(FeedFilter.ALL),
-    /** For the "People" chip. */
-    val people: List<Entity> = emptyList(),
+    /** The kind tiles that have something in them, in their fixed order (D330). */
+    val tiles: List<KindTile> = emptyList(),
     /** The memory holds nothing at all yet. */
     val empty: Boolean = false,
     /** Each card, date and promise as ranked, by [RankKey]: its why line and what "Not important" and "More like this" are about. */
@@ -86,7 +93,7 @@ data class HomeState(
     val mattersCard: Boolean = false,
     /** What matters to me is on (D301): only then do the rows offer "Not important" and "More like this", and the card shows. */
     val mattersOn: Boolean = true,
-    /** The newest captures, whatever the chip over "Everything" says: the CAPTURES section of For you (D271). */
+    /** The newest captures, whatever kind tile is on over Captures: the CAPTURES section of For you (D271). */
     val latest: List<Item> = emptyList(),
     /** The item each trip card in [cards] is about, by id: its picture goes on the card's right half (D272). */
     val sources: Map<String, Item> = emptyMap(),
@@ -190,31 +197,26 @@ class HomeModel(private val c: AppController, private val scope: CoroutineScope)
             // the gentle card: after a few days of use, while nothing is set
             val firstKept = db.queryOne("SELECT MIN(created_at) FROM items") { it.getLongOrNull(0) }
             val mattersCard = matters.enabled && firstKept != null && firstKept <= now - MATTERS_CARD_AFTER_MS && !snoozeHolds(mattersSnoozedUntil, now, MATTERS_CARD_SNOOZE_MS) && matters.isEmpty()
-            // which chips have something
+            // the kind tiles (D330): one grouped count over the whole memory, each group summed into the tile it belongs to
             val counts = db.query("SELECT kind, source, COUNT(*) FROM items WHERE state != 'archived' GROUP BY kind, source") {
                 Triple(it.getString(0), it.getString(1), it.getLong(2))
             }
-            val people = graph.entities(EntityType.PERSON, 1000)
-            fun has(p: (String, String) -> Boolean) = counts.any { (k, s, _) -> p(k, s) }
-            val filters = buildList {
-                add(FeedFilter.ALL)
-                if (has { k, _ -> k == ItemKind.SCREENSHOT.wire }) add(FeedFilter.SCREENSHOTS)
-                if (has { k, _ -> k == ItemKind.PHOTO.wire }) add(FeedFilter.PICTURES)
-                if (has { k, _ -> k == ItemKind.VOICE.wire }) add(FeedFilter.VOICE)
-                if (has { k, s -> (k == ItemKind.NOTE.wire || k == ItemKind.WEB.wire) && s != CaptureSource.NOTIFICATION.wire }) add(FeedFilter.NOTES)
-                if (has { _, s -> s == CaptureSource.NOTIFICATION.wire }) add(FeedFilter.NOTIFICATIONS)
-                if (people.isNotEmpty()) add(FeedFilter.PEOPLE)
+            val perKind = CaptureKind.tally(counts)
+            // the newest of each kind that has any, for its picture: one row each
+            val newest = FeedFilter.entries.mapNotNull { filter ->
+                val kind = filter.kind?.takeIf { it in perKind } ?: return@mapNotNull null
+                db.queryOne("SELECT id FROM items WHERE state != 'archived' AND ${kind.where} ORDER BY created_at DESC LIMIT 1") {
+                    it.getString(0)
+                }?.let { filter to it }
+            }.toMap()
+            val newestItems = itemsByIds(newest.values.distinct()).associateBy { it.id }
+            val tiles = FeedFilter.entries.mapNotNull { filter ->
+                val count = filter.kind?.let { perKind[it] } ?: return@mapNotNull null
+                KindTile(filter, count, newest[filter]?.let { newestItems[it]?.previewId() })
             }
-            val active = if (f in filters) f else FeedFilter.ALL
-            val where = when (active) {
-                FeedFilter.ALL, FeedFilter.PEOPLE -> "1 = 1"
-                FeedFilter.SCREENSHOTS -> "kind = 'screenshot'"
-                FeedFilter.PICTURES -> "kind = 'photo'"
-                FeedFilter.VOICE -> "kind = 'voice'"
-                FeedFilter.NOTES -> "kind IN ('note','web') AND source != 'notification'"
-                FeedFilter.NOTIFICATIONS -> "source = 'notification'"
-            }
-            val feedIds = if (active == FeedFilter.PEOPLE) emptyList() else db.query(
+            val active = if (tiles.any { it.filter == f }) f else FeedFilter.ALL
+            val where = active.kind?.where ?: "1 = 1"
+            val feedIds = db.query(
                 "SELECT id FROM items WHERE state != 'archived' AND $where ORDER BY created_at DESC LIMIT ?", listOf(n),
             ) { it.getString(0) }
             // For you's CAPTURES: the newest few, whatever the chip says
@@ -236,8 +238,7 @@ class HomeModel(private val c: AppController, private val scope: CoroutineScope)
                 promises = promises,
                 feed = itemsByIds(feedIds),
                 feedEnd = feedIds.size < n,
-                filters = filters,
-                people = people,
+                tiles = tiles,
                 empty = counts.isEmpty(),
                 ranked = ranked,
                 mattersCard = mattersCard,

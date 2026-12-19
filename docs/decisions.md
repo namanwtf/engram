@@ -2566,3 +2566,29 @@ resumed again by the unlock, so the picture came back only on the next start; no
 registered whenever the started pill is aimed at a screenshot, also when it was aimed through `onNewIntent` (before, only when it
 was opened for one), and unregistered when it stops. To check on the phone: open a pill from the tile, take a screenshot, tap "Add a
 note", turn the screen off and on: no picture over the lock screen; unlock: the picture is back without leaving the pill.
+
+## 2026-12-18 (Home: the Captures tab)
+
+**D330. Home's second tab is "Captures", with kind tiles (plan PR 2; supersedes the chips of D102 and D202).** "Everything" is
+renamed "Captures" (`HomeTab.CAPTURES`). Over its grid, in place of the chip row, is a row of kind tiles in the shape of a collection
+on the reference: white, the count small and grey at the top, the name at the bottom, and on the right the picture of the newest
+capture of that kind, or the kind's glyph when that capture has no picture (voice, notes and shared words show the glyph). Only
+tiles with something in them are shown, in a fixed order: Screenshots, Pictures, Voice, Notes, Shared. A tap shows only that kind
+and rings the tile; a tap on the ringed tile shows everything again ("See all" on For you also puts it back, D271). Each tile is one
+tap target of 96 dp by 176 dp (larger with the font), read by TalkBack as "Screenshots, 108" with its selected state
+(`Role.Tab`). The grid stays a two-column masonry grid by day with uppercase day labels, but a day label is no longer a button: the
+Day page leaves (plan PR 14), so "tap a day to open the Day page" goes, with its string. Pictures: `captures-tab-*` (the
+`home-captures-*` name is For you's CAPTURES section); the `home-everything-*` pictures are removed.
+
+**D331. What each tile counts (`CaptureKind`).** One rule, in `core` (`CaptureKind.of(kind, source)`), with the same rule as SQL
+(`CaptureKind.where`); a test runs both over every item kind from every source and they agree. Screenshots: kind `screenshot`.
+Pictures: kind `photo`, from any source (a shared picture is a picture). Voice: kind `voice`. Shared: any other kind handed over by
+another app: the share sheet, a notification, or another Cosmos app (`share`, `notification`, `link`). Notes: any other kind from
+any other source (typed, the tile, the clipboard, an import). Calls, stays and calendar events have no tile: calls and places are
+kept by the owner's decision (D140, D141) and still show in the full grid as they did, and in search; events show on For you. A
+capture is under at most one tile, so the tiles never add up to more than the grid. The "Notifications" chip folds into Shared and
+the "People" chip goes (People is no longer a feature, plan section 2). The counts are the one grouped `COUNT(*) ... GROUP BY kind,
+source` Home already ran for the chips, summed into tiles in memory; each shown tile then reads its newest id with one `LIMIT 1`
+query on the `items_created` order, and those items are read together for their previews. Archived captures are not counted, as
+before. With the People chip gone, the People list and the open-loops page are no longer reachable from Home (a person pill on a
+capture and old brief links still open them); plan PR 14 removes those pages next.

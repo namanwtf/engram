@@ -38,6 +38,8 @@ import io.github.namanwtf.engram.ui.state.ItemActions
 import io.github.namanwtf.engram.ui.state.LinkView
 import io.github.namanwtf.engram.ui.state.NotifyPrompt
 import io.github.namanwtf.engram.ui.state.DateEntry
+import io.github.namanwtf.engram.ui.state.FeedFilter
+import io.github.namanwtf.engram.ui.state.KindTile
 import io.github.namanwtf.engram.ui.state.PromiseEntry
 import io.github.namanwtf.engram.ui.state.RankKey
 import io.github.namanwtf.engram.ui.state.Ranked
@@ -110,6 +112,12 @@ object Fakes {
 
     /** Newest first, as the memory lists them. */
     val feed = listOf(flight, screenshot, voice, hindi, promise, photo).sortedByDescending { it.createdAt }
+
+    /** The kind tiles over Captures (D330), with counts of a memory a few months old: the two with pictures show the newest one. */
+    val tiles = listOf(
+        KindTile(FeedFilter.SCREENSHOTS, 108, "a-shot"), KindTile(FeedFilter.PICTURES, 12, "a-photo"), KindTile(FeedFilter.VOICE, 9, null),
+        KindTile(FeedFilter.NOTES, 40, null), KindTile(FeedFilter.SHARED, 31, null),
+    )
 
     val replyCard = Card(
         "c-reply", CardKind.REPLY_OWED, "Riya asked about Friday", "\"Are we still on for Friday dinner?\"",

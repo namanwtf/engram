@@ -29,7 +29,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * One capture as a tile of the two-column staggered grid (D202), the way the Everything tab shows them: a picture fills the top of the
+ * One capture as a tile of the two-column staggered grid (D202), the way the Captures tab shows them: a picture fills the top of the
  * tile when the capture has one; a note shows its own words on white; a link shows the site as a small pill; a voice note its length.
  * Under it, small and grey, what kind of thing it is and when. The whole tile is one tap target, read as one by TalkBack. [selected]:
  * it is open beside the list (an accent ring).
