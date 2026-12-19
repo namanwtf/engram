@@ -2802,3 +2802,37 @@ all judged already). A restore refuses as damaged an unknown origin, a `kept` ro
 it). docs/export-format.md says the same. Tested in `ExportOriginTest` (a round trip with a hand-written and an edited to-do and a
 digest, schema 9 and schema 8 files, format 2 records refused) and `ExportRejectTest` (versions of both formats, older and newer).
 Not verified on a phone: restoring a real backup made by 0.6 on the new build.
+
+## 2026-12-19 (a home-screen widget)
+
+**D400. A home-screen widget with Note and Record, through the shortcuts' door.** `CaptureWidget` is an `AppWidgetProvider` with
+plain `RemoteViews` (Glance is not a dependency, and two buttons do not need one): a rounded panel with two buttons, Note and Record.
+Each button's pending intent is the app shortcut's own: an explicit intent to `ShortcutActivity` with `ACTION_VIEW` and one string
+extra, `mode` (`note` or `record`), nothing else; `ShortcutActivity` reads only that extra and opens the pill with the mode and
+`manual` (D292), so a note or a recording from the widget is kept exactly as one from the shortcut (`manual` or `voice`, actor
+`shortcut`). The pending intents are `PendingIntent.getActivity` with `FLAG_IMMUTABLE` on that explicit intent, one request code per
+mode (4400 and 4401), so the launcher can neither fill in nor redirect them. Picture is left out: the photo picker is not shown over
+the lock screen, and a widget is mostly used from the home screen, where the pill's own "Picture" is one tap away. Tests:
+`CaptureWidgetTest` (Robolectric: each intent has only the mode, the pending intents are immutable and distinct, the door opens the
+pill with only the mode and the source, a placed widget's Note button starts the door), and
+`CaptureInstrumentedTest.theWidgetIsInstalledWithNoUpdatePeriod` and `theWidgetsButtonsOpenThePillInTheirModeWithNothingElse`
+(compiled here, not run: no emulator).
+
+**D401. The widget shows nothing and does nothing between taps.** Its layout is two icons and the two shortcut labels, from
+resources; it reads no memory, no count and no setting, so it looks the same while Engram is locked, and a person looking at the home
+screen learns only that Engram is installed. `updatePeriodMillis` is 0 and `onUpdate` only sets the two pending intents: no
+polling, no alarm, no job, no service. Its receiver takes only `APPWIDGET_UPDATE` and is **not exported**: the launcher binds the
+widget through the system's AppWidget service, which runs as the system and reaches an app's receivers whether they are exported or
+not, so no other app needs to send to it (the instrumented test checks that Android lists the provider; if a launcher ever needed it
+exported, that test and this decision change together). `manifest_check` now has a `NEVER_EXPORTED` list (the pill and the
+widget), so making either exported fails CI with its reason. No new permission.
+
+**D402. Settings > Sources says the widget exists.** Under the sources, a "Home screen widget" row ("Note and Record on your home
+screen, one tap each, even while Engram is locked"). A tap asks the launcher to place it (`AppWidgetManager.requestPinAppWidget`)
+when the launcher can; otherwise it shows the steps (touch and hold the home screen, Widgets, Engram). Nothing is stored. The
+widget's look follows miuix: a white (dark: #242424) panel with 24 dp corners and two grey 18 dp buttons at least 48 dp high, with
+content descriptions ("New note in Engram", "Record a voice note in Engram"); it resizes both ways from 2 by 1 cells. The picker's
+preview is the widget's own layout (`previewLayout`, Android 12 on); older launchers show the app icon. Pictures:
+`widget-capture-light`, `widget-capture-dark` (the layout applied as a launcher does, over a plain wallpaper, in Robolectric); the
+Sources row is below the fold of `settings-sources-*`, so those pictures do not change. Not verified on the phone: the MagicOS
+launcher preview and resize, and the pin request on MagicOS's launcher.
