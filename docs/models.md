@@ -6,17 +6,17 @@ document. The pin table is `core/src/main/resources/io/github/namanwtf/engram/co
 
 **Status.** The import (pin table, hash check, Reading files) holds the OCR files and the speech (Whisper) files: on a phone a
 speech model can now be installed by importing its files one by one in Reading files, Voice notes to text (D79). The speech code
-opens the import's own checked files; there are no speech directories any more. **No model file of either kind is pinned yet**, so
-every import goes through the typed-hash confirmation. Every file now has a candidate: a direct link to it at a fixed revision of its
-publisher's repository (`downloadUrl`). The Models workflow downloads the candidates, measures them, runs them on an emulator and
-proposes the pins (see "Pinning and verifying"); until its results are copied in, nothing of either kind has been run against a real
-file (see "What is not verified").
+opens the import's own checked files; there are no speech directories any more. **Every model file is pinned** (D386): each has a direct link at a fixed
+revision of its publisher's repository (`downloadUrl`), and the size and SHA-256 that the Models workflow measured and checked
+against the publisher. Importing the right file needs no typed confirmation; any other bytes are refused. The first run of the
+workflow read every word of the three fixture screenshots and ran both Whisper models to the end on an x86_64 emulator (see
+"Pinning and verifying"); nothing has yet been run on a phone (see "What is not verified").
 
 | Purpose | Model | Licence | Source | In the import |
 | --- | --- | --- | --- | --- |
-| OCR | PP-OCRv4 detection (RapidOCR's ONNX conversion) + PP-OCRv5 Latin and Devanagari recognition (PaddlePaddle's ONNX exports), with their character lists | Apache-2.0 | huggingface.co/SWHL/RapidOCR, huggingface.co/PaddlePaddle, github.com/PaddlePaddle/PaddleOCR | yes, unpinned (table below) |
-| Speech to text | Whisper base, multilingual, ONNX (int8) | MIT (weights, OpenAI); export: see below | huggingface.co/onnx-community/whisper-base | yes, unpinned (table below) |
-| Speech to text (small phones) | Whisper tiny, multilingual, ONNX (int8) | MIT (weights, OpenAI); export: see below | huggingface.co/onnx-community/whisper-tiny | yes, unpinned (table below) |
+| OCR | PP-OCRv4 detection (RapidOCR's ONNX conversion) + PP-OCRv5 Latin and Devanagari recognition (PaddlePaddle's ONNX exports), with their character lists | Apache-2.0 | huggingface.co/SWHL/RapidOCR, huggingface.co/PaddlePaddle, github.com/PaddlePaddle/PaddleOCR | yes, pinned (table below) |
+| Speech to text | Whisper base, multilingual, ONNX (int8) | MIT (weights, OpenAI); export: see below | huggingface.co/onnx-community/whisper-base | yes, pinned (table below) |
+| Speech to text (small phones) | Whisper tiny, multilingual, ONNX (int8) | MIT (weights, OpenAI); export: see below | huggingface.co/onnx-community/whisper-tiny | yes, pinned (table below) |
 | Embeddings (optional) | multilingual-e5-small (int8 ONNX) | MIT | huggingface.co/intfloat | not in this version (D75) |
 
 Minimum for the on-device models: Android 8.0; about 1.5 GB of RAM for OCR, 2 GB for whisper-tiny, 3 GB for whisper-base (all
@@ -36,22 +36,25 @@ The day sentence of the brief (D150; the Day page itself is gone, D340) uses no 
 
 | Id | Purpose | Candidate file | Licence | Where (fixed revision in `models.json`) | Size | SHA-256 | Needs |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `ocr-det-ppocrv4` | finds lines of text (PP-OCRv4 mobile detection, DB) | `PP-OCRv4/ch_PP-OCRv4_det_infer.onnx` | Apache-2.0 | huggingface.co/SWHL/RapidOCR @ `1cfba2e` | from the first run | **not pinned** | Android 8.0, 1.5 GB RAM |
-| `ocr-rec-latin-ppocrv4` | reads English and Latin-script lines (PP-OCRv5 mobile, CTC) | `inference.onnx` | Apache-2.0 | huggingface.co/PaddlePaddle/en_PP-OCRv5_mobile_rec_onnx @ `3fafbc3` | from the first run | **not pinned** | Android 8.0, 1.5 GB RAM |
-| `ocr-rec-devanagari-ppocrv3` | reads Hindi and other Devanagari lines (PP-OCRv5 mobile, CTC) | `inference.onnx` | Apache-2.0 | huggingface.co/PaddlePaddle/devanagari_PP-OCRv5_mobile_rec_onnx @ `251aec1` | from the first run | **not pinned** | Android 8.0, 1.5 GB RAM |
-| `ocr-dict-latin` | character list for the Latin recognizer | `ppocrv5_en_dict.txt` | Apache-2.0 | PaddleOCR `ppocr/utils/dict/` @ tag v3.3.0 (`c2b0390`) | from the first run | **not pinned** | – |
-| `ocr-dict-devanagari` | character list for the Devanagari recognizer | `ppocrv5_devanagari_dict.txt` | Apache-2.0 | PaddleOCR `ppocr/utils/dict/` @ tag v3.3.0 (`c2b0390`) | from the first run | **not pinned** | – |
+| `ocr-det-ppocrv4` | finds lines of text (PP-OCRv4 mobile detection, DB) | `PP-OCRv4/ch_PP-OCRv4_det_infer.onnx` | Apache-2.0 | huggingface.co/SWHL/RapidOCR @ `1cfba2e` | 4.7 MB | `d2a7720d…` | Android 8.0, 1.5 GB RAM |
+| `ocr-rec-latin-ppocrv4` | reads English and Latin-script lines (PP-OCRv5 mobile, CTC) | `inference.onnx` | Apache-2.0 | huggingface.co/PaddlePaddle/en_PP-OCRv5_mobile_rec_onnx @ `3fafbc3` | 7.8 MB | `b5f833df…` | Android 8.0, 1.5 GB RAM |
+| `ocr-rec-devanagari-ppocrv3` | reads Hindi and other Devanagari lines (PP-OCRv5 mobile, CTC) | `inference.onnx` | Apache-2.0 | huggingface.co/PaddlePaddle/devanagari_PP-OCRv5_mobile_rec_onnx @ `251aec1` | 7.9 MB | `cb789212…` | Android 8.0, 1.5 GB RAM |
+| `ocr-dict-latin` | character list for the Latin recognizer | `ppocrv5_en_dict.txt` | Apache-2.0 | PaddleOCR `ppocr/utils/dict/` @ tag v3.3.0 (`c2b0390`) | 1,416 B | `e025a66d…` | – |
+| `ocr-dict-devanagari` | character list for the Devanagari recognizer | `ppocrv5_devanagari_dict.txt` | Apache-2.0 | PaddleOCR `ppocr/utils/dict/` @ tag v3.3.0 (`c2b0390`) | 1,943 B | `09c7440b…` | – |
 
 The ids are slot names, kept from the first table (D380): the recognizer slots now hold PP-OCRv5 candidates, because RapidOCR has no
 English PP-OCRv4 recognizer and its Devanagari one is PP-OCRv3, while PaddlePaddle publishes its own ONNX exports of both PP-OCRv5
 recognizers. Both are named `inference.onnx` by their publisher; the Models screen tells them apart by the publisher page it shows.
 Each export publishes its character list as `character_dict` in its `inference.yml`; the two dictionary files above hold exactly
 the same lists (compared by hand), and the real-model test logs whether the ONNX file also carries it in its metadata. `maxBytes`
-(20 MB for the detector, 30 MB per recognizer, 256 KiB per dictionary) is a ceiling, not the size. Nothing is pinned yet, on
-purpose: no hash is written that was not computed from the real file by the Models workflow.
+(20 MB for the detector, 30 MB per recognizer, 256 KiB per dictionary) is a ceiling, not the size. The sizes and hashes in the
+table are the ones the Models workflow computed from the real files and checked against the publisher (run 50440613852, D386);
+the full SHA-256 of each is in `models.json`.
 
 A recognizer needs a character list: the imported dictionary, or, when none is imported, the list in the ONNX file's
-`character` metadata (which RapidOCR conversions carry). Which of the two the real files need is not verified. The list must
+`character` metadata (which RapidOCR conversions carry). The real files need the imported dictionary: the
+PP-OCRv5 exports carry no list in their metadata, and their class counts (438 for Latin, 570 for Devanagari) fit the two
+dictionaries exactly (first run of the Models workflow, D386). The list must
 fit the model exactly: blank, one class per line, then the space (PaddleOCR's `use_space_char`), so a model with C output
 classes needs a list of C - 2 lines. A pair that does not fit is refused (D78): nothing is read with it, the Reading files page says
 "the model and dictionary do not match", and no shifted text is ever stored.
@@ -90,19 +93,18 @@ same RAM floor, the MIT licence and a download link into that model's own onnx-c
 
 | Id | File (publisher's name) | Where in the repository | Format | Licence | maxBytes (a ceiling) | SHA-256 | Needs |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `speech-whisper-base-encoder` | `encoder_model_quantized.onnx` | `onnx/` | onnx | MIT | 100 MB | **not pinned** | 2,700 MB RAM |
-| `speech-whisper-base-decoder` | `decoder_model_merged_quantized.onnx` | `onnx/` | onnx | MIT | 200 MB | **not pinned** | 2,700 MB RAM |
-| `speech-whisper-base-tokenizer` | `tokenizer.json` | top | text | MIT | 8 MB | **not pinned** | 2,700 MB RAM |
-| `speech-whisper-base-generation-config` | `generation_config.json` (optional) | top | text | MIT | 256 KiB | **not pinned** | 2,700 MB RAM |
-| `speech-whisper-tiny-encoder` | `encoder_model_quantized.onnx` | `onnx/` | onnx | MIT | 50 MB | **not pinned** | 1,700 MB RAM |
-| `speech-whisper-tiny-decoder` | `decoder_model_merged_quantized.onnx` | `onnx/` | onnx | MIT | 120 MB | **not pinned** | 1,700 MB RAM |
-| `speech-whisper-tiny-tokenizer` | `tokenizer.json` | top | text | MIT | 8 MB | **not pinned** | 1,700 MB RAM |
-| `speech-whisper-tiny-generation-config` | `generation_config.json` (optional) | top | text | MIT | 256 KiB | **not pinned** | 1,700 MB RAM |
+| `speech-whisper-base-encoder` | `encoder_model_quantized.onnx` | `onnx/` | onnx | MIT | 23.2 MB | `58629933…` | 2,700 MB RAM |
+| `speech-whisper-base-decoder` | `decoder_model_merged_quantized.onnx` | `onnx/` | onnx | MIT | 53.7 MB | `fa3ef990…` | 2,700 MB RAM |
+| `speech-whisper-base-tokenizer` | `tokenizer.json` | top | text | MIT | 2.5 MB | `27fc476b…` | 2,700 MB RAM |
+| `speech-whisper-base-generation-config` | `generation_config.json` (optional) | top | text | MIT | 3,832 B | `61070cf8…` | 2,700 MB RAM |
+| `speech-whisper-tiny-encoder` | `encoder_model_quantized.onnx` | `onnx/` | onnx | MIT | 10.1 MB | `2af4a414…` | 1,700 MB RAM |
+| `speech-whisper-tiny-decoder` | `decoder_model_merged_quantized.onnx` | `onnx/` | onnx | MIT | 30.7 MB | `25e807a9…` | 1,700 MB RAM |
+| `speech-whisper-tiny-tokenizer` | `tokenizer.json` | top | text | MIT | 2.5 MB | `27fc476b…` | 1,700 MB RAM |
+| `speech-whisper-tiny-generation-config` | `generation_config.json` (optional) | top | text | MIT | 3,772 B | `f5c67e5a…` | 1,700 MB RAM |
 
 The repositories are huggingface.co/onnx-community/whisper-base (revision `27a07b4`) and huggingface.co/onnx-community/whisper-tiny
-(revision `ff41770`); `models.json` names each file at its full revision. The sizes are filled in from the first run of the Models
-workflow; `maxBytes` only bounds the disk an unpinned import can use. As for OCR, no hash is written that was not computed from the
-real file by that workflow. A split export (`decoder_model` plus `decoder_with_past_model`) is
+(revision `ff41770`); `models.json` names each file at its full revision. The sizes and hashes are the ones the first run of the
+Models workflow measured and checked against the publisher (D386); `maxBytes` stays as the download ceiling. A split export (`decoder_model` plus `decoder_with_past_model`) is
 supported by the code (role `decoder-with-past`) but has no entry, so it cannot be imported in this version.
 
 ### How speech uses the import
@@ -198,7 +200,7 @@ weights' own release); both are OSI licences.
 
 ## Pinning and verifying (the Models workflow)
 
-**What is pinned:** nothing yet. **What is a candidate:** every entry of `models.json`, with a `downloadUrl` that names a commit of
+**What is pinned:** every entry of `models.json` (D386), with a `downloadUrl` that names a commit of
 its publisher's repository (a branch or tag name is refused by `ModelCatalog.problems()`, so the file behind a link cannot move).
 An entry without `sha256` is not pinned: the import treats it as unpinned (the typed-hash confirmation), and a test shows that every
 entry, once given a pin, refuses any other bytes and leaves nothing behind
@@ -229,16 +231,23 @@ workflow file that is on the default branch: until `models.yml` is merged to `ma
 it (the API answers that the workflow is not found). Once it is on `main`, a run on another branch uses that branch's copy of the
 workflow and of `models.json`.
 
-**Sizes and RAM are filled in from the first run.** The sizes in the pin tables above come from `results.json`. The memory figures
+**Sizes and RAM, from the first run** (run 50440613852, 19 Dec 2026). The sizes in the pin tables above come from the run's
+fetch step. The memory figures
 come from `real-models.log` (`VmHWM`, the peak resident memory of the test process, and the native heap, logged after loading and
 after each reading). They are an x86_64 emulator's, not a phone's: they inform the 1.5 GB, 1,700 MB and 2,700 MB floors but do not
 replace a measurement on the owner's phone (arm64).
+Download sizes are in millions of bytes; memory figures are the kernel's kB divided by 1,024 (MiB).
 
 | | OCR (detector + both recognizers) | Whisper tiny | Whisper base |
 | --- | --- | --- | --- |
-| Download size | from the first run | from the first run | from the first run |
-| Peak memory on the emulator | from the first run | from the first run | from the first run |
-| Time per fixture on the emulator | from the first run | from the first run | from the first run |
+| Download size | 20.5 MB (detector 4.7, Latin 7.8, Devanagari 7.9, two lists) | 43.3 MB | 79.4 MB |
+| Memory on the emulator | peak 918 MB with both recognizers (VmHWM); about 650 MB resident with one | about 415 MB resident once loaded | about 420 MB resident once loaded |
+| Time per fixture on the emulator | 0.7–0.8 s with one recognizer, 0.9–1.7 s with both | 1.8 s and 3.5 s | 7.5 s (first, cold) and 2.6 s |
+
+All three screenshots were read in full: 15 of 15 words (English), 15 of 15 (Hinglish) and 12 of 12 (Devanagari), with both
+recognizers and with each alone. The voice fixtures are tones, so both Whisper models returned empty text, as expected; the run
+shows they open, fit (D83) and transcribe to the end. The Whisper peaks cannot be told apart in this run, because the process
+peak was set earlier by the OCR tests; the resident figures are after loading.
 
 **Fixtures** (D384), in `app/src/androidTest/assets/fixtures/`, made by `tools/fixtures/make_fixtures.py` and dedicated to the
 public domain (CC0-1.0): three screenshots drawn from text, `ocr-english.png` (a made-up train booking), `ocr-hinglish.png` (a chat
