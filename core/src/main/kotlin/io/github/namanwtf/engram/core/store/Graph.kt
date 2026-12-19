@@ -304,6 +304,33 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
         // the rules' other to-dos (D314), from the facts as now stored, beside the promises: they keep their ids and ticks the same way
         for (t in ruleTodos()) addRuleTodo(item, t, oldCommitments)
         for ((dir, what, state) in finished) db.execute("UPDATE commitments SET state = ? WHERE item_id = ? AND direction = ? AND what = ? AND state = 'open'", listOf(state, item.id, dir, what))
+        relinkJudged(item, stored)
+    }
+
+    /**
+     * A promise the person judged keeps the fact it came from when that fact is found again under a new id: a restore makes every
+     * fact again (D92), and an edit that moves the promise in the text gives its fact a new place. Each judged commitment whose fact is
+     * gone is tied to a promise found now on the same item with the same direction and words, one each. One that matches none stays
+     * as it is: of no known kind, a task only, never a follow-up (`CommitmentFacts.PROMISE_OR_HAND`).
+     */
+    private fun relinkJudged(item: Item, stored: List<Pair<String, Extraction>>) {
+        val lost = db.query(
+            "SELECT c.id, c.direction, c.what FROM commitments c WHERE c.item_id = ? AND c.user_state NOT IN ('auto', 'kept') AND c.extraction_id IS NOT NULL " +
+                "AND NOT EXISTS (SELECT 1 FROM extractions x WHERE x.id = c.extraction_id) ORDER BY c.created_at, c.id",
+            listOf(item.id),
+        ) { Triple(it.getString(0), it.getString(1), it.getString(2)) }
+        if (lost.isEmpty()) return
+        val free = HashMap<String, ArrayDeque<String>>()
+        for ((id, e) in stored) {
+            if (e.kind != ExtractionKind.PROMISE) continue
+            val direction = if (e.attrs[PromiseAttrs.WHO] != "them") "mine" else "theirs"
+            val inUse = db.count("SELECT COUNT(*) FROM commitments WHERE extraction_id = ?", listOf(id)) > 0
+            if (!inUse) free.getOrPut("$direction\n${e.attrs[PromiseAttrs.WHAT] ?: e.value}") { ArrayDeque() }.addLast(id)
+        }
+        for ((cid, direction, what) in lost) {
+            val fact = free["$direction\n$what"]?.removeFirstOrNull() ?: continue
+            db.execute("UPDATE commitments SET extraction_id = ? WHERE id = ?", listOf(fact, cid))
+        }
     }
 
     /** The ids of rows of one item, in order, grouped by [anchor]: each is given back once to what is found again. */

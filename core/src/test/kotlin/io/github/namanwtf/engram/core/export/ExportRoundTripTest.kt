@@ -1,6 +1,7 @@
 package io.github.namanwtf.engram.core.export
 
 import io.github.namanwtf.engram.core.db.count
+import io.github.namanwtf.engram.core.db.queryOne
 import io.github.namanwtf.engram.core.extract.Direction
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.CardKind
@@ -105,6 +106,23 @@ class ExportRoundTripTest {
         // both sides are in the audit log
         assertTrue(a.f.store.audit.list().any { it.action == "export" && it.n == a.f.store.itemCount().toInt() })
         assertTrue(b.store.audit.list().any { it.action == "restore" })
+    }
+
+    @Test fun aConfirmedPromiseKeepsItsFollowUpAfterARestore() {
+        val a = fixture(); val p = Phrase()
+        a.clock -= 3 * 86_400_000L
+        val id = a.note("I will send the deck to Asha Sharma", direction = Direction.OUTGOING, kind = ItemKind.MESSAGE)
+        a.clock += 3 * 86_400_000L
+        val c = a.store.graph.commitments(itemId = id).single()
+        a.db.execute("UPDATE commitments SET user_state = 'confirmed' WHERE id = ?", listOf(c.id))
+        assertTrue(a.store.cards.list().any { it.kind == CardKind.FOLLOW_UP }, a.store.cards.list().toString())
+        val b = fixture()
+        Restorer(b.store).restore(ByteArrayInputStream(exportOf(a, p)), p.words)
+        // the facts were made again with new ids: the confirmed promise is tied to the promise found again, so it is still one
+        val back = b.store.graph.commitments(itemId = id).single()
+        assertEquals(c.id to UserState.CONFIRMED, back.id to back.userState)
+        assertEquals("promise", b.db.queryOne("SELECT x.kind FROM commitments c JOIN extractions x ON x.id = c.extraction_id WHERE c.id = ?", listOf(c.id)) { it.getString(0) })
+        assertTrue(b.store.cards.list().any { it.kind == CardKind.FOLLOW_UP }, b.store.cards.list().toString())
     }
 
     @Test fun aRestoreNeverSwitchesACaptureSourceOn() {
