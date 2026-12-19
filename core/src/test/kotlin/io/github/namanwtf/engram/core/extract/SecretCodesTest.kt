@@ -120,7 +120,10 @@ class SecretCodesTest {
         assertEquals(Sensitivity.PERSONAL, SensitivityRules.classify("Security deposit of Rs 20,000 is due by 20 Dec."), "deposit")
         val address = "Deliver to 12 MG Road, Bengaluru, PIN 560001. Pay Rs 500 by 20 Dec."
         assertEquals(listOf("Pay ₹500"), digest(address, Direction.SELF).todos.map { it.text })
-        // (the word PIN alone still marks the capture sensitive, as before D317: the safe side)
+        // an address's PIN code is not a secret; the word PIN otherwise marks a capture sensitive, as before D317: the safe side
+        assertEquals(Sensitivity.PERSONAL, SensitivityRules.classify(address))
+        assertEquals(Sensitivity.PERSONAL, SensitivityRules.classify("Pincode 400051, near the station"))
+        assertEquals(Sensitivity.SENSITIVE, SensitivityRules.classify("Ask the bank about the PIN for the new card"))
         // a security code or PIN is still one
         assertEquals(Sensitivity.SENSITIVE, SensitivityRules.classify("Your security PIN is 4821"))
     }
@@ -134,7 +137,6 @@ class SecretCodesTest {
         "Login to the portal and submit form 1099 by 20 Dec",
         "PIN code of the new office is 400051, move on 20 Dec",
         "Meeting at 1830 with the auth team",
-        "Call me at 98765 43210 about the PIN for the new card",
     )
 
     @Test fun aWeakWordBesideAnOrdinaryNumberIsNoSecret() {
@@ -148,9 +150,51 @@ class SecretCodesTest {
         assertTrue(digest(ordinary[3], Direction.SELF).todos.any { it.text == "Pay ₹900" }, digest(ordinary[3], Direction.SELF).todos.toString())
         assertTrue(digest(ordinary[4], Direction.SELF).todos.any { it.text.startsWith("Submit") }, digest(ordinary[4], Direction.SELF).todos.toString())
         // a weak word followed at once by a code keeps that line out of the title, and nothing more
-        val card = "Card PIN 4821, valid till 20 Dec"
-        assertEquals(Sensitivity.PERSONAL, SensitivityRules.classify(card))
-        assertFalse("4821" in digest(card).title, digest(card).title)
+        val login = "Login: AB12CD for the gym locker app, renew by 20 Dec"
+        assertEquals(Sensitivity.PERSONAL, SensitivityRules.classify(login))
+        assertFalse("AB12CD" in digest(login).title, digest(login).title)
+        // the PIN beside a phone number: the word PIN marks it sensitive (the safe side), but it is no code and keeps its title
+        val call = "Call me at 98765 43210 about the PIN for the new card"
+        assertEquals(Sensitivity.SENSITIVE, SensitivityRules.classify(call))
+        assertEquals(call, digest(call, Direction.SELF).title)
+    }
+
+    /** A PIN or a password given, or one that is someone's or a card's (fourth review of D317). */
+    private val pins = mapOf(
+        "Your PIN is 4821" to "4821",
+        "ATM PIN 4821" to "4821",
+        "UPI PIN 482913" to "482913",
+        "Card PIN: 4821, expires 20 Dec" to "4821",
+        "New debit card PIN set to 7731" to "7731",
+        "Mom's phone PIN is 1947" to "1947",
+        "Password: Hunter22" to "Hunter22",
+        "Wifi password is AB12CD, ask at the desk" to "AB12CD",
+    )
+
+    @Test fun aPinOrAPasswordGivenIsASecret() {
+        for ((text, pin) in pins) {
+            val d = digest(text)
+            assertEquals(Sensitivity.SENSITIVE, SensitivityRules.classify(text), text)
+            assertEquals(GistRules.SECRET_TITLE, d.title, text)
+            assertFalse(pin in d.title, "$text -> title ${d.title}")
+            assertTrue(d.summary.none { pin in it }, "$text -> summary ${d.summary}")
+            assertTrue(d.todos.isEmpty(), "$text -> ${d.todos}")
+        }
+        // "Renew it": a card's PIN that expires is not a card to renew
+        assertTrue(digest("Card PIN: 4821, expires 20 Dec", Direction.SELF).todos.isEmpty())
+        // "your code is" alone is a shop's word too: a coupon keeps its to-do
+        val coupon = "Your code is SAVE20. Use code SAVE20 to get 20% off. Valid till 20 Dec."
+        assertEquals(Sensitivity.PERSONAL, SensitivityRules.classify(coupon))
+        assertEquals(listOf("Use code SAVE20"), digest(coupon).todos.map { it.text })
+    }
+
+    @Test fun aCodeThatIsTheCodeToLogInIsStrong() {
+        val text = "Paytm: 4829 is the code to log in. Valid till 20 Dec."
+        val d = digest(text)
+        assertEquals(Sensitivity.SENSITIVE, SensitivityRules.classify(text))
+        assertEquals(GistRules.SECRET_TITLE, d.title)
+        assertTrue(d.summary.none { "4829" in it }, d.summary.toString())
+        assertTrue(d.todos.isEmpty(), d.todos.toString())
     }
 
     @Test fun aCodeToUseOrThatIsYoursIsStrong() {
