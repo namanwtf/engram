@@ -249,11 +249,18 @@ object WordEdgeCases {
             noCode("pwd with a colon: no text shows the value", "wifi pwd: Hunter22", "Hunter22"),
             noCode("pwd is: no text shows the value", "the pwd is hunter22", "hunter22"),
             hides("pwd with a colon is hidden", "wifi pwd: Hunter22", true, secretText = false),
+            // a keyboard's capital first letter: "Pwd" is still a password word; "PwD" and "PWD" are not (D411)
+            noCode("Pwd at a line's start: no text shows the value", "Pwd: Hunter22", "Hunter22"),
+            hides("Pwd at a line's start is hidden", "Pwd: Hunter22", true, secretText = false),
+            noCode("Pwd on a later line: no text shows the value", "Wifi\nPwd: Hunter22", "Hunter22"),
+            noCode("Pwd under a user name: no text shows the value", "Username: riya\nPwd: Hunter@22", "Hunter@22"),
             // PWD in capitals is the Public Works Department, PwD Persons with Disabilities: no password (D411)
             plain("an address near the PWD office", "Near PWD office, Sector 12, Noida PIN 201301"),
             plain("a PWD road repair", "PWD road repair on 12 Dec, contractor AB1234"),
             plain("PwD candidates", "PwD candidates: exam fee waived, roll no AB12345"),
             plain("the PWD guest house", "Meet at PWD guest house at 5pm"),
+            plain("PWD in capitals with a colon", "PWD: 2 km stretch closed"),
+            plain("PwD with a colon", "PwD: 40 seats reserved"),
             plain("PWD Colony", "PWD Colony, Sector 5"),
             plain("a PWD rest house", "Opp. PWD Rest House"),
             // a lower-case pin with three digits and no "is" or colon is no PIN
@@ -262,6 +269,8 @@ object WordEdgeCases {
             secret("a bowling pin is no secret", "Bowling pin 300 points", false),
             secret("a map's pin is no secret", "Dropped a pin 500 m away", false),
             hides("the PIN in capitals with three digits", "The PIN 400 is for the gate", true, secretText = false),
+            hides("a small pin with a dash and three digits", "ATM pin-432", true, secretText = false),
+            hides("a pin-up with a number after it is no PIN", "Bowling pin-up night, lane 12", false, secretText = false),
             noCode("a long password: no text shows it", "Wifi password: CorrectHorseBatteryStaple2026", "CorrectHorseBatteryStaple2026"),
             noCode("a long password in a promise: no text shows it", "I'll send you the wifi password CorrectHorseBattery2026xy tonight",
                 "CorrectHorseBattery2026xy", Direction.OUTGOING),

@@ -45,10 +45,11 @@ object SecretWords {
     /** The Latin words for a password. */
     private const val PASSWORD_WORD = """passcode|password|passwd"""
     /**
-     * "pwd", only in small letters and only with a value after it ("wifi pwd: Hunter22", "the pwd is hunter22"): in capitals it is the
-     * Public Works Department ("PWD office", "PWD Colony") or Persons with Disabilities ("PwD candidates"), so it is no strong word.
+     * "pwd" in small letters or with only its first letter a capital, as a phone keyboard types it at a line's start ("Pwd: Hunter22"),
+     * and only with a value after it ("wifi pwd: Hunter22", "the pwd is hunter22"): in capitals it is the Public Works Department ("PWD
+     * office", "PWD Colony") and "PwD" is Persons with Disabilities ("PwD candidates"), so it is no strong word.
      */
-    private const val PWD = """$LB(?-i:pwd)$LA"""
+    private const val PWD = """$LB(?-i:[Pp]wd)$LA"""
 
     /** Words that only come with a secret code. */
     private const val STRONG_LATIN =
@@ -123,7 +124,7 @@ object SecretWords {
      * away" is none. The value is group 1.
      */
     private val SHORT_SECRET = Regex(
-        """(?:$LB(?:cvv|cvc|mpin)$LA|$ACRONYM|${DB}पिन$DA|(?-i:(?<![A-Z0-9])PIN(?![A-Za-z]))|${LB}pin$LA(?=\s{0,2}(?:is\s|[:=])))\s{0,2}(?:is\s+|[:=\-]\s{0,2})?(\p{Nd}{3,4})(?![\p{L}\p{N}])(?![-\s]\p{Nd})""", IC,
+        """(?:$LB(?:cvv|cvc|mpin)$LA|$ACRONYM|${DB}पिन$DA|(?-i:(?<![A-Z0-9])PIN(?![A-Za-z]))|${LB}pin$LA(?=\s{0,2}(?:is\s|[:=\-])))\s{0,2}(?:is\s+|[:=\-]\s{0,2})?(\p{Nd}{3,4})(?![\p{L}\p{N}])(?![-\s]\p{Nd})""", IC,
     )
 
     /** One character of a value written out in Latin letters, digits of any script and symbols: what [MIXED] is made of. */
