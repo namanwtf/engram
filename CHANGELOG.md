@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Codes, bank details, card numbers and PANs written right next to Hindi words ("OTPहै 482913"), or in Hindi digits ("कोड ४८२९"),
+  are now marked sensitive on the phone exactly as in the tests. A link written right after a Hindi word now opens with "Open link".
 - With "Use Atom's AI" on, Atom's on-device model now writes a short title, a summary and up to five to-dos for each new or changed
   capture, while Engram is open: newest first, at most 20 each time you open Engram, and never while it is locked or in the
   background. The capture's page shows Atom's summary with "✦ Summary by Atom · on this phone", and its tile and row a small

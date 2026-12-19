@@ -3042,3 +3042,36 @@ in their metadata, and their class counts (438 Latin, 570 Devanagari) fit the im
 required. The sizes, memory and times measured on the emulator are in `docs/models.md`. With pins, an import of the right file needs
 no typed confirmation, and any other bytes are refused (D385's test covers every entry). Not verified: any of this on an arm64
 phone, and Whisper on real speech; both are on the phone checklist. A later revision of any file needs a new run and a new pin.
+
+## 2026-12-19 (word edges that read the same on the phone)
+
+**D410. No `\b`, `\d` or `\w` where an edge decides privacy: edges are spelled out, and the phone's engine runs the same cases.**
+Kotlin's `Regex` is `java.util.regex`, but the engine differs: the tests run on JDK 21, Android runs ICU. On JDK 21 `\b` takes ASCII
+letters and digits as word characters, except that a non-spacing mark after a letter of any script counts too (seen: "हैOTP" has no
+edge before O, "ठीकOTP" and "OTPहै" have one); ICU takes every Unicode letter, mark and digit. `\d` is ASCII on the JVM and every
+decimal digit on ICU; `\w` the same. So "ठीकOTP 482913", "पैनABCDE1234Fहै" and "Rs 500 debitedहुए" were sensitive in the tests and
+not on the phone, "कोड ४८२९" the other way round. The rule, `WordEdge` in core:
+- **A Latin keyword's edge is any character but an ASCII letter or digit**: `(?<![A-Za-z0-9])` before, `(?![A-Za-z0-9])` after
+  (`LATIN_BEFORE`, `LATIN_AFTER`). It only stops a keyword inside a longer Latin word ("hotpot" is not "otp"); Devanagari, an accented
+  letter, a combining mark, "-" and "_" are all edges, so "OTPहै", "आपकाotp", "-otp", "_otp", "otp-code" and "debitedहुआ" count. A
+  mark or "_" in a privacy edge would let "\u0301otp" or "_otp" slip past (the reviewer's finding on plan PR 59), so none is there.
+  Used by every sensitivity rule (`SensitivityRules`), a call's service name (`CallRules`), and also by the deadline subject's filler
+  words (`DeadlineRules`), the clause start before a bare "will" (`PromiseRules`) and "Open link" (`linkIn`), where every keyword is
+  Latin too: a Hindi word glued to one is another word ("Exam form theफॉर्म deadline 20 Dec" loses "the"; "देखेंhttps://…" is a link).
+- **A digit is `\p{Nd}`**, any script's decimal digit, on both engines (`DIGIT`), and a number's edge is no ASCII letter and no
+  digit (`NUMBER_BEFORE`, `NUMBER_AFTER`). For privacy this is the reading that marks more: "कोड ४८२९" and "code ৪৮২৯" are codes and
+  "Card ending १२३४" a card in the tests as on the phone. The card-number check's Luhn reads each digit with `Character.digit` (it did
+  `c - '0'`, wrong for a Devanagari digit), so "४१११ ११११ ११११ ११११" is a card and "१२३४ ५६७८ ९०१२ ३४५६", failing Luhn, is not, on
+  both engines. `kat\w*` and `kharch\w*` became `[A-Za-z0-9_]*`, what the JVM read.
+- `WordEdge.BEFORE` and `AFTER` (no letter, mark, digit or `_`, any script) are for telling words apart in a list with Devanagari
+  words, never for a privacy check. Nothing uses them yet; the older `Rx.LB`/`RB` of the extraction rules (no letter, mark or
+  digit) stay.
+- `\s` still differs (ICU also takes a no-break space); the extraction rules mask those to spaces first (`Masking`), the sensitivity
+  rules do not, so "card ending\u00A01234" may still be sensitive on the phone only. That errs towards privacy, and is left.
+
+What changed on the JVM, on purpose: a Latin keyword after a Devanagari vowel sign, or after "_", now has its edge ("हैOTP 482913",
+"_otp 4829" are sensitive; "हैand will send" opens a clause), and digits of other scripts are digits. No existing test changed.
+Tests: `WordEdgeCases` (core main, so both engines run it; R8 leaves it out of a release) with `WordEdgeTest` on the JVM and
+`WordEdgeIcuInstrumentedTest` on the emulator (compiled here, not run: no emulator); `LinkInTest`; and `NoAsciiWordBoundaryTest`,
+which fails on any regex `\b` in core or app main code (a plain string's `\\b` or a raw string's `\b`), except `DigestParser.kt`,
+whose edges plan PR 59 replaces (take it off the list then). Not verified on the phone: everything above beyond the emulator test.
