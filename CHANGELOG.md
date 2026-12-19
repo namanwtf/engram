@@ -13,6 +13,10 @@
   capture is not sent again unless its words change. Settings > AI and
   reading says how many captures Atom has summarised and how many wait. Atom does not offer its AI to other apps yet, so on most
   phones today this shows "Atom isn't set up for on-device AI" and Engram's own summaries do the work.
+- Atom's summaries are checked more carefully for hidden links and passwords, including ones disguised with look-alike letters or
+  invisible characters, and in addresses written in any script. File names such as "report.pdf", units such as "500µg" and words
+  such as "Data:" or "File:" no longer make Engram discard Atom's summary; "Dr.Sharma" written without a space still does, since
+  it cannot be told from a web address, and Engram's own summary is shown instead.
 - One Settings page, "AI and reading", replaces the AI part of Privacy and the Models page. It says whether Engram is using Atom's
   on-device AI, Atom isn't set up for on-device AI, or Atom isn't installed, and has one switch, "Use Atom's AI", on by default.
   Engram now asks Atom only for its on-device model, never a cloud model: the cloud choice, "My company allows work material in

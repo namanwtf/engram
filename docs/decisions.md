@@ -2994,6 +2994,76 @@ rows stay), and `Item.atom` is never read for a sensitive item (`markingADigeste
 to-dos now carry the "✦ Atom" mark the threat model and the spec described (picture `item-atom-summary-*`); an edited one is the
 person's and loses it.
 
+**D397. The digest parser's follow-up: more dots, blanks and look-alikes, addresses in any script, and fewer false links.** A second review of D396 found
+answers that still passed. The fixes, each with a case in `DigestParserTest`:
+- The ideographic full stop (U+3002), its half-width form (U+FF61) and the small full stop (U+FE52) become a dot in the checks'
+  copy, because a browser reads each as the dot of an address (`evil。com/claim` is refused).
+- Characters that draw nothing are dropped (`DigestParser.invisible`):
+  - The set is every format character (`\p{Cf}`), every unassigned code point (`\p{Cn}`), every private-use one (`\p{Co}`: only a
+    font that defines it draws it), the Khitan filler U+16FE4, the blank Braille pattern U+2800, and
+    Unicode's whole Default_Ignorable_Code_Point set: 00AD, 034F, 061C, 115F–1160, 17B4–17B5, 180B–180F, 200B–200F, 202A–202E,
+    2060–206F, 3164, FE00–FE0F, FEFF, FFA0, FFF0–FFF8, 1BCA0–1BCA3, 1D173–1D17A and E0000–E0FFF.
+  - The checks' copy drops all of them. `evil` U+3164 `.com`, `evil` U+2800 `.com`, and the review of PR 59's `evil` + U+180B,
+    U+180F, U+FFF0, U+2065, U+E0080, U+E000 or U+16FE4 + `.com` are refused.
+  - The kept text drops them too, except the zero-width joiner and non-joiner (Devanagari conjuncts need them) and the variation
+    selectors FE00–FE0F and E0100–E01EF (they pick how an emoji is drawn; the checks never see them, so they open no gap).
+- Look-alikes:
+  - Armenian and Cherokee now count, with Cyrillic and Greek, as scripts that may not mix with Latin in one word
+    ("passwօrd" and `evil.cօm` are refused).
+  - The look-alike map adds the Latin IPA letters (ɑ, ɡ, ɩ, the dotless ı and ȷ, ʋ, ɯ), the Latin small capitals (ᴀ to ᴢ), and a
+    few Armenian letters for a word written wholly in them ("pɑssword" and "ᴘᴀssword" are refused).
+  - In the secret check only, a 0 next to a letter is read as an o ("0TP 482913" and "passw0rd" are refused).
+  - The map is partial by design. It is not the full confusable skeleton of UTS #39, only the look-alikes a planted answer would
+    reach for first. A letter it misses is often still caught by the mixed-script rule, and a false refusal costs only Atom's
+    digest for that capture: the rules' digest stays.
+- Addresses, and the honest words they cost:
+  - A word, a dot and an ending of 2 to 24 letters in any script is an address (`DOMAIN`): labels may hold letters, digits and
+    marks of any script, the ending letters and marks. Before the review of PR 59 only ASCII was read, so `café.com`,
+    `भुगतान.com/claim`, `evil.भारत`, `evil.中国`, `支付.com` and `pay.рф` passed; they are refused now.
+  - No title before a name is let through. A first version of this PR let a short word from a list (Dr, Smt, St, Pvt, Govt, ...)
+    before a dot through, which passed real addresses (`co.in`, `st.ly`, `rs.app`, `ms.gd`, `govt.online`, `pvt.ltd`, `DR.COM`,
+    `ｄｒ．ｃｏｍ`, `dr.com.`, `dr.com /x`, `govt。online`). A second version kept only a capitalised name of four letters or
+    more that was not in a list of long endings, and the review of PR 59 showed that list held about 120 of the 822 real endings
+    of that length: "Dept.Bond", "Co.Cyou", "St.Quest", "Rs.Monster", "Dr.Beauty", "Govt.Events" and "Govt.Hospital" are all
+    addresses anyone can register. So the exemption is gone. No list shipped in the app can tell a title-cased name from an
+    ending, and new endings keep being added. "Dr.Sharma", "Smt.Devi", "St.Mary's", "S.No" and "Pvt.Ltd" are refused, like
+    any address, as are two sentences joined with no space ("ho gaya.Kal"). A refusal only falls back to the rules' digest for
+    that capture; with a space after the dot ("Dr. Sharma", "खाना खाया. फिर") the words are read.
+  - "Rs.18,000" has a digit after the dot, so it was never an address.
+  - A file name with an everyday extension is not an address: pdf, doc, docx, xls, xlsx, ppt, pptx, jpg, jpeg, png, gif, heic,
+    webp, txt, csv, odt, ods, odp and rtf. None of them is a top-level domain; this was checked against the ICANN section of the
+    Public Suffix List, where zip, mov and md are endings, so those stay refused. "File: report.pdf" is read, even at the end of a
+    sentence; a path or another dotted part after it ("report.pdf/claim", "report.pdf.com") is not.
+  - "Amazon.in" stays refused: it is a real address, and a summary naming a shop needs no link.
+  - `data:`, `file:` and `content:` were refused after any colon, so "The data: sales rose", "File: report.pdf" and "Its
+    content: two slides" were too. These three are now refused only in the shape of a link: `data:` followed by "," (`data:,hello`)
+    or by spaces, a MIME type and "," or ";" (`data: text/html,...`), `file:` followed by "/", and `content://` (as every scheme
+    with "//" is). Every other scheme is unchanged.
+  - No pattern uses `\b`, `\d` or `\w`. On the JVM of the tests they are ASCII only; on Android (ICU) they are Unicode, so
+    `refünd.com/claim` was refused by the tests but would most likely have passed on the phone. Word edges are written out as
+    lookarounds, so both read the same; `refünd.com/claim` and `amazón.in/pay` are tested. An address needs no edge before it
+    at all (the match is leftmost, so this only adds refusals), and neither does the label check inside a part ("subtitle:" is
+    refused too). A scheme word, `www.`, `data:` and `file:` need only no letter or digit before them, so "hotel:" is not
+    "tel:"; an IPv4 address needs no digit or dot before it. A first version counted "-", "_" and marks as word characters, as
+    `\b` does, and so passed `-evil.com`, `_evil.com`, `evil_pay.com`, U+0301 `evil.com` (a lone accent after a space draws as
+    nothing), `-192.168.1.1`, `-tel:+91...`, U+0301 `www.evil` and `x_upi:pay` (the review of PR 59); each is refused now and
+    runs on both engines. `\s` stays only in patterns that refuse, where Android's wider `\s` can only refuse more; the line
+    label, which accepts, takes spaces and tabs only.
+  - Degree names written with a dot are refused too: "B.Tech", "M.Sc" and "B.Com" read as addresses. A later allowlist of
+    degree names may let them through; until then the rules' digest is shown for such a capture. The other
+    patterns in `core/ai` use none of these for a check; `SensitivityRules` (`core/store`), which the parser also asks, does use
+    `\b` and is left for its own change.
+  - The cases where the two engines could differ live in one list, `DigestParserCases` (in `core` main, since `internal` cannot
+    cross modules and a shared test module would change the build; nothing in the app uses it, so the release shrinker drops
+    it). `DigestParserTest.theEngineSensitiveCasesHoldOnTheJvm` runs it on the JVM and `DigestParserIcuInstrumentedTest` runs
+    it on a device under ICU, so the two cannot drift. The instrumented test is compiled here but not run: there is no emulator.
+  - The micro sign, and the Greek mu NFKC makes of it, count as a Latin u in the checks' copy, so "500µg" is read. Read as u, it
+    can only make a check match, never hide a word from one.
+- Accepted on purpose: defanged or split addresses such as "claim-now[.]app", "claim-now dot app" or an address split across two
+  lines. No phone opens them on a tap, nothing in Engram follows them, and refusing them would refuse a summary that quotes a bank's
+  phishing warning. `defangedAndSplitAddressesAreWordsNotLinks` pins this.
+- The fuzz test adds these characters, and its own independent folding covers them.
+
 ## 2026-12-19 (a home-screen widget)
 
 **D400. A home-screen widget with Note and Record, through the shortcuts' door.** `CaptureWidget` is an `AppWidgetProvider` with
