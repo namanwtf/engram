@@ -631,7 +631,8 @@ listener against the plain copy while locked and again by the store when the cap
   they never block the person's own share or tile capture, and Settings says how many were dropped), filed into the
   encrypted database at the next unlock (event log, item, extraction, full-text and vector index), classified by the sensitivity rules
   (one-time codes, a short number next to the word "code" or in "use NNNN to log in", a code (also written in groups, "482-913")
-  beside a login, security, auth or "do not share it" word (D317), bank debits and credits, payments and card
+  beside a strong word such as "OTP", "login code" or "security PIN", "use 482910 to sign in", or "do not share it" (D317; "login",
+  "security" or "PIN" alone beside a number do not count), bank debits and credits, payments and card
   spends with the verb before or after the amount, masked account and card numbers, balances and transfer references are
   `sensitive`, in English, Hindi and Hinglish; a calendar re-import does not undo a sensitivity the person lowered unless the new text
   looks more private), and forgotten with "forget a source" or

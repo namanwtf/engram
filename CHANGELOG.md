@@ -23,16 +23,19 @@
   and on the capture only: they make no follow-up card and no open loop, so nothing of them reaches apps linked with Cosmos Link.
 - A capture with a one-time, login or security code is marked sensitive and gets no to-do, no title or line with the code, when the
   code has one of these near it: OTP, one-time password or code, verification code, security code or PIN, login, sign-in, auth,
-  authentication, access or 2FA code, password, passcode, "do not share it" (or this, the code, your OTP), "don't share", "never
-  share", ओटीपी, पासवर्ड, "शेयर न करें", "share mat karo"; or "sign in", "verify", "login" or "PIN" in the same sentence as the code.
-  Codes written in groups ("482-913", "123 456") count, and in a short message the words may be on another line. A year is not a
-  code, and a shop's coupon that says "don't share this code" is still a coupon. A code with none of these words near it is not
-  caught.
+  authentication, access or 2FA code, password, passcode, "do not share it" (or give, tell, send, forward; this, the code, your
+  OTP), "don't share", "never share", ओटीपी, पासवर्ड, "शेयर न करें", "share mat karo"; or it says "use 482910 to sign in" or
+  "482910 is your code". Codes written in groups ("482-913", "123 456") count, and in a short message the words may be on another
+  line. A year is not a code, a shop's coupon that says "don't share this code" is still a coupon, and "security", "login", "verify"
+  or "PIN" next to an ordinary number (a flat, an order, a form, a PIN code of an address) no longer hide anything but a line with
+  the number right after the word. A code with none of these words near it, or of letters only, is not caught.
 - A to-do due on a day with no time says "By Fri, 18 Dec" on Home and the day alone on the capture, not "00:00", and is not overdue
   until that day is over.
 - "Your bill was due on 2 Dec" or "Rent was due on 5 Sep", read later, is this year's day gone, not next year's: it makes no to-do
   and does not name the capture.
 - A due date more than 300 days ahead makes a to-do only when its year is written ("by 20 Nov 2027").
+- "on 20 Dec last year" is last year's 20 December.
+- A promise you confirmed keeps its follow-up after a restore, and after an edit that moves it in the text.
 - "Last date 20 Dec" is read as this year's 20 December, not last year's.
 - For you reads like Essential Space, top to bottom:
   - A headline that counts your tasks and events.
