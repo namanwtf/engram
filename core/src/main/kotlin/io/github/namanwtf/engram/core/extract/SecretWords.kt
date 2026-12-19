@@ -96,8 +96,11 @@ object SecretWords {
     private val THING_WORD = Regex(
         """(?<![\p{L}\p{N}])(?:phone|mobile|locker|door|lock|safe|wi-?fi|sim|laptop|app)s?(?![\p{L}])""", IC,
     )
-    /** A house number: "Flat 4", "House no. 12", "Plot 7", or a number opening the line ("12 MG Road"). */
-    private val HOUSE = Regex("""(?<![\p{L}\p{N}])(?:flat|house|plot|h\.?\s?no\.?)\s*(?:no\.?)?\s*[:#\-]?\s*\d+|^\s*\d{1,4}[a-z]?[\s,/]+\p{L}""", IC)
+    /**
+     * A house number said as one: "Flat 4", "House no. 12", "Plot 7", "H.No 12". A number opening the line is not one ("2 Factor PIN
+     * 482913", "5 Dec: PIN 482913"); "12 MG Road" is an address by its road.
+     */
+    private val HOUSE = Regex("""(?<![\p{L}\p{N}])(?:flat|house|plot|h\.?\s?no\.?)\s*(?:no\.?)?\s*[:#\-]?\s*\d+""", IC)
 
     /**
      * The PIN at [at] (the word, three letters) is an address's: "PIN code" with six digits within 30 characters, or six digits right

@@ -187,6 +187,8 @@ class SecretCodesTest {
         for (text in listOf("PIN: 482913", "PIN 482913", "PIN-482913", "Netbanking\nPIN: 482913", "SBI\nPIN: 482913", "State Bank PIN 482913", "HDFC Bank, PIN 482913",
             // a comma or a dash alone is not an address (sixth review of D317), and a thing with a PIN is never one
             "Mom's phone, PIN 482913", "Gym locker - PIN 482913", "Office door – PIN 482913", "Home wifi, PIN 482913", "Mumbai - PIN 400069",
+            // a number opening the line is no house number (seventh review of D317)
+            "2 Factor PIN 482913", "2 factor pin 482913", "5 Dec: PIN 482913", "10 things to do. PIN 482913", "100 rupees, PIN 482913",
         )) {
             val d = digest(text)
             assertEquals(Sensitivity.SENSITIVE, SensitivityRules.classify(text), text)
@@ -222,6 +224,8 @@ class SecretCodesTest {
             assertEquals(Sensitivity.SENSITIVE, SensitivityRules.classify(text), text)
             assertTrue(d.title.isNotBlank() && d.title != GistRules.SECRET_TITLE, "$text -> ${d.title}")
         }
+        // the date taken out of its clause leaves no hole in the title
+        assertEquals("Password: expires, change it before then", digest("Password: expires on 20 Dec, change it before then", Direction.SELF).title.substringBefore(" ·"))
     }
 
     @Test fun aCodeThatIsTheCodeToLogInIsStrong() {

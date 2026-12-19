@@ -147,8 +147,17 @@ object GistRules {
         // only the sentence the date is in (D313): "Policy renewal: last date 20 Dec. Pay the premium." is about the renewal
         val from = SENTENCE_END.findAll(text.substring(lineStart, s)).lastOrNull()?.let { lineStart + it.range.last + 1 } ?: lineStart
         val to = SENTENCE_END.find(text.substring(e, lineEnd))?.let { e + it.range.first + 1 } ?: lineEnd
-        val line = text.substring(from, s) + " " + text.substring(e, to)
-        var words = clean(line).split(' ').filter { it.isNotBlank() }
+        var left = clean(text.substring(from, s)).split(' ').filter { it.isNotBlank() }
+        var right = text.substring(e, to).split(' ', '\t', '\u00a0').filter { it.isNotBlank() }
+        // the date ended a clause ("expires on 20 Dec, change it"): its joining word goes with it and the comma joins what is left,
+        // so no hole is left where the date was ("expires, change it", not "expires on , change it")
+        val mark = right.firstOrNull()?.takeWhile { it in CLAUSE_MARKS }.orEmpty()
+        if (mark.isNotEmpty()) {
+            while (left.isNotEmpty() && left.last().lowercase() in EDGE_WORDS) left = left.dropLast(1)
+            right = listOf(right.first().drop(mark.length)).filter { it.isNotEmpty() } + right.drop(1)
+            if (left.isNotEmpty() && right.isNotEmpty() && left.last().last() !in CLAUSE_MARKS) left = left.dropLast(1) + (left.last() + mark.first())
+        }
+        var words = left + right
         // a danda ends a Hindi sentence as a full stop does (D313)
         while (words.isNotEmpty() && words.last().lowercase().trim(',', '.', ':', ';', '-', '।') in EDGE_WORDS) words = words.dropLast(1)
         while (words.isNotEmpty() && words.first().lowercase().trim(',', '.', ':', ';', '-', '।') in EDGE_WORDS) words = words.drop(1)
@@ -238,7 +247,8 @@ object GistRules {
     /** Follows the place: "दिल्ली की उड़ान". */
     private fun hiTravel(type: String) = when (type) { "flight" -> "की उड़ान"; "train" -> "की ट्रेन"; "bus" -> "की बस"; else -> "की कैब" }
     private val APPOINTMENT_WORDS = setOf("appointment", "appt", "booking", "booked", "अपॉइंटमेंट")
-    private val EDGE_WORDS = setOf(
+    private const val CLAUSE_MARKS = ",;"
+        private val EDGE_WORDS = setOf(
         "on", "at", "by", "for", "is", "from", "till", "until", "the", "and", "&",
         "ko", "par", "pe", "se", "tak", "hai", "को", "पर", "में", "से", "तक",
     )
