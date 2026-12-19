@@ -38,8 +38,9 @@
   code, a shop's coupon that says "don't share this code" or "your code is SAVE20" is still a coupon, and "security", "login" or
   "verify" next to an ordinary number (a flat, an order, a form) no longer hide anything but a line with the number right after the
   word. The word PIN still marks a capture sensitive, but an address's PIN code does not: "PIN code" with six digits, or six digits
-  after PIN on a line that shows an address ("Bengaluru, PIN 560001", "Mumbai - PIN 400069", "Delivery to 12 MG Road, Bengaluru
-  PIN 560001") and names no bank ("State Bank PIN 482913" is a PIN). A code with none of these
+  after PIN on a line with an address word or a house number ("Delivery to 12 MG Road, Bengaluru PIN 560001", "Ship to Flat 4,
+  Mumbai - PIN 400069") that names no bank and no phone, locker, door, wifi or other thing with a PIN ("State Bank PIN 482913" and
+  "Gym locker - PIN 482913" are PINs). A code with none of these
   words near it, or of letters only, is not caught.
 - A to-do due on a day with no time says "By Fri, 18 Dec" on Home and the day alone on the capture, not "00:00", and is not overdue
   until that day is over.

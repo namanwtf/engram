@@ -2435,7 +2435,9 @@ bank / locker / door PIN": "ATM PIN 4821", "UPI PIN 482913", "New debit card PIN
 password / passcode", then "is", "for <a few words> is", ":", "-", "=", "to", "set to", "changed to" or nothing, then a code, where a
 year right after the word counts: "Your PIN is 4821", "Card PIN: 4821", "PIN: 482913", "Set the PIN to 482913", "Mom's phone PIN is
 1947", "Password: Hunter22", "The password for the router is ZX81Q7"; after "password:" or "password is" also a password of up to 20
-letters, digits and symbols, "Wifi password: HOME2026guest", which is longer than a code; but not an address's postal code, below);
+letters, digits and symbols with a digit or a symbol in it, "Wifi password: HOME2026guest", which is longer than a code (plain words
+after the word are no password: "Password: reset link sent to your email" and "Passcode: same as before" keep their titles, and
+are sensitive by the word); but not an address's postal code, below);
 and three phrasings, "use / enter / type <code> to sign in / log in / verify" ("Use code K9F2XQ
 to sign in"), "<code> is your code / OTP / PIN" ("482910 is your Instagram code") and "<code> is the code / OTP / PIN to / for ..."
 ("Paytm: 4829 is the code to log in"). "Your code is <code>" alone is not strong: a shop says it of a coupon ("Your code is SAVE20"
@@ -2461,11 +2463,14 @@ Dec", "PIN code of the new office is 400051", "Meeting at 1830 with the auth tea
 new card" keep their titles and to-dos. The word PIN still marks a capture sensitive in `SensitivityRules`, as before: marking an
 address sensitive is the safe side. Only an address's PIN code is not (`SecretWords.mentionsPin`): "PIN code ... 400051" (six digits
 within 30 characters after "PIN code"; "Pincode" was never the word), and six digits (the first 1 to 8) right after a PIN alone on a
-line that shows an address: a comma or a dash just before the word ("Bengaluru, PIN 560001", "Mumbai - PIN 400069") or an address
-word earlier on the same line (address, road, rd, street, nagar, colony, sector, lane, marg, city, district, deliver, delivery,
-ship: "Delivery to 12 MG Road, Bengaluru PIN 560001"), and no bank's word anywhere on the line (bank, SBI, HDFC, ICICI, Axis, Kotak,
-UPI, netbanking, ATM, card): "State Bank PIN 482913" and "HDFC Bank, PIN 482913" are PINs. "state" and "st" are not address words
-("1st", "St Mary's", State Bank). The same rule keeps such a postal code from being a PIN given. So
+line that shows an address: an address word earlier on the same line (address, road, rd, street, nagar, colony, sector, lane, marg,
+city, district, deliver, delivery, ship: "Delivery to 12 MG Road, Bengaluru PIN 560001", "Deliver to 4 Park Street, Kolkata, PIN
+700016") or a house number ("Flat 4", "House no. 12", "Plot 7", a number opening the line: "12 MG Road, Bengaluru PIN 560001"),
+and anywhere on the line no bank's word (bank, SBI, HDFC, ICICI, Axis, Kotak, UPI, netbanking, ATM, card: "State Bank PIN 482913",
+"HDFC Bank, PIN 482913") and no word of a thing with a PIN (phone, mobile, locker, door, lock, safe, wifi, SIM, laptop, app: "Mom's
+phone, PIN 482913", "Gym locker - PIN 482913", "Home wifi, PIN 482913"). A comma or a dash before the word is not enough on its
+own, so a city alone with its postal code ("Bengaluru, PIN 560001", "Mumbai - PIN 400069") is read as a PIN and marked sensitive:
+the safe side. "state" and "st" are not address words ("1st", "St Mary's", State Bank). The same rule keeps such a postal code from being a PIN given. So
 "PIN: 482913", "PIN 482913", "PIN-482913" and "Netbanking\nPIN: 482913" are secrets, and "Call me at 98765 43210 about the PIN for
 the new card" is sensitive again, keeping its title and to-dos. These were missed before: "Your Amazon code is AB12CD ... Don't share it", "Your login code is X7K2P9", "Your
 security code is QW12ER. It expires on 12 Dec", "Your authentication code: 8XK2LP", "Your WhatsApp code: 482-913\nDon't share this
