@@ -336,7 +336,13 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
             if (e.kind != ExtractionKind.PROMISE) continue
             val direction = if (e.attrs[PromiseAttrs.WHO] != "them") "mine" else "theirs"
             val inUse = db.count("SELECT COUNT(*) FROM commitments WHERE extraction_id = ?", listOf(id)) > 0
-            if (!inUse) free.getOrPut("$direction\n${promiseWords(e, secretText)}") { ArrayDeque() }.addLast(id)
+            if (inUse) continue
+            // a judged row keeps the words it was stored with: the promise's own (before D411) or without the code (since), one queue
+            val raw = e.attrs[PromiseAttrs.WHAT] ?: e.value
+            val words = promiseWords(e, secretText)
+            val q = free["$direction\n$words"] ?: free["$direction\n$raw"] ?: ArrayDeque()
+            q.addLast(id)
+            free["$direction\n$words"] = q; free["$direction\n$raw"] = q
         }
         for ((cid, direction, what) in lost) {
             val fact = free["$direction\n$what"]?.removeFirstOrNull() ?: continue
