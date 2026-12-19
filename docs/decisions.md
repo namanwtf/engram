@@ -3041,9 +3041,16 @@ answers that still passed. The fixes, each with a case in `DigestParserTest`:
     with "//" is). Every other scheme is unchanged.
   - No pattern uses `\b`, `\d` or `\w`. On the JVM of the tests they are ASCII only; on Android (ICU) they are Unicode, so
     `refünd.com/claim` was refused by the tests but would most likely have passed on the phone. Word edges are written out as
-    lookarounds over letters, digits and marks, so both read the same; `refünd.com/claim` and `amazón.in/pay` are tested. The
-    label check inside a part has no edge before it at all ("subtitle:" is refused too). `\s` stays: the checks' copy is NFKC,
-    which turns other spaces into plain ones, and where Android's wider `\s` still differs it refuses more, not less. The other
+    lookarounds, so both read the same; `refünd.com/claim` and `amazón.in/pay` are tested. An address needs no edge before it
+    at all (the match is leftmost, so this only adds refusals), and neither does the label check inside a part ("subtitle:" is
+    refused too). A scheme word, `www.`, `data:` and `file:` need only no letter or digit before them, so "hotel:" is not
+    "tel:"; an IPv4 address needs no digit or dot before it. A first version counted "-", "_" and marks as word characters, as
+    `\b` does, and so passed `-evil.com`, `_evil.com`, `evil_pay.com`, U+0301 `evil.com` (a lone accent after a space draws as
+    nothing), `-192.168.1.1`, `-tel:+91...`, U+0301 `www.evil` and `x_upi:pay` (the review of PR 59); each is refused now and
+    runs on both engines. `\s` stays only in patterns that refuse, where Android's wider `\s` can only refuse more; the line
+    label, which accepts, takes spaces and tabs only.
+  - Degree names written with a dot are refused too: "B.Tech", "M.Sc" and "B.Com" read as addresses. A later allowlist of
+    degree names may let them through; until then the rules' digest is shown for such a capture. The other
     patterns in `core/ai` use none of these for a check; `SensitivityRules` (`core/store`), which the parser also asks, does use
     `\b` and is left for its own change.
   - The cases where the two engines could differ live in one list, `DigestParserCases` (in `core` main, since `internal` cannot
