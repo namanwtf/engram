@@ -53,10 +53,11 @@ object AiTrust {
 }
 
 /**
- * The client side of the AI provider role (spec/cosmos-link-v1-ai.md). Every use starts from a tap: the provider is found in the package
- * manager, checked (meta-data, package and signing certificate against the pinned entry), bound with its explicit component, asked
- * once, and unbound straight after. Nothing is held between uses, nothing runs in the background, and a binding never lasts more than
- * [AiProtocol.MAX_HOLD_MS]. [candidates] are the places a provider may be ([AiTrust.providers]; tests pass their own). [action] is
+ * The client side of the AI provider role (spec/cosmos-link-v1-ai.md). A tap's request ([generate], [info]): the provider is found in
+ * the package manager, checked (meta-data, package and signing certificate against the pinned entry), bound with its explicit
+ * component, asked once, and unbound straight after; such a binding never lasts more than [AiProtocol.MAX_HOLD_MS]. The digests of
+ * captures ([batch], D390) bind once for up to twenty requests while Engram is open, and let go the moment it leaves the foreground or
+ * locks. Nothing is held between uses and nothing runs in the background. [candidates] are the places a provider may be ([AiTrust.providers]; tests pass their own). [action] is
  * the Cosmos Link action; only the instrumented tests pass another one, for the debug build's fake provider, which must not be a
  * second Link service of Engram's package (a package has exactly one).
  */
@@ -132,6 +133,122 @@ class AiClient(
         val (r, handedOver) = exchange(found, hold, plan.request, mayHandOver, onHandedOver)
         val outcome = r.then { raw -> withContext(Dispatchers.Default) { AiFlow.finish(plan, raw) } }
         return Sent(found.packageName, outcome, handedOver)
+    }
+
+    /**
+     * One binding for many requests (D390): Atom is found and checked, bound with its explicit component, checked again, asked
+     * `initialize` and `ai.info` once, and then [block] makes its requests through the [Batch], one at a time. The binding is let go
+     * when [block] returns, fails or is cancelled (Engram went to the background, locked, or the switch was turned off), and at the
+     * latest after [holdMs]. Every D112 guarantee of a single request holds for each request of the batch: the certificate is checked
+     * again right before each, a request that Engram stopped waiting for never sends its data (the abandoned mark), and the binder
+     * calls run on the two [CALL_THREADS]. An Atom whose `ai.info` lists no model on this phone is not asked at all
+     * ([AiErrorKind.CLOUD_REFUSED]: not set up for on-device AI).
+     */
+    suspend fun <T> batch(holdMs: Long = BATCH_HOLD_MS, block: suspend (Batch) -> T): AiOutcome<T> {
+        val found = when (val f = locate()) { is AiOutcome.Ok -> f.value; is AiOutcome.Err -> return f }
+        val connected = CompletableDeferred<IBinder?>()
+        val conn = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName, service: IBinder) { connected.complete(if (name == found.component) service else null) }
+            override fun onServiceDisconnected(name: ComponentName) { connected.complete(null) }
+            override fun onBindingDied(name: ComponentName) { connected.complete(null) }
+            override fun onNullBinding(name: ComponentName) { connected.complete(null) }
+        }
+        val bound = try { context.bindService(Intent(action).setComponent(found.component), conn, Context.BIND_AUTO_CREATE) } catch (_: SecurityException) { false }
+        if (!bound) { runCatching { context.unbindService(conn) }; return AiOutcome.Err(AiErrorKind.BIND_FAILED) }
+        val b = Batch(found)
+        try {
+            return withTimeoutOrNull(holdMs) {
+                val binder = withTimeoutOrNull(INFO_HOLD_MS) { connected.await() } ?: return@withTimeoutOrNull AiOutcome.Err(AiErrorKind.BIND_FAILED)
+                verifyAgain(found)?.let { return@withTimeoutOrNull AiOutcome.Err(it) }
+                b.binder = ICosmosProvider.Stub.asInterface(binder)
+                val init = b.call(AiProtocol.initializeRequest(AiFlow.INIT_ID, BuildConfig.VERSION_NAME), INFO_HOLD_MS)
+                when (init) {
+                    is AiOutcome.Err -> return@withTimeoutOrNull init
+                    is AiOutcome.Ok -> initError(init.value)?.let { return@withTimeoutOrNull AiOutcome.Err(it) }
+                }
+                val info = when (val r = b.call(AiProtocol.infoRequest(AiFlow.CALL_ID), INFO_HOLD_MS)) {
+                    is AiOutcome.Err -> return@withTimeoutOrNull r
+                    is AiOutcome.Ok -> withContext(Dispatchers.Default) { AiProtocol.parseInfo(r.value, AiFlow.CALL_ID) }
+                }
+                when (info) {
+                    is AiOutcome.Err -> info
+                    is AiOutcome.Ok -> if (info.value.onDevice.isEmpty()) AiOutcome.Err(AiErrorKind.CLOUD_REFUSED) else {
+                        b.info = info.value
+                        AiOutcome.Ok(block(b))
+                    }
+                }
+            } ?: AiOutcome.Err(AiErrorKind.DEADLINE)
+        } finally {
+            // first close the batch (a request still in line, or a late answer, sends nothing more), then unbind
+            b.close()
+            runCatching { context.unbindService(conn) }
+        }
+    }
+
+    /**
+     * The requests of one [batch]. [generate] is the single request's [generate] over the batch's binding: it checks the certificate
+     * again, writes the audit row through [beforeSend] before anything goes, asks [mayHandOver] right before the data goes, and gives
+     * up at [deadlineMs]; a request given up on is abandoned and never sends its data afterwards.
+     */
+    inner class Batch internal constructor(private val found: Found) {
+        val provider get() = found.packageName
+        /** What Atom said it has; set before the batch's block runs. */
+        lateinit var info: AiInfo
+            internal set
+        internal var binder: ICosmosProvider? = null
+        private val lock = Any()
+        private var closed = false
+
+        internal fun close() = synchronized(lock) { closed = true }
+
+        /** One binder call within [waitMs], or an error; nothing is called once the batch is closed. */
+        internal suspend fun call(request: String, waitMs: Long, beforeCall: () -> AiErrorKind? = { null }): AiOutcome<String> {
+            val p = binder ?: return AiOutcome.Err(AiErrorKind.BIND_FAILED)
+            val abandoned = java.util.concurrent.atomic.AtomicBoolean(false)
+            val d = calls.async {
+                val stop = synchronized(lock) { if (closed || abandoned.get()) AiErrorKind.DEADLINE else beforeCall() }
+                if (stop != null) return@async AiOutcome.Err(stop)
+                try {
+                    p.call(request)?.let { AiOutcome.Ok(it) } ?: AiOutcome.Err(AiErrorKind.BAD_RESPONSE)
+                } catch (_: DeadObjectException) {
+                    AiOutcome.Err(AiErrorKind.GONE)
+                } catch (_: RemoteException) {
+                    AiOutcome.Err(AiErrorKind.GONE)
+                } catch (_: RuntimeException) {
+                    AiOutcome.Err(AiErrorKind.FAILED)
+                }
+            }
+            try {
+                return withTimeoutOrNull(waitMs) { d.await() } ?: AiOutcome.Err(AiErrorKind.DEADLINE)
+            } finally {
+                // under the batch's lock, so a call that has not started yet sees it before it hands anything over
+                synchronized(lock) { abandoned.set(true) }
+                d.cancel()
+            }
+        }
+
+        suspend fun generate(
+            plan: AiPlan,
+            deadlineMs: Long = AiProtocol.DEADLINE_MS,
+            beforeSend: suspend (provider: String) -> AiErrorKind? = { null },
+            mayHandOver: () -> Boolean = { true },
+            onHandedOver: () -> Unit = {},
+        ): Sent<AiAnswer> {
+            verifyAgain(found)?.let { return Sent(found.packageName, AiOutcome.Err(it), false) }
+            beforeSend(found.packageName)?.let { return Sent(found.packageName, AiOutcome.Err(it), false) }
+            var handedOver = false
+            val r = call(plan.request, (deadlineMs + CALL_MARGIN_MS).coerceAtMost(AiProtocol.MAX_HOLD_MS)) {
+                if (!mayHandOver()) AiErrorKind.FORGOTTEN else { handedOver = true; onHandedOver(); null }
+            }
+            val outcome = r.then { raw -> withContext(Dispatchers.Default) { AiFlow.finish(plan, raw) } }
+            return Sent(found.packageName, outcome, synchronized(lock) { handedOver })
+        }
+    }
+
+    /** The package checked again now that it is used: it could have been replaced since it was found. Null when it still passes. */
+    private suspend fun verifyAgain(found: Found): AiErrorKind? = withContext(Dispatchers.IO) {
+        val app = candidates().firstOrNull { it.packageName == found.packageName }
+        if (app == null) AiErrorKind.CERT_MISMATCH else verify(context.packageManager, app)
     }
 
     private inline fun <A, B> AiOutcome<A>.then(f: (A) -> AiOutcome<B>): AiOutcome<B> = when (this) { is AiOutcome.Ok -> f(value); is AiOutcome.Err -> this }
@@ -218,6 +335,13 @@ class AiClient(
         private val RANK = listOf(AiErrorKind.NOT_INSTALLED, AiErrorKind.NO_AI, AiErrorKind.UNVERIFIED, AiErrorKind.CERT_MISMATCH)
         const val INFO_HOLD_MS = 10_000L
         private const val BIND_MARGIN_MS = 5_000L
+        /** What a request of a batch waits beyond the deadline it gave Atom (the answer still has to cross the binder). */
+        private const val CALL_MARGIN_MS = 2_000L
+        /**
+         * The longest a batch keeps Atom bound: twenty requests of 30 seconds and the set-up. In practice it ends far sooner: when its
+         * requests are done, or the moment Engram goes to the background or locks (D390).
+         */
+        const val BATCH_HOLD_MS = 11 * 60_000L
 
         /**
          * Two daemon threads for every binder call to a provider, in the whole process. A binder call cannot be interrupted, so a

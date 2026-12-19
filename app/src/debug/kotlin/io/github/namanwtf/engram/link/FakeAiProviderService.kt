@@ -23,7 +23,8 @@ import java.util.concurrent.atomic.AtomicInteger
 class FakeAiProviderService : Service() {
     /** SLOW: a slow `ai.generate`; SLOW_INIT: a slow `initialize` (8 s each). */
     /** [CLOUD_REFUSED]: an Atom with no on-device model, refusing an `on_device_only` request. */
-    enum class Mode { ANSWER, CLOUD_ANSWER, CLOUD_REFUSED, BUSY, SLOW, SLOW_INIT }
+    /** [DIGEST]: answers with the lines of a capture's digest (D390); [NO_LOCAL]: `ai.info` lists only a cloud model. */
+    enum class Mode { ANSWER, CLOUD_ANSWER, CLOUD_REFUSED, BUSY, SLOW, SLOW_INIT, DIGEST, NO_LOCAL }
 
     companion object {
         /** Its own action (debug manifest), so it is never a second Cosmos Link service of Engram's package. */
@@ -58,10 +59,10 @@ class FakeAiProviderService : Service() {
                 "ai.info" -> result(buildJsonObject {
                     put("v", 1)
                     put("models", buildJsonArray {
-                        add(buildJsonObject { put("id", "fake-local"); put("name", "Fake Local"); put("where", "on_device") })
+                        if (mode != Mode.NO_LOCAL) add(buildJsonObject { put("id", "fake-local"); put("name", "Fake Local"); put("where", "on_device") })
                         add(buildJsonObject { put("id", "fake-cloud"); put("name", "Fake Cloud"); put("where", "cloud"); put("provider", "Example AI") })
                     })
-                    put("default", "fake-local")
+                    put("default", if (mode == Mode.NO_LOCAL) "fake-cloud" else "fake-local")
                     put("accepts", buildJsonArray { add(JsonPrimitive("text")) })
                 })
                 "ai.generate" -> when (mode) {
@@ -74,6 +75,12 @@ class FakeAiProviderService : Service() {
                         put("error", buildJsonObject { put("code", -32011); put("message", "no on-device model"); put("data", buildJsonObject { put("v", 1); put("name", "cloud_refused") }) })
                     }.toString()
                     Mode.SLOW -> { Thread.sleep(8_000); result(buildJsonObject { put("v", 1); put("text", "late"); put("where", "on_device") }) }
+                    Mode.DIGEST -> result(buildJsonObject {
+                        put("v", 1)
+                        put("text", "Title: Flight to Pune\nSummary: A flight to Pune on Friday at 9:40.\nTo-do: Pack the charger")
+                        put("model", "Fake Local")
+                        put("where", "on_device")
+                    })
                     else -> {
                         val data = (args?.get("data") as? JsonArray).orEmpty().map { it.jsonObject }
                         val first = data.firstOrNull()

@@ -12,6 +12,8 @@ import io.github.namanwtf.engram.core.ai.AiProtocol
 import io.github.namanwtf.engram.core.ai.AiSettings
 import io.github.namanwtf.engram.core.ai.AiTask
 import io.github.namanwtf.engram.core.ai.AiWhere
+import io.github.namanwtf.engram.core.ai.DigestParser
+import io.github.namanwtf.engram.core.ai.DigestWork
 import io.github.namanwtf.engram.core.extract.Direction
 import io.github.namanwtf.engram.core.link.PinnedApp
 import io.github.namanwtf.engram.core.model.CaptureSource
@@ -29,6 +31,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -245,6 +248,90 @@ class AiClientInstrumentedTest {
         assertFalse(handed.get())
         onlyInitialize()
         awaitUnbound()
+    }
+
+    // ---- the digests' batch (D390): one binding, many requests, let go at once ----------------------------------------------------
+
+    private fun digestPlan(i: Item): AiPlan = (DigestWork.plan(i, AiSettings(on = true)) as AiOutcome.Ok).value
+
+    private fun count(method: String) = FakeAiProviderService.received.count { it.contains(method) }
+
+    @Test fun aBatchBindsOnceForManyRequests() = runBlocking {
+        FakeAiProviderService.mode = FakeAiProviderService.Mode.DIGEST
+        val notes = listOf(item("A1", "Flight to Pune on Friday at 9:40"), item("B2", "Hotel near the station"), item("C3", "Dinner with Riya"))
+        val r = client(pinned()).batch { b ->
+            assertEquals(1, FakeAiProviderService.bound.get())
+            assertEquals("fake-local", b.info.onDevice.single().id)
+            notes.map { b.generate(digestPlan(it), deadlineMs = 5_000) }
+        }
+        val sent = (r as AiOutcome.Ok).value
+        assertTrue(sent.all { it.handedOver && it.outcome is AiOutcome.Ok })
+        assertNotNull(DigestParser.parse((sent.first().outcome as AiOutcome.Ok).value.text))
+        assertEquals(1, count("\"initialize\""))
+        assertEquals(1, count("\"ai.info\""))
+        assertEquals(3, generates().size)
+        assertTrue(generates().all { it.contains("\"privacy\":\"on_device_only\"") && !it.contains("allow_cloud") })
+        awaitUnbound()
+    }
+
+    @Test fun aBatchRequestStopsAtItsDeadline() = runBlocking {
+        FakeAiProviderService.mode = FakeAiProviderService.Mode.SLOW
+        val started = System.currentTimeMillis()
+        val r = client(pinned()).batch { b -> b.generate(digestPlan(items[0]), deadlineMs = 500) }
+        assertEquals(AiErrorKind.DEADLINE, ((r as AiOutcome.Ok).value.outcome as AiOutcome.Err).error.kind)
+        assertTrue(System.currentTimeMillis() - started < 7_900)
+        awaitUnbound()
+    }
+
+    @Test fun aBatchIsLetGoAtOnceWhenEngramLocksOrLeaves() = runBlocking {
+        // the queue's coroutine is cancelled on lock, on leaving the foreground, and when the switch is turned off
+        FakeAiProviderService.mode = FakeAiProviderService.Mode.SLOW
+        val handed = java.util.concurrent.atomic.AtomicInteger(0)
+        val job = launch(Dispatchers.Default) {
+            client(pinned()).batch { b ->
+                for (i in items.filter { it.sensitivity != Sensitivity.SENSITIVE }) b.generate(digestPlan(i), deadlineMs = 20_000, onHandedOver = { handed.incrementAndGet() })
+            }
+        }
+        val until = System.currentTimeMillis() + 5_000
+        while (generates().isEmpty() && System.currentTimeMillis() < until) delay(20)
+        job.cancelAndJoin()
+        awaitUnbound()
+        Thread.sleep(9_000) // past the slow answer: the second capture must still not have been sent
+        assertEquals(1, generates().size)
+        assertEquals(1, handed.get())
+    }
+
+    @Test fun aBatchTakesCloudRefusedAsNotSetUp() = runBlocking {
+        FakeAiProviderService.mode = FakeAiProviderService.Mode.CLOUD_REFUSED
+        val r = client(pinned()).batch { b -> b.generate(digestPlan(items[0])) }
+        assertEquals(AiErrorKind.CLOUD_REFUSED, ((r as AiOutcome.Ok).value.outcome as AiOutcome.Err).error.kind)
+        assertTrue(DigestWork.stopsBatch(AiErrorKind.CLOUD_REFUSED))
+        awaitUnbound()
+    }
+
+    @Test fun anAtomWithNoOnDeviceModelIsAskedNothing() = runBlocking {
+        FakeAiProviderService.mode = FakeAiProviderService.Mode.NO_LOCAL
+        var ran = false
+        val r = client(pinned()).batch { ran = true }
+        assertEquals(AiErrorKind.CLOUD_REFUSED, (r as AiOutcome.Err).error.kind)
+        assertFalse(ran)
+        assertTrue(generates().isEmpty())
+        awaitUnbound()
+    }
+
+    @Test fun aCloudAnswerInABatchIsRefused() = runBlocking {
+        FakeAiProviderService.mode = FakeAiProviderService.Mode.CLOUD_ANSWER
+        val r = client(pinned()).batch { b -> b.generate(digestPlan(items[0])) }
+        val e = ((r as AiOutcome.Ok).value.outcome as AiOutcome.Err).error
+        assertEquals(AiErrorKind.PRIVACY_BROKEN, e.kind)
+        assertEquals(AiWhere.CLOUD, e.where)
+        awaitUnbound()
+    }
+
+    @Test fun aBatchWithAnotherKeyBindsNothing() = runBlocking {
+        val r = client(pinned(setOf("0".repeat(64)))).batch { }
+        assertEquals(AiErrorKind.CERT_MISMATCH, (r as AiOutcome.Err).error.kind)
+        assertTrue(FakeAiProviderService.received.isEmpty())
     }
 
     @Test fun engramHasExactlyOneCosmosLinkService() {
