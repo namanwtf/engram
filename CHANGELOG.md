@@ -4,7 +4,9 @@
 
 - Fewer pages, as in Essential Space: the Day page, the person pages and the Open loops page are gone. A person's name on a capture
   searches for them. Under "Why Engram noticed this", ⋯ next to a person offers "About someone else", "This is not a person" and
-  "Forget this person". The brief's day line opens Captures, and "N more in Tasks" opens For you. Calls and places stay, with
+  "Forget this person". The brief's day line opens Captures, and "N more in Tasks" opens For you. Tasks on Home now also lists missed calls
+  you have not returned ("Call back Mom") and questions you asked someone ("You asked Arjun: …"); tap the circle to mark one done,
+  with Undo. "Forget this person" says how many captures its switch would forget. Calls and places stay, with
   their own pages and the "Name this place?" card on Home. What others owe you still shows on each capture, under Why.
 - After a screenshot, a silent notification says "Screenshot kept" for 20 seconds, with "Add a note" and "Add voice". What you add
   joins that screenshot: your words become its note, your voice note plays on its page and its transcript becomes its text. The

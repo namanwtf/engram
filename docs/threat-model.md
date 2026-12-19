@@ -746,7 +746,10 @@ times only in the plain preferences, so someone who can read app data learns whe
 
 **Open loops and people (D180 to D186).** The open loops page and the person pages are gone (D340); the loops stay in the brief, what
 others owe the owner stays on each capture under Why, and a person's corrections (about someone else, not a person, forget them)
-are under Why on a capture that mentions them (D341), with the same store calls and audit rows. The loops are views over what is already in the vault; they add no source, no permission,
+are under Why on a capture that mentions them (D341), with the same store calls and audit rows. Missed calls not returned and
+questions the owner asked are rows of TASKS on Home (D340), read for that screen only: anyone who sees the unlocked Home sees who
+called and was not called back, as the open loops page showed before; neither becomes a card, and a test checks that Cosmos Link's
+`cards.list`, `memory.search` and `memory.get` show nothing of them. The loops are views over what is already in the vault; they add no source, no permission,
 no network and no background work, and post nothing. A missed call becomes a loop only on the owner's screen: it is joined to a person
 at read time (calls stay out of the graph, D142), marked local-only, has no card, and no Cosmos Link tool or AI request reads loops
 (a test checks `cards.list` with a missed call open). Missed calls come only to a caller that asks for local-only loops

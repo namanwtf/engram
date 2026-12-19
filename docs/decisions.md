@@ -2455,14 +2455,25 @@ so does Home's "name a place" card; only the Day page that gathered them goes. W
 - A capture's date pill is a plain pill, no longer a link to its day.
 - The brief: its day line ("Today you ...", a `LineRef.Page` with the day prefix) opens Home's Captures tab with every capture;
   the "Open today" row of the night review goes; "N more" under the loops (past the first ten) reads "N more in Tasks" and opens
-  For you. Not equal: For you's TASKS lists the owner's own open promises, so a loop the owner is owed (or a missed call) past the
-  tenth is seen only on its capture, under Why ("others owe you" stays there, unchanged), and in the next brief.
+  For you.
+- Every open loop keeps a list on Home, also with the briefs off (their default for new installs). TASKS already had replies owed
+  (the reply-owed card), the owner's promises, and promises owed to the owner once their date has passed (the follow-up card); "others
+  owe you" also stays on each capture, under Why. The two kinds no card stands for now get their own rows in TASKS
+  (`OpenLoops.forTasks`): a missed call not returned ("Call back Mom", under it how many missed calls and when the last was) and a
+  question the owner asked ("You asked Arjun: the plumber's number", under it when). A loop whose capture already has a card on Home
+  is left to that card. They sort with the other tasks (due time first, then the ranking; they have neither, so they come after
+  what is due) and count in the headline and in "N more". A tap opens the capture; the circle is the loop's own Done (the capture
+  marked done, D183) with Undo, which puts back the capture's state, its cards and the loop's mark (`OpenLoops.doneWithUndo`,
+  `CardEngine.undoDone`). After two weeks with nothing either way the row says "Probably done?" and goes a week later (D183).
+  These rows are read only for Engram's own screen: a missed call stays local (D142), neither is a card, and nothing of them reaches
+  Cosmos Link (`TaskLoopsTest`: `cards.list`, `memory.search` and `memory.get` of another app with every data class).
 - A place saved with the Activity (`NavState`) that names a gone page (`d:`, `p:`, `l:`) is dropped when read, so a restored
   window shows what it was opened from (a capture) or Home. A brief notification opens its brief as before; a reminder its capture.
 The saved navigation state now holds only capture ids, Settings pages and a brief's kind and date: no date of a day open and no
 person id. Removed with the pages: 125 strings that nothing uses any more (checked with a scan of the code and resources), and the
-`day-*`, `person-*` and `loops-*` pictures. Pictures changed: `brief-night-*` (no "Open today"), `item-todos-*` (the person is a link,
-the date plain), `search-unfolded-*`; added: `item-why-person-*`. Tests: `NavStateTest` (a place saved on a gone page comes back on
+`day-*`, `person-*` and `loops-*` pictures. Pictures changed: the For you pictures (`home-*`, the two loop rows in
+TASKS), `brief-night-*` (no "Open today"), `item-todos-*` (the person is a link,
+the date plain), `search-unfolded-*`; added: `item-why-person-*`. Tests: `TaskLoopsTest`, `ForYouPartsTest`, `NavStateTest` (a place saved on a gone page comes back on
 what it was opened from; `home()` closes what is open), `BriefSnoozeTest` (the brief's Tomorrow, moved from `LoopsModelTest`). Not
 verified on the phone: a window restored by Android after an update from a version with the Day page open.
 
@@ -2470,8 +2481,8 @@ verified on the phone: a window restored by Android after an update from a versi
 its corrections now sit in a ⋯ menu on each person row under Why on a capture that mentions them (the row itself searches, D340;
 its unlink button stays): "About someone else" (this capture's mention moves to another name: `People.split`, not offered on a
 local-only capture, as before), "This is not a person" (`People.notAPerson`: hidden and never made again; the captures stay) and
-"Forget this person" (`Forgetter.forgetEntity`, with a switch, off by default, to forget every capture that mentions them too; the
-same cascade as before, which also takes their name off their calls, D184). They are the store's existing calls, with their audit
+"Forget this person" (`Forgetter.forgetEntity`, with a switch, off by default, to also forget the captures that mention them; the
+switch says how many, counted as the forget counts them, `Forgetter.countItemsOf`, and is not shown for none; the same cascade as before, which also takes their name off their calls, D184). They are the store's existing calls, with their audit
 rows (`person_split`, `person_rejected`, no names); no new write. Dropped with the page: "Rename" and "Merge" of a person (a
 fact's person can still be renamed from the capture, which may merge two, as before), the page's "important" switch (important
 people are still set on "What matters to me", Settings > Extras, D170), the person's header and their "Open with" and paged
