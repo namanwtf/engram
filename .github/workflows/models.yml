@@ -1,0 +1,95 @@
+name: Models
+
+# Pin and verify the model files (docs/models.md, docs/decisions.md D380 to D385). Started by hand only: Actions > Models > Run
+# workflow, or `gh api repos/<owner>/<repo>/actions/workflows/models.yml/dispatches -f ref=<branch>`.
+#
+# It downloads every file that models.json names, from its fixed-revision link, on GitHub's runner (the app never downloads: it has
+# no INTERNET permission). For each file it records the size and SHA-256, checks them against what the publisher's API states and
+# against any pin already in models.json, then imports the files into the debug app on an emulator and runs the real-model tests
+# (annotation RealModels) on the fixtures in app/src/androidTest/assets/fixtures. Everything goes into one artifact:
+# results.json, models.pinned.json (models.json with the measured pins filled in), the test output and what the tests logged.
+# It commits, pushes and opens nothing: the owner reviews the artifact and copies the pins into the repository.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: models-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  models:
+    name: Fetch, measure and test the model files
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      OUT: ${{ github.workspace }}/build/models
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Script tests
+        run: |
+          python3 -I tools/models/test_fetch.py
+          python3 -I tools/models/test_instrument_summary.py
+
+      # No cache: the point of the run is to fetch the files from their publishers and measure them afresh.
+      - name: Download, measure and check every model file
+        env:
+          # read-only, sent only to api.github.com to read the publisher's hash of a file hosted on GitHub
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 -I tools/models/fetch.py \
+            --catalog core/src/main/resources/io/github/namanwtf/engram/core/models/models.json --out "$OUT"
+
+      # GitHub's Linux runners expose KVM, but only root can open it until this rule is added.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+
+      - name: Android SDK platform
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"
+
+      - name: Build the app and test APKs
+        run: tools/ci/retry_on_download_error.sh ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+
+      # 4 GB, so whisper-base (2,700 MB floor) is offered; the RAM figures logged are this x86_64 emulator's, not a phone's.
+      - name: Real-model tests on the emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          profile: pixel_6
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: tools/models/run_on_emulator.sh "$OUT"
+
+      - name: Upload the measurements and the proposed pins
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: model-pins-${{ github.run_id }}
+          path: |
+            build/models/results.json
+            build/models/models.pinned.json
+            build/models/instrument.txt
+            build/models/instrument.summary.json
+            build/models/real-models.log
+            build/models/logcat.txt
+          if-no-files-found: warn
+          retention-days: 30
