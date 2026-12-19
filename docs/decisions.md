@@ -2488,3 +2488,33 @@ rows (`person_split`, `person_rejected`, no names); no new write. Dropped with t
 fact's person can still be renamed from the capture, which may merge two, as before), the page's "important" switch (important
 people are still set on "What matters to me", Settings > Extras, D170), the person's header and their "Open with" and paged
 "Recent". Pictures: `item-why-person-*`. Not verified on the phone: the menu with TalkBack and at 200 % font.
+
+## 2026-12-19 (proposal: the AI provider reads pictures and voice)
+
+**D360. A proposal, not a change: Atom could read the text in pictures and transcribe voice notes (plan PR 13).** New file
+`spec/proposals/cosmos-link-v1-ai-media.md`, status Proposed. The agreed contract does not change: sections 1 to 4 of
+`spec/cosmos-link-v1-ai.md`, the base contract and the AIDL are untouched. Only a pointer is added to the addendum's section 5, which
+describes Engram and is informative. In short:
+- `ai.info` gains `can` (at the top level and on each model) and `image` and `audio` in `accepts`.
+- Two methods, `ai.read_text` and `ai.transcribe`, both `on_device_only` only. Any other `privacy` is `-32602`, because these are
+  the person's own pictures and recordings.
+- One new error, `-32014 unsupported_media`.
+- The provider's duties are those of the addendum, read for files: the file is untrusted and decoded with limits, the text read is
+  data, nothing is kept, the log holds no content, and there are no tools.
+
+The file is not put in the request. The request carries a one-time capability URI (`engram://file/<id>?once=<128-bit token>`),
+and the provider fetches it with the caller's existing `open(uri)`. Engram accepts a token once, only until the request's deadline,
+only from the package and certificate it sent the request to, and only for that file. A wrong, used or expired token is answered as
+an unknown file. Each token is audited without content. This keeps the 256 KB limit and the AIDL as they are.
+
+Rejected:
+- A new AIDL method with a file descriptor: it changes the shared AIDL, and older providers fail unclearly.
+- A `content://` URI with a permission grant: a second exported way into Engram.
+- base64 in the message: too large.
+
+The proposal says plainly that a screenshot's sensitivity is known only after its text is read. So the provider may read a
+one-time code or a card number once; that is why it must be on the phone and keep nothing. Until Atom's owner accepts it, Engram
+builds nothing for it: no client code, no token, no new path in `open`. Engram keeps reading with its own models (docs/models.md).
+Once accepted, a follow-up change adds the client behind `ai.info`'s `can`. Engram then prefers Atom and keeps its own reading as
+the fallback, and both copies of the addendum are updated together. Not verified: anything on Atom's side, and whether a nested
+bind from the provider back to Engram's Link service, during Engram's own call, fits the deadline on the owner's phone.
