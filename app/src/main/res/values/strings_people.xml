@@ -8,5 +8,9 @@
     <!-- a name on a capture: a tap searches for it (D340) -->
     <string name="links_search">Search for %1$s</string>
     <string name="links_person_more">More about %1$s</string>
-    <string name="person_forget_with_captures">Also forget every capture that mentions them</string>
+    <!-- the switch of "Forget this person", with the number of captures it would forget (D341) -->
+    <plurals name="person_forget_items">
+        <item quantity="one">Also forget the %1$d capture that mentions them</item>
+        <item quantity="other">Also forget the %1$d captures that mention them</item>
+    </plurals>
 </resources>

@@ -15,11 +15,13 @@ import androidx.compose.material.icons.outlined.PersonOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -115,13 +117,16 @@ private fun LinkRow(v: LinkView, d: ItemDetail, model: ItemActions, onSearch: (S
         )
         PersonDialog.FORGET -> {
             var withItems by remember { mutableStateOf(false) }
+            // the number the switch forgets, as the forget will count it (D341); the switch shows once it is known, and not for none
+            val captures by produceState<Int?>(null, personId) { value = model.capturesOf(personId) }
             CalmDialog(
                 stringResource(R.string.person_forget_title, name), close,
                 buttons = dialogButtons(stringResource(R.string.action_forget), onConfirm = { close(); model.forgetPerson(personId, withItems) }, onCancel = close, destructive = true),
             ) {
                 DialogText(stringResource(R.string.person_forget_body))
-                GroupCard(Modifier.padding(vertical = 4.dp)) {
-                    SwitchRow(title = stringResource(R.string.person_forget_with_captures), checked = withItems, onCheckedChange = { withItems = it })
+                val n = captures
+                if (n != null && n > 0) GroupCard(Modifier.padding(vertical = 4.dp)) {
+                    SwitchRow(title = pluralStringResource(R.plurals.person_forget_items, n, n), checked = withItems, onCheckedChange = { withItems = it })
                 }
             }
         }

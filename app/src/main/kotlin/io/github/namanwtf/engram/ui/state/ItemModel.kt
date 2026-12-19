@@ -231,6 +231,8 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
         }
     }
 
+    override suspend fun capturesOf(personId: String): Int? = c.store { forgetter.countItemsOf(personId) }
+
     override fun forgetPerson(personId: String, withItems: Boolean) {
         scope.launch { c.changeAndSay(R.string.msg_forgotten, R.string.msg_forget_failed) { forgetter.forgetEntity(personId, withItems) } }
     }

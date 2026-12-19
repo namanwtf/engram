@@ -40,6 +40,8 @@ interface ItemActions {
     fun notAPerson(personId: String) {}
     /** "Forget this person", and with [withItems] every capture that mentions them. */
     fun forgetPerson(personId: String, withItems: Boolean) {}
+    /** How many captures "Forget this person" with its switch on would forget; null while it cannot be read (locked). */
+    suspend fun capturesOf(personId: String): Int? = null
     fun setSensitivity(id: String, s: Sensitivity)
     fun clearDue(id: String)
     /** The edit sheet: the person's title, one-line summary and text (D103: a title or summary they write is never replaced). */
