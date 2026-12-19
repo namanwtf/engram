@@ -47,6 +47,7 @@ class BriefNotifier(private val context: Context) : BriefPoster {
             val nm = context.getSystemService(NotificationManager::class.java) ?: return
             nm.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.brief_channel), NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = context.getString(R.string.brief_channel_about)
+                // Asked for, but Android keeps this for the system and the person; the notification's own visibility is what counts.
                 lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
             })
         }
