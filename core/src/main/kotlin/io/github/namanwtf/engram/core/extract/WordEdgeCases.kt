@@ -33,6 +33,16 @@ object WordEdgeCases {
         RuleExtractor.digest(t, ExtractionContext(NOW, ZONE, Direction.SELF, null)).summary.joinToString(" | ")
     }
 
+    private fun secret(name: String, text: String, expected: Boolean) =
+        Case(name, text, expected.toString()) { SecretWords.hasSecretCode(it).toString() }
+
+    private fun callNumber(name: String, number: String, expected: String) =
+        Case(name, number, expected) { CallRules.sensitivity(it, null).wire }
+
+    /** What masking leaves, with each blanked character shown as "_". */
+    private fun masked(name: String, text: String, expected: String) =
+        Case(name, text, expected) { t -> Masking.mask(t).mapIndexed { i, c -> if (c == ' ' && t[i] != ' ') '_' else c }.joinToString("") }
+
     val all: List<Case> by lazy {
         listOf(
             // the edges themselves
@@ -79,6 +89,19 @@ object WordEdgeCases {
             promise("and, glued to Hindi, opens the clause before will", "ठीक हैand will send the invoice", true),
             promise("and inside a Latin word does not", "a thousand will send the invoice", false),
             digestSummary("a filler word glued to Hindi leaves a deadline's subject", "Exam form theफॉर्म deadline 20 Dec", "Exam form फॉर्म by Sun 20 Dec."),
+            // digits and word characters in the secret-code words (D411): a digit of any script counts where it makes a secret, only
+            // ASCII where it would take one away (a postal PIN, a house number, "% off")
+            secret("a code in grouped Devanagari digits, with the warning", "Don't share it: ४८२ ९१३", true),
+            secret("a password with a Devanagari digit", "Wifi password: घर२०२६", true),
+            secret("the Hinglish warning with Hindi glued on", "Code AB12CD, share mat karnaहै", true),
+            secret("a discount in Devanagari digits is not a coupon's", "५% off today. Don't share this code: AB12CD", true),
+            secret("a discount in ASCII digits is a coupon's", "5% off today. Don't share this code: AB12CD", false),
+            sensitivity("a postal PIN written partly in Devanagari digits is a PIN", "Ship to Flat 4, Andheri, Mumbai - PIN 4०००६९", "sensitive"),
+            sensitivity("a house number in Devanagari digits does not make an address", "Flat ४, Andheri, Mumbai PIN 400069", "sensitive"),
+            sensitivity("a bank's word glued to Hindi keeps a PIN a PIN", "Deliver to Bankनगर, PIN 560001", "sensitive"),
+            sensitivity("an address's postal PIN is not a PIN", "Ship to Flat 4, Andheri, Mumbai - PIN 400069", "personal"),
+            callNumber("a short code in Devanagari digits", "५६७८९", "sensitive"),
+            masked("an address glued to Hindi: only the address is masked", "मेराname@okhdfc पर", "मेरा___________ पर"),
         )
     }
 
