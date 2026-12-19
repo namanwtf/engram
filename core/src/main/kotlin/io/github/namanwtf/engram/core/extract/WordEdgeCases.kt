@@ -88,6 +88,13 @@ object WordEdgeCases {
         shownTexts(t, direction).firstOrNull { secret in it }?.let { "shown in \"$it\"" } ?: "no code"
     }
 
+    /** An address's line: how it is marked, whether it is hidden, the digest's title, and the list's title and line, " | " between. */
+    private fun address(name: String, text: String) = Case(name, text, "personal | false | $text | $text | $text") { t ->
+        val title = RuleExtractor.digest(t, ExtractionContext(NOW, ZONE, Direction.SELF, null)).title
+        listOf(SensitivityRules.classify(t).wire, SecretWords.hides(t, false).toString(), title, SecretWords.titleFrom(t, t), SecretWords.lineFrom(t, t))
+            .joinToString(" | ")
+    }
+
     private fun fallback(name: String, text: String, expected: String) = Case(name, text, expected) { t ->
         val first = t.lineSequence().first()
         SecretWords.titleFrom(first, t) + " | " + SecretWords.lineFrom(t.substringAfter('\n').replace('\n', ' '), t)
@@ -202,6 +209,45 @@ object WordEdgeCases {
             noCode("a Hindi password with its value glued on: no text shows it", "पासवर्डhunter22 है", "hunter22"),
             everyLine("an OTP in capitals glued to a word: no line shows it", "Hi\nYourOTP is 482913", "Sign-in or one-time code |  | "),
             everyLine("a Hindi password with its value glued on: no line shows it", "पासवर्डhunter22 है", " |  | "),
+            // an address's postal PIN, in Hindi or English, is no secret: marked personal, shown as it is (D411)
+            address("a Hindi address with its PIN", "पता: 12 एमजी रोड, बेंगलुरु पिन 560001"),
+            address("a Hindi address with a house and its PIN", "पता: मकान 12, गांधी नगर, जयपुर, पिन: 302001"),
+            address("a Hindi address with its PIN code", "पता: 12 एमजी रोड, बेंगलुरु, पिन कोड 560001"),
+            address("an address with its PIN", "Address: 12 MG Road, Bengaluru, PIN 560001"),
+            address("a delivery address with its PIN", "Delivery to 12 MG Road, Bengaluru PIN 560001"),
+            address("a flat's address with its PIN code", "Flat 4B, MG Road, Bengaluru PIN code 560001"),
+            address("a three-digit flat number on an address", "Flat 482, MG Road, Bengaluru PIN 560001"),
+            address("a three-digit house number on an address", "Ship to House 482, Sector 21, Noida PIN 201301"),
+            sensitivity("a PIN code with no address is a PIN", "PIN code is 482913", "sensitive"),
+            sensitivity("a Hindi bank's PIN is a PIN", "बैंक पिन 560001", "sensitive"),
+            // a CVV, an MPIN or a PIN of three digits (D411)
+            everyLine("a promise to send a CVV", "I'll send you the CVV 482 tonight", "Sign-in or one-time code |  | Send you the CVV", Direction.OUTGOING),
+            everyLine("a question with a CVV", "Send me the card CVV 482?", "Sign-in or one-time code | Riya asked: Send me the card CVV? | Reply to Riya"),
+            noCode("a promise to send a CVV: no text shows it", "I'll send you the CVV 482 tonight", "482", Direction.OUTGOING),
+            noCode("a question with a CVV: no text shows it", "Send me the card CVV 482?", "482"),
+            noCode("an MPIN: no text shows it", "Your MPIN is 482, keep it safe", "482"),
+            secret("two digits after PIN are no secret", "PIN 48 at the gate", false),
+            hides("two digits after PIN are not hidden", "PIN 48 at the gate", false, secretText = false),
+            // a secret's value away from its word, in a text that speaks of one (D411)
+            everyLine("a password asked for, then guessed", "What's the wifi password? Is it Hunter22?",
+                "Riya asked: What's the wifi password? | Riya asked: Is it? | Reply to Riya"),
+            everyLine("a question with two passwords", "Is the password Hunter22 or Hunter23?", "Sign-in or one-time code | Riya asked: Is the password? | Reply to Riya"),
+            everyLine("a Hindi question, then the password", "पासवर्ड क्या है? hunter22?", "Riya ने पूछा: पासवर्ड क्या है? |  | Riya को जवाब दें"),
+            noCode("a password guessed after the question: no text shows it", "What's the wifi password? Is it Hunter22?", "Hunter22"),
+            noCode("the first of two passwords: no text shows it", "Is the password Hunter22 or Hunter23?", "Hunter22"),
+            noCode("the second of two passwords: no text shows it", "Is the password Hunter22 or Hunter23?", "Hunter23"),
+            noCode("a password after a Hindi question: no text shows it", "पासवर्ड क्या है? hunter22?", "hunter22"),
+            hides("times, counts and dates in a secret text are shown", "Valid for 10min, till 5pm on 12Dec, your 2nd try", false),
+            hides("an amount in a secret text is shown", "Pay Rs500 by Friday", false),
+            // other words for a password, and a long one
+            noCode("passwd: no text shows the value", "Can you share the passwd Hunter22 please?", "Hunter22"),
+            noCode("pwd: no text shows the value", "wifi pwd Hunter22", "Hunter22"),
+            noCode("a long password: no text shows it", "Wifi password: CorrectHorseBatteryStaple2026", "CorrectHorseBatteryStaple2026"),
+            noCode("a long password in a promise: no text shows it", "I'll send you the wifi password CorrectHorseBattery2026xy tonight",
+                "CorrectHorseBattery2026xy", Direction.OUTGOING),
+            // the known limits (D411): a value with no digit, and a PIN split in short groups, are shown
+            hides("a password with no digit is shown", "Wifi password: sunshine", false),
+            secret("a PIN in groups of two digits is no code", "I'll send you the PIN 48 21 tomorrow", false),
             // the year a code is not stays ASCII: one in Devanagari digits in a secret text is hidden, as a code would be (D411)
             hides("a year in Devanagari digits in a secret text", "Valid till २०२६", true),
             hides("a year in ASCII digits in a secret text", "Valid till 2026", false),

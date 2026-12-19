@@ -3,6 +3,7 @@ package io.github.namanwtf.engram.core.store
 import io.github.namanwtf.engram.core.extract.Direction
 import io.github.namanwtf.engram.core.extract.GistRules
 import io.github.namanwtf.engram.core.model.ItemKind
+import io.github.namanwtf.engram.core.model.Sensitivity
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -42,6 +43,34 @@ class SecretTodosTest {
         assertTrue(f.store.cards.list().any { it.reason.startsWith("You said you would send you the password") }, f.store.cards.list().toString())
         val item = f.store.getItem(id)!!
         assertEquals("send you the password", f.store.graph.storedPromiseWords(item, "send you the password Hunter22"), "how a rejected promise finds its to-do")
+    }
+
+    @Test fun aPromiseToSendACvvShowsItNowhere() {
+        val f = StoreFixture()
+        val id = f.note("I'll send you the CVV 482 tonight", direction = Direction.OUTGOING, sender = "Riya", kind = ItemKind.MESSAGE)
+        f.clock += 3 * day
+        val shown = f.shown(id)
+        assertTrue(shown.none { "482" in it }, shown.toString())
+        assertEquals(GistRules.SECRET_TITLE, f.store.getItem(id)!!.autoTitle)
+        assertEquals(listOf("send you the CVV"), f.db.query("SELECT what FROM commitments WHERE item_id = ?", listOf(id)) { it.getString(0) })
+    }
+
+    @Test fun aPasswordGuessedAfterTheQuestionShowsNowhere() {
+        val f = StoreFixture()
+        val id = f.note("What's the wifi password? Is it Hunter22?", direction = Direction.INCOMING, sender = "Riya", kind = ItemKind.MESSAGE)
+        f.clock += 2 * day
+        val shown = f.shown(id)
+        assertTrue(shown.none { "Hunter22" in it }, shown.toString())
+    }
+
+    @Test fun anAddressWithItsPinIsShownAsItIs() {
+        val f = StoreFixture()
+        for (text in listOf("पता: मकान 12, गांधी नगर, जयपुर, पिन: 302001", "Flat 4B, MG Road, Bengaluru PIN code 560001")) {
+            val id = f.note(text)
+            val item = f.store.getItem(id)!!
+            assertEquals(Sensitivity.PERSONAL, item.sensitivity, text)
+            assertEquals(text, item.autoTitle)
+        }
     }
 
     @Test fun aToDoStoredWithACodeByOlderRulesLosesItWhenTheGistIsMadeAgain() {
