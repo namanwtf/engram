@@ -39,6 +39,21 @@ object Format {
     /** "Tomorrow, 09:00" or "Fri, 18 Dec, 09:00" for something coming up. */
     fun when_(resources: Resources, ms: Long): String = dayHeading(resources, day(ms)) + ", " + time(ms)
 
+    /** "12 Dec 2026" */
+    fun date(ms: Long): String = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(Instant.ofEpochMilli(ms).atZone(zone()))
+
+    /** When a to-do is due, as on Home: "Fri, 18 Dec, 09:00", or "Fri, 18 Dec" for a due that names a day only (D315), never "00:00". */
+    fun due(resources: Resources, ms: Long, dayOnly: Boolean): String = if (dayOnly) dayHeading(resources, day(ms)) else when_(resources, ms)
+
+    /**
+     * When a to-do is due, in full: "12 Dec 2026, 18:30", or "12 Dec 2026" for a due that names a day only (D315), in the phone's
+     * language as [dayHeading] is.
+     */
+    fun dueFull(ms: Long, dayOnly: Boolean): String {
+        val day = DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.getDefault()).format(Instant.ofEpochMilli(ms).atZone(zone()))
+        return if (dayOnly) day else day + ", " + time(ms)
+    }
+
     /** "2 hours ago", "3 days ago". */
     fun ago(ms: Long, now: Long = clock.millis()): String =
         DateUtils.getRelativeTimeSpanString(ms, now, DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString()

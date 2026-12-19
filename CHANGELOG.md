@@ -30,6 +30,40 @@
   and stops a recording, and that is what TalkBack does. The first time, Engram explains the microphone before Android asks.
 - A second Quick Settings tile, "Engram record", starts a voice note at once.
 - Long-press Engram's icon for Note, Record and Picture shortcuts.
+- A capture's Summary says what it holds, in up to three lines: a booking ("Flight 6E 2134, Bengaluru to Delhi, Mon 14 Dec 9:40.
+  Booking code ABX12K."), what is due ("₹1,240 due by Fri 18 Dec."), a code and until when it is valid, a question someone asked
+  you. Otherwise its first lines. In Hindi when the capture is in Hindi. Older captures get the new lines a few at a time after you
+  unlock.
+- New captures get to-dos from what they say: pay a bill by its date, renew before it expires, submit by the last date, use a
+  coupon before it runs out, web check-in two days before a flight, leave half an hour before an appointment that names a place.
+  English, Hindi and Hinglish ("18 dec tak bill bharna hai"). Not from a quoted reply or a forwarded message, and not on calls and
+  places. At most five on a capture. A code is a to-do only when it is valid until a day, not a time of day. Your own words, ticks
+  and deletions are kept when Engram reads the text again; deleting one keeps the date on the capture. These to-dos are tasks on Home
+  and on the capture only: they make no follow-up card and no open loop, so nothing of them reaches apps linked with Cosmos Link.
+- A capture with a one-time, login or security code is marked sensitive and gets no to-do, no title or line with the code, when the
+  code has one of these near it: OTP, one-time password or code, verification code, security code or PIN, login, sign-in, auth,
+  authentication, access or 2FA code, password, passcode, "do not share it" (or give, tell, send, forward; this, the code, your
+  OTP), "don't share", "never share", ओटीपी, पासवर्ड, "शेयर न करें", "share mat karo"; or it says "use 482910 to sign in",
+  "482910 is your code" or "4829 is the code to log in". A PIN or password given ("Your PIN is 4821", "Card PIN: 4821",
+  "PIN: 482913", "Set the PIN to 482913", "Password: Hunter22", "Wifi password: HOME2026guest", "the password for the router is
+  ZX81Q7") and a PIN that is yours or a card's ("ATM PIN", "UPI PIN", "debit card PIN", "phone PIN") count too.
+  Codes written in groups ("482-913", "123 456") count, and in a short message the words may be on another line. A year is not a
+  code, a shop's coupon that says "don't share this code" or "your code is SAVE20" is still a coupon, and "security", "login" or
+  "verify" next to an ordinary number (a flat, an order, a form) no longer hide anything but a line with the number right after the
+  word. The word PIN still marks a capture sensitive, but an address's PIN code does not: "PIN code" with six digits, or six digits
+  after PIN on a line with an address word or a house number ("Delivery to 12 MG Road, Bengaluru PIN 560001", "Ship to Flat 4,
+  Mumbai - PIN 400069") that names no bank and no phone, locker, door, wifi or other thing with a PIN ("State Bank PIN 482913" and
+  "Gym locker - PIN 482913" are PINs). A code with none of these
+  words near it, or of letters only, is not caught.
+- A to-do due on a day with no time says "By Fri, 18 Dec" on Home and the day alone on the capture, not "00:00", and is not overdue
+  until that day is over.
+- "Your bill was due on 2 Dec" or "Rent was due on 5 Sep", read later, is this year's day gone, not next year's: it makes no to-do
+  and does not name the capture.
+- A due date more than 300 days ahead makes a to-do only when its year is written ("by 20 Nov 2027").
+- "on 20 Dec last year" is last year's 20 December.
+- A promise you confirmed keeps its follow-up after a restore, and after an edit that moves it in the text.
+- A promise you put in your own words is no longer shown twice after a restore (yours and the original words).
+- "Last date 20 Dec" is read as this year's 20 December, not last year's.
 - For you reads like Essential Space, top to bottom:
   - A headline that counts your tasks and events.
   - One suggestion at a time: a source that stopped, your backup words, finishing setup, or old screenshots to review.

@@ -140,6 +140,21 @@ internal object BookingRules {
         return out
     }
 
+    /** How long before a flight its web check-in usually opens (most Indian and international airlines: 48 hours). */
+    const val WEB_CHECK_IN_BEFORE_MS = 48L * 3_600_000
+
+    /**
+     * When the web check-in of a booking opens (D312), or null: only a flight that is still on (no cancelled or delayed status), whose
+     * departure has a clock time (a date alone does not say when the 48 hours start) and is after [nowMs]. Never earlier than [nowMs]:
+     * a flight less than 48 hours away is open already.
+     */
+    fun webCheckInAt(attrs: Map<String, String>, epochMs: Long?, nowMs: Long): Long? {
+        if (attrs[BookingAttrs.TYPE] != "flight" || attrs[BookingExtraAttrs.STATUS] != null) return null
+        val start = attrs[BookingAttrs.START]?.toLongOrNull() ?: epochMs ?: return null
+        if (attrs[DateAttrs.START_PRECISION] != Precision.TIME || start <= nowMs) return null
+        return maxOf(start - WEB_CHECK_IN_BEFORE_MS, nowMs)
+    }
+
     // ---------- anchors ----------
 
     private fun flights(m: String, out: MutableList<Cand>) {

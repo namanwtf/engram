@@ -233,11 +233,13 @@ internal enum class Table(val code: Int, val sqlName: String, val cols: List<Col
     ALIASES(4, "entity_aliases", listOf(Col("entity_id", ColType.TEXT), Col("alias_norm", ColType.TEXT))),
     /**
      * Facts the user confirmed, corrected or rejected, and facts a source stated (a calendar event's start, end, place, attendees),
-     * which no analysis can find again; what the rules found (`extractor:...`) is found again by analysis.
+     * which no analysis can find again; what the rules found (`extractor:...`) is found again by analysis. The rules' fact of a promise
+     * the person judged is written too, so the promise found again keeps its id and stays tied to what the person made of it.
      */
     EXTRACTIONS(5, "extractions", listOf(Col("id", ColType.TEXT), Col("item_id", ColType.TEXT), Col("kind", ColType.TEXT), Col("value", ColType.TEXT),
         Col("span_start", ColType.INT), Col("span_end", ColType.INT), Col("confidence", ColType.REAL), Col("extractor", ColType.TEXT), Col("epoch_ms", ColType.INT, true),
-        Col("attrs", ColType.TEXT), Col("user_state", ColType.TEXT), Col("created_at", ColType.INT)), where = "NOT (user_state = 'auto' AND extractor LIKE 'extractor:%')"),
+        Col("attrs", ColType.TEXT), Col("user_state", ColType.TEXT), Col("created_at", ColType.INT)),
+        where = "NOT (user_state = 'auto' AND extractor LIKE 'extractor:%') OR (kind = 'promise' AND id IN (SELECT extraction_id FROM commitments WHERE user_state != 'auto'))"),
     /** Links the user made or judged, and links from the capture itself (people typed in, the sender); extractor links are re-made. */
     LINKS(6, "links", listOf(Col("id", ColType.TEXT), Col("src_type", ColType.TEXT), Col("src_id", ColType.TEXT), Col("rel", ColType.TEXT), Col("dst_type", ColType.TEXT),
         Col("dst_id", ColType.TEXT), Col("confidence", ColType.REAL), Col("item_id", ColType.TEXT, true), Col("extraction_id", ColType.TEXT, true), Col("how", ColType.TEXT),

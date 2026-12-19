@@ -67,6 +67,16 @@ internal object Masking {
         return sb.toString()
     }
 
+    /**
+     * Where the quoted tail of [text] starts ("On ... wrote:", "-----Original Message-----", an Outlook header block), or the text's
+     * length when there is none. Lines starting with '>' are quoted wherever they are ([isQuotedLine]).
+     */
+    fun quoteStart(text: String): Int =
+        listOf(ORIGINAL, WROTE, FROM_BLOCK).mapNotNull { it.find(g(text))?.range?.first }.minOrNull() ?: text.length
+
+    /** Whether [line] is a quoted line of a reply ("> ..."). */
+    fun isQuotedLine(line: String): Boolean = QUOTED_LINE.matches(line)
+
     /** Blanks everything from the first match of [re] to the end of the text. */
     private fun blankFrom(sb: StringBuilder, text: String, re: Regex) {
         val m = re.find(g(text)) ?: return

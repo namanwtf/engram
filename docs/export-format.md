@@ -131,7 +131,7 @@ a file, a row after the first file, a file for an item that is not in the export
 | 2 | items | id, kind, source, created_at, updated_at, title, text, due_at?, sensitivity, direction, sender?, app?, thread?, event_id, state, source_key?, source_hash?, summary? | all |
 | 3 | entities | id, type, name, norm, created_at, user_state | all (names, renames, merges, rejections) |
 | 4 | entity_aliases | entity_id, alias_norm | all |
-| 5 | extractions | id, item_id, kind, value, span_start, span_end, confidence (double), extractor, epoch_ms?, attrs, user_state, created_at | all except what the rules found and nobody judged (`user_state = 'auto' AND extractor LIKE 'extractor:%'`): so the person's confirmed, corrected and rejected facts, and the facts a source stated (a calendar event's time, place, attendees: extractor `source:calendar`) |
+| 5 | extractions | id, item_id, kind, value, span_start, span_end, confidence (double), extractor, epoch_ms?, attrs, user_state, created_at | all except what the rules found and nobody judged (`user_state = 'auto' AND extractor LIKE 'extractor:%'`): so the person's confirmed, corrected and rejected facts, and the facts a source stated (a calendar event's time, place, attendees: extractor `source:calendar`), and the rules' fact of a promise the person judged (`kind = 'promise'` that a commitment with `user_state != 'auto'` points at). The restore keeps such a promise fact only until the analysis, which keeps its id when it finds it again and deletes it when it does not, so a promise in the person's own words stays tied to it and is not made a second time; an older Engram drops it, as it always did |
 | 6 | links | id, src_type, src_id, rel, dst_type, dst_id, confidence (double), item_id?, extraction_id?, how, created_at, user_state | all except automatic extractor links |
 | 7 | commitments | id, item_id, extraction_id?, direction, entity_id?, what, due_at?, state, confidence (double), created_at, user_state | judged by the user (among them the to-dos written by hand, `kept`, schema 9), or no longer open |
 | 8 | capture_consents | source, enabled, updated_at, detail, identity? | all (per source, per app `notification:<package>`, per calendar `calendar:<id>` with the identity it was given for) |
@@ -177,7 +177,8 @@ Restore goes into a **new, empty memory only** (D92); it never merges and never 
 
 1. Read and check the header; derive the key from the typed phrase and compare the check value (before any vault is made).
 2. Insert events, items (with their source keys), entities, aliases; insert only the extractions, links and commitments the person
-   made or judged, or a source stated (derived rows found in a file are skipped, whoever wrote them); insert the forgotten keys, the
+   made or judged, or a source stated (derived rows found in a file are skipped, whoever wrote them, except an automatic promise
+   fact, which the analysis in step 3 keeps under its id only if it finds it again); insert the forgotten keys, the
    transcripts and the text read from pictures as they are.
 3. Before the first card state (or file, or END): run the same analysis as at capture on every item (facts, links, promises,
    full-text rows, vectors), drop people nothing refers to, and recompute the cards. Imported derived data is never trusted. The

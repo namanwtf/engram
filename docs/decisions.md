@@ -2336,6 +2336,166 @@ switch on screen back to `AppPrefs.HIDE_DEFAULT` (`EngramApp.resetHideInScreensh
 `VaultInstrumentedTest` (after a destroy the key is absent and screenshots are allowed). This came before the extras; it is its own
 change.
 
+## 2026-12-18 (the rules' digest of a capture)
+
+From the plan for bringing Engram closer to Essential Space (its section 4.1 and PR 7): every capture gets a title, a few lines that
+say what it is, and its to-dos, made by Engram's rules on the phone at once, before any model is asked.
+
+**D310. One digest per capture: a title, up to three fact lines, up to five to-dos.** `CaptureDigestRules.of(text, facts, ctx,
+ownTitle, localOnly)` in `:core` returns a `CaptureDigest` (`title`, `summary` lines, `todos`), the shape a later on-device model fills
+too. It runs on the facts the extractor found (fresh, or as kept for the item, so a rejected fact is left out). The lines, in this
+order: each booking that is still on ("Flight 6E 2134, Bengaluru to Delhi, Mon 14 Dec 9:40. Booking code ABX12K."), each deadline
+("₹1,240 due by Fri 18 Dec.", "Code SAVE20, valid till Sun 20 Dec."), each question put to the person ("Riya asked: ..."); with none
+of those, the first two meaningful lines that are not the title. The to-dos: the person's own promises, a reply to each question put
+to them in an incoming message, each deadline (D311), a flight's web check-in and leaving for an appointment (D312); each with an
+optional due time and the span and fact it came from; soonest due first, undated ones last, none twice, at most five, none below
+confidence 0.6, and none due on a day that was over when the capture was made (an old bill read from a screenshot). Text mostly in
+Devanagari gets Hindi words ("₹1,240 का भुगतान करें", "रिया को जवाब दें"); Latin text, English or Hinglish, gets English ones. A call or a
+stay gets nothing (D142). Deterministic: the same text, facts and capture time give the same digest, whatever the clock, the locale
+or the time zone of the phone (tested with the default locale set to Hindi). The rules' time budget of about 300 ms (D19, `Deadline`)
+covers it; out of time, the title and the first lines are made and no to-dos. `RuleExtractor.digest` runs both steps for a text.
+Tests: `CaptureDigestTest` (English, Hindi and Hinglish bookings, bills, coupons, chat questions, promises, plain notes, quoted and
+forwarded mail, one-time passwords, the cap, the confidence floor, determinism). Rules are not called AI anywhere.
+
+**D311. Deadlines, in English, Hindi and Hinglish (`DeadlineRules`).** A date the extractor found is a deadline when the words just
+before it say so ("due", "due on", "last date", "deadline", "expires", "अंतिम तिथि", "भुगतान की तिथि"), or, with an action or a code in
+the sentence, the weaker "by", "before", "till", "valid till", or after it in Hindi and Hinglish ("18 dec tak", "से पहले", "तक"). The
+kind comes from the sentence (and the next one, for "Last date 20 Dec. Submit the form."): a code (`[A-Z0-9]` with a letter, after
+"code", "coupon", "कूपन", in this sentence or the one before), pay ("pay", "bharna", "भुगतान"; with the nearest amount), recharge,
+renew ("renew", "expires", "नवीनीकरण"; the thing named, "insurance"), submit ("submit", "जमा"), else a bare deadline with its subject.
+One deadline per sentence, and one per kind and day ("expires on 20 Dec. Renew before 20 Dec." is one renewal). A deadline in the
+sentence of a promise is no to-do of its own: "I will pay you back by 1 Jan" is the person's promise, and "I will send the papers by
+15 March" from someone else is theirs to do. Not from a quoted
+reply. Not from a sentence (or the one before or after it) holding one of the words of `SecretWords` (D317): no deadline, no code to
+use, no title or line from it. A code is a to-do only when it is valid for the rest of the day after the capture at least and its
+end names a day with no time of day ("valid till 20 Dec"): a code that runs out "at 10:30 pm today" or "till 12 Dec 11:00" is a
+one-time code whatever it is called, and makes nothing. A deadline named by a day alone more than 300 days after the capture is not
+used (more often a year read wrong than meant), nor, for the title and the to-dos, one whose day was over at the capture; it is still
+said in the lines ("₹900 due by Wed 2 Dec."). The file is named
+`DeadlineRules`, not the plan's `Deadline`, which is already the rules' time budget. "last date 20 Dec" read the year as past ("last"
+was a past cue word); `Tense` now reads "last date" as ahead, so it is this year's 20 December. Known weak spot: a sentence that says
+both renew and pay ("Policy renewal: last date 20 Dec. Pay the premium") is a renewal.
+
+**D312. Web check-in two days before a flight; leave half an hour before an appointment.** `BookingRules.webCheckInAt`: a flight
+that is still on (no status such as cancelled), with a clock time, after the capture: its web check-in is due 48 hours before, or at
+once when that is past ("Web check-in for 6E 2134"). Airlines open it 24 to 48 hours ahead; the earlier time is the one that does not
+miss it. "Leave for Apollo Clinic": an appointment or calendar event with a clock time after the capture and a place (the event's
+location, a place found on its line, or "at" and a name in capitals that is not a date), due 30 minutes before it starts, or at once.
+No travel time is guessed: there is no map and no location is read for it.
+
+**D313. Gist version 2: the digest's title and lines.** `GistRules.of` now gives the digest's title and its lines joined by line
+breaks (`auto_summary` holds them), so the stored gist of every item is made again by the existing backfill (`gist_v < 2`), from the
+facts kept for it, a batch at a time after unlock; nothing else is run again. The title is as before, with a deadline before the
+date: a capture whose own words hold a deadline and no booking, promise or question is named by it ("Pay ₹1,240 · Fri"). A subject
+taken from the text ("Dentist at Apollo Clinic") now stops at the end of its sentence and at a danda (।), so it no longer runs into the
+next sentence. `RuleExtractor.VERSION` stays 2: the facts are found as before, so no capture is read again for this.
+
+**D314. The rules' to-dos are stored as the person's commitments, and the person's word on them holds.** When a capture is analysed
+(captured, edited, or its pictures read), the digest's to-dos that are not a promise (stored from its fact already, D281) or a reply
+owed (a card already asks for it on Home) are written as commitments of the person's own (`mine`, user state `auto`), each tied to
+the fact it came from (`extraction_id`: the date of a deadline, the booking of a check-in), in `Graph.replaceExtractions` beside the
+promises, so they keep their ids and their ticks the same way when the text is read again. One is not made when the person already
+put one from that fact in their own words (`corrected`, D282) or deleted it, when one with the same words is theirs, or beside an open
+promise with the same words. Deleting one ("not a to-do") keeps the fact: the bill is still due that day, so the date stays on the
+capture and in its lines; the to-do stays as the person's (`rejected`, `dropped`) and is not made again from that fact. A hand-written
+to-do (`kept`) is never touched. A call or a stay gets none (D284). Forgetting a capture forgets them with its other commitments.
+A found to-do or promise is given its id and its tick back first by the fact it came from (a fact found again keeps its id), then by
+its words, so new words from the rules ("Pay ₹1,300" for "Pay ₹1,240" after an edit of the amount) do not reopen a ticked one or
+leave its card behind. A rules' to-do is also not made again when the person reworded or deleted one due on the same moment: an edit
+that moves the date in the text and changes the words still does not bring a deleted one back. They are Home's tasks and the
+capture's TO-DOS only: `CardEngine.followUps` and the open loops take promises and hand-written to-dos, never the rules' other
+to-dos (`CommitmentFacts.PROMISE_OR_HAND`: user state `kept`, a row that never had a fact, or a promise's fact; a missing fact is
+never read as a promise, so a corrected rules' to-do whose date left the text does not become a follow-up). A judged commitment
+whose fact is gone is tied again, at the end of `Graph.replaceExtractions`, to a promise found now on the same item with the same
+direction and words, one each: a restore (which makes every fact again under new ids) and an edit that moves a confirmed promise in
+the text keep its follow-up. One whose words match no promise found now (a promise the person reworded, then the text changed)
+stays a task only. A restore keeps the rules' fact of a promise the person judged: the export writes it (an automatic promise fact a
+judged commitment points at) and the restore takes it in until the analysis, which keeps its id when it finds the promise again and
+deletes it like every automatic fact when it does not (a fact planted in a file lives only until then). So a promise the person put
+in their own words is still known by its fact on the new phone and not made a second time in the rules' words. No format change:
+an older Engram leaves such a row out, as it leaves every automatic fact. Tested in `ExportRoundTripTest`. So no "Follow up: Pay ₹1,240" card is made, and no card, loop or other row derived from
+them reaches Cosmos Link (Link sees items, their own title and text, and cards; the digest's lines are in the full-text index, as the
+D103 gist was, and come only from the item's own text). The Day page still lists a rules' to-do due that day with the promises. No
+schema change: `commitments.origin` comes with schema 10 (plan PR 8); until then a rules' to-do is known by its fact. Old captures are
+not read again to make them: a to-do appears on a capture analysed from now on, so Home does not fill with old bills. Tested in
+`RuleTodosTest` on a store. Not verified on a phone: how many to-dos real screenshots and chats give, and how noisy text read from
+pictures makes them; the pictures of a capture's page are made from the screens' own data, not from the rules.
+
+**D315. A due that names a day and no time is shown as the day, and is due all that day.** A promise said with a day ("tomorrow",
+"by Friday") and a deadline's date ("due on 18 Dec") are stored as that day's local midnight, which Home showed as "By Fri, 18 Dec,
+00:00". No schema change: whether a due is a day only is read from the fact it came from, the precision the date rules already store
+(`duePrecision` on a promise, `precision` on a date; `CommitmentFacts.DAY_ONLY`), as `Commitment.dueDayOnly`. Home's TASKS say "By
+Fri, 18 Dec" (`Format.due`), the capture's TO-DOS and the Day page "Due 18 Dec 2026" (`Format.dueFull`, day, short month and year
+in the phone's language as the day headings are, "18 Dec 2026, 18:30" with a time) with no time pill on the Day page, and an open loop's "was due" compares days. A follow-up card of a promise due on a day is "due today" until that day is over,
+not overdue from its midnight. No reminder is set from a due time: "Remind me" offers later today, tomorrow at 09:00 and next week at
+09:00 (D104), and the morning brief already counts a due by its day. Tested in `RuleTodosTest`, `PromiseLineTest` and `FormatDueTest`.
+
+**D316. A day just gone, said with "was", is this year's.** A date without a year that is earlier this year was read as next year's
+unless the words before it were in the past tense; "Your bill was due on 2 Dec" read on 11 Dec has "was" and "due" and went to 2 Dec
+2027, so the bill became a to-do due a year later. Now a year-less date earlier this year, however far back, with "was", "were",
+"had", "expired" or "overdue" ("था", "थी", "थे", "tha", "thi") within a few words before or after it, in its sentence, is this year's
+(`Tense.hasPastMarker`, `DateParser.absolute`): "Rent of Rs 15,000 was due on 5 Sep" in December is the 5 Sep gone, never next
+year's. "last year" ("pichhle saal", "पिछले साल") beside it names the year before: "on 20 Dec last year" is last year's 20 Dec. The digest then makes no to-do of it, and neither the deadline nor its date names the capture: its title is its first line
+("Your bill was due on 2 Dec. …"), and the summary still says the fact (D311). The limit of 300 days ahead (D311) is for a day with
+no year said: "Pay by 20 Nov 2027" keeps its to-do. Tested in `ReviewFixesTest`, `RuleTodosTest` and `SecretCodesTest` in English,
+Hindi and Hinglish.
+
+**D317. One-time, login and security codes never become a to-do, a title or a line.** `SecretWords` holds three kinds of word.
+Strong, which only come with a secret: "otp", "one-time password / passcode / code / PIN", "verification code", "security code",
+"security PIN", "passcode", "password", "login / log in / sign in / auth / authentication / access / 2FA / two-factor code", "2FA",
+"two-factor", "ओटीपी", "पासवर्ड", and a PIN that is someone's or a card's ("your / ATM / card / debit / credit / UPI / SIM / phone /
+bank / locker / door PIN": "ATM PIN 4821", "UPI PIN 482913", "New debit card PIN set to 7731"); a PIN or a password given ("PIN /
+password / passcode", then "is", "for <a few words> is", ":", "-", "=", "to", "set to", "changed to" or nothing, then a code, where a
+year right after the word counts: "Your PIN is 4821", "Card PIN: 4821", "PIN: 482913", "Set the PIN to 482913", "Mom's phone PIN is
+1947", "Password: Hunter22", "The password for the router is ZX81Q7"; after "password:" or "password is" also a password of up to 20
+letters, digits and symbols with a digit or a symbol in it, "Wifi password: HOME2026guest", which is longer than a code (plain words
+after the word are no password: "Password: reset link sent to your email" and "Passcode: same as before" keep their titles, and
+are sensitive by the word); but not an address's postal code, below);
+and three phrasings, "use / enter / type <code> to sign in / log in / verify" ("Use code K9F2XQ
+to sign in"), "<code> is your code / OTP / PIN" ("482910 is your Instagram code") and "<code> is the code / OTP / PIN to / for ..."
+("Paytm: 4829 is the code to log in"). "Your code is <code>" alone is not strong: a shop says it of a coupon ("Your code is SAVE20"
+keeps its to-do). The warning: "do not", "don't" or "never" with
+"share", "give", "tell", "send" or "forward", followed within two words by it, this, that, code, OTP, PIN or password ("Don't share
+the party photos" is not one; Telegram's "Do not give this code to anyone" is), "शेयर न करें", "साझा न करें", "share mat karo",
+"share na karein", "kisi ko mat batao"; it does not count in a text with a shop's words ("use code", "coupon", "promo", "voucher",
+"discount", "cashback", "% off") and no strong word or phrasing, as shops say it of their codes. A code is 4 to 10 capitals and
+digits with a digit ("482913", "AB12CD"), or groups of them ("482-913", "123 456", "AB12-CD34"); a year (19xx, 20xx) is not one, nor
+an amount after a currency ("Rs 15000"). A text holds a secret code when it has a strong phrasing or a PIN or password given, or a strong word or the warning
+with a code near it (anywhere in a text under 300 characters, so "Your one time code:\n482913\nDo not share this with anyone." is
+one; in a longer text within 60 characters on the same line). Then the capture is marked sensitive by `SensitivityRules` (so a
+linked app without the `sensitive` class never sees it), its title is "Sign-in or one-time code" unless a booking, promise or
+question names it, and it gets no summary lines. In any text with a strong word, phrasing or the warning, no line holding a code is
+a title or a line of the summary, and no deadline or coupon is made from a sentence (or the one before or after it) holding one.
+Weak words ("verify", "verification", "login", "log in", "sign in", "security", "auth", and "PIN" with no code given and no one's
+or card's word before it) do exactly one thing in the digest: a line where one is followed at once by a code ("login: AB12CD",
+"verify with 482913") is not a title or a summary line. They never make a text secret, never give the secret title and never stop
+a deadline:
+"Security will keep the parcel for flat 1204", "Ask security to let the plumber into B-1204 on 20 Dec", "Sign in at the reception,
+room 2104", "Please verify the bill for order 40213 and pay Rs 900 by 20 Dec", "Login to the portal and submit form 1099 by 20
+Dec", "PIN code of the new office is 400051", "Meeting at 1830 with the auth team" and "Call me at 98765 43210 about the PIN for the
+new card" keep their titles and to-dos. The word PIN still marks a capture sensitive in `SensitivityRules`, as before: marking an
+address sensitive is the safe side. Only an address's PIN code is not (`SecretWords.mentionsPin`): "PIN code ... 400051" (six digits
+within 30 characters after "PIN code"; "Pincode" was never the word), and six digits (the first 1 to 8) right after a PIN alone on a
+line that shows an address: an address word earlier on the same line (address, road, rd, street, nagar, colony, sector, lane, marg,
+city, district, deliver, delivery, ship: "Delivery to 12 MG Road, Bengaluru PIN 560001", "Deliver to 4 Park Street, Kolkata, PIN
+700016", "12 MG Road, Bengaluru PIN 560001" by its road) or a house number said as one ("Flat 4", "House no. 12", "Plot 7", "H.No
+12"; a number opening the line is not one: "2 Factor PIN 482913", "5 Dec: PIN 482913", "100 rupees, PIN 482913" are PINs, and so,
+on the safe side, is "221B Baker St PIN 560001"),
+and anywhere on the line no bank's word (bank, SBI, HDFC, ICICI, Axis, Kotak, UPI, netbanking, ATM, card: "State Bank PIN 482913",
+"HDFC Bank, PIN 482913") and no word of a thing with a PIN (phone, mobile, locker, door, lock, safe, wifi, SIM, laptop, app: "Mom's
+phone, PIN 482913", "Gym locker - PIN 482913", "Home wifi, PIN 482913"). A comma or a dash before the word is not enough on its
+own, so a city alone with its postal code ("Bengaluru, PIN 560001", "Mumbai - PIN 400069") is read as a PIN and marked sensitive:
+the safe side. "state" and "st" are not address words ("1st", "St Mary's", State Bank). The same rule keeps such a postal code from being a PIN given. So
+"PIN: 482913", "PIN 482913", "PIN-482913" and "Netbanking\nPIN: 482913" are secrets, and "Call me at 98765 43210 about the PIN for
+the new card" is sensitive again, keeping its title and to-dos. These were missed before: "Your Amazon code is AB12CD ... Don't share it", "Your login code is X7K2P9", "Your
+security code is QW12ER. It expires on 12 Dec", "Your authentication code: 8XK2LP", "Your WhatsApp code: 482-913\nDon't share this
+code with others", "Your verification code is 123 456". Not caught: a code with no strong word, phrasing or warning near it ("Your
+Amazon code is AB12CD. Valid till 10:30 pm today." alone): it is not a coupon either when its end has a time of day (D311), but
+the capture is not marked sensitive; a password of letters only after "is" ("Password is hunter"); a PIN's six digits on a line
+that names an address and no bank ("Flat 4, Sector 21 PIN 482913"), read as a postal code; a code of letters only ("QWERTY"); a strong word more than 60 characters from the code in a text of
+300 characters or more; and a shop's code that says "don't share" with no strong word, which is read as a coupon. Tested in
+`SecretCodesTest` in English, Hindi and Hinglish.
+
 ## 2026-12-18 (after a screenshot: add a note or your voice)
 
 **D320. A note written for a screenshot joins that screenshot.** Each screenshot the watcher keeps now has a key of its own
@@ -2501,6 +2661,43 @@ rows (`person_split`, `person_rejected`, no names); no new write. Dropped with t
 fact's person can still be renamed from the capture, which may merge two, as before), the page's "important" switch (important
 people are still set on "What matters to me", Settings > Extras, D170), the person's header and their "Open with" and paged
 "Recent". Pictures: `item-why-person-*`. Not verified on the phone: the menu with TalkBack and at 200 % font.
+
+## 2026-12-19 (proposal: the AI provider reads pictures and voice)
+
+**D360. A proposal, not a change: Atom could read the text in pictures and transcribe voice notes (plan PR 13).** New file
+`spec/proposals/cosmos-link-v1-ai-media.md`, status Proposed. The agreed contract does not change: sections 1 to 4 of
+`spec/cosmos-link-v1-ai.md`, the base contract and the AIDL are untouched. Only a pointer is added to the addendum's section 5, which
+describes Engram and is informative. In short:
+- `ai.info` gains `can` (at the top level and on each model) and `image` and `audio` in `accepts`.
+- Two methods, `ai.read_text` and `ai.transcribe`, both `on_device_only` only. Any other `privacy` is `-32602`, because these are
+  the person's own pictures and recordings.
+- One new error, `-32014 unsupported_media`.
+- The provider's duties are those of the addendum, read for files: the file is untrusted and decoded with limits, the text read is
+  data, nothing is kept, the log holds no content, and there are no tools.
+
+The file is not put in the request. The request carries a one-time capability URI (`engram://file/<id>?once=<128-bit token>`),
+and the provider fetches it with the caller's existing `open(uri)`. Engram accepts a token once, only until the request's deadline,
+only from the package and certificate it sent the request to, and only for that file. A URI with `once` is served only through the
+token check, which runs first and never falls back to a standing class approval: until the token is valid, the answer is exactly
+what an unknown id gets (`null`, or `locked`), so a bad token learns neither that the file exists, nor its size, nor its class.
+`busy` and `too_large` come only after a valid token. Only the bound app's `open` uses a token up. Each token is audited without
+content. This keeps the 256 KB limit and the AIDL as they are.
+
+Rejected:
+- A new AIDL method with a file descriptor: it changes the shared AIDL, and older providers fail unclearly.
+- A `content://` URI with a permission grant: a second exported way into Engram.
+- base64 in the message: too large.
+
+Engram never sends a token for an item already marked sensitive (by its rules or by the person), and never for a call or a stay,
+as for every other AI request. Personal pictures and recordings go, on the phone only, under the same "Use Atom's AI" switch as
+text, by the owner's decision that personal captures may go to Atom's on-device model. The proposal says plainly that the
+sensitivity of a screenshot, a photo or a voice note is known only after its text is read or heard. So on that first pass (the
+first reading of a screenshot or a photo, or the first transcription of a voice note, not yet marked sensitive) the provider may
+read a one-time code, a card number or a spoken PIN once; that is why it must be on the phone and keep nothing. Until Atom's
+owner accepts it, Engram builds nothing for it: no client code, no token, no new path in `open`. Engram keeps reading with its own models (docs/models.md).
+Once accepted, a follow-up change adds the client behind `ai.info`'s `can`. Engram then prefers Atom and keeps its own reading as
+the fallback, and both copies of the addendum are updated together. Not verified: anything on Atom's side, and whether a nested
+bind from the provider back to Engram's Link service, during Engram's own call, fits the deadline on the owner's phone.
 
 ## 2026-12-19 (AI and reading)
 

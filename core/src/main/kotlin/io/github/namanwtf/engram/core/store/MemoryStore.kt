@@ -16,10 +16,13 @@ import io.github.namanwtf.engram.core.extract.Precision
 import io.github.namanwtf.engram.core.extract.Extraction
 import io.github.namanwtf.engram.core.extract.ExtractionContext
 import io.github.namanwtf.engram.core.extract.Extractor
+import io.github.namanwtf.engram.core.extract.CaptureDigest
+import io.github.namanwtf.engram.core.extract.CaptureDigestRules
 import io.github.namanwtf.engram.core.extract.Gist
 import io.github.namanwtf.engram.core.extract.GistFact
 import io.github.namanwtf.engram.core.extract.GistRules
 import io.github.namanwtf.engram.core.extract.RuleExtractor
+import io.github.namanwtf.engram.core.extract.TodoKind
 import io.github.namanwtf.engram.core.model.AnalysedText
 import io.github.namanwtf.engram.core.model.Attachment
 import io.github.namanwtf.engram.core.model.CaptureSource
@@ -339,8 +342,9 @@ class MemoryStore(
             // the text read from the item's pictures is analysed after its own text (spans index into AnalysedText.of(item))
             // calls and stays are what their source said, not text to read (D142): no rule runs on them, no gist is made
             if (LocalOnly.isLocalOnly(item)) { analyzeLocal(item); return@transaction }
-            val found = extractor.extract(AnalysedText.of(item), ctx)
-            graph.replaceExtractions(item, found, extractor)
+            val text = AnalysedText.of(item)
+            val found = extractor.extract(text, ctx)
+            graph.replaceExtractions(item, found, extractor) { ruleTodos(item, text, ctx) }
             writeGist(item)
             // the full-text row also carries what was extracted, so "asha" finds "Hi A." from a person named Asha
             val extra = (graph.peopleOf(itemId) + found.filter { it.kind.name in setOf("PLACE", "ORG", "BOOKING") }.map { it.value }).distinct().joinToString(" ")
@@ -351,6 +355,21 @@ class MemoryStore(
                 listOf(itemId, embedder.modelId, vec.size, VectorCodec.encode(vec)),
             )
             vectors.put(itemId, vec)
+        }
+    }
+
+    /**
+     * The to-dos of the rules' digest (D310, D314) that are stored as commitments: those that are not a promise (stored from its fact
+     * already) or a reply owed (a card already asks for it), each tied to the fact it came from, from the facts kept for the item now
+     * (a fact the person rejected is left out, so no to-do comes from it).
+     */
+    private fun ruleTodos(item: Item, text: String, ctx: ExtractionContext): List<RuleTodo> {
+        val kept = graph.extractionsOf(item.id).filter { it.userState != UserState.REJECTED }
+        val facts = kept.map { GistFact(it.kind, it.value, it.start, it.end, it.confidence, it.epochMs, it.attrs) }
+        val digest = runCatching { CaptureDigestRules.of(text, facts, ctx, item.title) }.getOrDefault(CaptureDigest.EMPTY)
+        return digest.todos.filter { it.kind != TodoKind.PROMISE && it.kind != TodoKind.REPLY }.mapNotNull { t ->
+            val i = t.fact?.let(facts::indexOf)?.takeIf { it >= 0 } ?: return@mapNotNull null
+            RuleTodo(t.text, t.dueAt, t.confidence, kept[i].id)
         }
     }
 

@@ -164,3 +164,7 @@ Engram is the first caller. This section describes it; it is not part of what a 
   privacy mode, where the provider says it ran, and the result or error.
 - Until Atom ships this role, Engram also offers "Open in Atom" on an item: an explicit `ACTION_SEND` of the item's text to Atom's
   package, which works with released Atom today and is subject to Atom's own settings (it may use a cloud model).
+- Proposed, not part of the contract: reading the text in pictures and transcribing voice notes with the provider's on-device
+  models (`ai.read_text`, `ai.transcribe`, files passed by a one-time capability URI through the caller's `open(uri)`). See
+  [proposals/cosmos-link-v1-ai-media.md](proposals/cosmos-link-v1-ai-media.md) (D360). Nothing in sections 1 to 4 changes until the
+  provider's owner agrees and both copies are updated together.

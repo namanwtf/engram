@@ -1,6 +1,7 @@
 package io.github.namanwtf.engram.core.export
 
 import io.github.namanwtf.engram.core.db.count
+import io.github.namanwtf.engram.core.db.queryOne
 import io.github.namanwtf.engram.core.extract.Direction
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.CardKind
@@ -9,6 +10,7 @@ import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewAttachment
 import io.github.namanwtf.engram.core.model.UserState
 import io.github.namanwtf.engram.core.store.StoreFixture
+import io.github.namanwtf.engram.core.store.Todos
 import java.io.ByteArrayInputStream
 import kotlin.random.Random
 import kotlin.test.Test
@@ -107,6 +109,43 @@ class ExportRoundTripTest {
         assertTrue(b.store.audit.list().any { it.action == "restore" })
     }
 
+    @Test fun aConfirmedPromiseKeepsItsFollowUpAfterARestore() {
+        val a = fixture(); val p = Phrase()
+        a.clock -= 3 * 86_400_000L
+        val id = a.note("I will send the deck to Asha Sharma", direction = Direction.OUTGOING, kind = ItemKind.MESSAGE)
+        a.clock += 3 * 86_400_000L
+        val c = a.store.graph.commitments(itemId = id).single()
+        a.db.execute("UPDATE commitments SET user_state = 'confirmed' WHERE id = ?", listOf(c.id))
+        assertTrue(a.store.cards.list().any { it.kind == CardKind.FOLLOW_UP }, a.store.cards.list().toString())
+        val b = fixture()
+        Restorer(b.store).restore(ByteArrayInputStream(exportOf(a, p)), p.words)
+        // the facts were made again with new ids: the confirmed promise is tied to the promise found again, so it is still one
+        val back = b.store.graph.commitments(itemId = id).single()
+        assertEquals(c.id to UserState.CONFIRMED, back.id to back.userState)
+        assertEquals("promise", b.db.queryOne("SELECT x.kind FROM commitments c JOIN extractions x ON x.id = c.extraction_id WHERE c.id = ?", listOf(c.id)) { it.getString(0) })
+        assertTrue(b.store.cards.list().any { it.kind == CardKind.FOLLOW_UP }, b.store.cards.list().toString())
+    }
+
+    @Test fun aPromiseInThePersonsOwnWordsIsNotMadeTwiceAfterARestore() {
+        val a = fixture(); val p = Phrase()
+        val id = a.note("I will send the deck to Asha Sharma", direction = Direction.OUTGOING, kind = ItemKind.MESSAGE)
+        val c = a.store.graph.commitments(itemId = id).single()
+        assertTrue(Todos.edit(a.store, c.id, "Send Asha the final deck by Friday"))
+        val fact = a.db.queryOne("SELECT extraction_id FROM commitments WHERE id = ?", listOf(c.id)) { it.getString(0) }
+        val b = fixture()
+        Restorer(b.store).restore(ByteArrayInputStream(exportOf(a, p)), p.words)
+        // the rules' fact of the reworded promise came with the file: found again, it keeps its id, so no second promise in the old words
+        val back = b.store.graph.commitments(itemId = id)
+        assertEquals(listOf(Triple(c.id, "Send Asha the final deck by Friday", UserState.CORRECTED)), back.map { Triple(it.id, it.what, it.userState) })
+        assertEquals(fact, b.db.queryOne("SELECT extraction_id FROM commitments WHERE id = ?", listOf(c.id)) { it.getString(0) })
+        assertEquals("promise", b.db.queryOne("SELECT x.kind FROM commitments c JOIN extractions x ON x.id = c.extraction_id WHERE c.id = ?", listOf(c.id)) { it.getString(0) })
+        // analysed again on the new phone, still one
+        b.store.analyze(id)
+        assertEquals(1, b.store.graph.commitments(itemId = id).size)
+        // only that fact is kept: the item's other facts were found again by the analysis, and none is planted
+        assertEquals(1, b.db.count("SELECT COUNT(*) FROM extractions WHERE item_id = ? AND kind = 'promise'", listOf(id)))
+    }
+
     @Test fun aRestoreNeverSwitchesACaptureSourceOn() {
         val a = populated(); val p = Phrase()
         assertTrue(a.f.store.consents.isEnabled(CaptureSource.SCREENSHOT.wire))
@@ -170,12 +209,16 @@ class ExportRoundTripTest {
             w.row(Table.ITEMS, listOf(item, "note", "manual", 1L, 1L, "", "plain words", null, "personal", "self", null, null, null, "01JF0000000000000000000001", "active", null, null, null))
             // an automatic fact and an extractor link that the real text does not support: a restore must make its own
             w.row(Table.EXTRACTIONS, listOf("01JF0000000000000000000002", item, "booking", "PLANTED", 0L, 5L, 0.99, "extractor:x@1", null, "{}", "auto", 1L))
+            // an automatic promise in the file that the text does not hold: kept only until the analysis, which does not find it again
+            w.row(Table.EXTRACTIONS, listOf("01JF0000000000000000000005", item, "promise", "I will pay you", 0L, 5L, 0.99, "extractor:x@1", null, "{}", "auto", 1L))
             w.row(Table.LINKS, listOf("01JF0000000000000000000003", "item", item, "mentions", "entity", "01JF0000000000000000000004", 0.99, item, null, "extractor:x@1", 1L, "auto"))
             w.end()
         }
         val b = fixture()
         Restorer(b.store).restore(ByteArrayInputStream(file), p.words)
         assertEquals(0, b.db.count("SELECT COUNT(*) FROM extractions WHERE value = 'PLANTED'"))
+        assertEquals(0, b.db.count("SELECT COUNT(*) FROM extractions WHERE id = '01JF0000000000000000000005'"))
+        assertEquals(0, b.db.count("SELECT COUNT(*) FROM commitments"))
         assertEquals(0, b.db.count("SELECT COUNT(*) FROM links WHERE id = '01JF0000000000000000000003'"))
         assertTrue(b.store.cards.list().isEmpty())
         assertEquals(1, b.store.vectors.size)

@@ -213,7 +213,13 @@ class Restorer(private val store: MemoryStore) {
                 }
                 Table.ENTITIES -> { id(v[0]); userState(v[5]); insert(t, v) }
                 Table.ALIASES -> { id(v[0]); insert(t, v) }
-                Table.EXTRACTIONS -> { userState(v[10]); if (!(v[10] == "auto" && (v[7] as String).startsWith("extractor:"))) { id(v[0]); itemExists(v[1]); insert(t, v) } }
+                Table.EXTRACTIONS -> {
+                    userState(v[10])
+                    // an automatic fact is made again by the analysis, but a promise's is kept for now: when the rules find it again it
+                    // keeps its id, so the promise the person judged (put in their own words) stays tied to it and is not made a second
+                    // time; one not found again is deleted by the analysis like every automatic fact
+                    if (!(v[10] == "auto" && (v[7] as String).startsWith("extractor:")) || v[2] == "promise") { id(v[0]); itemExists(v[1]); insert(t, v) }
+                }
                 Table.LINKS -> {
                     userState(v[11])
                     if (!(v[11] == "auto" && (v[9] as String).startsWith("extractor:"))) { id(v[0]); id(v[2]); id(v[5]); id(v[7], nullable = true); id(v[8], nullable = true); insert(t, v) }

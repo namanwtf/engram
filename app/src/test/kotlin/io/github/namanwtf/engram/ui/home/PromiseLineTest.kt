@@ -29,6 +29,11 @@ class PromiseLineTest {
         assertEquals(PromiseLine.Due(added + 5), PromiseLine.of(entry(UserState.AUTO, due = added + 5)))
     }
 
+    @Test fun aDueThatNamesADayIsShownAsTheDay() {
+        val e = entry(UserState.AUTO, due = added + 5).let { it.copy(commitment = it.commitment.copy(dueDayOnly = true)) }
+        assertEquals(PromiseLine.Due(added + 5, dayOnly = true), PromiseLine.of(e))
+    }
+
     @Test fun aFoundOneSaysWhenItWasSaid() {
         for (s in listOf(UserState.AUTO, UserState.CONFIRMED, UserState.CORRECTED)) assertEquals(PromiseLine.Said(said), PromiseLine.of(entry(s)), s.name)
         assertNull(PromiseLine.of(entry(UserState.AUTO, withItem = false)), "no capture, no due time: no line")

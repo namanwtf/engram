@@ -247,12 +247,13 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
 
     fun commitments(openOnly: Boolean = true, itemId: String? = null): List<Commitment> {
         val where = ArrayList<String>(); val args = ArrayList<Any?>()
-        if (openOnly) where += "state = 'open' AND user_state != 'rejected'"
-        if (itemId != null) { where += "item_id = ?"; args += itemId }
+        if (openOnly) where += "c.state = 'open' AND c.user_state != 'rejected'"
+        if (itemId != null) { where += "c.item_id = ?"; args += itemId }
         return db.query(
-            "SELECT id, item_id, direction, entity_id, what, due_at, state, confidence, user_state, created_at FROM commitments ${if (where.isEmpty()) "" else "WHERE " + where.joinToString(" AND ")} ORDER BY COALESCE(due_at, 9223372036854775807), created_at",
+            "SELECT c.id, c.item_id, c.direction, c.entity_id, c.what, c.due_at, c.state, c.confidence, c.user_state, c.created_at, ${CommitmentFacts.DAY_ONLY} " +
+                "FROM commitments c ${CommitmentFacts.JOIN} ${if (where.isEmpty()) "" else "WHERE " + where.joinToString(" AND ")} ORDER BY COALESCE(c.due_at, 9223372036854775807), c.created_at",
             args,
-        ) { Commitment(it.getString(0), it.getString(1), it.getString(2), it.getStringOrNull(3), it.getString(4), it.getLongOrNull(5), it.getString(6), it.getDouble(7).toFloat(), UserState.parse(it.getString(8)), it.getLong(9)) }
+        ) { Commitment(it.getString(0), it.getString(1), it.getString(2), it.getStringOrNull(3), it.getString(4), it.getLongOrNull(5), it.getString(6), it.getDouble(7).toFloat(), UserState.parse(it.getString(8)), it.getLong(9), it.getInt(10) == 1) }
     }
 
     /**
@@ -261,14 +262,19 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
      * words (the anchors the Restorer uses), so a card keyed by them (`follow_up:<commitment>`, `travel:<extraction>`) keeps the state
      * the person gave it when the text is analysed again (new rules, an edit, read text).
      */
-    fun replaceExtractions(item: Item, found: List<Extraction>, extractor: Extractor) {
+    fun replaceExtractions(item: Item, found: List<Extraction>, extractor: Extractor, ruleTodos: () -> List<RuleTodo> = { emptyList() }) {
         val how = "extractor:${extractor.id}@${extractor.version}"
         val oldExtractions = idsBy(
             "SELECT id, kind, value, span_start FROM extractions WHERE item_id = ? AND user_state = 'auto' AND extractor LIKE 'extractor:%' ORDER BY created_at, id", item.id,
         ) { "${it.getString(1)}\n${it.getString(2)}\n${it.getInt(3)}" }
-        val oldCommitments = idsBy("SELECT id, direction, what FROM commitments WHERE item_id = ? AND user_state = 'auto' ORDER BY created_at, id", item.id) {
-            "${it.getString(1)}\n${it.getString(2)}"
-        }
+        val oldCommitments = OldCommitments(
+            idsBy("SELECT id, direction, what FROM commitments WHERE item_id = ? AND user_state = 'auto' ORDER BY created_at, id", item.id) {
+                "${it.getString(1)}\n${it.getString(2)}"
+            },
+            db.query("SELECT extraction_id, id, state FROM commitments WHERE item_id = ? AND user_state = 'auto' AND extraction_id IS NOT NULL ORDER BY created_at, id", listOf(item.id)) {
+                it.getString(0) to (it.getString(1) to it.getString(2))
+            }.toMap(),
+        )
         // only what the rules found: facts the source stated (a calendar event's time and place) stay
         db.execute("DELETE FROM extractions WHERE item_id = ? AND user_state = 'auto' AND extractor LIKE 'extractor:%'", listOf(item.id))
         db.execute("DELETE FROM links WHERE item_id = ? AND user_state = 'auto' AND how LIKE 'extractor:%'", listOf(item.id))
@@ -295,7 +301,36 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
                 else -> {}
             }
         }
+        // the rules' other to-dos (D314), from the facts as now stored, beside the promises: they keep their ids and ticks the same way
+        for (t in ruleTodos()) addRuleTodo(item, t, oldCommitments)
         for ((dir, what, state) in finished) db.execute("UPDATE commitments SET state = ? WHERE item_id = ? AND direction = ? AND what = ? AND state = 'open'", listOf(state, item.id, dir, what))
+        relinkJudged(item, stored)
+    }
+
+    /**
+     * A promise the person judged keeps the fact it came from when that fact is found again under a new id: a restore makes every
+     * fact again (D92), and an edit that moves the promise in the text gives its fact a new place. Each judged commitment whose fact is
+     * gone is tied to a promise found now on the same item with the same direction and words, one each. One that matches none stays
+     * as it is: of no known kind, a task only, never a follow-up (`CommitmentFacts.PROMISE_OR_HAND`).
+     */
+    private fun relinkJudged(item: Item, stored: List<Pair<String, Extraction>>) {
+        val lost = db.query(
+            "SELECT c.id, c.direction, c.what FROM commitments c WHERE c.item_id = ? AND c.user_state NOT IN ('auto', 'kept') AND c.extraction_id IS NOT NULL " +
+                "AND NOT EXISTS (SELECT 1 FROM extractions x WHERE x.id = c.extraction_id) ORDER BY c.created_at, c.id",
+            listOf(item.id),
+        ) { Triple(it.getString(0), it.getString(1), it.getString(2)) }
+        if (lost.isEmpty()) return
+        val free = HashMap<String, ArrayDeque<String>>()
+        for ((id, e) in stored) {
+            if (e.kind != ExtractionKind.PROMISE) continue
+            val direction = if (e.attrs[PromiseAttrs.WHO] != "them") "mine" else "theirs"
+            val inUse = db.count("SELECT COUNT(*) FROM commitments WHERE extraction_id = ?", listOf(id)) > 0
+            if (!inUse) free.getOrPut("$direction\n${e.attrs[PromiseAttrs.WHAT] ?: e.value}") { ArrayDeque() }.addLast(id)
+        }
+        for ((cid, direction, what) in lost) {
+            val fact = free["$direction\n$what"]?.removeFirstOrNull() ?: continue
+            db.execute("UPDATE commitments SET extraction_id = ? WHERE id = ?", listOf(fact, cid))
+        }
     }
 
     /** The ids of rows of one item, in order, grouped by [anchor]: each is given back once to what is found again. */
@@ -305,7 +340,26 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
         return out
     }
 
-    private fun addCommitment(item: Item, extractionId: String, e: Extraction, all: List<Extraction>, old: HashMap<String, ArrayDeque<String>>) {
+    /**
+     * The rules' commitments of an item before it is analysed again, to give each found again its id and its tick back: by the fact it
+     * came from (a fact found again keeps its id), else by its direction and words.
+     */
+    private class OldCommitments(private val byWords: HashMap<String, ArrayDeque<String>>, private val byFact: Map<String, Pair<String, String>>) {
+        private val taken = HashSet<String>()
+
+        /** The id for a commitment from [factId] with these words, and the state it had ("done", "dropped") when it was not open. */
+        fun take(direction: String, what: String, factId: String): Pair<String?, String?> {
+            byFact[factId]?.takeIf { it.first !in taken }?.let { (id, state) ->
+                taken += id; byWords["$direction\n$what"]?.remove(id)
+                return id to state.takeIf { it != "open" }
+            }
+            val q = byWords["$direction\n$what"] ?: return null to null
+            while (q.isNotEmpty()) { val id = q.removeFirst(); if (taken.add(id)) return id to null }
+            return null to null
+        }
+    }
+
+    private fun addCommitment(item: Item, extractionId: String, e: Extraction, all: List<Extraction>, old: OldCommitments) {
         val mine = e.attrs[PromiseAttrs.WHO] != "them"
         val entityId = if (mine) {
             // who the user promised it to: the nearest person named in the same text, else the person they were writing to
@@ -320,10 +374,38 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
                 "SELECT COUNT(*) FROM commitments WHERE item_id = ? AND user_state != 'auto' AND ((direction = ? AND what = ?) OR extraction_id = ?)",
                 listOf(item.id, direction, what, extractionId),
             ) > 0) return
+        val (oldId, state) = old.take(direction, what, extractionId)
+        val id = oldId ?: Ids.new(now())
         db.execute(
             "INSERT INTO commitments(id, item_id, extraction_id, direction, entity_id, what, due_at, confidence, created_at) VALUES(?,?,?,?,?,?,?,?,?)",
-            listOf(old["$direction\n$what"]?.removeFirstOrNull() ?: Ids.new(now()), item.id, extractionId, direction, entityId, what, e.attrs[PromiseAttrs.DUE]?.toLongOrNull(), e.confidence.toDouble(), now()),
+            listOf(id, item.id, extractionId, direction, entityId, what, e.attrs[PromiseAttrs.DUE]?.toLongOrNull(), e.confidence.toDouble(), now()),
         )
+        // ticked off before, known by its fact: still ticked off, whatever its words are now
+        if (state != null) setCommitmentState(id, state)
+    }
+
+    /**
+     * A to-do the rules found that is not a promise (pay, renew, a code to use, web check-in, leave for ...): one of the person's own
+     * ("mine"), tied to the fact it came from. Not made when the person already judged one tied to that fact (put it in their own words,
+     * said it is not a to-do) or one with the same words, nor beside an open promise with the same words.
+     */
+    private fun addRuleTodo(item: Item, t: RuleTodo, old: OldCommitments) {
+        // judged already: by its fact, its words, or (a reworded one whose fact moved in an edit) its due, when the person reworded or
+        // deleted one due then; a hand-written to-do has no due and never blocks one
+        if (db.count(
+                "SELECT COUNT(*) FROM commitments WHERE item_id = ? AND direction = 'mine' AND (" +
+                    "(user_state != 'auto' AND (what = ? OR extraction_id = ?)) OR " +
+                    "(user_state IN ('corrected', 'rejected') AND due_at IS NOT NULL AND due_at = ?) OR " +
+                    "(user_state = 'auto' AND what = ?))",
+                listOf(item.id, t.what, t.extractionId, t.dueAt, t.what),
+            ) > 0) return
+        val (oldId, state) = old.take("mine", t.what, t.extractionId)
+        val id = oldId ?: Ids.new(now())
+        db.execute(
+            "INSERT INTO commitments(id, item_id, extraction_id, direction, entity_id, what, due_at, confidence, created_at) VALUES(?,?,?,'mine',NULL,?,?,?,?)",
+            listOf(id, item.id, t.extractionId, t.what, t.dueAt, t.confidence.toDouble(), now()),
+        )
+        if (state != null) setCommitmentState(id, state)
     }
 
     /** Removes entities nothing links to any more (a rejected one stays: it is what stops the same wrong name coming back). */
@@ -346,4 +428,30 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
     private fun attrs(s: String): Map<String, String> = try {
         json.parseToJsonElement(s).jsonObject.mapValues { it.value.jsonPrimitive.content }
     } catch (_: Exception) { emptyMap() }
+}
+
+/** A to-do the rules found that is not a promise (D314), to be stored as a commitment of the person's own, tied to [extractionId]. */
+data class RuleTodo(val what: String, val dueAt: Long?, val confidence: Float, val extractionId: String)
+
+/**
+ * What a commitment's fact says about it, in SQL over a commitment `c` joined with [JOIN] (the facts' attributes are stored as compact
+ * JSON, `{"precision":"day"}`).
+ */
+internal object CommitmentFacts {
+    const val JOIN = "LEFT JOIN extractions x ON x.id = c.extraction_id"
+
+    /**
+     * A promise found in the text, or a to-do written by hand: not one of the rules' other to-dos (pay, renew, a code, check in, leave;
+     * D314), which are shown as tasks only, never as a follow-up card or an open loop ("You said you would ..."). Written by hand is
+     * the user state `kept` (or a row that never had a fact), not a fact that is missing: a corrected rule to-do whose fact has since
+     * gone is of no known kind, and is a task only.
+     */
+    const val PROMISE_OR_HAND = "(c.user_state = 'kept' OR c.extraction_id IS NULL OR x.kind = 'promise')"
+
+    /**
+     * 1 when the due names a day and no time (D315): a promise whose due was said as a day ("tomorrow", "by Friday"), or a deadline's
+     * date said as a day ("due on 18 Dec"). Such a due is the day's local midnight, and due until that day is over.
+     */
+    const val DAY_ONLY = "(CASE WHEN c.due_at IS NOT NULL AND ((x.kind = 'promise' AND x.attrs LIKE '%\"duePrecision\":\"day\"%') " +
+        "OR (x.kind = 'date' AND x.attrs LIKE '%\"precision\":\"day\"%')) THEN 1 ELSE 0 END)"
 }

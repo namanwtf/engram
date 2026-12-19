@@ -2,6 +2,7 @@ package io.github.namanwtf.engram.core.store
 
 import io.github.namanwtf.engram.core.db.SqlDb
 import io.github.namanwtf.engram.core.db.count
+import io.github.namanwtf.engram.core.extract.SecretWords
 import io.github.namanwtf.engram.core.model.AuditEntry
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.Sensitivity
@@ -221,7 +222,7 @@ class Metrics(private val db: SqlDb, private val now: () -> Long) {
 /** First guess at how private a piece of text is. The user can change it; apps get nothing above what they were approved for. */
 object SensitivityRules {
     private val sensitive = listOf(
-        Regex("(?i)\\b(otp|one[- ]time (password|code)|verification code|security code|passcode|cvv|cvc|pin\\b|password|passwd|seed phrase|recovery phrase|private key)"),
+        Regex("(?i)\\b(otp|one[- ]time (password|code)|verification code|security code|passcode|cvv|cvc|password|passwd|seed phrase|recovery phrase|private key)"),
         Regex("\\b[A-Z]{5}[0-9]{4}[A-Z]\\b"),                  // PAN
         Regex("(?<!\\d)(?<!\\d\\s)\\d{4}\\s\\d{4}\\s\\d{4}(?!\\s?\\d)"), // Aadhaar-like: exactly 12 digits in 3 groups
         Regex("(?i)\\b(diagnos|prescription|medicine|medication|blood test|lab report|symptom|therap|hiv|pregnan)"),
@@ -248,7 +249,11 @@ object SensitivityRules {
     )
 
     fun classify(text: String, fallback: Sensitivity = Sensitivity.PERSONAL): Sensitivity {
-        if (sensitive.any { it.containsMatchIn(text) } || hasCardNumber(text)) return Sensitivity.SENSITIVE
+        // a login, security or one-time code next to its word, or its warning ("Your login code is X7K2P9", "... Don't share it")
+        // the word PIN, but not an address's PIN code ("Bengaluru, PIN 560001", "PIN code of the office is 400051": D317)
+        if (sensitive.any { it.containsMatchIn(text) } || hasCardNumber(text) || SecretWords.hasSecretCode(text) || SecretWords.mentionsPin(text)) {
+            return Sensitivity.SENSITIVE
+        }
         return fallback
     }
 

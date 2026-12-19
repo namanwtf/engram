@@ -14,6 +14,7 @@ import io.github.namanwtf.engram.core.places.Geo
 import io.github.namanwtf.engram.core.places.StayConfig
 import io.github.namanwtf.engram.core.search.Text
 import io.github.namanwtf.engram.core.store.CalendarMapping
+import io.github.namanwtf.engram.core.store.CommitmentFacts
 import io.github.namanwtf.engram.core.store.MemoryStore
 import io.github.namanwtf.engram.core.store.TimelineEntry
 import kotlinx.serialization.json.Json
@@ -115,7 +116,7 @@ class DayAssembler(private val store: MemoryStore) {
             db.query(q, listOf(w.from, w.to)) {
                 PromiseRow(
                     Commitment(it.getString(0), it.getString(1), it.getString(2), it.getStringOrNull(3), it.getString(4), it.getLongOrNull(5), it.getString(6),
-                        it.getDouble(7).toFloat(), UserState.parse(it.getString(8))),
+                        it.getDouble(7).toFloat(), UserState.parse(it.getString(8)), dueDayOnly = it.getInt(11) == 1),
                     it.getLong(9), it.getStringOrNull(10),
                 )
             }.forEach { promises.putIfAbsent(it.commitment.id, it) }
@@ -218,15 +219,16 @@ class DayAssembler(private val store: MemoryStore) {
 
         internal const val Q_EVENT_FACTS = "SELECT item_id, attrs FROM extractions WHERE item_id IN (%IDS%) AND extractor = ? AND user_state != 'rejected' ORDER BY created_at DESC"
 
-        private const val PROMISE_COLS = "c.id, c.item_id, c.direction, c.entity_id, c.what, c.due_at, c.state, c.confidence, c.user_state, i.created_at, e.name"
+        private const val PROMISE_COLS = "c.id, c.item_id, c.direction, c.entity_id, c.what, c.due_at, c.state, c.confidence, c.user_state, i.created_at, e.name, " +
+            CommitmentFacts.DAY_ONLY
         private const val PROMISE_KEPT = "c.user_state != 'rejected' AND c.state != 'dropped' AND i.state != 'archived'"
 
         /** Promises in what was kept in the day: by `items_created`, then `commitments_item`. */
-        internal const val Q_PROMISES_MADE = "SELECT $PROMISE_COLS FROM items i CROSS JOIN commitments c ON c.item_id = i.id LEFT JOIN entities e ON e.id = c.entity_id " +
+        internal const val Q_PROMISES_MADE = "SELECT $PROMISE_COLS FROM items i CROSS JOIN commitments c ON c.item_id = i.id LEFT JOIN entities e ON e.id = c.entity_id ${CommitmentFacts.JOIN} " +
             "WHERE i.created_at >= ? AND i.created_at < ? AND $PROMISE_KEPT"
 
         /** Promises due in the day: by `commitments_due`. */
-        internal const val Q_PROMISES_DUE = "SELECT $PROMISE_COLS FROM commitments c CROSS JOIN items i ON i.id = c.item_id LEFT JOIN entities e ON e.id = c.entity_id " +
+        internal const val Q_PROMISES_DUE = "SELECT $PROMISE_COLS FROM commitments c CROSS JOIN items i ON i.id = c.item_id LEFT JOIN entities e ON e.id = c.entity_id ${CommitmentFacts.JOIN} " +
             "WHERE c.due_at >= ? AND c.due_at < ? AND $PROMISE_KEPT"
 
         /** The queries [read] runs with a time range (the Day page's speed rests on each using an index on time). */

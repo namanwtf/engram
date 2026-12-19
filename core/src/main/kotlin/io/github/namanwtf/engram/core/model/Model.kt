@@ -264,6 +264,11 @@ data class Commitment(
     val dueAt: Long?, val state: String, val confidence: Float, val userState: UserState,
     /** When it was written down: found in the text, or added by hand on the capture's page (D286). Null where it was not read. */
     val createdAt: Long? = null,
+    /**
+     * [dueAt] names a day and no time ("by 18 Dec", "tomorrow"): it is that day's local midnight and is shown as the day alone, due
+     * until the day is over (D315). Read from the fact the commitment came from; nothing new is stored.
+     */
+    val dueDayOnly: Boolean = false,
 )
 
 data class StoredExtraction(

@@ -324,6 +324,36 @@ class ReviewFixesTest {
         assertDate("due by 5 Dec", epoch(2027, 12, 5), "day")
     }
 
+    @Test fun aDueDateSaidInThePastIsTheOneJustGone() {
+        // D316: "was" outweighs "due" for a day of this year a few weeks back
+        assertDate("Your electricity bill was due on 2 Dec", epoch(2026, 12, 2), "day")
+        assertDate("बिजली का बिल 2 दिसंबर को देय था", epoch(2026, 12, 2), "day")
+        assertDate("bijli ka bill 2 dec ko due tha", epoch(2026, 12, 2), "day")
+        assertDate("payment 2 dec tak karna thi", epoch(2026, 12, 2), "day")
+        assertDate("Your bill was due on 2 Dec. Please pay Rs 500 immediately.", epoch(2026, 12, 2), "day")
+        assertDate("Your plan expired on 2 Dec", epoch(2026, 12, 2), "day")
+    }
+
+    @Test fun withoutAPastMarkerTheDayIsStillAhead() {
+        assertDate("Your electricity bill is due on 2 Dec", epoch(2027, 12, 2), "day")
+        assertDate("बिल 2 दिसंबर तक देय है", epoch(2027, 12, 2), "day")
+    }
+
+    @Test fun lastYearBesideADayIsTheYearBefore() {
+        assertDate("I visited Goa on 20 Dec last year", epoch(2025, 12, 20), "day")
+        assertDate("Paid the rent on 5 Dec last year", epoch(2025, 12, 5), "day")
+        assertDate("pichhle saal 20 dec ko Goa gaye the", epoch(2025, 12, 20), "day")
+        assertDate("पिछले साल 20 दिसंबर को", epoch(2025, 12, 20), "day")
+    }
+
+    @Test fun aPastMarkerNeverRollsADayIntoNextYearHoweverFarBack() {
+        // D316: months back is still this year's day gone, never next year's
+        assertDate("The fee was due by 5 Jan", epoch(2026, 1, 5), "day")
+        assertDate("Rent of Rs 15,000 was due on 5 Sep. Pay now to avoid a late fee.", epoch(2026, 9, 5), "day")
+        assertDate("kiraya 5 sep ko due tha", epoch(2026, 9, 5), "day")
+        assertDate("किराया 5 सितंबर को देय था", epoch(2026, 9, 5), "day")
+    }
+
     @Test fun onlyTheWordsNextToTheDateDecideTheTense() {
         val ds = extract("Paid on 5 Dec; flight on 15 Jan").dates()
         assertEquals(listOf(epoch(2026, 12, 5), epoch(2027, 1, 15)), ds.map { it.epochMs })

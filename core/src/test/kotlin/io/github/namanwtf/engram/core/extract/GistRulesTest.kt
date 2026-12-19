@@ -19,7 +19,8 @@ class GistRulesTest {
     @Test fun aFlightReadsAsWhereAndWhen() {
         val g = gist("Your flight AI 865 from Mumbai to Delhi departs Mon 14 Dec at 09:40. PNR ABC123")
         assertEquals("Flight to Delhi · Mon 9:40", g.title)
-        assertTrue(g.summary.startsWith("Your flight AI 865"), g.summary)
+        // VERSION 2: the summary says the booking's facts (D310)
+        assertEquals("Flight AI 865, Mumbai to Delhi, Mon 14 Dec 9:40. Booking code ABC123.", g.summary)
     }
 
     @Test fun aTrainMoreThanAWeekAwayShowsItsDate() {
