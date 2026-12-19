@@ -2396,7 +2396,11 @@ never read as a promise, so a corrected rules' to-do whose date left the text do
 whose fact is gone is tied again, at the end of `Graph.replaceExtractions`, to a promise found now on the same item with the same
 direction and words, one each: a restore (which makes every fact again under new ids) and an edit that moves a confirmed promise in
 the text keep its follow-up. One whose words match no promise found now (a promise the person reworded, then the text changed)
-stays a task only. So no "Follow up: Pay ₹1,240" card is made, and no card, loop or other row derived from
+stays a task only. A restore keeps the rules' fact of a promise the person judged: the export writes it (an automatic promise fact a
+judged commitment points at) and the restore takes it in until the analysis, which keeps its id when it finds the promise again and
+deletes it like every automatic fact when it does not (a fact planted in a file lives only until then). So a promise the person put
+in their own words is still known by its fact on the new phone and not made a second time in the rules' words. No format change:
+an older Engram leaves such a row out, as it leaves every automatic fact. Tested in `ExportRoundTripTest`. So no "Follow up: Pay ₹1,240" card is made, and no card, loop or other row derived from
 them reaches Cosmos Link (Link sees items, their own title and text, and cards; the digest's lines are in the full-text index, as the
 D103 gist was, and come only from the item's own text). The Day page still lists a rules' to-do due that day with the promises. No
 schema change: `commitments.origin` comes with schema 10 (plan PR 8); until then a rules' to-do is known by its fact. Old captures are
@@ -2426,32 +2430,41 @@ Hindi and Hinglish.
 **D317. One-time, login and security codes never become a to-do, a title or a line.** `SecretWords` holds three kinds of word.
 Strong, which only come with a secret: "otp", "one-time password / passcode / code / PIN", "verification code", "security code",
 "security PIN", "passcode", "password", "login / log in / sign in / auth / authentication / access / 2FA / two-factor code", "2FA",
-"two-factor", "ओटीपी", "पासवर्ड"; and two phrasings, "use / enter / type <code> to sign in / log in / verify" ("Use code K9F2XQ to
-sign in") and "<code> is your code / OTP / PIN" ("482910 is your Instagram code"). The warning: "do not", "don't" or "never" with
+"two-factor", "ओटीपी", "पासवर्ड", and a PIN that is someone's or a card's ("your / ATM / card / debit / credit / UPI / SIM / phone /
+bank / locker / door PIN": "ATM PIN 4821", "UPI PIN 482913", "New debit card PIN set to 7731"); a PIN or a password given ("PIN /
+password / passcode", then "is", ":", "-", "=", "set to" or nothing, then a code, where a year right after the word counts: "Your PIN
+is 4821", "Card PIN: 4821", "Mom's phone PIN is 1947", "Password: Hunter22"; not "PIN 560001", six digits right after a PIN alone,
+which is an address's postal code); and three phrasings, "use / enter / type <code> to sign in / log in / verify" ("Use code K9F2XQ
+to sign in"), "<code> is your code / OTP / PIN" ("482910 is your Instagram code") and "<code> is the code / OTP / PIN to / for ..."
+("Paytm: 4829 is the code to log in"). "Your code is <code>" alone is not strong: a shop says it of a coupon ("Your code is SAVE20"
+keeps its to-do). The warning: "do not", "don't" or "never" with
 "share", "give", "tell", "send" or "forward", followed within two words by it, this, that, code, OTP, PIN or password ("Don't share
 the party photos" is not one; Telegram's "Do not give this code to anyone" is), "शेयर न करें", "साझा न करें", "share mat karo",
 "share na karein", "kisi ko mat batao"; it does not count in a text with a shop's words ("use code", "coupon", "promo", "voucher",
 "discount", "cashback", "% off") and no strong word or phrasing, as shops say it of their codes. A code is 4 to 10 capitals and
 digits with a digit ("482913", "AB12CD"), or groups of them ("482-913", "123 456", "AB12-CD34"); a year (19xx, 20xx) is not one, nor
-an amount after a currency ("Rs 15000"). A text holds a secret code when it has a strong phrasing, or a strong word or the warning
+an amount after a currency ("Rs 15000"). A text holds a secret code when it has a strong phrasing or a PIN or password given, or a strong word or the warning
 with a code near it (anywhere in a text under 300 characters, so "Your one time code:\n482913\nDo not share this with anyone." is
 one; in a longer text within 60 characters on the same line). Then the capture is marked sensitive by `SensitivityRules` (so a
 linked app without the `sensitive` class never sees it), its title is "Sign-in or one-time code" unless a booking, promise or
 question names it, and it gets no summary lines. In any text with a strong word, phrasing or the warning, no line holding a code is
 a title or a line of the summary, and no deadline or coupon is made from a sentence (or the one before or after it) holding one.
-Weak words ("verify", "verification", "login", "log in", "sign in", "security", "auth", "PIN") do exactly one thing: a line where
-one is followed at once by a code ("PIN 4821", "login: AB12CD", "verify with 482913") is
-not a title or a summary line. They never make a text sensitive or secret, never give the secret title and never stop a deadline:
+Weak words ("verify", "verification", "login", "log in", "sign in", "security", "auth", and "PIN" with no code given and no one's
+or card's word before it) do exactly one thing in the digest: a line where one is followed at once by a code ("login: AB12CD",
+"verify with 482913") is not a title or a summary line. They never make a text secret, never give the secret title and never stop
+a deadline:
 "Security will keep the parcel for flat 1204", "Ask security to let the plumber into B-1204 on 20 Dec", "Sign in at the reception,
 room 2104", "Please verify the bill for order 40213 and pay Rs 900 by 20 Dec", "Login to the portal and submit form 1099 by 20
 Dec", "PIN code of the new office is 400051", "Meeting at 1830 with the auth team" and "Call me at 98765 43210 about the PIN for the
-new card" keep their titles and to-dos. The older sensitivity pattern that marked any text with the word PIN sensitive is gone for
-the same reason. These were missed before: "Your Amazon code is AB12CD ... Don't share it", "Your login code is X7K2P9", "Your
+new card" keep their titles and to-dos. The word PIN still marks a capture sensitive in `SensitivityRules`, as before: marking an
+address sensitive is the safe side. Only an address's PIN code is not: "PIN 560001" (six digits, the first 1 to 8, right after
+the word) and "PIN code ... 400051" (six digits within 30 characters after "PIN code"; "Pincode" was never the word). So "Call me at
+98765 43210 about the PIN for the new card" is sensitive again, keeping its title and to-dos. These were missed before: "Your Amazon code is AB12CD ... Don't share it", "Your login code is X7K2P9", "Your
 security code is QW12ER. It expires on 12 Dec", "Your authentication code: 8XK2LP", "Your WhatsApp code: 482-913\nDon't share this
 code with others", "Your verification code is 123 456". Not caught: a code with no strong word, phrasing or warning near it ("Your
-Amazon code is AB12CD. Valid till 10:30 pm today." alone, or "Your PIN is 4821" with only the weak word): it is not a coupon either
-when its end has a time of day (D311), but the capture is not marked sensitive (a line where the weak word is followed at once by
-the code is still not shown); a code of letters only ("QWERTY"); a strong word more than 60 characters from the code in a text of
+Amazon code is AB12CD. Valid till 10:30 pm today." alone): it is not a coupon either when its end has a time of day (D311), but
+the capture is not marked sensitive; a password of letters only, or one with no word before it ("Password is hunter"); a PIN of
+six digits right after a PIN alone ("PIN: 482913"), read as a postal code; a code of letters only ("QWERTY"); a strong word more than 60 characters from the code in a text of
 300 characters or more; and a shop's code that says "don't share" with no strong word, which is read as a coupon. Tested in
 `SecretCodesTest` in English, Hindi and Hinglish.
 
