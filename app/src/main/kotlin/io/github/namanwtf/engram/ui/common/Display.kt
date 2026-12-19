@@ -1,5 +1,6 @@
 package io.github.namanwtf.engram.ui.common
 
+import io.github.namanwtf.engram.core.extract.WordEdge
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.voice.VoiceFormat
 
@@ -46,7 +47,11 @@ fun Item.voiceSeconds(): Int? {
     return (((a.size - 44).coerceAtLeast(0)) / (VoiceFormat.SAMPLE_RATE * 2L)).toInt()
 }
 
-private val URL = Regex("""\bhttps?://[^\s<>"'()]+[^\s<>"'().,;:!?]""", RegexOption.IGNORE_CASE)
+// a link glued to Hindi text ("देखेंhttps://…") is still a link; one glued to a Latin letter or digit is not (D410)
+private val URL = Regex("""${WordEdge.LATIN_BEFORE}https?://[^\s<>"'()]+[^\s<>"'().,;:!?]""", RegexOption.IGNORE_CASE)
+
+/** The first web address written in [text]. */
+internal fun linkIn(text: String): String? = URL.find(text)?.value
 
 /** The first web address written in the item, for "Open link". */
-fun Item.firstLink(): String? = URL.find(text)?.value ?: recognized.firstNotNullOfOrNull { URL.find(it.text)?.value }
+fun Item.firstLink(): String? = linkIn(text) ?: recognized.firstNotNullOfOrNull { linkIn(it.text) }

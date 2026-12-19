@@ -42,7 +42,7 @@ internal object PromiseRules {
     private val CONDITIONAL = re("""(?<![\p{L}\p{M}])(?:if|unless|in\s+case|as\s+long\s+as|provided|agar|agr|yadi|jaise\s+hi|jab|अगर|यदि|जब)(?![\p{L}\p{M}])""")
     private val MAYBE = re("""(?<![\p{L}])(?:maybe|perhaps|shayad|शायद)(?![\p{L}\p{M}])""")
     private val PROBABLY = re("""(?<![\p{L}])(?:probably|hopefully)(?![\p{L}])""")
-    private val CLAUSE_START_BEFORE_WILL = re("""(?:^|[,;:(-]|\b(?:and|then|also|ok|okay|yes|yep|sure|so|but)\s)\s{0,3}$""")
+    private val CLAUSE_START_BEFORE_WILL = re("""(?:^|[,;:(-]|${WordEdge.LATIN_BEFORE}(?:and|then|also|ok|okay|yes|yep|sure|so|but)\s)\s{0,3}${'$'}""")
 
     // --- Hindi / Hinglish ---
     private val SEGMENT_SPLIT = re("""[,;](?=\s|$)|(?<![\p{L}\p{M}])(?:aur|lekin|magar|but|और|लेकिन|मगर)(?![\p{L}\p{M}])""")

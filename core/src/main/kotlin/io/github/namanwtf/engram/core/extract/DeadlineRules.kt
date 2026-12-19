@@ -140,10 +140,14 @@ internal object DeadlineRules {
             .minByOrNull { kotlin.math.abs(it.start - d.start) }?.value
     }
 
+    /** Deadline words and fillers taken out of a subject, as whole Latin words: a Devanagari letter next to one is an edge (D410). */
+    private val SUBJECT_WORDS =
+        Regex("""(?i)${WordEdge.LATIN_BEFORE}(?:last\s+date|deadline|due\s+date|due|is|by|before|till|until|for|of|the|on|tak|se\s+pehle)${WordEdge.LATIN_AFTER}""")
+
     /** A bare deadline's subject: the sentence without its date and deadline words, a few words ("Exam form"). */
     private fun subject(masked: String, sp: Span, d: GistFact): String? {
         val line = (masked.substring(sp.start, d.start) + " " + masked.substring(d.end, sp.end))
-            .replace(Regex("""(?i)\b(?:last\s+date|deadline|due\s+date|due|is|by|before|till|until|for|of|the|on|tak|se\s+pehle)\b"""), " ")
+            .replace(SUBJECT_WORDS, " ")
             .replace(Regex("""अंतिम\s+(?:तिथि|तारीख)|आखिरी\s+(?:तिथि|तारीख)|तक|से\s+पहले|की|है"""), " ")
             .replace(Regex("""[:\-–.,!]"""), " ")
         val words = GistRules.clean(line).split(' ').filter { it.isNotBlank() }.take(5)
