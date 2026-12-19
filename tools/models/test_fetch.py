@@ -12,6 +12,7 @@ spec = importlib.util.spec_from_file_location("fetch", os.path.join(os.path.dirn
 fetch = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fetch)
 
+REAL_GET = fetch.get
 REV = "0123456789abcdef0123456789abcdef01234567"
 ONNX_URL = f"https://huggingface.co/o/r/resolve/{REV}/onnx/m.onnx"
 TEXT_URL = f"https://raw.githubusercontent.com/o/r/{REV}/d/dict.txt"
@@ -124,6 +125,29 @@ class Tests(unittest.TestCase):
         self.assertEqual(results["files"][0]["publisherCheck"], "unavailable")
         self.assertIsNone(pinned["models"][0]["sha256"])
 
+
+
+class TokenTests(unittest.TestCase):
+    def test_the_token_goes_only_to_api_github_com_and_never_follows_a_redirect(self):
+        seen = []
+        real_open = fetch.urllib.request.urlopen
+        fetch.urllib.request.urlopen = lambda req, timeout=None: seen.append(req) or io.BytesIO(b"")
+        old = os.environ.get("GITHUB_TOKEN")
+        os.environ["GITHUB_TOKEN"] = "t0ken"
+        try:
+            REAL_GET("https://api.github.com/repos/o/r/contents/x?ref=" + REV)
+            REAL_GET("https://huggingface.co/o/r/resolve/" + REV + "/x")
+        finally:
+            fetch.urllib.request.urlopen = real_open
+            if old is None:
+                os.environ.pop("GITHUB_TOKEN", None)
+            else:
+                os.environ["GITHUB_TOKEN"] = old
+        api, hf = seen
+        self.assertEqual("Bearer t0ken", api.unredirected_hdrs.get("Authorization"))
+        self.assertNotIn("Authorization", api.headers, "an ordinary header would be copied onto a redirect")
+        self.assertNotIn("Authorization", hf.unredirected_hdrs)
+        self.assertNotIn("Authorization", hf.headers)
 
 if __name__ == "__main__":
     unittest.main()

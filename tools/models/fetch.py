@@ -40,7 +40,8 @@ def get(url, attempts=4, timeout=120):
             req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
             token = os.environ.get("GITHUB_TOKEN")
             if token and url.startswith("https://api.github.com/"):
-                req.add_header("Authorization", "Bearer " + token)
+                # unredirected: urllib copies ordinary headers onto a redirect to any host; the token stays with api.github.com
+                req.add_unredirected_header("Authorization", "Bearer " + token)
             return urllib.request.urlopen(req, timeout=timeout)
         except urllib.error.HTTPError as e:
             if e.code < 500 and e.code != 429 or i == attempts - 1:
