@@ -810,6 +810,9 @@ class MemoryStore(
             if (clearDue) db.execute("UPDATE items SET due_at = NULL, updated_at = ? WHERE id = ?", listOf(now(), id))
             if (sensitivity == null && (title != null || textChanged)) reclassify(id)
             if (title != null || textChanged) analyze(id) else if (summary != null) refreshFts(id)
+            // a sensitivity set by hand: an item marked sensitive keeps nothing of Atom's and waits for nothing (D391); one marked back
+            // waits for a digest again
+            if (sensitivity != null && title == null && !textChanged) getItemInternal(id)?.let { DigestWork.queueIn(this, it) }
         }
         cards.refreshForItem(id)
     }
@@ -841,7 +844,7 @@ class MemoryStore(
         recognized = recognizedInternal(i.id),
         call = if (i.kind == ItemKind.CALL) local.callOf(i.id) else null,
         stay = if (i.kind == ItemKind.STAY) local.stayOf(i.id) else null,
-        atom = if (LocalOnly.isLocalOnly(i)) null else DigestWork.shown(this, i.id),
+        atom = if (LocalOnly.isLocalOnly(i) || i.sensitivity == Sensitivity.SENSITIVE) null else DigestWork.shown(this, i.id),
     )
 
     companion object {

@@ -96,7 +96,13 @@ object DigestWork {
         val hash = inputHash(item)
         db.execute("DELETE FROM digests WHERE item_id = ? AND (input_hash != ? OR template_v != ?)", listOf(item.id, hash, AiTemplates.DIGEST_V))
         if (!mayQueue(item)) {
+            // marked sensitive (by the rules or by hand), a call or a stay, or no words left: Atom's digest and the to-dos it wrote that
+            // the person has not touched go with it, so nothing Atom made from it is shown; their own rows stay
             db.execute("DELETE FROM digests WHERE item_id = ?", listOf(item.id))
+            db.execute(
+                "DELETE FROM commitments WHERE item_id = ? AND origin = ? AND user_state = ? AND state = 'open'",
+                listOf(item.id, CommitmentOrigin.ATOM.wire, UserState.AUTO.wire),
+            )
             db.execute("UPDATE jobs SET state = 'done' WHERE item_id = ? AND kind = ? AND state = 'pending'", listOf(item.id, JOB))
             return
         }

@@ -89,6 +89,27 @@ class DigestWorkTest {
         assertFalse(waiting(id))
     }
 
+    @Test fun markingADigestedItemSensitiveByHandTakesAtomsWorkAway() {
+        val id = f.note("Trip to Goa next week")
+        val s = Session { digestOf("Goa trip", "A trip next week.", "Book the hotel", "Pack sunscreen") }
+        runTest { assertEquals(DigestRun(1), run(s)) }
+        assertNotNull(f.store.getItem(id)!!.atom)
+        val byWhat = f.db.query("SELECT what, id FROM commitments WHERE item_id = ?", listOf(id)) { it.getString(0) to it.getString(1) }.toMap()
+        assertTrue(Todos.edit(f.store, byWhat.getValue("Pack sunscreen"), "Pack sunscreen and hats"))
+        f.store.updateItem(id, sensitivity = Sensitivity.SENSITIVE)
+        assertNull(f.store.getItem(id)!!.atom, "Atom's title and summary are no longer shown")
+        assertNull(DigestWork.shown(f.store, id))
+        val r = rows(id)
+        assertFalse("Book the hotel" in r, "Atom's untouched to-do goes")
+        assertEquals("person", r.getValue("Pack sunscreen and hats").first, "the person's own edit stays")
+        assertFalse(waiting(id))
+        runTest { assertEquals(DigestRun(0), run(s)) }
+        assertEquals(1, s.asked.size)
+        // marked back by hand: it waits for a digest again
+        f.store.updateItem(id, sensitivity = Sensitivity.GENERAL)
+        assertTrue(waiting(id))
+    }
+
     // ---- hash reuse ------------------------------------------------------------------------------------------------------------
 
     @Test fun theSameWordsAreNeverAskedAgain() {
