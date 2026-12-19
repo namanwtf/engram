@@ -62,6 +62,9 @@ data class DateHit(
  *  - Digits may be Devanagari everywhere ("१५ दिसंबर २०२६", "५ बजे").
  */
 object DateParser {
+    /** "last year", "pichhle saal", "पिछले साल": the year before this one. */
+    internal val LAST_YEAR = Regex("""(?<![\p{L}\p{M}])(?:last\s+year|previous\s+year|pich+h?le\s+saal|pichle\s+sal|पिछले\s+साल|पिछले\s+वर्ष)(?![\p{L}\p{M}])""", RegexOption.IGNORE_CASE)
+
     fun parse(text: String, ctx: ExtractionContext): List<DateHit> =
         try {
             Deadline.scope { Run(text, ctx).hits() }
@@ -379,6 +382,8 @@ private class Run(private val text: String, private val ctx: ExtractionContext) 
      */
     private fun absolute(day: Int, month: Int, year: Int?, at: Int, end: Int): LocalDate? {
         if (year != null) return ymd(year, month, day)
+        // "last year" beside it names the year: the day of the year before, whatever the tense
+        if (wordsNear(at, end, DateParser.LAST_YEAR)) return ymd(today.year - 1, month, day)
         val thisYear = ymd(today.year, month, day)
         if (localTense(at).isPast) {
             if (thisYear != null && !thisYear.isAfter(today)) return thisYear
@@ -397,6 +402,16 @@ private class Run(private val text: String, private val ctx: ExtractionContext) 
         val before = masked.substring(maxOf(sStart, at - 24), at)
         val after = if (end < sEnd) masked.substring(end, minOf(sEnd, end + 32)) else ""
         return Tense.hasPastMarker(before) || Tense.hasPastMarker(after)
+    }
+
+    /** [re] in the few words before [at] or after [end], in the same sentence. */
+    private fun wordsNear(at: Int, end: Int, re: Regex): Boolean {
+        val idx = Sentences.indexAt(sentences, at)
+        val sStart = if (idx < 0) 0 else sentences[idx].start
+        val sEnd = if (idx < 0) masked.length else sentences[idx].end
+        val before = masked.substring(maxOf(sStart, at - 24), at)
+        val after = if (end < sEnd) masked.substring(end, minOf(sEnd, end + 24)) else ""
+        return re.containsMatchIn(before) || re.containsMatchIn(after)
     }
 
     /** Tense cues in the few words before [pos] (same sentence): "paid on", "was on", "debited on". */
