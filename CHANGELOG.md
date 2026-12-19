@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- One-time codes, passwords and PINs written in Hindi digits, or with Hindi words glued to the warning ("share mat karnaहै"), are
+  now marked sensitive on the phone exactly as in the tests, and a PIN in Hindi digits is no longer taken for an address's postal
+  code.
+
 ## 0.6.0
 
 Engram works more like Essential Space and leans on Atom for its AI. Capture is one pill: "+" or the widget to write, hold to
@@ -10,9 +16,6 @@ for each capture that isn't sensitive, and everything it writes is checked befor
 do the work. One "AI and reading" page replaces the AI and Models settings, and every reading and voice model file is
 pinned to its exact size and fingerprint. Nothing here has been tried with a real Atom on a phone yet.
 
-- One-time codes, passwords and PINs written in Hindi digits, or with Hindi words glued to the warning ("share mat karnaहै"), are
-  now marked sensitive on the phone exactly as in the tests, and a PIN in Hindi digits is no longer taken for an address's postal
-  code.
 - Codes, bank details, card numbers and PANs written right next to Hindi words ("OTPहै 482913"), or in Hindi digits ("कोड ४८२९"),
   are now marked sensitive on the phone exactly as in the tests. A link written right after a Hindi word now opens with "Open link".
 - With "Use Atom's AI" on, Atom's on-device model now writes a short title, a summary and up to five to-dos for each new or changed
