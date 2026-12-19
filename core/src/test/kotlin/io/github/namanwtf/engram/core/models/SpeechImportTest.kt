@@ -13,10 +13,13 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Speech files go through the same import as the OCR files, with the real pin table (decisions D79). */
+/**
+ * Speech files go through the same import as the OCR files, with the real table (decisions D79). Its pins are taken out: these
+ * bytes are made up, and a real pin refuses them (ModelInventoryTest.everyBuiltInFileOncePinnedAcceptsOnlyItsOwnBytes).
+ */
 class SpeechImportTest {
     private val dir: File = Files.createTempDirectory("engram-speech-import").toFile()
-    private val inv = ModelInventory(dir, ModelCatalog.builtIn())
+    private val inv = ModelInventory(dir, ModelCatalog.builtIn().withoutPins())
 
     @AfterTest fun cleanup() { dir.deleteRecursively() }
 
@@ -92,7 +95,7 @@ class SpeechImportTest {
         assertEquals(SpeechModelState.NotInstalled, state(SpeechModels.TINY))
         assertNull(inv.fileFor("ocr-det-ppocrv4"))
         // and a fresh inventory over the same folder finds nothing either
-        assertEquals(SpeechModelState.NotInstalled, SpeechModels.state(SpeechModels.tiny, ModelInventory(dir, ModelCatalog.builtIn())::status, null))
+        assertEquals(SpeechModelState.NotInstalled, SpeechModels.state(SpeechModels.tiny, ModelInventory(dir, ModelCatalog.builtIn().withoutPins())::status, null))
     }
 
     @Test fun aSpeechFileWhoseBytesChangedIsDamagedBeforeItIsOpened() {

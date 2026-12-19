@@ -28,8 +28,8 @@ class SpeechModelsTest {
                 assertEquals(m.minRamMb, spec.minRamMb.toLong(), "the pin table and the speech code agree on the RAM floor")
                 assertEquals("MIT", spec.licence) // OpenAI's release of the Whisper code and weights (docs/licenses.md)
                 assertEquals(if (role == SpeechModels.ROLE_ENCODER || role == SpeechModels.ROLE_DECODER) "onnx" else "text", spec.format)
-                assertNull(spec.sha256, "no hash is written that was not computed from the real file")
-                assertNull(spec.sizeBytes)
+                // the file comes from this model's own export, at a fixed revision
+                assertTrue(spec.downloadUrl.startsWith("https://huggingface.co/onnx-community/${m.modelId.removePrefix("speech-")}/resolve/"), spec.id)
             }
             assertEquals("encoder_model_quantized.onnx", c[SpeechModels.fileId(m.modelId, "encoder")]!!.fileName)
             assertEquals("decoder_model_merged_quantized.onnx", c[SpeechModels.fileId(m.modelId, "decoder")]!!.fileName)
