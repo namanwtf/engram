@@ -41,13 +41,14 @@
   - `health/` source health (D122): `QuietRules` (the normal rate and the "unusually quiet" rule, compared like with like),
     `HealthCheck.report(signals)` (the `HealthReport` that the guide, Home and the morning brief use), `HealthMarks` (two times per
     source in the vault's meta table, forgotten with the source).
-  - `day/` the Day page (D150 to D154): `DayAssembler` reads one day with one indexed query per source and assembles it (pure,
-    tested on the JVM, with a two-year timing test); `Day`, `DayEntry`, `DaySummary`, `DayPhrases` (the header's words).
-  - `people/` open loops and person pages (D180 to D186): `OpenLoops` (the loop rules, `list(now, filter)` for screens and the
-    brief, Done, Not a loop, Snooze, Still open, the `ranker` hook), `MattersRanker` (orders loops with `matters/Ranker` and its reasons; never
-    given a missed call, D185), `People` (a person's header, the keyset-paged timeline of
-    memories and calls, rename, merge, split, not a person), `CallMatch` (joins calls to people at read time; calls stay out of the
-    graph), `OwnerWritten` (which captures the owner wrote).
+  - `day/` one day's summary (D150 to D154; the Day page is gone, D340, the brief's day sentence uses it): `DayAssembler` reads one
+    day with one indexed query per source and assembles it (pure, tested on the JVM, with a two-year timing test); `Day`,
+    `DayEntry`, `DaySummary`, `DayPhrases` (the sentence's words).
+  - `people/` open loops and people (D180 to D186; their pages are gone, D340): `OpenLoops` (the loop rules, `list(now, filter)` for
+    the brief, Done, Not a loop, Snooze, Still open, the `ranker` hook), `MattersRanker` (orders loops with
+    `matters/Ranker` and its reasons; never given a missed call, D185), `People` (a person's header, the keyset-paged timeline of
+    memories and calls, rename, merge, split, not a person; the app uses split and not a person, D341), `CallMatch` (joins calls to
+    people at read time; calls stay out of the graph), `OwnerWritten` (which captures the owner wrote).
   - `brief/` the morning brief and the night review (D160 to D169): `BriefAssembler` composes either brief from the memory (events,
     promises, reminders, loops ranked by `Ranker`, quiet sources, the day's sentence), `DigestPolicy` cuts it down to the sealed
     digest (no calls or places, at most five lines of 60 characters), `BriefSchedule` (when each fires, pure), `BriefFire` (what the
@@ -115,7 +116,7 @@ Calls and places (D140 to D146) are captured directly (`MemoryStore.capture`, wh
 each with a row in `calls` or `stays` written in the same transaction (`LocalSources.write`); `places` holds the places the person
 named. `CallLogReader` (no Android types) reads from a cursor in `meta`; `StayDetector` (pure, :core) turns the fixes of `FixBuffer`
 (sealed files in `files/places`, opened only while unlocked) into stays. `MemoryStore.local` (`LocalSources`) has the naming
-candidates, `between(from, to)` (calls and stays of a time range, for the Day page), call-back candidates, and delete by range or
+candidates, `between(from, to)` (calls and stays of a time range, for the brief's day), call-back candidates, and delete by range or
 place. `LocalOnly` keeps both out of Cosmos Link and the AI role (D142). Pauses (`PauseBook`, D146) are in the plain preferences.
 
 ## Data model (v1)
@@ -172,17 +173,13 @@ prepared-while-quiet are kept per day and shown in Settings > Privacy.
 ```
  first run: "Start" ──► Vault.create() (backup words kept sealed, D100) ──► Home        "Restore from a backup" ──► restore screen
  Home ─┬─ search field (both tabs)
-       ├─ For you: health line (when a source looks stopped), setup card (until done or "Not now"), backup card (until saved or dismissed), open loops row, cards, dates found in captures, open promises
+       ├─ For you: health line (when a source looks stopped), setup card (until done or "Not now"), backup card (until saved or dismissed), cards, dates found in captures, open promises
        ├─ Captures: kind tiles (Screenshots, Pictures, Voice, Notes, Shared: a count and the newest picture or a glyph; a tap filters, a second tap shows all, D330), every capture by day (capture tiles); search results as `CaptureRow`s (picture or kind icon, title, line, source, date and time)
-       │    open loops ──► tabs I owe | Owed to me, grouped by person ──► Done | Not a loop | Snooze | Still open | Open the app
-       │    person ──► header (counts, last contact) | Open with <name> | Recent (memories and calls, paged) ──► Rename | Merge | About someone else | Not a person | Forget
-       ├─ Today's brief (sun) ──► Brief: the morning brief until 16:00, then the night review; each line: why, its source, Done | Not a loop | Not important | Tomorrow
-       ├─ Days ──► Day page (today): ◄ date ► (and swipe, date picker) | header sentence | people chips (filter) | notes | timeline
+       ├─ Today's brief (sun) ──► Brief: the morning brief until 16:00, then the night review; each line: why, its source, Done | Not a loop | Not important | Tomorrow;
+       │    the day's line ──► Captures; "N more in Tasks" ──► For you (D340)
        └─ Add ──► capture pill: words | microphone (tap, or hold "+" or the mic) | Picture (+ words in the same item)
- Item: picture or voice, title, summary, pills (source, date ──► its day, facts), text ──► Add to calendar | Remind me | Open link
-       | Share | Edit (title, summary, text) | Open in Atom ──► "Why Engram noticed this" (folded) ──► Forget
- Day: stays, "moving"/"not known" gaps, meetings, calls, notifications by app and hour, captures, promises, reminders, things due
-       under hour labels, in white cards; row menus: name the place | change who a call was with | Edit | Not part of my day; top bar: Add a note | Delete an hour of places and calls
+ Item: picture or voice, title, summary, pills (source, date, facts; a person ──► search for them), text ──► Add to calendar | Remind me | Open link
+       | Share | Edit (title, summary, text) | Open in Atom ──► "Why Engram noticed this" (folded; a person ──► search, ⋯ About someone else | Not a person | Forget them, D341) ──► Forget
  Settings (gear): Set up Engram (steps, source health)
    You: What matters to me | Morning brief and night review (switches, times, lines or counts)
    What Engram keeps: Sources | Screenshots (reading, old images ──► Old screenshots you may not need) | Calls and places
@@ -190,10 +187,10 @@ prepared-while-quiet are kept per day and shown in Settings > Privacy.
    Advanced: Models | Other apps | Activity log;  Forget (red, last)
 ```
 
-`NavState` keeps a destination (Home or Settings) and a stack of opened things (item, person, open loops, Settings page, day, brief), ids, dates and a brief's kind only,
-saved with the Activity. An open day takes the list's place on a wide screen, with what is opened from it beside it (D153). `MainShell` shows the list and the opened thing side by side when the window is not compact (`WindowSizeClass`), else one at
-a time. The screens are split into a stateful wrapper and a stateless part (`HomeContent`, `ItemDetailContent`, `CapturePillContent`,
-`DayContent`, `BriefContent`, `BackupContent`, `FirstRunContent`, `LockContent`, `OpenLoopsContent`, `PersonContent`,
+`NavState` keeps a destination (Home or Settings) and a stack of opened things (item, Settings page, brief), ids, dates and a brief's kind only,
+saved with the Activity; a saved day, person or open loops page (gone, D340) is dropped when read. `MainShell` shows the list and
+the opened thing side by side when the window is not compact (`WindowSizeClass`), else one at a time. The screens are split into a stateful wrapper and a stateless part (`HomeContent`, `ItemDetailContent`, `CapturePillContent`,
+`BriefContent`, `BackupContent`, `FirstRunContent`, `LockContent`,
 `RestoreContent`, `RecoveryContent`, and each Settings page: `SourcesPage`, `PrivacyPage`, `LockPage`, `LinkPage`, `ActivityPage`, `ForgetPage`,
 `CallsPlacesPage`, `ScreenshotsContent`, `BriefSettingsContent`, `SetupContent`, `MattersContent`, `ModelsContent`), which the JVM screenshot
 tests draw (docs/screens). The Settings pages are built from `ui/common/SettingsBlocks.kt` (`SettingsPage`'s list page, `SettingsGroup`,
