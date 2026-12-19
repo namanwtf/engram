@@ -96,6 +96,23 @@ class ComponentTests(unittest.TestCase):
         self.assertTrue(any("RecordTile" in e and "BIND_QUICK_SETTINGS_TILE" in e for e in errors))
         self.assertFalse(any("ShortcutActivity" in e for e in errors), "listed, with its reason")
 
+    def test_the_widget_and_the_pill_must_stay_unexported(self):
+        tree = """
+  E: manifest (line=2)
+    E: application (line=23)
+      E: receiver (line=40)
+        A: http://schemas.android.com/apk/res/android:name(0x01010003)="io.github.namanwtf.engram.capture.CaptureWidget" (Raw: "x")
+        A: http://schemas.android.com/apk/res/android:exported(0x01010010)=false
+      E: activity (line=50)
+        A: http://schemas.android.com/apk/res/android:name(0x01010003)="io.github.namanwtf.engram.capture.QuickCaptureActivity" (Raw: "x")
+        A: http://schemas.android.com/apk/res/android:exported(0x01010010)=false
+"""
+        self.assertEqual([], self.run_tree(tree), "the widget's receiver and the pill, not exported, are fine")
+        errors = self.run_tree(tree.replace("exported(0x01010010)=false", "exported(0x01010010)=true"))
+        self.assertTrue(any("CaptureWidget must not be exported" in e for e in errors), errors)
+        self.assertTrue(any("QuickCaptureActivity must not be exported" in e for e in errors), errors)
+        self.assertNotIn(mc.APP_ID + ".capture.CaptureWidget", mc.EXPECTED_EXPORTED)
+
     def test_empty_dump_fails_closed(self):
         self.assertTrue(any("no component" in e for e in self.run_tree("nothing here")))
 
