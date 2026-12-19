@@ -2686,7 +2686,7 @@ Once accepted, a follow-up change adds the client behind `ai.info`'s `can`. Engr
 the fallback, and both copies of the addendum are updated together. Not verified: anything on Atom's side, and whether a nested
 bind from the provider back to Engram's Link service, during Engram's own call, fits the deadline on the owner's phone.
 
-## 2026-12-18 (schema 10: digests and who wrote a commitment)
+## 2026-12-19 (schema 10: digests and who wrote a commitment)
 
 **D350. Atom's digest of a capture is kept in its own table, made again from what it read, and never exported.** Schema 10 adds
 `digests(item_id PK, summary, title, engine, model, input_hash, template_v, created_at)`: only what Atom's on-device model makes of a
