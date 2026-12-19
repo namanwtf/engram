@@ -1,6 +1,8 @@
 package io.github.namanwtf.engram.core.extract
 
 import io.github.namanwtf.engram.core.calls.CallRules
+import io.github.namanwtf.engram.core.model.Sensitivity
+import io.github.namanwtf.engram.core.store.CardWords
 import io.github.namanwtf.engram.core.store.SensitivityRules
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -46,10 +48,44 @@ object WordEdgeCases {
     private fun hides(name: String, text: String, expected: Boolean, secretText: Boolean = true) =
         Case(name, text, expected.toString()) { SecretWords.hides(it, secretText).toString() }
 
-    /** Every line the rules build from a capture: its title, its summary's lines and its to-dos, "|" between the three. */
-    private fun everyLine(name: String, text: String, expected: String) = Case(name, text, expected) { t ->
-        val d = RuleExtractor.digest(t, ExtractionContext(NOW, ZONE, Direction.INCOMING, "Riya"))
+    /**
+     * Every line the rules build from a capture from Riya ([Direction.INCOMING]) or one the person wrote: its title, its summary's
+     * lines and its to-dos, "|" between the three.
+     */
+    private fun everyLine(name: String, text: String, expected: String, direction: Direction = Direction.INCOMING) = Case(name, text, expected) { t ->
+        val d = RuleExtractor.digest(t, ExtractionContext(NOW, ZONE, direction, "Riya"))
         listOf(d.title, d.summary.joinToString(" / "), d.todos.joinToString(" / ") { it.text }).joinToString(" | ")
+    }
+
+    /**
+     * Every text shown away from the capture's own page that is made from it: the title, the summary's lines and the to-dos; each
+     * promise's words as stored (Graph: Home's tasks, the brief, a promise's loop) and its follow-up card's title, words and draft;
+     * each question's reply-owed card words and draft and its loop's words.
+     */
+    private fun shownTexts(t: String, direction: Direction): List<String> {
+        val ctx = ExtractionContext(NOW, ZONE, direction, "Riya")
+        val d = RuleExtractor.digest(t, ctx)
+        val facts = RuleExtractor.extract(t, ctx)
+        val sensitive = SensitivityRules.classify(t) == Sensitivity.SENSITIVE
+        val secretText = SecretWords.speaksOfSecret(t)
+        val out = ArrayList<String>()
+        out += d.title; out += d.summary; out += d.todos.map { it.text }
+        for (p in facts.filter { it.kind == ExtractionKind.PROMISE }) {
+            val stored = SecretWords.shown(p.attrs[PromiseAttrs.WHAT] ?: p.value, secretText) // as Graph stores it
+            val what = CardWords.promised(stored, sensitive)
+            out += stored; out += CardWords.followUpTitle(true, null, what); out += CardWords.followUpReason(true, null, what, null, false)
+            out += CardWords.followUpReason(false, "Riya", what, null, false); out += CardWords.followUpDraft("Hi Riya, ", true, what)
+        }
+        for (q in facts.filter { it.kind == ExtractionKind.QUESTION }) {
+            out += CardWords.replyReason("Riya", q.value, sensitive, "2 days ago"); out += CardWords.replyDraft("Hi Riya, ", q.value, sensitive)
+            out += SecretWords.shown(q.value, sensitive) // the loop's words (OpenLoops)
+        }
+        return out
+    }
+
+    /** No text shown away from the capture's own page ([shownTexts]) holds [secret]: "no code", or the first that does. */
+    private fun noCode(name: String, text: String, secret: String, direction: Direction = Direction.INCOMING) = Case(name, text, "no code") { t ->
+        shownTexts(t, direction).firstOrNull { secret in it }?.let { "shown in \"$it\"" } ?: "no code"
     }
 
     private fun fallback(name: String, text: String, expected: String) = Case(name, text, expected) { t ->
@@ -125,6 +161,50 @@ object WordEdgeCases {
             everyLine("an OTP on the second line: no line shows it", "Hi Riya\nYour OTP is ४८२९१३\nValid for 10 minutes",
                 "Sign-in or one-time code |  | "),
             everyLine("a question holding a code", "Riya: can you send me the OTP ४८२९१३?", "Sign-in or one-time code |  | "),
+            // the titles, lines, to-dos and cards made from a question or a promise holding a code (D411)
+            everyLine("a question with a PIN", "Is the PIN 4821?", "Sign-in or one-time code | Riya asked: Is the PIN? | Reply to Riya"),
+            everyLine("a question with a login code", "Can you send me the login code AB12CD?",
+                "Sign-in or one-time code | Riya asked: Can you send me the login code? | Reply to Riya"),
+            everyLine("a question with a password", "Is the password Hunter22?", "Sign-in or one-time code | Riya asked: Is the password? | Reply to Riya"),
+            everyLine("a question with the wifi password", "What is the wifi password, HOME2026guest?",
+                "Sign-in or one-time code | Riya asked: What is the wifi password? | Reply to Riya"),
+            everyLine("a promise to share an OTP", "Will share the OTP 482913 with you in 5 min", "Sign-in or one-time code |  | Share the OTP with you",
+                Direction.OUTGOING),
+            everyLine("a promise to give a PIN", "I will give you the PIN 4821 tomorrow", "Sign-in or one-time code |  | Give you the PIN", Direction.OUTGOING),
+            everyLine("a promise to send a password", "I'll send you the password Hunter22 tonight", "Sign-in or one-time code |  | Send you the password",
+                Direction.OUTGOING),
+            everyLine("a Hinglish promise to send a password", "kal password Hunter22 bhej dunga", "Sign-in or one-time code |  | Password bhej dunga",
+                Direction.OUTGOING),
+            noCode("a question with a PIN: no text shows it", "Is the PIN 4821?", "4821"),
+            noCode("a question with a login code: no text shows it", "Can you send me the login code AB12CD?", "AB12CD"),
+            noCode("a question with a password: no text shows it", "Is the password Hunter22?", "Hunter22"),
+            noCode("a question with the wifi password: no text shows it", "What is the wifi password, HOME2026guest?", "HOME2026guest"),
+            noCode("a promise to share an OTP: no text shows it", "Will share the OTP 482913 with you in 5 min", "482913", Direction.OUTGOING),
+            noCode("a promise to give a PIN: no text shows it", "I will give you the PIN 4821 tomorrow", "4821", Direction.OUTGOING),
+            noCode("a promise to send a password: no text shows it", "I'll send you the password Hunter22 tonight", "Hunter22", Direction.OUTGOING),
+            noCode("a Hinglish promise to send a password: no text shows it", "kal password Hunter22 bhej dunga", "Hunter22", Direction.OUTGOING),
+            noCode("Riya's promise to share an OTP: no text shows it", "Will share the OTP 482913 with you in 5 min", "482913"),
+            noCode("a question with a PIN in Devanagari digits: no text shows it", "Is the PIN ४८२१?", "४८२१"),
+            // a keyword glued to Hindi, and OCR text whose spaces were lost (D411)
+            fallback("an OTP glued to the Hindi before it", "आपकाotp 482913 है", "साइन-इन या एक बार का कोड | "),
+            fallback("an OTP with Hindi glued after it", "OTPहै 482913", "Sign-in or one-time code | "),
+            fallback("an OTP with Hindi glued before it", "हैOTP 482913", "Sign-in or one-time code | "),
+            noCode("an OTP glued to the Hindi before it: no text shows it", "आपकाotp 482913 है", "482913"),
+            noCode("an OTP with Hindi glued after it: no text shows it", "OTPहै 482913", "482913"),
+            noCode("an OTP with Hindi glued before it: no text shows it", "हैOTP 482913", "482913"),
+            sensitivity("an OTP in capitals glued to a word", "Hi\nYourOTP is 482913", "sensitive"),
+            sensitivity("a Hindi password with its value glued on", "पासवर्डhunter22 है", "sensitive"),
+            sensitivity("a PIN in capitals glued to a word", "YourPIN 4821", "sensitive"),
+            sensitivity("OTP in capitals inside a word in capitals is not one", "HOTPOT 4829 at 8", "personal"),
+            sensitivity("PIN at the start of a word is not one", "PINK 4829 at 8", "personal"),
+            secret("an OTP in capitals glued to a word is a secret code", "Hi\nYourOTP is 482913", true),
+            noCode("an OTP in capitals glued to a word: no text shows it", "Hi\nYourOTP is 482913", "482913"),
+            noCode("a Hindi password with its value glued on: no text shows it", "पासवर्डhunter22 है", "hunter22"),
+            everyLine("an OTP in capitals glued to a word: no line shows it", "Hi\nYourOTP is 482913", "Sign-in or one-time code |  | "),
+            everyLine("a Hindi password with its value glued on: no line shows it", "पासवर्डhunter22 है", " |  | "),
+            // the year a code is not stays ASCII: one in Devanagari digits in a secret text is hidden, as a code would be (D411)
+            hides("a year in Devanagari digits in a secret text", "Valid till २०२६", true),
+            hides("a year in ASCII digits in a secret text", "Valid till 2026", false),
             fallback("a list's first line and the line under it", "Hi Riya\nYour OTP is ४८२९१३\nValid for 10 minutes",
                 "Hi Riya | "),
             fallback("a first line holding the code", "Your OTP is ४८२९१३\nValid for 10 minutes", "Sign-in or one-time code | Valid for 10 minutes"),
