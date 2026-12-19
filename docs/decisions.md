@@ -2517,10 +2517,11 @@ Rejected:
 
 Engram never sends a token for an item already marked sensitive (by its rules or by the person), and never for a call or a stay,
 as for every other AI request. Personal pictures and recordings go, on the phone only, under the same "Use Atom's AI" switch as
-text, by the owner's decision that personal captures may go to Atom's on-device model. The proposal says plainly that a
-screenshot's sensitivity is known only after its text is read. So the provider may read a
-one-time code or a card number once; that is why it must be on the phone and keep nothing. Until Atom's owner accepts it, Engram
-builds nothing for it: no client code, no token, no new path in `open`. Engram keeps reading with its own models (docs/models.md).
+text, by the owner's decision that personal captures may go to Atom's on-device model. The proposal says plainly that the
+sensitivity of a screenshot, a photo or a voice note is known only after its text is read or heard. So on that first pass (the
+first reading of a screenshot or a photo, or the first transcription of a voice note, not yet marked sensitive) the provider may
+read a one-time code, a card number or a spoken PIN once; that is why it must be on the phone and keep nothing. Until Atom's
+owner accepts it, Engram builds nothing for it: no client code, no token, no new path in `open`. Engram keeps reading with its own models (docs/models.md).
 Once accepted, a follow-up change adds the client behind `ai.info`'s `can`. Engram then prefers Atom and keeps its own reading as
 the fallback, and both copies of the addendum are updated together. Not verified: anything on Atom's side, and whether a nested
 bind from the provider back to Engram's Link service, during Engram's own call, fits the deadline on the owner's phone.

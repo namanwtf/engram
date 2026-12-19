@@ -223,19 +223,20 @@ This section describes Engram only. It is not part of what a provider must do.
   reading of screenshots and to offer one optional file, a "reading pack", for Devanagari and for speech, with no model page to
   manage. Engram asks nothing new of Atom meanwhile.
 - **When Atom offers them**, Engram uses Atom: `ai.info` must list `read_text` or `transcribe` in `can`, with an `on_device` model
-  that can do it. The person must also have Engram's AI from Atom switched on. Engram's own reading then becomes the fallback, used when Atom is
-  busy, missing, not the real Atom (its certificate does not match), refuses, times out, or gives a result that breaks the rules
-  above. The person sees no new choice.
+  that can do it. The person must also have Engram's AI from Atom switched on. Engram's own reading then becomes the fallback,
+  used when Atom is busy, missing, not the real Atom (its certificate does not match), refuses, times out, or gives a result that
+  breaks the rules above. The person sees no new choice.
 - Engram sends a token only for a file of the item it is reading at that moment: a screenshot, a photo or a voice note. It never
   sends one for a call or a stay, which stay out of the AI role. It never sends one for an item already marked sensitive, by its
   rules or by the person: those are read by Engram's own models, or not at all. This is the same rule as for every other AI
-  request (addendum section 5). Personal items are sent, on the phone only, while the person has "Use Atom's AI" on (until that one switch ships, the "personal" choice of addendum section 5): the owner
-  decided that personal captures may go to Atom's on-device model, never to the cloud. Pictures and recordings follow the same
-  switch as text.
-- A screenshot's sensitivity is known only once its text is read. So the first reading of a screenshot not yet marked, which turns
-  out to hold a one-time code or a card number, is done by the on-device provider, under the rules of section 6. This is the only
-  case in which a sensitive file reaches the provider, and it is why `on_device_only` is required. Once the text is read and the
-  item is marked sensitive, no later reading of it is sent.
+  request (addendum section 5). Personal items are sent, on the phone only, while the person has "Use Atom's AI" on (until that
+  one switch ships, the "personal" choice of addendum section 5): the owner decided that personal captures may go to Atom's
+  on-device model, never to the cloud. Pictures and recordings follow the same switch as text.
+- The sensitivity of a screenshot, a photo or a voice note is known only once its text is read or heard. So the first reading of a
+  screenshot or a photo, or the first transcription of a voice note, not yet marked sensitive, is done by the on-device provider
+  under the rules of section 6, even when it turns out to hold a one-time code, a card number or a spoken PIN. That first pass is
+  the only case in which a sensitive file reaches the provider, and it is why `on_device_only` is required. Once the text is read
+  or heard and the item is marked sensitive, no later reading of it is sent.
 - Tokens are made only while the memory is unlocked, live at most as long as the request's deadline, and are kept only in memory, so
   they die with the process. Engram's `open` serves a token only to the package and certificate pinned for Atom in
   `config/cosmos-trust.json`.
