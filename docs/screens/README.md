@@ -14,6 +14,7 @@ the page should show under a band. The clock is fixed (Friday 11 December 2026, 
 |---|---|
 | First run: Start, and Restore from a backup | `first-run-*` |
 | Home, For you: the headline, one suggestion, events with their pictures, tasks | `home-*` |
+| Home, For you: the end of TASKS, with a missed call not returned and a question asked (D340; phone only) | `home-tasks-*` |
 | Home, For you further down: the eight newest captures and "See all" (phone only) | `home-captures-*` |
 | Home, Captures: the kind tiles over every capture by day (D330) | `captures-tab-*` |
 | Home, Captures with the Screenshots tile on (phone only) | `captures-tab-screenshots-*` |

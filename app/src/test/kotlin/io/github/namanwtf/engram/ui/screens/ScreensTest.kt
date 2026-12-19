@@ -180,6 +180,13 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
             .performTouchInput { swipeUp() }
     }) { Home(full, HomeTab.FOR_YOU, backupCard = false, twoPane = false) }
 
+    // TASKS in full: the cards and promises, then a missed call not returned and a question asked, which no card stands for (D340)
+    @Test fun homeTasks() = shoot("home-tasks", devices = listOf(Device.PHONE), before = {
+        // TASKS' last row clear of the floating bar
+        rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Call back Mom"))
+            .performTouchInput { swipeUp(startY = bottom * 0.7f, endY = bottom * 0.35f) }
+    }) { Home(full, HomeTab.FOR_YOU, backupCard = false, twoPane = false) }
+
     // the Captures tab (D330): the kind tiles over the grid by day. Unfolded with nothing opened yet: the second pane says so
     // (item-picture-unfolded shows it with a picture open)
     @Test fun capturesTab() = shoot("captures-tab") { two -> Home(full, HomeTab.CAPTURES, backupCard = false, twoPane = two) }
