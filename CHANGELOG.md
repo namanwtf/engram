@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Settings > Models now shows, for each reading and speech model file, its page at a fixed revision of its publisher's
+  repository, so the file you download is exactly the one Engram expects. The OCR candidates are new: PP-OCRv5 recognizers for
+  English and Devanagari, with their PP-OCRv5 character lists. Nothing is pinned yet, so an import still asks you to type the
+  first 8 characters of the file's SHA-256. A new manual workflow (Actions > Models) downloads the files, measures them, checks
+  them against their publishers and runs them on an emulator on made-up screenshots and sounds; its results become the pins.
 - Fewer pages, as in Essential Space: the Day page, the person pages and the Open loops page are gone. A person's name on a capture
   searches for them. Under "Why Engram noticed this", ⋯ next to a person offers "About someone else", "This is not a person" and
   "Forget this person". The brief's day line opens Captures, and "N more in Tasks" opens For you. Tasks on Home now also lists missed calls

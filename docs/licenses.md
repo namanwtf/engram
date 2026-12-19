@@ -11,10 +11,11 @@ Only OSI-approved licences. Checked 2026-12-12 against each project's own licenc
 | kotlinx.coroutines, kotlinx.serialization | async, JSON | Apache-2.0 |
 | ONNX Runtime for Android 1.28.0 (`com.microsoft.onnxruntime:onnxruntime-android`) | speech to text and OCR inference; embeddings (not in this version) | MIT (POM on Maven Central; the AAR carries no licence file) |
 | androidx.exifinterface 1.4.2 | orientation of photos before OCR (Android 8) | Apache-2.0 (checked in the package's POM) |
-| PaddleOCR PP-OCR models: PP-OCRv4 detection, PP-OCRv4 English and PP-OCRv3 Devanagari recognition | OCR, imported by the user | Apache-2.0 (PaddleOCR repository licence) |
-| RapidOCR ONNX conversions of those models | OCR, imported by the user | Apache-2.0 (RapidOCR repository licence) |
-| PaddleOCR character lists `en_dict.txt`, `devanagari_dict.txt` | OCR, imported by the user | Apache-2.0 |
-| Whisper tiny / base, multilingual (OpenAI), as ONNX exports (encoder, merged decoder) with their `tokenizer.json` and `generation_config.json` | speech to text (imported by the user; pin-table entries `speech-whisper-*`) | MIT (OpenAI's release of the code and weights); the label of each onnx-community repository is to be checked before it is pinned, see `docs/models.md` |
+| PaddleOCR PP-OCR models: PP-OCRv4 detection (RapidOCR's ONNX conversion), PP-OCRv5 English and Devanagari recognition (PaddlePaddle's own ONNX exports) | OCR, imported by the user | Apache-2.0 (labels of huggingface.co/SWHL/RapidOCR and of the two PaddlePaddle repositories, read from Hugging Face's API, 2026-12-19) |
+| PaddleOCR character lists `ppocrv5_en_dict.txt`, `ppocrv5_devanagari_dict.txt` (tag v3.3.0) | OCR, imported by the user | Apache-2.0 (PaddleOCR repository licence) |
+| Whisper tiny / base, multilingual (OpenAI), as ONNX exports (encoder, merged decoder) with their `tokenizer.json` and `generation_config.json` | speech to text (imported by the user; pin-table entries `speech-whisper-*`) | MIT (OpenAI's release of the code and weights); onnx-community/whisper-base is labelled Apache-2.0, onnx-community/whisper-tiny has no label (openai/whisper-tiny: Apache-2.0); see `docs/models.md` |
+| Noto Sans, Noto Sans Devanagari | drawing the test screenshots (`tools/fixtures/make_fixtures.py`); fetched when the fixtures are made, not in the repository or the app | OFL-1.1 (the Noto project's licence file) |
+| Test fixtures (`app/src/androidTest/assets/fixtures/`) | real-model tests only (D384); in the test APK, not the app | CC0-1.0, made by this project |
 | multilingual-e5-small | optional sentence embeddings (not in this version, D75) | MIT |
 | miuix 0.9.4 (`top.yukonga.miuix.kmp:miuix-ui`, with its own `miuix-core`, `miuix-squircle` and `miuix-shader`) | the HyperOS look: theme, cards, buttons, text, squircle corners (D200) | Apache-2.0 (checked in each package's POM, 2026-12-15) |
 | miuix-preference 0.9.4 (`top.yukonga.miuix.kmp:miuix-preference`, same project and release as miuix-ui) | the HyperOS settings rows: the dropdown row of Settings (D220) | Apache-2.0 (checked in the package's POM, 2026-12-15) |
@@ -41,7 +42,6 @@ Models are not part of the repository; `docs/models.md` lists each file with its
 ONNX Runtime 1.29.0 and later are not used: their Android package adds the `INTERNET` permission and an HTTP telemetry client
 (decisions D50, D71). whisper.cpp, planned earlier for speech, is not used (D8 is superseded by D50).
 
-The licences of the OCR models and of the RapidOCR conversions, and the labels of the onnx-community Whisper exports, could not be
-re-read from the build environment (no network to those hosts); they are recorded from the projects' published licences (for
-Whisper: MIT, OpenAI's release, as recorded above since D50) and must be checked again when the files are pinned. A
-model whose licence is not in `OsiLicences.ALLOWED` is rejected by a unit test on the pin table.
+The labels of the model repositories were read from Hugging Face's API on 2026-12-19 (D380); the files themselves are downloaded
+and measured only by the Models workflow (`.github/workflows/models.yml`). A model whose licence is not in `OsiLicences.ALLOWED`
+is rejected by a unit test on the pin table.

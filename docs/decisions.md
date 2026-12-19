@@ -2729,3 +2729,89 @@ all judged already). A restore refuses as damaged an unknown origin, a `kept` ro
 it). docs/export-format.md says the same. Tested in `ExportOriginTest` (a round trip with a hand-written and an edited to-do and a
 digest, schema 9 and schema 8 files, format 2 records refused) and `ExportRejectTest` (versions of both formats, older and newer).
 Not verified on a phone: restoring a real backup made by 0.6 on the new build.
+
+## 2026-12-19 (pinning the model files)
+
+**D380. The candidates, and where their pins live (plan PR 10).** The pins stay in `models.json`, the resource of `:core` the plan
+names (`core/src/main/resources/io/github/namanwtf/engram/core/models/models.json`): it is compiled into the app, parsed by
+`ModelCatalog` and already read by the import, the Models screen and the tests, so a second file would only be a second place to keep
+in step. Each entry gains `downloadUrl`, a direct link to the file's bytes at a fixed revision:
+`huggingface.co/<owner>/<repo>/resolve/<40-hex commit>/...` or `raw.githubusercontent.com/<owner>/<repo>/<40-hex commit>/...`.
+`ModelCatalog.problems()` refuses any other host, a branch or tag name in place of the commit, and a link whose last part is not the
+entry's `fileName`, so the file behind a link cannot change under a pin. `sourceUrl` is now the repository at that revision and
+`publisherPage` the file's page there (Hugging Face shows the SHA-256 of a Git LFS file on it). Engram never fetches any of them: the
+person's browser and the Models workflow do. The candidates, one per slot: the detector is RapidOCR's PP-OCRv4 conversion
+(`PP-OCRv4/ch_PP-OCRv4_det_infer.onnx`, the exact folder the first table could not confirm); the Latin and Devanagari recognizers are
+PaddlePaddle's own ONNX exports of PP-OCRv5 mobile (`en_PP-OCRv5_mobile_rec_onnx`, `devanagari_PP-OCRv5_mobile_rec_onnx`, each
+`inference.onnx`), because RapidOCR has no English PP-OCRv4 recognizer and only a PP-OCRv3 Devanagari one; their character lists are
+`ppocrv5_en_dict.txt` and `ppocrv5_devanagari_dict.txt` from PaddleOCR v3.3.0 (identical to the `character_dict` of each export's
+`inference.yml`, compared by hand); Whisper tiny and base are the onnx-community exports the table already named, now at a fixed
+revision. The ids are kept as slot names (`ocr-rec-latin-ppocrv4` now holds a PP-OCRv5 file): renaming them would orphan a file
+someone imported under the old id, while keeping them makes such a file show as "pin changed" once the pin lands, which asks for the
+new file. Licences read from Hugging Face's API: Apache-2.0 for the three OCR repositories; onnx-community/whisper-base is labelled
+Apache-2.0 and whisper-tiny has no label (openai/whisper-tiny is Apache-2.0). The table keeps MIT for Whisper, OpenAI's own release of
+the weights; both are OSI licences. Every entry stays unpinned (`sha256` and `sizeBytes` null): no hash is written that was not
+computed from the real file, and the build environment cannot download them (Hugging Face's file storage is not reachable from it). A
+test shows the guarantee the pins exist for on every real entry: given a pin, the import refuses other bytes of the same size and
+leaves nothing behind, takes the pinned bytes without asking, and without a pin never switches a file on without the typed
+confirmation (`ModelInventoryTest.everyBuiltInFileOncePinnedAcceptsOnlyItsOwnBytes`).
+
+**D381. The Models workflow fetches, measures and tests on GitHub's runners, by hand only, and changes nothing.**
+`.github/workflows/models.yml` has only `workflow_dispatch`, `permissions: contents: read`, a checkout without kept credentials, and
+every action pinned to a commit (checkout, setup-java, setup-gradle, android-emulator-runner, upload-artifact; the other workflows
+still use tags). `tools/models/fetch.py` (standard library only) downloads each `downloadUrl` with retries, stops at `maxBytes`,
+records the size, SHA-256 and git blob id, and compares them with what the publisher's API states about the same revision: Hugging
+Face's tree API (the LFS SHA-256, or the git blob id of a small file) and GitHub's contents API (the git blob id; the job's read-only
+token is sent to api.github.com only). This catches a cut or altered download, not a publisher who replaced a file at the same commit,
+which the commit in every link rules out. A mismatch, an API that cannot be read, a file over its ceiling or a file that differs from
+a pin already in `models.json` fails the run. Downloads are not cached: each run measures the files afresh, as atom's on-device model
+workflow checks its file against the hash before use. The job then builds the debug app and its tests, pushes the files to an x86_64
+API 34 emulator with 4 GB of RAM (so whisper-base's 2,700 MB floor is met) and runs the real-model tests (D383). One artifact holds
+`results.json`, `models.pinned.json` (the table with `sizeBytes` and `sha256` filled in for each file that passed), the tests' raw
+output and summary, what they logged and the logcat. The workflow never commits, pushes or opens a pull request; the owner copies the
+pins. Its two small scripts are tested without a network in CI (`tools/models/test_fetch.py`,
+`tools/models/test_instrument_summary.py`). GitHub starts a `workflow_dispatch` workflow only when the file is on the default branch,
+so it cannot be started from this branch before it is merged.
+
+**D382. How a pin gets in, and how one is kept honest.** A pin is copied by the owner, in an ordinary pull request, from
+`models.pinned.json` of a run whose `results.json` shows `publisherCheck: match` for the file and whose real-model tests passed; the
+docs' sizes and memory figures are filled in from the same run. The workflow is then run again on that branch: with pins in place it
+must report `"pin": "match"` for every file, and the instrumented tests check that Engram's import takes each file as pinned. A later
+run that finds a pinned file changed upstream fails and proposes nothing for it: re-pinning is always a reviewed change. In the app
+nothing changes: a file whose hash or size differs from its pin is refused at import and leaves nothing behind (D82 already re-checks
+files before use, and a file accepted before a pin existed shows as "pin changed" when the pin says otherwise).
+
+**D383. The real-model tests never run in the ordinary CI, not even as skipped.** They are marked with the annotation `RealModels`
+(class `OcrInstrumentedTest`, and the two Whisper cases of `VoiceInstrumentedTest`). The app's default instrumentation arguments
+(`app/build.gradle.kts`) add `notAnnotation=io.github.namanwtf.engram.RealModels`, so `connectedDebugAndroidTest` in e2e.yml (and on a
+developer's machine) leaves them out entirely, instead of reporting tests that can never run there. Only
+`tools/models/run_on_emulator.sh`, called by models.yml, runs them, with `am instrument -e annotation
+io.github.namanwtf.engram.RealModels -e engramModels /data/local/tmp/engram-models` (straight `am instrument`, so Gradle's defaults do
+not apply). Inside, a test without the `engramModels` argument, or without one of its files, is skipped with a reason that says so;
+whisper-base is skipped with a reason when the emulator has less RAM than its floor. Because `am instrument` exits 0 even when tests
+fail, `tools/models/instrument_summary.py` reads its output and fails the step when a test failed, the run crashed or nothing passed.
+The app cannot read `/data/local/tmp`, so each file is streamed through `cat` run by the instrumentation's shell into Engram's own
+import, exactly as a file the person picks: pinned entries must match their pins, unpinned ones are confirmed with their first 8 hex
+characters. OCR: each recognizer alone reads the screenshots of its script, both together read all three, and a captured screenshot is
+read by "Read text now" and found by search for words only its picture holds; a reading passes when it finds 80 % of the fixture's
+words, and the whole text is logged. Speech: tiny and base each open, pass the fit check (D83), are chosen by the app, and transcribe
+both fixture sounds to `DONE` through `VoiceTranscription.transcribe`, the "Transcribe now" path; the text is logged, not checked
+(D384). Each test logs time and memory (`VmRSS`, `VmHWM`, Java and native heap) under the tag `EngramRealModels`.
+
+**D384. The fixtures are made by a script, from text and synthetic sound, with no personal data.** `tools/fixtures/make_fixtures.py`
+draws three 1080 × 1600 screenshots with Pillow and libraqm (needed to shape Devanagari): a made-up train booking in English, a
+Hinglish chat in Latin script and the same chat in Hindi, with invented names and codes. It fetches Noto Sans and Noto Sans Devanagari
+(OFL-1.1) at a fixed commit and checks their SHA-256, so the pictures come out the same each time (checked: two runs give identical
+files); the fonts are not added to the repository. It writes two WAVs, 16 kHz mono 16-bit: a 440 Hz tone and a 300 to 3,000 Hz sweep,
+each with silence. No text-to-speech is available here and no recording of a person is wanted, so there is no speech: the Whisper
+tests prove that the real files run end to end on the app's path, not how well they hear English, Hindi or Hinglish, which stays to be
+checked on the phone. `fixtures.json` lists each picture's lines and the words a reading must find, so the tests and the script cannot
+drift apart. The fixtures are CC0-1.0 and live in the test APK only (`app/src/androidTest/assets/fixtures/`).
+
+**D385. Tests that import made-up bytes under the real ids stop depending on the table having no pins.** Several tests import fake
+files under real ids (`SpeechImportTest`, `ModelsInstrumentedTest`). With a real pin those bytes are refused, so the copy of the first
+pins would have broken them. They now use the same table without its pins (`withoutPins()` in the JVM tests; `ModelPacks` takes the
+table in an internal constructor, used only by the instrumented test, while the app keeps the one-argument constructor on the built-in
+table). The one instrumented test that goes through the app's own `ModelPacks` (files that cannot be opened show as damaged) checks,
+once tiny is pinned, that such bytes are refused instead, which is what the pin guarantees. The speech pin-table test no longer
+requires `sha256` to be null; it checks that each file's link points into that model's own onnx-community repository.

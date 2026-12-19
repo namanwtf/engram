@@ -429,6 +429,12 @@ decrypted pictures and audio inside Engram's process.
   needs the user to compare the hash with the publisher's page and type its first 8 characters; that acceptance is recorded
   and visible in Settings, Models and the audit log. The hash is computed again just before the file is switched on, and again
   just before a model is opened (once per file per process, D82), so bytes changed in place after the import are not parsed.
+- **Where a pin comes from (D380 to D382).** Each entry names its file at a fixed commit of its publisher's repository. Pins are
+  measured only by the manual Models workflow on GitHub's runners (`.github/workflows/models.yml`), which checks each download
+  against the publisher's own API and against any existing pin, and are copied in by the owner in a reviewed change; the workflow
+  has a read-only token, pins every action to a commit and writes nothing to the repository. The pin therefore says "the file this
+  publisher served at this commit when the owner measured it", not that the file is benign: a publisher's account or a commit could
+  be bad from the start, which a hash cannot catch. The app itself still downloads nothing.
 - A speech model's files are compared with each other when first opened together (D83: encoder width, the decoder's layers and
   heads, the tokenizer's ids and languages, from the sessions' declared shapes), so files of different models do not run together.
   This is a check against mistakes, not against a hostile file: a crafted file can declare any shapes.

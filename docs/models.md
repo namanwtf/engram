@@ -7,12 +7,14 @@ document. The pin table is `core/src/main/resources/io/github/namanwtf/engram/co
 **Status.** The import (pin table, hash check, Privacy, Models) holds the OCR files and the speech (Whisper) files: on a phone a
 speech model can now be installed by importing its files one by one in Privacy, Models, Voice notes to text (D79). The speech code
 opens the import's own checked files; there are no speech directories any more. **No model file of either kind is pinned yet**, so
-every import goes through the typed-hash confirmation, and nothing of either kind has been run against a real file (see "What is not
-verified").
+every import goes through the typed-hash confirmation. Every file now has a candidate: a direct link to it at a fixed revision of its
+publisher's repository (`downloadUrl`). The Models workflow downloads the candidates, measures them, runs them on an emulator and
+proposes the pins (see "Pinning and verifying"); until its results are copied in, nothing of either kind has been run against a real
+file (see "What is not verified").
 
 | Purpose | Model | Licence | Source | In the import |
 | --- | --- | --- | --- | --- |
-| OCR | PP-OCR detection + Latin and Devanagari recognition (ONNX), with their character lists | Apache-2.0 | PaddleOCR / RapidOCR conversions | yes, unpinned (table below) |
+| OCR | PP-OCRv4 detection (RapidOCR's ONNX conversion) + PP-OCRv5 Latin and Devanagari recognition (PaddlePaddle's ONNX exports), with their character lists | Apache-2.0 | huggingface.co/SWHL/RapidOCR, huggingface.co/PaddlePaddle, github.com/PaddlePaddle/PaddleOCR | yes, unpinned (table below) |
 | Speech to text | Whisper base, multilingual, ONNX (int8) | MIT (weights, OpenAI); export: see below | huggingface.co/onnx-community/whisper-base | yes, unpinned (table below) |
 | Speech to text (small phones) | Whisper tiny, multilingual, ONNX (int8) | MIT (weights, OpenAI); export: see below | huggingface.co/onnx-community/whisper-tiny | yes, unpinned (table below) |
 | Embeddings (optional) | multilingual-e5-small (int8 ONNX) | MIT | huggingface.co/intfloat | not in this version (D75) |
@@ -32,19 +34,21 @@ The day sentence of the brief (D150; the Day page itself is gone, D340) uses no 
 
 ### Pin table
 
-| Id | Purpose | File | Licence | Source | Size | SHA-256 | Needs |
+| Id | Purpose | Candidate file | Licence | Where (fixed revision in `models.json`) | Size | SHA-256 | Needs |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `ocr-det-ppocrv4` | finds lines of text (PP-OCRv4 mobile detection, DB) | `ch_PP-OCRv4_det_infer.onnx` | Apache-2.0 | huggingface.co/SWHL/RapidOCR | a few MB, not measured | **not pinned** | Android 8.0, 1.5 GB RAM |
-| `ocr-rec-latin-ppocrv4` | reads English and Latin-script lines (CTC) | `en_PP-OCRv4_rec_infer.onnx` | Apache-2.0 | huggingface.co/SWHL/RapidOCR | under 30 MB, not measured | **not pinned** | Android 8.0, 1.5 GB RAM |
-| `ocr-rec-devanagari-ppocrv3` | reads Hindi and other Devanagari lines (CTC) | `devanagari_PP-OCRv3_rec_infer.onnx` | Apache-2.0 | huggingface.co/SWHL/RapidOCR | under 30 MB, not measured | **not pinned** | Android 8.0, 1.5 GB RAM |
-| `ocr-dict-latin` | character list for the Latin recognizer | `en_dict.txt` | Apache-2.0 | PaddleOCR `ppocr/utils/en_dict.txt` | a few KB | **not pinned** | – |
-| `ocr-dict-devanagari` | character list for the Devanagari recognizer | `devanagari_dict.txt` | Apache-2.0 | PaddleOCR `ppocr/utils/dict/devanagari_dict.txt` | a few KB | **not pinned** | – |
+| `ocr-det-ppocrv4` | finds lines of text (PP-OCRv4 mobile detection, DB) | `PP-OCRv4/ch_PP-OCRv4_det_infer.onnx` | Apache-2.0 | huggingface.co/SWHL/RapidOCR @ `1cfba2e` | from the first run | **not pinned** | Android 8.0, 1.5 GB RAM |
+| `ocr-rec-latin-ppocrv4` | reads English and Latin-script lines (PP-OCRv5 mobile, CTC) | `inference.onnx` | Apache-2.0 | huggingface.co/PaddlePaddle/en_PP-OCRv5_mobile_rec_onnx @ `3fafbc3` | from the first run | **not pinned** | Android 8.0, 1.5 GB RAM |
+| `ocr-rec-devanagari-ppocrv3` | reads Hindi and other Devanagari lines (PP-OCRv5 mobile, CTC) | `inference.onnx` | Apache-2.0 | huggingface.co/PaddlePaddle/devanagari_PP-OCRv5_mobile_rec_onnx @ `251aec1` | from the first run | **not pinned** | Android 8.0, 1.5 GB RAM |
+| `ocr-dict-latin` | character list for the Latin recognizer | `ppocrv5_en_dict.txt` | Apache-2.0 | PaddleOCR `ppocr/utils/dict/` @ tag v3.3.0 (`c2b0390`) | from the first run | **not pinned** | – |
+| `ocr-dict-devanagari` | character list for the Devanagari recognizer | `ppocrv5_devanagari_dict.txt` | Apache-2.0 | PaddleOCR `ppocr/utils/dict/` @ tag v3.3.0 (`c2b0390`) | from the first run | **not pinned** | – |
 
-Nothing is pinned yet, on purpose: no hash was written that was not computed from the real file, and the files could not be
-fetched from the build environment. `maxBytes` in the table (20 MB for the detector, 30 MB per recognizer, 256 KiB per
-dictionary) is a ceiling, not the size. The exact folder of each file inside the RapidOCR repository is not verified. To pin a
-file the owner downloads it, checks that OCR works with it on a phone, publishes it as a release asset of this repository and
-fills `sizeBytes` and `sha256` in `models.json`.
+The ids are slot names, kept from the first table (D380): the recognizer slots now hold PP-OCRv5 candidates, because RapidOCR has no
+English PP-OCRv4 recognizer and its Devanagari one is PP-OCRv3, while PaddlePaddle publishes its own ONNX exports of both PP-OCRv5
+recognizers. Both are named `inference.onnx` by their publisher; the Models screen tells them apart by the publisher page it shows.
+Each export publishes its character list as `character_dict` in its `inference.yml`; the two dictionary files above hold exactly
+the same lists (compared by hand), and the real-model test logs whether the ONNX file also carries it in its metadata. `maxBytes`
+(20 MB for the detector, 30 MB per recognizer, 256 KiB per dictionary) is a ceiling, not the size. Nothing is pinned yet, on
+purpose: no hash is written that was not computed from the real file by the Models workflow.
 
 A recognizer needs a character list: the imported dictionary, or, when none is imported, the list in the ONNX file's
 `character` metadata (which RapidOCR conversions carry). Which of the two the real files need is not verified. The list must
@@ -82,7 +86,7 @@ lexical-vector search, rule-based extraction and the cards.
 
 One entry per file; the id is `<model id>-<role>` and the entry names its model (`"model"` in `models.json`), which is how the speech
 code finds it (`SpeechModels.fileId`). A unit test checks that every model the speech code knows has its files in the table, with the
-same RAM floor, the MIT licence and no hash.
+same RAM floor, the MIT licence and a download link into that model's own onnx-community repository.
 
 | Id | File (publisher's name) | Where in the repository | Format | Licence | maxBytes (a ceiling) | SHA-256 | Needs |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -95,10 +99,10 @@ same RAM floor, the MIT licence and no hash.
 | `speech-whisper-tiny-tokenizer` | `tokenizer.json` | top | text | MIT | 8 MB | **not pinned** | 1,700 MB RAM |
 | `speech-whisper-tiny-generation-config` | `generation_config.json` (optional) | top | text | MIT | 256 KiB | **not pinned** | 1,700 MB RAM |
 
-The repositories are huggingface.co/onnx-community/whisper-base and huggingface.co/onnx-community/whisper-tiny. The sizes are not
-known here; `maxBytes` only bounds the disk an unpinned import can use. As for OCR, no hash is written that was not computed from
-the real file: to pin a file the owner downloads it, checks that transcription works with it on a phone, publishes it as a release
-asset of this repository and fills `sizeBytes` and `sha256`. A split export (`decoder_model` plus `decoder_with_past_model`) is
+The repositories are huggingface.co/onnx-community/whisper-base (revision `27a07b4`) and huggingface.co/onnx-community/whisper-tiny
+(revision `ff41770`); `models.json` names each file at its full revision. The sizes are filled in from the first run of the Models
+workflow; `maxBytes` only bounds the disk an unpinned import can use. As for OCR, no hash is written that was not computed from the
+real file by that workflow. A split export (`decoder_model` plus `decoder_with_past_model`) is
 supported by the code (role `decoder-with-past`) but has no entry, so it cannot be imported in this version.
 
 ### How speech uses the import
@@ -176,18 +180,74 @@ for goals, and only the words count. Matching by meaning is therefore not verifi
 
 ## What is not verified for speech
 
-No network to Hugging Face and no phone here, so: the exact files, sizes and SHA-256 of the onnx-community exports; whether their
-pages show a SHA-256 for every file (Hugging Face shows one for files stored with Git LFS; whether `tokenizer.json` and
-`generation_config.json` are is not known, and without it the person has to compute the hash elsewhere to compare); that the exports
+No phone here, and the build environment cannot download the files (Hugging Face's file storage is not reachable from it; its API
+is). So: the sizes and SHA-256 of the onnx-community exports are measured by the Models workflow, not here; Hugging Face's API shows
+that the two ONNX files of each model are stored with Git LFS (their pages show a SHA-256) and that `tokenizer.json` and
+`generation_config.json` are not (their pages show no SHA-256, so the person has to compute the hash elsewhere to compare until they
+are pinned); that the exports
 have exactly these input and output names and shapes, and which dimensions they declare (the fit check only uses what they declare;
 an export that declares nothing is only checked by name); that ONNX Runtime accepts the empty key/value tensors fed at the first step,
 and a four-token first step on the uncached branch; that the `suppress_tokens` of the published `generation_config.json` are what the
 code expects, and that the fallback list matches Whisper's own; whether 440 tokens with halving is enough for the fastest Hindi;
 speed and memory on a phone (whisper-base int8 is expected to need a few hundred MB while it runs, and may take longer than the audio
 lasts on a mid-range phone), and so the RAM floors; accuracy on Hindi and Hinglish (tiny is known to be weak on Hindi); how long
-hashing a file again takes on a slow phone (a second or two per 100 MB is expected); the licence label of each onnx-community
-repository (OpenAI released the Whisper code and weights under MIT; Hugging Face model cards of Whisper label them Apache-2.0; both
-are OSI licences, but the label of the exact export must be checked before it is pinned).
+hashing a file again takes on a slow phone (a second or two per 100 MB is expected). The licence labels, read from Hugging Face's
+API: onnx-community/whisper-base is labelled Apache-2.0, onnx-community/whisper-tiny has no label, and openai/whisper-tiny and
+openai/whisper-base are labelled Apache-2.0; OpenAI released the Whisper code and weights under MIT. The table keeps MIT (the
+weights' own release); both are OSI licences.
+
+## Pinning and verifying (the Models workflow)
+
+**What is pinned:** nothing yet. **What is a candidate:** every entry of `models.json`, with a `downloadUrl` that names a commit of
+its publisher's repository (a branch or tag name is refused by `ModelCatalog.problems()`, so the file behind a link cannot move).
+An entry without `sha256` is not pinned: the import treats it as unpinned (the typed-hash confirmation), and a test shows that every
+entry, once given a pin, refuses any other bytes and leaves nothing behind
+(`ModelInventoryTest.everyBuiltInFileOncePinnedAcceptsOnlyItsOwnBytes`).
+
+`.github/workflows/models.yml` runs on GitHub's runners, by hand only (D381). It:
+
+1. downloads every file from its `downloadUrl` (`tools/models/fetch.py`), stopping at `maxBytes`;
+2. records its size, SHA-256 and git blob id, and checks them against what the publisher's API states (Hugging Face's tree API: the
+   LFS SHA-256 or the git blob id; GitHub's contents API: the git blob id); a difference, or an API that cannot be read, fails the run;
+3. checks each file against the pin already in `models.json`, if any: a pinned file that changed upstream fails the run and is never
+   re-pinned by it (D382);
+4. builds the debug app and its tests, pushes the files to an x86_64 API 34 emulator with 4 GB of RAM and runs the real-model tests
+   (`OcrInstrumentedTest`, and the `RealModels` cases of `VoiceInstrumentedTest`), which import the files through Engram's own
+   import and run them on the fixtures (D383, D384);
+5. uploads one artifact, `model-pins-<run id>`: `results.json` (per file: size, SHA-256, the publisher's figures, what each check
+   found), `models.pinned.json` (this `models.json` with `sizeBytes` and `sha256` filled in for every file that passed),
+   `instrument.txt` and `instrument.summary.json` (how each test ended), `real-models.log` (what the tests read and transcribed,
+   time and memory) and `logcat.txt`.
+
+It commits, pushes and opens nothing; its token can only read. To pin, the owner reviews the artifact, copies the `sizeBytes` and
+`sha256` of the files that passed (and fills in the sizes and memory below) in a normal pull request, and runs the workflow again
+on that branch: with the pins in place it must report `"pin": "match"` for every file, and the tests then import them as pinned.
+
+**How to run it.** Actions > Models > Run workflow, choosing the branch; or
+`gh api repos/namanwtf/engram/actions/workflows/models.yml/dispatches -f ref=<branch>`. GitHub offers a manual run only for a
+workflow file that is on the default branch: until `models.yml` is merged to `main`, neither the button nor the API call can start
+it (the API answers that the workflow is not found). Once it is on `main`, a run on another branch uses that branch's copy of the
+workflow and of `models.json`.
+
+**Sizes and RAM are filled in from the first run.** The sizes in the pin tables above come from `results.json`. The memory figures
+come from `real-models.log` (`VmHWM`, the peak resident memory of the test process, and the native heap, logged after loading and
+after each reading). They are an x86_64 emulator's, not a phone's: they inform the 1.5 GB, 1,700 MB and 2,700 MB floors but do not
+replace a measurement on the owner's phone (arm64).
+
+| | OCR (detector + both recognizers) | Whisper tiny | Whisper base |
+| --- | --- | --- | --- |
+| Download size | from the first run | from the first run | from the first run |
+| Peak memory on the emulator | from the first run | from the first run | from the first run |
+| Time per fixture on the emulator | from the first run | from the first run | from the first run |
+
+**Fixtures** (D384), in `app/src/androidTest/assets/fixtures/`, made by `tools/fixtures/make_fixtures.py` and dedicated to the
+public domain (CC0-1.0): three screenshots drawn from text, `ocr-english.png` (a made-up train booking), `ocr-hinglish.png` (a chat
+in Hinglish, Latin script) and `ocr-devanagari.png` (the same chat in Hindi), drawn with Noto Sans and Noto Sans Devanagari (SIL
+Open Font License 1.1, fetched at a fixed commit and checked by hash; the fonts are not in the repository); and two WAVs of
+synthetic sound, 16 kHz mono, `voice-tone.wav` and `voice-chirp.wav`. `fixtures.json` lists the lines of each picture and the words
+a reading must find (80 % of them). There is no recorded speech: the voice tests show that the real files open, fit together
+(D83) and transcribe to the end through the app's own path, and log the text, time and memory; they do not measure how well
+Whisper hears English, Hindi or Hinglish.
 
 ## Import
 
@@ -261,7 +321,7 @@ The infrastructure is generic: a feature knows model **ids**, and gets a file ba
 
 To add a single-file model, add an entry to `models.json` with its `feature`, a `role`, the format (`"onnx"`, `"text"`, or a
 new one added to `ModelCatalog.FORMATS` and to the content check in `ModelInventory.stage`), the licence, `maxBytes`,
-`minRamMb` and `sha256` (or `null`); it then appears in Privacy, Models with an Import button, and the feature calls
+`minRamMb`, a `downloadUrl` at a fixed revision and `sha256` (or `null` until the Models workflow has measured it); it then appears in Privacy, Models with an Import button, and the feature calls
 `fileFor(id)`.
 
 A model made of several files (as speech is) gives each file its own entry with `"model"` set and the id `<model>-<role>`, and
@@ -287,10 +347,11 @@ that contains the pinned files as assets and is **signed with the same owner key
 
 ## What is not verified
 
-For speech, see "What is not verified for speech" above. For OCR: no real model has been run: the files could not be downloaded in the
-build environment. The pre- and post-processing is tested
-on synthetic tensors only. Not verified, and needing a real phone with the real files: that ONNX Runtime 1.28.0 loads these
-files on arm64 and armv7; the input and output shapes the engine expects (one input; detector output `[1,1,H,W]`
+For speech, see "What is not verified for speech" above. For OCR: no real model has been run yet: the files cannot be downloaded in
+the build environment, and the Models workflow, which runs them on an x86_64 emulator, has not run yet (it can only be started once
+it is on `main`). Until it has, the pre- and post-processing is tested on synthetic tensors only, and whether each recognizer needs
+its imported dictionary or carries its list is not known. Not verified even after it runs, and needing a real phone with the real
+files: that ONNX Runtime 1.28.0 loads these files on arm64 and armv7; the input and output shapes the engine expects (one input; detector output `[1,1,H,W]`
 probabilities; recognizer output `[1,T,C]`); the character list order; recognition quality for English, Hindi and Hinglish
 screenshots; time per picture; peak memory; the 1.5 GB threshold; that the charging job runs on phones with aggressive
 battery managers.
