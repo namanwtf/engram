@@ -33,6 +33,18 @@
     <string name="home_tasks_fewer">Show fewer</string>
     <!-- the grey line of a promise with a due time: "By Thu, 17 Dec, 18:00" -->
     <string name="home_task_due">By %1$s</string>
+    <!-- TASKS rows for what no card stands for (D340): a missed call not returned, a question the person asked someone -->
+    <string name="home_loop_call_back">Call back %1$s</string>
+    <plurals name="home_loop_missed">
+        <item quantity="one">Missed call, %2$s</item>
+        <item quantity="other">%1$d missed calls, the last %2$s</item>
+    </plurals>
+    <!-- "You asked Asha: send the signed lease by Friday" -->
+    <string name="home_loop_asked">You asked %1$s: %2$s</string>
+    <string name="home_loop_asked_noone">You asked: %1$s</string>
+    <string name="home_loop_asked_at">Asked %1$s</string>
+    <!-- nothing has said either way for two weeks (D183): tick it off, or it goes by itself a week later -->
+    <string name="home_loop_probably_done">Probably done?</string>
     <!-- TalkBack, the long press on an event card: it opens why it is shown and its actions -->
     <string name="home_event_menu">Show options</string>
 

@@ -131,6 +131,8 @@ import io.github.namanwtf.engram.ui.common.SectionLabel
 import io.github.namanwtf.engram.ui.common.SegmentedPill
 import io.github.namanwtf.engram.ui.common.SuggestionCard
 import io.github.namanwtf.engram.ui.common.TaskRow
+import io.github.namanwtf.engram.core.people.LoopKind
+import io.github.namanwtf.engram.core.people.OpenLoop
 import io.github.namanwtf.engram.ui.common.displayTitle
 import io.github.namanwtf.engram.ui.common.icon
 import io.github.namanwtf.engram.ui.common.largeFont
@@ -165,6 +167,8 @@ interface HomeActions {
     fun openItem(id: String)
     fun cardAction(card: Card, action: CardAction)
     fun promiseDone(p: PromiseEntry)
+    /** The circle of a missed call or a question asked in TASKS (D340). */
+    fun loopDone(l: OpenLoop) {}
     fun loadMore()
     fun searchMore()
     fun retry()
@@ -244,6 +248,7 @@ fun HomeScreen(
         override fun openItem(id: String) = onOpenItem(id)
         override fun cardAction(card: Card, action: CardAction) = home.onCardAction(card, action)
         override fun promiseDone(p: PromiseEntry) = home.promiseDone(p)
+        override fun loopDone(l: OpenLoop) = home.loopDone(l)
         override fun loadMore() = home.loadMore()
         override fun searchMore() = search.loadMore()
         override fun retry() = home.retry()
@@ -372,7 +377,10 @@ private fun OneLine(text: String) {
 
 // ---- For you ---------------------------------------------------------------------------------------------------------------
 
-/** One row of TASKS: a card that asks something of the person (a reply owed, a follow-up), or a promise of theirs. */
+/**
+ * One row of TASKS: a card that asks something of the person (a reply owed, a follow-up), a promise of theirs, or a loop no card stands
+ * for (a missed call, a question they asked, D340).
+ */
 internal sealed interface HomeTask {
     /** Its key in [HomeState.ranked]. */
     val key: String
@@ -387,6 +395,11 @@ internal sealed interface HomeTask {
     class OfPromise(val promise: PromiseEntry) : HomeTask {
         override val key get() = RankKey.promise(promise)
         override val due: Long? get() = promise.commitment.dueAt
+    }
+
+    class OfLoop(val loop: OpenLoop) : HomeTask {
+        override val key get() = "loop:" + loop.id
+        override val due: Long? get() = loop.dueAt
     }
 }
 
@@ -403,7 +416,7 @@ internal class ForYouParts(state: HomeState) {
     val dates = state.dates
     val events = travel.size + dates.size
 
-    val tasks: List<HomeTask> = (state.cards.filter { it.kind != CardKind.TRAVEL }.map { HomeTask.OfCard(it) } + state.promises.map { HomeTask.OfPromise(it) })
+    val tasks: List<HomeTask> = (state.cards.filter { it.kind != CardKind.TRAVEL }.map { HomeTask.OfCard(it) } + state.promises.map { HomeTask.OfPromise(it) } + state.loops.map { HomeTask.OfLoop(it) })
         .sortedWith(compareBy<HomeTask> { it.due == null }.thenBy { it.due ?: 0L }.thenByDescending { state.ranked[it.key]?.score?.value ?: 0.0 })
     /** The rows TASKS shows before "N more". */
     val firstTasks = tasks.take(MAX_TASK_ROWS)
@@ -538,6 +551,7 @@ private fun TaskOf(t: HomeTask, state: HomeState, selectedItemId: String?, actio
     when (t) {
         is HomeTask.OfCard -> CardTaskRow(t.card, state.ranked[t.key], selectedItemId, actions, aiAction)
         is HomeTask.OfPromise -> PromiseTaskRow(t.promise, state.ranked[t.key], t.promise.item?.id == selectedItemId, actions)
+        is HomeTask.OfLoop -> LoopTaskRow(t.loop, t.loop.itemId == selectedItemId, actions)
     }
 }
 
@@ -781,6 +795,38 @@ private fun PromiseTaskRow(p: PromiseEntry, ranked: Ranked?, selected: Boolean, 
         onClickLabel = stringResource(R.string.card_action_open),
         selected = selected,
         trailing = if (ranked != null) ({ MoreMenu(p.commitment.what, feedbackEntries(ranked, actions), why = why) }) else null,
+    )
+}
+
+/**
+ * A missed call not returned ("Call back Asha") or a question the person asked ("You asked Asha: send the lease") as a task row (D340):
+ * the circle is the loop's "Done", with Undo; a tap on the words opens the capture it comes from. Its grey line is when it began, or
+ * "Probably done?" once nothing has said either way for two weeks (D183).
+ */
+@Composable
+private fun LoopTaskRow(l: OpenLoop, selected: Boolean, actions: HomeActions) {
+    val resources = LocalResources.current
+    val name = l.personName?.takeIf { it.isNotBlank() }
+    val title = sentenceStart(
+        when (l.kind) {
+            LoopKind.MISSED_CALL -> stringResource(R.string.home_loop_call_back, name ?: l.number ?: l.what)
+            else -> if (name != null) stringResource(R.string.home_loop_asked, name, l.what) else stringResource(R.string.home_loop_asked_noone, l.what)
+        },
+    )
+    val at = Format.when_(resources, l.since)
+    TaskRow(
+        title = title,
+        line = when {
+            l.probablyDone -> stringResource(R.string.home_loop_probably_done)
+            l.kind == LoopKind.MISSED_CALL -> pluralStringResource(R.plurals.home_loop_missed, l.count, l.count, at)
+            else -> stringResource(R.string.home_loop_asked_at, at)
+        },
+        onCheck = { actions.loopDone(l) },
+        checkDescription = stringResource(R.string.task_check, stringResource(R.string.action_done), title),
+        onClick = { actions.openItem(l.itemId) },
+        onClickLabel = stringResource(R.string.card_action_open),
+        selected = selected,
+        trailing = null,
     )
 }
 

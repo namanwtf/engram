@@ -134,8 +134,8 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
     }
 
     private val full = HomeState(
-        loaded = true, cards = Fakes.cards, dates = listOf(Fakes.dinnerDate) + Fakes.dates, promises = Fakes.promises, feed = Fakes.feed, feedEnd = true,
-        tiles = Fakes.tiles, ranked = Fakes.ranked, latest = Fakes.latest,
+        loaded = true, cards = Fakes.cards, dates = listOf(Fakes.dinnerDate) + Fakes.dates, promises = Fakes.promises, loops = Fakes.loops, feed = Fakes.feed,
+        feedEnd = true, tiles = Fakes.tiles, ranked = Fakes.ranked, latest = Fakes.latest,
         sources = mapOf(Fakes.flight.id to Fakes.flightShot), oldShots = OldShotsHint(23, Fakes.oldShotThumbs),
     )
 
