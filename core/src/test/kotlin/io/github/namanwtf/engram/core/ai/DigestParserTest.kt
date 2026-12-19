@@ -211,6 +211,16 @@ class DigestParserTest {
         assertEquals("Thanks ❤\uFE0F", DigestParser.parse("Title: Thanks ❤\uFE0F\nSummary: Riya said thanks.")!!.title)
     }
 
+    /** The cases the instrumented test also runs under Android's ICU regex engine (D397): both read the same list. */
+    @Test fun theEngineSensitiveCasesHoldOnTheJvm() {
+        for (r in DigestParserCases.REFUSED) assertNull(DigestParser.parse(r), r)
+        for (ok in DigestParserCases.ACCEPTED) {
+            val d = assertNotNull(DigestParser.parse(ok), ok)
+            val kept = (listOf(d.title, d.summary) + d.todos).joinToString("\n")
+            for (joiner in listOf('\u200D', '\u200C')) assertEquals(ok.count { it == joiner }, kept.count { it == joiner }, ok)
+        }
+    }
+
     @Test fun amountsMicroUnitsAndSentencesAreRead() {
         // what the domain and script checks must not catch (D397): a digit after the dot, the micro sign, sentences with a space
         for (ok in listOf(

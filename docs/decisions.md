@@ -3046,6 +3046,10 @@ answers that still passed. The fixes, each with a case in `DigestParserTest`:
     which turns other spaces into plain ones, and where Android's wider `\s` still differs it refuses more, not less. The other
     patterns in `core/ai` use none of these for a check; `SensitivityRules` (`core/store`), which the parser also asks, does use
     `\b` and is left for its own change.
+  - The cases where the two engines could differ live in one list, `DigestParserCases` (in `core` main, since `internal` cannot
+    cross modules and a shared test module would change the build; nothing in the app uses it, so the release shrinker drops
+    it). `DigestParserTest.theEngineSensitiveCasesHoldOnTheJvm` runs it on the JVM and `DigestParserIcuInstrumentedTest` runs
+    it on a device under ICU, so the two cannot drift. The instrumented test is compiled here but not run: there is no emulator.
   - The micro sign, and the Greek mu NFKC makes of it, count as a Latin u in the checks' copy, so "500µg" is read. Read as u, it
     can only make a check match, never hide a word from one.
 - Accepted on purpose: defanged or split addresses such as "claim-now[.]app", "claim-now dot app" or an address split across two

@@ -1003,7 +1003,8 @@ the fake (`everyRequestAsksForOnDeviceOnly`, `aCloudAnswerIsRefused`, `cloudRefu
 `aCallOrAStayIsNeverSent`); that a real Atom honours `on_device_only`, and the AI and reading page with a real Atom, are not verified. The digests' batch (D390) is tested on the JVM (`DigestWorkTest`: what waits, the cap, the
 same words never sent twice, errors that end a batch, a cancelled request, a forget or an edit during a request, Atom's to-dos
 beside the rules' and the person's; `DigestParserTest`: injected and malformed answers, including links, secrets and labels hidden by zero-width, full-width or
-look-alike characters; `DigestQueueTest`: pause and resume) and in
+look-alike characters, and the engine-sensitive cases of `DigestParserCases`, which `DigestParserIcuInstrumentedTest` also runs under
+Android's ICU regex engine (compiled, not run here); `DigestQueueTest`: pause and resume) and in
 compiled, not run, instrumented tests against the fake (`aBatchBindsOnceForManyRequests`, `aBatchRequestStopsAtItsDeadline`,
 `aBatchIsLetGoAtOnceWhenEngramLocksOrLeaves`, `aBatchTakesCloudRefusedAsNotSetUp`, `anAtomWithNoOnDeviceModelIsAskedNothing`,
 `aCloudAnswerInABatchIsRefused`). Not verified: a real Atom, how long 20 requests take on a real phone, and the battery cost.
