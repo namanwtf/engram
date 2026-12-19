@@ -2994,6 +2994,37 @@ rows stay), and `Item.atom` is never read for a sensitive item (`markingADigeste
 to-dos now carry the "✦ Atom" mark the threat model and the spec described (picture `item-atom-summary-*`); an edited one is the
 person's and loses it.
 
+**D397. The digest parser's follow-up: more dots, blanks and look-alikes, and fewer false links.** A second review of D396 found
+answers that still passed. The fixes, each with a case in `DigestParserTest`:
+- The ideographic full stop (U+3002), its half-width form (U+FF61) and the small full stop (U+FE52) become a dot in the checks'
+  copy, because a browser reads each as the dot of an address (`evil。com/claim` is refused).
+- Blank letters that draw nothing are dropped from both the kept text and the checks' copy: the Hangul fillers U+115F, U+1160,
+  U+3164 and U+FFA0, and the blank Braille pattern U+2800 (`evil` U+3164 `.com` and `evil` U+2800 `.com` are refused).
+- The checks' copy also drops marks that draw nothing: the combining grapheme joiner, Khmer's two inherent vowels and the
+  variation selectors. The kept text keeps the selectors, so an emoji is drawn as written.
+- Look-alikes:
+  - Armenian and Cherokee now count, with Cyrillic and Greek, as scripts that may not mix with Latin in one word
+    ("passwօrd" and `evil.cօm` are refused).
+  - The look-alike map adds the Latin IPA letters (ɑ, ɡ, ɩ, the dotless ı and ȷ, ʋ, ɯ), the Latin small capitals (ᴀ to ᴢ), and a
+    few Armenian letters for a word written wholly in them ("pɑssword" and "ᴘᴀssword" are refused).
+  - In the secret check only, a 0 next to a letter is read as an o ("0TP 482913" and "passw0rd" are refused).
+  - The map is partial by design. It is not the full confusable skeleton of UTS #39, only the look-alikes a planted answer would
+    reach for first. A letter it misses is often still caught by the mixed-script rule, and a false refusal costs only Atom's
+    digest for that capture: the rules' digest stays.
+- False links:
+  - A short word from a fixed list before a dot is not an address: S, No, Nos, Dr, Mr, Mrs, Ms, St, Sr, Jr, Pvt, Ltd, Co, Rs, Sh,
+    Shri, Smt, Kum, Prof, vs, etc, Govt, Dept, Ref, Rd, Mt, Ft and approx. So "S.No", "Dr.Sharma", "St.Mary", "Pvt.Ltd" and
+    "Rs.18,000" are read.
+  - The exception lapses when a path, port, query or another dotted part follows ("dr.com/x", "st.mary.com" and "co.in:8080"
+    are refused).
+  - "Amazon.in" stays refused: it is a real address, and a summary naming a shop needs no link.
+  - The micro sign, and the Greek mu NFKC makes of it, count as a Latin u in the checks' copy, so "500µg" is read. Read as u, it
+    can only make a check match, never hide a word from one.
+- Accepted on purpose: defanged or split addresses such as "claim-now[.]app", "claim-now dot app" or an address split across two
+  lines. No phone opens them on a tap, nothing in Engram follows them, and refusing them would refuse a summary that quotes a bank's
+  phishing warning. `defangedAndSplitAddressesAreWordsNotLinks` pins this.
+- The fuzz test adds these characters, and its own independent folding covers them.
+
 ## 2026-12-19 (a home-screen widget)
 
 **D400. A home-screen widget with Note and Record, through the shortcuts' door.** `CaptureWidget` is an `AppWidgetProvider` with

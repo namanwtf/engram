@@ -609,7 +609,7 @@ reading says "Atom isn't installed" or "Atom isn't set up for on-device AI", Ask
   holds no item text, no question and no answer. Item ids are ULIDs and carry the time the item was made, so forgetting an item
   removes its id from every AI row in the same transaction (the count of items sent stays). Other Cosmos Link audit rows hold
   counts, not ids.
-- **Digests of captures (D390 to D396).** With the switch on, Engram also asks Atom for a title, a summary and up to five to-dos of
+- **Digests of captures (D390 to D397).** With the switch on, Engram also asks Atom for a title, a summary and up to five to-dos of
   each new or changed capture, by itself, without a tap. The same rules hold: `on_device_only`, never a sensitive item, a call or a
   stay, the certificate checked before and after binding and again before each request, an audit row before anything is sent, and
   a forget during the request stops the hand-over or, after it, drops the answer. What is new: the requests are not started by a
@@ -619,8 +619,10 @@ reading says "Atom isn't installed" or "Atom isn't set up for on-device AI", Ask
   Atom anything (D394), so a locked or closed Engram never sends a capture. A capture whose words did not change is never sent
   again. The answer is untrusted output made from untrusted text: it is read strictly (`DigestParser`: exactly the asked-for lines,
   length limits, no label inside a part, no link of any kind, nothing that names or looks like a secret, all checked on a copy with
-  invisible characters removed, full-width forms and look-alike Cyrillic and Greek letters folded, and no word mixing Latin with
-  those scripts, D396) and discarded whole otherwise, leaving the rules' digest. What is kept is shown as text, marked "Summary by Atom", never followed: no link is opened, nothing is
+  invisible characters and blank letters removed, full-width forms, ideographic full stops and look-alike letters (Cyrillic, Greek,
+  Armenian, Latin IPA and small capitals) folded, and no word mixing Latin with Cyrillic, Greek, Armenian or Cherokee, D396 and
+  D397; the look-alike list is partial by design, and a defanged address such as "claim-now[.]app" is let through as words, since
+  nothing opens it) and discarded whole otherwise, leaving the rules' digest. What is kept is shown as text, marked "Summary by Atom", never followed: no link is opened, nothing is
   captured or sent from it, and Atom's to-dos are only to-dos (origin `atom`, marked "✦ Atom", no due, no reminder) that the person can edit or remove. A
   capture marked sensitive, by the rules or by hand, loses Atom's digest and its untouched to-dos at once.
   A planted capture can still make Atom write a misleading title, summary or to-do for that capture; it cannot reach another capture
