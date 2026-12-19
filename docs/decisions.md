@@ -2465,7 +2465,9 @@ address sensitive is the safe side. Only an address's PIN code is not (`SecretWo
 within 30 characters after "PIN code"; "Pincode" was never the word), and six digits (the first 1 to 8) right after a PIN alone on a
 line that shows an address: an address word earlier on the same line (address, road, rd, street, nagar, colony, sector, lane, marg,
 city, district, deliver, delivery, ship: "Delivery to 12 MG Road, Bengaluru PIN 560001", "Deliver to 4 Park Street, Kolkata, PIN
-700016") or a house number ("Flat 4", "House no. 12", "Plot 7", a number opening the line: "12 MG Road, Bengaluru PIN 560001"),
+700016", "12 MG Road, Bengaluru PIN 560001" by its road) or a house number said as one ("Flat 4", "House no. 12", "Plot 7", "H.No
+12"; a number opening the line is not one: "2 Factor PIN 482913", "5 Dec: PIN 482913", "100 rupees, PIN 482913" are PINs, and so,
+on the safe side, is "221B Baker St PIN 560001"),
 and anywhere on the line no bank's word (bank, SBI, HDFC, ICICI, Axis, Kotak, UPI, netbanking, ATM, card: "State Bank PIN 482913",
 "HDFC Bank, PIN 482913") and no word of a thing with a PIN (phone, mobile, locker, door, lock, safe, wifi, SIM, laptop, app: "Mom's
 phone, PIN 482913", "Gym locker - PIN 482913", "Home wifi, PIN 482913"). A comma or a dash before the word is not enough on its
