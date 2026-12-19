@@ -37,7 +37,7 @@ object SecretWords {
     private const val WARN =
         """(?:do\s+not|don['’]?t|never)\s+(?:share|give|tell|send|forward)\s+(?:[\p{L}\p{N}]+\s+){0,2}?(?:it|this|that|code|otp|pin|password)|""" +
             """(?:शेयर|साझा)\s+न\s+(?:करें|करे|करो)|""" +
-            """share\s+(?:mat|na|nahi|nahin)\s+kar\w*|kisi\s+ko\s+(?:mat|na)\s+(?:batao|bataye\w*|bataiye|bataen|share\s+kar\w*)"""
+            """share\s+(?:mat|na|nahi|nahin)\s+kar[\p{L}\p{M}\p{N}_]*|kisi\s+ko\s+(?:mat|na)\s+(?:batao|bataye[\p{L}\p{M}\p{N}_]*|bataiye|bataen|share\s+kar[\p{L}\p{M}\p{N}_]*)"""
 
     /** Only beside a code, and only to keep that line out of a title or a summary. */
     private const val WEAK = """verification|verify|login|log[\s-]?in|sign[\s-]?in|security|auth|authentication|pin"""
@@ -47,7 +47,7 @@ object SecretWords {
 
     /** A code inside a phrase: as [TOKEN], with no year. */
     private const val CODE =
-        """(?<![\p{L}\p{N}])(?!(?:19|20)\d\d(?![\p{L}\p{N}]))(?:\d{3,4}[-\s]\d{3,4}|(?=[A-Z0-9-]*[0-9])[A-Z0-9]{2,5}(?:-[A-Z0-9]{2,5})+|(?=[A-Z]*[0-9])[A-Z0-9]{4,10})(?![\p{L}\p{N}])"""
+        """(?<![\p{L}\p{N}])(?!(?:19|20)[0-9]{2}(?![\p{L}\p{N}]))(?:\p{Nd}{3,4}[-\s]\p{Nd}{3,4}|(?=[A-Z0-9-]*[0-9])[A-Z0-9]{2,5}(?:-[A-Z0-9]{2,5})+|(?=[A-Z]*[0-9])[A-Z0-9]{4,10})(?![\p{L}\p{N}])"""
 
     /** One character of a password written out. */
     private const val PW = """[\p{L}\p{N}@#$%&*!._\-]"""
@@ -67,7 +67,7 @@ object SecretWords {
      */
     private val GIVEN = Regex(
         """(?<![\p{L}\p{M}])(?:pin|password|passcode|पासवर्ड)(?![\p{L}\p{M}])""" +
-            """\s{0,2}(?:(?:for\s+(?:[\p{L}\p{N}'’]+\s+){1,3}?)?is\s+|[:\-=]\s{0,2}|(?:(?:set|changed)\s+)?to\s+)?(?:$CODE|(?:19|20)\d\d(?![\p{L}\p{N}]))""",
+            """\s{0,2}(?:(?:for\s+(?:[\p{L}\p{N}'’]+\s+){1,3}?)?is\s+|[:\-=]\s{0,2}|(?:(?:set|changed)\s+)?to\s+)?(?:$CODE|(?:19|20)\p{Nd}{2}(?![\p{L}\p{N}]))""",
         IC,
     )
 
@@ -76,21 +76,21 @@ object SecretWords {
      * symbol) in it: "Wifi password: HOME2026guest", not "Password: reset link sent to your email".
      */
     private val PASSWORD = Regex(
-        """(?<![\p{L}\p{M}])(?:password|passcode|पासवर्ड)(?![\p{L}\p{M}])\s{0,2}(?:[:=]\s{0,2}(?=$PW*[\d@#$%&*!_\-])$PW{4,20}|""" +
-            """(?:for\s+(?:[\p{L}\p{N}'’]+\s+){1,3}?)?is\s+(?=$PW*\d)$PW{4,20})(?![\p{L}\p{N}])""",
+        """(?<![\p{L}\p{M}])(?:password|passcode|पासवर्ड)(?![\p{L}\p{M}])\s{0,2}(?:[:=]\s{0,2}(?=$PW*[\p{Nd}@#$%&*!_\-])$PW{4,20}|""" +
+            """(?:for\s+(?:[\p{L}\p{N}'’]+\s+){1,3}?)?is\s+(?=$PW*\p{Nd})$PW{4,20})(?![\p{L}\p{N}])""",
         IC,
     )
 
     /** The word PIN, and what shows that a PIN with six digits after it is an address's postal code. */
     private val PIN_WORD = Regex("""(?<![\p{L}\p{M}])pin(?![\p{L}\p{M}])""", IC)
-    private val POSTAL_AFTER = Regex("""^\s{0,2}[:.#\-–]?\s{0,2}[1-8]\d{5}(?![\p{L}\p{N}])""")
-    private val PIN_CODE_AFTER = Regex("""^\s*code(?![\p{L}])[^\n\d]{0,30}[1-8]\d{5}(?!\d)""", IC)
+    private val POSTAL_AFTER = Regex("""^\s{0,2}[:.#\-–]?\s{0,2}[1-8][0-9]{5}(?![\p{L}\p{N}])""")
+    private val PIN_CODE_AFTER = Regex("""^\s*code(?![\p{L}])[^\n\p{Nd}]{0,30}[1-8][0-9]{5}(?!\p{Nd})""", IC)
     private val ADDRESS_WORD = Regex(
-        """(?<![\p{L}\p{N}])(?:address|road|rd|street|nagar|colony|sector|lane|marg|city|district|deliver\w*|ship\w*)(?![\p{L}])""", IC,
+        """(?<![\p{L}\p{N}])(?:address|road|rd|street|nagar|colony|sector|lane|marg|city|district|deliver[A-Za-z0-9_]*|ship[A-Za-z0-9_]*)(?![\p{L}])""", IC,
     )
     /** A bank's line is never an address's, whatever else is on it: "State Bank PIN 482913", "HDFC Bank, PIN 482913". */
     private val BANK_WORD = Regex(
-        """(?<![\p{L}\p{N}])(?:bank\w*|sbi|hdfc|icici|axis|kotak|upi|net[\s-]?banking|atm|card)(?![\p{L}])""", IC,
+        """(?<![\p{L}\p{N}])(?:bank[\p{L}\p{M}\p{N}_]*|sbi|hdfc|icici|axis|kotak|upi|net[\s-]?banking|atm|card)(?![\p{L}])""", IC,
     )
     /** Nor is the line of a thing with a PIN: "Mom's phone, PIN 482913", "Gym locker - PIN 482913", "Home wifi, PIN 482913". */
     private val THING_WORD = Regex(
@@ -100,7 +100,7 @@ object SecretWords {
      * A house number said as one: "Flat 4", "House no. 12", "Plot 7", "H.No 12". A number opening the line is not one ("2 Factor PIN
      * 482913", "5 Dec: PIN 482913"); "12 MG Road" is an address by its road.
      */
-    private val HOUSE = Regex("""(?<![\p{L}\p{N}])(?:flat|house|plot|h\.?\s?no\.?)\s*(?:no\.?)?\s*[:#\-]?\s*\d+""", IC)
+    private val HOUSE = Regex("""(?<![\p{L}\p{N}])(?:flat|house|plot|h\.?\s?no\.?)\s*(?:no\.?)?\s*[:#\-]?\s*[0-9]+""", IC)
 
     /**
      * The PIN at [at] (the word, three letters) is an address's: "PIN code" with six digits within 30 characters, or six digits right
@@ -130,7 +130,7 @@ object SecretWords {
     private fun words(alts: String) = Regex("""(?<![\p{L}\p{M}])(?:$alts)(?![\p{L}\p{M}])""", IC)
     private val STRONG_RE = words(STRONG)
     private val WARN_RE = words(WARN)
-    private val COUPON_RE = Regex("""(?<![\p{L}\p{M}])(?:$COUPON)(?![\p{L}\p{M}])|\d\s?%\s?off(?![\p{L}])""", IC)
+    private val COUPON_RE = Regex("""(?<![\p{L}\p{M}])(?:$COUPON)(?![\p{L}\p{M}])|[0-9]\s?%\s?off(?![\p{L}])""", IC)
     /** A weak word followed at once by a code: "login: AB12CD", "verify with 482913". */
     private val WEAK_CODE = Regex("""(?<![\p{L}\p{M}])(?:$WEAK)(?![\p{L}\p{M}])\s{0,2}(?:code\s+|no\.?\s*|number\s+|with\s+)?(?:is\s+)?[:\-#]?\s{0,2}$CODE""", IC)
 

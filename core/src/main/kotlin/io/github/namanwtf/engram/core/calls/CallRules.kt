@@ -114,7 +114,7 @@ object CallRules {
         else -> null // blocked, answered on another device, anything a later Android adds
     }
 
-    private val SHORT_CODE = Regex("\\d{3,6}")
+    private val SHORT_CODE = Regex("""\p{Nd}{3,6}""")
     // Latin edges, not `\b`: "SBIबैंक" and "OTPसेवा" read the same on the phone as in the tests (D410)
     private val SERVICE_NAME =
         Regex("""(?i)${WordEdge.LATIN_BEFORE}(bank|otp|upi|credit card|debit card|card services|netbanking|net banking)${WordEdge.LATIN_AFTER}|बैंक|ओटीपी""")
