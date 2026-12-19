@@ -74,6 +74,7 @@ and, where it needs Android, by instrumented tests on the CI emulators (API 29 a
 | A calmer look in the HyperOS style (miuix): Home with one counting sentence, rows with a circle to tick and Undo, a grid of everything, calm item, Day, search, brief, Settings, people and restore pages | 0.5.0 |
 | The last older screens in the calm look: naming a place, source explanations, the reply draft, card confirmations and the page where another app asks for access | 0.5.1 |
 | Pages keep clear of the status bar; screenshots of Engram allowed unless you turn hiding on | 0.5.2 |
+| One capture pill, widget and screenshot offer; fewer pages; Atom's on-device AI for titles, summaries and to-dos, with every answer checked; one AI and reading page; every model file pinned | 0.6.0 |
 
 See [docs/decisions.md](docs/decisions.md), [docs/threat-model.md](docs/threat-model.md) (the design the code is held to) and
 [docs/architecture.md](docs/architecture.md). Builds are made on GitHub Actions only.
