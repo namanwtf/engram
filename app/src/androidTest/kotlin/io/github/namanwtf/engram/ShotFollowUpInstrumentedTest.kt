@@ -55,7 +55,13 @@ class ShotFollowUpInstrumentedTest {
         inst.uiAutomation.grantRuntimePermission(ctx.packageName, Manifest.permission.POST_NOTIFICATIONS)
         app.prefs.shotFollowUp = true
         assertTrue(ScreenshotWatcher.enable(ctx))
-        nm.cancelAll()
+        // cancel until gone: a cancel can overtake a post still in flight from the test before (as in BriefInstrumentedTest)
+        val deadline = System.currentTimeMillis() + 5_000
+        while (true) {
+            nm.cancelAll()
+            if (posted() == null || System.currentTimeMillis() >= deadline) break
+            Thread.sleep(100)
+        }
     }
 
     @After fun tearDown() {
@@ -79,7 +85,23 @@ class ShotFollowUpInstrumentedTest {
         }
     }
 
-    private fun offer(): Notification? = nm.activeNotifications.firstOrNull { it.id == ShotFollowUp.NOTIFICATION_ID }?.notification
+    private fun posted(): Notification? = nm.activeNotifications.firstOrNull { it.id == ShotFollowUp.NOTIFICATION_ID }?.notification
+
+    /**
+     * The offer, once the system lists it. NotificationManager.notify hands the notification to the system server
+     * asynchronously, so activeNotifications may not show it at once; wait up to [ms] for it to appear.
+     */
+    private fun offer(ms: Long = 5_000): Notification? {
+        val deadline = System.currentTimeMillis() + ms
+        while (true) {
+            posted()?.let { return it }
+            if (System.currentTimeMillis() >= deadline) return null
+            Thread.sleep(100)
+        }
+    }
+
+    /** No offer, after giving one the same chance to appear as [offer] gives (so a slow post is not missed). */
+    private fun assertNoOffer() = assertNull("no offer is posted", offer(ms = 2_000))
 
     @Test fun aScreenshotPostsTheQuietOfferThatShowsNothingOnTheLockScreen() {
         takeScreenshot()
@@ -112,12 +134,12 @@ class ShotFollowUpInstrumentedTest {
         app.prefs.shotFollowUp = false
         takeScreenshot()
         assertEquals(1, ScreenshotWatcher.scan(ctx))
-        assertNull(offer())
+        assertNoOffer()
         app.prefs.shotFollowUp = true
         ScreenshotWatcher.disable(ctx)
         takeScreenshot()
         assertEquals(0, ScreenshotWatcher.scan(ctx))
-        assertNull(offer())
+        assertNoOffer()
     }
 
     /** Opens the pill with [intent] and types [words] in it. */
