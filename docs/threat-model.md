@@ -1088,5 +1088,6 @@ rooted by its owner who knows this is fine; a phone that is rooted by an attacke
   Where the file is kept (a cloud folder, a USB stick) is the person's choice and outside Engram's control. The same holds for
   automatic backups, except that Engram deletes its own older backups by rotation (see "Automatic backup").
 - Embedding vectors approximate the text they come from. They are stored only inside the encrypted database.
-- The model files come from third parties: we record the licence of every one and pin their SHA-256 (`docs/models.md`). None is
-  pinned yet, so in this version the user's typed confirmation of the publisher's hash is the only check; see "Imported models".
+- The model files come from third parties: we record the licence of every one and pin their SHA-256 (`docs/models.md`). Every one
+  is pinned (D386): its size and SHA-256 were measured by the Models workflow from the publisher's file at a fixed revision and
+  checked against the publisher's own record, and an import of any other bytes is refused; see "Imported models".
