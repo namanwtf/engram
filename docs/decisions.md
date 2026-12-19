@@ -2758,3 +2758,47 @@ page named "Reading files", unlisted, opened from the Reading card's "Reading fi
 Models step and the health fixes. It is unchanged inside (import, the typed-hash confirmation, remove). It goes when reading is
 built in. Its picture `settings-models-*` stays, retitled. Atom cannot read pictures or voice for other apps, so Engram keeps its own
 reading whatever the switch says.
+
+## 2026-12-19 (schema 10: digests and who wrote a commitment)
+
+**D350. Atom's digest of a capture is kept in its own table, made again from what it read, and never exported.** Schema 10 adds
+`digests(item_id PK, summary, title, engine, model, input_hash, template_v, created_at)`: only what Atom's on-device model makes of a
+capture (plan §4.3). The rules' title and summary stay in `items.auto_title` and `auto_summary` (D103, D310), the person's own in
+`items.title` and `summary`, so the three never write over each other. A digest is made again when `input_hash` (SHA-256 of the
+parts it was made from, each with its length in front: title, text, text read from pictures, transcript; `Digests.inputHash`) or
+`template_v` changes, never because Atom's model changed (that would churn every summary; "Summarise again" is the way). The store
+API (`MemoryStore.digests`: `get`, `put`, `isCurrent`, `delete`) takes only engine `atom`, only for an item that is there, never an
+empty digest or a hash that is not hex SHA-256, and cuts the title to an item title's length and the summary to 2,000 characters.
+Nothing in this build writes one but tests: Atom's digests come with the queue that asks it (plan PR 9), with no Atom call before.
+Forgetting cascades: forgetting a capture, a source or everything deletes its row; forgetting a person without their captures
+deletes the digests of the captures that named them too (what Atom wrote may hold the name; it is made again from the text, as the
+rules' titles are after `refreshFts`). Not exported (D352): it is made again from the text after a restore. It is inside the
+encrypted database like every other text. Tested in `DigestsTableTest`.
+
+**D351. Who wrote a commitment is its origin; a hand-written to-do stays `kept`.** Schema 10 adds `commitments.origin TEXT NOT NULL
+DEFAULT 'rules'`, one of `rules`, `atom` or `person`, so to-dos from every engine live where promises already live and Home's TASKS
+read one table. The migration sets `person` on every hand-written to-do (`user_state = 'kept'`, D281); every other row is `rules`,
+including a to-do the person reworded before schema 10 (`corrected`), since a correction then could also be of a promise's person
+(`Graph.splitMention`) and nothing said whose words it was. From now on a person's edit (`Todos.edit`) sets `person`, and a to-do
+written by hand (`Todos.add`) is written `kept` and `person`. The two columns answer two questions: `origin` whose words a row is,
+`user_state` what the person decided about it. `kept` stays the one marker the rules and the screens read for "written by hand"
+(the rules never drop it, the capture's page offers Delete rather than "not a to-do", D282): changing every reader to origin with
+an extraction-less row would move the same meaning to two columns read together, for no gain. So that they never disagree, two
+triggers (`commitments_origin_insert`, `commitments_origin_update`) refuse a row whose origin is not one of the three, or that is
+`kept` and not `person`; a restore checks the same and that a `person` row is not `auto` (D352). Rules still drop and re-add only
+`auto` rows, so a `person` row is never touched by them; dropping only their own (`origin = 'rules'`) when Atom's rows come is
+plan PR 9's change. `Commitment.origin` is read with every commitment (`Graph.commitments`, the Day page). Tested in
+`DigestsTableTest`: a schema 9 database with data, made by the current build and cut back, and one made by the first nine
+migrations themselves.
+
+**D352. Export format 2: a commitment's origin; digests stay out.** A column added to an exported table is a change format 1 cannot
+carry (its records have a fixed field count), so the export moves to format 2 at schema 10: the same header, keys, records and
+tables, and `origin` as the last field of a commitment's record (`Col.since = 10`; a record is decoded with the columns of the file's
+own schema, `Table.colsAt`). The format byte and the `format` line move to 2, so an Engram that reads format 1 only refuses the file
+as made by a newer Engram, not as damaged. This build still reads format 1 (schemas 5 to 9): a commitment from it is restored with
+origin `person` when it is `kept` and `rules` otherwise, as the migration does. The writer also takes every `person` row (they are
+all judged already). A restore refuses as damaged an unknown origin, a `kept` row that is not `person`, a `person` row that is
+`auto`, and a record with the wrong number of fields for its format. `digests` is left out on purpose (the schema guard test lists
+it). docs/export-format.md says the same. Tested in `ExportOriginTest` (a round trip with a hand-written and an edited to-do and a
+digest, schema 9 and schema 8 files, format 2 records refused) and `ExportRejectTest` (versions of both formats, older and newer).
+Not verified on a phone: restoring a real backup made by 0.6 on the new build.

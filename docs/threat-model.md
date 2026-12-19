@@ -1050,8 +1050,11 @@ rooted by its owner who knows this is fine; a phone that is rooted by an attacke
   system kills the process, the keys go with it.
 - A forget that cannot finish compacting the database (not enough free space for VACUUM) says so and retries at the next unlock;
   until then old pages may still hold the deleted text, encrypted.
-- Forgetting a person without their items removes the person, their links, commitments, cards and extracted facts, but the name
-  remains in the text of items you keep (and will be recognised again if those items are re-read). Forget the items to remove it.
+- Forgetting a person without their items removes the person, their links, commitments, cards and extracted facts, and what Atom
+  wrote about those items (`digests`, D350), but the name remains in the text of items you keep (and will be recognised again if
+  those items are re-read). Forget the items to remove it.
+- Schema 10 keeps Atom's titles and summaries of captures (`digests`, D350) inside the encrypted database, forgotten with their item
+  and never exported; nothing writes one yet. Who wrote each to-do (`commitments.origin`, D351) is exported (format 2, D352).
 
 - Lock mode STANDARD (device-bound key, app-level biometric gate) is the default today; see above.
 - A fresh install of the same app on a rooted phone could be tampered with by whoever installs it. Verify the release

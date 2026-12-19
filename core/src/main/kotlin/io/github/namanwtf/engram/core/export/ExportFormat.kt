@@ -87,10 +87,13 @@ class ExportHeader internal constructor(
 }
 
 object ExportFormat {
-    const val FORMAT = 1
+    /** The format this build writes (format 2, schema 10). It reads format 1 too, see [FORMAT1_SCHEMA]. */
+    const val FORMAT = 2
+    /** The oldest format this build reads. */
+    const val MIN_FORMAT = 1
     /**
-     * Format 1 holds the tables and columns of database schema 9, and only those: the header says so. A migration that changes what is
-     * stored needs a new format or new tables of this one (a guard test walks the schema to make sure of it).
+     * Format 1 holds the tables and columns of database schemas 5 to 9, and only those: the header says which. A migration that changes
+     * what is stored needs a new format or new tables of this one (a guard test walks the schema to make sure of it).
      * Schema 5 (titles and summaries, D103) came before format 1 shipped, so it is part of format 1: the person's own summary is
      * exported; the titles and summaries the rules make are made again by analysis after a restore. Schema 6 (calls and places, D145)
      * only added tables, which come after all the others ([Table.since]): a file of schema 5 is read as it is, and simply has none of
@@ -103,6 +106,21 @@ object ExportFormat {
     const val FORMAT1_SCHEMA = 9
     /** The oldest schema format 1 reads (see [FORMAT1_SCHEMA]). */
     const val FORMAT1_MIN_SCHEMA = 5
+    /**
+     * Format 2 is format 1 of schema 10 (D352): the same header, records and tables, and one more field at the end of a commitment's
+     * record, who wrote it (`origin`, [Col.since]). Atom's digests (schema 10's new table) are not exported: they are made again from
+     * the text. The format byte moved, not only the schema, so a build that reads format 1 alone says "made by a newer Engram". A
+     * commitment of a format 1 file is restored with origin `rules`, or `person` when it is a hand-written to-do (`kept`).
+     */
+    const val FORMAT2_SCHEMA = 10
+    /** The schema of the files this build writes. */
+    const val SCHEMA = FORMAT2_SCHEMA
+
+    /** The format that holds [schema] (format 1 up to schema 9, format 2 from schema 10). */
+    internal fun formatOf(schema: Int): Int = if (schema > FORMAT1_SCHEMA) 2 else 1
+
+    /** The schemas a file of [format] may say it holds. */
+    internal fun schemasOf(format: Int): IntRange = if (format == 1) FORMAT1_MIN_SCHEMA..FORMAT1_SCHEMA else FORMAT2_SCHEMA..FORMAT2_SCHEMA
     const val MAX_HEADER = 4096
     /** No record is larger than this (an item's text is at most 256,000 characters, under 1 MiB of UTF-8). */
     const val MAX_RECORD = 4 * 1024 * 1024
@@ -130,12 +148,13 @@ object ExportFormat {
     internal fun checkValue(exportKey: ByteArray): ByteArray = Hkdf.derive(exportKey, null, CHECK_LABEL, 16)
 
     /** A new header (new random export id). Returns the header and the body key; the caller wipes the key. */
-    internal fun newHeader(exportRoot: ByteArray, createdAt: Long, exportId: ByteArray = Aead.randomBytes(ID_LEN), schema: Int = FORMAT1_SCHEMA): Pair<ExportHeader, ByteArray> {
+    internal fun newHeader(exportRoot: ByteArray, createdAt: Long, exportId: ByteArray = Aead.randomBytes(ID_LEN), schema: Int = SCHEMA): Pair<ExportHeader, ByteArray> {
+        val format = formatOf(schema)
         val key = exportKey(exportRoot, exportId)
         val check = checkValue(key)
         val text = buildString {
             append("engram-export=1\n")
-            append("format=").append(FORMAT).append('\n')
+            append("format=").append(format).append('\n')
             append("schema=").append(schema).append('\n')
             append("created=").append(createdAt).append('\n')
             append("export_id=").append(hex(exportId)).append('\n')
@@ -146,8 +165,8 @@ object ExportFormat {
             append("chunk=").append(StreamAead.CHUNK).append('\n')
             append("check=").append(hex(check)).append('\n')
         }.toByteArray(Charsets.UTF_8)
-        val bytes = MAGIC + byteArrayOf(FORMAT.toByte(), (text.size ushr 8).toByte(), text.size.toByte()) + text
-        return ExportHeader(FORMAT, schema, createdAt, exportId, check, bytes) to key
+        val bytes = MAGIC + byteArrayOf(format.toByte(), (text.size ushr 8).toByte(), text.size.toByte()) + text
+        return ExportHeader(format, schema, createdAt, exportId, check, bytes) to key
     }
 
     /** Reads and checks the header; [input] is left at the first byte of the body. Never reads more than [MAX_HEADER] bytes of header. */
@@ -156,7 +175,7 @@ object ExportFormat {
         try { readExactly(input, pre) } catch (e: EOFException) { throw ExportException(ExportException.Reason.NOT_AN_EXPORT, "too short", e) }
         if (!pre.copyOfRange(0, MAGIC.size).contentEquals(MAGIC)) throw ExportException(ExportException.Reason.NOT_AN_EXPORT, "no export magic")
         val format = pre[4].toInt() and 0xff
-        if (format != FORMAT) throw ExportException(ExportException.Reason.UNSUPPORTED_VERSION, "export format $format", older = format < FORMAT)
+        if (format !in MIN_FORMAT..FORMAT) throw ExportException(ExportException.Reason.UNSUPPORTED_VERSION, "export format $format", older = format < MIN_FORMAT)
         val len = ((pre[5].toInt() and 0xff) shl 8) or (pre[6].toInt() and 0xff)
         if (len > MAX_HEADER) throw ExportException(ExportException.Reason.TOO_LARGE, "header of $len bytes")
         val text = ByteArray(len)
@@ -169,10 +188,11 @@ object ExportFormat {
             if (k != KEYS[i]) throw damaged("header key ${i + 1}")
             map[k] = line.substringAfter('=')
         }
-        if (map["engram-export"] != "1" || map["format"] != FORMAT.toString()) throw ExportException(ExportException.Reason.UNSUPPORTED_VERSION, "header format")
+        if (map["engram-export"] != "1" || map["format"] != format.toString()) throw ExportException(ExportException.Reason.UNSUPPORTED_VERSION, "header format")
         val schema = map["schema"]?.toIntOrNull() ?: throw damaged("schema")
-        if (schema !in FORMAT1_MIN_SCHEMA..FORMAT1_SCHEMA) {
-            throw ExportException(ExportException.Reason.UNSUPPORTED_VERSION, "schema $schema, format $FORMAT holds schemas $FORMAT1_MIN_SCHEMA to $FORMAT1_SCHEMA", older = schema < FORMAT1_MIN_SCHEMA)
+        val schemas = schemasOf(format)
+        if (schema !in schemas) {
+            throw ExportException(ExportException.Reason.UNSUPPORTED_VERSION, "schema $schema, format $format holds schemas ${schemas.first} to ${schemas.last}", older = schema < schemas.first)
         }
         if (map["kdf"] != "hkdf-sha256" || map["key"] != "recovery-phrase" || map["root_info"] != ROOT_LABEL || map["info"] != EXPORT_LABEL || map["chunk"] != StreamAead.CHUNK.toString()) {
             throw ExportException(ExportException.Reason.UNSUPPORTED_VERSION, "key derivation")
@@ -204,7 +224,7 @@ internal fun unhex(s: String): ByteArray? {
 
 // ---- the body: length-prefixed records ----------------------------------------------------------------------------------------
 
-/** Record types of format 1. */
+/** Record types of formats 1 and 2. */
 internal object Rec {
     const val ROW = 1
     const val FILE_BEGIN = 2
@@ -215,11 +235,13 @@ internal object Rec {
 
 internal enum class ColType { TEXT, INT, REAL }
 
-internal class Col(val name: String, val type: ColType, val nullable: Boolean = false)
+/** A column of a table's records. [since] is the schema that brought it: a file of an earlier schema has no such field. */
+internal class Col(val name: String, val type: ColType, val nullable: Boolean = false, val since: Int = ExportFormat.FORMAT1_MIN_SCHEMA)
 
 /**
- * The tables of format 1, in the order they appear in the body, with their columns in order. The code is the byte on the wire.
- * [where] keeps derived rows that a restore re-creates by analysis out of the file (they would be ignored anyway).
+ * The tables of formats 1 and 2, in the order they appear in the body, with their columns in order. The code is the byte on the wire.
+ * [where] keeps derived rows that a restore re-creates by analysis out of the file (they would be ignored anyway). A file of an
+ * earlier schema has only the columns of its schema ([colsAt]).
  */
 internal enum class Table(val code: Int, val sqlName: String, val cols: List<Col>, val where: String = "", val since: Int = ExportFormat.FORMAT1_MIN_SCHEMA) {
     EVENTS(1, "events", listOf(Col("seq", ColType.INT), Col("id", ColType.TEXT), Col("ts", ColType.INT), Col("source", ColType.TEXT), Col("kind", ColType.TEXT),
@@ -244,10 +266,14 @@ internal enum class Table(val code: Int, val sqlName: String, val cols: List<Col
     LINKS(6, "links", listOf(Col("id", ColType.TEXT), Col("src_type", ColType.TEXT), Col("src_id", ColType.TEXT), Col("rel", ColType.TEXT), Col("dst_type", ColType.TEXT),
         Col("dst_id", ColType.TEXT), Col("confidence", ColType.REAL), Col("item_id", ColType.TEXT, true), Col("extraction_id", ColType.TEXT, true), Col("how", ColType.TEXT),
         Col("created_at", ColType.INT), Col("user_state", ColType.TEXT)), where = "NOT (user_state = 'auto' AND how LIKE 'extractor:%')"),
-    /** Promises the user judged, and promises that are no longer open (done, dropped), so a re-analysis keeps them done. */
+    /**
+     * Promises and to-dos the user judged, wrote or edited, and those no longer open (done, dropped), so a re-analysis keeps them done.
+     * Who wrote each (`origin`) came with schema 10 (D352).
+     */
     COMMITMENTS(7, "commitments", listOf(Col("id", ColType.TEXT), Col("item_id", ColType.TEXT), Col("extraction_id", ColType.TEXT, true), Col("direction", ColType.TEXT),
         Col("entity_id", ColType.TEXT, true), Col("what", ColType.TEXT), Col("due_at", ColType.INT, true), Col("state", ColType.TEXT), Col("confidence", ColType.REAL),
-        Col("created_at", ColType.INT), Col("user_state", ColType.TEXT)), where = "user_state != 'auto' OR state != 'open'"),
+        Col("created_at", ColType.INT), Col("user_state", ColType.TEXT), Col("origin", ColType.TEXT, since = ExportFormat.FORMAT2_SCHEMA)),
+        where = "user_state != 'auto' OR state != 'open' OR origin = 'person'"),
     CONSENTS(8, "capture_consents", listOf(Col("source", ColType.TEXT), Col("enabled", ColType.INT), Col("updated_at", ColType.INT), Col("detail", ColType.TEXT),
         Col("identity", ColType.TEXT, true))),
     /** Items forgotten one by one from a source that sends them again: they stay forgotten after a restore. */
@@ -279,13 +305,16 @@ internal enum class Table(val code: Int, val sqlName: String, val cols: List<Col
     /** What the person decided about a screenshot's full image: kept, or removed and when (schema 8, D193). Its text and preview stay. */
     IMAGE_EXPIRY(18, "image_expiry", listOf(Col("item_id", ColType.TEXT), Col("state", ColType.TEXT), Col("at", ColType.INT)), since = 8);
 
+    /** The columns a file of [schema] holds for this table. */
+    fun colsAt(schema: Int): List<Col> = if (cols.all { it.since <= schema }) cols else cols.filter { it.since <= schema }
+
     companion object {
         fun of(code: Int): Table? = entries.firstOrNull { it.code == code }
     }
 }
 
 /**
- * The kinds of file format 1 carries, by the schema that brought them: pictures, sound and other files from the start, and the small
+ * The kinds of file formats 1 and 2 carry, by the schema that brought them: pictures, sound and other files from the start, and the small
  * preview of a screenshot (`thumb`, D192) since schema 8. A file of a kind its export's schema did not have is damaged.
  */
 internal val FILE_KINDS_SINCE = mapOf("image" to 5, "audio" to 5, "file" to 5, "thumb" to 8)

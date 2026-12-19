@@ -11,6 +11,7 @@ import io.github.namanwtf.engram.core.extract.ExtractionKind
 import io.github.namanwtf.engram.core.extract.Extractor
 import io.github.namanwtf.engram.core.extract.PromiseAttrs
 import io.github.namanwtf.engram.core.model.Commitment
+import io.github.namanwtf.engram.core.model.CommitmentOrigin
 import io.github.namanwtf.engram.core.model.LocalOnly
 import io.github.namanwtf.engram.core.model.Entity
 import io.github.namanwtf.engram.core.model.EntityType
@@ -250,10 +251,10 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
         if (openOnly) where += "c.state = 'open' AND c.user_state != 'rejected'"
         if (itemId != null) { where += "c.item_id = ?"; args += itemId }
         return db.query(
-            "SELECT c.id, c.item_id, c.direction, c.entity_id, c.what, c.due_at, c.state, c.confidence, c.user_state, c.created_at, ${CommitmentFacts.DAY_ONLY} " +
+            "SELECT c.id, c.item_id, c.direction, c.entity_id, c.what, c.due_at, c.state, c.confidence, c.user_state, c.created_at, ${CommitmentFacts.DAY_ONLY}, c.origin " +
                 "FROM commitments c ${CommitmentFacts.JOIN} ${if (where.isEmpty()) "" else "WHERE " + where.joinToString(" AND ")} ORDER BY COALESCE(c.due_at, 9223372036854775807), c.created_at",
             args,
-        ) { Commitment(it.getString(0), it.getString(1), it.getString(2), it.getStringOrNull(3), it.getString(4), it.getLongOrNull(5), it.getString(6), it.getDouble(7).toFloat(), UserState.parse(it.getString(8)), it.getLong(9), it.getInt(10) == 1) }
+        ) { Commitment(it.getString(0), it.getString(1), it.getString(2), it.getStringOrNull(3), it.getString(4), it.getLongOrNull(5), it.getString(6), it.getDouble(7).toFloat(), UserState.parse(it.getString(8)), it.getLong(9), it.getInt(10) == 1, CommitmentOrigin.parse(it.getString(11))) }
     }
 
     /**
