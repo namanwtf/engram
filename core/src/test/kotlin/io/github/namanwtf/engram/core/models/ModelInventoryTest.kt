@@ -21,7 +21,9 @@ class ModelCatalogTest {
         for (m in c.models) {
             assertTrue(m.licence in OsiLicences.ALLOWED, m.id)
             // nothing is pinned until the owner has the real files: a made-up hash would be worse than none
-            if (m.sha256 == null) assertNull(m.sizeBytes, m.id)
+            if (m.sha256 == null) { assertNull(m.sizeBytes, m.id); assertFalse(m.pinned, m.id) } else assertTrue(m.pinned, m.id)
+            // every file has a direct link at a fixed revision for the Models workflow and the person's browser
+            assertTrue(m.downloadUrl.startsWith("https://") && m.downloadUrl.endsWith("/" + m.fileName), m.id)
         }
         val ocr = c.forFeature("ocr")
         assertTrue(ocr.any { it.role == "detector" })
@@ -35,10 +37,19 @@ class ModelCatalogTest {
         val bad = listOf(
             ok.copy(id = "Bad Id"), ok.copy(licence = "CC-BY-NC-4.0"), ok.copy(sha256 = "ABC"), ok.copy(sha256 = "a".repeat(64)),
             ok.copy(sourceUrl = "http://example.org"), ok.copy(fileName = "../x.onnx"), ok.copy(format = "pickle"), ok.copy(maxBytes = 0),
+            // a download link must name a commit, on one of the two hosts, and end with the file's name
+            ok.copy(downloadUrl = "https://huggingface.co/o/r/resolve/main/x.onnx"),
+            ok.copy(downloadUrl = "https://huggingface.co/o/r/blob/${"0".repeat(40)}/x.onnx"),
+            ok.copy(downloadUrl = "http://huggingface.co/o/r/resolve/${"0".repeat(40)}/x.onnx"),
+            ok.copy(downloadUrl = "https://example.org/o/r/resolve/${"0".repeat(40)}/x.onnx"),
+            ok.copy(downloadUrl = "https://raw.githubusercontent.com/o/r/v1.0/x.onnx"),
+            ok.copy(downloadUrl = "https://huggingface.co/o/r/resolve/${"0".repeat(40)}/y.onnx"),
+            ok.copy(downloadUrl = ""),
         )
         for (b in bad) assertTrue(ModelCatalog(listOf(b)).problems().isNotEmpty(), b.toString())
         assertTrue(ModelCatalog(listOf(ok, ok)).problems().any { "duplicate" in it })
         assertEquals(emptyList(), ModelCatalog(listOf(ok)).problems())
+        assertEquals(emptyList(), ModelCatalog(listOf(ok.copy(downloadUrl = "https://raw.githubusercontent.com/o/r/${"a".repeat(40)}/d/x.onnx"))).problems())
     }
 
     @Test fun deviceFit() {
@@ -51,8 +62,11 @@ class ModelCatalogTest {
 
 internal fun spec(id: String = "test-det", sha: String? = null, size: Long? = null, max: Long = 1_000_000, format: String = "onnx") = ModelSpec(
     id = id, feature = "ocr", role = "detector", purpose = "test", format = format, fileName = "x.$format", licence = "Apache-2.0",
-    sourceUrl = "https://example.org/x", publisherPage = "https://example.org/", sizeBytes = size, maxBytes = max, sha256 = sha, minRamMb = 1024,
+    sourceUrl = "https://example.org/x", downloadUrl = "https://huggingface.co/o/r/resolve/${"0".repeat(40)}/x.$format", publisherPage = "https://example.org/", sizeBytes = size, maxBytes = max, sha256 = sha, minRamMb = 1024,
 )
+
+/** The table with its pins taken out, for tests that import made-up bytes under the real ids (a real pin would refuse them). */
+internal fun ModelCatalog.withoutPins() = ModelCatalog(models.map { it.copy(sha256 = null, sizeBytes = null) })
 
 class ModelInventoryTest {
     private val dir: File = Files.createTempDirectory("engram-models").toFile()
@@ -64,6 +78,8 @@ class ModelInventoryTest {
     private fun sha(b: ByteArray) = ModelInventory.hex(MessageDigest.getInstance("SHA-256").digest(b))
     private fun inv(vararg specs: ModelSpec) = ModelInventory(dir, ModelCatalog(specs.toList())) { clock }
     private fun files() = dir.listFiles()!!.map { it.name }.sorted()
+    /** Every file but the record: staged and switched-on model files. */
+    private fun models() = files() - "installed.json"
 
     @Test fun aPinnedFileIsSwitchedOnWithoutAsking() {
         val bytes = onnxBytes(200_000)
@@ -87,6 +103,38 @@ class ModelInventoryTest {
         assertTrue(files().isEmpty())
         assertNull(i.fileFor("test-det"))
     }
+
+    /**
+     * The guarantee the pins exist for, on every entry of the real table: once a file has a pin, other bytes of the same size are
+     * refused and leave nothing behind, and only the pinned bytes are switched on, without asking. An entry with no hash is not
+     * pinned: its file is never switched on without the typed confirmation.
+     */
+    @Test fun everyBuiltInFileOncePinnedAcceptsOnlyItsOwnBytes() {
+        for (real in ModelCatalog.builtIn().models) {
+            val good = bytesFor(real, seed = 1); val other = bytesFor(real, seed = 2)
+            val pinned = real.copy(sha256 = sha(good), sizeBytes = good.size.toLong())
+            val r = assertIs<StageResult.Rejected>(inv(pinned).stage(real.id, other), real.id)
+            assertEquals(StageResult.Reason.HASH_MISMATCH, r.reason, real.id)
+            assertEquals(emptyList(), models(), real.id)
+            assertNull(inv(pinned).fileFor(real.id), real.id)
+            val ok = assertIs<StageResult.Ready>(inv(pinned).stage(real.id, good), real.id).staged
+            assertTrue(ok.pinned, real.id)
+            assertEquals(Trust.PINNED.wire, assertIs<ActivateResult.Installed>(inv(pinned).activate(ok), real.id).record.trust)
+            assertTrue(inv(pinned).remove(real.id))
+
+            val unpinned = real.copy(sha256 = null, sizeBytes = null)
+            val staged = assertIs<StageResult.Ready>(inv(unpinned).stage(real.id, good), real.id).staged
+            assertFalse(staged.pinned, real.id)
+            assertEquals(ActivateResult.WrongConfirmation, inv(unpinned).activate(staged, null), real.id)
+            assertNull(inv(unpinned).fileFor(real.id), real.id)
+            inv(unpinned).discard(staged)
+            assertEquals(emptyList(), models(), real.id)
+        }
+    }
+
+    /** Made-up bytes that pass the format check of [s]: a protobuf-like start for ONNX, UTF-8 for text. */
+    private fun bytesFor(s: ModelSpec, seed: Int): ByteArray =
+        if (s.format == "onnx") onnxBytes(4096, seed) else "line $seed\nह\n".padEnd(64, 'x').toByteArray()
 
     @Test fun aPinnedSizeMustMatchExactly() {
         val bytes = onnxBytes(5000)

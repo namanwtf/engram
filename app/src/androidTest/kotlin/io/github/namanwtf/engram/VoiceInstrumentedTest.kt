@@ -10,13 +10,18 @@ import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewAttachment
 import io.github.namanwtf.engram.core.model.NewCapture
+import io.github.namanwtf.engram.core.voice.SpeechFit
+import io.github.namanwtf.engram.core.voice.SpeechModelState
+import io.github.namanwtf.engram.core.voice.SpeechModels
 import io.github.namanwtf.engram.core.voice.VoiceFormat
+import io.github.namanwtf.engram.core.voice.WhisperConfig
 import io.github.namanwtf.engram.core.voice.Wav
 import io.github.namanwtf.engram.voice.BytesDataSource
 import io.github.namanwtf.engram.voice.MicSource
 import io.github.namanwtf.engram.core.voice.PcmSource
 import io.github.namanwtf.engram.voice.Speech
 import io.github.namanwtf.engram.voice.SpeechStatus
+import io.github.namanwtf.engram.voice.VoiceTranscription
 import io.github.namanwtf.engram.core.voice.TranscribeOutcome
 import io.github.namanwtf.engram.core.voice.VoiceRecorder
 import org.junit.After
@@ -33,7 +38,8 @@ import java.io.File
 /**
  * Voice notes on a device: a recording from an injected silent source reaches the sealed inbox while locked, is filed with its audio
  * when unlocked, plays from memory, and waits for a transcript when no model is imported. The real microphone is tried too, and the
- * test of it is skipped when the emulator cannot grant or open it.
+ * test of it is skipped when the emulator cannot grant or open it. The real Whisper files are run at the end ([RealModels]: only by the
+ * Models workflow).
  */
 @RunWith(AndroidJUnit4::class)
 class VoiceInstrumentedTest {
@@ -123,5 +129,55 @@ class VoiceInstrumentedTest {
         assumeTrue("the emulator's microphone could not be opened", opened)
         val wav = record(MicSource(), 600)
         assertTrue("recorded ${Wav.sampleCount(wav)} samples", Wav.sampleCount(wav) > 1_600)
+    }
+
+    // ---- the real Whisper files (run only by the Models workflow, RealModels) ------------------------------------------------------
+
+    @RealModels @Test fun realTinyTranscribesTheFixtureSounds() = transcribeFixturesWith(SpeechModels.tiny)
+
+    @RealModels @Test fun realBaseTranscribesTheFixtureSounds() = transcribeFixturesWith(SpeechModels.base)
+
+    /**
+     * Imports [cfg]'s real files through Engram's import, checks that they belong together (D83), then captures each fixture sound as a
+     * voice note and transcribes it through the app's own path ("Transcribe now"). The sounds are synthetic, not speech, so the text is
+     * logged, not checked: this shows that the files open, fit and run to the end on the emulator, and how long and how much memory it
+     * takes, not how well Whisper hears Hindi.
+     */
+    private fun transcribeFixturesWith(cfg: WhisperConfig) {
+        val ids = (SpeechModels.REQUIRED_ROLES + SpeechModels.ROLE_GENERATION_CONFIG).map { SpeechModels.fileId(cfg.modelId, it) }
+        RealModelFiles.assumeSupplied(ids)
+        val ram = app.models.device().totalRamMb
+        assumeTrue("${cfg.modelId} needs ${cfg.minRamMb} MB of RAM; this emulator has $ram MB", ram >= cfg.minRamMb)
+        RealModelFiles.log("${cfg.modelId} before import: ${RealModelFiles.memory()}")
+        ids.forEach { RealModelFiles.install(app.models, it) }
+        assertTrue(app.models.speechState(cfg) is SpeechModelState.Ready)
+        val t0 = System.nanoTime()
+        VoiceTranscription.probeNew(app, onDemand = true)
+        RealModelFiles.log("${cfg.modelId} opened and checked in ${(System.nanoTime() - t0) / 1_000_000} ms: ${app.models.speechFit(cfg)}; ${RealModelFiles.memory()}")
+        assertEquals(SpeechFit.Fits, app.models.speechFit(cfg))
+        assertEquals(cfg.modelId, (Speech.status(app) as SpeechStatus.Ready).config.modelId)
+
+        val sounds = RealModelFiles.fixtures.getJSONArray("sounds")
+        val names = (0 until sounds.length()).map { sounds.getJSONObject(it).getString("name") }
+        val now = System.currentTimeMillis()
+        names.forEachIndexed { i, name ->
+            app.vault.enqueue(NewCapture(CaptureSource.VOICE, ItemKind.VOICE, "", createdAt = now + i, actor = "test",
+                attachments = listOf(NewAttachment(VoiceFormat.ATTACHMENT_KIND, VoiceFormat.MIME, RealModelFiles.fixture(name)))))
+        }
+        app.vault.unlock()
+        app.vault.drain()
+        val store = app.vault.session!!.store
+        val notes = store.items(10).filter { it.kind == ItemKind.VOICE }.sortedBy { it.createdAt }
+        assertEquals(names.size, notes.size)
+        notes.zip(names).forEach { (item, name) ->
+            val t = System.nanoTime()
+            val outcome = app.voice.transcribe(item.id)
+            val ms = (System.nanoTime() - t) / 1_000_000
+            val info = store.transcriptOf(item.id)
+            RealModelFiles.log("${cfg.modelId} $name: $outcome in $ms ms, language ${info?.language}, confidence ${info?.confidence}, " +
+                "text \"${store.getItem(item.id)?.text}\"; ${RealModelFiles.memory()}")
+            assertEquals(name, TranscribeOutcome.DONE, outcome)
+            assertEquals(cfg.modelId, info?.modelId)
+        }
     }
 }

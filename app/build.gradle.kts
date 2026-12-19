@@ -61,6 +61,8 @@ android {
         versionName = engramVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testInstrumentationRunnerArguments["timeout_msec"] = "180000"
+        // the tests of the real model files run only from .github/workflows/models.yml, which passes the files (docs/decisions.md D383)
+        testInstrumentationRunnerArguments["notAnnotation"] = "io.github.namanwtf.engram.RealModels"
     }
 
     // Release signing: the release workflow writes the keystore to the runner's temp dir and passes its location and passwords

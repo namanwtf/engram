@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.namanwtf.engram.core.models.ActivateResult
+import io.github.namanwtf.engram.core.models.ModelCatalog
 import io.github.namanwtf.engram.core.models.StageResult
 import io.github.namanwtf.engram.core.ocr.OcrScript
 import io.github.namanwtf.engram.core.voice.SpeechModelState
@@ -30,12 +31,14 @@ import java.io.ByteArrayOutputStream
 /**
  * The Android side of model packs that a JVM test cannot reach: the files live in noBackupFilesDir, "delete the vault" removes them,
  * the RAM check reads the real phone, and pictures decode into the pipeline's image type. No real model is used (none can be shipped
- * with the tests), so ONNX Runtime itself is only loaded, not run on a model.
+ * with the tests), so ONNX Runtime itself is only loaded, not run on a model; OcrInstrumentedTest and VoiceInstrumentedTest run the real
+ * files, from the Models workflow only. The made-up bytes here are imported against the table without its pins (a real pin refuses
+ * them, which ModelInventoryTest shows for every entry), so these tests keep testing storage once the files are pinned (D385).
  */
 @RunWith(AndroidJUnit4::class)
 class ModelsInstrumentedTest {
     private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
-    private val packs = ModelPacks(ctx)
+    private val packs = ModelPacks(ctx, ModelCatalog.builtIn().let { c -> ModelCatalog(c.models.map { it.copy(sha256 = null, sizeBytes = null) }) })
 
     @Before fun setUp() { ModelPacks.deleteAll(ctx) }
     @After fun tearDown() { ModelPacks.deleteAll(ctx); Vault(ctx).destroy() }
@@ -43,7 +46,7 @@ class ModelsInstrumentedTest {
     @Test fun anImportedFileLivesOutsideBackupsAndGoesWithTheVault() {
         val bytes = ByteArray(4096) { if (it == 0) 0x08 else it.toByte() }
         val staged = (packs.inventory.stage(ModelPacks.OCR_DETECTOR, bytes.inputStream()) as StageResult.Ready).staged
-        assertFalse(staged.pinned) // nothing is pinned yet (docs/models.md)
+        assertFalse(staged.pinned) // the pins are taken out of this table: made-up bytes
         assertTrue(packs.inventory.activate(staged, staged.prefix) is ActivateResult.Installed)
         val f = checkNotNull(packs.fileFor(ModelPacks.OCR_DETECTOR)) { "the confirmed file is switched on" }
         assertTrue(f.canonicalPath.startsWith(ctx.noBackupFilesDir.canonicalPath))
@@ -89,8 +92,14 @@ class ModelsInstrumentedTest {
     }
 
     @Test fun speechFilesThatCannotBeOpenedAreShownDamagedAndNotOffered() {
-        install(tiny("encoder"), onnx); install(tiny("decoder"), onnx + 2); install(tiny("tokenizer"), """{"model":{"vocab":{}}}""".toByteArray())
         val app = ctx.applicationContext as EngramApp
+        if (app.models.spec(tiny("encoder"))!!.pinned) {
+            // once tiny is pinned, bytes that are not the model never get in, so nothing can be installed only to fail at opening
+            assertTrue(app.models.inventory.stage(tiny("encoder"), onnx.inputStream()) is StageResult.Rejected)
+            assertNull(app.models.fileFor(tiny("encoder")))
+            return
+        }
+        install(tiny("encoder"), onnx); install(tiny("decoder"), onnx + 2); install(tiny("tokenizer"), """{"model":{"vocab":{}}}""".toByteArray())
         VoiceTranscription.probeNew(app, onDemand = true) // opens them once, under the model lock: the tokenizer is not one
         val st = packs.speechState(SpeechModels.tiny)
         assertTrue("$st", st is SpeechModelState.Damaged && st.unopenable)
