@@ -154,7 +154,7 @@ object CaptureDigestRules {
         val lines = ArrayList<String>()
         for (b in facts.filter { it.kind == "booking" && it.attrs[BookingExtraAttrs.STATUS] == null }) bookingLine(text, b, facts, ctx, hindi)?.let(lines::add)
         for (d in deadlines) lines.add(deadlineLine(d, ctx, hindi))
-        for (q in facts.filter { it.kind == "question" && it.attrs[QuestionAttrs.ASKED_OF] == "me" }) questionLine(text, q, ctx, hindi)?.let(lines::add)
+        for (q in facts.filter { it.kind == "question" && it.attrs[QuestionAttrs.ASKED_OF] == "me" }) questionLine(text, q, ctx, hindi, secretText)?.let(lines::add)
         // a fact's line never shows a code (D411): the question without it ("Riya asked: What is the wifi password?"), or no line
         val facts3 = lines.mapNotNull { SecretWords.withoutSecret(it, secretText) }.map { GistRules.cut(it, MAX_LINE) }.distinctBy(::norm).filter { norm(it) != norm(title) }.take(MAX_LINES)
         return facts3.ifEmpty { fallbackLines(text, title, ownTitle, secret, secretText) }
@@ -209,8 +209,9 @@ object CaptureDigestRules {
         }
     }
 
-    private fun questionLine(text: String, q: GistFact, ctx: ExtractionContext, hindi: Boolean): String? {
-        val asked = GistRules.clean(text.substring(q.start, q.end)).ifEmpty { return null }
+    private fun questionLine(text: String, q: GistFact, ctx: ExtractionContext, hindi: Boolean, secretText: Boolean): String? {
+        // the question without a code or a secret's value; no line when nothing of it is left (D411)
+        val asked = GistRules.clean(text.substring(q.start, q.end)).ifEmpty { return null }.let { SecretWords.withoutSecret(it, secretText) } ?: return null
         val who = ctx.sender?.trim()?.takeIf { it.isNotEmpty() }
         return if (hindi) "${who ?: "किसी"} ने पूछा: $asked" else "${who ?: "Someone"} asked: $asked"
     }

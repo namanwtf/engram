@@ -231,7 +231,7 @@ object SensitivityRules {
     private const val NE = WordEdge.NUMBER_AFTER
 
     private val sensitive = listOf(
-        Regex("""(?i)${B}(otp|one[- ]time (password|code)|verification code|security code|passcode|cvv|cvc|password|passwd|seed phrase|recovery phrase|private key)"""),
+        Regex("""(?i)${B}(otp|one[- ]time (password|code)|verification code|security code|passcode|cvv|cvc|password|passwd|pwd|seed phrase|recovery phrase|private key)"""),
         // the same acronyms in capitals glued to a lower-case word, as OCR reads text whose spaces it lost ("YourOTP is 482913"), and the
         // Hindi words with whatever is glued to them ("पासवर्डhunter22"): "hotpot" and "HOTPOT" hold no OTP (D411)
         Regex("""(?<![A-Z0-9])(OTP|CVV|CVC|MPIN|UPI ?PIN)(?![a-z])"""),
@@ -264,7 +264,9 @@ object SensitivityRules {
     fun classify(text: String, fallback: Sensitivity = Sensitivity.PERSONAL): Sensitivity {
         // a login, security or one-time code next to its word, or its warning ("Your login code is X7K2P9", "... Don't share it")
         // the word PIN, but not an address's PIN code ("Bengaluru, PIN 560001", "PIN code of the office is 400051": D317)
-        if (sensitive.any { it.containsMatchIn(text) } || hasCardNumber(text) || SecretWords.hasSecretCode(text) || SecretWords.mentionsPin(text)) {
+        // an address's "PIN code 560001" is no code: blanked for these rules (D411)
+        val read = SecretWords.withoutPostalCodes(text)
+        if (sensitive.any { it.containsMatchIn(read) } || hasCardNumber(text) || SecretWords.hasSecretCode(text) || SecretWords.mentionsPin(text)) {
             return Sensitivity.SENSITIVE
         }
         return fallback
