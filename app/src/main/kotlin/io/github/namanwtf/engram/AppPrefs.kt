@@ -141,7 +141,7 @@ class AppPrefs(context: Context) {
     fun addDroppedNotifications(n: Int) { if (n > 0) p.edit().putLong("dropped_notifications", droppedNotifications + n).apply() }
     fun resetDroppedNotifications() { p.edit().remove("dropped_notifications").apply() }
 
-    // ---- one-step setup (D416) --------------------------------------------------------------------------------------------------
+    // ---- one-step setup (D417) --------------------------------------------------------------------------------------------------
 
     /** "Start" made a new memory: Android's photo access is asked once Home is up (no explain step, the first screen said why). */
     var photosAtStart: Boolean
@@ -242,7 +242,7 @@ class AppPrefs(context: Context) {
     fun clear() { p.edit().clear().apply() }
 
     /**
-     * The values of what D415 and D416 removed (the offer after a screenshot, "Not now" on old screenshots, "Not now" on the setup
+     * The values of what D416 and D417 removed (the offer after a screenshot, "Not now" on old screenshots, "Not now" on the setup
      * card): nothing reads them any more.
      */
     fun dropRemoved() {

@@ -56,9 +56,9 @@ class SourceSwitches(private val c: AppController) {
     }
 
     /**
-     * Right after "Start" made a new memory (D416): Android's photo request comes next, with no explain step of Engram's (the first
+     * Right after "Start" made a new memory (D417): Android's photo request comes next, with no explain step of Engram's (the first
      * screen said that screenshots are kept from then on). Allowed, the screenshots source is switched on like any other grant; refused,
-     * it stays off and can be switched on in Settings, Sources. Access allowed already: kept by default (D415).
+     * it stays off and can be switched on in Settings, Sources. Access allowed already: kept by default (D416).
      */
     fun askPhotosAtStart(): FlowAction {
         val source = CaptureSource.SCREENSHOT
@@ -238,10 +238,10 @@ class SourceSwitches(private val c: AppController) {
         refreshLocal(throttled = false)
     }
 
-    // ---- screenshots, kept by default (D415) -----------------------------------------------------------------------------------
+    // ---- screenshots, kept by default (D416) -----------------------------------------------------------------------------------
 
     /**
-     * Screenshots are kept by default (D415): once Android allows photo access, the screenshots source is switched on, with no question
+     * Screenshots are kept by default (D416): once Android allows photo access, the screenshots source is switched on, with no question
      * of its own, from that moment on (older screenshots are not read in). Never against a choice: a source the person switched off,
      * or one a restored backup kept off, has its consent recorded and stays as it is. Looked at when the memory opens and when Engram
      * comes back to the front (access may have been allowed in Android's settings meanwhile). Needs the open memory.
@@ -263,7 +263,7 @@ class SourceSwitches(private val c: AppController) {
 
     private val switchingOnByDefault = java.util.concurrent.atomic.AtomicBoolean(false)
 
-    // ---- past screenshots, offered once (D416) ---------------------------------------------------------------------------------
+    // ---- past screenshots, offered once (D417) ---------------------------------------------------------------------------------
 
     private val _pastOffer = MutableStateFlow<Int?>(null)
 
@@ -340,10 +340,10 @@ class SourceSwitches(private val c: AppController) {
     }
 }
 
-/** When the screenshots source switches itself on (D415), as a plain rule (tested on the JVM). */
+/** When the screenshots source switches itself on (D416), as a plain rule (tested on the JVM). */
 internal object ScreenshotsByDefault {
     /** What the consent record says of a source switched on this way. */
-    const val DETAIL = "kept by default once photo access was allowed (D415)"
+    const val DETAIL = "kept by default once photo access was allowed (D416)"
 
     /** Off now, Android allows photo access, and no choice about it was ever recorded (switched off, or kept off by a restore). */
     fun switchOn(sourceOn: Boolean, accessGranted: Boolean, consentRecorded: Boolean): Boolean = !sourceOn && accessGranted && !consentRecorded

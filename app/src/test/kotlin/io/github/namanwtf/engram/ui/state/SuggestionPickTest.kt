@@ -4,7 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-/** For you shows at most one suggestion, the most useful (D270): a stopped source, the backup words, then the rest (no setup card, D416). */
+/** For you shows at most one suggestion, the most useful (D270): a stopped source, the backup words, then the rest (no setup card, D417). */
 class SuggestionPickTest {
     private fun pick(
         problem: Boolean = false, backup: Boolean = false, namePlace: Boolean = false, matters: Boolean = false,

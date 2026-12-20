@@ -172,7 +172,7 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
         FirstRunContent(busy = false, failed = false, noScreenLock = false, onStart = {}, onRestore = {})
     }
 
-    // the backup words are taken care of here, so SUGGESTED holds what is left (old screenshots went with D415, setup with D416)
+    // the backup words are taken care of here, so SUGGESTED holds what is left (old screenshots went with D416, setup with D417)
     @Test fun homeForYou() = shoot("home") { two -> Home(full, HomeTab.FOR_YOU, backupCard = false, twoPane = two, open = if (two) flightShotDetail else null) }
 
     // For you further down: the end of TASKS and the newest captures in two columns, with "See all" (D271)

@@ -40,7 +40,7 @@ class SnoozeTest {
     }
 
     @Test fun aNewMemoryOffersTheBackupWordsFromTheNextDay() {
-        // "Start" holds the card back for a day (D416): the backup words are offered later, not on the first screen after Start
+        // "Start" holds the card back for a day (D417): the backup words are offered later, not on the first screen after Start
         val until = now + BACKUP_CARD_FIRST_DELAY_MS
         assertFalse(backupCardShown(gone = false, snoozedUntil = until, now = now))
         assertFalse(backupCardShown(gone = false, snoozedUntil = until, now = until - 1))

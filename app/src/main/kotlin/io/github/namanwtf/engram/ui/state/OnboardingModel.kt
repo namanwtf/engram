@@ -45,13 +45,13 @@ interface OnboardingBackend {
     fun createVault()
 
     /**
-     * Android's photo access is to be asked once Home is up, and the past screenshots offered once it is allowed (D416). Set by "Start"
+     * Android's photo access is to be asked once Home is up, and the past screenshots offered once it is allowed (D417). Set by "Start"
      * when it made a new memory; read (and cleared) by the screen that asks.
      */
     var photosAtStart: Boolean
 
     /**
-     * "Start" made a new memory (D416): the past screenshots may be offered once photo access is allowed (never for a restore, whose
+     * "Start" made a new memory (D417): the past screenshots may be offered once photo access is allowed (never for a restore, whose
      * memory may hold them already), and the backup words are offered on Home from the next day, not on the first screen after Start.
      */
     fun startedFresh()
@@ -73,7 +73,7 @@ interface OnboardingBackend {
 }
 
 /**
- * The first run is one screen with one button (D100, D416): "Start" makes the vault and opens Home, and Android's photo request comes
+ * The first run is one screen with one button (D100, D417): "Start" makes the vault and opens Home, and Android's photo request comes
  * right after ([askPhotos]): allowed, screenshots are kept from then on, and the screenshots already on the phone are offered once.
  * There is no phrase to copy, no check, no checklist and no model to import here; the backup words wait in Settings > Backup (Home
  * offers them later), and share, the tiles and the capture pill work from the start. A vault that already exists (a 0.1.0 setup that

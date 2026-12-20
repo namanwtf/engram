@@ -32,7 +32,7 @@ class SessionModels(val controller: AppController, val scope: CoroutineScope) {
         worker = AtomDigests(controller, AiClient(controller.app)) { ai.settings.value },
         afterRun = { controller.changed(); ai.refreshSummaries() },
     )
-    /** "Keep Engram running" and the health of the sources (D122, D416): computed when the memory changes, and on return to a screen. */
+    /** "Keep Engram running" and the health of the sources (D122, D417): computed when the memory changes, and on return to a screen. */
     val setup = SetupModel(controller, scope)
     /** Calls and places (D140 to D146): pauses, deletes, naming. */
     val local = CallsPlacesModel(controller, scope)

@@ -118,7 +118,7 @@ class BriefAssemblerTest {
         val words = b.lines.map { BriefWords.line(it, BriefPhrases.English, f.clock, f.zone) }
         assertEquals(LineKind.DAY, b.lines.first().kind, words.joinToString("\n"))
         assertTrue("You promised: book a table for Friday" in words, words.joinToString("\n"))
-        assertTrue(words.none { "old screenshot" in it }, words.joinToString("\n")) // nothing offers to clear screenshots (D415)
+        assertTrue(words.none { "old screenshot" in it }, words.joinToString("\n")) // nothing offers to clear screenshots (D416)
         assertEquals("Tomorrow 08:15 Flight to Pune", words.last())
         assertEquals(LineRef.Page(Pages.day(today)), b.lines.first().ref)
     }

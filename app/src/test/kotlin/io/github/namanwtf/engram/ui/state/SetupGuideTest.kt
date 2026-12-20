@@ -8,7 +8,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** "Keep Engram running" (D416): what keeps Engram running in the background, and notifications only while a brief cannot reach the person. */
+/** "Keep Engram running" (D417): what keeps Engram running in the background, and notifications only while a brief cannot reach the person. */
 class SetupGuideTest {
     private fun status(steps: List<SetupStep>, id: StepId) = steps.single { it.id == id }.status
 

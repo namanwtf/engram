@@ -111,7 +111,7 @@ enum class Suggestion { PROBLEM, BACKUP, NAME_PLACE, MATTERS }
 
 /**
  * Which suggestion For you shows, if any (D270): a source that stopped (the health line) before the backup words; naming a place and
- * "What matters to you?" come last, so they are still offered. (Old screenshots to clear went with D415, the setup guide with D416.)
+ * "What matters to you?" come last, so they are still offered. (Old screenshots to clear went with D416, the setup guide with D417.)
  */
 fun pickSuggestion(problem: Boolean, backup: Boolean, namePlace: Boolean, matters: Boolean): Suggestion? = when {
     problem -> Suggestion.PROBLEM
@@ -414,7 +414,7 @@ const val MATTERS_CARD_SNOOZE_MS = 30L * 24 * 3_600_000
 /** "Not now" on the backup card puts it away for 30 days (D100). */
 const val BACKUP_CARD_SNOOZE_MS = 30L * 24 * 3_600_000
 
-/** For a memory that "Start" just made, the backup card waits this long: offered later, not on the first screen after Start (D416). */
+/** For a memory that "Start" just made, the backup card waits this long: offered later, not on the first screen after Start (D417). */
 const val BACKUP_CARD_FIRST_DELAY_MS = 24L * 3_600_000
 
 /** Whether Home shows "Save your backup words": not after "I saved them", and not while "Not now" holds. */

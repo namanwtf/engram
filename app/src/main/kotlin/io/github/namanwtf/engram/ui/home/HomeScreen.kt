@@ -262,7 +262,7 @@ fun HomeScreen(
             when (p.fix) {
                 HealthFix.SOURCE_ACCESS -> models.setup.fixAccess(CaptureSource.parse((p as? HealthProblem.AccessLost)?.source ?: p.key))
                 HealthFix.RECONNECT_LISTENER -> models.setup.reconnectListener()
-                // "Keep Engram running": battery saving and the maker's own settings, auto-launch among them (D416)
+                // "Keep Engram running": battery saving and the maker's own settings, auto-launch among them (D417)
                 HealthFix.BACKGROUND, HealthFix.AUTO_LAUNCH -> onOpenSetup()
                 HealthFix.READ_NOW -> models.shots.readNow()
                 HealthFix.READ_AGAIN -> models.shots.readAgain()

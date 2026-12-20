@@ -57,7 +57,7 @@ fun SourcePromptDialogs(switches: SourceSwitches) {
 }
 
 /**
- * The offer, made once, to bring in the screenshots that were already on the phone when Engram started keeping them (D416). Any way
+ * The offer, made once, to bring in the screenshots that were already on the phone when Engram started keeping them (D417). Any way
  * out but "Bring them in" is a no: it is not offered again. Drawn only over the open memory.
  */
 @Composable

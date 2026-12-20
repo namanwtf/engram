@@ -58,7 +58,7 @@ import kotlinx.coroutines.withContext
  * the inbox without unlocking Engram (this screen cannot read it back). Not exported: only the tiles and [ShortcutActivity] open it,
  * through [intent], with a mode and where it came from and nothing else (D292). [forScreenshot] adds a screenshot's key and its row in
  * the media database (D320): the note or the voice note then joins the screenshot, whose picture shows on the left (not over the lock
- * screen). Since D415 removed the notification after a screenshot, nothing opens it that way; the mode stays for a later way in.
+ * screen). Since D416 removed the notification after a screenshot, nothing opens it that way; the mode stays for a later way in.
  */
 class QuickCaptureActivity : ComponentActivity() {
     private val model by lazy { ViewModelProvider(this)[QuickCaptureModel::class.java] }

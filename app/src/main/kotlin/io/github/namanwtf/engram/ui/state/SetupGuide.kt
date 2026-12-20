@@ -12,7 +12,7 @@ enum class StepStatus {
 }
 
 /**
- * The rows of "Keep Engram running" (D416), in the order they are shown. What was the setup checklist (D120) is gone: the first run
+ * The rows of "Keep Engram running" (D417), in the order they are shown. What was the setup checklist (D120) is gone: the first run
  * asks for photo access itself, and the sources, the models, the backup and the screen lock have their own pages. What stays is what
  * keeps Engram running in the background, opened from the problem on Home that says the phone stopped it, and from the briefs' page.
  */

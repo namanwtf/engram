@@ -27,12 +27,12 @@ data class ShotsState(
     val backlog: Backlog = Backlog.NONE,
     /** Pictures can be read on this phone now (the OCR models are imported and fit). */
     val ocrReady: Boolean = false,
-    /** The screenshots source is on: every new screenshot is kept (D415). */
+    /** The screenshots source is on: every new screenshot is kept (D416). */
     val sourceOn: Boolean = false,
 )
 
 /**
- * The screenshot pipeline on screen (D191, D415): "Read now" for the screenshots that wait. Nothing here removes an image, and
+ * The screenshot pipeline on screen (D191, D416): "Read now" for the screenshots that wait. Nothing here removes an image, and
  * nothing offers to.
  */
 class ShotsModel(private val c: AppController, private val scope: CoroutineScope) {

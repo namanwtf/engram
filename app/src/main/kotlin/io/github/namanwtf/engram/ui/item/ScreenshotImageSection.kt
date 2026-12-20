@@ -16,7 +16,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * Under a screenshot's picture (D193): "Image removed on <date>; text kept" for an image removed before D415 took the removal offers
+ * Under a screenshot's picture (D193): "Image removed on <date>; text kept" for an image removed before D416 took the removal offers
  * away (the picture above is then its small preview). Nothing for other items.
  */
 @Composable

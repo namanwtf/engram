@@ -18,7 +18,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Screenshots from any screenshot folder (D415), on a real device (API 34): pictures in the folders Samsung, Xiaomi, Pixel and Honor
+ * Screenshots from any screenshot folder (D416), on a real device (API 34): pictures in the folders Samsung, Xiaomi, Pixel and Honor
  * phones use are kept, a picture in another folder is not (even one whose name contains "screen"), and nothing is posted after a
  * screenshot is kept.
  */

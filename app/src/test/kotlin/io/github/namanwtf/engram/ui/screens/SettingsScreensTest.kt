@@ -151,7 +151,7 @@ class SettingsScreensTest(private val device: ScreensTest.Device, private val da
         BriefSettingsContent(BriefSettings(), canPost = true, makerSettings = false, onSave = {}, onOpenSetup = {}, onBack = {})
     }
 
-    // "Keep Engram running" (D416): the phone stopped the watcher, on an Honor phone with a brief whose notifications are blocked
+    // "Keep Engram running" (D417): the phone stopped the watcher, on an Honor phone with a brief whose notifications are blocked
     @Test fun keepRunning() = shoot("settings-running", devices = ScreensTest.Device.entries) { two ->
         InSettings(SettingsPage.RUNNING, two) { SetupContent(SettingsFakes.setup, steps, onBack = if (two) null else ({})) }
     }

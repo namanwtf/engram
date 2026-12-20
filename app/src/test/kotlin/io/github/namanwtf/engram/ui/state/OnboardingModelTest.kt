@@ -71,7 +71,7 @@ class OnboardingModelTest {
         val b = Backend(VaultState.UNINITIALIZED); val m = model(b)
         assertFalse(m.askPhotos.value)
         m.start()
-        assertTrue(m.askPhotos.value, "Android's photo request comes right after Start (D416)")
+        assertTrue(m.askPhotos.value, "Android's photo request comes right after Start (D417)")
         assertTrue(b.photosAtStart, "kept, so it is still asked after Engram was stopped before Home came up")
         assertEquals(1, b.pastOffered)
         m.photosAsked()

@@ -5,7 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** The past screenshots brought in once (D416): newest first, from before screenshots were kept, never one the watcher takes. */
+/** The past screenshots brought in once (D417): newest first, from before screenshots were kept, never one the watcher takes. */
 class PastShotsRuleTest {
     private val from = 1_800_000_000L // the second the screenshots source was switched on
 

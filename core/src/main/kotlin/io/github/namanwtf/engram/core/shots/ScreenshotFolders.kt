@@ -1,7 +1,7 @@
 package io.github.namanwtf.engram.core.shots
 
 /**
- * Which pictures in the phone's media database are screenshots (D415): those in a screenshot folder, wherever the phone keeps it. A
+ * Which pictures in the phone's media database are screenshots (D416): those in a screenshot folder, wherever the phone keeps it. A
  * Pixel and most phones use `Pictures/Screenshots/`, Samsung, Xiaomi (MIUI, HyperOS) and OnePlus `DCIM/Screenshots/`, Honor (MagicOS)
  * and Huawei `Pictures/Screenshots/`, some phones `Screenshots/` at the top of the storage, and a few a folder named "Screenshot" or
  * "Screen capture", or one inside it (a folder per app). The media database gives the folder in three forms: `RELATIVE_PATH` (Android

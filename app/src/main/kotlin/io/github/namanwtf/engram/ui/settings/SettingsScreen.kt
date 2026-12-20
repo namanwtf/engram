@@ -51,7 +51,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * the open page is saved by its name, so a saved page still opens when pages are added (D223).
  */
 enum class SettingsPage(val titleRes: Int, val icon: ImageVector, val listed: Boolean = true) {
-    /** "Keep Engram running" (D416; the setup checklist of D120 before): from the problem on Home that says the phone stopped Engram. */
+    /** "Keep Engram running" (D417; the setup checklist of D120 before): from the problem on Home that says the phone stopped Engram. */
     RUNNING(R.string.settings_keep_running, Icons.Outlined.BatteryChargingFull, listed = false),
     /** An extra (D300, D301): reached from Extras, and only while it is on. */
     MATTERS(R.string.settings_matters, Icons.Outlined.FavoriteBorder, listed = false),
@@ -77,7 +77,7 @@ enum class SettingsPage(val titleRes: Int, val icon: ImageVector, val listed: Bo
 
 /**
  * The groups of the list, in order (D303, after D223): Capture, AI and Safety, and Forget alone, in red. Seven rows; the extras, the
- * lock, other apps, the activity log and "Keep Engram running" are one level down (the setup checklist went, D416).
+ * lock, other apps, the activity log and "Keep Engram running" are one level down (the setup checklist went, D417).
  */
 internal val SettingsGroups: List<Pair<Int?, List<SettingsPage>>> = listOf(
     R.string.settings_group_capture to listOf(SettingsPage.SOURCES, SettingsPage.SCREENSHOTS, SettingsPage.CALLS_PLACES),

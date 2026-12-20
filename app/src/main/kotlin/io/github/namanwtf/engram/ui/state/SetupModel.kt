@@ -43,7 +43,7 @@ data class SetupState(
 )
 
 /**
- * "Keep Engram running" and the health report (D122, D416). Both are computed while a screen shows them (Home, the page): when it opens
+ * "Keep Engram running" and the health report (D122, D417). Both are computed while a screen shows them (Home, the page): when it opens
  * or comes back to the front (the person may have changed something in Android's settings) and when the memory changes meanwhile (a
  * capture filed, the inbox drained). Never by a timer and never in the background: five seconds after the last screen showing them has
  * gone, nothing is computed until one shows them again. Nothing is posted.

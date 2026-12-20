@@ -65,7 +65,7 @@ fun EngramRoot(activity: FragmentActivity, host: EngramHost) {
                 }
                 SourcePromptDialogs(vm.sources)
                 // right after "Start" made a new memory, once Home is up: Android's photo request, with no explain step (the first
-                // screen said why, D416)
+                // screen said why, D417)
                 val askNow = screen == Screen.APP && askPhotos
                 LaunchedEffect(askNow) {
                     if (!askNow) return@LaunchedEffect

@@ -73,11 +73,11 @@
 - What matters: `:app` `ui/state/MattersModel` and `ui/matters/MattersScreen` (Settings > "What matters to me"); `HomeModel` ranks
   For you with `Ranker` and keeps each thing's candidate for "Not important" and "More like this"; `ui/home/Why` words the reasons.
 - First run and health: `:app` `ui/state/OnboardingModel` ("Start", then Android's photo request through
-  `SourceSwitches.askPhotosAtStart`, D416) and `capture/PastScreenshots` (the past screenshots, offered once, brought in newest
+  `SourceSwitches.askPhotosAtStart`, D417) and `capture/PastScreenshots` (the past screenshots, offered once, brought in newest
   first, `PastShotsRule`). `setup/SystemScreens` reads Android's answers (battery optimisation, screen lock) and opens settings pages
   only after they resolve; `ui/state/SetupGuide` (the rows of "Keep Engram running", plain rules) and `SetupModel` (gathers the
   signals, calls `HealthCheck`, only while Home or that page is on screen); `ui/setup/SetupScreen` is "Keep Engram running", opened
-  from Home's health line and the briefs' page. D121 to D124, D416 (the setup checklist of D120 is gone).
+  from Home's health line and the briefs' page. D121 to D124, D417 (the setup checklist of D120 is gone).
 - Briefs: `:app` `brief/Briefs` makes the digest while the memory is open (after the first drain of an unlock, at every lock, after a
   forget, a switch or a pause) and arms `BriefAlarms` (two `setWindow` alarms); `BriefReceiver` posts from `BriefDigests` (one sealed
   file, its own Keystore key), `BriefLive` (the system calendar, the backup's preferences) and `BriefNotifier`, and never opens the
@@ -107,13 +107,13 @@ copy (`Vault.mirrorConsents`, plain preferences only, under the store's lock) an
 listener component and arms the screenshot job (`Vault.applySources`). The sealed inbox gives notifications their own share
 (`InboxQuota`); a voice note's envelope is never dropped by it.
 
-Screenshots (D415): the screenshot job reads every new picture in a screenshot folder, wherever the phone keeps it
+Screenshots (D416): the screenshot job reads every new picture in a screenshot folder, wherever the phone keeps it
 (`ScreenshotFolders`: RELATIVE_PATH, BUCKET_DISPLAY_NAME or, before Android 10, the file's path; the media database is asked for
 folders containing "screen" and each row is matched), and posts nothing after it. The source switches itself on once photo access
 is allowed, unless a consent for it was ever recorded (`SourceSwitches.keepScreenshotsByDefault`, at unlock and on coming back to
 the front). For a memory that "Start" made, the screenshots already on the phone are offered once, and brought in only on yes
-(`PastScreenshots`, D416). Each screenshot gets a random key (`sourceKey`); a note or voice note carrying it (`attachTo`, from the pill's
-screenshot mode, `QuickCaptureActivity.forScreenshot`, which nothing opens since D415 removed the "Screenshot kept" notification)
+(`PastScreenshots`, D417). Each screenshot gets a random key (`sourceKey`); a note or voice note carrying it (`attachTo`, from the pill's
+screenshot mode, `QuickCaptureActivity.forScreenshot`, which nothing opens since D416 removed the "Screenshot kept" notification)
 joins the screenshot's item (`ShotNotes`, in `MemoryStore.capture`).
 
 A capture that carries a `sourceKey` (a calendar instance: `calendar:<calendar>:<event>:<start>`; a notification:
@@ -148,7 +148,7 @@ are written in one transaction. 3. A job queue (`jobs` table) holds work: `extra
 while unlocked. 4. Extraction output are rows with provenance;
 the graph and cards are recomputed from them.
 
-## Screenshots: kept from every folder, read within a week (D191, D192, D195, D415)
+## Screenshots: kept from every folder, read within a week (D191, D192, D195, D416)
 
 A screenshot is kept with its full image and a small preview made at capture (`ThumbnailMaker`: 256 px on the long edge, WebP or JPEG
 at quality 60, an attachment of kind `thumb`, encrypted like every file). Its OCR job is read while charging (`OcrJobService`, 4204)
@@ -157,9 +157,9 @@ or on "Read now", the newest of the last two days first, then the backlog, longe
 shows "n screenshots have waited 5 days for their text" from five days on, with "Read now" (or Reading files when no reading model is in),
 and failed readings with "Read again". `ShotsJobService` (4230, charging and battery not low, armed at unlock when needed, cancelled
 at lock) makes the previews of older screenshots (`PreviewSteps` tells a picture that cannot be decoded, remembered as a failed
-`preview` job, from a failure that may pass). Nothing offers to remove a screenshot or its image (D415): the review of old
+`preview` job, from a failure that may pass). Nothing offers to remove a screenshot or its image (D416): the review of old
 screenshots, its Home suggestion, the night review's line and "Keep this image" are gone. `ImageExpiry` and `ExpiryCandidates` stay
-in `:core`, unused by the app, for the retention rule of the plan (docs/plan.md, section 1); an image removed before D415 still
+in `:core`, unused by the app, for the retention rule of the plan (docs/plan.md, section 1); an image removed before D416 still
 shows "Image removed on <date>; text kept" (`ImageExpiry.state`).
 
 ## Search
@@ -180,7 +180,7 @@ prepared-while-quiet are kept per day and shown in Settings > Privacy.
 ## Screens (0.2.0)
 
 ```
- first run: "Start" ──► Vault.create() (backup words kept sealed, D100) ──► Home ──► Android's photo request ──► (allowed) "Bring in earlier screenshots?" once (D416)
+ first run: "Start" ──► Vault.create() (backup words kept sealed, D100) ──► Home ──► Android's photo request ──► (allowed) "Bring in earlier screenshots?" once (D417)
             "Restore from a backup" ──► restore screen
  Home ─┬─ search field (both tabs)
        ├─ For you: health line (when a source looks stopped ──► its fix, or "Keep Engram running"), backup card (from the day after Start, until saved or dismissed), cards, dates found in captures, open promises

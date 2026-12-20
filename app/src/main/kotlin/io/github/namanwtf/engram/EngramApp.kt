@@ -51,7 +51,7 @@ class EngramApp : Application() {
     fun resetHideInScreenshots() { _hideInScreenshots.value = AppPrefs.HIDE_DEFAULT }
 
     /**
-     * What D415 removed goes from an older install too: the channel of the "Screenshot kept" notification (so it no longer shows in
+     * What D416 removed goes from an older install too: the channel of the "Screenshot kept" notification (so it no longer shows in
      * Android's notification settings) and the two settings nothing reads now. Cheap and safe to repeat at every start.
      */
     private fun forgetRemovedOffers() {
@@ -156,7 +156,7 @@ class EngramApp : Application() {
     }
 
     private companion object {
-        /** The channel of the "Screenshot kept" notification that D415 removed (it was "after_screenshot"). */
+        /** The channel of the "Screenshot kept" notification that D416 removed (it was "after_screenshot"). */
         const val REMOVED_SHOT_CHANNEL = "after_screenshot"
     }
 }

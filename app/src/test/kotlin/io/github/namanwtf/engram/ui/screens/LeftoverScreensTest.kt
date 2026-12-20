@@ -124,7 +124,7 @@ class LeftoverScreensTest(private val device: ScreensTest.Device, private val da
 
     @Test fun promptRestrictedLarge() = shoot("source-restricted-font-200", fontScale = 2f) { Prompt(CaptureSource.CALL_LOG, FlowStep.NEEDS_RESTRICTED_SETTINGS) }
 
-    // the offer, once, after photo access was allowed for a new memory (D416)
+    // the offer, once, after photo access was allowed for a new memory (D417)
     @Test fun pastScreenshots() = shoot("past-screenshots") { PastScreenshotsDialog(42, onAnswer = {}) }
 
     // ---- another app asks ---------------------------------------------------------------------------------------------------

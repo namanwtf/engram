@@ -78,7 +78,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 private enum class SetupDialog { NOTIFY_EXPLAIN, NOTIFY_SETTINGS, BATTERY_EXPLAIN, BATTERY_LIST }
 
 /**
- * "Keep Engram running" (D416; it was the setup checklist of D120): what the phone stopped, if anything (D122), then what keeps
+ * "Keep Engram running" (D417; it was the setup checklist of D120): what the phone stopped, if anything (D122), then what keeps
  * Engram running in the background: battery saving and the maker's own settings, and notifications while a brief cannot reach the
  * person. Opened from the problem on Home and from the briefs' page. It looks again whenever it comes back to the front, since these
  * are changed in Android's settings.
@@ -275,7 +275,7 @@ private fun statusRes(s: StepStatus): Int = when (s) {
 
 // ---- health ------------------------------------------------------------------------------------------------------------------
 
-/** What the phone stopped (D122), each in its own card: only what is broken is shown (D416). */
+/** What the phone stopped (D122), each in its own card: only what is broken is shown (D417). */
 private fun LazyListScope.problemItems(report: HealthReport, labels: Map<String, String>, actions: StepActions) {
     for (p in report.problems) {
         item(key = "problem-${p.key}-${p.fix}") {

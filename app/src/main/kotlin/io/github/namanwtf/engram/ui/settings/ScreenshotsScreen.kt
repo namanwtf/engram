@@ -48,7 +48,7 @@ fun ScreenshotsScreen(model: ShotsModel, onBack: (() -> Unit)?) {
 }
 
 /**
- * Settings, Screenshots (D191, D415): the screenshots that wait for their text, with "Read now". Every screenshot is kept; nothing
+ * Settings, Screenshots (D191, D416): the screenshots that wait for their text, with "Read now". Every screenshot is kept; nothing
  * here offers to remove one, and nothing is posted after a screenshot.
  */
 @Composable

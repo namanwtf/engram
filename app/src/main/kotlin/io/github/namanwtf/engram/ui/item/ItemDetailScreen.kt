@@ -209,7 +209,7 @@ private val othersText = setOf(CaptureSource.SHARE, CaptureSource.NOTIFICATION, 
 
 /**
  * The ⋮ of the top bar (D280): the actions on the capture itself. "Forget this" is last and in red, and asks first. ("Keep this image"
- * went with D415: nothing offers to remove an image now.)
+ * went with D416: nothing offers to remove an image now.)
  */
 @Composable
 private fun ItemMenu(d: ItemDetail, actions: ItemActions, onEdit: () -> Unit, onForget: () -> Unit, onAtom: (() -> Unit)?) {

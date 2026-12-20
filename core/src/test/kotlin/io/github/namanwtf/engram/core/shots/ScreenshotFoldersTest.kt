@@ -4,7 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** Screenshots from any screenshot folder (D415), in the three forms the media database gives a folder. */
+/** Screenshots from any screenshot folder (D416), in the three forms the media database gives a folder. */
 class ScreenshotFoldersTest {
     @Test fun everyPhonesScreenshotFolderCounts() {
         val paths = listOf(

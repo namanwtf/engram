@@ -370,12 +370,12 @@ shortcuts, and adds no new reach:
 - **Not verified on the phone:** the MagicOS launcher preview and resize, the pin request from Settings > Sources on MagicOS's
   launcher, and that the system binds the unexported receiver there as on stock Android.
 
-## After a screenshot: nothing posted, and the note for it (D320 to D322, D415)
+## After a screenshot: nothing posted, and the note for it (D320 to D322, D416)
 
-- **Nothing is posted after a screenshot (D415).** The "Screenshot kept" notification and its channel are gone; an older install's
+- **Nothing is posted after a screenshot (D416).** The "Screenshot kept" notification and its channel are gone; an older install's
   channel is deleted at start. A screenshot is kept from any screenshot folder (`ScreenshotFolders`): a picture saved in another
   folder, including a chat app's copy of a screenshot someone sent, is not read. The source switches itself on once photo access
-  is allowed (D415), from that moment on, and never against a recorded choice: switched off, or kept off by a restore, it stays off.
+  is allowed (D416), from that moment on, and never against a recorded choice: switched off, or kept off by a restore, it stays off.
   With it on, every screenshot taken is read, including one of a chat, a bank page or a code; what is sensitive in it is handled as
   for any capture (D410 to D413). A screenshot taken while the backup words are shown is still skipped (D100).
 - **The pill's screenshot mode has no way in now.** What follows describes `QuickCaptureActivity.forScreenshot`, kept for a later
@@ -652,7 +652,7 @@ shows it per source ("Android does not allow this", with a Fix button) and says 
 
 **Screenshots.** Photo access. A screenshot source that is switched on starts from the moment it was switched on (or, for a recovered
 vault on a new phone, from the moment the vault was opened). Older screenshots are read in only for a memory that "Start" made, only
-once, and only when the person says yes to "Bring in earlier screenshots?" right after allowing photo access (D416): those of the last
+once, and only when the person says yes to "Bring in earlier screenshots?" right after allowing photo access (D417): those of the last
 90 days, at most 300, through the same door as a new one (sealed into the inbox, never one taken while the backup words were on
 screen). Where that stands is kept in plain preferences as dates and a media id, nothing of the pictures. A restore or an update is
 never offered it.
@@ -856,7 +856,7 @@ older version with a day, a person or the open loops page open is dropped when r
 
 ## Setup and source health
 
-"Keep Engram running" (D416, which replaced the setup checklist of D120) and the health report (D122) read Android's answers
+"Keep Engram running" (D417, which replaced the setup checklist of D120) and the health report (D122) read Android's answers
 (accesses, notification permission, battery optimisation, the screenshot job, whether the listener is connected) and the times of
 captures in the open memory, and only while Home or that page is on screen. They post nothing; the health line on Home is drawn only while Engram is unlocked, and it
 names an app (its label) only on the person's own screen. In the vault (meta table, not exported) the report keeps per watched source
@@ -888,8 +888,8 @@ heading is not. It goes with everything else on a forget (a test proves the file
 part of the memory), and Cosmos Link serves it under the same grant as the item it belongs to, like the full image. A preview is
 never read by OCR.
 
-Nothing offers to remove an old image now (D415): the review "Old screenshots you may not need", its Home suggestion and the night
-review's line are gone, and nothing is removed on a timer. What follows held for an image removed before D415 (D193). The image's file is deleted after its row and its wrapped key are deleted from the database. Until SQLite next checkpoints its
+Nothing offers to remove an old image now (D416): the review "Old screenshots you may not need", its Home suggestion and the night
+review's line are gone, and nothing is removed on a timer. What follows held for an image removed before D416 (D193). The image's file is deleted after its row and its wrapped key are deleted from the database. Until SQLite next checkpoints its
 write-ahead log, the old page with that wrapped key may still be in the WAL file (encrypted under the master key like every page), and
 the flash may keep the file's encrypted bytes until it reuses the blocks; so the image becomes unreadable through Engram at once, and
 unrecoverable from the chip only once the WAL is checkpointed and the key's page overwritten. No image is removed before its preview
@@ -1054,7 +1054,7 @@ from the guide, the lock's five-minute grace while a settings page the guide ope
 D95: while it lasts, someone who picks up the unlocked phone in a maker's settings can switch back to an open Engram), and the guide's layout on both fold states. The false-alarm rate of
 the quiet rule is measured on simulated sources only, not on real notification histories.
 
-One-step setup (D416): the start, the photo request after it, the once-only offer of past screenshots, the window and order they
+One-step setup (D417): the start, the photo request after it, the once-only offer of past screenshots, the window and order they
 are brought in, the backup card's first day and the rows left on "Keep Engram running" are tested on the JVM. Not verified on a
 phone: Android's photo dialog straight after Start, bringing in hundreds of past screenshots (time taken, and going on after Engram
 was closed), and the backup card appearing the next day.

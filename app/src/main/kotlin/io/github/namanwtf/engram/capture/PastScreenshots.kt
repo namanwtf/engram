@@ -7,7 +7,7 @@ import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.engram
 
 /**
- * The screenshots that were already on the phone when Engram started keeping them (D416). Offered once, after photo access is
+ * The screenshots that were already on the phone when Engram started keeping them (D417). Offered once, after photo access is
  * allowed for a memory that "Start" made; brought in only when the person says so. Newest first, from the last [PastShotsRule.DAYS]
  * days and at most [PastShotsRule.MAX] of them, through the same door as a new screenshot ([ScreenshotWatcher.keep]): sealed into the
  * inbox, never one taken while the backup words were on screen. Where it is, is kept in plain preferences (dates and a media id

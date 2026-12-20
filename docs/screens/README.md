@@ -24,7 +24,7 @@ the page should show under a band. The clock is fixed (Friday 11 December 2026, 
 | Add: the capture pill over Home, a note with "Picture" above it | `capture-pill-*` |
 | Add: the pill with a picture and its words (phone only) | `capture-pill-picture-*` |
 | Add: recording while "+" is held (phone only) | `capture-pill-recording-*` |
-| The pill for a screenshot, with that screenshot on the left (D322; nothing opens it since D415, phone only) | `capture-pill-screenshot-*` |
+| The pill for a screenshot, with that screenshot on the left (D322; nothing opens it since D416, phone only) | `capture-pill-screenshot-*` |
 | The home-screen widget, Note and Record, as a launcher draws it (3 by 1 cells, light and dark) | `widget-capture-*` |
 | An item with a picture | `item-picture-*` |
 | An item with a voice note | `item-voice-*` |
@@ -51,7 +51,7 @@ the page should show under a band. The clock is fixed (Friday 11 December 2026, 
 | Settings, Activity log | `settings-activity-*` |
 | Settings, Forget | `settings-forget-*` |
 | Settings, Calls and places (places paused) | `settings-calls-places-*` |
-| Settings, Screenshots: what waits to be read, and that every screenshot is kept (D415) | `settings-screenshots-*` |
+| Settings, Screenshots: what waits to be read, and that every screenshot is kept (D416) | `settings-screenshots-*` |
 | Settings, Morning brief and night review | `settings-briefs-*` |
 | Keep Engram running (from Home's line when the phone stopped Engram) | `settings-running-*` |
 | Settings, What matters to me | `settings-matters-*` |

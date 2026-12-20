@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Keep Engram running (D416; the setup checklist of D120 before), opened from a problem on Home -->
+    <!-- Keep Engram running (D417; the setup checklist of D120 before), opened from a problem on Home -->
     <string name="settings_keep_running">Keep Engram running</string>
     <string name="running_intro">Some phones stop apps in the background. These settings let Engram keep watching for screenshots and notifications.</string>
 
@@ -54,7 +54,7 @@
     <string name="maker_transsion_name">Tecno, Infinix, itel (HiOS, XOS)</string>
     <string name="maker_transsion_steps">1. Tap Open app launch and allow Auto-start for Engram.\n2. In Phone Master, leave Engram out of the clean-up and the power saving list.\n3. In Recent apps, lock Engram\'s card.</string>
 
-    <!-- Health (D122): what the phone stopped, shown where it is fixed (D416) -->
+    <!-- Health (D122): what the phone stopped, shown where it is fixed (D417) -->
     <string name="health_access_lost">%1$s: Android no longer allows it. Nothing new is kept.</string>
     <string name="health_listener_stopped">Notifications: the phone stopped Engram\'s listener. Nothing new is kept.</string>
     <string name="health_job_stopped">Screenshots: the phone stopped Engram\'s watcher (%1$s).</string>

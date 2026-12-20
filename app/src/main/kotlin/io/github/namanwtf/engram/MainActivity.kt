@@ -37,7 +37,7 @@ import io.github.namanwtf.engram.voice.MicSource
  * The one screen of the app. A FragmentActivity because the biometric prompt needs one. While "Hide Engram in screenshots and recent
  * apps" is on (off unless the person turns it on, D261) everything it shows is behind FLAG_SECURE, so the recents thumbnail is blank and
  * screenshots and screen recording are blocked; the Backup screen lifts it while the words are shown (D100). A field where the backup
- * words or the export phrase are typed is secure whatever the switch says (D106, D415). It ignores touches while another window covers it
+ * words or the export phrase are typed is secure whatever the switch says (D106, D416). It ignores touches while another window covers it
  * and asks Android to hide overlay windows (API 31+), since its Settings confirm things other apps asked for.
  */
 class MainActivity : FragmentActivity(), EngramHost {

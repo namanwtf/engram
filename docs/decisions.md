@@ -3275,7 +3275,7 @@ read access (D25, D30), which may then send it where it likes; neither is change
 
 ## 2026-12-20 (screenshots kept by default, from every folder, with nothing after)
 
-**D415. Every screenshot is kept, from any screenshot folder; nothing is posted after one and nothing offers to delete one
+**D416. Every screenshot is kept, from any screenshot folder; nothing is posted after one and nothing offers to delete one
 (plan section 7).** This removes features; it does not skip or quarantine any test. Each test that goes, goes with the feature it
 tested. What changes:
 - **Kept by default.** The screenshots source no longer waits for its own switch: once Android allows photo access, it switches
@@ -3322,8 +3322,8 @@ source switches itself on at the first unlock after photo access is allowed in A
 
 ## 2026-12-20 (setup in one step)
 
-**D416. First launch is one screen and one button; Android's photo request comes right after it; the setup checklist goes
-(plan section 6; replaces D120 and D228's Set up Engram, amends D100, D124 and D415).** This removes features; it does not skip or
+**D417. First launch is one screen and one button; Android's photo request comes right after it; the setup checklist goes
+(plan section 6; replaces D120 and D228's Set up Engram, amends D100, D124 and D416).** This removes features; it does not skip or
 quarantine any test. Each test that goes, goes with the feature it tested. What changes:
 - **One screen, then photo access.** The first screen keeps its name, its line, "Start" and the small "Restore from a backup"
   (D106), and gains one line: after Start, Android asks to let Engram see the photos, and only screenshots are kept, from then on,
@@ -3334,17 +3334,17 @@ quarantine any test. Each test that goes, goes with the feature it tested. What 
   is said in a message and the source stays off until it is switched on in Settings, Sources. Asked once: the mark is kept in plain
   preferences (`AppPrefs.photosAtStart`), so Engram stopped before Home came up still asks, and it is cleared when asked, whatever
   the answer.
-- **Past screenshots, offered once (amends D415's "older screenshots are not read in").** Once photo access is allowed for a memory
+- **Past screenshots, offered once (amends D416's "older screenshots are not read in").** Once photo access is allowed for a memory
   that Start made, Engram counts the screenshots already on the phone and asks once: "Bring in earlier screenshots?" Yes brings in
   those of the last 90 days, at most 300, newest first (`PastScreenshots`, rule `PastShotsRule`, tested), through the same door as
   a new screenshot (`ScreenshotWatcher.keep`): sealed into the inbox, never one taken while the backup words were on screen, from any
-  screenshot folder (D415). Where it is (dates and a media id only) is kept in plain preferences, so after Engram's process was
+  screenshot folder (D416). Where it is (dates and a media id only) is kept in plain preferences, so after Engram's process was
   stopped it goes on at the next unlock; switching screenshots off ends it. Any other answer, back included, is no, and it is not
   offered again. A restore or an update is never offered it: their memory may hold those screenshots already, and nothing tells them
   apart. 90 days and 300 are a first choice: each one is a full picture sealed into the memory. There was no import of past
   screenshots before, so none could be reused.
 - **Defaults on.** Share, the tiles and the capture pill, and typed notes, were on for a new memory already (only the sources that
-  read by themselves wait for their access); now a test says so. Screenshots follow photo access (D415).
+  read by themselves wait for their access); now a test says so. Screenshots follow photo access (D416).
 - **Backup words are not part of setup.** They never were a step of the first run (D100); now they are not on the first Home
   either: for a memory that Start made, Home's "Save your backup words" waits a day (`BACKUP_CARD_FIRST_DELAY_MS`, held by the same
   rule as "Not now", so a clock moved back ends it), and Settings, Backup has them from the start. Automatic backup needs a folder
