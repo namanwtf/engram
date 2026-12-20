@@ -4,7 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** Screenshots are kept by default once photo access is allowed, never against a choice the person made (D415). */
+/** Screenshots are kept by default once photo access is allowed, never against a choice the person made (D416). */
 class ScreenshotsByDefaultTest {
     @Test fun photoAccessAllowedAndNoChoiceYetSwitchesItOn() =
         assertTrue(ScreenshotsByDefault.switchOn(sourceOn = false, accessGranted = true, consentRecorded = false))

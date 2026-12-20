@@ -370,12 +370,12 @@ shortcuts, and adds no new reach:
 - **Not verified on the phone:** the MagicOS launcher preview and resize, the pin request from Settings > Sources on MagicOS's
   launcher, and that the system binds the unexported receiver there as on stock Android.
 
-## After a screenshot: nothing posted, and the note for it (D320 to D322, D415)
+## After a screenshot: nothing posted, and the note for it (D320 to D322, D416)
 
-- **Nothing is posted after a screenshot (D415).** The "Screenshot kept" notification and its channel are gone; an older install's
+- **Nothing is posted after a screenshot (D416).** The "Screenshot kept" notification and its channel are gone; an older install's
   channel is deleted at start. A screenshot is kept from any screenshot folder (`ScreenshotFolders`): a picture saved in another
   folder, including a chat app's copy of a screenshot someone sent, is not read. The source switches itself on once photo access
-  is allowed (D415), from that moment on, and never against a recorded choice: switched off, or kept off by a restore, it stays off.
+  is allowed (D416), from that moment on, and never against a recorded choice: switched off, or kept off by a restore, it stays off.
   With it on, every screenshot taken is read, including one of a chat, a bank page or a code; what is sensitive in it is handled as
   for any capture (D410 to D413). A screenshot taken while the backup words are shown is still skipped (D100).
 - **The pill's screenshot mode has no way in now.** What follows describes `QuickCaptureActivity.forScreenshot`, kept for a later
@@ -884,8 +884,8 @@ heading is not. It goes with everything else on a forget (a test proves the file
 part of the memory), and Cosmos Link serves it under the same grant as the item it belongs to, like the full image. A preview is
 never read by OCR.
 
-Nothing offers to remove an old image now (D415): the review "Old screenshots you may not need", its Home suggestion and the night
-review's line are gone, and nothing is removed on a timer. What follows held for an image removed before D415 (D193). The image's file is deleted after its row and its wrapped key are deleted from the database. Until SQLite next checkpoints its
+Nothing offers to remove an old image now (D416): the review "Old screenshots you may not need", its Home suggestion and the night
+review's line are gone, and nothing is removed on a timer. What follows held for an image removed before D416 (D193). The image's file is deleted after its row and its wrapped key are deleted from the database. Until SQLite next checkpoints its
 write-ahead log, the old page with that wrapped key may still be in the WAL file (encrypted under the master key like every page), and
 the flash may keep the file's encrypted bytes until it reuses the blocks; so the image becomes unreadable through Engram at once, and
 unrecoverable from the chip only once the WAL is checkpointed and the key's page overwritten. No image is removed before its preview

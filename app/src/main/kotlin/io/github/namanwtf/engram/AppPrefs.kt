@@ -209,7 +209,7 @@ class AppPrefs(context: Context) {
 
     fun clear() { p.edit().clear().apply() }
 
-    /** The values of what D415 removed (the offer after a screenshot, "Not now" on old screenshots): nothing reads them any more. */
+    /** The values of what D416 removed (the offer after a screenshot, "Not now" on old screenshots): nothing reads them any more. */
     fun dropRemoved() {
         if (REMOVED.any(p::contains)) p.edit().apply { REMOVED.forEach { remove(it) } }.apply()
     }

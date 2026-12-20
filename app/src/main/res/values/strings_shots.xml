@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Screenshots: kept from every screenshot folder, and reading their text within a week (D191, D415). -->
+<!-- Screenshots: kept from every screenshot folder, and reading their text within a week (D191, D416). -->
 <resources>
     <string name="settings_screenshots">Screenshots</string>
 
@@ -31,7 +31,7 @@
 
     <!-- Settings, Screenshots -->
     <string name="shots_reading_title">Reading their text</string>
-    <!-- under the group, while the screenshots source is on (D415) -->
+    <!-- under the group, while the screenshots source is on (D416) -->
     <string name="shots_kept_footer">Every screenshot you take is kept, from any screenshot folder on this phone. Engram posts nothing after a screenshot and never offers to delete one.</string>
     <string name="shots_all_read">Every screenshot has been read.</string>
     <string name="shots_none_waiting">No screenshot waits to be read.</string>

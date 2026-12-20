@@ -5,7 +5,7 @@ import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** A consent never recorded reads as its default; one switched on or off is recorded, so screenshots kept by default never override it (D415). */
+/** A consent never recorded reads as its default; one switched on or off is recorded, so screenshots kept by default never override it (D416). */
 class ConsentRecordedTest {
     @Test fun aChoiceOnOrOffIsRecordedAndADefaultIsNot() {
         val f = StoreFixture()

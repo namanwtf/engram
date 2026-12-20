@@ -218,10 +218,10 @@ class SourceSwitches(private val c: AppController) {
         refreshLocal(throttled = false)
     }
 
-    // ---- screenshots, kept by default (D415) -----------------------------------------------------------------------------------
+    // ---- screenshots, kept by default (D416) -----------------------------------------------------------------------------------
 
     /**
-     * Screenshots are kept by default (D415): once Android allows photo access, the screenshots source is switched on, with no question
+     * Screenshots are kept by default (D416): once Android allows photo access, the screenshots source is switched on, with no question
      * of its own, from that moment on (older screenshots are not read in). Never against a choice: a source the person switched off,
      * or one a restored backup kept off, has its consent recorded and stays as it is. Looked at when the memory opens and when Engram
      * comes back to the front (access may have been allowed in Android's settings meanwhile). Needs the open memory.
@@ -280,10 +280,10 @@ class SourceSwitches(private val c: AppController) {
     }
 }
 
-/** When the screenshots source switches itself on (D415), as a plain rule (tested on the JVM). */
+/** When the screenshots source switches itself on (D416), as a plain rule (tested on the JVM). */
 internal object ScreenshotsByDefault {
     /** What the consent record says of a source switched on this way. */
-    const val DETAIL = "kept by default once photo access was allowed (D415)"
+    const val DETAIL = "kept by default once photo access was allowed (D416)"
 
     /** Off now, Android allows photo access, and no choice about it was ever recorded (switched off, or kept off by a restore). */
     fun switchOn(sourceOn: Boolean, accessGranted: Boolean, consentRecorded: Boolean): Boolean = !sourceOn && accessGranted && !consentRecorded

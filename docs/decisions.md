@@ -3273,9 +3273,38 @@ Nothing in the code changes. Personal and work material are treated alike here; 
 Outside the AI features, text also leaves Engram through the plain "Share" and through a Cosmos Link app the owner has granted
 read access (D25, D30), which may then send it where it likes; neither is changed here.
 
+## 2026-12-20 (one memory for every AI and every device)
+
+**D414. Engram becomes the store under every AI and device; AI work leaves Engram.** The owner decided Engram keeps what you
+capture, turns it into memory notes, and serves those notes to the AIs you allow, on this phone and later on your other devices;
+every job that needs understanding goes to an AI (Atom first) instead of Engram's own rules. The reasons are the owner's: the app
+was too heavy to use, it did AI work with rules instead of handing it to Atom, setup was a chore, and screenshots were hard to keep.
+The whole direction, the order of work and the decisions it replaces are in [plan.md](plan.md). Until each step lands, the code and
+the decisions it names still describe what ships. Two earlier owner answers change with it. Asked directly on 2026-12-20, the owner
+chose "Allow cloud with consent": captures that are not sensitive may go to the model the person picked in Atom, a cloud model
+included (`allow_cloud`), once the person turns one switch on (it starts off), while sensitive items, calls and places are never
+sent (this supersedes D370's on-device-only rule and adjusts D371). And as part of the plan the owner accepted, the "Screenshot
+kept" notification after each screenshot (D321) goes (plan section 7). "Open in Atom" (D413) stays.
+
+## 2026-12-20 (a regular place can be named)
+
+**D415. Place naming stays, and a place regular for more than a week is offered a label.** Asked whether to keep place naming
+under the new plan (D414), the owner said to keep it and to go further: when Engram has seen a place as a regular stop for more
+than a week, it asks the owner once what the place is — Home, Office, Gym, Hotel, or a name of their own — and stores that against
+the place to use inside Engram. This builds on what is already there: `LocalSources.namingCandidates` finds the repeated stays,
+`nameFromStay` stores a name and a `PlaceLabel`, and `ignoreFromStay` drops a place the owner does not want named. The change is
+the "more than a week, regular" trigger for the one-time ask (today a candidate only needs repeated stays in a 14-day window), and
+a `HOTEL` value added to `PlaceLabel` (which is `HOME`, `WORK`, `GYM`, `OTHER` today), and the owner's word "Office" shown for
+`WORK` in place of today's "Work" (`place_label_work`). The ask becomes once per place and never nags (today the Home card
+re-offers the newest candidate on every visit until it is named or ignored, so the screens step adds a once-only record):
+`ignoreFromStay` still silences it, and a named place is not asked again. Places stay local in every case — they are kept out of
+Cosmos Link and out of everything handed to an AI, enforced by `LocalOnly` (D142, D371, both unchanged) — so a label is only ever
+for Engram's own use (grouping a day, answering "when was I at the gym" inside Engram). The label set and the exact "regular for a
+week" rule land with the places work in the screens step; this decision fixes the behaviour the owner wants.
+
 ## 2026-12-20 (screenshots kept by default, from every folder, with nothing after)
 
-**D415. Every screenshot is kept, from any screenshot folder; nothing is posted after one and nothing offers to delete one
+**D416. Every screenshot is kept, from any screenshot folder; nothing is posted after one and nothing offers to delete one
 (plan section 7).** This removes features; it does not skip or quarantine any test. Each test that goes, goes with the feature it
 tested. What changes:
 - **Kept by default.** The screenshots source no longer waits for its own switch: once Android allows photo access, it switches

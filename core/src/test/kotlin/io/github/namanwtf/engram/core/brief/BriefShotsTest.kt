@@ -6,7 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** Part 8's screenshot line in the briefs: the backlog waiting five days (morning). Nothing offers to clear old screenshots (D415). */
+/** Part 8's screenshot line in the briefs: the backlog waiting five days (morning). Nothing offers to clear old screenshots (D416). */
 class BriefShotsTest {
     private val s = ShotsFixture()
 
@@ -24,7 +24,7 @@ class BriefShotsTest {
         val waiting = brief(BriefKind.MORNING).of(LineKind.SCREENSHOTS_WAITING).single()
         assertEquals(2, waiting.count)
         assertEquals(LineRef.Page(Pages.SCREENSHOTS), waiting.ref)
-        // old screenshots nothing keeps say nothing at night: no line, no count (D415)
+        // old screenshots nothing keeps say nothing at night: no line, no count (D416)
         s.shot(40.0, "a meme, nothing to do")
         s.shot(45.0, "")
         val night = brief(BriefKind.NIGHT)

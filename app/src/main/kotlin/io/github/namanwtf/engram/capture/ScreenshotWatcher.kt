@@ -23,9 +23,9 @@ import io.github.namanwtf.engram.engram
 
 /**
  * Notices new screenshots without polling: a JobScheduler job that Android wakes when the media database changes. It reads only images
- * that live in a screenshot folder, wherever the phone keeps it ([ScreenshotFolders], D415), and were added after the moment this
+ * that live in a screenshot folder, wherever the phone keeps it ([ScreenshotFolders], D416), and were added after the moment this
  * source was switched on, and never one taken while Engram showed the backup words ([WordsOnScreen]). It posts nothing after a
- * screenshot (D415 removed the "Screenshot kept" offer).
+ * screenshot (D416 removed the "Screenshot kept" offer).
  */
 object ScreenshotWatcher {
     private const val JOB_ID = 4201
@@ -135,7 +135,7 @@ object ScreenshotWatcher {
 
     /**
      * The media rows added at or after [since] (seconds; [op] is ">=" or ">") whose folder contains [ScreenshotFolders.HINT]: a broad
-     * question the media database can answer, narrowed to real screenshot folders by [isScreenshot] on each row (D415).
+     * question the media database can answer, narrowed to real screenshot folders by [isScreenshot] on each row (D416).
      */
     private fun query(op: String, since: Long): android.os.Bundle {
         val hint = "%${ScreenshotFolders.HINT}%"
