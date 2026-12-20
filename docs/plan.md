@@ -10,6 +10,21 @@ those notes encrypted, finds them again, and serves them to the AIs you allow. E
 summaries, to-dos, people, dates, answers, briefs) is done by an AI: Atom on the phone, or another AI you connected. Engram
 no longer does those jobs with its own rules.
 
+"Quiet" means Engram does not do AI work itself; it does not mean it holds less. It holds every kind of memory:
+
+- **Things you see and save**: screenshots, photos, videos, voice notes, posts and links shared from any app.
+- **Files**: documents of every common kind (PDF, Word .docx, spreadsheets, slides, text), read for their words and structure.
+- **People**: contacts, with what you know about each person and every note that mentions them.
+- **Knowledge**: notes, journal and day pages, topic pages, things you learned, highlights from what you read.
+- **Skills**: how-to steps that worked (Atom's learned routines), prompts, checklists, recipes for tasks, so any AI can reuse
+  them instead of working it out again.
+- **Code**: snippets, commands and the projects you work on, so a coding AI starts from what you already did.
+- **Work with AIs**: what each AI session decided, learned or left to do, written back at its end, so the next one does
+  not start from zero.
+
+Each kind becomes a memory note with a type, so an AI can ask for exactly one kind ("my skills for publishing a release",
+"the contract docx from March", "code I wrote for the login screen").
+
 Three complaints drive the change, and each has a fix below:
 
 1. The app is heavy: 28 screens, a setup checklist of up to 11 steps, cards and briefs nobody asked for.
