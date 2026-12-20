@@ -10,7 +10,7 @@
                                                                                  ├─► graph (entities, links, commitments)  provenance + confidence
                                                                                  ├─► indexes (FTS5, vectors)
                                                                                  └─► cards (reply_owed, follow_up, travel)
- UI (Home: For you / Captures, Item, Settings)    ◄────────── MemoryStore ────────┘
+ UI (Memory, Note, Item, Settings)                ◄────────── MemoryStore ────────┘
  Cosmos Link provider  ◄────────── same MemoryStore, behind trust + consent + audit
  AI client (on a tap) ──► Atom's AI provider role (bound for one request, checked by package + certificate, audited)
 ```
@@ -31,7 +31,8 @@
   - `store/` `MemoryStore`: capture, event log, items, graph, corrections, forget, audit, metrics; `Todos`, the to-dos of a capture's
     page (add by hand, new words, delete, open again; D281, D282).
   - `extract/` rules (dates in English/Hindi/Hinglish, promises, questions, bookings, people, amounts, deadlines), still run for
-    the cards, briefs, What matters, reminders, calendar and people. `CaptureDigestRules` and `GistRules` (D103, D310 to D314) no
+    the cards Cosmos Link lists, the to-dos, "Add to calendar" and the people links; they stay until an AI writes a note's parts
+    back (plan step 6, D420). `CaptureDigestRules` and `GistRules` (D103, D310 to D314) no
     longer write a capture's title, summary or to-dos (D418): Atom does, and until it has, `model/PlainTitle` stores the capture's
     plain first line.
   - `search/` tokenizer, hashing embedder, vector index, hybrid ranking (full text + vectors + recency + graph).
@@ -41,8 +42,10 @@
     instructions per task (`AiTemplates`), packing items into the byte budget without splitting a character (`AiPacker`), the
     JSON-RPC messages and answer checks (`AiProtocol`), the request plan (`AiFlow`) and the audit row (`AiAudit`). D110 to D117.
   - `health/` source health (D122): `QuietRules` (the normal rate and the "unusually quiet" rule, compared like with like),
-    `HealthCheck.report(signals)` (the `HealthReport` that Home, "Keep Engram running" and the morning brief use), `HealthMarks` (two times per
+    `HealthCheck.report(signals)` (the `HealthReport` that Memory's suggestion and "Keep Engram running" use), `HealthMarks` (two times per
     source in the vault's meta table, forgotten with the source).
+  - `day/`, `people/` (but `CallMatch` and `OwnerWritten`), `brief/` and `matters/` have nothing on screen since D420; their
+    engines go with D421, and restore keeps reading their tables.
   - `day/` one day's summary (D150 to D154; the Day page is gone, D340, the brief's day sentence uses it): `DayAssembler` reads one
     day with one indexed query per source and assembles it (pure, tested on the JVM, with a two-year timing test); `Day`,
     `DayEntry`, `DaySummary`, `DayPhrases` (the sentence's words).
@@ -66,27 +69,25 @@
 - Atom's AI: `:app` `link/AiClient` finds Atom's provider service, checks it, binds it for one request off the main thread and
   unbinds; every request is `on_device_only` (D370) unless the person turned on "Let Atom use a cloud model" (`allow_cloud`, D418).
   `ui/state/AiModel` holds the switches "Use Atom's AI" and "Let Atom use a cloud model", the status shown on
-  Settings > AI and reading (`ui/settings/AiReadingScreen`, D373) and the running request (Ask on search, Draft reply and Summarize
-  on cards, offered only with the switch on and Atom on the phone); answers live only in memory unless saved as a note. "Open in Atom" is an explicit share intent. Atom does not offer the
+  Settings > AI and reading (`ui/settings/AiReadingScreen`, D373) and the running request (Ask on Memory's search, offered only with
+  the switch on and Atom on the phone; the cards' Draft reply and Summarize went with Home, D420); answers live only in memory unless saved as a note. "Open in Atom" is an explicit share intent. Atom does not offer the
   role yet, so only the share works end to end. A fake provider for instrumented tests is in the debug source set only.
   Atom's digests of captures (D390 to D395, D418): `:core` `ai/DigestWork` (what waits, the request, the strict `ai/DigestParser`,
   writing the digest and Atom's to-dos, and indexing them for search) and `:app` `ai/DigestQueue`, which runs it while Engram is
   unlocked and in the foreground with the switch on, at most 20 requests per opening, over one `AiClient.batch` binding that is let
   go on background or lock. A capture is queued by `MemoryStore.analyze` before any rule runs; what Atom writes is the capture's
   title, summary and to-dos on the screen, in the full-text row's `extra` column, and in Cosmos Link's optional item `digest`.
-- What matters: `:app` `ui/state/MattersModel` and `ui/matters/MattersScreen` (Settings > "What matters to me"); `HomeModel` ranks
-  For you with `Ranker` and keeps each thing's candidate for "Not important" and "More like this"; `ui/home/Why` words the reasons.
+- What matters has no screen since D420, and `Vault` opens the memory with `matters.enabled = false`, so nothing reads or writes its
+  tables (they stay, empty or as they were, for restore).
 - First run and health: `:app` `ui/state/OnboardingModel` ("Start", then Android's photo request through
   `SourceSwitches.askPhotosAtStart`, D417) and `capture/PastScreenshots` (the past screenshots, offered once, brought in newest
   first, `PastShotsRule`). `setup/SystemScreens` reads Android's answers (battery optimisation, screen lock) and opens settings pages
   only after they resolve; `ui/state/SetupGuide` (the rows of "Keep Engram running", plain rules) and `SetupModel` (gathers the
-  signals, calls `HealthCheck`, only while Home or that page is on screen); `ui/setup/SetupScreen` is "Keep Engram running", opened
-  from Home's health line and the briefs' page. D121 to D124, D417 (the setup checklist of D120 is gone).
-- Briefs: `:app` `brief/Briefs` makes the digest while the memory is open (after the first drain of an unlock, at every lock, after a
-  forget, a switch or a pause) and arms `BriefAlarms` (two `setWindow` alarms); `BriefReceiver` posts from `BriefDigests` (one sealed
-  file, its own Keystore key), `BriefLive` (the system calendar, the backup's preferences) and `BriefNotifier`, and never opens the
-  memory; `BriefPrefs` holds the settings and what was posted. `ui/brief/BriefScreen` (the brief of now, live, with its corrections)
-  and `BriefSettingsScreen`; `ui/state/BriefModel`.
+  signals, calls `HealthCheck`, only while Memory or that page is on screen); `ui/setup/SetupScreen` is "Keep Engram running", opened
+  from Memory's health suggestion. D121 to D124, D417, D420 (the setup checklist of D120 is gone).
+- Gone with D420: the briefs (`app/brief`), "Remind me" (`app/remind`) and the Extras page. `LegacyCleanup` clears, once per
+  install and again when the vault is deleted, what they left outside the memory: the briefs' sealed digest and its Keystore key,
+  their alarms, the two notification channels and their preferences.
 - Voice notes: `:core` `voice/` holds the WAV format, Whisper's log-mel spectrogram, the tokenizer and greedy decoding behind a
   `WhisperModel` interface; `:app` `voice/` holds the recorder (`AudioRecord`), the player (`MediaDataSource` over memory), ONNX Runtime
   behind that interface and the charging job.
@@ -177,46 +178,44 @@ and summary and Atom's to-dos; the facts the rules found are no longer in it. Th
 
 ## Attention budget
 
-No notification is posted for activity. Engram posts two kinds: a reminder the person set on an item (D104: an inexact
-`AlarmManager` alarm, `ReminderReceiver`, one generic line), and at most two scheduled briefs a day, the morning brief and the night
-review (D160 to D169), each with its own switch and time, private on the lock screen, never with calls or places in its text. Cards live in Home's "For you" and in Cosmos Link `cards.list`.
-Low-priority items (below a threshold) are grouped in a "later" list. On Home, "For you" is ordered by what matters to the person
-(D170): the order changes and each thing says why, but nothing more is shown or pushed because of it. Counters of cards shown, acted on, dismissed and
-prepared-while-quiet are kept per day and shown in Settings > Privacy.
+Engram posts no notification at all (D420): the reminders (D104) and the two daily briefs (D160 to D169) are gone, and so is the
+`POST_NOTIFICATIONS` permission. Nothing on Engram's own screens pushes or ranks: Memory lists the pinned notes, then the newest,
+with at most one suggestion at its top (a stopped source, the backup words, a place to name). Cards are made only for Cosmos Link
+`cards.list`; counters of cards shown, acted on and dismissed are kept per day and shown in Settings > Privacy.
 
-## Screens (0.2.0)
+## Screens (D420)
 
 ```
- first run: "Start" ──► Vault.create() (backup words kept sealed, D100) ──► Home ──► Android's photo request ──► (allowed) "Bring in earlier screenshots?" once (D417)
+ first run: "Start" ──► Vault.create() (backup words kept sealed, D100) ──► Memory ──► Android's photo request ──► (allowed) "Bring in earlier screenshots?" once (D417)
             "Restore from a backup" ──► restore screen
- Home ─┬─ search field (both tabs)
-       ├─ For you: health line (when a source looks stopped ──► its fix, or "Keep Engram running"), backup card (from the day after Start, until saved or dismissed), cards, dates found in captures, open promises
-       ├─ Captures: kind tiles (Screenshots, Pictures, Voice, Notes, Shared: a count and the newest picture or a glyph; a tap filters, a second tap shows all, D330), every capture by day (capture tiles); search results as `CaptureRow`s (picture or kind icon, title, line, source, date and time)
-       ├─ Today's brief (sun) ──► Brief: the morning brief until 16:00, then the night review; each line: why, its source, Done | Not a loop | Not important | Tomorrow;
-       │    the day's line ──► Captures; "N more in Tasks" ──► For you (D340)
-       └─ Add ──► capture pill: words | microphone (tap, or hold "+" or the mic) | Picture (+ words in the same item)
- Item: picture or voice, title, summary, pills (source, date, facts; a person ──► search for them), text ──► Add to calendar | Remind me | Open link
+ Memory ─┬─ gear ──► Settings
+         ├─ search field; "Ask Atom" under it (with Atom's AI on); results as `CaptureRow`s
+         ├─ one suggestion, the first that applies: a source that looks stopped ──► its fix, or "Keep Engram running" | backup words
+         │    (from the day after Start, until saved or dismissed) | a regular place to name (D415)
+         ├─ Pinned, then Newest ──► Note: picture, title, line, Pin | Share | Ask Atom about this | Forget, text, links
+         └─ Add ──► capture pill: words | microphone (tap, or hold "+" or the mic) | Picture (+ words in the same item)
+ Item: picture or voice, title, summary, pills (source, date, facts; a person ──► search for them), text ──► Add to calendar | Open link
        | Share | Edit (title, summary, text) | Open in Atom ──► "Why Engram noticed this" (folded; a person ──► search, ⋯ About someone else | Not a person | Forget them, D341) ──► Forget
- Settings (gear):
-   You: What matters to me | Morning brief and night review (switches, times, lines or counts)
-   What Engram keeps: Sources | Screenshots (reading their text) | Calls and places
+ Settings (gear on Memory), seven rows (D303, D420):
+   Capture: Sources | Screenshots (reading their text) | Calls and places
    AI: AI and reading (Atom's status, Use Atom's AI, reading lines ──► Reading files)
-   Safety: Backup (words, export, restore while empty) | Privacy (screenshot switch, numbers) | Lock
-   Advanced: Other apps | Activity log;  Forget (red, last)
+   Safety: Backup (words, export, restore while empty) | Privacy and lock (Lock, Other apps, Activity log, screenshot switch, numbers)
+   Forget (red, last)
 ```
 
-`NavState` keeps a destination (Home, Settings, or the new Memory screen, D419) and a stack of opened things (item, note, Settings page, brief), ids, dates and a brief's kind only,
-saved with the Activity; a saved day, person or open loops page (gone, D340) is dropped when read. `MainShell` shows the list and
-the opened thing side by side when the window is not compact (`WindowSizeClass`), else one at a time. The Memory and Note screens of the plan (section 5, screens 1 and 2) are built beside Home in `ui/memory` (D419): `MemoryScreen`
-(`MemoryModel`: pinned notes, the newest, and its own `SearchModel`; Ask is `AiModel.ask`) and `NoteScreen` (one note read through
-`ItemModel.detail`, its actions through `ItemActions`, the pin through `MemoryStore.setPinned`); they are opened from Settings, Extras,
-and Home stays the start screen until a later change. The screens are split into a stateful wrapper and a stateless part (`HomeContent`, `ItemDetailContent`, `MemoryContent`, `NoteContent`, `CapturePillContent`,
-`BriefContent`, `BackupContent`, `FirstRunContent`, `LockContent`,
-`RestoreContent`, `RecoveryContent`, and each Settings page: `SourcesPage`, `PrivacyPage`, `LockPage`, `LinkPage`, `ActivityPage`, `ForgetPage`,
-`CallsPlacesPage`, `ScreenshotsContent`, `BriefSettingsContent`, `SetupContent`, `MattersContent`, `AiReadingContent`, `ModelsContent`), which the JVM screenshot
-tests draw (docs/screens). The Settings pages are built from `ui/common/SettingsBlocks.kt` (`SettingsPage`'s list page, `SettingsGroup`,
-the rows, D220 to D224) and `ui/common/PageBlocks.kt` (the calm dialogs, D210); a Settings page's actions are an interface with no-op
-defaults (`PrivacyActions`, `CallsPlacesActions`, `ShotsActions`, ...).
+`NavState` keeps a destination (Memory, the start screen, or Settings) and a stack of opened things (note, item, Settings page), ids
+only, saved with the Activity; a saved place of a page that is gone (a day, a person, the open loops, D340; Home, a brief, What
+matters, Extras, D420) comes back on Memory or on what it was opened from. `MainShell` shows the list and the opened thing side by
+side when the window is not compact (`WindowSizeClass`), else one at a time. `ui/memory` holds `MemoryScreen` (`MemoryModel`: pinned
+notes, the newest, its own `SearchModel`, the backup card's state and `pickSuggestion`; Ask is `AiModel.ask`), `NoteScreen` (one note
+read through `ItemModel.detail`, the pin through `MemoryStore.setPinned`), `AskViews` (the Ask panel) and `NamePlaceCard`. The screens
+are split into a stateful wrapper and a stateless part (`MemoryContent`, `NoteContent`, `ItemDetailContent`, `CapturePillContent`,
+`BackupContent`, `FirstRunContent`, `LockContent`, `RestoreContent`, `RecoveryContent`, and each Settings page: `SourcesPage`,
+`PrivacyPage`, `LockPage`, `LinkPage`, `ActivityPage`, `ForgetPage`, `CallsPlacesPage`, `ScreenshotsContent`, `SetupContent`,
+`AiReadingContent`, `ModelsContent`), which the JVM screenshot tests draw (docs/screens). The Settings pages are built from
+`ui/common/SettingsBlocks.kt` (`SettingsPage`'s list page, `SettingsGroup`, the rows, D220 to D224) and `ui/common/PageBlocks.kt` (the
+calm dialogs, D210); a Settings page's actions are an interface with no-op defaults (`PrivacyActions`, `CallsPlacesActions`,
+`ShotsActions`, ...).
 
 ## Autonomy ladder
 

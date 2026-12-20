@@ -127,7 +127,7 @@ From the audit of the code at 5405fc1:
 - **Deleted:** `core/matters/*` (restore keeps reading, or skips, the matters tables of older backups: `core/export/Restorer.kt`
   imports them), `ImageExpiry`, `MattersImportance`, `app/remind/*` (Atom already does reminders; the notification-permission
   check `Reminders.canNotify` moves where the kept code needs it, and alarms already set are cancelled once on upgrade).
-- **Place naming stays and grows (owner, 2026-12-20; D415).** `NamePlaceCard` on Home and the naming parts of `LocalSources`
+- **Place naming stays and grows (owner, 2026-12-20; D415).** `NamePlaceCard` (on Memory since D420) and the naming parts of `LocalSources`
   (`namingCandidates`, `nameFromStay`, `ignoreFromStay`) stay. When a place has been a regular stop for more than a week,
   Engram asks the owner once to say what it is — Home, Office, Gym, Hotel, or a name of their own — and keeps that label
   (`PlaceLabel`, with `HOTEL` added) to use inside Engram. Places remain local: never in Cosmos Link, never to any AI.
@@ -196,7 +196,17 @@ The "no network permission" rule (threat model, "Who we defend against" item 5; 
    - what the AI writes goes into search and Link;
    - person-allowed `allow_cloud`;
    - the rule-based cards, briefs, matters and reminders section 4 lists are removed.
-4. **Seven screens** (section 5); delete the rules and screens section 4 lists.
+
+   As built, the removal is two changes. **D420** (the app): Memory becomes the start screen with the one suggestion Home had
+   (a stopped source, the backup words, a place to name); Home, For you, the brief and night review, What matters, the Extras
+   page and "Remind me" go, and `POST_NOTIFICATIONS` with them (Engram posts nothing now); what the briefs and reminders left
+   outside the memory (the sealed digest and its key, alarms, channels, preferences) is cleared once; What matters' tables are
+   switched off. **D421** (next, `:core`): the engines of the briefs, What matters, the open loops and the day go, and restore
+   keeps reading their tables. `CardEngine` and the rules that feed what stays (`QuestionRules` for reply-owed cards,
+   `PromiseRules` and `DeadlineRules` for to-dos and follow-up cards, `BookingRules` and `DateParser` for travel cards and "Add
+   to calendar", `EntityRules` for the people links) stay until step 6: they go when an AI writes a note's parts back through
+   `memory.annotate`, since until then nothing else makes what Cosmos Link's `cards.list` and the capture page show.
+4. **Seven screens** (section 5); delete the screens section 4 lists (the rules wait for step 6, above).
 5. **Memory notes, originals with retention and links back, topic and day notes** (sections 1 and 2); Strong lock as default.
 6. **Atom reads and writes Engram as its memory** (search, open, annotate), through the four layers.
 7. **Encrypted sync and the computer companion** serving memory to desktop AIs; then the connector for web and phone AIs.

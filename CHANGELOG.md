@@ -2,17 +2,21 @@
 
 ## Unreleased
 
-- A first look at the new, simpler Memory screen: Settings, Extras, "Try the new Memory screen". One search field with "Ask Atom"
-  under it, your pinned notes, then the newest; a tapped note opens on its own page with its text, its links, and Pin, Share, Ask
-  Atom about this and Forget. Home stays as it is. Backups now keep which notes you pinned; an older Engram cannot restore them.
+- Engram opens on Memory: one search field with "Ask Atom" under it, your pinned notes, then the newest, and Settings behind the
+  gear. At most one suggestion sits on top: a source that stopped, saving your backup words, or naming a place you stay at. Home
+  and For you, the morning brief and night review, What matters to me, the Extras page and "Remind me" are gone (Atom keeps
+  reminders), so Engram never posts a notification and no longer asks to. What the briefs and reminders left on the phone, their
+  sealed summary and its key, alarms and settings, is deleted once. Other apps you allowed still see Engram's cards as before.
+- A tapped note opens on its own page with its text, its links, and Pin, Share, Ask Atom about this and Forget. Backups now keep
+  which notes you pinned; an older Engram cannot restore them.
 - Every screenshot you take is kept as soon as Engram may see your photos, from any screenshot folder on the phone (Samsung,
   Xiaomi, Pixel, Honor and others), not only one named "Screenshots". Nothing is posted after a screenshot: the "Screenshot kept"
   notification is gone. Engram no longer offers to delete old screenshots: the review, its Home suggestion, the night review's
   line and "Keep this image" are gone. If you switched screenshots off, they stay off.
 - Setting up is one step: tap Start and allow photo access, and your screenshots are kept from then on. Engram then offers, once,
   to bring in the screenshots of the last three months that are already on the phone. The "Set up Engram" checklist and its Home
-  card are gone; what keeps Engram running in the background opens from Home only when the phone stopped it. Backup words are
-  offered on Home from the next day, and are always in Settings, Backup. Restore from a backup is still on the first screen.
+  card are gone; what keeps Engram running in the background opens from Memory only when the phone stopped it. Backup words are
+  offered on Memory from the next day, and are always in Settings, Backup. Restore from a backup is still on the first screen.
 - With Atom's AI on, Atom now writes every capture's title, summary and to-dos from the whole note; Engram's own rules no longer
   write them. Until Atom has, a capture shows its own title or its first line, and no summary or to-dos. What Atom wrote is found
   by search, and apps you allowed over Cosmos Link see it next to the capture. A new switch, "Let Atom use a cloud model", off

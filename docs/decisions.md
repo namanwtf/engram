@@ -3507,3 +3507,65 @@ database (`TestDb.dropSchemaTen`, now through `dropSchemaEleven`; `ShotsMigratio
 10 as the newest (`DigestsTableTest`, `ExportOriginTest`, `ExportRejectTest`) follow schema 11; the hand-made export files of the
 other export tests are of schema 10 unless they say otherwise (`craft`). Not checked without a phone: the screens on a real phone
 (the screenshots are Robolectric's), "Ask Atom about this" handing over to a real Atom, and how the Add button feels beside a list.
+
+## 2026-12-20 (Memory is the start screen; Home and the extras leave the app)
+
+**D420. Memory is the start screen; Home, For you, the briefs, What matters, Extras and "Remind me" leave the app; Engram posts no
+notification.** Step 3 of the plan (rules and the rule-made screens out) and the start of step 4 (seven screens), as two changes:
+this one is the app, D421 the engines in `:core`. The owner chose "simplify" for the Day, people and loops pages, the brief and What
+matters (2026-12-20), and to keep place naming (D415) and Calls and places as they are.
+- **Where.** Two destinations, `Dest.MEMORY` (the start screen) and `Dest.SETTINGS`, behind a gear in Memory's title bar; back from
+  Settings is Memory, back on Memory leaves the app. Details are a note (`n:`), a capture page (`i:`) and a Settings page (`s:`). A
+  place saved by an older version on Home, a brief (`b:`), What matters, the briefs' page or Extras comes back on Memory or on what
+  it was opened from; nothing saved can throw (`NavStateTest`).
+- **One suggestion at the top of Memory**, the first that applies (`pickSuggestion`): a source that looks stopped, with its one fix
+  (D122, D417); "Save your backup words" (D100, from the day after Start, "Not now" for 30 days as D277 says); a regular place to name
+  (D415, `NamePlaceCard`, moved to `ui/memory`). Not shown over a search. They are Home's three, unchanged; what For you also showed
+  (the cards, dates found, promises and open loops, the newest captures, the kind tiles) is gone.
+- **Removed from the app:** `ui/home` (Home, For you, Captures, the cards, `Why`), `ui/brief` and `app/brief` (the morning brief and
+  night review, their alarms, sealed digest, notifier and settings), `ui/matters` and `MattersModel`, `extras/` and `ui/settings/
+  ExtrasScreen` (D300 to D304), `app/remind` ("Remind me" on a capture's page and on a to-do, D104; Atom keeps reminders), the
+  setup row that asked to allow notifications, the reply draft dialog and the cards' Draft reply and Summarize (D115's Ask stays, on
+  Memory). Settings loses What matters, the briefs and Extras: seven rows, Capture (Sources, Screenshots, Calls and
+  places), AI (AI and reading), Safety (Backup, Privacy and lock) and Forget. The 301 words
+  only these screens used are removed (`strings_briefs.xml`, `strings_matters.xml` and parts of eleven other files); the words of the
+  "Extras" rows in the activity log stay, so old rows still read (`EXTRA_AUDIT_ACTION`).
+- **No notification.** `POST_NOTIFICATIONS` leaves the manifest and `tools/ci/manifest_check.py`'s allowlist. No code posts a
+  notification or starts a foreground service; the notification listener only reads other apps' notifications (D121). The two
+  receivers (`ReminderReceiver`, `BriefReceiver`) go; `RECEIVE_BOOT_COMPLETED` stays for the screenshot job and passive places
+  (`BootReceiver`) and the persisted jobs.
+- **What the old features left outside the memory is cleared** (`LegacyCleanup`, Android's classes only, none of the removed code):
+  the briefs' sealed digest (`files/brief/digest.sealed`) and its Keystore key `engram.brief.v1`, the one piece of personal data
+  kept outside the vault (D161), first; the alarms still armed, found again by their own pending intents (each reminder's, read from
+  the reminders' preferences, and the briefs' two); the `briefs` and `reminders` notification channels, which takes any brief or
+  reminder still on screen with them; the two preference files. Once per install, on a low-priority thread after `EngramApp` starts,
+  marked done only when it ran to the end (a crash part-way runs it again at the next start), each step on its own so a step that
+  fails stops no other, and again whenever the vault is deleted. Seven app preferences of Home and the extras are dropped with the
+  others (`AppPrefs.REMOVED`).
+- **What matters is switched off, not deleted.** `Vault` opens the memory with `matters.enabled = false`: nothing reads or writes its
+  tables, no old mark ranks a loop or labels a capture as work, and `MattersImportance` counts nothing in `ImageExpiry` (unused by
+  the app since D416). Its rows (`matters`, `feedback`, the loops' marks) stay as they were: exported, read by a restore of any
+  version, wiped by a forget. Schema 11 and export format 2 are unchanged.
+- **The cards stay, for Cosmos Link only.** `CardEngine` and the rules that feed what stays (`QuestionRules`, `PromiseRules`,
+  `DeadlineRules`, `BookingRules`, `DateParser`, `EntityRules`) keep running until step 6, when an AI writes a note's parts back
+  through `memory.annotate`; until then nothing else makes `cards.list`, the to-dos, "Add to calendar" or the people links. The
+  wire and output of `cards.list` and `cards.act` are unchanged; spec/cosmos-link-v1.md now says a card closes only when a caller
+  sends `done`, `dismiss` or `snooze`, or when its cause resolves, since Engram has no screen of cards. Card confirmations from other
+  apps still wait in Settings > Privacy > Other apps. Atom's to-dos still become follow-up cards after two days (D418's finding),
+  left as they are: Atom does not read `cards.list`.
+- `CaptureDigestRules` (through `RuleExtractor.digest`) has no caller left but the word-edge table, and `AskRules` fed only the open
+  loops: both dormant, removed or kept dormant with D421. `GistRules` lives on only as helpers (`VERSION`, `clean`, `secretTitle`,
+  `GistFact`) for `PlainTitle`'s marker, `DeadlineRules` and `SecretWords`.
+This replaces D102 and D330 (Home's tabs), D104, D115's card actions, D160 to D169, D170 to D173, D202, D270 to D276 (D277's rule
+stays, for the backup card), D300 to D304 and D303's Settings rows. No new permission, network, background work or analytics; the
+release asset name and the locked error code are unchanged. Tests: `LegacyCleanupTest` (everything left behind is gone and marked;
+once only; nothing there is not an error; another alarm of the app is left alone), `NavStateTest` rewritten for two destinations
+(Home, `b:` and the extras' pages dropped when read), `SuggestionPickTest` (three kinds), `SnoozeTest` (the backup card), and the
+screenshots `memory-problem-*`, `memory-backup-*`, `memory-empty-backup-*`, `memory-name-place-*`, `memory-font-200-*`. Removed
+with their features: `PromiseLineTest`, `ForYouPartsTest`, `SeeAllCapturesTest`, `CardActionGateTest`, `BriefSnoozeTest`,
+`MattersUiTest`, `BriefReceiverTest`, `ReminderBookTest`, `ExtrasTest`, the instrumented `BriefInstrumentedTest` and
+`ExtrasInstrumentedTest`, `SetupGuideTest`'s notifications row, `NavStateTest`'s brief and extras cases, and the screenshots of
+Home, Captures, the briefs, Home's search, the extras, the briefs' and What matters' pages, a card's confirmation and the reply
+draft (`ContentScreensTest` goes; its search hits moved to `MemoryFakes`). The pill and item screenshots draw Memory behind them.
+Not checked without a phone: the alarms, channels and Keystore key of a real upgraded install going (Robolectric has no
+AndroidKeyStore), the suggestions with a real health report and real stays, and the screens on a real phone.

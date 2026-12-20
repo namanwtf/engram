@@ -138,8 +138,13 @@ provider's reference).
   `requestId`; an app has at most 20 requests waiting (`busy` after that); a request nobody answers lapses after a day and its row is
   deleted after a week.
 - `cards.list` and `cards.act` need the `cards` class and, for each card, the read class of the item it comes from (a card quotes it).
-  `done`, `dismiss` and `snooze` take effect at once, with no tap, as the user's own taps on Today do: they change the card and what
-  is behind it (an owed reply or a promise is marked done). Only actions that leave Engram (`needsConfirm`) wait for the user.
+  `done`, `dismiss` and `snooze` take effect at once, with no tap: they change the card and what is behind it (an owed reply or a
+  promise is marked done). Only actions that leave Engram (`needsConfirm`) wait for the user.
+  **Note (Engram, D420):** the wire and the output of `cards.list` and `cards.act` are unchanged: the same requests, fields,
+  kinds, actions and errors. Only how a card closes is said differently. Engram no longer shows cards on a screen of its own, so a
+  card never closes through Engram's own UI. It closes when a caller sends `done`, `dismiss` or `snooze` through `cards.act`, or
+  when its cause resolves: the question is answered, the promise is ticked off on its capture's page, the capture is forgotten, or
+  the card's `expiresAt` passes.
 
 ### open(uri)
 
