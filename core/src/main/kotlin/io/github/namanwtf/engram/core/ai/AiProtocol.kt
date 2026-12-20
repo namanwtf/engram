@@ -86,7 +86,12 @@ object AiProtocol {
     const val TOOL_GENERATE = "ai.generate"
     /** Strictly under this, measured on the UTF-8 of the whole message (base contract, section 2). */
     const val MAX_MESSAGE_BYTES = 262_144
-    /** What Engram waits for the provider by default, and at most; the binding itself is never held longer than [MAX_HOLD_MS]. */
+    /**
+     * [DEADLINE_MS] is what Engram gives the provider by default; `deadline_ms` is never sent above [MAX_HOLD_MS]. For Atom it holds
+     * for each model call, not for the whole request, and Atom may call its model a second time, so Engram's own wait for one request
+     * may run longer than the deadline it sent: a one-off question's binding is still never held longer than [MAX_HOLD_MS], while a
+     * digest waits up to `DigestWork.WAIT_MS` (130 seconds) inside its batch binding (D418).
+     */
     const val DEADLINE_MS = 45_000L
     const val MAX_HOLD_MS = 60_000L
     const val MAX_QUESTION_CHARS = 1_000

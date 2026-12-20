@@ -71,7 +71,7 @@ Arguments:
 | `data` | The material to work on: `id` (opaque, chosen by the caller), `kind` (a word such as `note`, `message`, `screenshot`), `text`, optional `time`. Optional `truncated:true` when the caller cut the text. **Untrusted**: see section 3. |
 | `privacy` | `on_device_only`: only a model that runs on this phone may be used. `allow_cloud`: the provider may use a cloud model the person chose in the provider. |
 | `max_output_chars` | The longest text the caller will show. The provider aims under it; the caller cuts anything longer. |
-| `deadline_ms` | How long the caller waits, from the moment it sent the request. After that it has stopped listening; the provider should stop the model. At most 60 000. |
+| `deadline_ms` | How long the provider may let a model call run, from the moment the caller sent the request. At most 60 000. The provider should stop a model call that runs past it. Atom applies it to each model call, and may call its model a second time for one request, so a caller may wait longer for the result than `deadline_ms`: Engram waits at most 60 s for a question, and up to 130 s for a capture's digest (D418). After its own wait the caller has stopped listening. |
 
 Result:
 

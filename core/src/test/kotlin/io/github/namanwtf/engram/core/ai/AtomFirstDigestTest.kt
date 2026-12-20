@@ -92,13 +92,23 @@ class AtomFirstDigestTest {
 
     @Test fun aCaptureMarkedSensitiveLosesAtomsWordsFromSearch() = runTest {
         val id = f.note("Lunch with the team on Friday")
-        run(Session("Title: Team lunch\nSummary: A quinoa place near the office.\nTo-do: Book the table"))
+        run(Session("Title: Team lunch\nSummary: A quinoa place near the office.\nTo-do: Book the table\nTo-do: Order the zucchini starter"))
         assertTrue(found("quinoa", id))
+        assertTrue(found("zucchini", id))
+        // a to-do of Atom's the person ticked off is theirs: it stays when the capture turns sensitive, but not in the index
+        val ticked = f.db.queryOne("SELECT id FROM commitments WHERE item_id = ? AND what LIKE '%zucchini%'", listOf(id)) { it.getString(0) }!!
+        assertTrue(f.store.cards.promiseDone(ticked) != null)
         f.store.updateItem(id, sensitivity = Sensitivity.SENSITIVE)
         assertNull(f.store.getItem(id)!!.atom)
         assertFalse(found("quinoa", id))
+        assertFalse(found("zucchini", id), "a ticked to-do of Atom's leaves search with the digest")
         assertTrue(f.store.atomTodos(id).isEmpty())
         assertEquals("", extra(id))
+        assertEquals("done", f.db.queryOne("SELECT state FROM commitments WHERE id = ?", listOf(ticked)) { it.getString(0) })
+        // and it stays out when the item is indexed again
+        f.store.analyze(id)
+        assertEquals("", extra(id))
+        assertFalse(found("zucchini", id))
     }
 
     @Test fun aCloudAnswerIsKeptOnlyWhenThePersonAllowedIt() = runTest {

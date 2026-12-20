@@ -353,7 +353,7 @@ class MemoryStore(
             // no rule to-dos any more (D418): the rules' earlier ones that nobody touched go, the person's and Atom's stay
             graph.replaceExtractions(item, found, extractor)
             writeGist(item)
-            writeFts(item, atomWords(itemId))
+            writeFts(item, atomWords(item))
             // the vector is made as before, with the people, places, organisations and bookings found in the text
             val extra = (graph.peopleOf(itemId) + found.filter { it.kind.name in setOf("PLACE", "ORG", "BOOKING") }.map { it.value }).distinct().joinToString(" ")
             val vec = embedder.embed(titles(itemId) + " " + bodyWithRecognized(item) + " " + extra)
@@ -390,7 +390,7 @@ class MemoryStore(
         getItemInternal(itemId)?.takeIf { LocalOnly.isLocalOnly(it) }?.let { analyzeLocal(it); return }
         val item = getItemInternal(itemId) ?: return
         writeGist(item)
-        writeFts(item, atomWords(itemId))
+        writeFts(item, atomWords(item))
         if (!embed) return
         val extra = (graph.peopleOf(itemId) + db.query("SELECT value FROM extractions WHERE item_id = ? AND kind IN ('place','org','booking') AND user_state != 'rejected'", listOf(itemId)) { it.getString(0) })
             .distinct().joinToString(" ")
@@ -405,14 +405,17 @@ class MemoryStore(
      */
     internal fun indexDigest(itemId: String) {
         val item = getItemInternal(itemId)?.takeUnless { LocalOnly.isLocalOnly(it) } ?: return
-        writeFts(item, atomWords(itemId))
+        writeFts(item, atomWords(item))
     }
 
     /**
      * What Atom wrote of an item, for its full-text row: the title and summary of its current digest and the to-dos Atom gave it that
-     * the person did not reject. Empty for an item Atom may not have (sensitive, a call or a stay): it has no digest and no such to-do.
+     * the person did not reject. Empty for an item Atom may not have (sensitive, a call or a stay), whatever is left of it: a to-do of
+     * Atom's the person ticked stays theirs when the item turns sensitive, but its words leave the index with the digest at once.
      */
-    private fun atomWords(itemId: String): String {
+    private fun atomWords(item: Item): String {
+        if (item.sensitivity == Sensitivity.SENSITIVE || LocalOnly.isLocalOnly(item)) return ""
+        val itemId = item.id
         val digest = db.queryOne("SELECT title || ' ' || summary FROM digests WHERE item_id = ? AND template_v = ?", listOf(itemId, AiTemplates.DIGEST_V)) { it.getString(0) }
         val todos = db.query(
             "SELECT what FROM commitments WHERE item_id = ? AND origin = ? AND user_state != ?", listOf(itemId, CommitmentOrigin.ATOM.wire, UserState.REJECTED.wire),
