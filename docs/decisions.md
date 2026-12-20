@@ -3272,3 +3272,16 @@ on Atom's own settings. Engram cannot see what happens after that."; and every s
 Nothing in the code changes. Personal and work material are treated alike here; the owner decides per item by tapping or not.
 Outside the AI features, text also leaves Engram through the plain "Share" and through a Cosmos Link app the owner has granted
 read access (D25, D30), which may then send it where it likes; neither is changed here.
+
+## 2026-12-20 (one memory for every AI and every device)
+
+**D414. Engram becomes the store under every AI and device; AI work leaves Engram.** The owner decided Engram keeps what you
+capture, turns it into memory notes, and serves those notes to the AIs you allow, on this phone and later on your other devices;
+every job that needs understanding goes to an AI (Atom first) instead of Engram's own rules. The reasons are the owner's: the app
+was too heavy to use, it did AI work with rules instead of handing it to Atom, setup was a chore, and screenshots were hard to keep.
+The whole direction, the order of work and the decisions it replaces are in [plan.md](plan.md). Until each step lands, the code and
+the decisions it names still describe what ships. Two earlier owner answers change with it. Asked directly on 2026-12-20, the owner
+chose "Allow cloud with consent": captures that are not sensitive may go to the model the person picked in Atom, a cloud model
+included (`allow_cloud`), once the person turns one switch on (it starts off), while sensitive items, calls and places are never
+sent (this adjusts D370 and D371). And as part of the plan the owner accepted, the "Screenshot kept" note after each screenshot goes
+(plan section 7). "Open in Atom" (D413) stays.
