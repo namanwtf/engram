@@ -3,7 +3,8 @@
 Pictures of the main screens, drawn on the computer (no phone, no emulator) by JVM screenshot tests in
 `app/src/test/kotlin/io/github/namanwtf/engram/ui/screens/ScreensTest.kt`, for the content pages `ContentScreensTest.kt` beside it, and
 for Settings' pages and the word-entry pages `SettingsScreensTest.kt`, and for the last pages and dialogs redrawn in the calm look
-(the place card, the source questions, the reply draft, a card's confirmation, another app's request) `LeftoverScreensTest.kt`. The home-screen widget is drawn by `WidgetScreensTest.kt` (its own layout, applied as a launcher does, with no phone frame). Each screen is drawn light and dark, on a phone
+(the place card, the source questions, the reply draft, a card's confirmation, another app's request) `LeftoverScreensTest.kt`. The new Memory
+and Note screens, built beside Home (D419), are drawn by `MemoryScreensTest.kt`. The home-screen widget is drawn by `WidgetScreensTest.kt` (its own layout, applied as a launcher does, with no phone frame). Each screen is drawn light and dark, on a phone
 (`phone`) and on an unfolded foldable (`unfolded`, two panes). The capture pill with a picture or recording, the booking item, an item's to-dos and the 0.1.0 backup page are
 phone only, and so are those drawn at the largest font size (200 %) and those marked so below. Settings' pages are drawn on a phone;
 Sources, Privacy and Set up Engram are also drawn unfolded, beside the Settings list (the two panes of a wide screen). Each picture has a phone's bars around it (`PhoneFrame.kt`, D260): a 32 dp status bar at the top and a
@@ -32,6 +33,12 @@ the page should show under a band. The clock is fixed (Friday 11 December 2026, 
 | An item's to-dos: one found with its date, one written by hand, one ticked off (phone only) | `item-todos-*` |
 | Why Engram noticed this: a person mentioned, a tap searches for them, ⋯ for the corrections (phone only) | `item-why-person-*` |
 | Search results; unfolded, beside the item opened | `search-*` |
+| Memory (D419, built beside Home): one search field, "Ask Atom" under it, pinned notes, then the newest (a sensitive note's row shows no code); unfolded, beside a note | `memory-*` |
+| Memory with nothing kept yet, Atom's AI off | `memory-empty-*` |
+| Memory: a search with Atom's answer above the results (phone only) | `memory-search-*` |
+| Note (D419): a screenshot with its picture, Atom's title and line, Pin, Share, Ask Atom about this, Forget, the text read from it and its links; unfolded, beside Memory | `note-*` |
+| Note: a pinned note Atom has not written of yet, its plain first line as the title (phone only) | `note-plain-*` |
+| Note: a sensitive note, its text on its own page, never sent to Atom, no "Ask Atom about this" | `note-sensitive-*` |
 | Search with an Ask answer (phone only) | `search-ask-*` |
 | The morning brief | `brief-morning-*` |
 | The night review (phone only) | `brief-night-*` |
