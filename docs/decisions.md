@@ -3664,8 +3664,15 @@ asset name or locked error code changes; no permission is added.
   with its switches, how much it read (the activity log's count) and "Cut off this app", which after a confirmation revokes every
   kind of access at once (`LinkConsents.revokeAll`, logged as the person's `link_revoked` for `all`); as after one switch, the app
   is not asked again until the person turns a switch back on (D25), and what it read before is not taken back. Then Atom's AI: its status, "Use Atom's AI", "Let Atom use a cloud model" (D370, D418), and AI and
-  reading one tap away. Then the eight newest reads by apps and AIs (the person's own changes and Engram's are left out) and the full
-  activity log. An app that never read says so.
+  reading one tap away. Then the eight newest reads by apps and AIs and the full activity log. An app that never read says so.
+  A row is chosen by its action, never by its actor: a capture is logged with its source as the actor (`screenshot`,
+  `notification`, `calendar`, `share`, ...), so filtering out `user` and `engram` let the person's own captures through as reads
+  (caught in review). Only `AuditAction.reads` (read, search, get, open, cards.list, ai.generate, open in Atom) show, and
+  `AuditAction.REFUSED` for a read: it is written only by `Audit.logRefusal`, which only Cosmos Link calls, with the calling app as
+  the actor, and it is a different action from `capture_refused` (the person's own capture turned away because its source is off),
+  so an app turned away from the memory shows here; a refused write is left out, since it read nothing. The rows are read apart from
+  the log (`Audit.list` takes the actions; `PrivacyState.access`, the newest 40), so a phone full of captures cannot push the reads
+  out of the newest 200 rows.
 - **Forget from a note's full page lands on Memory.** "All details" opens the capture page over the note (D420); forgetting there used
   to pop only the page, showing the note just forgotten. `NavState.forgotten` now drops every place open on that id.
 - **Split.** Backup with restore inside the app, Forget by date, an About page with the licence and the rename of Privacy and lock
@@ -3675,9 +3682,13 @@ asset name or locked error code changes; no permission is added.
 - Also: `ImageImportance.items`' KDoc said it was a reminder the person set; it is marks the caller keeps outside the memory.
 Pictures: new `settings-sources-screenshots-*`, `settings-sources-lower-*`, `settings-sources-empty-*`, `settings-access-*`,
 `settings-access-lower-*`, `settings-access-empty-*`, `settings-access-sensitive-*`; changed `settings-*`, `settings-sources-*`,
-`settings-privacy-*` and the unfolded pictures that show the list beside a page; removed `settings-screenshots-*`,
+`settings-privacy-*`, `settings-activity-*` (its sample log now holds a capture and a refused capture, which the full log lists and
+Recent reads on `settings-access-*` does not) and the unfolded pictures that show the list beside a page; removed `settings-screenshots-*`,
 `settings-other-apps-*` and `settings-privacy-no-apps-*` (Privacy and lock has no app rows left to hide, so that test went with
 them). Tests: `NavStateTest` (forgetting from a note's capture page lands on Memory; a saved Screenshots page opens Sources),
-`SourcesAccessTest` (Sources leaves the text problems to the reading group; recent reads are other apps' and AIs' only, capped).
+`SourcesAccessTest` (Sources leaves the text problems to the reading group; recent reads show an app's read, search, AI request
+and turned-away read, and never a capture, edit, forget or refused capture logged under its source, the person's or Engram's own
+change, an app's write or its refused write; newest first, eight at most, captures between them not counted), `StoreTest` (the log
+read for some actions only, newest first).
 Not verified on a phone: a real health problem's card and fix on Sources, a real Cosmos Link app's reads and its cut-off, and Atom's
 status on Apps and AIs.

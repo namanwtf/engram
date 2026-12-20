@@ -20,6 +20,7 @@ import io.github.namanwtf.engram.core.ai.AiSettings
 import io.github.namanwtf.engram.core.link.Confirmations
 import io.github.namanwtf.engram.core.link.DataClass
 import io.github.namanwtf.engram.core.model.AuditEntry
+import io.github.namanwtf.engram.core.store.AuditAction
 import io.github.namanwtf.engram.ui.common.ArrowRow
 import io.github.namanwtf.engram.ui.common.CalmConfirmDialog
 import io.github.namanwtf.engram.ui.common.HardenDialogWindow
@@ -45,9 +46,18 @@ interface AccessAiActions {
     fun openAiReading() {}
 }
 
-/** The newest rows of the log Apps and AIs shows itself: what another app or an AI did, not what the person or Engram did. */
+/**
+ * The newest rows of the log Apps and AIs shows itself (D422): what was handed to another app or an AI ([AuditAction.reads]), and a
+ * request of an app's to read that was turned away ([AuditAction.REFUSED], written only by Cosmos Link for a calling app; a refused
+ * write is left out, it read nothing). Chosen by action, never by who is named: a capture is logged with its source as the actor
+ * (`screenshot`, `notification`, ...), so the person's own captures, edits, forgets and refused captures never show here.
+ */
 fun accessActivity(audit: List<AuditEntry>, max: Int = ACCESS_ROWS): List<AuditEntry> =
-    audit.filter { it.actor != "user" && it.actor != "engram" }.take(max)
+    audit.filter { isAppAccess(it) }.take(max)
+
+/** Whether a row of the log is an app's or an AI's access to the memory ([accessActivity]). */
+fun isAppAccess(e: AuditEntry): Boolean =
+    e.action in AuditAction.reads || (e.action == AuditAction.REFUSED && e.dataClass != DataClass.WRITE)
 
 /** How many rows of the log Apps and AIs shows before "Full activity log". */
 const val ACCESS_ROWS = 8
@@ -150,7 +160,7 @@ fun AccessPage(
             }
         }
         item(key = "activity") {
-            val rows = accessActivity(state.audit)
+            val rows = accessActivity(state.access)
             SettingsGroup(title = stringResource(R.string.access_recent), footer = stringResource(R.string.ui_only_on_phone)) {
                 if (rows.isEmpty()) TextRow(stringResource(R.string.access_recent_none))
                 for (e in rows) AuditRow(e)

@@ -112,16 +112,16 @@ class SettingsScreensTest(private val device: ScreensTest.Device, private val da
 
     // Sources (plan screen 4, D422): what the phone stopped on top, the switches, the screenshots' text, the apps and calendars
     @Test fun sources() = shoot("settings-sources", devices = ScreensTest.Device.entries) { two ->
-        InSettings(SettingsPage.SOURCES, two) { populatedSources(onBack = if (two) null else ({})) }
+        InSettings(SettingsPage.SOURCES, two) { PopulatedSources(onBack = if (two) null else ({})) }
     }
 
     // the lower part: the screenshots' text waiting and failed, the apps and calendars, and Keep Engram running
-    @Test fun sourcesLower() = shoot("settings-sources-lower", scrollTo = R.string.running_row_body) { populatedSources() }
+    @Test fun sourcesLower() = shoot("settings-sources-lower", scrollTo = R.string.running_row_body) { PopulatedSources() }
 
     // the screenshots' text, folded in from the old Screenshots page (D416, D422): what waits to be read, what could not be read
-    @Test fun sourcesScreenshots() = shoot("settings-sources-screenshots", scrollTo = R.string.shots_read_now) { populatedSources() }
+    @Test fun sourcesScreenshots() = shoot("settings-sources-screenshots", scrollTo = R.string.shots_read_now) { PopulatedSources() }
 
-    @Test fun sourcesLargeFont() = shoot("settings-sources-font-200", fontScale = 2f) { populatedSources() }
+    @Test fun sourcesLargeFont() = shoot("settings-sources-font-200", fontScale = 2f) { PopulatedSources() }
 
     // a new memory with every source off: nothing stopped, nothing waits, no apps or calendars to list
     @Test fun sourcesEmpty() = shoot("settings-sources-empty", devices = ScreensTest.Device.entries) { two ->
@@ -134,7 +134,7 @@ class SettingsScreensTest(private val device: ScreensTest.Device, private val da
     }
 
     @Composable
-    private fun populatedSources(onBack: (() -> Unit)? = {}) = SourcesPage(
+    private fun PopulatedSources(onBack: (() -> Unit)? = {}) = SourcesPage(
         SettingsFakes.privacy, SettingsFakes.access, privacyActions, onBack = onBack, onOpenCallsPlaces = {},
         health = SettingsFakes.setup.health, shots = SettingsFakes.shots,
     )
@@ -191,15 +191,15 @@ class SettingsScreensTest(private val device: ScreensTest.Device, private val da
     // AI and reading (D370, D373): Atom ready on this phone, installed but not set up for on-device AI, and not installed
 
     @Test fun aiReadingReady() = shoot("settings-ai-reading-ready", devices = ScreensTest.Device.entries) { two ->
-        InSettings(SettingsPage.AI_READING, two) { aiReading(AiStatus.Ready(SettingsFakes.atomInfo), onBack = if (two) null else ({}), summaries = DigestCounts(12, 3)) }
+        InSettings(SettingsPage.AI_READING, two) { AiReadingPicture(AiStatus.Ready(SettingsFakes.atomInfo), onBack = if (two) null else ({}), summaries = DigestCounts(12, 3)) }
     }
 
-    @Test fun aiReadingNotSetUp() = shoot("settings-ai-reading-not-set-up") { aiReading(AiStatus.Ready(SettingsFakes.atomCloudOnly)) }
+    @Test fun aiReadingNotSetUp() = shoot("settings-ai-reading-not-set-up") { AiReadingPicture(AiStatus.Ready(SettingsFakes.atomCloudOnly)) }
 
-    @Test fun aiReadingNotInstalled() = shoot("settings-ai-reading-not-installed") { aiReading(AiStatus.NotInstalled) }
+    @Test fun aiReadingNotInstalled() = shoot("settings-ai-reading-not-installed") { AiReadingPicture(AiStatus.NotInstalled) }
 
     @Composable
-    private fun aiReading(status: AiStatus, onBack: (() -> Unit)? = {}, summaries: DigestCounts? = null) = AiReadingContent(
+    private fun AiReadingPicture(status: AiStatus, onBack: (() -> Unit)? = {}, summaries: DigestCounts? = null) = AiReadingContent(
         SettingsFakes.aiSettings, status, SettingsFakes.reading, onUse = {}, onCheck = {}, onApproval = {}, onOpenFiles = {}, onBack = onBack,
         summaries = summaries,
     )

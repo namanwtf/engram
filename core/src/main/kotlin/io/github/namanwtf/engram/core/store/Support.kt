@@ -101,11 +101,17 @@ class Audit(private val db: SqlDb, private val now: () -> Long, private val maxR
         if (recent.isEmpty()) log(actor, AuditAction.REFUSED, dataClass, "", 0, allowed = false)
     }
 
-    fun list(limit: Int = 200, actor: String? = null): List<AuditEntry> {
-        val where = if (actor != null) "WHERE actor = ?" else ""
+    /** The newest [limit] rows, newest first; only [actor]'s when given, and only rows of [actions] when given (an empty set: none). */
+    fun list(limit: Int = 200, actor: String? = null, actions: Collection<String>? = null): List<AuditEntry> {
+        if (actions != null && actions.isEmpty()) return emptyList()
+        val clauses = listOfNotNull(
+            if (actor != null) "actor = ?" else null,
+            if (actions != null) "action IN (${actions.joinToString(",") { "?" }})" else null,
+        )
+        val where = if (clauses.isEmpty()) "" else "WHERE " + clauses.joinToString(" AND ")
         return db.query(
             "SELECT id, ts, actor, action, data_class, detail, n, allowed FROM audit $where ORDER BY id DESC LIMIT ?",
-            if (actor != null) listOf(actor, limit) else listOf(limit),
+            listOfNotNull(actor) + actions.orEmpty() + limit,
         ) { AuditEntry(it.getLong(0), it.getLong(1), it.getString(2), it.getString(3), it.getString(4), it.getString(5), it.getInt(6), it.getInt(7) == 1) }
     }
 

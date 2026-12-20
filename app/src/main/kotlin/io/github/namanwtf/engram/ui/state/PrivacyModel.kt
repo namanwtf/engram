@@ -10,6 +10,7 @@ import io.github.namanwtf.engram.capture.CalendarSource
 import io.github.namanwtf.engram.core.model.AuditEntry
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.db.count
+import io.github.namanwtf.engram.core.store.AuditAction
 import io.github.namanwtf.engram.core.store.Metrics
 import io.github.namanwtf.engram.ui.common.ToggleableSources
 import kotlinx.coroutines.CoroutineScope
@@ -51,6 +52,12 @@ data class LaunchableApp(val pkg: String, val label: String)
  */
 data class CalendarChoice(val id: String, val name: String, val account: String, val enabled: Boolean, val needsChoosing: Boolean = false)
 
+/** The actions [PrivacyState.access] is read for (D422); a refused write among them is not shown (`isAppAccess`). */
+val ACCESS_ACTIONS: List<String> = AuditAction.reads + AuditAction.REFUSED
+
+/** How many of those rows are read: more than Apps and AIs shows, so a few refused writes dropped there still leave it full. */
+const val ACCESS_FETCH = 40
+
 data class PrivacyState(
     val loaded: Boolean = false,
     /** Reading the memory failed (not because it is locked). */
@@ -65,6 +72,8 @@ data class PrivacyState(
     /** A forget could not finish compacting the database file: deleted text may still sit in its free space until it does. */
     val compactionPending: Boolean = false,
     val audit: List<AuditEntry> = emptyList(),
+    /** The newest apps' and AIs' reads and refused requests, read apart from [audit] so captures cannot push them out (D422). */
+    val access: List<AuditEntry> = emptyList(),
     val callers: List<AppCaller> = emptyList(),
     val metrics: MetricsSummary = MetricsSummary(),
     val itemCount: Long = 0,
@@ -100,6 +109,7 @@ class PrivacyModel(private val c: AppController, private val scope: CoroutineSco
                 consents = ToggleableSources.associateWith { consents.isEnabled(it.wire) },
                 compactionPending = forgetter.compactionPending(),
                 audit = audit.list(200),
+                access = audit.list(ACCESS_FETCH, actions = ACCESS_ACTIONS),
                 callers = audit.readsByActor().map { AppCaller(it.first, it.second, it.third) },
                 metrics = MetricsSummary(
                     shown = metrics.total(Metrics.CARD_SHOWN, since), acted = metrics.total(Metrics.CARD_ACTED, since),

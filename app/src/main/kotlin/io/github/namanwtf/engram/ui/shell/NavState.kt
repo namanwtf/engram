@@ -75,7 +75,7 @@ class NavState(initialDest: Dest, initialStack: List<Detail>) {
         stack.removeAll { (it is Detail.Item && it.id == id) || (it is Detail.Note && it.id == id) }
     }
 
-        /** "All details" on a note (D420): its capture page over the note, so back returns to the note. */
+    /** "All details" on a note (D420): its capture page over the note, so back returns to the note. */
     fun openDetails(id: String) = push(Detail.Item(id))
 
     /** Open a capture page from anywhere (a jump): it lands on Memory with that page open. */

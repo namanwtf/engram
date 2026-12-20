@@ -26,6 +26,20 @@ class StoreTest {
         assertTrue(f.store.audit.list().any { it.action == "write" })
     }
 
+    @Test fun theLogCanBeReadForSomeActionsOnly() {
+        // D422: Apps and AIs reads only what apps did, so a phone full of captures cannot push their reads out of the newest rows
+        val f = StoreFixture()
+        f.store.audit.log("com.example.notes", AuditAction.SEARCH, "memory.read.general", "", 2)
+        repeat(5) { f.store.capture(NewCapture(CaptureSource.MANUAL, ItemKind.NOTE, "note $it", createdAt = f.clock)) }
+        f.store.audit.log("com.example.notes", AuditAction.GET, "memory.read.general", "", 1)
+        val reads = f.store.audit.list(limit = 3, actions = AuditAction.reads)
+        assertEquals(listOf(AuditAction.GET, AuditAction.SEARCH), reads.map { it.action }, "newest first, no capture between them")
+        assertEquals(1, f.store.audit.list(limit = 1, actions = AuditAction.reads).size)
+        assertEquals(1, f.store.audit.list(actor = "com.example.notes", actions = listOf(AuditAction.GET)).size)
+        assertTrue(f.store.audit.list(actions = emptyList()).isEmpty())
+        assertTrue(f.store.audit.list(limit = 3).any { it.action == "write" }, "without actions, every row as before")
+    }
+
     @Test fun eventLogIsAppendOnly() {
         val f = StoreFixture()
         f.note("a")

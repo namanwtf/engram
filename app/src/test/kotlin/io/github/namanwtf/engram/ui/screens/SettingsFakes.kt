@@ -58,12 +58,9 @@ object SettingsFakes {
             CalendarChoice("2", "Holidays in India", "me@example.com", false),
         ),
         lastCaptured = mapOf("notification" to now - 2 * HOUR, "screenshot" to now - DAY, "calendar" to now - 3 * HOUR),
-        audit = listOf(
-            AuditEntry(3, now - HOUR, "io.github.cosmos.atom", AuditAction.SEARCH, DataClass.READ_GENERAL, "", 4, true),
-            AuditEntry(1, now - DAY, "io.github.cosmos.atom", AuditAction.REFUSED, DataClass.READ_SENSITIVE, "", 0, false),
-            // the first opening by a version with the extras (D302): one row each, which extra and why
-            AuditEntry(0, now - 2 * DAY, "engram", "extra_set", "none", "matters=off;was=unused", 0, true),
-        ),
+        audit = log,
+        // as the model reads it, apart from the log; here the whole log, so the pictures prove Apps and AIs drops the person's own rows
+        access = log,
         callers = listOf(AppCaller("io.github.cosmos.atom", 6, 21)),
         metrics = MetricsSummary(shown = 42, acted = 17, dismissed = 9, waited = 13),
         itemCount = 1284,
@@ -72,6 +69,19 @@ object SettingsFakes {
             LinkApp("io.github.cosmos.atom", listOf(LinkClass(DataClass.READ_GENERAL, true), LinkClass(DataClass.READ_PERSONAL, false), LinkClass(DataClass.CARDS, true))),
         ),
         pending = listOf(Confirmations.Pending("p1", "card.act", "io.github.cosmos.atom", now - 600_000, "Mark \"Pay the electricity bill\" done")),
+    )
+
+    /**
+     * The log as a phone that keeps things writes it: the person's own captures (logged with their source as the actor) and a refused
+     * capture between an app's reads (D422: only the reads and the app turned away show on Apps and AIs).
+     */
+    private val log get() = listOf(
+        AuditEntry(5, now - 20 * 60_000, "screenshot", "write", "personal", "screenshot", 1, true),
+        AuditEntry(4, now - 40 * 60_000, "notification", "capture_refused", "notification", "source is off", 0, true),
+        AuditEntry(3, now - HOUR, "io.github.cosmos.atom", AuditAction.SEARCH, DataClass.READ_GENERAL, "", 4, true),
+        AuditEntry(1, now - DAY, "io.github.cosmos.atom", AuditAction.REFUSED, DataClass.READ_SENSITIVE, "", 0, false),
+        // the first opening by a version with the extras (D302): one row each, which extra and why
+        AuditEntry(0, now - 2 * DAY, "engram", "extra_set", "none", "matters=off;was=unused", 0, true),
     )
 
     /** A new memory: every source off, nothing kept, no other app allowed or asking, nothing in the log. */
@@ -88,6 +98,7 @@ object SettingsFakes {
         ),
         callers = listOf(AppCaller("com.example.notes", 3, 9)),
         audit = listOf(AuditEntry(5, now - 2 * HOUR, "com.example.notes", AuditAction.GET, DataClass.READ_SENSITIVE, "", 1, true)),
+        access = listOf(AuditEntry(5, now - 2 * HOUR, "com.example.notes", AuditAction.GET, DataClass.READ_SENSITIVE, "", 1, true)),
     )
 
     /** Every source Android may allow is allowed. */
