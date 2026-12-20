@@ -97,6 +97,44 @@ class AiProtocolTest {
         assertEquals(AiWhere.CLOUD, assertIs<AiOutcome.Err>(r).error.where)
     }
 
+    @Test fun aCloudAnswerIsShownOnlyWhenTheRequestAllowedTheCloud() {
+        val cloud = ok("""{"v":1,"text":"x","model":"m","where":"cloud","citations":[]}""")
+        assertEquals(AiErrorKind.PRIVACY_BROKEN, assertIs<AiOutcome.Err>(answer(cloud, privacy = AiPrivacy.ON_DEVICE_ONLY)).error.kind)
+        val a = assertIs<AiOutcome.Ok<AiAnswer>>(answer(cloud, privacy = AiPrivacy.ALLOW_CLOUD)).value
+        assertEquals(AiWhere.CLOUD, a.where)
+        // an on-device answer is fine either way
+        val local = ok("""{"v":1,"text":"x","model":"m","where":"on_device","citations":[]}""")
+        assertIs<AiOutcome.Ok<AiAnswer>>(answer(local, privacy = AiPrivacy.ALLOW_CLOUD))
+    }
+
+    @Test fun thePrivacySentFollowsTheSwitch() {
+        val items = listOf(aiItem("g", "flight friday 9:40"))
+        fun privacyOf(settings: AiSettings): String {
+            val plan = assertIs<AiOutcome.Ok<AiPlan>>(AiFlow.plan(AiTask.ANSWER, items, settings, "flight?")).value
+            val a = json.parseToJsonElement(plan.request).jsonObject["params"]!!.jsonObject["arguments"]!!.jsonObject
+            assertEquals(plan.privacy.wire, a["privacy"]!!.jsonPrimitive.content)
+            return plan.privacy.wire
+        }
+        assertEquals("on_device_only", privacyOf(AiSettings(on = true)))
+        assertEquals("allow_cloud", privacyOf(AiSettings(on = true, allowCloud = true)))
+        assertFalse(AiSettings().allowCloud, "off until the person turns it on")
+        // what may be sent does not change with it: a sensitive item, a call and a stay never go
+        val call = aiItem("c", "Asha Rao, 2 min", kind = ItemKind.CALL, source = CaptureSource.CALL_LOG)
+        val never = listOf(aiItem("s", "OTP 482913", Sensitivity.SENSITIVE), call)
+        assertEquals(AiErrorKind.NOTHING_TO_SEND, assertIs<AiOutcome.Err>(AiFlow.plan(AiTask.ANSWER, never, AiSettings(on = true, allowCloud = true), "?")).error.kind)
+    }
+
+    @Test fun idsWrittenIntoTheTextAreTakenOutAndReadFromCitationsOnly() {
+        val r = answer(ok("""{"v":1,"text":"Your flight is Friday 9:40 [n1].\nPay ₹500 by 20 Dec [n1, n2] [b]","where":"on_device","citations":["a"]}"""))
+        val a = assertIs<AiOutcome.Ok<AiAnswer>>(r).value
+        assertEquals("Your flight is Friday 9:40.\nPay ₹500 by 20 Dec", a.text)
+        assertEquals(listOf("a"), a.citations, "only what citations names, not the ids in the text")
+        // a bracket of ordinary words, or one naming an id that was not sent, stays
+        assertEquals("Read [chapter 2] and [x9]", AiProtocol.stripIds("Read [chapter 2] and [x9]", listOf("a")))
+        assertEquals("Ask a", AiProtocol.stripIds("Ask a [a]", listOf("a")))
+        assertEquals("[ ] stays", AiProtocol.stripIds("[ ] stays", listOf("a")))
+    }
+
     @Test fun missingOrOddFieldsAreABadResponse() {
         for (r in listOf(
             ok("""{"v":1,"text":"","where":"on_device"}"""),

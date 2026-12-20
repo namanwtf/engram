@@ -27,11 +27,13 @@ enum class AiTask(val wire: String, val maxOutputChars: Int, val audit: String =
 }
 
 /**
- * What a request lets the provider use. Engram asks only for `on_device_only` (D370): the addendum's `allow_cloud` is never sent, so a
- * capture never leaves the phone through the AI role.
+ * What a request lets the provider use (D418, after D370). `on_device_only` unless the person turned on "Let Atom use a cloud model":
+ * then `allow_cloud`, and Atom may use the model picked there, a cloud model included. Sensitive items, calls and stays are
+ * never sent either way ([AiEligibility]).
  */
 enum class AiPrivacy(val wire: String) {
-    ON_DEVICE_ONLY("on_device_only");
+    ON_DEVICE_ONLY("on_device_only"),
+    ALLOW_CLOUD("allow_cloud");
 
     companion object { fun parse(s: String?): AiPrivacy? = entries.firstOrNull { it.wire == s } }
 }
@@ -45,10 +47,13 @@ enum class AiWhere(val wire: String) {
 }
 
 /**
- * "Use Atom's AI" in Settings > AI and reading (D370): on, unless the person switched it off. On, requests go to Atom's on-device model
- * only; there is no cloud mode and no separate switch for personal items any more.
+ * Settings > AI and reading. [on]: "Use Atom's AI" (D370), on unless the person switched it off. [allowCloud]: "Let Atom use a cloud
+ * model" (D418), off until the person turns it on; off, every request is `on_device_only`, on, `allow_cloud`. It changes where
+ * Atom may run the model, never what may be sent: sensitive items, calls and stays never go.
  */
-data class AiSettings(val on: Boolean = false)
+data class AiSettings(val on: Boolean = false, val allowCloud: Boolean = false) {
+    val privacy: AiPrivacy get() = if (allowCloud) AiPrivacy.ALLOW_CLOUD else AiPrivacy.ON_DEVICE_ONLY
+}
 
 /** One entry of the request's `data` block: untrusted captured text, which the provider must treat as quoted material. */
 data class AiDataItem(val id: String, val kind: String, val text: String, val time: Long? = null, val truncated: Boolean = false)
@@ -58,8 +63,8 @@ data class AiDataItem(val id: String, val kind: String, val text: String, val ti
  *  - nothing while "Use Atom's AI" is off;
  *  - never an item of the `sensitive` class (one-time codes, bank and card details, health; also a picture whose read text is sensitive);
  *  - never a call or a stay ([LocalOnly], D142);
- *  - everything else, what other people wrote and work included, since every request is `on_device_only` (the owner's decision): the
- *    text goes to a model on this phone and Atom keeps nothing of it.
+ *  - everything else, what other people wrote and work included: to Atom's on-device model, or, once the person allowed it (D418),
+ *    to the model they picked in Atom, cloud included. Where it runs is the switch's choice; what may go is this rule's alone.
  */
 object AiEligibility {
     /**

@@ -189,18 +189,19 @@ object AiProtocol {
 
     /**
      * Checks an `ai.generate` answer against what was asked: the text must be there (it is cut to [maxChars] and cleaned), `where` must be
-     * one of the two words and must be `on_device` (every request is `on_device_only`, D370), and only ids from [sent] are kept as
-     * citations. [privacy] is kept for the call's shape; it can only be on-device.
+     * one of the two words, and `on_device` when the request was `on_device_only` (D370; a cloud answer is allowed only when [privacy] is
+     * `allow_cloud`, D418). Only ids from [sent] are kept as citations, read from `citations` alone, never from the text: ids the model
+     * wrote into its text in brackets ("... at 9:40 [n1]") are taken out of it ([stripIds]).
      */
     fun parseGenerate(response: String, id: Int, sent: List<String>, privacy: AiPrivacy, maxChars: Int): AiOutcome<AiAnswer> {
         val r = result(response, id)
         if (r is AiOutcome.Err) return r
         val o = (r as AiOutcome.Ok).value
-        val text = o.str("text")?.let(::clean)?.trim().orEmpty()
+        val text = o.str("text")?.let(::clean)?.let { stripIds(it, sent) }?.trim().orEmpty()
         if (text.isEmpty()) return AiOutcome.Err(AiErrorKind.BAD_RESPONSE)
         val where = AiWhere.parse(o.str("where")) ?: return AiOutcome.Err(AiErrorKind.BAD_RESPONSE)
-        // every request is on_device_only (D370): an answer from anywhere else is not shown
-        if (where != AiWhere.ON_DEVICE) return AiOutcome.Err(AiError(AiErrorKind.PRIVACY_BROKEN, where = where))
+        // an on_device_only request answered from anywhere else is not shown (D370); allow_cloud lets the cloud answer (D418)
+        if (where != AiWhere.ON_DEVICE && privacy != AiPrivacy.ALLOW_CLOUD) return AiOutcome.Err(AiError(AiErrorKind.PRIVACY_BROKEN, where = where))
         val named = (o["citations"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }.distinct()
         val known = sent.toSet()
         val citations = sent.filter { it in named }
@@ -210,6 +211,23 @@ object AiProtocol {
     }
 
     private fun JsonObject.str(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+
+    /** A bracket holding only ids, "[n1]" or "[n1, n3]", with the spaces before it. */
+    private val ID_BRACKET = Regex("""[ \t]*\[([^\[\]\n]{1,200})]""")
+    private val NUMBERED_ID = Regex("""n[0-9]{1,3}""")
+
+    /**
+     * [text] without the brackets of ids the provider's model may write into it (Atom's model can end a line with them): a bracket
+     * is taken out only when every entry in it is an id that was sent, or Atom's own `n1`-style label, so a bracket of ordinary words
+     * stays. The ids themselves are read from `citations` only.
+     */
+    internal fun stripIds(text: String, sent: List<String>): String {
+        val known = sent.toHashSet()
+        return ID_BRACKET.replace(text) { m ->
+            val parts = m.groupValues[1].split(',').map { it.trim() }
+            if (parts.isNotEmpty() && parts.all { it in known || NUMBERED_ID.matches(it) }) "" else m.value
+        }
+    }
 
     /**
      * Drops what must not reach the screen from a provider's text: control characters (tabs and new lines stay) and the Unicode

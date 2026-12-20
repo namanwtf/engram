@@ -29,15 +29,16 @@ object AiFlow {
     const val CALL_ID = 2
 
     /**
-     * Every request is `on_device_only` (D370): the provider must use a model on this phone or refuse (`cloud_refused`, shown as Atom
-     * not being set up for on-device AI). Only items [AiEligibility] allows are packed.
+     * A request is `on_device_only` (D370: the provider must use a model on this phone or refuse with `cloud_refused`) unless the person
+     * turned on "Let Atom use a cloud model" (D418: `allow_cloud`, the model they chose in Atom, wherever it runs). Only items [AiEligibility] allows are packed, whatever
+     * the privacy.
      */
     fun plan(task: AiTask, items: List<Item>, settings: AiSettings, question: String? = null, deadlineMs: Long = AiProtocol.DEADLINE_MS): AiOutcome<AiPlan> {
         if (!settings.on) return AiOutcome.Err(AiErrorKind.OFF)
         val usable = items.filter { AiEligibility.mayUse(it, settings) }
         val packed = AiPacker.pack(usable.map(AiEligibility::dataOf))
         if (packed.items.isEmpty()) return AiOutcome.Err(AiErrorKind.NOTHING_TO_SEND)
-        val privacy = AiPrivacy.ON_DEVICE_ONLY
+        val privacy = settings.privacy
         val request = AiProtocol.generateRequest(CALL_ID, task, question, packed.items, privacy, deadlineMs) ?: return AiOutcome.Err(AiErrorKind.TOO_LARGE)
         return AiOutcome.Ok(AiPlan(task, privacy, CALL_ID, request, packed, items.size - packed.items.size, settings))
     }
