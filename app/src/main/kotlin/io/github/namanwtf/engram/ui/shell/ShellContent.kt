@@ -20,6 +20,8 @@ import io.github.namanwtf.engram.ui.brief.BriefNav
 import io.github.namanwtf.engram.ui.brief.BriefScreen
 import io.github.namanwtf.engram.ui.home.HomeScreen
 import io.github.namanwtf.engram.ui.item.ItemDetailScreen
+import io.github.namanwtf.engram.ui.memory.MemoryScreen
+import io.github.namanwtf.engram.ui.memory.NoteScreen
 import io.github.namanwtf.engram.ui.settings.SettingsList
 import io.github.namanwtf.engram.ui.settings.SettingsPage
 import io.github.namanwtf.engram.ui.settings.SettingsPageScreen
@@ -29,7 +31,7 @@ import io.github.namanwtf.engram.ui.state.SessionModels
 import io.github.namanwtf.engram.ui.theme.Spacing
 
 /**
- * The list side: Home, or the list of Settings pages. The highlighted row is the one that was picked. [onAdd]: Home's "Add";
+ * The list side: Home, the list of Settings pages, or the new Memory screen (D419). The highlighted row is the one that was picked. [onAdd]: Home's "Add";
  * [onHoldAdd]: "Add" held and let go (D291).
  */
 @Composable
@@ -55,6 +57,15 @@ fun ListContent(models: SessionModels, nav: NavState, onAdd: () -> Unit = {}, on
             onOpen = { nav.select(Detail.Settings(it)) },
             onBack = { nav.go(Dest.HOME) },
         )
+        // the new Memory screen (D419), beside Home until a later change makes it the start screen
+        Dest.MEMORY -> MemoryScreen(
+            models = models,
+            selectedNoteId = (first as? Detail.Note)?.id,
+            onOpenNote = { nav.select(Detail.Note(it)) },
+            onBack = { nav.go(Dest.HOME) },
+            onAdd = onAdd,
+            onHoldAdd = onHoldAdd,
+        )
     }
 }
 
@@ -71,8 +82,16 @@ fun DetailContent(models: SessionModels, nav: NavState, top: Detail, showBack: B
                 onGone = { nav.back() },
             )
             is Detail.Brief -> BriefPane(models, nav, top, showBack)
+            // a name on a note searches the Memory screen for it, with the note closed
+            is Detail.Note -> NoteScreen(
+                noteId = top.id, model = models.item, onBack = if (showBack) back else null,
+                onSearch = { name -> models.memory.search.query = name.trim(); models.ai.queryChanged(name.trim()); nav.openMemory() },
+                onGone = { nav.back() },
+            )
             // a Settings page always has a way back to the list (on a wide screen the list is beside it, and back still closes it)
-            is Detail.Settings -> SettingsPageScreen(top.page, models, onBack = if (showBack) back else null, onOpenPage = { nav.push(Detail.Settings(it)) })
+            is Detail.Settings -> SettingsPageScreen(
+                top.page, models, onBack = if (showBack) back else null, onOpenPage = { nav.push(Detail.Settings(it)) }, onOpenMemory = nav::openMemory,
+            )
         }
     } }
 }
@@ -112,7 +131,13 @@ private fun pageOf(page: String): SettingsPage = when (page) {
 fun DetailPlaceholder(dest: Dest) {
     Box(Modifier.fillMaxSize().padding(Spacing.l), contentAlignment = Alignment.Center) {
         Text(
-            stringResource(if (dest == Dest.HOME) R.string.pane_empty_home else R.string.pane_empty_settings),
+            stringResource(
+                when (dest) {
+                    Dest.HOME -> R.string.pane_empty_home
+                    Dest.SETTINGS -> R.string.pane_empty_settings
+                    Dest.MEMORY -> R.string.memory_pane_empty
+                },
+            ),
             style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
         )
     }

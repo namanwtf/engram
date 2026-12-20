@@ -2,6 +2,7 @@ package io.github.namanwtf.engram.ui.settings
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -18,18 +19,20 @@ import io.github.namanwtf.engram.ui.state.ExtrasState
 
 /** Settings, Extras (D300, D301): the models' side of [ExtrasContent]. */
 @Composable
-fun ExtrasScreen(model: ExtrasModel, onBack: (() -> Unit)?, onOpenPage: (SettingsPage) -> Unit) {
+fun ExtrasScreen(model: ExtrasModel, onBack: (() -> Unit)?, onOpenPage: (SettingsPage) -> Unit, onOpenMemory: () -> Unit = {}) {
     val state by model.state.collectAsStateWithLifecycle()
-    ExtrasContent(state, model::setBriefs, model::setMatters, onBack, onOpenPage)
+    ExtrasContent(state, model::setBriefs, model::setMatters, onBack, onOpenPage, onOpenMemory)
 }
 
 /**
  * One switch per extra, each with a line of what it does; while one is on, a row under it opens its own settings. Off for a new
- * memory; off, it has no screen anywhere and no effect, and what it knows stays (the footnote says so).
+ * memory; off, it has no screen anywhere and no effect, and what it knows stays (the footnote says so). Under them, a row that opens
+ * the new Memory screen (D419), built beside Home until it replaces it.
  */
 @Composable
 fun ExtrasContent(
     state: ExtrasState, onBriefs: (Boolean) -> Unit, onMatters: (Boolean) -> Unit, onBack: (() -> Unit)?, onOpenPage: (SettingsPage) -> Unit,
+    onOpenMemory: () -> Unit = {},
 ) {
     LazyTitlePage(title = stringResource(R.string.settings_extras), onBack = onBack) {
         item(key = "briefs") {
@@ -51,5 +54,13 @@ fun ExtrasContent(
             }
         }
         item(key = "foot") { Footnote(stringResource(R.string.extras_foot)) }
+        item(key = "memory") {
+            SettingsGroup {
+                ArrowRow(
+                    title = stringResource(R.string.extras_memory), summary = stringResource(R.string.extras_memory_body),
+                    icon = Icons.Outlined.Inventory2, onClick = onOpenMemory,
+                )
+            }
+        }
     }
 }

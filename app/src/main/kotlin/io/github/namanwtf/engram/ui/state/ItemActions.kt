@@ -41,6 +41,8 @@ interface ItemActions {
     /** How many captures "Forget this person" with its switch on would forget; null while it cannot be read (locked). */
     suspend fun capturesOf(personId: String): Int? = null
     fun setSensitivity(id: String, s: Sensitivity)
+    /** "Pin" and "Unpin" on the Note screen (D419): the note comes first on the Memory screen. Nothing else reads a pin yet. */
+    fun setPinned(id: String, pinned: Boolean) {}
     fun clearDue(id: String)
     /** The edit sheet: the person's title, one-line summary and text (D103: a title or summary they write is never replaced). */
     fun saveEdit(item: Item, title: String, summary: String, text: String)

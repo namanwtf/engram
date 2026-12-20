@@ -119,12 +119,12 @@ fun SettingsList(selected: SettingsPage?, onOpen: (SettingsPage) -> Unit, onBack
 
 /** One page of Settings. [onOpenPage]: another page, opened from this one (AI and reading links to the reading files). */
 @Composable
-fun SettingsPageScreen(page: SettingsPage, models: SessionModels, onBack: (() -> Unit)?, onOpenPage: (SettingsPage) -> Unit = {}) {
+fun SettingsPageScreen(page: SettingsPage, models: SessionModels, onBack: (() -> Unit)?, onOpenPage: (SettingsPage) -> Unit = {}, onOpenMemory: () -> Unit = {}) {
     when (page) {
         SettingsPage.BACKUP -> BackupScreen(models, onBack)
         SettingsPage.RUNNING -> SetupScreen(models.setup, onBack, onOpenPage)
         SettingsPage.MATTERS -> MattersScreen(models.matters, onBack)
-        SettingsPage.EXTRAS -> ExtrasScreen(models.extras, onBack, onOpenPage)
+        SettingsPage.EXTRAS -> ExtrasScreen(models.extras, onBack, onOpenPage, onOpenMemory)
         SettingsPage.BRIEFS -> BriefSettingsScreen(models.brief, onBack, onOpenSetup = { onOpenPage(SettingsPage.RUNNING) })
         SettingsPage.SCREENSHOTS -> ScreenshotsScreen(models.shots, onBack)
         SettingsPage.AI_READING -> AiReadingScreen(models.ai, models.controller.models, onBack, onOpenPage)

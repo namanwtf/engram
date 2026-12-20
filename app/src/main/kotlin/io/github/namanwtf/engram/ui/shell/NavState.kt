@@ -12,8 +12,11 @@ import androidx.compose.runtime.setValue
 import io.github.namanwtf.engram.ui.settings.SettingsPage
 import java.time.LocalDate
 
-/** Two places only (D102): Home, and Settings behind the gear. */
-enum class Dest { HOME, SETTINGS }
+/**
+ * Two places (D102): Home, and Settings behind the gear. And, beside them while it is built (D419), the new Memory screen: opened from
+ * Settings, Extras; back from it is Home.
+ */
+enum class Dest { HOME, SETTINGS, MEMORY }
 
 /**
  * What is open beside or over the list: a memory, a Settings page or a brief. Only ids and a date, so it can be saved and restored.
@@ -25,12 +28,15 @@ sealed interface Detail {
     data class Settings(val page: SettingsPage) : Detail
     /** The morning brief or the night review (D164): [kind] is its wire name, [date] its date; both null for the brief of now. */
     data class Brief(val kind: String? = null, val date: LocalDate? = null) : Detail
+    /** A note opened from the Memory screen (D419): the new Note screen, beside the capture page that stays. */
+    data class Note(val id: String) : Detail
 }
 
 internal fun Detail.encode(): String = when (this) {
     is Detail.Item -> "i:$id"
     is Detail.Settings -> "s:${page.name}"
     is Detail.Brief -> "b:" + (if (kind != null && date != null) "$kind:$date" else "")
+    is Detail.Note -> "n:$id"
 }
 
 /**
@@ -39,6 +45,7 @@ internal fun Detail.encode(): String = when (this) {
  */
 internal fun decodeDetail(s: String): Detail? = when {
     s.startsWith("i:") && s.length > 2 -> Detail.Item(s.substring(2))
+    s.startsWith("n:") && s.length > 2 -> Detail.Note(s.substring(2))
     s.startsWith("s:") -> SettingsPage.entries.firstOrNull { it.name == s.substring(2) }?.let { Detail.Settings(it) }
     s.startsWith("b:") -> {
         val rest = s.substring(2)
@@ -93,6 +100,9 @@ class NavState(initialDest: Dest, initialStack: List<Detail>) {
 
     /** Open a memory from anywhere (a reminder, a jump): it lands on Home with that memory open. */
     fun openItem(id: String) { dest = Dest.HOME; select(Detail.Item(id)) }
+
+    /** The Memory screen (D419), with nothing open. */
+    fun openMemory() = go(Dest.MEMORY)
 
     /** Open a Settings page from anywhere (the Home backup card opens Backup). */
     fun openSettings(page: SettingsPage) { dest = Dest.SETTINGS; select(Detail.Settings(page)) }

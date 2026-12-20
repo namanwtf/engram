@@ -48,6 +48,24 @@ class NavStateTest {
         for (gone in listOf("p:p1", "l:", "d:2026-12-11", "d:2026-12-11:e1")) assertNull(decodeDetail(gone), gone)
     }
 
+    @Test fun theMemoryScreenAndANoteRoundTripAndBackLeadsHome() {
+        // D419: the Memory screen beside Home, a note opened from it; only the note's id is saved
+        val n = NavState(Dest.MEMORY, listOf(Detail.Note("n1")))
+        assertEquals(listOf("MEMORY", "n:n1"), save(n))
+        val back = restore(save(n))!!
+        assertEquals(Dest.MEMORY, back.dest)
+        assertEquals(listOf<Detail>(Detail.Note("n1")), back.stack.toList())
+        assertNull(decodeDetail("n:"), "a note with no id is dropped")
+        assertTrue(back.back(), "back closes the note")
+        assertEquals(Dest.MEMORY, back.dest)
+        assertTrue(back.back(), "then back leaves Memory")
+        assertEquals(Dest.HOME, back.dest)
+        val opened = NavState(Dest.SETTINGS, listOf(Detail.Settings(SettingsPage.EXTRAS)))
+        opened.openMemory()
+        assertEquals(Dest.MEMORY, opened.dest)
+        assertTrue(opened.stack.isEmpty())
+    }
+
     @Test fun malformedDetailsAreDroppedNotFatal() {
         val back = restore(listOf("SETTINGS", "i:", "p:", "x:1", "", "s:", "s:NOPE", "i:ok", "nonsense", "i:also-ok", "s:BACKUP"))!!
         assertEquals(Dest.SETTINGS, back.dest)

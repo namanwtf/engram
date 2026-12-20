@@ -14,6 +14,8 @@ class SessionModels(val controller: AppController, val scope: CoroutineScope) {
     val home = HomeModel(controller, scope)
     val search = SearchModel(controller, scope)
     val item = ItemModel(controller, scope)
+    /** The new Memory screen (D419), built beside Home: its lists and its own search. */
+    val memory = MemoryModel(controller, scope)
     val privacy = PrivacyModel(controller, scope)
     val export = ExportModel(controller, scope)
     val backup = BackupModel(controller, scope)

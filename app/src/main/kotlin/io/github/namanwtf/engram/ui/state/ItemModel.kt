@@ -254,6 +254,8 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
 
     override fun setSensitivity(id: String, s: Sensitivity) = change { updateItem(id, sensitivity = s) }
 
+    override fun setPinned(id: String, pinned: Boolean) = change { this.setPinned(id, pinned) } // the store's, not this model's
+
     override fun clearDue(id: String) = change { updateItem(id, clearDue = true) }
 
     /** The decrypted bytes of an attachment, in memory only (for playing a voice note). Null when locked or gone. */

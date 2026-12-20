@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Memory screen and the Note screen (D419), built beside Home while the seven screens of the plan are made. -->
+<resources>
+    <string name="memory_title">Memory</string>
+    <string name="memory_search_clear">Clear search</string>
+    <string name="memory_ask">Ask Atom</string>
+    <string name="memory_ask_type">Type a question above, then ask Atom.</string>
+    <string name="memory_pinned">Pinned</string>
+    <string name="memory_newest">Newest</string>
+    <string name="memory_empty_title">Nothing kept yet</string>
+    <string name="memory_empty_body">Tap Add to write a note, or hold it to record one. Screenshots and what you share to Engram come here too.</string>
+    <string name="memory_pane_empty">Pick a note to read it here.</string>
+
+    <string name="note_title">Note</string>
+    <string name="note_pin">Pin</string>
+    <string name="note_unpin">Unpin</string>
+    <string name="note_pinned">Pinned</string>
+    <string name="note_ask">Ask Atom about this</string>
+    <string name="note_text">Text</string>
+    <string name="note_text_from_picture">Text from the picture</string>
+    <string name="note_links">Links</string>
+    <string name="note_link_person">Person</string>
+    <string name="note_link_place">Place</string>
+    <string name="note_link_org">Organisation</string>
+    <string name="note_link_project">Project</string>
+    <string name="note_link_search">Search for %1$s</string>
+    <string name="note_sensitive">Sensitive</string>
+    <string name="note_sensitive_body">Never sent to Atom, and never shared with any app unless you allow it.</string>
+
+    <string name="extras_memory">Try the new Memory screen</string>
+    <string name="extras_memory_body">A first look at the simpler screens to come: one search, your newest notes, and each note on its own page. Home stays as it is.</string>
+</resources>
