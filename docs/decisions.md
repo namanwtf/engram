@@ -2703,7 +2703,8 @@ bind from the provider back to Engram's Link service, during Engram's own call, 
 ## 2026-12-19 (AI and reading)
 
 **D370. Atom's AI is on-device only, with one switch (owner decision; plan PR 9, its settings half; supersedes D110's modes and
-removes D174).** The owner asked why Engram has its own AI and model options when Atom does the work, and decided: offline first,
+removes D174).** *(Amended by D418: on-device only stays the default; "Let Atom use a cloud model", off until the person turns it
+on, sends `allow_cloud`, and a cloud answer to such a request is shown.)* The owner asked why Engram has its own AI and model options when Atom does the work, and decided: offline first,
 and when Atom is set up for on-device AI, use that rather than an option of Engram's own. So every `ai.generate` asks for
 `on_device_only`; `allow_cloud` is never sent (`AiPrivacy` has no other value), and `AiMode`, `AiEligibility.mayGoToCloud`, the cloud
 confirmation, "My company allows work material in cloud AI", the "Work question" chip and the re-check of labels in `AiAudit.begin`
@@ -2715,7 +2716,8 @@ Atom's own settings, with its note. Old audit rows that say `allow_cloud` or `mo
 instrumented `AiClientInstrumentedTest` (always `on_device_only`, a cloud answer refused, `cloud_refused` handled, a sensitive item
 and a call or a stay never sent; compiled, not run here).
 
-**D371. What may go: everything but sensitive items, calls and stays (owner decision; adjusts D114).** The owner allowed personal
+**D371. What may go: everything but sensitive items, calls and stays (owner decision; adjusts D114).** *(Amended by D418: what may
+go is unchanged, but with "Let Atom use a cloud model" on it may go to the cloud model the person chose in Atom.)* The owner allowed personal
 captures (messages, chats, notifications) to go to Atom's on-device model, never to the cloud. `AiEligibility.mayUse` is now: the
 switch is on, the item is not `sensitive` (codes, bank, card and health details), and it is not local only (a call or a stay,
 D142). Work counts as personal, which is now the same thing, since nothing goes to a cloud model. `AiAudit.begin` still applies the
@@ -2917,7 +2919,8 @@ capture" in the activity log. No alarm, wake lock, foreground service or polling
 Not verified on a phone: a real Atom (it has no AI role yet), how long twenty requests take, and the battery used; the instrumented
 tests against the debug build's fake provider are compiled, not run (no emulator).
 
-**D391. What waits for a digest, and when one is made again.** The store's analysis (`MemoryStore.analyze`, which every capture, edit,
+**D391. What waits for a digest, and when one is made again.** *(Amended by D418: the capture is queued before any rule runs, and
+Atom's words are now in the search index and in Cosmos Link's `digest`; the last two sentences below no longer hold.)* The store's analysis (`MemoryStore.analyze`, which every capture, edit,
 reading of a picture and transcript goes through) calls `DigestWork.queueIn` in its transaction: a digest made from other words
 (`Digests.inputHash` of title, text and the text read from pictures; a voice note's transcript is its text) or with another
 template is deleted, and the capture gets a pending job of kind `digest` unless it has a current one. A capture that may not go
@@ -3396,3 +3399,71 @@ Not checked without a phone: Android's photo dialog right after Start on Android
 "Select photos" on Android 14 and later leaves Engram: it may give no lasting access to new screenshots), the count
 and the bringing-in of past screenshots on a phone with hundreds of them (how long it takes, and that it goes on after the app is
 closed and opened again), and that Home's backup card shows up the next day.
+
+## 2026-12-20 (Atom first: the digest is Atom's whole note)
+
+**D418. The digest is Atom's whole note; the rules no longer write a capture's title, summary or to-dos; what Atom writes is
+searched and served over Cosmos Link; one switch lets Atom use a cloud model (plan section 4, step 3's first PR; amends D370, D371,
+D390, D391, D392, D393 and D395).** This rewires; it deletes no rule file, card, brief, What matters or reminder code, and skips or
+quarantines no test. What changes:
+- **Atom is asked first.** `MemoryStore.analyze` queues the capture for Atom (`DigestWork.queueIn`) before any rule runs, and the
+  request carries the capture's words only, as before (D390): nothing the rules found goes with it. What Atom answers, after the
+  strict reading of D392 and D396, is what is stored and shown.
+- **The rules stop writing the digest.** `GistRules` and `CaptureDigestRules` no longer run for a capture. `auto_title` holds the
+  capture's plain first line (`PlainTitle`: its own text, else the text read from its pictures; cut to 60 characters, at a space when
+  it can; the secret title of D411 when the line would show a code; empty when the person wrote a title of their own, which wins), and
+  `auto_summary` is empty. No rule to-do is stored any more (the D314 to-dos: pay, renew, check in, a code to use). The extraction
+  rules still run, for the features that still ship on what they find (cards, briefs, What matters, reminders, the calendar and
+  people); a promise is still stored from its fact, so the follow-up card and the open loops keep working. The rules' facts no longer
+  go into the full-text row's `extra` column.
+- **Until Atom answers, and when it may not.** The person's own title wins; else the plain first line; no summary is shown (the
+  capture's page shows no Summary, not a line of the text dressed as one; a list row still shows the next line of the text under the
+  title, as text); no to-do but the person's own. A sensitive capture, a call and a stay keep this plain form for good (they are never
+  sent, D371). An answer Atom gives that the parser refuses, or three failed tries, leaves the plain form too.
+- **What was stored before.** Nothing is migrated. A title, summary or open to-do the rules stored before this build stays until the
+  capture is analysed again (an edit, a reading of a picture, a restore), and then goes. A rules' to-do the person ticked off, edited
+  or deleted stays as it is (`Graph.keepTicked` puts a ticked one back when no rule makes it again), and so does every to-do the
+  person wrote.
+- **Atom's words are searched (replaces D391's last two sentences).** The `extra` column of a capture's full-text row holds Atom's
+  current title, summary and the to-dos Atom gave it that the person did not reject (`MemoryStore.atomWords`), written when the
+  digest is stored (`indexDigest`) and at every analysis; a capture marked sensitive, by an edit or by hand, loses them from the index
+  at once, with the digest. The vectors are made as before and do not hold Atom's words.
+- **Atom's digest on Cosmos Link.** An item of `memory.search` and `memory.get` gains an optional `digest` object,
+  `{"title", "summary", "todos": [...], "by": "atom", "model"}`, only when Atom made a current digest and the item may be shared
+  (never a sensitive item, a call or a stay: they have none, and the field is left out for them even if a row were there). It is
+  additive: the item's `title` stays the person's own, `v` stays 1, and a client that does not know the field ignores it. It is read
+  under the same grants as the item's text, which it is made from.
+- **One switch for the cloud (owner decision of D414; amends D370 and D371).** Settings > AI and reading has "Let Atom use a cloud
+  model" under "Use Atom's AI", shown while that is on, off for every install and after an update (`AppPrefs.aiAllowCloud`, plain
+  preferences, cleared with the vault). Off, every request is `on_device_only`, as D370 said. On, it is `allow_cloud`: Atom may use
+  the model the person chose in Atom, a cloud one included, and an answer whose `where` is `cloud` is shown and kept (for an
+  `on_device_only` request it is still refused, `privacy_broken`). With it on, an Atom that lists no model on the phone is still
+  asked (`AiClient.batch(allowCloud)`). It changes where Atom may run the model, never what may go: sensitive items, calls and stays
+  are never sent either way (`AiEligibility.mayUse` is unchanged). A change stops the requests made under the old setting (the
+  digest queue lets its run go, gives the try back, and starts again with what is left of the opening's twenty, `DigestQueue.restart`)
+  and is an audit row `ai_setting` with `allow_cloud=on` or `allow_cloud=off`.
+- **Where it ran is said.** A digest Atom says it made in the cloud is kept with engine `atom_cloud` (on the phone: `atom`), and
+  `Item.atom.onDevice` tells the screens: the capture's page says "✦ Summary by Atom · in the cloud" instead of "· on this phone",
+  and an Ask answer from the cloud says "Answered by ... in the cloud". The count on AI and reading says "summarised by Atom", true
+  either way. Link's `by` stays `atom`.
+- **Ids in the text.** Atom reads which items an answer cites from `structuredContent.citations` only. Its model may also write the
+  ids in brackets into the text ("[n1]", "[n1, n2]"); `AiProtocol.stripIds` takes out a bracket whose every entry is an id that was
+  sent or an `n` and up to three digits, before the text is parsed, shown or stored. A bracket of ordinary words stays.
+- **How long Engram waits.** A digest request gives Atom `deadline_ms` 60 000 (`DigestWork.DEADLINE_MS`, the most the contract
+  allows; Atom applies it to each model call), and Engram waits 130 seconds for the answer (`DigestWork.WAIT_MS`), since Atom may make
+  a second call (its retry when an answer cites no sent id). The capture stays claimed by its counted try (`beginJob`) for the whole
+  wait, and the queue runs one request at a time, so it is never asked about twice at once; it is not given up on before 130 seconds
+  unless Engram leaves the foreground, locks or a switch changes (then its try is given back). A batch may now hold the binding up to
+  `AiClient.BATCH_HOLD_MS` = 45 minutes (twenty waits of 130 seconds and the set-up); it still ends when its requests are done or the
+  moment Engram goes to the background or locks. Requests made by a tap are unchanged (45 seconds, D370).
+Found while checking the cards (not changed here): Atom's to-dos have no fact, so `CommitmentFacts.PROMISE_OR_HAND` (`extraction_id
+IS NULL`) takes them as written by hand. Each is an open loop of the person's ("You said you would ...") at once, and after two days
+a follow-up card, "Follow up: <to-do>", "noted 2 days ago", which `cards.list` gives other apps. This has been so since Atom's to-dos
+came (D393); step 3's next PR, which removes the rule-based cards and loops, settles it. Tests: `AtomFirstDigestTest`,
+`PlainTitleTest`, `LinkDigestTest`, `AiProtocolTest` (privacy both ways, a cloud answer kept only with `allow_cloud`, ids taken out),
+`DigestQueueTest.theCloudSwitchLetsARunGoAndStartsAgainOnlyAfterIt`, and `RuleTodosTest`, `GistStoreTest`, `MigrationTest` and
+`DigestsTableTest` rewritten to the new behaviour (no rule to-do or summary; the plain first line; ticked, edited and deleted rule
+to-dos kept; the rows of an older schema written as that schema wrote them). The instrumented `AiClientInstrumentedTest` still
+asks for `on_device_only` with the switch off. Not checked without a phone: a real Atom's answers to the whole-note request, its
+ids in the text and its cloud answers with `allow_cloud`, how long two model calls take, and how the new switch reads on the screen
+of a phone (the screenshots are Robolectric's).

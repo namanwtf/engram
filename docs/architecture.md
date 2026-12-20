@@ -30,9 +30,10 @@
   - `db/` `SqlDb` interface, schema and migrations.
   - `store/` `MemoryStore`: capture, event log, items, graph, corrections, forget, audit, metrics; `Todos`, the to-dos of a capture's
     page (add by hand, new words, delete, open again; D281, D282).
-  - `extract/` rules (dates in English/Hindi/Hinglish, promises, questions, bookings, people, amounts, deadlines) and
-    `CaptureDigestRules`, every capture's digest by the rules: the title (`GistRules`, D103), up to three fact lines and up to five
-    to-dos (D310 to D314).
+  - `extract/` rules (dates in English/Hindi/Hinglish, promises, questions, bookings, people, amounts, deadlines), still run for
+    the cards, briefs, What matters, reminders, calendar and people. `CaptureDigestRules` and `GistRules` (D103, D310 to D314) no
+    longer write a capture's title, summary or to-dos (D418): Atom does, and until it has, `model/PlainTitle` stores the capture's
+    plain first line.
   - `search/` tokenizer, hashing embedder, vector index, hybrid ranking (full text + vectors + recency + graph).
   - `cards/` card generation with reasons.
   - `link/` Cosmos Link JSON-RPC handler, trust policy, tools.
@@ -63,13 +64,16 @@
   bound provider service. The parts of a capture source that decide something are plain Kotlin in `:app` too, tested on the JVM:
   `NotificationRules` (what a notification becomes, or why it is skipped) and `PermissionFlow` (the guided request for an access).
 - Atom's AI: `:app` `link/AiClient` finds Atom's provider service, checks it, binds it for one request off the main thread and
-  unbinds; every request is `on_device_only` (D370). `ui/state/AiModel` holds the one switch "Use Atom's AI", the status shown on
+  unbinds; every request is `on_device_only` (D370) unless the person turned on "Let Atom use a cloud model" (`allow_cloud`, D418).
+  `ui/state/AiModel` holds the switches "Use Atom's AI" and "Let Atom use a cloud model", the status shown on
   Settings > AI and reading (`ui/settings/AiReadingScreen`, D373) and the running request (Ask on search, Draft reply and Summarize
   on cards, offered only with the switch on and Atom on the phone); answers live only in memory unless saved as a note. "Open in Atom" is an explicit share intent. Atom does not offer the
   role yet, so only the share works end to end. A fake provider for instrumented tests is in the debug source set only.
-  Atom's digests of captures (D390 to D395): `:core` `ai/DigestWork` (what waits, the request, the strict `ai/DigestParser`, writing
-  the digest and Atom's to-dos) and `:app` `ai/DigestQueue`, which runs it while Engram is unlocked and in the foreground with the
-  switch on, at most 20 requests per opening, over one `AiClient.batch` binding that is let go on background or lock.
+  Atom's digests of captures (D390 to D395, D418): `:core` `ai/DigestWork` (what waits, the request, the strict `ai/DigestParser`,
+  writing the digest and Atom's to-dos, and indexing them for search) and `:app` `ai/DigestQueue`, which runs it while Engram is
+  unlocked and in the foreground with the switch on, at most 20 requests per opening, over one `AiClient.batch` binding that is let
+  go on background or lock. A capture is queued by `MemoryStore.analyze` before any rule runs; what Atom writes is the capture's
+  title, summary and to-dos on the screen, in the full-text row's `extra` column, and in Cosmos Link's optional item `digest`.
 - What matters: `:app` `ui/state/MattersModel` and `ui/matters/MattersScreen` (Settings > "What matters to me"); `HomeModel` ranks
   For you with `Ranker` and keeps each thing's candidate for "Not important" and "More like this"; `ui/home/Why` words the reasons.
 - First run and health: `:app` `ui/state/OnboardingModel` ("Start", then Android's photo request through
@@ -133,7 +137,8 @@ place. `LocalOnly` keeps both out of Cosmos Link and the AI role (D142). Pauses 
 ## Data model (v1)
 
 `events` (append-only; a re-import adds an `update` entry), `items` (with `source_key`, `source_hash` since schema 2; `auto_title`,
-`auto_summary`, `gist_v` made by the rules and the person's own `summary` since schema 5),
+`auto_summary`, `gist_v` and the person's own `summary` since schema 5; since D418 `auto_title` is the plain first line and
+`auto_summary` stays empty),
 `source_tombstones` (schema 2), `transcripts` (schema 3: the origin of a voice note's text), `calls`, `places`, `stays` (schema 6), `attachments`, `extractions`, `entities`, `entity_aliases`, `links`, `commitments`,
 `embeddings`, `items_fts`, `cards`, `audit`, `capture_consents`, `link_consents`, `metrics`, `jobs`, `meta`, `image_expiry`
 (schema 8: a screenshot's full image kept on purpose or removed, D190, D193). Every derived row
@@ -166,7 +171,9 @@ shows "Image removed on <date>; text kept" (`ImageExpiry.state`).
 
 Candidates: FTS5 (BM25, unicode61 with diacritics removed, plus a trigram-ish prefix match for Hinglish spelling variants) and
 cosine similarity over in-memory vectors. Fusion: reciprocal rank fusion, then a recency boost and a boost for items linked to
-entities named in the query. Each result carries a snippet and the reason it matched.
+entities named in the query. Each result carries a snippet and the reason it matched. The full-text row holds the item's text and
+the text read from its pictures, its titles and the person's summary, and (`extra`, D418) what Atom wrote of it: its digest's title
+and summary and Atom's to-dos; the facts the rules found are no longer in it. The vectors are made as before.
 
 ## Attention budget
 

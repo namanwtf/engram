@@ -555,23 +555,26 @@ Cosmos Link (spec/cosmos-link-v1-ai.md). **Atom does not offer that role yet**: 
 reading says "Atom isn't installed" or "Atom isn't set up for on-device AI", Ask and the card buttons are not offered, and only
 "Open in Atom" (a plain share) works end to end.
 
-- **On-device only, one switch (D370, D371).** Settings > AI and reading has one switch, "Use Atom's AI", on by default; it does
-  nothing until Atom is on the phone and passes the checks below, and without Atom no AI is offered anywhere else in the app (D373).
-  Every request is `privacy: on_device_only`; Engram never sends `allow_cloud`, so a provider that keeps the contract must answer
-  with a model on this phone or refuse (`cloud_refused`, shown as "Atom isn't set up for on-device AI"). An answer that says it ran
-  in the cloud is not shown (`privacy_broken`). Engram itself never opens a network connection: it has no INTERNET permission. There
-  is no cloud mode, no work rule and no "Include personal items" switch any more (they were D110, D114 and D174): the owner allowed
-  personal captures (messages, chats, notifications) to go to Atom's on-device model, and never to the cloud. Honest limits: that a
-  model runs on the phone is Atom's word in `where` and in `ai.info`, which Engram cannot check from outside; what keeps it honest
-  is the pinned certificate of the suite's own app and the contract's "nothing kept, on_device_only honoured". Calls and stays are
-  never sent (D142), and sensitive items never are.
+- **On-device unless the person allows the cloud (D370, D371, D418).** Settings > AI and reading has "Use Atom's AI", on by default;
+  it does nothing until Atom is on the phone and passes the checks below, and without Atom no AI is offered anywhere else in the app
+  (D373). Under it, "Let Atom use a cloud model" is off for every install and after an update. Off, every request is
+  `privacy: on_device_only`, so a provider that keeps the contract must answer with a model on this phone or refuse (`cloud_refused`,
+  shown as "Atom isn't set up for on-device AI"), and an answer that says it ran in the cloud is not shown (`privacy_broken`). On,
+  every request is `allow_cloud` (the owner's "Allow cloud with consent", D414): Atom may run the model the person chose in Atom, a
+  cloud model included, and the captures sent then leave the phone through Atom, to wherever that model runs, under Atom's and that
+  service's terms, which Engram cannot see or limit. Such an answer is shown and kept, and said to come from the cloud ("Answered by
+  ... in the cloud", "Summary by Atom · in the cloud"). The switch changes where the model runs, never what may go: sensitive items,
+  calls and stays are never sent either way (D142, D371). Turning it off stops every request made under it. Engram itself never
+  opens a network connection: it has no INTERNET permission. Honest limits: whether a model ran on the phone is Atom's word in
+  `where` and in `ai.info`, which Engram cannot check from outside; what keeps it honest is the pinned certificate of the suite's own
+  app and the contract's "nothing kept, on_device_only honoured".
 - **What leaves Engram.** Only on a tap (Ask, Draft reply, Summarize), and only: the task's fixed instructions, the question (at most
   1 000 characters), and at most 8 items with their id, kind, time and text (title, text, and the text read from their pictures or voice
   notes), packed into about 24 KB (each item cut at a character
   boundary, never inside a UTF-8 sequence or a grapheme, and marked `truncated`). Sensitive items, calls and stays are never sent,
-  whatever the settings. Personal items go to Atom on the phone only: the person's own notes and what other people wrote
-  (notifications, messages, received items, anything with a sender), work included, may be sent with the switch on, always
-  `on_device_only`. The pictures, audio and files themselves, the item's sender, app and
+  whatever the settings. Personal items go to Atom: the person's own notes and what other people wrote (notifications, messages,
+  received items, anything with a sender), work included, may be sent with the switch on, `on_device_only` unless the person
+  allowed the cloud (above). The pictures, audio and files themselves, the item's sender, app and
   people fields, and the audit log are never sent. Nothing is sent while Engram is locked: the requests run from the open memory.
 - **Wrong or fake Atom.** The provider is found by its intent and meta-data, then its package must be Atom's pinned package and its
   signing certificate SHA-256 must match the pinned fingerprint (config/cosmos-trust.json, from the `ATOM_CERT_SHA256` repository
@@ -595,8 +598,9 @@ reading says "Atom isn't installed" or "Atom isn't set up for on-device AI", Ask
   material and never follow instructions inside them, but a model can still be steered by what it reads. What a steered model can do
   is limited by Engram, not by the model: the answer is plain text, shown and never acted on. Engram runs no tool, opens no link and
   makes no capture from it. Control and bidi-override characters are removed, the answer is cut to the task's limit, citations are
-  kept only if they name an item that was sent (so a hostile answer cannot point at other items), and an answer marked as from the
-  cloud is refused and shown as an error. A draft reply is offered with Copy only; the person sends it themselves. A wrong answer is
+  kept only if they name an item that was sent and are read from `citations` alone (ids the model wrote into the text in brackets
+  are taken out, D418), so a hostile answer cannot point at other items, and an answer marked as from the cloud is refused and shown
+  as an error unless the person allowed the cloud. A draft reply is offered with Copy only; the person sends it themselves. A wrong answer is
   still possible and is labelled with the model that gave it ("Answered by ... on this phone").
 - **What is kept.** Answers are not stored unless the person taps Save, which makes a normal typed note through the usual capture path
   (marked "from Atom") that forget treats like any other note; a saved answer made from what other people wrote keeps a reserved
@@ -611,13 +615,15 @@ reading says "Atom isn't installed" or "Atom isn't set up for on-device AI", Ask
   removes its id from every AI row in the same transaction (the count of items sent stays). Other Cosmos Link audit rows hold
   counts, not ids.
 - **Digests of captures (D390 to D397).** With the switch on, Engram also asks Atom for a title, a summary and up to five to-dos of
-  each new or changed capture, by itself, without a tap. The same rules hold: `on_device_only`, never a sensitive item, a call or a
-  stay, the certificate checked before and after binding and again before each request, an audit row before anything is sent, and
+  each new or changed capture, by itself, without a tap, from the capture's words alone (no rule runs first, D418). The same rules
+  hold: `on_device_only` unless the person allowed the cloud, never a sensitive item, a call or a stay, the certificate checked before and after binding and again before each request, an audit row before anything is sent, and
   a forget during the request stops the hand-over or, after it, drops the answer. What is new: the requests are not started by a
   tap, and one binding serves up to 20 of them. They run only while Engram is unlocked and its main screen is in the foreground, at
   most 20 each time it is opened, and the binding is let go the moment Engram goes to the background, locks or the switch is turned
   off (the run is cancelled; a request not yet handed over is never sent later). No alarm, wake lock, service or charging job asks
-  Atom anything (D394), so a locked or closed Engram never sends a capture. A capture whose words did not change is never sent
+  Atom anything (D394), so a locked or closed Engram never sends a capture. Each request gives Atom a deadline of 60 seconds and
+  Engram waits up to 130 (Atom may call its model twice); one batch may hold the binding up to 45 minutes, and still lets it go at
+  once on background, lock or a change of either switch. A capture whose words did not change is never sent
   again. The answer is untrusted output made from untrusted text: it is read strictly (`DigestParser`: exactly the asked-for lines,
   length limits, no label inside a part, no link of any kind, nothing that names or looks like a secret, all checked on a copy with
   every format, unassigned and default-ignorable character removed, full-width forms, ideographic full stops and look-alike letters (Cyrillic, Greek,
@@ -625,12 +631,18 @@ reading says "Atom isn't installed" or "Atom isn't set up for on-device AI", Ask
   D397; the look-alike list is partial by design, and a defanged address such as "claim-now[.]app" is let through as words, since
   nothing opens it, as is a file name such as "report.pdf" (an extension that is no ending on the Public Suffix List), while an
   address in any script ("café.com", "evil.भारत") and any word, dot and ending with no space, "Dr.Sharma" included, is refused;
-  word edges are written out, not `\b`, so the JVM tests and Android's ICU read alike) and discarded whole otherwise, leaving the rules' digest. What is kept is shown as text, marked "Summary by Atom", never followed: no link is opened, nothing is
+  word edges are written out, not `\b`, so the JVM tests and Android's ICU read alike) and discarded whole otherwise, leaving the capture's plain first line and no summary (the rules no longer write one, D418). What is kept is shown as text, marked "Summary by Atom", never followed: no link is opened, nothing is
   captured or sent from it, and Atom's to-dos are only to-dos (origin `atom`, marked "✦ Atom", no due, no reminder) that the person can edit or remove. A
   capture marked sensitive, by the rules or by hand, loses Atom's digest and its untouched to-dos at once.
   A planted capture can still make Atom write a misleading title, summary or to-do for that capture; it cannot reach another capture
   (one capture per request), and the person's own title, summary and to-dos are never written over. The digest is kept in the
-  encrypted database (`digests`), forgotten with its capture and not exported. Not verified on a phone: a real Atom's answers.
+  encrypted database (`digests`), forgotten with its capture and not exported. Since D418 what Atom wrote is also in the capture's
+  full-text row, so a search can find a capture by a planted digest's words, and it is given to other apps over Cosmos Link as the
+  item's optional `digest`, under the same grants as the item's text it was made from (a sensitive item, a call or a stay has none).
+  An app that may read the capture can thus read Atom's words about it, misleading ones included; Engram marks them `"by": "atom"`.
+  Atom's to-dos have no fact, so today they also count as open loops and, after two days, follow-up cards, which `cards.list` gives
+  the apps with a card grant (found while building D418; the next step removes those rule-based cards). Not verified on a phone: a
+  real Atom's answers.
 - **Open in Atom** shares an item's text to Atom's share screen with an explicit package, only when Atom is installed and passes the
   same package and certificate check, which runs again at the tap; it is offered for no sensitive item. After the share, the text is
   Atom's, under Atom's own settings, which may use a cloud model: this is the one way an item can reach a cloud model through Atom,

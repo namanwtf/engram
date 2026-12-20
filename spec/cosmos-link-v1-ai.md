@@ -141,9 +141,10 @@ JSON-RPC errors as in the base contract, with `error.data` = `{"v":1,"name":"<na
 
 Engram is the first caller. This section describes it; it is not part of what a provider must do.
 
-- It asks only for `on_device_only`; it never sends `allow_cloud`. An answer whose `where` is `cloud` is not shown (Engram reads it
-  as `privacy_broken`), and `cloud_refused` or `not_available` is shown as "Atom isn't set up for on-device AI". There is no cloud
-  mode and no fallback to one.
+- It asks for `on_device_only` unless the person turned on "Let Atom use a cloud model" (off until they do, D418); then it sends
+  `allow_cloud`. For an `on_device_only` request an answer whose `where` is `cloud` is not shown (Engram reads it as
+  `privacy_broken`); for an `allow_cloud` one it is shown and said to come from the cloud. `cloud_refused` or `not_available` is
+  shown as "Atom isn't set up for on-device AI". There is no automatic fallback from one to the other.
 - One switch governs it: "Use Atom's AI" in Settings > AI and reading, on by default. With it on and Atom on the phone, Search
   offers Ask and the reply and follow-up cards offer Draft and Summarize; without Atom, nothing about AI is shown outside that page.
 - It looks for the provider only in Atom's package (and, in a debug build, Atom's debug build signed with the same debug key), checks
@@ -152,22 +153,28 @@ Engram is the first caller. This section describes it; it is not part of what a 
   AI and reading page is shown with the switch on, and on "Check again". It unbinds right after the answer, holds such a binding no
   longer than 60 seconds, and never polls.
 - It also asks for a digest of each new or changed capture (a title, a summary, and up to five to-dos), with task `summarize`, one
-  capture per request, `deadline_ms` 30 000. These requests run only while Engram is unlocked, in the foreground and the switch is
-  on, newest capture first, at most 20 each time Engram is opened. They share one binding: bind, check the certificate again,
-  `initialize`, `ai.info` (a provider that lists no `on_device` model is asked nothing), then the requests one at a time, each with
+  capture per request, its words only (no rule runs first, D418), `deadline_ms` 60 000; it waits up to 130 seconds for the answer,
+  since the provider may make a second model call within its deadline. These requests run only while Engram is unlocked, in the
+  foreground and the switch is on, newest capture first, at most 20 each time Engram is opened. They share one binding: bind, check
+  the certificate again, `initialize`, `ai.info` (a provider that lists no `on_device` model is asked nothing, unless the cloud is
+  allowed), then the requests one at a time, each with
   the certificate checked again just before it, then unbind. The binding is let go when the requests are done, and at once when
   Engram goes to the background, locks, or the switch is turned off; a request Engram stopped waiting for never sends its data later.
-  `busy`, `cloud_refused`, `approval_required`, `user_disabled`, `not_allowed`, an answer from the cloud, or a missed deadline end
+  `busy`, `cloud_refused`, `approval_required`, `user_disabled`, `not_allowed`, an answer from the cloud that was not allowed, or a missed deadline end
   the batch, and the rest wait for the next opening. There are no alarms, wake locks, background services or jobs for it.
 - The digest answer must be exactly a "Title:" line, a "Summary:" line and up to five "To-do:" lines. Anything else (a line before
   or after, a second title, a label inside a part, a link of any kind, the words of a secret, more than about 1,200 characters,
-  each checked with invisible characters removed and full-width and look-alike letters folded) is discarded whole, and Engram keeps its own rules' title, summary and to-dos. What it keeps is shown as the capture's title and
-  summary (marked "Summary by Atom") unless the person wrote their own, and the to-dos as the capture's to-dos marked "✦ Atom";
-  the person can edit or remove each. A capture whose words are unchanged is never asked about again, even when Atom's model changes.
+  each checked with invisible characters removed and full-width and look-alike letters folded) is discarded whole, and the capture
+  keeps its plain first line, no summary and no to-dos of the provider's (D418: Engram's rules no longer write them). Bracketed ids
+  the model wrote into the text ("[n1]") are taken out first; the cited ids are read from `citations` only. What it keeps is shown
+  as the capture's title and summary (marked "Summary by Atom", with where it ran) unless the person wrote their own, and the to-dos
+  as the capture's to-dos marked "✦ Atom"; the person can edit or remove each. It is also searched, and given to the apps that may
+  read the capture through Cosmos Link as the item's `digest` (spec/cosmos-link-v1.md). A capture whose words are unchanged is never
+  asked about again, even when Atom's model changes.
 - It sends only items it chose with its own search: at most 8, at most about 24 KB of text, each text cut on a character boundary
   (never inside a UTF-8 sequence or a grapheme). The person's own notes and what other people wrote (notifications, messages) may go,
-  since every request is on-device; an item of the `sensitive` class (codes, bank, card and health details) never does, and neither
-  does a call or a place.
+  on-device, or to the model the person chose in Atom once they allowed the cloud; an item of the `sensitive` class (codes, bank,
+  card and health details) never does, and neither does a call or a place, whatever the switch says.
 - `instructions` come from fixed English templates; they ask for the answer in the language of the question (English, Hindi in
   Devanagari, or Hinglish), to use only the data, to cite the ids, and to treat the data as quotations. The person's question is
   sent as `question`.

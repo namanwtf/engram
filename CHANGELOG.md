@@ -10,6 +10,11 @@
   to bring in the screenshots of the last three months that are already on the phone. The "Set up Engram" checklist and its Home
   card are gone; what keeps Engram running in the background opens from Home only when the phone stopped it. Backup words are
   offered on Home from the next day, and are always in Settings, Backup. Restore from a backup is still on the first screen.
+- With Atom's AI on, Atom now writes every capture's title, summary and to-dos from the whole note; Engram's own rules no longer
+  write them. Until Atom has, a capture shows its own title or its first line, and no summary or to-dos. What Atom wrote is found
+  by search, and apps you allowed over Cosmos Link see it next to the capture. A new switch, "Let Atom use a cloud model", off
+  until you turn it on, lets Atom answer with its cloud model; a summary written there says so. Sensitive captures, calls and
+  places are never sent.
 
 ## 0.6.1
 
