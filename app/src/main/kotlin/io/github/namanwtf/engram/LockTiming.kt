@@ -63,7 +63,7 @@ class LockTiming(private val grace: Long = SYSTEM_SCREEN_GRACE_MS) {
 
     companion object {
         const val SYSTEM_SCREEN_GRACE_MS = 120_000L
-        /** The settings pages the setup guide opens (D124): a maker's app-launch dialogs take longer than a picker. */
+        /** The settings pages "Keep Engram running" opens (D124): a maker's app-launch dialogs take longer than a picker. */
         const val SETTINGS_PAGE_GRACE_MS = 5 * 60_000L
     }
 }

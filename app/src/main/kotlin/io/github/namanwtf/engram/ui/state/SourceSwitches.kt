@@ -7,6 +7,7 @@ import io.github.namanwtf.engram.capture.CallLogSource
 import io.github.namanwtf.engram.capture.FixBuffer
 import io.github.namanwtf.engram.capture.PlacesSource
 import io.github.namanwtf.engram.capture.NotificationAccess
+import io.github.namanwtf.engram.capture.PastScreenshots
 import io.github.namanwtf.engram.capture.ScreenshotWatcher
 import io.github.namanwtf.engram.capture.SourceAccess
 import io.github.namanwtf.engram.core.model.CaptureSource
@@ -52,6 +53,22 @@ class SourceSwitches(private val c: AppController) {
             return
         }
         apply(source, on, detail)
+    }
+
+    /**
+     * Right after "Start" made a new memory (D416): Android's photo request comes next, with no explain step of Engram's (the first
+     * screen said that screenshots are kept from then on). Allowed, the screenshots source is switched on like any other grant; refused,
+     * it stays off and can be switched on in Settings, Sources. Access allowed already: kept by default (D415).
+     */
+    fun askPhotosAtStart(): FlowAction {
+        val source = CaptureSource.SCREENSHOT
+        if (current != null) return FlowAction.NONE
+        if (SourceAccess.granted(c.app, source)) { keepScreenshotsByDefault(); return FlowAction.NONE }
+        val flow = PermissionFlow(AccessKind.RUNTIME)
+        current = source to flow
+        stage = SourceAccess.STAGE_FIRST
+        flow.start(granted = false)
+        return leaving(source, withFlow(source) { it.accept(askedBefore = false, canAskAgain = true) })
     }
 
     /** "Fix" in Settings, Sources: the source is on (or wanted) but Android does not allow it now. */
@@ -202,7 +219,7 @@ class SourceSwitches(private val c: AppController) {
         withContext(Dispatchers.IO) { c.vault.applySources(rebindNotifications = on && source == CaptureSource.NOTIFICATION && r is Outcome.Ok) }
         val stop = (on && r !is Outcome.Ok) || (!on && r is Outcome.Ok)
         when (source) {
-            CaptureSource.SCREENSHOT -> if (stop) withContext(Dispatchers.IO) { ScreenshotWatcher.disable(c.app) }
+            CaptureSource.SCREENSHOT -> if (stop) withContext(Dispatchers.IO) { ScreenshotWatcher.disable(c.app) } else if (on) offerPastScreenshots()
             CaptureSource.CALENDAR -> if (on && r is Outcome.Ok) syncCalendar()
             CaptureSource.CALL_LOG -> if (on && r is Outcome.Ok) readCalls()
             CaptureSource.PLACES -> if (on && r is Outcome.Ok) withContext(Dispatchers.IO) { runCatching { PlacesSource.takeLastKnown(c.app) } }
@@ -214,6 +231,9 @@ class SourceSwitches(private val c: AppController) {
     fun onUnlocked() {
         resumePending()
         keepScreenshotsByDefault()
+        // an offer that was on screen when Engram's process was stopped is made again; what was being brought in goes on
+        if (c.prefs.pastShotsOffer && c.prefs.sourceOn(CaptureSource.SCREENSHOT.wire, false) && _pastOffer.value == null) c.scope.launch { offerPastScreenshots() }
+        bringInPast()
         syncCalendar()
         refreshLocal(throttled = false)
     }
@@ -242,6 +262,46 @@ class SourceSwitches(private val c: AppController) {
     }
 
     private val switchingOnByDefault = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    // ---- past screenshots, offered once (D416) ---------------------------------------------------------------------------------
+
+    private val _pastOffer = MutableStateFlow<Int?>(null)
+
+    /** How many past screenshots the open offer is about, or null when there is none on screen. */
+    val pastOffer: StateFlow<Int?> = _pastOffer
+
+    /**
+     * Screenshots were just switched on: for a memory that "Start" made, and only once, offer the screenshots already on the phone.
+     * None there (or no photo access after all): the offer is spent without a question.
+     */
+    private suspend fun offerPastScreenshots() {
+        if (!c.prefs.pastShotsOffer) return
+        val n = withContext(Dispatchers.IO) { PastScreenshots.count(c.app) }
+        if (n > 0) _pastOffer.value = n else c.prefs.pastShotsOffer = false
+    }
+
+    /** The answer to the offer, either way: it is not made again. Yes brings them in now, newest first. */
+    fun answerPastOffer(bringIn: Boolean) {
+        val n = _pastOffer.value ?: return
+        _pastOffer.value = null
+        c.prefs.pastShotsOffer = false
+        if (!bringIn) return
+        PastScreenshots.start(c.app, n)
+        bringInPast()
+    }
+
+    private val bringingIn = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Brings in what is left of the past screenshots (also at unlock, after Engram's process was stopped midway), then says how many. */
+    private fun bringInPast() {
+        if (!PastScreenshots.running(c.app) || !bringingIn.compareAndSet(false, true)) return
+        c.scope.launch {
+            try {
+                val kept = withContext(Dispatchers.IO) { runCatching { PastScreenshots.run(c.app) }.getOrDefault(0) }
+                if (kept > 0) { c.changed(); c.messagePlural(R.plurals.msg_past_shots_kept, kept) }
+            } finally { bringingIn.set(false) }
+        }
+    }
 
     // ---- calls and places (D140, D141) ---------------------------------------------------------------------------------------
 

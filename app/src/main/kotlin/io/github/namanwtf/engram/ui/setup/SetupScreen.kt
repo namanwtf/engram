@@ -22,7 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,7 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -50,8 +48,6 @@ import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.health.HealthFix
 import io.github.namanwtf.engram.core.health.HealthProblem
 import io.github.namanwtf.engram.core.health.HealthReport
-import io.github.namanwtf.engram.core.health.Rhythm
-import io.github.namanwtf.engram.core.health.SourceHealth
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.setup.MakerPageKind
 import io.github.namanwtf.engram.engram
@@ -59,9 +55,7 @@ import io.github.namanwtf.engram.setup.SystemScreens
 import io.github.namanwtf.engram.ui.LocalEngramHost
 import io.github.namanwtf.engram.ui.common.CalmDialog
 import io.github.namanwtf.engram.ui.common.DialogText
-import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.GroupCard
-import io.github.namanwtf.engram.ui.common.GroupTitle
 import io.github.namanwtf.engram.ui.common.LazyTitlePage
 import io.github.namanwtf.engram.ui.common.NoteRow
 import io.github.namanwtf.engram.ui.common.RowButtons
@@ -69,9 +63,7 @@ import io.github.namanwtf.engram.ui.common.SettingsGroup
 import io.github.namanwtf.engram.ui.common.SmallButton
 import io.github.namanwtf.engram.ui.common.TextRow
 import io.github.namanwtf.engram.ui.common.dialogButtons
-import io.github.namanwtf.engram.ui.common.labelRes
 import io.github.namanwtf.engram.ui.settings.SettingsPage
-import io.github.namanwtf.engram.ui.state.SetupGuide
 import io.github.namanwtf.engram.ui.state.SetupModel
 import io.github.namanwtf.engram.ui.state.SetupState
 import io.github.namanwtf.engram.ui.state.SetupStep
@@ -86,15 +78,17 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 private enum class SetupDialog { NOTIFY_EXPLAIN, NOTIFY_SETTINGS, BATTERY_EXPLAIN, BATTERY_LIST }
 
 /**
- * "Set up Engram" (D120): one list of steps, each with a one-line reason and a status, then how the sources are doing (D122). It looks
- * again whenever it comes back to the front, since most steps are changed in Android's settings.
+ * "Keep Engram running" (D416; it was the setup checklist of D120): what the phone stopped, if anything (D122), then what keeps
+ * Engram running in the background: battery saving and the maker's own settings, and notifications while a brief cannot reach the
+ * person. Opened from the problem on Home and from the briefs' page. It looks again whenever it comes back to the front, since these
+ * are changed in Android's settings.
  */
 @Composable
 fun SetupScreen(model: SetupModel, onBack: (() -> Unit)?, onOpenPage: (SettingsPage) -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        SystemScreens.returned(context) // back from a settings page the guide opened: the lock's grace for it ends (D95)
+        SystemScreens.returned(context) // back from a settings page this page opened: the lock's grace for it ends (D95)
         model.refresh()
     }
     val host = LocalEngramHost.current
@@ -113,13 +107,8 @@ fun SetupScreen(model: SetupModel, onBack: (() -> Unit)?, onOpenPage: (SettingsP
     val actions = object : StepActions {
         override fun step(s: SetupStep) {
             when (s.id) {
-                StepId.CHOOSE_SOURCES, StepId.NOTIFICATION_APPS -> onOpenPage(SettingsPage.SOURCES)
-                StepId.SOURCE_ACCESS -> s.source?.let(model::fixAccess)
                 StepId.NOTIFICATIONS -> notifications()
                 StepId.BATTERY -> battery()
-                StepId.MODELS -> onOpenPage(SettingsPage.MODELS)
-                StepId.BACKUP_WORDS, StepId.BACKUP_FOLDER -> onOpenPage(SettingsPage.BACKUP)
-                StepId.SCREEN_LOCK -> SystemScreens.openScreenLockSettings(context)
                 StepId.MAKER -> Unit
             }
         }
@@ -166,7 +155,7 @@ fun SetupScreen(model: SetupModel, onBack: (() -> Unit)?, onOpenPage: (SettingsP
     }
 }
 
-/** What the rows of the guide do; the screenshot tests pass no-ops. */
+/** What the rows of the page do; the screenshot tests pass no-ops. */
 interface StepActions {
     fun step(s: SetupStep)
     fun makerPage(kind: MakerPageKind)
@@ -177,27 +166,26 @@ interface StepActions {
 }
 
 /**
- * The guide without Android (D228): how many steps are done, one card of steps (each a row with its status, its reason and the one
- * thing to do), then how the sources are doing.
+ * The page without Android (D228): what the phone stopped, each in its own card with the one tap that may fix it, then one card of
+ * rows (each with its status, its reason and the one thing to do).
  */
 @Composable
 fun SetupContent(state: SetupState, actions: StepActions, onBack: (() -> Unit)? = null) {
-    LazyTitlePage(title = stringResource(R.string.settings_setup), onBack = onBack) {
+    LazyTitlePage(title = stringResource(R.string.settings_keep_running), onBack = onBack) {
         if (!state.loaded) {
             item(key = "loading") {
-                SettingsGroup(first = true, footer = stringResource(R.string.setup_intro)) {
+                SettingsGroup(first = true, footer = stringResource(R.string.running_intro)) {
                     LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
                 }
             }
             return@LazyTitlePage
         }
-        val (done, total) = SetupGuide.progress(state.steps)
+        state.health?.let { h -> problemItems(h, state.labels, actions) }
         item(key = "steps") {
-            SettingsGroup(title = pluralStringResource(R.plurals.setup_progress, total, done, total), first = true, footer = stringResource(R.string.setup_intro)) {
+            SettingsGroup(first = state.health?.problems.isNullOrEmpty(), footer = stringResource(R.string.running_intro)) {
                 for (s in state.steps) StepRow(s, state, actions)
             }
         }
-        state.health?.let { h -> healthItems(h, state.labels, actions) }
     }
 }
 
@@ -220,7 +208,7 @@ private fun StepRow(s: SetupStep, state: SetupState, actions: StepActions) {
         ) {
             Text(title, fontSize = 17.sp, fontWeight = FontWeight.Medium, color = colors.onSurface)
             Text(why, fontSize = 14.sp, color = colors.onSurfaceVariantSummary)
-            extraLine(s, state)?.let { Text(it, fontSize = 14.sp, color = colors.onSurfaceVariantSummary) }
+            extraLine(s)?.let { Text(it, fontSize = 14.sp, color = colors.onSurfaceVariantSummary) }
             Text(status, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (done) colors.primary else colors.onSurfaceVariantSummary)
         }
         if (s.id == StepId.MAKER && state.makerId != null) MakerPart(s, state, actions)
@@ -235,7 +223,6 @@ private fun StatusIcon(s: StepStatus) {
         StepStatus.DONE -> Icons.Outlined.CheckCircle to colors.primary
         StepStatus.NEEDED -> Icons.Outlined.ErrorOutline to colors.primary
         StepStatus.NOT_POSSIBLE -> Icons.Outlined.Block to colors.onSurfaceVariantSummary
-        StepStatus.COMING -> Icons.Outlined.Schedule to colors.onSurfaceVariantSummary
     }
     Box(Modifier.padding(end = 12.dp).size(36.dp).clip(CircleShape).background(colors.tertiaryContainer), contentAlignment = Alignment.Center) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
@@ -260,51 +247,23 @@ private fun MakerPart(s: SetupStep, state: SetupState, actions: StepActions) {
 
 @Composable
 private fun stepText(s: SetupStep, state: SetupState): Pair<String, String> = when (s.id) {
-    StepId.CHOOSE_SOURCES -> stringResource(R.string.setup_sources_title) to stringResource(R.string.setup_sources_why)
-    StepId.SOURCE_ACCESS -> {
-        val source = s.source ?: CaptureSource.SCREENSHOT
-        stringResource(source.labelRes()) to stringResource(
-            when (source) {
-                CaptureSource.NOTIFICATION -> R.string.setup_source_notification_why
-                CaptureSource.CALENDAR -> R.string.setup_source_calendar_why
-                else -> R.string.setup_source_screenshot_why
-            },
-        )
-    }
-    StepId.NOTIFICATION_APPS -> stringResource(R.string.setup_apps_title) to stringResource(R.string.setup_apps_why)
     StepId.NOTIFICATIONS -> stringResource(R.string.setup_notify_title) to stringResource(R.string.setup_notify_why)
     StepId.BATTERY -> stringResource(R.string.setup_battery_title) to stringResource(R.string.setup_battery_why)
     StepId.MAKER -> {
         val name = state.makerId?.let { MakerText.of(it) }?.let { stringResource(it.first) }
         (name ?: stringResource(R.string.setup_maker_title)) to stringResource(if (state.makerId == null) R.string.setup_maker_none else R.string.setup_maker_why)
     }
-    StepId.MODELS -> stringResource(R.string.setup_models_title) to stringResource(R.string.setup_models_why)
-    StepId.BACKUP_FOLDER -> stringResource(R.string.setup_backup_title) to stringResource(R.string.setup_backup_why)
-    StepId.SCREEN_LOCK -> stringResource(R.string.setup_lock_title) to stringResource(R.string.setup_lock_why)
-    StepId.BACKUP_WORDS -> stringResource(R.string.setup_words_title) to stringResource(R.string.setup_words_why)
 }
 
 @Composable
-private fun extraLine(s: SetupStep, state: SetupState): String? = when {
-    s.id == StepId.SOURCE_ACCESS && s.restrictedPossible && s.status == StepStatus.NEEDED -> stringResource(R.string.setup_source_restricted)
+private fun extraLine(s: SetupStep): String? = when {
     s.id == StepId.BATTERY && s.status == StepStatus.NOT_POSSIBLE -> stringResource(R.string.setup_battery_unknown)
-    s.id == StepId.MODELS && s.status == StepStatus.NEEDED && state.modelsSome -> stringResource(R.string.setup_models_some)
-    s.id == StepId.BACKUP_FOLDER && s.status == StepStatus.COMING -> stringResource(R.string.setup_backup_coming)
-    s.id == StepId.BACKUP_FOLDER && s.status == StepStatus.NEEDED && state.backupLateDays != null ->
-        pluralStringResource(R.plurals.autobackup_last_days, state.backupLateDays, state.backupLateDays)
     else -> null
 }
 
 private fun actionRes(s: SetupStep): Int? = if (s.status != StepStatus.NEEDED) null else when (s.id) {
-    StepId.CHOOSE_SOURCES -> R.string.action_open_sources
-    StepId.SOURCE_ACCESS -> R.string.action_allow
-    StepId.NOTIFICATION_APPS -> R.string.action_pick_apps
     StepId.NOTIFICATIONS -> R.string.action_allow_notifications
     StepId.BATTERY -> R.string.action_allow_background
-    StepId.MODELS -> R.string.action_open_models
-    StepId.SCREEN_LOCK -> R.string.action_open_security
-    StepId.BACKUP_WORDS -> R.string.action_show_words
-    StepId.BACKUP_FOLDER -> R.string.action_open_backup
     StepId.MAKER -> null
 }
 
@@ -312,14 +271,12 @@ private fun statusRes(s: StepStatus): Int = when (s) {
     StepStatus.DONE -> R.string.setup_status_done
     StepStatus.NEEDED -> R.string.setup_status_needed
     StepStatus.NOT_POSSIBLE -> R.string.setup_status_not_possible
-    StepStatus.COMING -> R.string.setup_status_coming
 }
 
 // ---- health ------------------------------------------------------------------------------------------------------------------
 
-/** How the sources are doing (D122): what needs a tap first, each in its own card, then one card with every source's rhythm. */
-private fun LazyListScope.healthItems(report: HealthReport, labels: Map<String, String>, actions: StepActions) {
-    item(key = "health-title") { GroupTitle(stringResource(R.string.health_title)) }
+/** What the phone stopped (D122), each in its own card: only what is broken is shown (D416). */
+private fun LazyListScope.problemItems(report: HealthReport, labels: Map<String, String>, actions: StepActions) {
     for (p in report.problems) {
         item(key = "problem-${p.key}-${p.fix}") {
             ProblemRow(
@@ -327,16 +284,6 @@ private fun LazyListScope.healthItems(report: HealthReport, labels: Map<String, 
                 onNormal = (p as? HealthProblem.Quiet)?.let { q -> { actions.normal(q) } },
                 onLeave = (p as? HealthProblem.TextFailed)?.let { f -> { actions.leave(f) } },
             )
-        }
-    }
-    item(key = "health-sources") {
-        GroupCard {
-            when {
-                report.sources.isEmpty() -> TextRow(stringResource(R.string.health_none))
-                report.checking -> TextRow(stringResource(R.string.health_checking), live = true)
-                report.ok -> TextRow(stringResource(R.string.health_ok))
-            }
-            for (s in report.sources) SourceRow(s, labels)
         }
     }
 }
@@ -368,30 +315,6 @@ fun ProblemRow(
             // screenshots that could not be read: the person may give up on them, and the line goes (D191)
             if (onLeave != null) SmallButton(stringResource(R.string.shots_leave_it), onClick = onLeave, description = leaveDescription)
         }
-    }
-}
-
-@Composable
-private fun SourceRow(s: SourceHealth, labels: Map<String, String>) {
-    val r = s.rhythm
-    val state = when (r.rhythm) {
-        Rhythm.LEARNING -> stringResource(R.string.health_learning)
-        Rhythm.NOTHING_YET -> stringResource(R.string.health_nothing)
-        Rhythm.NORMAL -> stringResource(R.string.health_normal)
-        Rhythm.QUIET -> if (s.source.judgeQuiet) stringResource(R.string.health_quiet) else stringResource(R.string.health_normal)
-        Rhythm.SILENT_LONG -> stringResource(R.string.health_silent_long)
-    }
-    val rate = when {
-        r.captures == 0 -> null
-        r.perDay < 1.0 -> stringResource(R.string.health_rate_less)
-        else -> r.perDay.toInt().let { pluralStringResource(R.plurals.health_rate, it, it) }
-    }
-    val last = r.lastAt?.let { stringResource(R.string.last_kept, Format.ago(it)) }
-    val colors = MiuixTheme.colorScheme
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).semantics(mergeDescendants = true) {}) {
-        Text(sourceName(s.source.source, s.source.app, labels), fontSize = 16.sp, color = colors.onSurface)
-        Text(listOfNotNull(state, rate, last).joinToString(" · "), fontSize = 14.sp, color = colors.onSurfaceVariantSummary)
-        if (!s.source.judgeQuiet) Text(stringResource(R.string.health_calendar_note), fontSize = 14.sp, color = colors.onSurfaceVariantSummary)
     }
 }
 

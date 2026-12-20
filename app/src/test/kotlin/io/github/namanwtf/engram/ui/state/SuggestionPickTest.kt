@@ -4,20 +4,18 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-/** For you shows at most one suggestion, the most useful (D270): a stopped source, the backup words, setup, then the rest. */
+/** For you shows at most one suggestion, the most useful (D270): a stopped source, the backup words, then the rest (no setup card, D416). */
 class SuggestionPickTest {
     private fun pick(
-        problem: Boolean = false, backup: Boolean = false, setup: Boolean = false, namePlace: Boolean = false, matters: Boolean = false,
-    ) = pickSuggestion(problem, backup, setup, namePlace, matters)
+        problem: Boolean = false, backup: Boolean = false, namePlace: Boolean = false, matters: Boolean = false,
+    ) = pickSuggestion(problem, backup, namePlace, matters)
 
     @Test fun nothingToSuggest() = assertNull(pick())
 
     @Test fun aProblemComesBeforeEverything() =
-        assertEquals(Suggestion.PROBLEM, pick(problem = true, backup = true, setup = true, namePlace = true, matters = true))
+        assertEquals(Suggestion.PROBLEM, pick(problem = true, backup = true, namePlace = true, matters = true))
 
-    @Test fun theBackupWordsComeBeforeSetup() = assertEquals(Suggestion.BACKUP, pick(backup = true, setup = true, matters = true))
-
-    @Test fun setupComesBeforeNamingAPlace() = assertEquals(Suggestion.SETUP, pick(setup = true, namePlace = true))
+    @Test fun theBackupWordsComeBeforeNamingAPlace() = assertEquals(Suggestion.BACKUP, pick(backup = true, namePlace = true, matters = true))
 
     @Test fun namingAPlaceComesBeforeWhatMatters() = assertEquals(Suggestion.NAME_PLACE, pick(namePlace = true, matters = true))
 

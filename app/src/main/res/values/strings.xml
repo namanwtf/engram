@@ -120,7 +120,19 @@
 
     <!-- first run (D100) -->
     <string name="first_run_lead">Keep what matters. Only on this phone.</string>
+    <string name="first_run_photos">After Start, Android asks to let Engram see your photos. Engram keeps only your screenshots, from then on, encrypted on this phone.</string>
     <string name="first_run_start">Start</string>
+    <string name="past_shots_title">Bring in earlier screenshots?</string>
+    <plurals name="past_shots_body">
+        <item quantity="one">%1$d screenshot from the last %2$d days is already on this phone. Engram can keep it too, so you can find it and the text in it. This is asked only once.</item>
+        <item quantity="other">%1$d screenshots from the last %2$d days are already on this phone. Engram can keep them too, so you can find them and the text in them. This is asked only once.</item>
+    </plurals>
+    <string name="past_shots_yes">Bring them in</string>
+    <string name="past_shots_no">No, thanks</string>
+    <plurals name="msg_past_shots_kept">
+        <item quantity="one">%d earlier screenshot kept</item>
+        <item quantity="other">%d earlier screenshots kept</item>
+    </plurals>
     <string name="first_run_failed">Engram could not set itself up on this phone. Try again.</string>
     <string name="first_run_no_lock">This phone has no screen lock, so anyone holding it can open Engram. You can add one in Android\'s settings.</string>
 

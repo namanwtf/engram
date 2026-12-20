@@ -107,16 +107,15 @@ data class HomeState(
 }
 
 /** The one card under SUGGESTED on For you (D270): only the most useful is shown, in this order. */
-enum class Suggestion { PROBLEM, BACKUP, SETUP, NAME_PLACE, MATTERS }
+enum class Suggestion { PROBLEM, BACKUP, NAME_PLACE, MATTERS }
 
 /**
- * Which suggestion For you shows, if any (D270): a source that stopped (the health line) before the backup words, before the setup
- * guide; naming a place and "What matters to you?" come last, so they are still offered. (Old screenshots to clear went with D415.)
+ * Which suggestion For you shows, if any (D270): a source that stopped (the health line) before the backup words; naming a place and
+ * "What matters to you?" come last, so they are still offered. (Old screenshots to clear went with D415, the setup guide with D416.)
  */
-fun pickSuggestion(problem: Boolean, backup: Boolean, setup: Boolean, namePlace: Boolean, matters: Boolean): Suggestion? = when {
+fun pickSuggestion(problem: Boolean, backup: Boolean, namePlace: Boolean, matters: Boolean): Suggestion? = when {
     problem -> Suggestion.PROBLEM
     backup -> Suggestion.BACKUP
-    setup -> Suggestion.SETUP
     namePlace -> Suggestion.NAME_PLACE
     matters -> Suggestion.MATTERS
     else -> null
@@ -414,6 +413,9 @@ const val MATTERS_CARD_SNOOZE_MS = 30L * 24 * 3_600_000
 
 /** "Not now" on the backup card puts it away for 30 days (D100). */
 const val BACKUP_CARD_SNOOZE_MS = 30L * 24 * 3_600_000
+
+/** For a memory that "Start" just made, the backup card waits this long: offered later, not on the first screen after Start (D416). */
+const val BACKUP_CARD_FIRST_DELAY_MS = 24L * 3_600_000
 
 /** Whether Home shows "Save your backup words": not after "I saved them", and not while "Not now" holds. */
 fun backupCardShown(gone: Boolean, snoozedUntil: Long, now: Long): Boolean = !gone && !snoozeHolds(snoozedUntil, now, BACKUP_CARD_SNOOZE_MS)

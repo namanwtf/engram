@@ -6,6 +6,10 @@
   Xiaomi, Pixel, Honor and others), not only one named "Screenshots". Nothing is posted after a screenshot: the "Screenshot kept"
   notification is gone. Engram no longer offers to delete old screenshots: the review, its Home suggestion, the night review's
   line and "Keep this image" are gone. If you switched screenshots off, they stay off.
+- Setting up is one step: tap Start and allow photo access, and your screenshots are kept from then on. Engram then offers, once,
+  to bring in the screenshots of the last three months that are already on the phone. The "Set up Engram" checklist and its Home
+  card are gone; what keeps Engram running in the background opens from Home only when the phone stopped it. Backup words are
+  offered on Home from the next day, and are always in Settings, Backup. Restore from a backup is still on the first screen.
 
 ## 0.6.1
 

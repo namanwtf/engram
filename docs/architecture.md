@@ -40,7 +40,7 @@
     instructions per task (`AiTemplates`), packing items into the byte budget without splitting a character (`AiPacker`), the
     JSON-RPC messages and answer checks (`AiProtocol`), the request plan (`AiFlow`) and the audit row (`AiAudit`). D110 to D117.
   - `health/` source health (D122): `QuietRules` (the normal rate and the "unusually quiet" rule, compared like with like),
-    `HealthCheck.report(signals)` (the `HealthReport` that the guide, Home and the morning brief use), `HealthMarks` (two times per
+    `HealthCheck.report(signals)` (the `HealthReport` that Home, "Keep Engram running" and the morning brief use), `HealthMarks` (two times per
     source in the vault's meta table, forgotten with the source).
   - `day/` one day's summary (D150 to D154; the Day page is gone, D340, the brief's day sentence uses it): `DayAssembler` reads one
     day with one indexed query per source and assembles it (pure, tested on the JVM, with a two-year timing test); `Day`,
@@ -72,9 +72,12 @@
   switch on, at most 20 requests per opening, over one `AiClient.batch` binding that is let go on background or lock.
 - What matters: `:app` `ui/state/MattersModel` and `ui/matters/MattersScreen` (Settings > "What matters to me"); `HomeModel` ranks
   For you with `Ranker` and keeps each thing's candidate for "Not important" and "More like this"; `ui/home/Why` words the reasons.
-- Setup and health: `:app` `setup/SystemScreens` reads Android's answers (battery optimisation, screen lock) and opens settings pages
-  only after they resolve; `ui/state/SetupGuide` (the steps, plain rules) and `SetupModel` (gathers the signals, calls
-  `HealthCheck`, only while Home or the guide is on screen); `ui/setup/SetupScreen` is Settings > "Set up Engram". D120 to D124.
+- First run and health: `:app` `ui/state/OnboardingModel` ("Start", then Android's photo request through
+  `SourceSwitches.askPhotosAtStart`, D416) and `capture/PastScreenshots` (the past screenshots, offered once, brought in newest
+  first, `PastShotsRule`). `setup/SystemScreens` reads Android's answers (battery optimisation, screen lock) and opens settings pages
+  only after they resolve; `ui/state/SetupGuide` (the rows of "Keep Engram running", plain rules) and `SetupModel` (gathers the
+  signals, calls `HealthCheck`, only while Home or that page is on screen); `ui/setup/SetupScreen` is "Keep Engram running", opened
+  from Home's health line and the briefs' page. D121 to D124, D416 (the setup checklist of D120 is gone).
 - Briefs: `:app` `brief/Briefs` makes the digest while the memory is open (after the first drain of an unlock, at every lock, after a
   forget, a switch or a pause) and arms `BriefAlarms` (two `setWindow` alarms); `BriefReceiver` posts from `BriefDigests` (one sealed
   file, its own Keystore key), `BriefLive` (the system calendar, the backup's preferences) and `BriefNotifier`, and never opens the
@@ -108,7 +111,8 @@ Screenshots (D415): the screenshot job reads every new picture in a screenshot f
 (`ScreenshotFolders`: RELATIVE_PATH, BUCKET_DISPLAY_NAME or, before Android 10, the file's path; the media database is asked for
 folders containing "screen" and each row is matched), and posts nothing after it. The source switches itself on once photo access
 is allowed, unless a consent for it was ever recorded (`SourceSwitches.keepScreenshotsByDefault`, at unlock and on coming back to
-the front). Each screenshot gets a random key (`sourceKey`); a note or voice note carrying it (`attachTo`, from the pill's
+the front). For a memory that "Start" made, the screenshots already on the phone are offered once, and brought in only on yes
+(`PastScreenshots`, D416). Each screenshot gets a random key (`sourceKey`); a note or voice note carrying it (`attachTo`, from the pill's
 screenshot mode, `QuickCaptureActivity.forScreenshot`, which nothing opens since D415 removed the "Screenshot kept" notification)
 joins the screenshot's item (`ShotNotes`, in `MemoryStore.capture`).
 
@@ -176,16 +180,17 @@ prepared-while-quiet are kept per day and shown in Settings > Privacy.
 ## Screens (0.2.0)
 
 ```
- first run: "Start" ──► Vault.create() (backup words kept sealed, D100) ──► Home        "Restore from a backup" ──► restore screen
+ first run: "Start" ──► Vault.create() (backup words kept sealed, D100) ──► Home ──► Android's photo request ──► (allowed) "Bring in earlier screenshots?" once (D416)
+            "Restore from a backup" ──► restore screen
  Home ─┬─ search field (both tabs)
-       ├─ For you: health line (when a source looks stopped), setup card (until done or "Not now"), backup card (until saved or dismissed), cards, dates found in captures, open promises
+       ├─ For you: health line (when a source looks stopped ──► its fix, or "Keep Engram running"), backup card (from the day after Start, until saved or dismissed), cards, dates found in captures, open promises
        ├─ Captures: kind tiles (Screenshots, Pictures, Voice, Notes, Shared: a count and the newest picture or a glyph; a tap filters, a second tap shows all, D330), every capture by day (capture tiles); search results as `CaptureRow`s (picture or kind icon, title, line, source, date and time)
        ├─ Today's brief (sun) ──► Brief: the morning brief until 16:00, then the night review; each line: why, its source, Done | Not a loop | Not important | Tomorrow;
        │    the day's line ──► Captures; "N more in Tasks" ──► For you (D340)
        └─ Add ──► capture pill: words | microphone (tap, or hold "+" or the mic) | Picture (+ words in the same item)
  Item: picture or voice, title, summary, pills (source, date, facts; a person ──► search for them), text ──► Add to calendar | Remind me | Open link
        | Share | Edit (title, summary, text) | Open in Atom ──► "Why Engram noticed this" (folded; a person ──► search, ⋯ About someone else | Not a person | Forget them, D341) ──► Forget
- Settings (gear): Set up Engram (steps, source health)
+ Settings (gear):
    You: What matters to me | Morning brief and night review (switches, times, lines or counts)
    What Engram keeps: Sources | Screenshots (reading their text) | Calls and places
    AI: AI and reading (Atom's status, Use Atom's AI, reading lines ──► Reading files)

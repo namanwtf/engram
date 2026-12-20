@@ -17,6 +17,7 @@ import io.github.namanwtf.engram.core.model.AuditEntry
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.models.ModelCatalog
 import io.github.namanwtf.engram.core.models.ModelStatus
+import io.github.namanwtf.engram.core.setup.MakerPageKind
 import io.github.namanwtf.engram.core.shots.Backlog
 import io.github.namanwtf.engram.core.store.AuditAction
 import io.github.namanwtf.engram.core.store.Place
@@ -117,16 +118,13 @@ object SettingsFakes {
     val setup = SetupState(
         loaded = true,
         steps = listOf(
-            SetupStep(StepId.CHOOSE_SOURCES, StepStatus.DONE),
-            SetupStep(StepId.SOURCE_ACCESS, StepStatus.NEEDED, source = CaptureSource.NOTIFICATION, restrictedPossible = true),
-            SetupStep(StepId.NOTIFICATIONS, StepStatus.DONE),
+            SetupStep(StepId.NOTIFICATIONS, StepStatus.NEEDED),
             SetupStep(StepId.BATTERY, StepStatus.NEEDED),
-            SetupStep(StepId.MODELS, StepStatus.NEEDED),
-            SetupStep(StepId.BACKUP_FOLDER, StepStatus.NEEDED),
-            SetupStep(StepId.SCREEN_LOCK, StepStatus.DONE),
-            SetupStep(StepId.BACKUP_WORDS, StepStatus.DONE),
+            SetupStep(StepId.MAKER, StepStatus.NEEDED),
         ),
-        health = HealthReport(now, emptyList(), listOf(HealthProblem.AccessLost("notification", "notification"))),
+        health = HealthReport(now, emptyList(), listOf(HealthProblem.JobStopped("screenshot", "screenshots", now - 3 * HOUR, overdue = false))),
+        makerId = "honor",
+        makerPages = setOf(MakerPageKind.LAUNCH),
         batteryAsked = false,
     )
 

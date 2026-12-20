@@ -651,7 +651,11 @@ settings" (below). The switch is never "on" without access. If access is taken a
 shows it per source ("Android does not allow this", with a Fix button) and says that nothing new is being kept.
 
 **Screenshots.** Photo access. A screenshot source that is switched on starts from the moment it was switched on (or, for a recovered
-vault on a new phone, from the moment the vault was opened): old screenshots are never imported.
+vault on a new phone, from the moment the vault was opened). Older screenshots are read in only for a memory that "Start" made, only
+once, and only when the person says yes to "Bring in earlier screenshots?" right after allowing photo access (D416): those of the last
+90 days, at most 300, through the same door as a new one (sealed into the inbox, never one taken while the backup words were on
+screen). Where that stands is kept in plain preferences as dates and a media id, nothing of the pictures. A restore or an update is
+never offered it.
 
 **Notifications.** Off until the person switches the source on *and* adds apps to its list; nothing is kept from an app that is not
 on the list (a capture needs both the `notification` consent and the app's own `notification:<package>` consent, checked by the
@@ -852,14 +856,14 @@ older version with a day, a person or the open loops page open is dropped when r
 
 ## Setup and source health
 
-"Set up Engram" (D120) and the health report (D122) read Android's answers (accesses, notification permission, battery
-optimisation, screen lock, the screenshot job, whether the listener is connected) and the times of captures in the open memory, and
-only while Home or the guide is on screen. They post nothing; the health line on Home is drawn only while Engram is unlocked, and it
+"Keep Engram running" (D416, which replaced the setup checklist of D120) and the health report (D122) read Android's answers
+(accesses, notification permission, battery optimisation, the screenshot job, whether the listener is connected) and the times of
+captures in the open memory, and only while Home or that page is on screen. They post nothing; the health line on Home is drawn only while Engram is unlocked, and it
 names an app (its label) only on the person's own screen. In the vault (meta table, not exported) the report keeps per watched source
 the time of the latest capture it saw and of the person's "That's normal". Forgetting the newest items of an app replaces that time by
 the time of the forget, so the time of a forgotten capture is not kept; the mark (a time, no content) goes when the source or
 everything is forgotten, or the source is switched off. The plain
-preferences gain times, counts and flags only (D124): when the Home card was put away, the confirmed maker, the battery answers, when
+preferences gain times, counts and flags only (D124): the confirmed maker, the battery answers, when
 the screenshot job last ran, was found missing and was armed, and the boot count Engram was started for. Someone who can read app data
 learns roughly when Engram last handled a screenshot, not what was in it.
 
@@ -1049,6 +1053,11 @@ count, the boot broadcast arriving (or not) after a restart on MagicOS, the job 
 from the guide, the lock's five-minute grace while a settings page the guide opened is on screen (longer than the two minutes of
 D95: while it lasts, someone who picks up the unlocked phone in a maker's settings can switch back to an open Engram), and the guide's layout on both fold states. The false-alarm rate of
 the quiet rule is measured on simulated sources only, not on real notification histories.
+
+One-step setup (D416): the start, the photo request after it, the once-only offer of past screenshots, the window and order they
+are brought in, the backup card's first day and the rows left on "Keep Engram running" are tested on the JVM. Not verified on a
+phone: Android's photo dialog straight after Start, bringing in hundreds of past screenshots (time taken, and going on after Engram
+was closed), and the backup card appearing the next day.
 
 Day page (0.4.0): the assembly was tested on the JVM (order, groups, the header, time zones and the 23- and 25-hour days,
 empty days, a day of only stays, the filter by person, that the corrections and the day note go through the store, every query

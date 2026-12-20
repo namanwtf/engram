@@ -19,7 +19,7 @@ import io.github.namanwtf.engram.core.setup.MakerPageKind
 import io.github.namanwtf.engram.core.setup.MakerSettings
 
 /**
- * The system and maker screens the setup guide opens (D121, D123), each tried safely: an intent is resolved before it is started, a
+ * The system and maker screens "Keep Engram running" opens (D121, D123), each tried safely: an intent is resolved before it is started, a
  * failure to start is caught, and the fallback is Engram's own App info page, which every Android has. Nothing here changes a setting by
  * itself: every screen is the person's to change.
  */

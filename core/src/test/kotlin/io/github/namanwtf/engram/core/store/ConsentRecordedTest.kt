@@ -18,4 +18,15 @@ class ConsentRecordedTest {
         assertTrue(f.store.consents.isSet(shots))
         assertFalse(f.store.consents.isSet(CaptureSource.CALENDAR.wire))
     }
+
+    @Test fun aNewMemoryKeepsWhatIsSharedAndWhatThePillCatchesFromTheStart() {
+        // one-step setup (D416): share, the tiles and the capture pill, and notes typed in the app, work with no switch to flip;
+        // what keeps things by itself waits for its access (screenshots: photo access, asked right after Start)
+        val f = StoreFixture()
+        for (s in listOf(CaptureSource.SHARE, CaptureSource.TILE, CaptureSource.MANUAL)) {
+            assertTrue(f.store.consents.isEnabled(s.wire), "${s.wire} is on for a new memory")
+            assertTrue(CaptureConsents.defaultFor(s.wire))
+        }
+        for (s in listOf(CaptureSource.SCREENSHOT, CaptureSource.NOTIFICATION, CaptureSource.CALENDAR)) assertFalse(f.store.consents.isEnabled(s.wire))
+    }
 }

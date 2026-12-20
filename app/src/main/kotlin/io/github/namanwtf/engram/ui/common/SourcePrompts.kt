@@ -3,9 +3,11 @@ package io.github.namanwtf.engram.ui.common
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.capture.PastShotsRule
 import io.github.namanwtf.engram.capture.SourceAccess
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.ui.LocalEngramHost
@@ -52,6 +54,29 @@ fun SourcePromptDialogs(switches: SourceSwitches) {
         onOpenAppDetails = { host.perform(source, switches.openAppDetails(source)) },
         onRetry = { host.perform(source, switches.retry(source)) },
     )
+}
+
+/**
+ * The offer, made once, to bring in the screenshots that were already on the phone when Engram started keeping them (D416). Any way
+ * out but "Bring them in" is a no: it is not offered again. Drawn only over the open memory.
+ */
+@Composable
+fun PastScreenshotsOffer(switches: SourceSwitches) {
+    val count by switches.pastOffer.collectAsStateWithLifecycle()
+    PastScreenshotsDialog(count ?: return, onAnswer = switches::answerPastOffer)
+}
+
+/** [PastScreenshotsOffer] drawn from the count alone (and so in the screenshots). */
+@Composable
+internal fun PastScreenshotsDialog(count: Int, onAnswer: (bringIn: Boolean) -> Unit) {
+    CalmDialog(
+        title = stringResource(R.string.past_shots_title),
+        onDismiss = { onAnswer(false) },
+        buttons = listOf(
+            DialogButton(stringResource(R.string.past_shots_no), { onAnswer(false) }),
+            DialogButton(stringResource(R.string.past_shots_yes), { onAnswer(true) }, primary = true),
+        ),
+    ) { DialogText(pluralStringResource(R.plurals.past_shots_body, count, count, PastShotsRule.DAYS)) }
 }
 
 /** One step of [SourcePromptDialogs], drawn from [p] alone (and so in the screenshots). Every way out but a button is [onDismiss]. */

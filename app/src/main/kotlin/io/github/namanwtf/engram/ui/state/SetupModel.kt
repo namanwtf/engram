@@ -4,17 +4,12 @@ import io.github.namanwtf.engram.brief.BriefNotifier
 import io.github.namanwtf.engram.brief.BriefPrefs
 import io.github.namanwtf.engram.capture.NotificationAccess
 import io.github.namanwtf.engram.capture.ScreenshotWatcher
-import io.github.namanwtf.engram.core.backup.BackupHealth
 import io.github.namanwtf.engram.core.health.HealthCheck
 import io.github.namanwtf.engram.core.health.HealthProblem
 import io.github.namanwtf.engram.core.health.HealthReport
 import io.github.namanwtf.engram.core.health.SystemSignals
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.setup.MakerPageKind
-import io.github.namanwtf.engram.core.voice.SpeechModelState
-import io.github.namanwtf.engram.core.voice.SpeechModels
-import io.github.namanwtf.engram.models.ModelPacks
-import io.github.namanwtf.engram.ocr.OcrRunner
 import io.github.namanwtf.engram.remind.Reminders
 import io.github.namanwtf.engram.setup.HealthSignals
 import io.github.namanwtf.engram.setup.SystemScreens
@@ -34,8 +29,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * What "Set up Engram" and the health line show. [labels]: the names the phone gives the apps in [health] (package to label), for the
- * screen only. [makerPages]: the kinds of maker page that resolve on this phone.
+ * What "Keep Engram running" and the health line on Home show. [labels]: the names the phone gives the apps in [health] (package to
+ * label), for the screen only. [makerPages]: the kinds of maker page that resolve on this phone.
  */
 data class SetupState(
     val loaded: Boolean = false,
@@ -44,19 +39,14 @@ data class SetupState(
     val makerId: String? = null,
     val makerPages: Set<MakerPageKind> = emptySet(),
     val batteryAsked: Boolean = false,
-    /** Some models are imported, not all. */
-    val modelsSome: Boolean = false,
-    val cardShown: Boolean = false,
     val labels: Map<String, String> = emptyMap(),
-    /** Whole days since the last automatic backup, when the backups are late (the backup step says so). */
-    val backupLateDays: Int? = null,
 )
 
 /**
- * The setup guide and the health report (D120, D122). Both are computed while a screen shows them (Home, the guide): when it opens or
- * comes back to the front (the person may have changed something in Android's settings) and when the memory changes meanwhile (a capture
- * filed, the inbox drained). Never by a timer and never in the background: five seconds after the last screen showing them has gone,
- * nothing is computed until one shows them again. Nothing is posted.
+ * "Keep Engram running" and the health report (D122, D416). Both are computed while a screen shows them (Home, the page): when it opens
+ * or comes back to the front (the person may have changed something in Android's settings) and when the memory changes meanwhile (a
+ * capture filed, the inbox drained). Never by a timer and never in the background: five seconds after the last screen showing them has
+ * gone, nothing is computed until one shows them again. Nothing is posted.
  */
 class SetupModel(private val c: AppController, private val scope: CoroutineScope) {
     private val tick = MutableStateFlow(0)
@@ -67,10 +57,8 @@ class SetupModel(private val c: AppController, private val scope: CoroutineScope
         .mapLatest { load(it) }
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), SetupState())
 
-    /** A screen showing the guide came back to the front: look at Android's answers again. */
+    /** A screen showing the page or the health line came back to the front: look at Android's answers again. */
     fun refresh() { tick.value++ }
-
-    fun snoozeCard() { c.prefs.setupCardSnoozedUntil = System.currentTimeMillis() + SETUP_CARD_SNOOZE_MS; refresh() }
 
     /** "I changed these settings" for this phone's maker (or undone). Engram cannot read the maker's settings: it is the person's word. */
     fun markMakerDone(done: Boolean) {
@@ -112,63 +100,36 @@ class SetupModel(private val c: AppController, private val scope: CoroutineScope
         val prefs = c.prefs
         // Android's answers first, outside the store's lock
         val android = withContext(Dispatchers.IO) {
-            val read = HealthSignals.read(app, inboxWaiting)
-            val granted = read.granted
-            val signals = read.signals
+            val signals = HealthSignals.read(app, inboxWaiting).signals
             val maker = SystemScreens.maker
             val batteryIgnored = SystemScreens.ignoringBatteryOptimizations(app)
             // the person has just turned battery saving off for Engram: what the phone did before is settled
             if (batteryIgnored == true && !prefs.batteryIgnoredSeen) ScreenshotWatcher.settled(app)
             if (batteryIgnored != null) prefs.batteryIgnoredSeen = batteryIgnored
-            // automatic backup (part 2, D135): plain preferences only, read without the memory
-            val backup = runCatching { app.backups.health() }.getOrNull()
             Android(
-                granted, signals, backup?.takeIf { it.first == BackupHealth.Status.LATE }?.second,
+                signals,
                 facts = SetupFacts(
-                    restrictedPossible = NotificationAccess.restrictedSettingsPossible(app),
                     // with a brief on, its own channel must not be blocked either (D168)
-                    canNotify = Reminders.canNotify(app) && (!BriefPrefs(app).settings.anyOn || BriefNotifier.allowed(app)),
+                    notifyWanted = BriefPrefs(app).settings.anyOn,
+                    canNotify = Reminders.canNotify(app) && BriefNotifier.allowed(app),
                     batteryIgnored = batteryIgnored,
                     makerId = maker?.id,
                     makerDone = maker != null && prefs.makerStepDone == maker.id,
-                    models = models(app.models),
-                    screenLock = SystemScreens.hasScreenLock(app),
-                    wordsSaved = prefs.backupCardGone,
-                    backupFolder = backup?.let { backupSetupStatus(it.first) },
                 ),
                 makerPages = MakerPageKind.entries.filter { SystemScreens.hasMakerPage(app, it, maker) }.toSet(),
             )
         }
-        val r = c.attempt {
-            val apps = consents.notificationApps()
-            val sourcesOn = SetupGuide.accessSources.filter { consents.isEnabled(it.wire) }.toSet()
-            Triple(sourcesOn, apps.size, HealthCheck(this).report(android.signals))
-        }
-        val (sourcesOn, appCount, report) = (r as? Outcome.Ok)?.value ?: return SetupState()
-        val steps = SetupGuide.steps(android.facts.copy(sourcesOn = sourcesOn, accessGranted = android.granted, notificationApps = appCount))
+        val r = c.attempt { HealthCheck(this).report(android.signals) }
+        val report = (r as? Outcome.Ok)?.value ?: return SetupState()
+        val steps = SetupGuide.steps(android.facts)
         val labels = withContext(Dispatchers.IO) { report.sources.mapNotNull { it.source.app }.associateWith { HealthSignals.appLabel(c.app, it) } }
         return SetupState(
             loaded = true, steps = steps, health = report, makerId = android.facts.makerId, makerPages = android.makerPages,
-            batteryAsked = prefs.batteryAsked, modelsSome = android.facts.models == ModelsReady.SOME, cardShown = setupCardShown(steps, prefs.setupCardSnoozedUntil, System.currentTimeMillis()), labels = labels,
-            backupLateDays = android.backupLateDays,
+            batteryAsked = prefs.batteryAsked, labels = labels,
         )
     }
 
-    private class Android(val granted: Set<CaptureSource>, val signals: SystemSignals, val backupLateDays: Int?, val facts: SetupFacts, val makerPages: Set<MakerPageKind>)
-
-    private fun models(packs: ModelPacks): ModelsReady = runCatching {
-        val ocr = OcrRunner.availability(c.app)
-        val speech = packs.speechStates().values
-        val ram = packs.device().totalRamMb
-        val ocrReady = ocr is ModelPacks.OcrAvailability.Ready
-        val speechReady = speech.any { it is SpeechModelState.Ready }
-        when {
-            ocrReady && speechReady -> ModelsReady.ALL
-            ocrReady || speechReady -> ModelsReady.SOME
-            ocr is ModelPacks.OcrAvailability.DeviceTooSmall && SpeechModels.all.none { ram >= it.minRamMb } -> ModelsReady.TOO_SMALL
-            else -> ModelsReady.NONE
-        }
-    }.getOrDefault(ModelsReady.NONE)
+    private class Android(val signals: SystemSignals, val facts: SetupFacts, val makerPages: Set<MakerPageKind>)
 
     private companion object {
         const val RECONNECT_WAIT_MS = 3_000L

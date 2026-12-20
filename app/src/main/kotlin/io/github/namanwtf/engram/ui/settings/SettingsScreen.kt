@@ -7,7 +7,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -51,7 +51,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * the open page is saved by its name, so a saved page still opens when pages are added (D223).
  */
 enum class SettingsPage(val titleRes: Int, val icon: ImageVector, val listed: Boolean = true) {
-    SETUP(R.string.settings_setup, Icons.Outlined.Checklist),
+    /** "Keep Engram running" (D416; the setup checklist of D120 before): from the problem on Home that says the phone stopped Engram. */
+    RUNNING(R.string.settings_keep_running, Icons.Outlined.BatteryChargingFull, listed = false),
     /** An extra (D300, D301): reached from Extras, and only while it is on. */
     MATTERS(R.string.settings_matters, Icons.Outlined.FavoriteBorder, listed = false),
     BRIEFS(R.string.settings_briefs, Icons.Outlined.WbSunny, listed = false),
@@ -65,7 +66,7 @@ enum class SettingsPage(val titleRes: Int, val icon: ImageVector, val listed: Bo
     LOCK(R.string.settings_lock, Icons.Outlined.Lock, listed = false),
     /** Atom's AI and how Engram reads text in pictures and voice (D370): one page instead of the AI section and Models. */
     AI_READING(R.string.settings_ai_reading, Icons.Outlined.AutoAwesome),
-    /** The reading files (D374): from the Reading row of AI and reading, and from the setup guide, until reading is built in. */
+    /** The reading files (D374): from the Reading row of AI and reading, and from a health problem, until reading is built in. */
     MODELS(R.string.reading_files, Icons.Outlined.Memory, listed = false),
     LINK(R.string.privacy_apps, Icons.Outlined.Apps, listed = false),
     ACTIVITY(R.string.audit_log, Icons.Outlined.History, listed = false),
@@ -75,11 +76,10 @@ enum class SettingsPage(val titleRes: Int, val icon: ImageVector, val listed: Bo
 }
 
 /**
- * The groups of the list, in order (D303, after D223): "Set up Engram" alone, then Capture, AI and Safety, and Forget alone, in red.
- * Eight rows (Quick capture makes it nine later); the extras, the lock, other apps and the activity log are one level down.
+ * The groups of the list, in order (D303, after D223): Capture, AI and Safety, and Forget alone, in red. Seven rows; the extras, the
+ * lock, other apps, the activity log and "Keep Engram running" are one level down (the setup checklist went, D416).
  */
 internal val SettingsGroups: List<Pair<Int?, List<SettingsPage>>> = listOf(
-    null to listOf(SettingsPage.SETUP),
     R.string.settings_group_capture to listOf(SettingsPage.SOURCES, SettingsPage.SCREENSHOTS, SettingsPage.CALLS_PLACES),
     R.string.settings_group_ai to listOf(SettingsPage.AI_READING),
     R.string.settings_group_safety to listOf(SettingsPage.BACKUP, SettingsPage.PRIVACY, SettingsPage.EXTRAS),
@@ -88,7 +88,7 @@ internal val SettingsGroups: List<Pair<Int?, List<SettingsPage>>> = listOf(
 
 /**
  * Settings, reached from the round button on Home: a large title, Engram's monogram (never a photo) with "Only on this phone", then
- * groups of rows, each opening its page ("Set up Engram" first, D120), and the promise at the foot. [selected]: the page open beside
+ * groups of rows, each opening its page, and the promise at the foot. [selected]: the page open beside
  * the list on a wide screen. "Lock Engram now" is on the page "Privacy and lock" (D303).
  */
 @Composable
@@ -117,15 +117,15 @@ fun SettingsList(selected: SettingsPage?, onOpen: (SettingsPage) -> Unit, onBack
     }
 }
 
-/** One page of Settings. [onOpenPage]: another page, opened from this one (the setup guide links to Sources, Models and Backup). */
+/** One page of Settings. [onOpenPage]: another page, opened from this one (AI and reading links to the reading files). */
 @Composable
 fun SettingsPageScreen(page: SettingsPage, models: SessionModels, onBack: (() -> Unit)?, onOpenPage: (SettingsPage) -> Unit = {}) {
     when (page) {
         SettingsPage.BACKUP -> BackupScreen(models, onBack)
-        SettingsPage.SETUP -> SetupScreen(models.setup, onBack, onOpenPage)
+        SettingsPage.RUNNING -> SetupScreen(models.setup, onBack, onOpenPage)
         SettingsPage.MATTERS -> MattersScreen(models.matters, onBack)
         SettingsPage.EXTRAS -> ExtrasScreen(models.extras, onBack, onOpenPage)
-        SettingsPage.BRIEFS -> BriefSettingsScreen(models.brief, onBack, onOpenSetup = { onOpenPage(SettingsPage.SETUP) })
+        SettingsPage.BRIEFS -> BriefSettingsScreen(models.brief, onBack, onOpenSetup = { onOpenPage(SettingsPage.RUNNING) })
         SettingsPage.SCREENSHOTS -> ScreenshotsScreen(models.shots, onBack)
         SettingsPage.AI_READING -> AiReadingScreen(models.ai, models.controller.models, onBack, onOpenPage)
         SettingsPage.MODELS -> ModelsScreen(models.controller.models, onBack)

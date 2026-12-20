@@ -23,7 +23,7 @@ import io.github.namanwtf.engram.ui.common.QuietTextButton
 import io.github.namanwtf.engram.ui.state.OnboardingModel
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** The whole first run (D100): a title, one line and "Start". */
+/** The whole first run (D100, D416): a title, two lines and "Start"; Android's photo request comes right after it. */
 @Composable
 fun FirstRunScreen(model: OnboardingModel) {
     val busy by model.busy.collectAsStateWithLifecycle()
@@ -41,8 +41,8 @@ private fun hasScreenLock(context: Context): Boolean =
     runCatching { (context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isDeviceSecure }.getOrDefault(true)
 
 /**
- * The whole first run in the miuix look (D100, D204): the name, one line, and at the foot one accent "Start" with "Restore from a
- * backup" as plain text under it.
+ * The whole first run in the miuix look (D100, D204, D416): the name, one line, what Start leads to (Android's photo request, then
+ * screenshots kept), and at the foot one accent "Start" with "Restore from a backup" as plain text under it.
  */
 @Composable
 fun FirstRunContent(busy: Boolean, failed: Boolean, noScreenLock: Boolean, onStart: () -> Unit, onRestore: () -> Unit) {
@@ -51,6 +51,8 @@ fun FirstRunContent(busy: Boolean, failed: Boolean, noScreenLock: Boolean, onSta
         top = {
             CalmTitle(stringResource(R.string.app_name))
             CalmText(stringResource(R.string.first_run_lead))
+            // what comes right after Start: Android's photo request, and then screenshots are kept (D416)
+            CalmText(stringResource(R.string.first_run_photos))
             // D20: honest about a phone without a screen lock, and Start still works
             if (noScreenLock) CalmText(stringResource(R.string.first_run_no_lock))
         },

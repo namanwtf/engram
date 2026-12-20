@@ -337,9 +337,9 @@ in Reading files with an Import button, and the feature calls
 A model made of several files (as speech is) gives each file its own entry with `"model"` set and the id `<model>-<role>`, and
 asks for them by those ids.
 
-Settings > "Set up Engram" (D120) has a Models step that reads the same state (`OcrRunner.availability`, `speechStates()`,
-`device()`): done when OCR and a speech model are ready, needed when some or none are, not possible when the phone has too little
-memory for any; its button opens the Reading files page. It imports nothing itself.
+Model import is never a setup step (D416; the Models step of D120's "Set up Engram" is gone): the first run asks only for photo
+access, and the files are imported on the Reading files page, opened from "AI and reading" or from Home's line when screenshots
+wait to be read and no reading files are there.
 
 ## Plan: a model-pack app (not built)
 

@@ -2,6 +2,7 @@ package io.github.namanwtf.engram.ui.state
 
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import androidx.core.net.toUri
 import io.github.namanwtf.engram.AppPrefs
@@ -38,6 +39,8 @@ import java.io.InputStream
 /** One-off things the screens react to: a short message, a jump to an item, a draft to show, a calendar entry to hand to the calendar app. */
 sealed interface UiEvent {
     data class Message(@StringRes val res: Int, val arg: String? = null) : UiEvent
+    /** A short message that counts something ("12 earlier screenshots kept"): [res] is a plurals resource with the count as its argument. */
+    data class MessageCount(@PluralsRes val res: Int, val count: Int) : UiEvent
     /** A short message with Undo (a tap of feedback on For you, D173); [undo] runs only when Undo is tapped. */
     class Undoable(@StringRes val res: Int, val undo: () -> Unit) : UiEvent
     data class OpenItem(val itemId: String) : UiEvent
@@ -127,6 +130,8 @@ class AppController(val app: EngramApp, val scope: CoroutineScope) {
 
     fun message(@StringRes res: Int, arg: String? = null) = emit(UiEvent.Message(res, arg))
 
+    fun messagePlural(@PluralsRes res: Int, count: Int) = emit(UiEvent.MessageCount(res, count))
+
     /**
      * Runs [block] on the open memory, off the main thread, under the store's lock, and says what happened: it worked, Engram was locked
      * (or locked while the call waited: the memory is closed and must not be used), or the call failed.
@@ -184,6 +189,13 @@ class AppOnboarding(private val c: AppController) : OnboardingBackend {
         set(v) { c.prefs.onboardingDone = v }
 
     override fun createVault() = c.vault.create()
+    override var photosAtStart: Boolean
+        get() = c.prefs.photosAtStart
+        set(v) { c.prefs.photosAtStart = v }
+    override fun startedFresh() {
+        c.prefs.pastShotsOffer = true
+        c.prefs.backupCardSnoozedUntil = System.currentTimeMillis() + BACKUP_CARD_FIRST_DELAY_MS
+    }
 
     override fun changed() = c.changed()
 

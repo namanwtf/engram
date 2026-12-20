@@ -39,7 +39,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -150,7 +149,6 @@ import io.github.namanwtf.engram.ui.state.Ranked
 import io.github.namanwtf.engram.ui.state.SearchPhase
 import io.github.namanwtf.engram.ui.state.SearchState
 import io.github.namanwtf.engram.ui.state.SessionModels
-import io.github.namanwtf.engram.ui.state.SetupGuide
 import io.github.namanwtf.engram.ui.theme.Spacing
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator as MiuixProgress
@@ -190,9 +188,7 @@ interface HomeActions {
     fun aiApproval(error: AiError, provider: String?) {}
     fun copied() {}
 
-    // setup and health (D120, D122)
-    fun openSetup() {}
-    fun dismissSetup() {}
+    // health (D122)
     fun fixHealth(p: HealthProblem) {}
     fun healthNormal(p: HealthProblem.Quiet) {}
     fun healthLeave(p: HealthProblem.TextFailed) {}
@@ -203,8 +199,8 @@ interface HomeActions {
     fun dismissMatters() {}
 }
 
-/** What Home shows of the setup guide and the health report: the quiet card ([progress] done of all) and the one line when something is wrong. */
-data class HomeSetup(val progress: Pair<Int, Int>? = null, val problem: HealthProblem? = null, val labels: Map<String, String> = emptyMap())
+/** What Home shows of the health report: the one line when something is wrong (D122). */
+data class HomeSetup(val problem: HealthProblem? = null, val labels: Map<String, String> = emptyMap())
 
 /**
  * Home (D102, D202, D270): "For you" (a headline that counts what is to do and coming, then SUGGESTED, EVENTS, TASKS and the newest
@@ -262,13 +258,11 @@ fun HomeScreen(
         override fun closeCardAi() = ai.clearCard()
         override fun aiApproval(error: AiError, provider: String?) = ai.openApproval(error, provider)
         override fun copied() = models.controller.message(R.string.msg_copied)
-        override fun openSetup() = onOpenSetup()
-        override fun dismissSetup() = models.setup.snoozeCard()
         override fun fixHealth(p: HealthProblem) {
             when (p.fix) {
                 HealthFix.SOURCE_ACCESS -> models.setup.fixAccess(CaptureSource.parse((p as? HealthProblem.AccessLost)?.source ?: p.key))
                 HealthFix.RECONNECT_LISTENER -> models.setup.reconnectListener()
-                // the background steps: battery saving and the maker's own settings, auto-launch among them
+                // "Keep Engram running": battery saving and the maker's own settings, auto-launch among them (D416)
                 HealthFix.BACKGROUND, HealthFix.AUTO_LAUNCH -> onOpenSetup()
                 HealthFix.READ_NOW -> models.shots.readNow()
                 HealthFix.READ_AGAIN -> models.shots.readAgain()
@@ -281,10 +275,7 @@ fun HomeScreen(
         override fun openMatters() = onOpenMatters()
         override fun dismissMatters() = home.dismissMattersCard()
     }
-    val homeSetup = HomeSetup(
-        progress = if (setup.cardShown) SetupGuide.progress(setup.steps) else null,
-        problem = setup.health?.headline, labels = setup.labels,
-    )
+    val homeSetup = HomeSetup(problem = setup.health?.headline, labels = setup.labels)
     HomeContent(state, tab, filter, search.query, found, backupCard, selectedItemId, actions, HomeAi(aiSettings.on && atomPresent, asked), homeSetup)
     pending?.let { p -> ConfirmCardActionDialog(p, onConfirm = home::confirmPending, onDismiss = home::cancelPending) }
     cardAi?.let { AiCardDialog(it, actions) }
@@ -433,7 +424,7 @@ private fun ForYou(state: HomeState, backupCard: Boolean, selectedItemId: String
     val pad = Modifier.padding(horizontal = pageMargin)
     // one suggestion at a time, the most useful (D270)
     val suggestion = if (!state.loaded) null else pickSuggestion(
-        problem = setup.problem != null, backup = backupCard, setup = setup.progress != null,
+        problem = setup.problem != null, backup = backupCard,
         namePlace = naming != null && local != null, matters = state.mattersCard,
     )
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = Spacing.s, bottom = barClearance()), verticalArrangement = Arrangement.spacedBy(BlockDefaults.Gap)) {
@@ -454,13 +445,6 @@ private fun ForYou(state: HomeState, backupCard: Boolean, selectedItemId: String
                         actionLabel = stringResource(R.string.backup_card_open), onAction = actions::openBackup,
                         dismissLabel = stringResource(R.string.backup_card_dismiss), onDismiss = actions::dismissBackupCard, icon = Icons.Outlined.Key, modifier = pad,
                     )
-                    Suggestion.SETUP -> setup.progress?.let { (done, total) ->
-                        SuggestionCard(
-                            title = stringResource(R.string.home_setup_title), body = pluralStringResource(R.plurals.home_setup_body, total, done, total),
-                            actionLabel = stringResource(R.string.home_setup_open), onAction = actions::openSetup,
-                            dismissLabel = stringResource(R.string.home_setup_dismiss), onDismiss = actions::dismissSetup, icon = Icons.Outlined.Checklist, modifier = pad,
-                        )
-                    }
                     Suggestion.NAME_PLACE -> if (naming != null && local != null) {
                         Box(pad) { NamePlaceCard(naming, onName = { name, label -> local.namePlace(naming.anchorItemId, name, label) }, onIgnore = { local.ignorePlace(naming.anchorItemId) }) }
                     }

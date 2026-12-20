@@ -141,12 +141,44 @@ class AppPrefs(context: Context) {
     fun addDroppedNotifications(n: Int) { if (n > 0) p.edit().putLong("dropped_notifications", droppedNotifications + n).apply() }
     fun resetDroppedNotifications() { p.edit().remove("dropped_notifications").apply() }
 
-    // ---- setup and health (D120 to D125): times and flags only, nothing from the memory; cleared with the rest when the vault is deleted
+    // ---- one-step setup (D416) --------------------------------------------------------------------------------------------------
 
-    /** "Not now" on the Home card "Set up Engram": it stays away until this time (milliseconds). */
-    var setupCardSnoozedUntil: Long
-        get() = p.getLong("setup_card_snoozed_until", 0L)
-        set(v) { p.edit().putLong("setup_card_snoozed_until", v).apply() }
+    /** "Start" made a new memory: Android's photo access is asked once Home is up (no explain step, the first screen said why). */
+    var photosAtStart: Boolean
+        get() = p.getBoolean("photos_at_start", false)
+        set(v) { p.edit().putBoolean("photos_at_start", v).apply() }
+
+    /**
+     * The offer to bring in the screenshots already on the phone is still to be made: set only when "Start" made a new memory (never
+     * for a restore or an update, whose memory may hold them already), cleared when the offer is answered, whatever the answer.
+     */
+    var pastShotsOffer: Boolean
+        get() = p.getBoolean("past_shots_offer", false)
+        set(v) { p.edit().putBoolean("past_shots_offer", v).apply() }
+
+    /** When the screenshots source was last switched on (seconds): the watcher reads what comes after, the past ones end before it. */
+    var screenshotsFrom: Long
+        get() = p.getLong("screenshots_from", 0L)
+        set(v) { p.edit().putLong("screenshots_from", v).apply() }
+
+    /**
+     * The bringing-in of past screenshots, newest first, so it goes on after Engram's process was stopped: how many are still to come
+     * (0 when none runs), the oldest date it reaches back to (seconds), and the last one done (its date and media id).
+     */
+    var pastShotsLeft: Int
+        get() = p.getInt("past_shots_left", 0)
+        set(v) { p.edit().putInt("past_shots_left", v).apply() }
+    var pastShotsSince: Long
+        get() = p.getLong("past_shots_since", 0L)
+        set(v) { p.edit().putLong("past_shots_since", v).apply() }
+    var pastShotsBefore: Long
+        get() = p.getLong("past_shots_before", 0L)
+        set(v) { p.edit().putLong("past_shots_before", v).apply() }
+    var pastShotsBeforeId: Long
+        get() = p.getLong("past_shots_before_id", Long.MAX_VALUE)
+        set(v) { p.edit().putLong("past_shots_before_id", v).apply() }
+
+    // ---- setup and health (D120 to D125): times and flags only, nothing from the memory; cleared with the rest when the vault is deleted
 
     /**
      * The maker (an id of the maker table, "honor") whose app-launch and battery settings the person said they changed. Engram cannot
@@ -184,7 +216,7 @@ class AppPrefs(context: Context) {
         get() = p.getInt("boot_seen", -1)
         set(v) { p.edit().putInt("boot_seen", v).apply() }
 
-    /** Battery optimisation was off for Engram the last time the guide looked (to notice the moment the person turns it off). */
+    /** Battery optimisation was off for Engram when last looked at (to notice the moment the person turns it off). */
     var batteryIgnoredSeen: Boolean
         get() = p.getBoolean("battery_ignored_seen", false)
         set(v) { p.edit().putBoolean("battery_ignored_seen", v).apply() }
@@ -209,14 +241,17 @@ class AppPrefs(context: Context) {
 
     fun clear() { p.edit().clear().apply() }
 
-    /** The values of what D415 removed (the offer after a screenshot, "Not now" on old screenshots): nothing reads them any more. */
+    /**
+     * The values of what D415 and D416 removed (the offer after a screenshot, "Not now" on old screenshots, "Not now" on the setup
+     * card): nothing reads them any more.
+     */
     fun dropRemoved() {
         if (REMOVED.any(p::contains)) p.edit().apply { REMOVED.forEach { remove(it) } }.apply()
     }
 
     companion object {
         private const val KEY_HIDE = "hide_in_screenshots"
-        private val REMOVED = listOf("shot_follow_up", "old_shots_card_snoozed_until")
+        private val REMOVED = listOf("shot_follow_up", "old_shots_card_snoozed_until", "setup_card_snoozed_until")
 
         /** "Hide Engram in screenshots and recent apps" for a person who never used the switch: off (D261). */
         const val HIDE_DEFAULT = false

@@ -21,6 +21,7 @@ import io.github.namanwtf.engram.link.LinkApprovalPage
 import io.github.namanwtf.engram.link.LinkNotRealPage
 import io.github.namanwtf.engram.link.LinkUnknownPage
 import io.github.namanwtf.engram.ui.common.Format
+import io.github.namanwtf.engram.ui.common.PastScreenshotsDialog
 import io.github.namanwtf.engram.ui.common.SourcePromptDialog
 import io.github.namanwtf.engram.ui.common.SuggestionCard
 import io.github.namanwtf.engram.ui.home.ConfirmCardActionDialog
@@ -122,6 +123,9 @@ class LeftoverScreensTest(private val device: ScreensTest.Device, private val da
     @Test fun promptRestricted() = shoot("source-restricted") { Prompt(CaptureSource.NOTIFICATION, FlowStep.NEEDS_RESTRICTED_SETTINGS) }
 
     @Test fun promptRestrictedLarge() = shoot("source-restricted-font-200", fontScale = 2f) { Prompt(CaptureSource.CALL_LOG, FlowStep.NEEDS_RESTRICTED_SETTINGS) }
+
+    // the offer, once, after photo access was allowed for a new memory (D416)
+    @Test fun pastScreenshots() = shoot("past-screenshots") { PastScreenshotsDialog(42, onAnswer = {}) }
 
     // ---- another app asks ---------------------------------------------------------------------------------------------------
 

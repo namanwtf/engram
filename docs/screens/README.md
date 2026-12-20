@@ -12,7 +12,7 @@ the page should show under a band. The clock is fixed (Friday 11 December 2026, 
 
 | Screen | Files |
 |---|---|
-| First run: Start, and Restore from a backup | `first-run-*` |
+| First run: Start (Android's photo request comes right after it), and Restore from a backup | `first-run-*` |
 | Home, For you: the headline, one suggestion, events with their pictures, tasks | `home-*` |
 | Home, For you: the end of TASKS, with a missed call not returned and a question asked (D340; phone only) | `home-tasks-*` |
 | Home, For you further down: the eight newest captures and "See all" (phone only) | `home-captures-*` |
@@ -53,7 +53,7 @@ the page should show under a band. The clock is fixed (Friday 11 December 2026, 
 | Settings, Calls and places (places paused) | `settings-calls-places-*` |
 | Settings, Screenshots: what waits to be read, and that every screenshot is kept (D415) | `settings-screenshots-*` |
 | Settings, Morning brief and night review | `settings-briefs-*` |
-| Settings, Set up Engram | `settings-setup-*` |
+| Keep Engram running (from Home's line when the phone stopped Engram) | `settings-running-*` |
 | Settings, What matters to me | `settings-matters-*` |
 | Settings, AI and reading: Atom ready on this phone, Use Atom's AI on, text in pictures ready, voice needs its files (phone and unfolded) | `settings-ai-reading-ready-*` |
 | Settings, AI and reading: Atom installed with no on-device model ("Atom isn't set up for on-device AI") | `settings-ai-reading-not-set-up-*` |
@@ -65,6 +65,7 @@ the page should show under a band. The clock is fixed (Friday 11 December 2026, 
 | A card's action that leaves Engram, waiting for a tap (phone only) | `home-card-confirm-*` |
 | A reply draft to edit, copy or share (phone only) | `home-draft-*` |
 | Switching a source on: why, refused, refused for good, blocked by restricted settings (phone only) | `source-explain-*`, `source-denied-*`, `source-settings-*`, `source-restricted-*` |
+| Bring in earlier screenshots? (once, after photo access for a new memory; phone only) | `past-screenshots-*` |
 | Restricted settings for the call log at the largest font size (200 %, phone only) | `source-restricted-font-200-*` |
 | Another app asks to use the memory; unfolded, the column in the middle | `link-approval-*` |
 | The same, locked, after an unlock that failed (phone only) | `link-approval-locked-*` |

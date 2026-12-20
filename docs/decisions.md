@@ -3319,3 +3319,51 @@ tested. What changes:
 Not checked without a phone: the folders MagicOS really uses on the owner's phone (the matcher takes any screenshot folder, so a
 new path only needs its name), that the old channel disappears from Android's notification settings after the update, and that the
 source switches itself on at the first unlock after photo access is allowed in Android's settings.
+
+## 2026-12-20 (setup in one step)
+
+**D416. First launch is one screen and one button; Android's photo request comes right after it; the setup checklist goes
+(plan section 6; replaces D120 and D228's Set up Engram, amends D100, D124 and D415).** This removes features; it does not skip or
+quarantine any test. Each test that goes, goes with the feature it tested. What changes:
+- **One screen, then photo access.** The first screen keeps its name, its line, "Start" and the small "Restore from a backup"
+  (D106), and gains one line: after Start, Android asks to let Engram see the photos, and only screenshots are kept, from then on,
+  encrypted on this phone. Start makes the vault and keys exactly as before (D100; nothing about the keys or the backup crypto
+  changes), opens Home, and Android's photo request follows at once, with no explain dialog of Engram's in between: the first
+  screen already said why (`OnboardingModel.askPhotos`, `SourceSwitches.askPhotosAtStart`, tested on the JVM for start, a failed
+  start, a restore and a left-over vault). Allowed, the screenshots source is switched on as any grant is; refused, Android's refusal
+  is said in a message and the source stays off until it is switched on in Settings, Sources. Asked once: the mark is kept in plain
+  preferences (`AppPrefs.photosAtStart`), so Engram stopped before Home came up still asks, and it is cleared when asked, whatever
+  the answer.
+- **Past screenshots, offered once (amends D415's "older screenshots are not read in").** Once photo access is allowed for a memory
+  that Start made, Engram counts the screenshots already on the phone and asks once: "Bring in earlier screenshots?" Yes brings in
+  those of the last 90 days, at most 300, newest first (`PastScreenshots`, rule `PastShotsRule`, tested), through the same door as
+  a new screenshot (`ScreenshotWatcher.keep`): sealed into the inbox, never one taken while the backup words were on screen, from any
+  screenshot folder (D415). Where it is (dates and a media id only) is kept in plain preferences, so after Engram's process was
+  stopped it goes on at the next unlock; switching screenshots off ends it. Any other answer, back included, is no, and it is not
+  offered again. A restore or an update is never offered it: their memory may hold those screenshots already, and nothing tells them
+  apart. 90 days and 300 are a first choice: each one is a full picture sealed into the memory. There was no import of past
+  screenshots before, so none could be reused.
+- **Defaults on.** Share, the tiles and the capture pill, and typed notes, were on for a new memory already (only the sources that
+  read by themselves wait for their access); now a test says so. Screenshots follow photo access (D415).
+- **Backup words are not part of setup.** They never were a step of the first run (D100); now they are not on the first Home
+  either: for a memory that Start made, Home's "Save your backup words" waits a day (`BACKUP_CARD_FIRST_DELAY_MS`, held by the same
+  rule as "Not now", so a clock moved back ends it), and Settings, Backup has them from the start. Automatic backup needs a folder
+  that the person picks in Android's picker, so it cannot be set up without a question; it stays on the Backup page.
+- **The checklist goes (replaces D120 and the Set up Engram half of D228).** Gone: the steps "choose what Engram keeps", each
+  source's access, "pick apps for notifications", models, automatic backup, screen lock and backup words (`StepId` loses them,
+  `SetupFacts` loses what they read, `ModelsReady`, `backupSetupStatus` and `BackupSetupStepTest` go), the progress line, Home's
+  "Set up Engram, n of m steps done" card with its "Not now" (`Suggestion.SETUP`, `setupCardShown`, `SETUP_CARD_SNOOZE_MS`; the old
+  setting is dropped at start, `AppPrefs.dropRemoved`), and the Settings row. Model import is no longer a setup step anywhere: it
+  stays on the "AI and reading" page (D370, D374). No network permission or library is added. The screen lock stays the first
+  screen's line when there is none (D20).
+- **Health only where something broke, shown in place (keeps D122).** Home's one line for a source the phone stopped, whose access
+  was taken back, or whose screenshots wait to be read, stays, with its one fix. What was "Set up Engram" becomes "Keep Engram
+  running" (`SettingsPage.RUNNING`, not listed in Settings): what the phone stopped, then battery saving (D121) and the maker's own
+  settings (D123) with "I changed these", and notifications only while a brief is on and Android blocks them
+  (`Reminders.canNotify` and the brief's channel, as before). It opens from Home's line for a stopped watcher or a missed restart and
+  from the briefs' page, as before. The card that listed every source's rhythm ("How the sources are doing") goes: a source that
+  works needs no line. D124's "when the Home card was put away" goes with the card.
+Not checked without a phone: Android's photo dialog right after Start on Android 13 and later and on Android 10 to 12 (and what
+"Select photos" on Android 14 and later leaves Engram: it may give no lasting access to new screenshots), the count
+and the bringing-in of past screenshots on a phone with hundreds of them (how long it takes, and that it goes on after the app is
+closed and opened again), and that Home's backup card shows up the next day.

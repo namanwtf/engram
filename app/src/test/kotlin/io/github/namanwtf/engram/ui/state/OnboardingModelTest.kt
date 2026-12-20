@@ -24,6 +24,9 @@ class OnboardingModelTest {
             _state.value = VaultState.UNLOCKED
         }
         override fun changed() { changed++ }
+        override var photosAtStart = false
+        var pastOffered = 0
+        override fun startedFresh() { pastOffered++ }
 
         /** What the next restore answers (null: it works); it checks the phrase the way the real one does, against [restorePhrase]. */
         var restoreError: RestoreError? = null
@@ -62,6 +65,40 @@ class OnboardingModelTest {
         assertEquals(VaultState.UNLOCKED, b.vaultState.value)
         assertEquals(1, b.changed)
         assertFalse(m.busy.value)
+    }
+
+    @Test fun startAsksForPhotosRightAfterAndOffersThePastScreenshotsOnce() {
+        val b = Backend(VaultState.UNINITIALIZED); val m = model(b)
+        assertFalse(m.askPhotos.value)
+        m.start()
+        assertTrue(m.askPhotos.value, "Android's photo request comes right after Start (D416)")
+        assertTrue(b.photosAtStart, "kept, so it is still asked after Engram was stopped before Home came up")
+        assertEquals(1, b.pastOffered)
+        m.photosAsked()
+        assertFalse(m.askPhotos.value)
+        assertFalse(b.photosAtStart, "asked once, whatever the answer")
+    }
+
+    @Test fun aFailedStartAsksForNothing() {
+        val b = Backend(VaultState.UNINITIALIZED, fail = true); val m = model(b)
+        m.start()
+        assertFalse(m.askPhotos.value)
+        assertEquals(0, b.pastOffered)
+    }
+
+    @Test fun aRestoreNeitherAsksForPhotosNorOffersThePastScreenshots() {
+        val b = Backend(VaultState.UNINITIALIZED); val m = model(b)
+        m.openRestore(); m.fileChosen("content://export"); m.startRestore("right words")
+        assertTrue(m.done.value)
+        assertFalse(m.askPhotos.value, "a restored memory keeps the sources it had")
+        assertEquals(0, b.pastOffered, "a restored memory may hold those screenshots already")
+    }
+
+    @Test fun aVaultLeftOverFromACutOffSetupAsksForNothing() {
+        val b = Backend(VaultState.LOCKED); val m = model(b)
+        m.start()
+        assertFalse(m.askPhotos.value)
+        assertEquals(0, b.pastOffered)
     }
 
     @Test fun startingTwiceMakesOneVault() {

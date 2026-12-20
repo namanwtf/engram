@@ -45,6 +45,10 @@ fun EventEffects(models: SessionModels, nav: NavState, snackbar: SnackbarHostSta
                     snackbar.currentSnackbarData?.dismiss()
                     snackbar.showSnackbar(resources.getString(e.res, e.arg ?: ""))
                 }
+                is UiEvent.MessageCount -> scope.launch {
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(resources.getQuantityString(e.res, e.count, e.count))
+                }
                 is UiEvent.Undoable -> scope.launch {
                     snackbar.currentSnackbarData?.dismiss()
                     val r = snackbar.showSnackbar(resources.getString(e.res), actionLabel = resources.getString(R.string.action_undo), duration = SnackbarDuration.Long)

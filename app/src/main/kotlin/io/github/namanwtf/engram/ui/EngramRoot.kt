@@ -6,12 +6,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.ui.common.AppFrame
+import io.github.namanwtf.engram.ui.common.PastScreenshotsOffer
 import io.github.namanwtf.engram.ui.common.SourcePromptDialogs
 import io.github.namanwtf.engram.ui.lock.LockScreen
 import io.github.namanwtf.engram.ui.lock.RecoveryScreen
@@ -34,6 +37,7 @@ fun EngramRoot(activity: FragmentActivity, host: EngramHost) {
     val onboardingDone by vm.onboarding.done.collectAsStateWithLifecycle()
     val showRecovery by vm.lock.showRecovery.collectAsStateWithLifecycle()
     val session by vm.session.collectAsStateWithLifecycle()
+    val askPhotos by vm.onboarding.askPhotos.collectAsStateWithLifecycle()
 
     val screen = when (vault) {
         VaultState.UNINITIALIZED -> Screen.ONBOARDING
@@ -60,6 +64,16 @@ fun EngramRoot(activity: FragmentActivity, host: EngramHost) {
                     }
                 }
                 SourcePromptDialogs(vm.sources)
+                // right after "Start" made a new memory, once Home is up: Android's photo request, with no explain step (the first
+                // screen said why, D416)
+                val askNow = screen == Screen.APP && askPhotos
+                LaunchedEffect(askNow) {
+                    if (!askNow) return@LaunchedEffect
+                    vm.onboarding.photosAsked()
+                    host.perform(CaptureSource.SCREENSHOT, vm.sources.askPhotosAtStart())
+                }
+                // the past screenshots, offered once photo access is allowed; only over the open memory, never over the lock screen
+                if (screen == Screen.APP) PastScreenshotsOffer(vm.sources)
             }
         }
     }

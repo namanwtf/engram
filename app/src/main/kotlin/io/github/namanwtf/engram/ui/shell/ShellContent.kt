@@ -44,7 +44,7 @@ fun ListContent(models: SessionModels, nav: NavState, onAdd: () -> Unit = {}, on
             onOpenItem = { nav.select(Detail.Item(it)) },
             onSettings = { nav.go(Dest.SETTINGS) },
             onOpenBackup = { nav.openSettings(SettingsPage.BACKUP) },
-            onOpenSetup = { nav.openSettings(SettingsPage.SETUP) },
+            onOpenSetup = { nav.openSettings(SettingsPage.RUNNING) },
             onOpenMatters = { nav.openSettings(SettingsPage.MATTERS) },
             onOpenPage = { nav.openSettings(it) },
             onAdd = onAdd,
@@ -104,7 +104,7 @@ private fun BriefPane(models: SessionModels, nav: NavState, top: Detail.Brief, s
 private fun pageOf(page: String): SettingsPage = when (page) {
     Pages.BACKUP -> SettingsPage.BACKUP
     Pages.SCREENSHOTS -> SettingsPage.SCREENSHOTS
-    else -> SettingsPage.SETUP
+    else -> SettingsPage.RUNNING
 }
 
 /** The empty right-hand pane on a wide screen: one plain line. */

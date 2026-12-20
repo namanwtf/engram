@@ -18,10 +18,11 @@ no cloud and no usage cap.
 - **Yours.** The database and files are encrypted with keys derived from a master key that is in memory only while Engram is unlocked (see the threat model for what a rooted phone can still do). Forgetting an item removes it from the log,
   files, graph, search indexes and caches. You can export everything, encrypted, and restore it into a new memory with your 17 backup words (a restore
   switches every capture source off, and a forget does not reach an export you made earlier).
-- **Simple.** One "Start" button and you are in. Your backup words wait in Settings > Backup, where you can see them again after
-  your screen lock, copy them or take a screenshot.
+- **Simple.** One "Start" button, then Android asks for photo access, and you are in: screenshots are kept from then on, and
+  Engram offers once to bring in the last three months of them. There is no setup checklist. Your backup words wait in Settings >
+  Backup, where you can see them again after your screen lock, copy them or take a screenshot.
 
-## What it captures (each source is off until you turn it on)
+## What it captures (share, the tiles and typed notes from the start, screenshots once photo access is allowed, the rest only when you turn it on)
 
 Share sheet, Quick Settings tiles (Note, Record) and app shortcuts (Note, Record, Picture), screenshot folder watcher, pictures from your gallery (with a note), voice notes (transcribed on the phone), typed notes,
 notifications from apps you pick, calendar, and the clipboard only when you tap "paste". Android hides the content of sensitive

@@ -44,6 +44,18 @@ interface OnboardingBackend {
     /** Makes the vault (its backup words are kept inside it, D100) and leaves it open. Blocking; throws when it cannot. */
     fun createVault()
 
+    /**
+     * Android's photo access is to be asked once Home is up, and the past screenshots offered once it is allowed (D416). Set by "Start"
+     * when it made a new memory; read (and cleared) by the screen that asks.
+     */
+    var photosAtStart: Boolean
+
+    /**
+     * "Start" made a new memory (D416): the past screenshots may be offered once photo access is allowed (never for a restore, whose
+     * memory may hold them already), and the backup words are offered on Home from the next day, not on the first screen after Start.
+     */
+    fun startedFresh()
+
     /** Tells the screens that something changed. */
     fun changed()
 
@@ -61,10 +73,12 @@ interface OnboardingBackend {
 }
 
 /**
- * The first run is one screen with one button (D100): "Start" makes the vault and opens Home. There is no phrase to copy, no check and
- * no sources to choose here; the backup words wait in Settings > Backup and every capture source stays off until it is switched on in
- * Settings. A vault that already exists (a 0.1.0 setup that was cut off) counts as set up: its backup words can be made in Settings.
- * A small "Restore from a backup" opens the restore screen instead (D106): a new phone has no stored words, so they are typed there.
+ * The first run is one screen with one button (D100, D416): "Start" makes the vault and opens Home, and Android's photo request comes
+ * right after ([askPhotos]): allowed, screenshots are kept from then on, and the screenshots already on the phone are offered once.
+ * There is no phrase to copy, no check, no checklist and no model to import here; the backup words wait in Settings > Backup (Home
+ * offers them later), and share, the tiles and the capture pill work from the start. A vault that already exists (a 0.1.0 setup that
+ * was cut off) counts as set up: its backup words can be made in Settings. A small "Restore from a backup" opens the restore screen
+ * instead (D106): a new phone has no stored words, so they are typed there.
  */
 class OnboardingModel(
     private val b: OnboardingBackend,
@@ -93,6 +107,14 @@ class OnboardingModel(
 
     @Volatile private var cancelRestoreAsked = false
 
+    private val _askPhotos = MutableStateFlow(b.photosAtStart)
+
+    /** Android's photo request is due (right after "Start" made a new memory, or after Engram was stopped before it was shown). */
+    val askPhotos: StateFlow<Boolean> = _askPhotos
+
+    /** The photo request is being shown now: it is not shown again, whatever the answer. */
+    fun photosAsked() { b.photosAtStart = false; _askPhotos.value = false }
+
     /** "Start". Nothing is created before this; a second tap while it runs does nothing. */
     fun start() {
         if (_busy.value || _done.value || _restoring.value) return
@@ -101,7 +123,11 @@ class OnboardingModel(
         scope.launch {
             val ok = withContext(io) { runCatching { b.createVault() }.isSuccess }
             _busy.value = false
-            if (ok) finish() else _failed.value = true
+            if (!ok) { _failed.value = true; return@launch }
+            b.startedFresh()
+            b.photosAtStart = true
+            _askPhotos.value = true
+            finish()
         }
     }
 
