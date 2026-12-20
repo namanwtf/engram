@@ -135,20 +135,14 @@ class ShotsScaleTest {
         assertEquals(perDay + otherPerDay, day.size)
         val (shots, shotsMs) = best { f.store.items(limit = 50, beforeCreatedAt = dayStart + DAY, source = CaptureSource.SCREENSHOT) }
         assertEquals(50, shots.size)
-        // with what matters to the person set (part 6): a goal's words are looked for in every old screenshot's text, still well bounded
-        f.store.matters.addPerson("Asha Sharma")
-        f.store.matters.addGoal("Visa application for the Berlin conference")
-        f.store.matters.addGoal("Learn to cook South Indian food")
-        val (mattersCount, mattersCountMs) = best { ExpiryCandidates(f.store).count(now) }
-        assertTrue(mattersCount <= count)
-        val (mattersPage, mattersPageMs) = best { ExpiryCandidates(f.store).list(now, limit = 60) }
-        assertEquals(mattersPage, ExpiryCandidates(f.store).list(now).take(60))
+        // (the important people and goals of What matters no longer count, D421: nothing reads their words in the old screenshots)
+        assertEquals(page, ExpiryCandidates(f.store).list(now).take(60), "a page is the start of the whole list")
         val (capped, cappedMs) = best { ExpiryCandidates(f.store).count(now, cap = 100) }
         assertEquals(100, capped, "the night review's count stops at its cap")
-        val times = mapOf("count" to countMs, "page" to pageMs, "count with goals" to mattersCountMs, "page with goals" to mattersPageMs, "count to 100" to cappedMs, "backlog" to backlogMs, "queue" to queueMs, "day" to dayMs, "screenshots of a day" to shotsMs)
+        val times = mapOf("count" to countMs, "page" to pageMs, "count to 100" to cappedMs, "backlog" to backlogMs, "queue" to queueMs, "day" to dayMs, "screenshots of a day" to shotsMs)
         println("two years of screenshots, best of three: $times")
         // wide margins: a laptop JVM does these in tens of milliseconds; the bound is there to catch a walk over every row
-        for ((what, ms) in times) assertTrue(ms < (if (what == "count with goals") GOALS_COUNT_LIMIT_MS else LIMIT_MS), "$what took $ms ms")
+        for ((what, ms) in times) assertTrue(ms < LIMIT_MS, "$what took $ms ms")
 
         // and each comes from an index
         val candidatePlan = plan(f, ExpiryCandidates.SQL, listOf(CaptureSource.SCREENSHOT.wire, ItemKind.SCREENSHOT.wire, now - 30 * DAY, MemoryStore.JOB_OCR, now, now))
@@ -178,13 +172,6 @@ class ShotsScaleTest {
 
     private companion object {
         const val LIMIT_MS = 1_500L
-
-        /**
-         * The whole count while goals run reads the words of every old screenshot (about 9,000 of 1 to 2 KB here): about 0.5 s on an idle
-         * machine, near 1 s on a loaded build machine. Its own, looser bound keeps it from failing by chance; a walk that went wrong would
-         * still pass it by far. The capped count and the pages stay under [LIMIT_MS], and the plans below still require their indexes.
-         */
-        const val GOALS_COUNT_LIMIT_MS = 4_000L
 
         val LINES = listOf(
             "Order #4471 delivered. Total Rs 1,299 paid by UPI. Thank you for shopping with us.",

@@ -79,8 +79,9 @@ internal class ShotNotes(private val store: MemoryStore) {
 
     /**
      * The person did something with the note while it waited for its screenshot: a to-do of it ticked, written, corrected or confirmed,
-     * a fact or link judged, a reminder, a "Not important" or "More like this" tap, a work or personal mark, a mark on one of its open
-     * loops. Moving all of that is not worth the risk: such a note stays on its own. (A note joining at once has none of these.)
+     * a fact or link judged, or, from an older version, a "Not important" or "More like this" tap, a work or personal mark or a mark on
+     * one of its open loops (their rows stay until forgotten, D421). Moving all of that is not worth the risk: such a note stays on its
+     * own. (A note joining at once has none of these.)
      */
     private fun changedOnItsOwn(noteId: String): Boolean {
         val one = listOf(noteId)
@@ -89,8 +90,7 @@ internal class ShotNotes(private val store: MemoryStore) {
             db.count("SELECT COUNT(*) FROM links WHERE item_id = ? AND user_state != 'auto'", one) > 0 ||
             db.count("SELECT COUNT(*) FROM feedback WHERE item_id = ?", one) > 0 ||
             db.count("SELECT COUNT(*) FROM matters WHERE kind = 'label' AND target = ?", listOf("item:$noteId")) > 0 ||
-            db.count("SELECT COUNT(*) FROM meta WHERE key LIKE ? OR key LIKE ?", listOf("loop:%:$noteId", "loop:%:$noteId:%")) > 0 ||
-            runCatching { store.hasReminder(noteId) }.getOrDefault(true)
+            db.count("SELECT COUNT(*) FROM meta WHERE key LIKE ? OR key LIKE ?", listOf("loop:%:$noteId", "loop:%:$noteId:%")) > 0
     }
 
     /**

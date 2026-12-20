@@ -14,15 +14,17 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.security.MessageDigest
 
 data class ForgetReport(val items: Int, val files: Int)
 
 /**
  * Forget cascades through the event log, items, attachments (rows, keys and files: a screenshot's preview too), text read from pictures
  * (OCR), what was decided about a screenshot's image, Atom's digest of it, extractions, graph links, commitments, cards, embeddings, full-text rows, queued
- * jobs, transcript records, pending confirmations, the feedback taps on the item (D173) and the marks of open loops (a snooze, "still
- * open"), then the in-memory vector index. Forgetting a person also takes them off the important list and the labels, with every tap
- * about them. After the transaction the files
+ * jobs, transcript records, pending confirmations, then the in-memory vector index. What older versions kept about an item or a person
+ * for What matters and the open loops (the feedback taps, D173; the important people, goals and labels; the marks of open loops, a
+ * snooze or "still open", D186) goes the same way: their engines are gone (D421), but their rows stay until forgotten, so they are wiped
+ * here in plain SQL. After the transaction the files
  * are deleted, the full-text segments are merged and the database is vacuumed so no page keeps the old text (secure_delete is on for
  * the SQLCipher handle). The audit log records that a forget happened and how much, never what.
  */
@@ -31,13 +33,13 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
 
     /**
      * Told the ids of items that were just forgotten, by any path (the person, a linked app, a source that dropped them), so what the
-     * app keeps outside the memory about them (a reminder) goes too. Called after the forget is committed, under the store's lock.
+     * app keeps outside the memory about them goes too. Called after the forget is committed, under the store's lock.
      */
     @Volatile var onForgotten: ((List<String>) -> Unit)? = null
 
     /**
      * Told after every forget, by any path (items, a person, a source, everything; [everything] for the last), under the store's lock:
-     * what is kept outside the memory and was made from it (the brief digest, D161) goes at once.
+     * what is kept outside the memory and was made from it goes at once.
      */
     @Volatile var onAnyForget: ((everything: Boolean) -> Unit)? = null
 
@@ -55,7 +57,7 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
         db.transaction {
             db.execute("DELETE FROM source_tombstones WHERE source = ?", listOf(source.wire))
             HealthMarks.forget(db, source.wire) // the times the health report kept for it
-            store.matters.forgetGoneApps() // the work and personal labels of apps nothing is kept from any more, with their names
+            forgetGoneAppLabels() // the work and personal labels of apps nothing is kept from any more, with their names
             if (source in SWITCHED_OFF_BY_FORGET) {
                 store.consents.set(source.wire, false, "switched off when everything from it was forgotten")
                 db.execute("DELETE FROM capture_consents WHERE source LIKE ?", listOf(source.wire + ":%"))
@@ -95,9 +97,9 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
             db.transaction {
                 // their name goes from their calls too, as without the items (D142: calls are not in the graph, so found by name)
                 val calls = store.local.dropCallNames(names)
-                store.loops.forgetPromiseMarksOf(entityId)
+                forgetPromiseMarksOf(entityId)
                 if (db.count("SELECT COUNT(*) FROM entities WHERE id = ?", listOf(entityId)) > 0) dropEntity(entityId)
-                store.matters.forgetPerson(entityId, names) // important, labelled, and every tap about them
+                forgetPersonMatters(entityId, names) // important, labelled, and every tap about them
                 for (itemId in calls) store.refreshFts(itemId)
             }
             runCatching { onAnyForget?.invoke(false) }
@@ -127,13 +129,13 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
             // a call keeps the name the phone gave it, outside the people graph (D142): found by name, it goes too, the number stays
             val calls = store.local.dropCallNames(names)
             // a snooze or "still open" on a promise to or from them goes with the promise (D186)
-            store.loops.forgetPromiseMarksOf(entityId)
+            forgetPromiseMarksOf(entityId)
             for (cid in db.query("SELECT id FROM commitments WHERE entity_id = ?", listOf(entityId)) { it.getString(0) }) db.execute("DELETE FROM cards WHERE dedupe_key = ?", listOf("follow_up:$cid"))
             dropEntity(entityId)
             // what Atom made of their items may name them: it goes, and is made again from the text, as the rules' titles are (D350)
             for (itemId in items) db.execute("DELETE FROM digests WHERE item_id = ?", listOf(itemId))
-            // important, labelled, and every tap about them; their items that stay keep a nameless Personal mark if they were Personal
-            store.matters.forgetPerson(entityId, names, items)
+            // important, labelled, and every tap about them
+            forgetPersonMatters(entityId, names)
             for (itemId in items + calls) store.refreshFts(itemId)
             db.execute("DELETE FROM forget_lock")
             store.audit.log("user", "forget", "entity", "entity", 1)
@@ -157,11 +159,12 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
             db.execute("INSERT INTO forget_lock(id) VALUES(1)")
             for (t in listOf("links", "commitments", "entity_aliases", "entities", "extractions", "recognized_text", "cards", "jobs", "transcripts", "pending_confirmations", "events", "source_tombstones", "calls", "stays", "places", "image_expiry", "digests")) db.execute("DELETE FROM $t")
             HealthMarks.forget(db, null)
-            store.loops.forgetAllMarks()
+            db.execute("DELETE FROM meta WHERE key LIKE ?", listOf("$LOOP_MARK%")) // every mark of an open loop (D186)
             // the call log is not read again before now (the forgotten calls of the last days would come back), and no stay is open
             store.local.restartCallCursor()
             store.local.clearDetectorState()
-            store.matters.forgetAll() // important people, goals, labels and every tap
+            db.execute("DELETE FROM matters") // important people, goals, labels
+            db.execute("DELETE FROM feedback") // and every tap
             db.execute("DELETE FROM forget_lock")
         }
         store.local.placesChanged()
@@ -177,7 +180,7 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
      * With [tombstone], an item that came with a source key (a calendar instance) leaves the hash of that key behind so its source
      * does not bring it back. With [compactNow] = false the file is not rewritten now: compaction is noted as due and done at the next
      * forget the person asks for, or at an unlock while the phone is charging (see [compactIfNeeded]). [quiet]: a note that joined its
-     * screenshot (D320), not a forget: no "forget" line in the audit (the join has its own), the brief's digest is left alone, and the
+     * screenshot (D320), not a forget: no "forget" line in the audit (the join has its own), [onAnyForget] is not told, and the
      * health report's capture times and the AI audit rows are not touched (the words are still kept).
      */
     fun forgetItems(ids: List<String>, why: String = "item", actor: String = "user", tombstone: Boolean = true, compactNow: Boolean = true, quiet: Boolean = false): ForgetReport = synchronized(store.lock) {
@@ -214,11 +217,16 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
                 db.execute("DELETE FROM meta WHERE key LIKE ? AND value = ?", listOf(ShotNotes.WAIT_LIKE, id)) // a note waiting for its screenshot (D320)
                 db.execute("DELETE FROM items WHERE id = ?", listOf(id))
             }
-            store.matters.forgetItems(ids) // "Not important" and "More like this" taps on them, and their own work or personal marks
-            store.matters.forgetGoneApps() // once, after the items went: the labels of apps nothing is kept from any more (D173)
+            // "Not important" and "More like this" taps on them, and their own work or personal marks
+            for (chunk in ids.chunked(400)) {
+                val marks = chunk.joinToString(",") { "?" }
+                db.execute("DELETE FROM feedback WHERE item_id IN ($marks)", chunk)
+                db.execute("DELETE FROM matters WHERE kind = 'label' AND target IN ($marks)", chunk.map { "item:$it" })
+            }
+            forgetGoneAppLabels() // once, after the items went: the labels of apps nothing is kept from any more (D173)
             store.graph.collectOrphans()
             // a snooze or "still open" on a loop of these memories (D186)
-            store.loops.forgetMarksOf(ids)
+            for (id in ids) db.execute("DELETE FROM meta WHERE key LIKE ? OR key LIKE ?", listOf("$LOOP_MARK%:$id", "$LOOP_MARK%:$id:%"))
             // the health report's "latest capture seen" must not keep the time of what was just forgotten, nor read the forget as a silence
             if (!quiet) HealthMarks.forgotten(db, captured, store.now())
             // AI audit rows name the items they sent; ids are ULIDs (they carry the creation time), so they go with the item
@@ -231,9 +239,32 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
         ids.forEach { store.vectors.remove(it) }
         files.forEach { runCatching { blobs.delete(it) } }
         runCatching { onForgotten?.invoke(ids) }
-        if (!quiet) runCatching { onAnyForget?.invoke(false) } // a note joining its screenshot (D320) forgot nothing the brief showed
+        if (!quiet) runCatching { onAnyForget?.invoke(false) } // a note joining its screenshot (D320) forgot nothing
         if (compactNow) compact() else db.execute("INSERT INTO meta(key, value) VALUES('compact_due', '1') ON CONFLICT(key) DO UPDATE SET value = '1'")
         ForgetReport(ids.size, files.size)
+    }
+
+    // ---- what older versions kept for What matters and the open loops (D421: no engine reads it, a forget still wipes it) -----------
+
+    /** Once per forget, after its items are deleted: an app label is about the app; with nothing kept from it, it says which apps were used. */
+    private fun forgetGoneAppLabels() {
+        db.execute("DELETE FROM matters WHERE kind = 'label' AND target LIKE 'app:%' AND substr(target, 5) NOT IN (SELECT DISTINCT app FROM items WHERE app IS NOT NULL)")
+    }
+
+    /** A person forgotten: off the important list and the labels, by their id and by every name of theirs, and every tap about them. */
+    private fun forgetPersonMatters(entityId: String, names: Set<String>) {
+        db.execute("DELETE FROM matters WHERE kind IN ('person', 'label') AND entity_id = ?", listOf(entityId))
+        for (n in names) {
+            db.execute("DELETE FROM matters WHERE (kind = 'person' AND target = ?) OR (kind = 'label' AND target = ?)", listOf(n, "person:$n"))
+            db.execute("DELETE FROM feedback WHERE person = ?", listOf(n))
+        }
+    }
+
+    /** The marks of the promises to and from a person, which go with the promises: before the promises themselves are deleted. */
+    private fun forgetPromiseMarksOf(entityId: String) {
+        for ((itemId, direction, what) in db.query("SELECT item_id, direction, what FROM commitments WHERE entity_id = ?", listOf(entityId)) { Triple(it.getString(0), it.getString(1), it.getString(2)) }) {
+            db.execute("DELETE FROM meta WHERE key = ?", listOf(LOOP_MARK + promiseMarkId(itemId, direction, what)))
+        }
     }
 
     /**
@@ -265,5 +296,18 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
     companion object {
         /** Sources that read on their own: forgetting everything from one also switches it off. */
         val SWITCHED_OFF_BY_FORGET = setOf(CaptureSource.NOTIFICATION, CaptureSource.CALENDAR, CaptureSource.CALL_LOG, CaptureSource.PLACES)
+
+        /** The meta keys of the marks older versions put on open loops: `loop:` and the loop's id (D186). */
+        internal const val LOOP_MARK = "loop:"
+
+        /**
+         * The id an older version gave the loop of a promise, as its mark is keyed: the side ("mine" or "theirs"), the memory, and the
+         * first 8 bytes of the SHA-256 of the direction and the words, in hex. Kept exactly, so a mark on it is found to be forgotten.
+         */
+        internal fun promiseMarkId(itemId: String, direction: String, what: String): String {
+            val side = if (direction == "mine") "mine" else "theirs"
+            val hash = MessageDigest.getInstance("SHA-256").digest((direction + "\n" + what).toByteArray(Charsets.UTF_8)).take(8).joinToString("") { "%02x".format(it) }
+            return "$side:$itemId:$hash"
+        }
     }
 }

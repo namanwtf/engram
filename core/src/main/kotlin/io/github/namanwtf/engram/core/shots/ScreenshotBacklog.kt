@@ -6,7 +6,7 @@ import io.github.namanwtf.engram.core.store.MemoryStore
 
 /**
  * The screenshots still waiting for their text (D191). [waiting]: how many have a picture job queued; [overdue]: how many of them were
- * taken [ScreenshotBacklog.OVERDUE_MS] (5 days) or more ago, which the item, the health report and the briefs say in words;
+ * taken [ScreenshotBacklog.OVERDUE_MS] (5 days) or more ago, which the item and the health report say in words;
  * [oldestSince]: when the oldest of them was taken (null when none waits). [failed]: how many could not be read after every try and wait
  * for nothing now; they still count against the week, and "Read again" queues them once more.
  */

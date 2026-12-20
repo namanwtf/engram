@@ -409,7 +409,7 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
     }
 
     /**
-     * A promise's words as stored, and so as shown on Home, in the brief, on a card and in a loop: without a code or a secret's value
+     * A promise's words as stored, and so as shown on Home and on a card: without a code or a secret's value
      * when the item's text speaks of a secret ([secretText]), "Share the OTP with you", not "... 482913 ..." (D411).
      */
     private fun promiseWords(item: Item, e: Extraction, secretText: Boolean): String =

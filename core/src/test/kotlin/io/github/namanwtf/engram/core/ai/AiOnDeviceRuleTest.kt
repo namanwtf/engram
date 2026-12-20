@@ -1,11 +1,11 @@
 package io.github.namanwtf.engram.core.ai
 
-import io.github.namanwtf.engram.core.matters.Label
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.store.AuditAction
 import io.github.namanwtf.engram.core.store.CaptureResult
+import io.github.namanwtf.engram.core.store.LegacyRows
 import io.github.namanwtf.engram.core.store.StoreFixture
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -15,7 +15,8 @@ import kotlin.test.assertTrue
 
 /**
  * The owner's rule since D370 and D371: every request asks for Atom's on-device model only. Personal and work items may go (work counts
- * as personal), a sensitive item never does, and a call or a stay never does, whatever the labels say.
+ * as personal), a sensitive item never does, and a call or a stay never does, whatever the labels say (the work and personal labels an
+ * older version kept: no engine reads them since D421, and their rows still say nothing about where a request runs).
  */
 class AiOnDeviceRuleTest {
     private class World {
@@ -28,9 +29,10 @@ class AiOnDeviceRuleTest {
         val friendOnSlack = f.note("Movie tonight?", source = CaptureSource.NOTIFICATION, kind = ItemKind.MESSAGE, app = "com.slack", sender = "Kabir")
         val family = f.note("Call Maa on Sunday", source = CaptureSource.NOTIFICATION, kind = ItemKind.MESSAGE, app = "com.whatsapp", sender = "Didi")
         val own = f.note("Buy a birthday gift for Didi")
+        val labels = LegacyRows(f)
         init {
-            f.store.matters.setAppLabel("com.slack", Label.WORK)
-            f.store.matters.setPersonLabel("Kabir", null, Label.PERSONAL)
+            labels.appLabel("com.slack", "work")
+            labels.personLabel("Kabir", "personal")
         }
         val on = AiSettings(on = true)
         fun items(vararg ids: String) = f.store.itemsByIds(ids.toList())
@@ -53,8 +55,8 @@ class AiOnDeviceRuleTest {
 
     @Test fun aWorkLabelDoesNotChangeWhereARequestMayRun() {
         val w = World()
-        w.f.store.matters.setItemLabel(w.own, Label.WORK) // the owner's own word
-        w.f.store.matters.setPersonLabel("Priya", null, Label.WORK)
+        w.labels.itemLabel(w.own, "work") // the owner's own word
+        w.labels.personLabel("Priya", "work")
         val p = w.plan(w.work, w.own)
         assertEquals(AiPrivacy.ON_DEVICE_ONLY, p.privacy)
         assertFalse("allow_cloud" in p.request)
@@ -76,8 +78,8 @@ class AiOnDeviceRuleTest {
     @Test fun aCallOrAStayNeverReachesAnAiWhateverTheLabels() {
         // calls and stays are local only (D142): a work label on the person, the app or the item does not change that
         val w = World()
-        w.f.store.matters.setPersonLabel("Priya", null, Label.WORK)
-        w.f.store.matters.setItemLabel(w.work, Label.WORK)
+        w.labels.personLabel("Priya", "work")
+        w.labels.itemLabel(w.work, "work")
         val work = w.items(w.work).single()
         val call = work.copy(kind = ItemKind.CALL, source = CaptureSource.CALL_LOG)
         val stay = work.copy(kind = ItemKind.STAY, source = CaptureSource.PLACES)
@@ -94,7 +96,7 @@ class AiOnDeviceRuleTest {
     @Test fun aSavedAnswerMayGoAgainOnTheDevice() {
         val w = World()
         val atom = "io.github.namanwtf.atom"
-        w.f.store.matters.setAppLabel(atom, Label.WORK)
+        w.labels.appLabel(atom, "work")
         val saved = (w.f.store.capture(AiEligibility.savedAnswer("when?", "Thursday", "from Atom", atom, personal = true, now = 5L)) as CaptureResult.Stored).itemId
         assertEquals(AiPrivacy.ON_DEVICE_ONLY, w.plan(saved).privacy)
     }

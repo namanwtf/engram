@@ -205,7 +205,7 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
         val who = name.trim()
         if (who.isEmpty()) return
         scope.launch {
-            when (val r = c.change { people.split(personId, itemId, who) }) {
+            when (val r = c.change { personFixes.split(personId, itemId, who) }) {
                 is Outcome.Ok -> if (r.value != null) c.message(R.string.msg_split, who) else c.message(R.string.msg_action_failed)
                 is Outcome.Failed -> c.message(R.string.msg_action_failed)
                 Outcome.Locked -> Unit
@@ -215,7 +215,7 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
 
     override fun notAPerson(personId: String) {
         scope.launch {
-            when (val r = c.change { people.notAPerson(personId) }) {
+            when (val r = c.change { personFixes.notAPerson(personId) }) {
                 is Outcome.Ok -> c.message(if (r.value) R.string.msg_person_removed else R.string.msg_action_failed)
                 is Outcome.Failed -> c.message(R.string.msg_action_failed)
                 Outcome.Locked -> Unit

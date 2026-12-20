@@ -151,10 +151,10 @@ class ShotNotesTest {
         drain(put(note("Pay the electricity bill", "w1")))
         val withTodo = items(CaptureSource.MANUAL).single()
         assertNotNull(Todos.add(f.store, withTodo, "Ask for the receipt"))
-        // a reminder set on another one
+        // a mark an older version put on another one's open loop (a "still open"), its row kept until forgotten (D421)
         drain(put(note("Call the bank", "w2")))
-        val withReminder = items(CaptureSource.MANUAL).single { it != withTodo }
-        f.store.hasReminder = { it == withReminder }
+        val withMark = items(CaptureSource.MANUAL).single { it != withTodo }
+        f.db.execute("INSERT INTO meta(key, value) VALUES(?, ?)", listOf("loop:reply:$withMark", "keep:1"))
         drain(put(shot("w1")), put(shot("w2")))
         assertEquals(2, items(CaptureSource.MANUAL).size, "both stay as the person left them")
         for (s in items(CaptureSource.SCREENSHOT)) assertEquals("", textOf(s))
@@ -169,14 +169,6 @@ class ShotNotesTest {
         assertEquals(s, r.itemId)
         assertEquals(CaptureResult.Change.UPDATED, r.change)
         assertEquals(1L, f.db.count("SELECT COUNT(*) FROM events WHERE id = ? AND item_id = ? AND kind = 'update'", listOf(r.eventId, s)))
-    }
-
-    @Test fun aReminderCheckThatFailsKeepsTheNoteOnItsOwnAndStoredOnce() {
-        drain(put(shot("x1")))
-        f.store.hasReminder = { error("the reminders could not be read") }
-        // the check fails safe (the note stays on its own), and the capture is still stored once
-        assertEquals(listOf(Filed.STORED), drain(put(note("kept once", "x1"))))
-        assertEquals(1, items(CaptureSource.MANUAL).size)
     }
 
     @Test fun aNoteWithAPictureOfItsOwnIsNotJoined() {

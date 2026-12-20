@@ -1,58 +1,61 @@
 package io.github.namanwtf.engram.core.export
 
 import io.github.namanwtf.engram.core.db.count
-import io.github.namanwtf.engram.core.matters.Candidates
-import io.github.namanwtf.engram.core.matters.FeatureType
-import io.github.namanwtf.engram.core.matters.Label
-import io.github.namanwtf.engram.core.matters.Signal
 import io.github.namanwtf.engram.core.model.EntityType
+import io.github.namanwtf.engram.core.store.LegacyRows
 import java.io.ByteArrayInputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
-/** What matters to the person is in the encrypted export, comes back as it was, and a crafted row of it is damage. */
+/**
+ * What matters to the person (tables 16 and 17) is in the encrypted export, comes back as it was, and a crafted row of it is damage. Its
+ * engine is gone (D421); the Restorer checks the rows against the values the versions before it wrote.
+ */
 class ExportMattersTest {
     private val p = Phrase()
 
+    /** Every column of every row of the two tables, as text (null stays null). */
+    private fun rows(db: io.github.namanwtf.engram.core.db.SqlDb, table: String): List<List<String?>> {
+        val columns = if (table == "matters") listOf("id", "kind", "target", "name", "value", "entity_id", "ends_at", "created_at", "updated_at")
+            else listOf("id", "ts", "signal", "item_id", "shown", "person", "app", "goal_id", "off")
+        return db.query("SELECT ${columns.joinToString { "CAST($it AS TEXT)" }} FROM $table ORDER BY id") { r -> columns.indices.map { r.getStringOrNull(it) } }
+    }
+
     @Test fun peopleGoalsLabelsAndTapsComeBackAsTheyWere() {
+        // as a version before D421 kept them: no engine reads them now, and a backup still carries them whole
         val f = fixture()
         val msg = f.note("Are you free on Friday?", sender = "Asha Sharma")
         val offer = f.note("Flat 30% off pizza", app = "com.example.food")
         val asha = f.store.graph.entities(EntityType.PERSON).first { it.name == "Asha Sharma" }.id
-        f.store.matters.addPerson("", asha)
-        f.store.matters.addPerson("Dr. Rao")
-        val goal = f.store.matters.addGoal("Visa application", endsAt = f.at(2027, 2, 1))!!
-        f.store.matters.setAppLabel("com.example.food", Label.PERSONAL)
-        f.store.matters.setPersonLabel("", asha, Label.WORK)
-        f.store.matters.setItemLabel(msg, Label.WORK)
-        f.store.matters.record(Candidates.ofItem(f.store.getItem(msg)!!), Signal.MORE)
-        repeat(1) { f.store.matters.record(Candidates.ofItem(f.store.getItem(offer)!!), Signal.LESS) }
-        f.store.matters.undo(f.store.matters.effects().first { it.feature.type == FeatureType.APP && it.feature.value == "com.example.food" }.feature)
+        val legacy = LegacyRows(f)
+        legacy.person("Asha Sharma", asha)
+        legacy.person("Dr. Rao")
+        val goal = legacy.goal("Visa application", endsAt = f.at(2027, 2, 1))
+        legacy.appLabel("com.example.food", "personal")
+        legacy.personLabel("Asha Sharma", "work", asha)
+        legacy.itemLabel(msg, "work")
+        legacy.tap(msg, signal = "more", person = "asha sharma")
+        legacy.tap(offer, signal = "less", app = "com.example.food", goalId = goal, off = "app")
+        assertEquals(6L, f.db.count("SELECT COUNT(*) FROM matters"))
+        assertEquals(2L, f.db.count("SELECT COUNT(*) FROM feedback"))
 
         val b = fixture()
         Restorer(b.store).restore(ByteArrayInputStream(exportOf(f, p)), p.words)
-        val m = b.store.matters
-        assertEquals(f.store.matters.importantPeople(), m.importantPeople())
-        assertEquals(f.store.matters.goals(), m.goals())
-        assertEquals(goal, m.goals().first().id)
-        assertEquals(f.store.matters.labels(), m.labels())
-        assertEquals(f.store.matters.workLabels(), m.workLabels())
-        assertEquals(f.store.matters.events(), m.events())
-        assertEquals(f.store.matters.effects(), m.effects())
-        // the undone feature stays undone, and the "Not important" that taught it no longer hides its thing
-        assertTrue(m.effects().none { it.feature.type == FeatureType.APP && it.feature.value == "com.example.food" })
-        assertEquals(f.store.matters.learned().isHidden(offer, "item"), m.learned().isHidden(offer, "item"))
-        assertEquals(Label.WORK, m.itemLabel(msg))
+        assertEquals(rows(f.db, "matters"), rows(b.db, "matters"))
+        assertEquals(rows(f.db, "feedback"), rows(b.db, "feedback"))
+        // the undone feature stays undone, and the owner's own word on the item is there
+        assertEquals(listOf("app"), b.db.query("SELECT off FROM feedback WHERE item_id = ?", listOf(offer)) { it.getString(0) })
+        assertEquals(listOf("work"), b.db.query("SELECT value FROM matters WHERE kind = 'label' AND target = ?", listOf("item:$msg")) { it.getString(0) })
     }
 
     @Test fun anExportOfSchemaSixIsReadAndHasNoneOfIt() {
         val b = fixture()
         Restorer(b.store).restore(ByteArrayInputStream(craftOld(schema = 6)), p.words)
         assertEquals(1L, b.db.count("SELECT COUNT(*) FROM items"))
-        assertTrue(b.store.matters.isEmpty())
-        assertTrue(b.store.matters.events().isEmpty())
+        assertEquals(0L, b.db.count("SELECT COUNT(*) FROM matters"))
+        assertEquals(0L, b.db.count("SELECT COUNT(*) FROM feedback"))
     }
 
     @Test fun anExportOfSchemaFiveIsReadAndHasNoneOfIt() {
@@ -62,7 +65,8 @@ class ExportMattersTest {
         val b = fixture()
         Restorer(b.store).restore(ByteArrayInputStream(old), p.words)
         assertEquals(1L, b.db.count("SELECT COUNT(*) FROM items"))
-        assertTrue(b.store.matters.isEmpty())
+        assertEquals(0L, b.db.count("SELECT COUNT(*) FROM matters"))
+        assertEquals(0L, b.db.count("SELECT COUNT(*) FROM feedback"))
     }
 
     /** A file of schema 5, written by hand: one item and, when asked, a row of a table schema 5 does not have. */
@@ -80,8 +84,21 @@ class ExportMattersTest {
     private val tap = listOf<Any?>("F1", 1L, "less", "A1", "item", null, "com.slack", null, "")
     private val mark = listOf<Any?>("M1", "label", "item:A1", "", "personal", null, null, 1L, 1L)
 
+    /** An old backup of format 1 (schema 7, the first with what matters) still brings tables 16 and 17 back, row for row. */
+    @Test fun anExportOfSchemaSevenBringsWhatMattersBack() {
+        val b = fixture()
+        Restorer(b.store).restore(ByteArrayInputStream(craft(p, schema = 7) { w ->
+            w.row(Table.ITEMS, item); w.row(Table.MATTERS, goal); w.row(Table.MATTERS, person); w.row(Table.MATTERS, label); w.row(Table.MATTERS, mark)
+            w.row(Table.FEEDBACK, tap.with(7, "G1").with(8, "app,person"))
+            w.end()
+        }), p.words)
+        assertEquals(listOf(goal, person, label, mark).map { r -> r.map { it?.toString() } }.sortedBy { it[0] }, rows(b.db, "matters"))
+        assertEquals(listOf(tap.with(7, "G1").with(8, "app,person").map { it?.toString() }), rows(b.db, "feedback"))
+    }
+
+    private fun <T> List<T>.with(i: Int, v: Any?) = toMutableList<Any?>().also { it[i] = v }
+
     @Test fun aCraftedRowOfWhatMattersIsDamage() {
-        fun <T> List<T>.with(i: Int, v: Any?) = toMutableList<Any?>().also { it[i] = v }
         val cases = listOf(
             "a table schema 5 does not have" to craftOld(withMatters = true),
             "a table schema 6 does not have" to craftOld(withMatters = true, schema = 6),
@@ -119,7 +136,7 @@ class ExportMattersTest {
             w.end()
         }), p.words)
         assertEquals(4L, b.db.count("SELECT COUNT(*) FROM matters"))
-        assertEquals(Label.PERSONAL, b.store.matters.itemLabel("A1"))
-        assertEquals(1, b.store.matters.events().size)
+        assertEquals(listOf("personal"), b.db.query("SELECT value FROM matters WHERE kind = 'label' AND target = 'item:A1'") { it.getString(0) })
+        assertEquals(listOf("G1" to "app"), b.db.query("SELECT goal_id, off FROM feedback") { it.getString(0) to it.getString(1) })
     }
 }

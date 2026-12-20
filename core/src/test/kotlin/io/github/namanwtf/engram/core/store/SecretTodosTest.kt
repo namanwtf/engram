@@ -9,7 +9,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** A question or a promise holding a code: no title, line, stored to-do, card, draft or loop shows the code (D411). */
+/** A question or a promise holding a code: no title, line, stored to-do, card or draft shows the code (D411; the open loops went with D421). */
 class SecretTodosTest {
     private val day = 86_400_000L
 
@@ -18,8 +18,7 @@ class SecretTodosTest {
         val cards = store.cards.list()
         return listOf(item.autoTitle, item.autoSummary) +
             db.query("SELECT what FROM commitments WHERE item_id = ?", listOf(itemId)) { it.getString(0) } +
-            cards.flatMap { listOf(it.title, it.reason) } + cards.mapNotNull { store.cards.draft(it.id) } +
-            store.loops.list().loops.map { it.what }
+            cards.flatMap { listOf(it.title, it.reason) } + cards.mapNotNull { store.cards.draft(it.id) }
     }
 
     @Test fun aQuestionHoldingAPinShowsItNowhere() {

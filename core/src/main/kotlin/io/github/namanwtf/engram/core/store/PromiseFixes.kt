@@ -1,13 +1,13 @@
-package io.github.namanwtf.engram.core.brief
+package io.github.namanwtf.engram.core.store
 
 import io.github.namanwtf.engram.core.db.queryOne
 import io.github.namanwtf.engram.core.model.UserState
-import io.github.namanwtf.engram.core.store.MemoryStore
 
 /**
- * The corrections a brief offers on a promise line (D164), the same changes the item screen makes: "Done" closes it; "Not a loop"
- * says it was never a promise, so it is dropped and the fact it came from is rejected, with its links, and the item's title and
- * search text are made again (the title may have come from that fact). One transaction each: all or nothing.
+ * The corrections of a to-do (D164; kept for the to-dos of a capture's page, [Todos], when D421 removed the briefs that first offered
+ * them): "Done" closes it; "Not a promise" says it was never one, so it is dropped and the fact it came from is rejected, with its
+ * links, and the item's title and search text are made again (the title may have come from that fact). One transaction each: all or
+ * nothing.
  */
 object PromiseFixes {
     fun done(store: MemoryStore, commitmentId: String): Boolean = synchronized(store.lock) {

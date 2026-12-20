@@ -1,6 +1,5 @@
 package io.github.namanwtf.engram.core.store
 
-import io.github.namanwtf.engram.core.brief.PromiseFixes
 import io.github.namanwtf.engram.core.db.count
 import io.github.namanwtf.engram.core.db.queryOne
 import io.github.namanwtf.engram.core.extract.Direction
@@ -145,7 +144,7 @@ class RuleTodosTest {
         assertEquals("was due yesterday", f.store.cards.list().single { it.kind == CardKind.FOLLOW_UP }.subtitle)
     }
 
-    @Test fun theRulesToDosMakeNoFollowUpCardAndNoOpenLoop() {
+    @Test fun theRulesToDosMakeNoFollowUpCard() {
         val f = StoreFixture()
         val item = f.note(bill)
         f.oldRuleTodo(item, "Pay ₹1,240")
@@ -153,7 +152,6 @@ class RuleTodosTest {
         for (day in listOf(f.at(2026, 12, 16), f.at(2026, 12, 18, 15), f.at(2026, 12, 20))) {
             f.clock = day
             assertTrue(f.store.cards.list().none { it.kind == CardKind.FOLLOW_UP }, "a task only: no card, so nothing of it reaches Link")
-            assertTrue(f.store.loops.list().loops.none { it.itemId == item }, "not a promise: no open loop")
         }
         assertEquals(0L, f.db.count("SELECT COUNT(*) FROM cards WHERE dedupe_key LIKE 'follow_up:%'"))
     }

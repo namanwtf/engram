@@ -57,16 +57,15 @@ class ImageExpiryTest {
 
     @Test fun aScreenshotThatIsAnOpenLoopIsNeverOffered() {
         val s = ShotsFixture()
-        // part 7: a promise read from a screenshot is an open loop; "Still open" keeps it past its age, beyond the 30 days
+        // part 7: a promise read from a screenshot is an open loop; it keeps its image past its age, beyond the 30 days, while it is open
+        // (the "Still open" mark of the open loops went with them, D421: the open promise itself is what keeps it)
         val promise = s.shot(20.0, "I will send the deck")
         val plain = s.shot(20.0, "a meme")
-        val loop = s.store.loops.list(s.now).loops.single { it.itemId == promise }
-        assertTrue(s.store.loops.stillOpen(loop.id))
         s.f.clock += 15 * DAY
-        assertTrue(s.store.loops.list(s.now).loops.any { it.itemId == promise }, "still an open loop at 35 days")
+        assertTrue(s.store.graph.commitments(openOnly = true, itemId = promise).isNotEmpty(), "still an open promise at 35 days")
         assertEquals(listOf(plain), ids(s))
-        // no open loop of any kind is ever on a candidate
-        val open = s.store.loops.list(s.now).loops.map { it.itemId }.toSet()
+        // no open promise of any kind is ever on a candidate
+        val open = s.store.graph.commitments(openOnly = true).map { it.itemId }.toSet()
         assertTrue(ids(s).none { it in open })
     }
 
@@ -103,7 +102,7 @@ class ImageExpiryTest {
         val link = s.store.graph.linksOf(ravi).single { it.srcId == ravi && it.dstType == "entity" }
         s.store.graph.setLinkState(link.id, io.github.namanwtf.engram.core.model.UserState.REJECTED)
         assertEquals(listOf(ravi, nobody), ids(s))
-        // part 6's ranker, or the app's reminders, plug in
+        // another importance plugs in
         assertEquals(listOf(ravi), ids(s, ImageImportance.DEFAULT + ImageImportance.items { setOf(nobody) }))
         assertEquals(listOf(asha, ravi, nobody), ids(s, ImageImportance.NONE))
     }
@@ -171,54 +170,20 @@ class ImageExpiryTest {
         assertEquals(emptyList(), ExpiryCandidates(s.store).needingPreview(s.now, 10))
     }
 
-    @Test fun whatMattersToThePersonKeepsAScreenshot() {
+    /** The important people and goals an older version kept stay, dormant (D421): they no longer keep a screenshot, people Engram sees do. */
+    @Test fun anOldImportantPersonOrGoalNoLongerKeepsAScreenshot() {
         val s = ShotsFixture()
-        val asha = s.shot(40.0, "Asha Sharma: the venue for Saturday")
+        val ravi = s.shot(40.0, "Ravi sent the invoice")
         val visa = s.shot(41.0, "Embassy appointment confirmation for the visa application")
-        val unrelated = s.shot(42.0, "a meme about cats")
-        assertEquals(listOf(asha, visa, unrelated), ids(s), "nothing marked yet")
-        // part 6: the person marks Asha important and writes a goal
-        assertNotNull(s.store.matters.addPerson("Asha Sharma"))
-        assertNotNull(s.store.matters.addGoal("Visa application"))
-        assertEquals(listOf(unrelated), ids(s), "an important person and a goal match keep theirs; the unrelated one is offered")
-        assertEquals(1, ExpiryCandidates(s.store).count(), "the count and the list ask the same importance")
-        assertEquals(emptyList(), ImageExpiry(s.store).remove(listOf(asha, visa)))
-        assertEquals(setOf(asha, visa), MattersImportance().important(s.store, listOf(asha, visa, unrelated), s.now))
-        // a goal that has ended no longer keeps it
-        val goal = s.store.matters.goals().single()
-        s.store.matters.updateGoal(goal.id, goal.text, s.now - DAY)
-        assertEquals(listOf(visa, unrelated), ids(s))
-    }
-
-    @Test fun theQuickWordTestNeverDropsAGoalMatch() {
-        val goals = listOf("Visa application", "Learn to cook South Indian food", "Café résumé update", "वीज़ा आवेदन", "Q1 launch 5k run", "Naya ghar dhundhna")
-        val texts = listOf(
-            "Embassy appointment confirmation for the visa application", "VISAS and APPLYING", "visa", "a meme about cats",
-            "Recipe: sambar, rasam and dosa batter, south indian cooking class", "Cafe resume", "café résumé", "Cafe\u0301 re\u0301sume\u0301",
-            "वीज़ा आवेदन की तारीख", "q1 launch plan, 5k run on Sunday", "ghar dhundhna hai", "\u212Bngstr\u00F6m units", "", "Ｖｉｓａ application",
-        )
-        for (g in goals) for (title in listOf("", "Visa", "Notes")) for (t in texts) {
-            val keys = io.github.namanwtf.engram.core.matters.GoalMatch.keywords(g)
-            val full = io.github.namanwtf.engram.core.matters.GoalMatch.score(keys, io.github.namanwtf.engram.core.matters.GoalMatch.Words(title, t)) > 0
-            if (full) assertTrue(MattersImportance.mayMatch(title, t, keys), "'$g' matches '$title' / '$t' but the quick test dropped it")
-        }
-        assertFalse(MattersImportance.mayMatch("", "a meme about cats", io.github.namanwtf.engram.core.matters.GoalMatch.keywords("Visa application")))
-    }
-
-    @Test fun aGoalIsFoundThroughAccentsCaseAndStems() {
-        val s = ShotsFixture()
-        val accents = s.shot(40.0, "Café résumé, second draft")
-        val marks = s.shot(41.0, "Cafe\u0301 re\u0301sume\u0301 notes")
-        val upper = s.shot(42.0, "YOUR VISA APPLICATIONS ARE READY")
-        val stems = s.shot(43.0, "visas applied for last week")
-        val hindi = s.shot(44.0, "वीज़ा आवेदन की तारीख")
-        val cats = s.shot(45.0, "a meme about cats")
-        assertNotNull(s.store.matters.addGoal("Cafe resume"))
-        assertNotNull(s.store.matters.addGoal("Visa application"))
-        assertNotNull(s.store.matters.addGoal("वीज़ा आवेदन"))
-        val all = listOf(accents, marks, upper, stems, hindi, cats)
-        assertEquals(setOf(accents, marks, upper, stems, hindi), MattersImportance().important(s.store, all, s.now))
-        assertEquals(listOf(cats), ids(s))
+        val legacy = io.github.namanwtf.engram.core.store.LegacyRows(s.f)
+        legacy.person("Ravi")
+        legacy.goal("Visa application")
+        assertEquals(listOf(ravi, visa), ids(s))
+        assertEquals(2, ExpiryCandidates(s.store).count(), "the count and the list ask the same importance")
+        assertEquals(2L, s.f.db.count("SELECT COUNT(*) FROM matters"), "the rows stay until forgotten")
+        // the person confirming Ravi is what keeps his screenshot now
+        s.store.graph.confirmEntity(s.store.graph.entities().single { it.name == "Ravi" }.id)
+        assertEquals(listOf(visa), ids(s))
     }
 
     @Test fun theCountCanStopAtACap() {
@@ -229,18 +194,6 @@ class ImageExpiryTest {
         assertEquals(3, c.count(s.now, 3))
         assertEquals(5, c.count(s.now, 100))
         assertEquals(0, c.count(s.now, 0))
-    }
-
-    @Test fun aPersonMarkedImportantByATypedNameKeepsTheirScreenshots() {
-        val s = ShotsFixture()
-        val ravi = s.shot(40.0, "Ravi sent the invoice")
-        val other = s.shot(41.0, "a receipt")
-        assertNotNull(s.store.matters.addPerson("Ravi"))
-        assertEquals(listOf(other), ids(s))
-        // the link the person rejected does not count
-        val link = s.store.graph.linksOf(ravi).single { it.srcId == ravi && it.dstType == "entity" }
-        s.store.graph.setLinkState(link.id, io.github.namanwtf.engram.core.model.UserState.REJECTED)
-        assertEquals(listOf(ravi, other), ids(s))
     }
 
     @Test fun aPageIsReadInBatchesAndOnlyThePageIsNamed() {

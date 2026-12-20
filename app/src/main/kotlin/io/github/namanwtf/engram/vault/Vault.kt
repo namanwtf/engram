@@ -583,9 +583,6 @@ class Vault(private val context: Context, private val clock: () -> Long = System
             // envelopes a change of key could not carry to the new key (D139): deleted, and noted as the drain notes a rejected one
             val dropped = rotation.takeDropped()
             if (dropped > 0) runCatching { store.audit.log("engram", "inbox_rejected", "none", "captures or location fixes that could not be carried to the new key were deleted when the key changed", dropped) }
-            // What matters has no page any more (D420): it never counts, so no old mark of it ranks a loop, labels something as work
-            // or counts as important in ImageExpiry (unused by the app since D416); its rows stay, dormant, for a restore and a forget
-            store.matters.enabled = false
             mirrorConsents(store)
             synchronized(stateLock) {
                 session = Session(keys, db, store)

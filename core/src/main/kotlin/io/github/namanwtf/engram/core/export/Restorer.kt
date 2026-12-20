@@ -8,12 +8,6 @@ import io.github.namanwtf.engram.core.crypto.StreamAead
 import io.github.namanwtf.engram.core.db.count
 import io.github.namanwtf.engram.core.db.queryOne
 import io.github.namanwtf.engram.core.extract.Direction
-import io.github.namanwtf.engram.core.matters.FeatureType
-import io.github.namanwtf.engram.core.matters.Label
-import io.github.namanwtf.engram.core.matters.LabelTarget
-import io.github.namanwtf.engram.core.matters.Matters
-import io.github.namanwtf.engram.core.matters.Shown
-import io.github.namanwtf.engram.core.matters.Signal
 import io.github.namanwtf.engram.core.model.CallPresentation
 import io.github.namanwtf.engram.core.model.CallType
 import io.github.namanwtf.engram.core.model.CaptureSource
@@ -300,20 +294,20 @@ class Restorer(private val store: MemoryStore) {
                     insert(t, v)
                 }
                 Table.MATTERS -> {
-                    id(v[0]); id(v[5], nullable = true); known(v[1], Matters.KINDS, "kind of what matters")
+                    id(v[0]); id(v[5], nullable = true); known(v[1], MATTERS_KINDS, "kind of what matters")
                     val target = v[2] as String; val name = v[3] as String; val value = v[4] as String
                     // a label on one item carries no name (D174): the item's id is all it says
-                    val itemLabel = v[1] == Matters.KIND_LABEL && target.startsWith(LabelTarget.ITEM.prefix)
+                    val itemLabel = v[1] == KIND_LABEL && target.startsWith(LABEL_ITEM)
                     if (target.isEmpty() || target.length > MAX_KEY_CHARS || (name.isBlank() != itemLabel) || name.length > MemoryStore.MAX_NAME_CHARS) throw damaged("what matters: name")
                     if (db.count("SELECT COUNT(*) FROM matters WHERE kind = ? AND target = ?", listOf(v[1], target)) > 0) throw damaged("what matters, twice")
                     when (v[1]) {
-                        Matters.KIND_PERSON -> if (value != "" || v[6] != null || target != Text.normName(target)) throw damaged("an important person")
-                        Matters.KIND_GOAL -> if (target != v[0] || value != "") throw damaged("a goal")
-                        Matters.KIND_LABEL -> {
+                        KIND_PERSON -> if (value != "" || v[6] != null || target != Text.normName(target)) throw damaged("an important person")
+                        KIND_GOAL -> if (target != v[0] || value != "") throw damaged("a goal")
+                        KIND_LABEL -> {
                             known(value, LABELS, "label")
-                            val ok = (target.startsWith(LabelTarget.APP.prefix) && target.length > LabelTarget.APP.prefix.length && v[5] == null) ||
-                                (target.startsWith(LabelTarget.PERSON.prefix) && target.removePrefix(LabelTarget.PERSON.prefix).let { it.isNotEmpty() && it == Text.normName(it) }) ||
-                                (itemLabel && v[5] == null && target.removePrefix(LabelTarget.ITEM.prefix).let { id -> id(id); itemExists(id); true })
+                            val ok = (target.startsWith(LABEL_APP) && target.length > LABEL_APP.length && v[5] == null) ||
+                                (target.startsWith(LABEL_PERSON) && target.removePrefix(LABEL_PERSON).let { it.isNotEmpty() && it == Text.normName(it) }) ||
+                                (itemLabel && v[5] == null && target.removePrefix(LABEL_ITEM).let { id -> id(id); itemExists(id); true })
                             if (!ok || v[6] != null) throw damaged("a label")
                         }
                     }
@@ -321,11 +315,11 @@ class Restorer(private val store: MemoryStore) {
                 }
                 Table.FEEDBACK -> {
                     id(v[0]); id(v[3]); id(v[7], nullable = true); itemExists(v[3])
-                    known(v[2], SIGNALS, "feedback"); known(v[4], Shown.ALL, "kind of thing shown"); capped(v[5], "person"); capped(v[6], "app")
+                    known(v[2], SIGNALS, "feedback"); known(v[4], SHOWN, "kind of thing shown"); capped(v[5], "person"); capped(v[6], "app")
                     if ((v[5] as String?)?.let { it.isEmpty() || it != Text.normName(it) } == true) throw damaged("feedback person")
-                    if (v[7] != null && db.count("SELECT COUNT(*) FROM matters WHERE id = ? AND kind = ?", listOf(v[7], Matters.KIND_GOAL)) == 0L) throw damaged("feedback about a goal that is not in the export")
+                    if (v[7] != null && db.count("SELECT COUNT(*) FROM matters WHERE id = ? AND kind = ?", listOf(v[7], KIND_GOAL)) == 0L) throw damaged("feedback about a goal that is not in the export")
                     val off = v[8] as String
-                    if (off.isNotEmpty() && off.split(',').any { FeatureType.parse(it) == null }) throw damaged("feedback undone")
+                    if (off.isNotEmpty() && off.split(',').any { it !in FEATURE_TYPES }) throw damaged("feedback undone")
                     insert(t, v)
                 }
                 Table.IMAGE_EXPIRY -> {
@@ -528,8 +522,22 @@ class Restorer(private val store: MemoryStore) {
         private val PLACE_LABELS = PlaceLabel.entries.map { it.wire }.toSet()
         private const val MAX_PLACE_RADIUS = 10_000.0
         private const val MAX_ACCURACY = 100_000.0
-        private val LABELS = Label.entries.map { it.wire }.toSet()
-        private val SIGNALS = Signal.entries.map { it.wire }.toSet()
+        // What matters and its feedback (tables 16 and 17): no engine reads them since D421, but a restore still checks every row of
+        // an older backup against the values that version wrote, so the dormant tables stay as safe to restore as before
+        private const val KIND_PERSON = "person"
+        private const val KIND_GOAL = "goal"
+        private const val KIND_LABEL = "label"
+        private val MATTERS_KINDS = setOf(KIND_PERSON, KIND_GOAL, KIND_LABEL)
+        /** What a label is on: an app, a person (by their normalised name) or one item (by its id alone, D174). */
+        private const val LABEL_APP = "app:"
+        private const val LABEL_PERSON = "person:"
+        private const val LABEL_ITEM = "item:"
+        private val LABELS = setOf("work", "personal")
+        private val SIGNALS = setOf("less", "more")
+        /** The kinds of thing a "Not important" or "More like this" tap was on. */
+        private val SHOWN = setOf("reply_owed", "follow_up", "travel", "date", "promise", "item")
+        /** What a tap's learning was undone for ("Stop using this"). */
+        private val FEATURE_TYPES = setOf("person", "app", "kind", "goal")
         private const val MAX_KEY_CHARS = MemoryStore.MAX_KEY_CHARS
         private val MIME = Regex("[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*/[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*")
         private fun damaged(why: String) = ExportException(ExportException.Reason.DAMAGED, why)

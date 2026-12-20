@@ -13,6 +13,7 @@ import io.github.namanwtf.engram.core.model.NewAttachment
 import io.github.namanwtf.engram.core.model.NewCapture
 import io.github.namanwtf.engram.core.search.HashingEmbedder
 import io.github.namanwtf.engram.core.store.CaptureResult
+import io.github.namanwtf.engram.core.store.LegacyRows
 import io.github.namanwtf.engram.core.store.MemoryBlobStore
 import io.github.namanwtf.engram.core.store.MemoryStore
 import java.nio.file.Files
@@ -37,9 +38,10 @@ class ShotsMigrationTest {
                 attachments = listOf(NewAttachment("image", "image/png", ByteArray(5_000) { it.toByte() })))) as CaptureResult.Stored).itemId
             val image = oldStore.getItem(shot)!!.attachments.single().id
             check(oldStore.setImageText(shot, image, "Order delivered", 0.9f, "ocr"))
-            // what matters to the person (schema 7) is there and stays
-            val goal = oldStore.matters.addGoal("Move to Pune by March")!!
-            oldStore.matters.addPerson("Asha Sharma")
+            // what matters to the person (schema 7) is there and stays (dormant since D421, kept for a restore and a forget)
+            val legacy = LegacyRows(old) { t }
+            val goal = legacy.goal("Move to Pune by March")
+            legacy.person("Asha Sharma")
             old.dropSchemaEight()
             old.execute("PRAGMA user_version = 7")
             assertTrue(runCatching { old.count("SELECT COUNT(*) FROM image_expiry") }.isFailure, "really schema 7")
@@ -53,8 +55,8 @@ class ShotsMigrationTest {
             assertTrue(indexes.containsAll(listOf("jobs_kind_state", "items_source_created")))
             assertTrue("items_source" !in indexes, "the index on source alone goes: $indexes")
             val store = MemoryStore(db, keys, blobs, HashingEmbedder(), RuleExtractor, { t + 40 * DAY }, zone).also { it.open() }
-            assertEquals(listOf(goal), store.matters.goals().map { it.id })
-            assertEquals(listOf("Asha Sharma"), store.matters.importantPeople().map { it.name })
+            assertEquals(listOf(goal), db.query("SELECT id FROM matters WHERE kind = 'goal'") { it.getString(0) })
+            assertEquals(listOf("Asha Sharma"), db.query("SELECT name FROM matters WHERE kind = 'person'") { it.getString(0) })
             // an old screenshot without a preview yet: not offered until the app has made one (while charging, or as the review opens)
             assertEquals(listOf(shot to image), ShotPreviews(store).missing(10))
             assertEquals(emptyList(), ExpiryCandidates(store).list().map { it.itemId })
@@ -96,7 +98,7 @@ class ShotsMigrationTest {
             val other = (oldStore.capture(NewCapture(CaptureSource.SCREENSHOT, ItemKind.SCREENSHOT, "", "", createdAt = t + 1,
                 attachments = listOf(NewAttachment("image", "image/png", ByteArray(5_000) { 2 })))) as CaptureResult.Stored).itemId
             check(oldStore.setImageText(other, oldStore.getItem(other)!!.attachments.single().id, "Order delivered", 0.9f, "ocr"))
-            oldStore.matters.addGoal("Visa application")!!
+            val goal = LegacyRows(old) { t }.goal("Visa application")
             old.execute("DROP TABLE digests")
             old.execute("ALTER TABLE commitments DROP COLUMN origin")
             old.execute("ALTER TABLE items DROP COLUMN pinned")
@@ -110,8 +112,9 @@ class ShotsMigrationTest {
             assertTrue("items_source" !in indexes, indexes.toString())
             val store = MemoryStore(db, keys, blobs, HashingEmbedder(), RuleExtractor, { t + 40 * DAY }, zone).also { it.open() }
             for (id in listOf(shot, other)) assertTrue(ShotPreviews(store).add(id, "image/webp", ByteArray(2_000) { 1 }))
-            // the goal of schema 7 keeps its screenshot; the other is offered and its image goes, its text stays
-            assertEquals(listOf(other), ExpiryCandidates(store).list().map { it.itemId })
+            // the goal of schema 7 stays, dormant: since D421 it no longer keeps its screenshot, so both are offered; an image goes, its text stays
+            assertEquals(listOf(goal), db.query("SELECT id FROM matters WHERE kind = 'goal'") { it.getString(0) })
+            assertEquals(setOf(shot, other), ExpiryCandidates(store).list().map { it.itemId }.toSet())
             assertEquals(listOf(other), ImageExpiry(store).remove(listOf(other)))
             assertEquals("Order delivered", store.recognizedText(other).single().text)
             db.close()

@@ -14,8 +14,8 @@ import io.github.namanwtf.engram.core.extract.Rx.RB
  *
  * The result is a [ExtractionKind.QUESTION] with [QuestionAttrs.ASKED_OF] = "them" and [QuestionAttrs.TO] = the name. Confidence 0.75
  * for "asked <Name>" with a capitalised Latin name; 0.55 for a name written in lower case or in Devanagari (no capitals to tell a name
- * from a word) and for every "Name, ...?" (a capitalised word before a comma is as often "Sorry," or "Thanks,"): the open loops take
- * those only when the name is a person Engram already knows. Pronouns ("unse pucha", "asked him"), interjections ("Sorry, can you
+ * from a word) and for every "Name, ...?" (a capitalised word before a comma is as often "Sorry," or "Thanks,"): the open loops took
+ * those only when the name was a person Engram already knew (until D421 removed them). Pronouns ("unse pucha", "asked him"), interjections ("Sorry, can you
  * ...?", "Arre, ...") and assistants ("asked Google") give no name and no ask.
  */
 internal object AskRules {
@@ -71,7 +71,7 @@ internal object AskRules {
             val s = masked.substring(sp.start, sp.end)
             val name = askedName(s) ?: addressedName(masked, sp, s, ctx) ?: continue
             val clean = cleanName(name) ?: continue
-            // "Name, ...?" is never sure on its own: the open loops take it only for someone Engram knows
+            // "Name, ...?" is never sure on its own (the open loops took it only for someone Engram knew, until D421)
             val conf = if (clean.first().isUpperCase() && askedName(s) != null) CONFIDENT else UNSURE
             val attrs = linkedMapOf(QuestionAttrs.ASKED_OF to "them", QuestionAttrs.TO to clean)
             out += Extraction(ExtractionKind.QUESTION, text.substring(sp.start, sp.end).trim(), sp.start, sp.end, conf, RuleExtractor.ID, attrs = attrs)
@@ -95,7 +95,7 @@ internal object AskRules {
 
     /**
      * The name a sentence opens with, followed by a comma ("Riya, are you coming?"): a capitalised word or two that is not a pronoun, an
-     * interjection or a greeting; null otherwise. The open loops use it to tell a question put to someone else in a group (D180).
+     * interjection or a greeting; null otherwise. The open loops used it to tell a question put to someone else in a group (D180, D421).
      */
     fun vocative(sentence: String): String? {
         val m = ADDRESSED.find(g(sentence)) ?: return null

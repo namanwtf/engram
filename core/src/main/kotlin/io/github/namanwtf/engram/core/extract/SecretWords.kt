@@ -275,8 +275,7 @@ object SecretWords {
     }
 
     /**
-     * [line], cut from [text] to stand for it as a title where the rules made none (a list's first line, the brief, "Not important",
-     * the screenshots to clear): the secret title instead when it would show a code ([hides], D411).
+     * [line], cut from [text] to stand for it as a title where the rules made none (a list's first line, the screenshots to clear): the secret title instead when it would show a code ([hides], D411).
      */
     fun titleFrom(line: String, text: CharSequence): String =
         if (line.isNotBlank() && hides(line, speaksOfSecret(text))) GistRules.secretTitle(text) else line

@@ -59,8 +59,8 @@ object WordEdgeCases {
 
     /**
      * Every text shown away from the capture's own page that is made from it: the title, the summary's lines and the to-dos; each
-     * promise's words as stored (Graph: Home's tasks, the brief, a promise's loop) and its follow-up card's title, words and draft;
-     * each question's reply-owed card words and draft and its loop's words.
+     * promise's words as stored (Graph: Home's tasks) and its follow-up card's title, words and draft; each question's reply-owed card
+     * words and draft and its words as [SecretWords.shown] gives them (as the open loops showed them, before D421).
      */
     private fun shownTexts(t: String, direction: Direction): List<String> {
         val ctx = ExtractionContext(NOW, ZONE, direction, "Riya")
@@ -78,7 +78,7 @@ object WordEdgeCases {
         }
         for (q in facts.filter { it.kind == ExtractionKind.QUESTION }) {
             out += CardWords.replyReason("Riya", q.value, sensitive, "2 days ago"); out += CardWords.replyDraft("Hi Riya, ", q.value, sensitive)
-            out += SecretWords.shown(q.value, sensitive) // the loop's words (OpenLoops)
+            out += SecretWords.shown(q.value, sensitive) // the question's words, shown
         }
         return out
     }

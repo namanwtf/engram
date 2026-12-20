@@ -7,9 +7,6 @@ import io.github.namanwtf.engram.core.db.Schema
 import io.github.namanwtf.engram.core.db.count
 import io.github.namanwtf.engram.core.db.queryOne
 import io.github.namanwtf.engram.core.extract.RuleExtractor
-import io.github.namanwtf.engram.core.matters.Candidates
-import io.github.namanwtf.engram.core.matters.Label
-import io.github.namanwtf.engram.core.matters.Signal
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewCapture
@@ -20,7 +17,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** A database of schema 6, with data in it, moves to schema 7 (what matters, D170), keeps everything, and takes what matters after. */
+/**
+ * A database of schema 6, with data in it, moves to schema 7 (what matters, D170), keeps everything, and takes rows of what matters after
+ * (as the versions before D421 wrote them; the tables stay, dormant, for a restore and a forget).
+ */
 class MigrationSevenTest {
     @Test fun aPopulatedVersionSixDatabaseGetsTheTablesOfWhatMatters() {
         val file = Files.createTempFile("engram-v6", ".db").toFile()
@@ -44,12 +44,13 @@ class MigrationSevenTest {
             for (table in listOf("matters", "feedback")) assertEquals(0, db.count("SELECT COUNT(*) FROM $table"))
             val store = MemoryStore(db, keys, blobs, HashingEmbedder(), RuleExtractor, { t + 1000 }, zone).also { it.open() }
             assertEquals("visa papers for Asha on Friday", store.getItem(note)!!.text)
-            // and what matters can be kept from now on
-            assertTrue(store.matters.addGoal("Visa application") != null)
-            store.matters.setItemLabel(note, Label.WORK)
-            store.matters.record(Candidates.ofItem(store.getItem(note)!!), Signal.MORE)
+            // and rows of what matters fit its tables from now on
+            val legacy = LegacyRows(db) { t + 1000 }
+            legacy.goal("Visa application")
+            legacy.itemLabel(note, "work")
+            legacy.tap(note, signal = "more", shown = "item")
             assertEquals(2L, db.count("SELECT COUNT(*) FROM matters"))
-            assertEquals(1, store.matters.events().size)
+            assertEquals(1L, db.count("SELECT COUNT(*) FROM feedback WHERE item_id = ?", listOf(note)))
             Schema.migrate(db) // again: nothing to do
             assertEquals(Schema.VERSION, db.queryOne("PRAGMA user_version") { it.getInt(0) })
             db.close()

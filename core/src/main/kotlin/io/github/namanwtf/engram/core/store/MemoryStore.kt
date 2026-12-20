@@ -17,6 +17,7 @@ import io.github.namanwtf.engram.core.extract.Extraction
 import io.github.namanwtf.engram.core.extract.ExtractionContext
 import io.github.namanwtf.engram.core.extract.Extractor
 import io.github.namanwtf.engram.core.extract.GistRules
+import io.github.namanwtf.engram.core.extract.OwnerWritten
 import io.github.namanwtf.engram.core.extract.RuleExtractor
 import io.github.namanwtf.engram.core.model.AnalysedText
 import io.github.namanwtf.engram.core.ai.AiTemplates
@@ -35,9 +36,6 @@ import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.model.TranscriptInfo
 import io.github.namanwtf.engram.core.model.TranscriptWrite
 import io.github.namanwtf.engram.core.model.UserState
-import io.github.namanwtf.engram.core.people.OpenLoops
-import io.github.namanwtf.engram.core.people.OwnerWritten
-import io.github.namanwtf.engram.core.people.People
 import io.github.namanwtf.engram.core.search.Embedder
 import io.github.namanwtf.engram.core.shots.ShotFiles
 import io.github.namanwtf.engram.core.search.HashingEmbedder
@@ -93,16 +91,10 @@ class MemoryStore(
     val forgetter = Forgetter(this, keys, blobs)
     /** Notes written for one screenshot, joined to it (D320). */
     internal val shotNotes = ShotNotes(this)
-    /** Whether the person set a reminder on an item (the app keeps reminders outside the memory): such a note stays on its own (D320). */
-    @Volatile var hasReminder: (itemId: String) -> Boolean = { false }
     /** Calls and places (D140 to D144). */
     val local = LocalSources(this)
-    /** What matters to the person: important people, goals, work and personal labels, and their feedback (D170 to D174). */
-    val matters = io.github.namanwtf.engram.core.matters.Matters(this)
-    /** What is still open between the owner and the people in their day (D180 to D186). Engram's own screens and briefs only. */
-    val loops = OpenLoops(this).apply { ranker = io.github.namanwtf.engram.core.people.MattersRanker(this@MemoryStore) }
-    /** The person pages: who someone is, when they last came up, every memory with them (D180, D184). Engram's own screens only. */
-    val people = People(this)
+    /** A person's corrections on a memory's page: "About someone else…" and "Not a person" (D341, D421). */
+    val personFixes = PersonFixes(this)
     /** Atom's digests of captures (schema 10, D350): read and written here, forgotten with their items, never exported. */
     val digests = Digests(this)
 
@@ -335,7 +327,7 @@ class MemoryStore(
     /**
      * Rebuilds what is derived from an item's current text. Atom writes its title, summary and to-dos (D418): the item is queued for
      * that first, whatever the rules find, and until Atom answers it has only its plain first line ([PlainTitle]). The extraction rules
-     * still run, for the features built on what they find (cards, briefs, What matters, reminders, the calendar and people); their
+     * still run, for the features built on what they find (cards, the calendar and people); their
      * facts no longer make the item's title, summary or to-dos, nor go into its full-text row. The user's corrections are kept: a
      * rejected extraction is not added again, a confirmed or corrected one is not touched.
      */
