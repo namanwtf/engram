@@ -498,8 +498,8 @@ Forgetting the notification or the calendar source also switches it off and remo
 nothing returns on its own. What matters to the person (D170 to D173) follows a forget: the taps of "Not important" and "More like
 this" on a forgotten item are deleted with it; a forgotten person leaves the important list and the labels, and every tap that learned
 about them is deleted; a forgotten source drops the labels of apps nothing is kept from any more; "forget everything" empties both
-tables (tests in `MattersStoreTest`). Turning the extra "What matters to me" off (D301) forgets nothing: it stops counting and
-showing, and what it knows stays in the memory, exports and backups until a forget. The audit log records *that* a forget happened (not its content). **A forget does not reach an export file** made before it: Engram
+tables. Its engine is gone since D421; the forget does all of this in plain SQL, and its rows stay in the memory, exports and
+backups until a forget (tests in `ForgetLegacyRowsTest`). The audit log records *that* a forget happened (not its content). **A forget does not reach an export file** made before it: Engram
 handed that file over and cannot find it again. Settings, Backup says so next to the export button; old exports are the person's to
 delete (D96). Tests
 (`ForgetTest`) prove that after a forget the text appears nowhere in the database file, in the FTS tables, in the vector
@@ -820,8 +820,10 @@ at read time (calls stay out of the graph, D142), marked local-only, has no card
 its learning, so no caller's name or number reaches either (D185; tests in `LoopRulesTest`). The loops page's "Open the app" for an owed reply went with
 the page (D340): Engram no longer starts another app's launch screen. Done and Not a loop change exported states (D183); snooze and
 "Still open" marks are times in the meta table, keyed by item ids and a hash of a promise's text, not exported, and forgotten with the
-item, the person or everything (tests in `OpenLoopsTest`). Because they are not exported, a restore brings every loop back as if it
+item, the person or everything (tests in `ForgetLegacyRowsTest`). Because they are not exported, a restore brings every loop back as if it
 had never been snoozed or kept open: a snoozed loop shows again, and one kept open by "Still open" past its age goes (D186).
+Since D421 the open loops and the person pages are gone from the code too; the marks an older version left are still forgotten with
+the item, the person or everything (tests in `ForgetLegacyRowsTest`).
 Text in a captured message is only matched by the rules; a question in it is a question to the owner, never an instruction. Splitting a memory to another person, renaming and merging keep provenance
 and are audited without names. Not verified without a real phone: how dialers name calls in the call log and so how often a call
 finds its person, and how the rules do on the owner's real messages in Hindi and Hinglish.
@@ -969,7 +971,7 @@ notification listeners the person allowed (and their apps) read it, and the lock
   Engram does not override that setting. A watch or a listener gets the full text, as for any app's notification.
 - **Nothing from calls or places is ever in notification text**: no missed-call loop, no place, no caller's name, and no count built
   from them (the digest asks part 7's `OpenLoops.list` with `includeLocal = false`, so an open-loops count leaves the missed calls out,
-  tested in `BriefCorrectionsTest`; the night's day sentence is shortened to the parts that come from neither,
+  tested in `BriefCorrectionsTest` until D421 removed the briefs' engine; the night's day sentence is shortened to the parts that come from neither,
   which leaves "2 promises." or "14 things kept."). These are local only (D142); they appear on the in-app brief screen only.
 - Calendar events: the location field is never read, but an event's title is shown, and a title can name a place or a person
   ("Dinner at Bukhara", "Dr Mehta"). An event the memory forgot or holds as sensitive, and one whose title the sensitivity rules mark

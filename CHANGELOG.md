@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Inside, the engines of the briefs, What matters, the open loops and the person pages are removed; nothing you see changes. A
+  backup from any earlier version still restores, and forgetting still removes what they kept.
 - Engram opens on Memory: one search field with "Ask Atom" under it, your pinned notes, then the newest, and Settings behind the
   gear. At most one suggestion sits on top: a source that stopped, saving your backup words, or naming a place you stay at. Home
   and For you, the morning brief and night review, What matters to me, the Extras page and "Remind me" are gone (Atom keeps

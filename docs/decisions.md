@@ -3549,8 +3549,9 @@ matters (2026-12-20), and to keep place naming (D415) and Calls and places as th
   marked done only when it ran to the end (a crash part-way runs it again at the next start), each step on its own so a step that
   fails stops no other, and again whenever the vault is deleted. Seven app preferences of Home and the extras are dropped with the
   others (`AppPrefs.REMOVED`).
-- Opening the memory no longer runs `reanalyzeOwnerNotes`: it was a one-time backfill of who wrote a note that only the open loops
-  read, and they are gone from the app.
+- Opening the memory no longer runs `reanalyzeOwnerNotes`: it ran the rules again, once per version, over the owner's own notes of
+  the last weeks so that asks written before the ask rules were found (D182), for the open loops only, and they are gone from the
+  app (D421 has the correction: this line first called it a backfill of who wrote a note).
 - **What matters is switched off, not deleted.** `Vault` opens the memory with `matters.enabled = false`: nothing reads or writes its
   tables, no old mark ranks a loop or labels a capture as work, and `MattersImportance` counts nothing in `ImageExpiry` (unused by
   the app since D416). Its rows (`matters`, `feedback`, the loops' marks) stay as they were: exported, read by a restore of any
@@ -3580,3 +3581,67 @@ Home, Captures, the briefs, Home's search, the extras, the briefs' and What matt
 draft (`ContentScreensTest` goes; its search hits moved to `MemoryFakes`). The pill and item screenshots draw Memory behind them.
 Not checked without a phone: the alarms, channels and Keystore key of a real upgraded install going (Robolectric has no
 AndroidKeyStore), the suggestions with a real health report and real stays, and the screens on a real phone.
+
+## 2026-12-20 (the engines of the removed screens leave `:core`)
+
+**D421. The engines of the briefs, What matters, the open loops, the person pages and the day are deleted; their tables stay,
+dormant, restored and forgotten as before.** The second half of step 3 of the plan (D420 was the app). Nothing on screen and nothing
+Cosmos Link answers changes; schema 11 and export format 2 are unchanged, and so are the release asset name and the locked error code.
+- **Deleted.** `core/brief` (`Brief`, `BriefAssembler`, `BriefFire`, `BriefPhrases`, `BriefSchedule`, `Digest`, `DigestMaker`,
+  `Feeds`), `core/day` (`Day`, `DayAssembler`, `DayPhrases`), `core/matters` (`Matters`, `Model`, `Ranker`, `GoalMatch`, `Learning`),
+  `core/people` (`OpenLoops`, `Loops`, `MattersRanker`, `People`, `CallMatch`) and `shots/MattersImportance`: `ImageExpiry.DEFAULT` is
+  `PeopleImportance()` alone, so an important person or a goal kept by an older version no longer keeps a screenshot from being
+  offered (people Engram sees the person deals with still do; the app has offered none since D416). `MemoryStore` loses `matters`,
+  `loops`, `people` and `hasReminder` (nothing set it since D420); `ShotNotes` no longer asks about a reminder before joining a note
+  to its screenshot, and still keeps a note on its own when an older version left a tap, a mark or a loop mark on it. `Vault` no
+  longer switches What matters off: there is nothing left to switch.
+- **Moved, not deleted.** `PromiseFixes` (D164: "Done" and "Not a promise") to `core/store`, beside `Todos`, which
+  uses it for the capture page's to-dos. `OwnerWritten` (D182) to `core/extract`: `MemoryStore.analyze` still sets
+  `ExtractionContext.ownerWrote` with it. The two corrections of a person the capture page offers (D341: "About someone else…" splits
+  one memory off to another person, "Not a person" hides one for good) move from `People` to a slim `store/PersonFixes`, with the same
+  transaction, audit actions (`person_split`, `person_rejected`) and card refresh. `People`'s rename and merge go: the app renames
+  through `Graph.renameEntity`.
+- **`CallMatch` is deleted, not kept.** It joined calls to people at read time (D142) for the person page's timeline and the open
+  loops' missed calls; with both gone nothing calls it, and a test of it alone would test nothing Engram does. It comes back with
+  calls in the memory, when a call shows beside a person again. Calls and places themselves are kept as they are (`LocalSources`,
+  D415's place naming).
+- **`reanalyzeOwnerNotes` goes with the open loops.** It ran the rules again, once per version of them (meta `ask_rules_v`), over the
+  owner's own notes of the last weeks, so that asks written before the ask rules ("asked Riya to send the plan") were found and became
+  "I asked" loops (D182). Only the open loops read those asks, so nothing needs it. D420 described it wrongly, as a backfill of who
+  wrote a note; its line there is corrected. The `ask_rules_v` row stays in meta, unread (a version number, nothing of the person).
+- **Forget still wipes every row they kept (D173, D174, D186).** `Forgetter` deletes them in plain SQL instead of through the
+  engines: with items, their taps, their own work or personal marks and the marks of their loops (`loop:%:<id>`, `loop:%:<id>:%`),
+  then the labels of apps nothing is kept from any more; with a person, their place on the important list and their labels by id and
+  by every name of theirs, every tap about them, and the marks of their promises (keyed as `OpenLoop.promiseId` keyed them:
+  `mine:`/`theirs:`, the item, and the first 8 bytes of the SHA-256 of the direction and the words; `Forgetter.promiseMarkId` keeps
+  it exactly) before the promises go; with a source, the labels of apps nothing is kept from; with everything, every row of
+  `matters` and `feedback` and every `loop:` mark. One step is dropped: when a forgotten person had been labelled Personal, their
+  remaining items used to get a nameless Personal mark each, so that their messages in a work app did not turn into work (D174).
+  Nothing reads work or personal any more, so the forget now only removes.
+- **Restore still reads tables 16 and 17.** The `Restorer` checks a backup's `matters` and `feedback` rows against private copies of
+  the values the deleted enums held (kinds `person`, `goal`, `label`; label targets `app:`, `person:`, `item:`; labels `work`,
+  `personal`; signals `less`, `more`; what was shown `reply_owed`, `follow_up`, `travel`, `date`, `promise`, `item`; what a tap was
+  undone for `person`, `app`, `kind`, `goal`), with every check as before. A backup of any version restores; the rows come back as
+  they were, dormant, and are exported again.
+- **Kept, dormant, as D420 said:** `CaptureDigestRules` (only `WordEdgeCases`, the word-edge table, calls `RuleExtractor.digest`;
+  `CaptureDigestTest`, `TitleTidyTest` and `SecretCodesTest` test it) and `GistRules`' helpers. `AskRules` stays with every rule of
+  `core/extract` (its `vocative` has no caller but its test). `CardEngine`, the confirmations, capture, search, sensitivity,
+  `SecretWords`, reading and transcribing, Atom's digests (D418), `LocalSources`, source health, backup, export and restore, and
+  Cosmos Link are untouched: a `cards.list` run on the same memory gives the same answer before and after, word for word.
+This replaces D180 to D186 (D186's marks are still wiped, as above). D187 stays for the speed tests still there
+(`extract.PerformanceTest`, `shots.ShotsScaleTest`); its other tests went with their features. Tests: `ForgetLegacyRowsTest` (rows
+written as the older versions wrote them, with the test helper `LegacyRows`, are wiped by a forget of items, a person with and
+without their items, a source and everything, and nothing else is; the promise mark's key is the old one, byte for byte),
+`PersonFixesTest` (moved from `PeopleTest`: a split holds when read again, keeps its provenance and moves a promise once; "Not a
+person" holds), `ExportMattersTest` (rows of every kind come back column for column; a format-1 backup of schema 7 restores tables
+16 and 17; every crafted row is still damage), and, rewritten to write the old rows directly instead of through the deleted engine,
+`AiOnDeviceRuleTest`, `MigrationSevenTest`, `ShotsMigrationTest` (the goal row stays through the migration; it no longer keeps its
+screenshot) and `ShotNotesTest` (a loop mark keeps a note on its own where a reminder did). Updated: `RuleTodosTest` (`PromiseFixes`'
+new package; no open loop to look for), `SecretTodosTest` (no loop words to look at), `ImageExpiryTest` (an open promise, not a
+"Still open" mark, keeps a screenshot; an old important person or goal no longer does), `ShotsScaleTest` (no goals to time). Removed
+with their features: `brief/` (`BriefAssemblerTest`, `BriefCorrectionsTest`, `BriefFireTest`, `BriefPerformanceTest`,
+`BriefScheduleTest`, `BriefShotsTest`, `DigestPolicyTest`, `BriefTestSupport`), `day/` (`DayAssemblerTest`, `DayPerformanceTest`,
+`DayStoreTest`), `matters/` (`FeedbackTest`, `GoalMatchTest`, `MattersOffTest`, `MattersStoreTest`, `RankerTest`, `WorkLabelsTest`),
+`people/` (`LoopRulesTest`, `LoopScaleTest`, `OpenLoopsTest`, `PeopleTest` but the three tests moved, `TaskLoopsTest`), and
+`ImageExpiryTest`'s four tests of What matters' importance, `ShotNotesTest`'s failing reminder check and `ShotsScaleTest`'s timing
+with goals. Nothing here needs a phone; a restore of a real backup made by an older installed version was not tried.

@@ -29,12 +29,13 @@
     pair, new `mk.rec`/`mk.ks`/kept words; crash-safe, finished at the next unlock or recovery.
   - `db/` `SqlDb` interface, schema and migrations.
   - `store/` `MemoryStore`: capture, event log, items, graph, corrections, forget, audit, metrics; `Todos`, the to-dos of a capture's
-    page (add by hand, new words, delete, open again; D281, D282).
+    page (add by hand, new words, delete, open again; D281, D282), and `PromiseFixes`, their corrections (D164); `PersonFixes`, a
+    person's corrections on a memory's page ("About someone else…", "Not a person", D341).
   - `extract/` rules (dates in English/Hindi/Hinglish, promises, questions, bookings, people, amounts, deadlines), still run for
     the cards Cosmos Link lists, the to-dos, "Add to calendar" and the people links; they stay until an AI writes a note's parts
     back (plan step 6, D420). `CaptureDigestRules` and `GistRules` (D103, D310 to D314) no
     longer write a capture's title, summary or to-dos (D418): Atom does, and until it has, `model/PlainTitle` stores the capture's
-    plain first line.
+    plain first line. `OwnerWritten` (what the owner wrote themselves, D182) sets `ExtractionContext.ownerWrote`.
   - `search/` tokenizer, hashing embedder, vector index, hybrid ranking (full text + vectors + recency + graph).
   - `cards/` card generation with reasons.
   - `link/` Cosmos Link JSON-RPC handler, trust policy, tools.
@@ -44,25 +45,10 @@
   - `health/` source health (D122): `QuietRules` (the normal rate and the "unusually quiet" rule, compared like with like),
     `HealthCheck.report(signals)` (the `HealthReport` that Memory's suggestion and "Keep Engram running" use), `HealthMarks` (two times per
     source in the vault's meta table, forgotten with the source).
-  - `day/`, `people/` (but `CallMatch` and `OwnerWritten`), `brief/` and `matters/` have nothing on screen since D420; their
-    engines go with D421, and restore keeps reading their tables.
-  - `day/` one day's summary (D150 to D154; the Day page is gone, D340, the brief's day sentence uses it): `DayAssembler` reads one
-    day with one indexed query per source and assembles it (pure, tested on the JVM, with a two-year timing test); `Day`,
-    `DayEntry`, `DaySummary`, `DayPhrases` (the sentence's words).
-  - `people/` open loops and people (D180 to D186; their pages are gone, D340): `OpenLoops` (the loop rules, `list(now, filter)` for
-    the brief, Done, Not a loop, Snooze, Still open, the `ranker` hook), `MattersRanker` (orders loops with
-    `matters/Ranker` and its reasons; never given a missed call, D185), `People` (a person's header, the keyset-paged timeline of
-    memories and calls, rename, merge, split, not a person; the app uses split and not a person, D341), `CallMatch` (joins calls to
-    people at read time; calls stay out of the graph), `OwnerWritten` (which captures the owner wrote).
-  - `brief/` the morning brief and the night review (D160 to D169): `BriefAssembler` composes either brief from the memory (events,
-    promises, reminders, loops ranked by `Ranker`, quiet sources, the day's sentence), `DigestPolicy` cuts it down to the sealed
-    digest (no calls or places, at most five lines of 60 characters), `BriefSchedule` (when each fires, pure), `BriefFire` (what the
-    alarm does, from interfaces only), `BriefPhrases` (the templates), `PromiseFixes`, and the feeds (`OpenLoopsFeed` over part 7's `OpenLoops`, part 4's day sentence, and part 8's screenshot backlog and old-image count).
+  - The engines of the Day page, the open loops and people, the briefs and What matters (`day/`, `people/`, `brief/`, `matters/`,
+    D150 to D186) are gone (D421). Their rows stay, dormant: the `matters` and `feedback` tables (export tables 16 and 17, checked
+    by `export/Restorer` against the values they held) and the loops' marks in meta, wiped by `store/Forgetter` in plain SQL.
   - `setup/` `MakerSettings`, the maker table of background settings pages (`resources/engram/maker-settings.json`, D123).
-  - `matters/` what matters to the person (D170 to D174): `Matters` (important people, goals, work and personal labels, the feedback
-    taps, all in the encrypted memory, forgotten with what they are about), `Ranker.score(candidate, context)` (the score and its plain
-    reasons), `GoalMatch` (keywords and stems, D171), `Learning` (bounded weights worked out again from the taps), `Candidates` (cards,
-    dates, promises and items as the ranking reads them).
 - `:app` is Android: Keystore wrap, SQLCipher `SqlDb`, encrypted file store, capture sources, job scheduling, Compose UI, the
   bound provider service. The parts of a capture source that decide something are plain Kotlin in `:app` too, tested on the JVM:
   `NotificationRules` (what a notification becomes, or why it is skipped) and `PermissionFlow` (the guided request for an access).
@@ -77,8 +63,8 @@
   unlocked and in the foreground with the switch on, at most 20 requests per opening, over one `AiClient.batch` binding that is let
   go on background or lock. A capture is queued by `MemoryStore.analyze` before any rule runs; what Atom writes is the capture's
   title, summary and to-dos on the screen, in the full-text row's `extra` column, and in Cosmos Link's optional item `digest`.
-- What matters has no screen since D420, and `Vault` opens the memory with `matters.enabled = false`, so nothing reads or writes its
-  tables (they stay, empty or as they were, for restore).
+- What matters has no screen since D420 and no engine since D421: nothing reads or writes its tables (they stay, empty or as they
+  were, for restore, and a forget wipes them).
 - First run and health: `:app` `ui/state/OnboardingModel` ("Start", then Android's photo request through
   `SourceSwitches.askPhotosAtStart`, D417) and `capture/PastScreenshots` (the past screenshots, offered once, brought in newest
   first, `PastShotsRule`). `setup/SystemScreens` reads Android's answers (battery optimisation, screen lock) and opens settings pages
