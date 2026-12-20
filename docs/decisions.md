@@ -3283,5 +3283,5 @@ The whole direction, the order of work and the decisions it replaces are in [pla
 the decisions it names still describe what ships. Two earlier owner answers change with it. Asked directly on 2026-12-20, the owner
 chose "Allow cloud with consent": captures that are not sensitive may go to the model the person picked in Atom, a cloud model
 included (`allow_cloud`), once the person turns one switch on (it starts off), while sensitive items, calls and places are never
-sent (this adjusts D370 and D371). And as part of the plan the owner accepted, the "Screenshot kept" note after each screenshot goes
-(plan section 7). "Open in Atom" (D413) stays.
+sent (this supersedes D370's on-device-only rule and adjusts D371). And as part of the plan the owner accepted, the "Screenshot
+kept" notification after each screenshot (D321) goes (plan section 7). "Open in Atom" (D413) stays.

@@ -119,14 +119,19 @@ notes. Tool descriptions teach an AI to search narrowly (a person, a topic, a ti
 
 From the audit of the code at 5405fc1:
 
-- **Moves to the AI (Atom via `ai.generate`, later any connected AI):** the extraction rules in `core/extract/*`
+- **Moves to the AI (Atom via `ai.generate`, later any connected AI):** the named rule files in `core/extract`
   (`DateParser`, `PromiseRules`, `QuestionRules`, `AskRules`, `BookingRules`, `EntityRules`, `AmountRules`, `DeadlineRules`),
-  `GistRules`, `CaptureDigestRules`, the people links in `Graph`, `CardEngine`, `core/people/*`, `core/brief/*`, `core/day/*`,
-  `app/brief/*`.
-- **Deleted:** `core/matters/*`, `ImageExpiry`, `MattersImportance`, place naming (`LocalSources`, `NamePlaceCard`),
-  `app/remind/*` (Atom already does reminders).
-- **Kept (mechanical, or protects data before it leaves):** `SensitivityRules`, `SecretWords`, OCR, transcription, full-text
-  search and vectors, source health, the OCR queue.
+  `GistRules`, `CaptureDigestRules`, the people links in `Graph`, `CardEngine`, `core/people/*` except `OwnerWritten` (who
+  wrote an item, which section 3 relies on) and `CallMatch` (joins calls to contacts), `core/brief/*` (`PromiseFixes`, used by
+  `core/store/Todos.kt`, moves with the to-dos), `core/day/*`, `app/brief/*`.
+- **Deleted:** `core/matters/*` (restore keeps reading, or skips, the matters tables of older backups: `core/export/Restorer.kt`
+  imports them), `ImageExpiry`, `MattersImportance`, `app/remind/*` (Atom already does reminders; the notification-permission
+  check `Reminders.canNotify` moves where the kept code needs it, and alarms already set are cancelled once on upgrade).
+- **Decided with the owner when the screens step lands:** place naming (`NamePlaceCard` on Home, and the naming parts of
+  `LocalSources`: `namingCandidates`, `nameFromStay`, `ignoreFromStay`). The owner said "Keep as now" for calls and places.
+  `LocalSources` itself stays in every case: it is the store of calls and places, their timeline and their forgetting.
+- **Kept (mechanical, or protects data before it leaves):** `SensitivityRules`, `SecretWords`, `WordEdge` and `WordEdgeCases`,
+  OCR, transcription, full-text search and vectors, source health, the OCR queue, the calls-and-places store (`LocalSources`).
 - **Changes to the AI link:**
   - The digest queue no longer runs rules first. It asks the AI for the whole note.
   - What the AI writes is indexed for search and served over Cosmos Link (this replaces D391).
@@ -153,22 +158,24 @@ page as a screen (it becomes a note), reminders, and most of the 16 Settings pag
 - **First launch:** one screen, one button. It asks for photo access, then screenshots are kept from that moment.
 - **Past screenshots:** it offers to bring in the ones already on the phone.
 - **Defaults on:** share, screenshots and the capture pill.
-- **Downloads:** the text-reading and speech models download by themselves on Wi-Fi, or come bundled. No browser and no
-  importing files one by one.
+- **Models:** no browser and no importing files one by one at setup. Until sync (step 7) brings a network, Engram has none,
+  so the models come bundled where their size allows (Latin text reading first), Atom's on-device models are used where
+  Atom offers them (the owner's "offline first; if Atom offline is set, use that"), and the rest stays an import on the "AI
+  and reading" page, never a setup step.
 - **Backup words:** not part of setup. Backup is set up quietly and offered later.
 
 ## 7. Screenshot policy
 
 - **Kept by default:** every screenshot, from any screenshot folder, not only one named "Screenshots".
-- **Notifications:** none after each screenshot. The high-importance "Screenshot kept" notification goes.
+- **Notifications:** none after each screenshot. The high-importance "Screenshot kept" notification (D321) goes.
 - **Old screenshots:** no removal offers. Originals follow the retention rule in section 1.
 - **Screenshots of Engram itself:** allowed, with hiding as an option (D261, already off by default). Blocking stays only on
-  the fields that show backup words or a passphrase.
+  the fields that show backup words or a passphrase, and on the Cosmos Link approval screen (`LinkApprovalActivity`).
 
 ## 8. Across devices and AIs
 
 The "no network permission" rule (threat model, "Who we defend against" item 5; the INTERNET removal in the manifest;
-`tools/ci/manifest_check.py`; D5, D11) is replaced by:
+`tools/ci/manifest_check.py`; D11) is replaced by:
 
 - **Between your own devices:** end-to-end encrypted sync. Anything in the middle sees only scrambled data.
 - **Serving memory to AIs:** one standard, MCP, which Cosmos Link already follows.
@@ -193,6 +200,8 @@ The "no network permission" rule (threat model, "Who we defend against" item 5; 
 6. **Atom reads and writes Engram as its memory** (search, open, annotate), through the four layers.
 7. **Encrypted sync and the computer companion** serving memory to desktop AIs; then the connector for web and phone AIs.
 
-Decisions this replaces, to be rewritten as each step lands: D5, D10, D11, D12, D102, D103, D120 to D123, D160 to D169, D170 to
-D174, D190, D300, D330, D390, D391; the extraction, "Attention budget" and "Screens" sections of `architecture.md`; the
+Decisions this replaces, to be rewritten as each step lands: D10, D11, D12, D102, D103, D104, D120, D121, D123, D160 to D169,
+D170 to D173 (D174 was already removed by D370), D190, D193, D194, D273, D300, D321 (and the notification parts of D322), D330,
+D390, D391, and D143 if the owner lets place naming go. D5 (no WorkManager, so no wake lock or foreground service) and D122 (source
+health) stay; sync may at most need D5's `ACCESS_NETWORK_STATE` clause rewritten. the extraction, "Attention budget" and "Screens" sections of `architecture.md`; the
 extraction and network parts of `threat-model.md`; `models.md`.
