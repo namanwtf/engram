@@ -172,6 +172,14 @@ class PrivacyModel(private val c: AppController, private val scope: CoroutineSco
         }
     }
 
+    /** "Cut off" on Apps and AIs (D422): every kind of access of [pkg] off at once, in one change, with one line in the log. */
+    fun cutOff(pkg: String) {
+        scope.launch {
+            c.mutate { LinkConsents(db, now).revokeAll(pkg); audit.log("user", "link_revoked", "all", pkg, 1) }
+            c.message(R.string.msg_cut_off, pkg)
+        }
+    }
+
     /** The user's tap on a request an app made (forget, a card action). Only this runs it. */
     fun confirm(id: String) {
         scope.launch {

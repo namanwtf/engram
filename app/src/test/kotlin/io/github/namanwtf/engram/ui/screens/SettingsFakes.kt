@@ -74,6 +74,27 @@ object SettingsFakes {
         pending = listOf(Confirmations.Pending("p1", "card.act", "io.github.cosmos.atom", now - 600_000, "Mark \"Pay the electricity bill\" done")),
     )
 
+    /** A new memory: every source off, nothing kept, no other app allowed or asking, nothing in the log. */
+    val privacyEmpty = PrivacyState(loaded = true, consents = ToggleableSources.associateWith { false }, keyProtection = "Hardware-backed (StrongBox)")
+
+    /** An app allowed every kind of read, sensitive memories too, and to add to the memory; it read today. */
+    val privacySensitive = privacy.copy(
+        pending = emptyList(),
+        linkApps = listOf(
+            LinkApp("com.example.notes", listOf(
+                LinkClass(DataClass.READ_GENERAL, true), LinkClass(DataClass.READ_PERSONAL, true), LinkClass(DataClass.READ_SENSITIVE, true),
+                LinkClass(DataClass.WRITE, true), LinkClass(DataClass.CARDS, false),
+            )),
+        ),
+        callers = listOf(AppCaller("com.example.notes", 3, 9)),
+        audit = listOf(AuditEntry(5, now - 2 * HOUR, "com.example.notes", AuditAction.GET, DataClass.READ_SENSITIVE, "", 1, true)),
+    )
+
+    /** Every source Android may allow is allowed. */
+    val accessAllowed: Map<CaptureSource, AccessState> = ToggleableSources.associateWith {
+        if (it == CaptureSource.SHARE || it == CaptureSource.TILE) AccessState.NOT_NEEDED else AccessState.GRANTED
+    }
+
     /** Notifications lost their access in Android's settings: the row says so in red, with "Fix". */
     val access: Map<CaptureSource, AccessState> = ToggleableSources.associateWith {
         when (it) {
@@ -106,6 +127,9 @@ object SettingsFakes {
         pausedUntil = mapOf(CaptureSource.PLACES.wire to now + 2 * HOUR),
         precise = true, gps = false,
     )
+
+    /** Screenshots off, and nothing waiting: Sources shows no screenshots' group. */
+    val shotsEmpty = ShotsState(loaded = true, ocrReady = true, sourceOn = false)
 
     val shots = ShotsState(loaded = true, backlog = Backlog(waiting = 7, overdue = 2, oldestSince = now - 6 * DAY), ocrReady = true, sourceOn = true)
 

@@ -6,8 +6,8 @@
     <string name="ui_about_source">About %1$s</string>
     <string name="ui_only_on_phone">Only on this phone.</string>
 
-    <!-- the groups of Settings (D303) -->
-    <string name="settings_group_capture">Capture</string>
+    <!-- the groups of Settings (D422, after D303) -->
+    <string name="settings_group_memory">Your memory</string>
     <string name="settings_group_ai">AI</string>
     <string name="settings_group_safety">Safety</string>
 
@@ -23,12 +23,28 @@
     <!-- Privacy and lock (D303) -->
     <string name="privacy_lock_now">Lock Engram now</string>
     <string name="privacy_lock_row_body">When Engram locks, and the screen lock it asks for</string>
-    <string name="privacy_apps_row_body">Apps you let read your memory, and any still asking</string>
-    <string name="audit_log_row_body">What Engram and other apps did, without what it was about</string>
     <string name="settings_calls_places">Calls and places</string>
     <string name="settings_lock">Lock</string>
 
     <string name="ui_more_for">More for %1$s</string>
     <string name="calls_places_off">Off. Switch it on in Sources.</string>
     <string name="places_gps_short">At most every 15 minutes, after you have moved. Off: only the location other apps asked for.</string>
+
+    <!-- Sources (plan screen 4, D422) -->
+    <string name="running_row_body">Battery saving and your phone’s own settings, so nothing is missed</string>
+
+    <!-- Apps and AIs that can read your memory (plan screen 5, D422) -->
+    <string name="settings_access">Apps and AIs</string>
+    <string name="access_apps">Apps that can read your memory</string>
+    <string name="access_apps_body">Apps on this phone you let read or add to your memory. Nothing leaves the phone. Turn any access off here; every read is listed below.</string>
+    <string name="access_never_read">Has not read anything yet</string>
+    <string name="access_cut">Cut off this app</string>
+    <string name="access_cut_title">Cut off %1$s?</string>
+    <string name="access_cut_body">Every kind of access this app has is turned off now. It cannot read or add anything until you turn a switch on here again. What it read before is not taken back.</string>
+    <string name="msg_cut_off">%1$s can no longer read your memory</string>
+    <string name="access_ai">AI</string>
+    <string name="access_ai_body">Atom gets a capture’s words only while Engram is open and this switch is on, and only its on-device model unless you let it use a cloud model. Sensitive items, calls and places are never sent.</string>
+    <string name="access_recent">Recent reads</string>
+    <string name="access_recent_none">No app or AI has read anything yet.</string>
+    <string name="access_full_log">Full activity log</string>
 </resources>

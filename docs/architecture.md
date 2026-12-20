@@ -182,10 +182,13 @@ with at most one suggestion at its top (a stopped source, the backup words, a pl
          └─ Add ──► capture pill: words | microphone (tap, or hold "+" or the mic) | Picture (+ words in the same item)
  Item (from a note's "All details", D420; back returns to the note; step 5 moves sensitivity, to-dos and voice onto the Note): picture or voice, title, summary, pills (source, date, facts; a person ──► search for them), text ──► Add to calendar | Open link
        | Share | Edit (title, summary, text) | Open in Atom ──► "Why Engram noticed this" (folded; a person ──► search, ⋯ About someone else | Not a person | Forget them, D341) ──► Forget
- Settings (gear on Memory), seven rows (D303, D420):
-   Capture: Sources | Screenshots (reading their text) | Calls and places
+ Settings (gear on Memory), six rows (D422, after D303 and D420):
+   Your memory: Sources (what the phone stopped ──► its fix | switches | the screenshots' text ──► Read now | notification apps |
+                calendars | Calls and places | Keep Engram running)
+              | Apps and AIs (requests waiting | each app: switches, reads, Cut off this app | Atom's AI: Use Atom's AI, cloud ──►
+                AI and reading | recent reads ──► Activity log)
    AI: AI and reading (Atom's status, Use Atom's AI, reading lines ──► Reading files)
-   Safety: Backup (words, export, restore while empty) | Privacy and lock (Lock, Other apps, Activity log, screenshot switch, numbers)
+   Safety: Backup (words, export, restore while empty) | Privacy and lock (lock now, Lock, screenshot switch, numbers)
    Forget (red, last)
 ```
 
@@ -197,7 +200,7 @@ notes, the newest, its own `SearchModel`, the backup card's state and `pickSugge
 read through `ItemModel.detail`, the pin through `MemoryStore.setPinned`), `AskViews` (the Ask panel) and `NamePlaceCard`. The screens
 are split into a stateful wrapper and a stateless part (`MemoryContent`, `NoteContent`, `ItemDetailContent`, `CapturePillContent`,
 `BackupContent`, `FirstRunContent`, `LockContent`, `RestoreContent`, `RecoveryContent`, and each Settings page: `SourcesPage`,
-`PrivacyPage`, `LockPage`, `LinkPage`, `ActivityPage`, `ForgetPage`, `CallsPlacesPage`, `ScreenshotsContent`, `SetupContent`,
+`PrivacyPage`, `LockPage`, `AccessPage`, `ActivityPage`, `ForgetPage`, `CallsPlacesPage`, `SetupContent`,
 `AiReadingContent`, `ModelsContent`), which the JVM screenshot tests draw (docs/screens). The Settings pages are built from
 `ui/common/SettingsBlocks.kt` (`SettingsPage`'s list page, `SettingsGroup`, the rows, D220 to D224) and `ui/common/PageBlocks.kt` (the
 calm dialogs, D210); a Settings page's actions are an interface with no-op defaults (`PrivacyActions`, `CallsPlacesActions`,

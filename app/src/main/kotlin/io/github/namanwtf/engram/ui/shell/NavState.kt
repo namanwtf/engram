@@ -43,7 +43,7 @@ internal fun Detail.encode(): String = when (this) {
 internal fun decodeDetail(s: String): Detail? = when {
     s.startsWith("i:") && s.length > 2 -> Detail.Item(s.substring(2))
     s.startsWith("n:") && s.length > 2 -> Detail.Note(s.substring(2))
-    s.startsWith("s:") -> SettingsPage.entries.firstOrNull { it.name == s.substring(2) }?.let { Detail.Settings(it) }
+    s.startsWith("s:") -> SettingsPage.parse(s.substring(2))?.let { Detail.Settings(it) }
     else -> null
 }
 
@@ -67,7 +67,15 @@ class NavState(initialDest: Dest, initialStack: List<Detail>) {
     /** Open something from inside another detail (a Settings page from another, a memory from a brief): back returns to where it was. */
     fun push(detail: Detail) { if (top != detail) stack.add(detail) }
 
-    /** "All details" on a note (D420): its capture page over the note, so back returns to the note. */
+    /**
+     * The note or capture page [id] was forgotten from where it was open: every page of it goes from the stack, so a capture page
+     * opened from its note ("All details") lands on what the note was opened from, not on the note that is gone (D422).
+     */
+    fun forgotten(id: String) {
+        stack.removeAll { (it is Detail.Item && it.id == id) || (it is Detail.Note && it.id == id) }
+    }
+
+        /** "All details" on a note (D420): its capture page over the note, so back returns to the note. */
     fun openDetails(id: String) = push(Detail.Item(id))
 
     /** Open a capture page from anywhere (a jump): it lands on Memory with that page open. */

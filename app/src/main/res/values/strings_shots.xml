@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Screenshots: kept from every screenshot folder, and reading their text within a week (D191, D416). -->
 <resources>
-    <string name="settings_screenshots">Screenshots</string>
 
     <!-- health line and the item screen (D191) -->
     <plurals name="health_text_waiting">

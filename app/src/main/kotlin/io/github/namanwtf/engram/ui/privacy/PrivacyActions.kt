@@ -19,6 +19,8 @@ interface PrivacyActions {
     fun readCalendarNow() {}
     fun fixAccess(source: CaptureSource) {}
     fun setLinkClass(pkg: String, dataClass: String, enabled: Boolean) {}
+    /** Every kind of access [pkg] has, turned off at once (D422). */
+    fun cutOff(pkg: String) {}
     fun confirm(id: String) {}
     fun reject(id: String) {}
     fun forgetSource(source: CaptureSource) {}
@@ -42,6 +44,7 @@ fun PrivacyModel.actions(): PrivacyActions = object : PrivacyActions {
     override fun readCalendarNow() { m.readCalendarNow() }
     override fun fixAccess(source: CaptureSource) { m.fixAccess(source) }
     override fun setLinkClass(pkg: String, dataClass: String, enabled: Boolean) = m.setLinkClass(pkg, dataClass, enabled)
+    override fun cutOff(pkg: String) = m.cutOff(pkg)
     override fun confirm(id: String) = m.confirm(id)
     override fun reject(id: String) = m.reject(id)
     override fun forgetSource(source: CaptureSource) = m.forgetSource(source)

@@ -5,7 +5,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -19,7 +22,9 @@ import io.github.namanwtf.engram.ui.privacy.ActivityPage
 import io.github.namanwtf.engram.ui.privacy.CallsPlacesActions
 import io.github.namanwtf.engram.ui.privacy.CallsPlacesPage
 import io.github.namanwtf.engram.ui.privacy.ForgetPage
-import io.github.namanwtf.engram.ui.privacy.LinkPage
+import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.ui.privacy.AccessAiActions
+import io.github.namanwtf.engram.ui.privacy.AccessPage
 import io.github.namanwtf.engram.ui.privacy.LockPage
 import io.github.namanwtf.engram.ui.privacy.ModelsActions
 import io.github.namanwtf.engram.ui.privacy.ModelsContent
@@ -30,8 +35,6 @@ import io.github.namanwtf.engram.ui.settings.AiReadingContent
 import io.github.namanwtf.engram.core.ai.DigestCounts
 import io.github.namanwtf.engram.ui.settings.SettingsList
 import io.github.namanwtf.engram.ui.settings.SettingsPage
-import io.github.namanwtf.engram.ui.settings.ShotsActions
-import io.github.namanwtf.engram.ui.settings.ScreenshotsContent
 import io.github.namanwtf.engram.ui.setup.SetupContent
 import io.github.namanwtf.engram.ui.setup.StepActions
 import io.github.namanwtf.engram.ui.shell.TwoPaneLayout
@@ -70,7 +73,10 @@ class SettingsScreensTest(private val device: ScreensTest.Device, private val da
     private val options = RoborazziOptions(recordOptions = RoborazziOptions.RecordOptions(resizeScale = 0.6))
     private val phone = listOf(ScreensTest.Device.PHONE)
 
-    private fun shoot(name: String, devices: List<ScreensTest.Device> = phone, fontScale: Float = 1f, content: @Composable (twoPane: Boolean) -> Unit) {
+    private fun shoot(
+        name: String, devices: List<ScreensTest.Device> = phone, fontScale: Float = 1f, scrollTo: Int? = null,
+        content: @Composable (twoPane: Boolean) -> Unit,
+    ) {
         if (device !in devices) return
         rule.setContent {
             val density = LocalDensity.current
@@ -81,6 +87,11 @@ class SettingsScreensTest(private val device: ScreensTest.Device, private val da
             }
         }
         rule.waitForIdle()
+        // a picture of the lower part of a long page: scrolled until the text is on screen
+        if (scrollTo != null) {
+            rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(RuntimeEnvironment.getApplication().getString(scrollTo)))
+            rule.waitForIdle()
+        }
         val file = File(dir, "$name-${device.name.lowercase()}-${if (dark) "dark" else "light"}.png")
         rule.onRoot().captureRoboImage(file.path, roborazziOptions = options)
     }
@@ -99,12 +110,61 @@ class SettingsScreensTest(private val device: ScreensTest.Device, private val da
         override fun fix(p: HealthProblem) = Unit
     }
 
+    // Sources (plan screen 4, D422): what the phone stopped on top, the switches, the screenshots' text, the apps and calendars
     @Test fun sources() = shoot("settings-sources", devices = ScreensTest.Device.entries) { two ->
-        InSettings(SettingsPage.SOURCES, two) { SourcesPage(SettingsFakes.privacy, SettingsFakes.access, privacyActions, onBack = if (two) null else ({}), onOpenCallsPlaces = {}) }
+        InSettings(SettingsPage.SOURCES, two) { populatedSources(onBack = if (two) null else ({})) }
     }
 
-    @Test fun sourcesLargeFont() = shoot("settings-sources-font-200", fontScale = 2f) {
-        SourcesPage(SettingsFakes.privacy, SettingsFakes.access, privacyActions, onBack = {}, onOpenCallsPlaces = {})
+    // the lower part: the screenshots' text waiting and failed, the apps and calendars, and Keep Engram running
+    @Test fun sourcesLower() = shoot("settings-sources-lower", scrollTo = R.string.running_row_body) { populatedSources() }
+
+    // the screenshots' text, folded in from the old Screenshots page (D416, D422): what waits to be read, what could not be read
+    @Test fun sourcesScreenshots() = shoot("settings-sources-screenshots", scrollTo = R.string.shots_read_now) { populatedSources() }
+
+    @Test fun sourcesLargeFont() = shoot("settings-sources-font-200", fontScale = 2f) { populatedSources() }
+
+    // a new memory with every source off: nothing stopped, nothing waits, no apps or calendars to list
+    @Test fun sourcesEmpty() = shoot("settings-sources-empty", devices = ScreensTest.Device.entries) { two ->
+        InSettings(SettingsPage.SOURCES, two) {
+            SourcesPage(
+                SettingsFakes.privacyEmpty, SettingsFakes.accessAllowed, privacyActions, onBack = if (two) null else ({}), onOpenCallsPlaces = {},
+                health = null, shots = SettingsFakes.shotsEmpty,
+            )
+        }
+    }
+
+    @Composable
+    private fun populatedSources(onBack: (() -> Unit)? = {}) = SourcesPage(
+        SettingsFakes.privacy, SettingsFakes.access, privacyActions, onBack = onBack, onOpenCallsPlaces = {},
+        health = SettingsFakes.setup.health, shots = SettingsFakes.shots,
+    )
+
+    // Apps and AIs that can read your memory (plan screen 5, D422): a request waiting, an app allowed, Atom's AI, and the newest reads
+    @Test fun access() = shoot("settings-access", devices = ScreensTest.Device.entries) { two ->
+        InSettings(SettingsPage.LINK, two) {
+            AccessPage(SettingsFakes.privacy, privacyActions, onBack = if (two) null else ({}), ai = SettingsFakes.aiSettings,
+                aiStatus = AiStatus.Ready(SettingsFakes.atomInfo), aiActions = object : AccessAiActions {}, onOpenActivity = {})
+        }
+    }
+
+    // the lower part: Atom's AI, and the newest reads with the whole log one tap away
+    @Test fun accessLower() = shoot("settings-access-lower", scrollTo = R.string.access_full_log) {
+        AccessPage(SettingsFakes.privacy, privacyActions, onBack = {}, ai = SettingsFakes.aiSettings,
+            aiStatus = AiStatus.Ready(SettingsFakes.atomInfo), aiActions = object : AccessAiActions {}, onOpenActivity = {})
+    }
+
+    // no app was ever allowed or read, and Atom is not on the phone
+    @Test fun accessEmpty() = shoot("settings-access-empty", devices = ScreensTest.Device.entries) { two ->
+        InSettings(SettingsPage.LINK, two) {
+            AccessPage(SettingsFakes.privacyEmpty, privacyActions, onBack = if (two) null else ({}), ai = SettingsFakes.aiSettings,
+                aiStatus = AiStatus.NotInstalled, aiActions = object : AccessAiActions {}, onOpenActivity = {})
+        }
+    }
+
+    // the most an app and Atom can be given: an app that may read sensitive memories, and Atom allowed a cloud model
+    @Test fun accessSensitive() = shoot("settings-access-sensitive", scrollTo = R.string.access_ai) {
+        AccessPage(SettingsFakes.privacySensitive, privacyActions, onBack = {}, ai = SettingsFakes.aiSettings.copy(allowCloud = true),
+            aiStatus = AiStatus.Ready(SettingsFakes.atomInfo), aiActions = object : AccessAiActions {}, onOpenActivity = {})
     }
 
     @Test fun privacy() = shoot("settings-privacy", devices = ScreensTest.Device.entries) { two ->
@@ -113,13 +173,7 @@ class SettingsScreensTest(private val device: ScreensTest.Device, private val da
         }
     }
 
-    @Test fun privacyWithoutOtherApps() = shoot("settings-privacy-no-apps") {
-        PrivacyPage(SettingsFakes.privacy.copy(linkApps = emptyList(), pending = emptyList(), callers = emptyList()), SettingsFakes.lock, privacyActions, onBack = {}, onOpenPage = {})
-    }
-
     @Test fun lockSettings() = shoot("settings-lock") { LockPage(SettingsFakes.lock, privacyActions, onBack = {}) }
-
-    @Test fun otherApps() = shoot("settings-other-apps") { LinkPage(SettingsFakes.privacy, privacyActions, onBack = {}) }
 
     @Test fun activity() = shoot("settings-activity") { ActivityPage(SettingsFakes.privacy, onRetry = {}, onBack = {}) }
 
@@ -127,10 +181,6 @@ class SettingsScreensTest(private val device: ScreensTest.Device, private val da
 
     @Test fun callsPlaces() = shoot("settings-calls-places") {
         CallsPlacesPage(SettingsFakes.callsPlaces, callsOn = false, placesOn = true, actions = object : CallsPlacesActions {}, onBack = {})
-    }
-
-    @Test fun screenshots() = shoot("settings-screenshots") {
-        ScreenshotsContent(SettingsFakes.shots, reading = false, actions = object : ShotsActions {}, onBack = {})
     }
 
     // "Keep Engram running" (D417): the phone stopped the watcher, on an Honor phone

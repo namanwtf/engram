@@ -2,11 +2,13 @@ package io.github.namanwtf.engram.ui.privacy
 
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.runtime.Composable
@@ -23,6 +25,8 @@ import androidx.compose.ui.unit.sp
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.capture.AccessState
 import io.github.namanwtf.engram.capture.CaptureWidget
+import io.github.namanwtf.engram.core.health.HealthProblem
+import io.github.namanwtf.engram.core.health.HealthReport
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.ui.common.ArrowRow
 import io.github.namanwtf.engram.ui.common.CalmDialog
@@ -41,17 +45,41 @@ import io.github.namanwtf.engram.ui.common.icon
 import io.github.namanwtf.engram.ui.common.labelRes
 import io.github.namanwtf.engram.ui.common.shortRes
 import io.github.namanwtf.engram.ui.common.whyRes
+import io.github.namanwtf.engram.ui.settings.ScreenshotsReading
+import io.github.namanwtf.engram.ui.settings.ShotsActions
 import io.github.namanwtf.engram.ui.settings.loadFailedItem
+import io.github.namanwtf.engram.ui.settings.shownOnSources
+import io.github.namanwtf.engram.ui.setup.ProblemRow
+import io.github.namanwtf.engram.ui.state.ShotsState
 import io.github.namanwtf.engram.ui.state.LaunchableApp
 import io.github.namanwtf.engram.ui.state.PrivacyState
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+/** What the health part of Sources can ask for (D122, D417); nothing by default. */
+interface SourceHealthActions {
+    /** The one tap that may fix a problem. */
+    fun fix(p: HealthProblem) {}
+    /** "That's normal" on a quiet source. */
+    fun normal(p: HealthProblem.Quiet) {}
+    /** "Keep Engram running": battery saving and the maker's own settings. */
+    fun openRunning() {}
+}
+
 /**
- * Sources (D222): one card of switches, one per way of adding things, each with one plain line, when it last kept something, and an
- * About button for the longer reason. A source that is on but no longer allowed by Android says so in red, with Fix. Under it, the
- * apps whose notifications are kept and the calendars that are read, each a switch; and a row to Calls and places. Turning off stops
- * new things; it does not delete what is there (Forget does). [access]: what Android allows each source now.
+ * What the phone stopped, shown on Sources (D422): every problem of the health report but the screenshots' text, which has its own
+ * group there. Empty when nothing is wrong, or before the report is made.
+ */
+fun sourceProblems(health: HealthReport?): List<HealthProblem> =
+    health?.problems.orEmpty().filter { it !is HealthProblem.TextWaiting && it !is HealthProblem.TextFailed }
+
+/**
+ * Sources, what Engram keeps, each on or off (plan screen 4, D422; D222 before). On top, what the phone stopped (D122), each in its own
+ * card with the one tap that may fix it. Then one card of switches, one per way of adding things, each with one plain line, when it
+ * last kept something, and an About button for the longer reason; a source that is on but no longer allowed by Android says so in red,
+ * with Fix. Then the screenshots' text ([shots], its own page before), the apps whose notifications are kept and the calendars that
+ * are read, each a switch; rows to Calls and places and to "Keep Engram running"; and the home-screen widget. Turning off stops new
+ * things; it does not delete what is there (Forget does). [access]: what Android allows each source now.
  */
 @Composable
 fun SourcesPage(
@@ -60,13 +88,31 @@ fun SourcesPage(
     actions: PrivacyActions,
     onBack: (() -> Unit)?,
     onOpenCallsPlaces: () -> Unit,
+    health: HealthReport? = null,
+    labels: Map<String, String> = emptyMap(),
+    healthActions: SourceHealthActions = object : SourceHealthActions {},
+    shots: ShotsState? = null,
+    reading: Boolean = false,
+    shotsActions: ShotsActions = object : ShotsActions {},
 ) {
     var about by rememberSaveable { mutableStateOf<String?>(null) }
     var widgetSteps by rememberSaveable { mutableStateOf(false) }
+    val problems = sourceProblems(health)
     LazyTitlePage(title = stringResource(R.string.settings_sources), onBack = onBack) {
         loadFailedItem(state.failed, actions::retry)
+        for (p in problems) {
+            item(key = "problem-${p.key}-${p.fix}") {
+                ProblemRow(
+                    p, labels, onFix = { healthActions.fix(p) }, modifier = Modifier.padding(bottom = 12.dp),
+                    onNormal = (p as? HealthProblem.Quiet)?.let { q -> { healthActions.normal(q) } },
+                )
+            }
+        }
         item(key = "sources") {
-            SettingsGroup(title = stringResource(R.string.privacy_sources), footer = stringResource(R.string.privacy_sources_body), first = true) {
+            SettingsGroup(
+                title = stringResource(R.string.privacy_sources), footer = stringResource(R.string.privacy_sources_body),
+                first = problems.isEmpty() && !state.failed,
+            ) {
                 for (source in ToggleableSources) {
                     val on = state.consents[source] ?: false
                     val a = access[source] ?: AccessState.NOT_NEEDED
@@ -86,6 +132,7 @@ fun SourcesPage(
                 }
             }
         }
+        if (shots != null && shots.shownOnSources()) item(key = "screenshots") { ScreenshotsReading(shots, reading, shotsActions) }
         if (state.consents[CaptureSource.NOTIFICATION] == true) item(key = "notification-apps") { NotificationApps(state, actions) }
         if (state.consents[CaptureSource.CALENDAR] == true) {
             item(key = "calendars") { Calendars(state, actions, access[CaptureSource.CALENDAR] == AccessState.GRANTED) }
@@ -95,6 +142,10 @@ fun SourcesPage(
                 ArrowRow(
                     title = stringResource(R.string.settings_calls_places), summary = stringResource(R.string.local_only_note),
                     icon = Icons.Outlined.Place, onClick = onOpenCallsPlaces,
+                )
+                ArrowRow(
+                    title = stringResource(R.string.settings_keep_running), summary = stringResource(R.string.running_row_body),
+                    icon = Icons.Outlined.BatteryChargingFull, onClick = healthActions::openRunning,
                 )
             }
         }

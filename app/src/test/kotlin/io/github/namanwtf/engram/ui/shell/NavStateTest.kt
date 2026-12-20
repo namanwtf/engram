@@ -95,6 +95,31 @@ class NavStateTest {
         assertEquals(Dest.MEMORY, n.dest)
     }
 
+    @Test fun forgettingFromANotesCapturePageLandsOnMemory() {
+        // D422: the capture page opened over its note; forgetting there closes both, not just the page (the note is gone too)
+        val n = NavState(Dest.MEMORY, emptyList())
+        n.select(Detail.Note("n1"))
+        n.openDetails("n1")
+        n.forgotten("n1")
+        assertTrue(n.stack.isEmpty())
+        assertEquals(Dest.MEMORY, n.dest)
+        // a capture opened from another keeps what it was opened from
+        val two = NavState(Dest.MEMORY, listOf(Detail.Item("a"), Detail.Item("b")))
+        two.forgotten("b")
+        assertEquals(listOf<Detail>(Detail.Item("a")), two.stack.toList())
+        // and an id that is not open changes nothing
+        two.forgotten("zzz")
+        assertEquals(listOf<Detail>(Detail.Item("a")), two.stack.toList())
+    }
+
+    @Test fun aPlaceSavedOnScreenshotsComesBackOnSources() {
+        // D422: the screenshots page folded into Sources
+        assertEquals(Detail.Settings(SettingsPage.SOURCES), decodeDetail("s:SCREENSHOTS"))
+        assertEquals(listOf<Detail>(Detail.Settings(SettingsPage.SOURCES)), restore(listOf("SETTINGS", "s:SCREENSHOTS"))!!.stack.toList())
+        assertEquals(SettingsPage.LINK, SettingsPage.parse("LINK"))
+        assertNull(SettingsPage.parse("NOPE"))
+    }
+
     @Test fun malformedDetailsAreDroppedNotFatal() {
         val back = restore(listOf("SETTINGS", "i:", "p:", "x:1", "", "s:", "s:NOPE", "i:ok", "nonsense", "i:also-ok", "s:BACKUP"))!!
         assertEquals(Dest.SETTINGS, back.dest)

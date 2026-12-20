@@ -37,17 +37,21 @@ the page should show under a band. The clock is fixed (Friday 11 December 2026, 
 | Settings, Backup: the backup words shown | `backup-words-*` |
 | Settings, Backup for a memory set up with 0.1.0 (phone only) | `backup-from-0.1.0-*` |
 | Lock | `lock-*` |
-| Settings, Sources (one notification source lost its access) | `settings-sources-*` |
+| Settings, Sources (D422): what the phone stopped on top (the screenshots' watcher), then the switches, one notification source lost its access | `settings-sources-*` |
+| Settings, Sources lower down: the screenshots' text waiting, with Read now (folded in from the Screenshots page, D416; phone only) | `settings-sources-screenshots-*` |
+| Settings, Sources at the bottom: notification apps, calendars, Calls and places, Keep Engram running (phone only) | `settings-sources-lower-*` |
+| Settings, Sources on a new memory: every source off, nothing stopped, nothing waiting | `settings-sources-empty-*` |
 | Settings, Sources at the largest font size (200 %, phone only) | `settings-sources-font-200-*` |
-| Settings, Privacy and lock: lock now, lock, other apps, activity log, hide in screenshots | `settings-privacy-*` |
-| Settings, Privacy and lock before any other app asked (no Other apps row; phone only) | `settings-privacy-no-apps-*` |
+| Settings, Privacy and lock: lock now, lock, hide in screenshots, the quiet numbers | `settings-privacy-*` |
 | Settings, Lock | `settings-lock-*` |
-| Settings, Other apps: a request waiting, one app's switches | `settings-other-apps-*` |
+| Settings, Apps and AIs (D422): a request waiting, an app allowed with its switches, how much it read, Cut off this app | `settings-access-*` |
+| Settings, Apps and AIs lower down: Atom's AI with its switches, the newest reads and Full activity log (phone only) | `settings-access-lower-*` |
+| Settings, Apps and AIs with no app allowed, Atom not installed, nothing read | `settings-access-empty-*` |
+| Settings, Apps and AIs at the most an app and Atom can be given: sensitive reads and writes allowed, cloud allowed (phone only) | `settings-access-sensitive-*` |
 | Settings, Activity log | `settings-activity-*` |
 | Settings, Forget | `settings-forget-*` |
 | Settings, Calls and places (places paused) | `settings-calls-places-*` |
-| Settings, Screenshots: what waits to be read, and that every screenshot is kept (D416) | `settings-screenshots-*` |
-| Keep Engram running (from Memory's suggestion when the phone stopped Engram) | `settings-running-*` |
+| Keep Engram running (from Sources, and from Memory's suggestion when the phone stopped Engram) | `settings-running-*` |
 | Settings, AI and reading: Atom ready on this phone, Use Atom's AI on, text in pictures ready, voice needs its files (phone and unfolded) | `settings-ai-reading-ready-*` |
 | Settings, AI and reading: Atom installed with no on-device model ("Atom isn't set up for on-device AI") | `settings-ai-reading-not-set-up-*` |
 | Settings, AI and reading: Atom not installed | `settings-ai-reading-not-installed-*` |

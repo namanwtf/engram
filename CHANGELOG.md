@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Settings, Sources now shows everything Engram keeps in one place: what the phone stopped, with the tap that fixes it, every
+  source's switch, the screenshots still waiting for their text (the Screenshots page is folded in), and "Keep Engram running".
+  A new page, Apps and AIs, shows every app you allowed and how much it read, with one tap to cut its access off, next to Atom's
+  AI switches and the newest reads; Privacy and lock keeps the lock and the screenshot switch. Forgetting a note from its full
+  page now goes straight back to Memory.
+
 - Inside, the engines of the briefs, What matters, the open loops and the person pages are removed; nothing you see changes. A
   backup from any earlier version still restores, and forgetting still removes what they kept.
 - Engram opens on Memory: one search field with "Ask Atom" under it, your pinned notes, then the newest, and Settings behind the

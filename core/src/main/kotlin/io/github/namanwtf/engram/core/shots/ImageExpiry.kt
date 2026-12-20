@@ -54,7 +54,7 @@ fun interface ImageImportance {
         val DEFAULT: ImageImportance = PeopleImportance()
         val NONE: ImageImportance = ImageImportance { _, _, _ -> emptySet() }
 
-        /** The items in [ids], as importance: the app's own marks (a reminder the person set on an item). */
+        /** The items in [ids], as importance: a set of marks the caller keeps outside the memory (the items it says matter), read at each check. */
         fun items(ids: () -> Set<String>): ImageImportance = ImageImportance { _, candidates, _ -> ids().let { mine -> candidates.filter { it in mine }.toSet() } }
     }
 }
@@ -124,7 +124,7 @@ data class ImageState(val kept: Boolean, val removedAt: Long?)
  * - the person gave it no title and no summary of their own (what they wrote about it says it matters to them);
  * - it has no open loop (an open promise, an open or snoozed card: a reply owed, a follow-up, a trip), no booking and no promise found
  *   in it (unless the person rejected the fact), no date from now on, and no due time from now on;
- * - it does not matter for another reason ([ImageImportance]: an important person, part 6's ranker, a reminder the person set).
+ * - it does not matter for another reason ([ImageImportance]: an important person, part 6's ranker, items the caller marks).
  *
  * Candidates are never removed by themselves: they are offered on "Old screenshots you may not need", and the person confirms.
  *

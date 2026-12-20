@@ -110,7 +110,7 @@ fun AiReadingContent(
 
 /** The line about Atom: a title and what it means (D373). Only the package manager is read until Atom is asked for `ai.info`. */
 @Composable
-private fun atomLine(settings: AiSettings, status: AiStatus): Pair<String, String?> = when (status) {
+internal fun atomLine(settings: AiSettings, status: AiStatus): Pair<String, String?> = when (status) {
     AiStatus.Checking -> stringResource(R.string.ai_status_checking) to null
     AiStatus.NotInstalled -> stringResource(R.string.ai_status_not_installed) to stringResource(R.string.ai_status_not_installed_body)
     AiStatus.NoAi -> stringResource(R.string.ai_status_not_set_up) to stringResource(R.string.ai_status_no_ai)
@@ -176,7 +176,7 @@ private fun voiceLine(s: ModelsState): Pair<String, Color?> {
 
 /** A status that cannot be tapped: [title], and under it [body] in grey; one TalkBack node, read out when it changes if [live]. */
 @Composable
-private fun StatusRow(title: String, body: String?, live: Boolean = false, bodyColor: Color? = null) {
+internal fun StatusRow(title: String, body: String?, live: Boolean = false, bodyColor: Color? = null) {
     Column(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 12.dp)
             .semantics(mergeDescendants = true) { if (live) liveRegion = LiveRegionMode.Polite },

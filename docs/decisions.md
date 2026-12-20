@@ -3645,3 +3645,39 @@ with their features: `brief/` (`BriefAssemblerTest`, `BriefCorrectionsTest`, `Br
 `people/` (`LoopRulesTest`, `LoopScaleTest`, `OpenLoopsTest`, `PeopleTest` but the three tests moved, `TaskLoopsTest`), and
 `ImageExpiryTest`'s four tests of What matters' importance, `ShotNotesTest`'s failing reminder check and `ShotsScaleTest`'s timing
 with goals. Nothing here needs a phone; a restore of a real backup made by an older installed version was not tried.
+
+**D422. Settings becomes plan screens 4 and 5: Sources keeps every way in, with what the phone stopped; Apps and AIs keeps every
+reader, with what it read.** Step 4 of the plan, first half (PR 3a). Settings goes from seven rows to six: "Your memory" (Sources,
+Apps and AIs), AI (AI and reading), Safety (Backup, Privacy and lock), Forget. No schema, export format, Cosmos Link contract, release
+asset name or locked error code changes; no permission is added.
+- **The pages, mapped.** Of the thirteen pages, `SCREENSHOTS` is folded into `SOURCES` (its reading group, `ScreenshotsReading`, sits
+  under the switches when screenshots are on or text waits or failed; a saved place on it opens Sources, `SettingsPage.parse`);
+  `CALLS_PLACES` stays, one level down from Sources; `RUNNING` ("Keep Engram running", D417) is a row of Sources as well as Memory's
+  suggestion; `LINK` is listed again, retitled "Apps and AIs", and `ACTIVITY` is one level down from it; `PRIVACY` loses its Other
+  apps and Activity log rows and keeps lock now, Lock, the screenshot switch, the quiet numbers and the key line. `AI_READING`,
+  `MODELS`, `LOCK`, `BACKUP` and `FORGET` are unchanged.
+- **Sources (screen 4).** On top, a card per problem the health check found (D122: access lost, the listener or a job stopped, a
+  missed boot, a source gone quiet), with the same one tap as on Memory and "This is normal" for a quiet source; the screenshots' text
+  problems are left to the reading group below, which says the same with Read now. The switches, notification apps and calendars are
+  as before. The health check runs while the page is open and again on resume, as Keep Engram running's does; nothing is polled.
+- **Apps and AIs (screen 5).** A request waiting comes first (D25: only a tap here runs it); then each app the person allowed over Cosmos Link,
+  with its switches, how much it read (the activity log's count) and "Cut off this app", which after a confirmation revokes every
+  kind of access at once (`LinkConsents.revokeAll`, logged as the person's `link_revoked` for `all`); as after one switch, the app
+  is not asked again until the person turns a switch back on (D25), and what it read before is not taken back. Then Atom's AI: its status, "Use Atom's AI", "Let Atom use a cloud model" (D370, D418), and AI and
+  reading one tap away. Then the eight newest reads by apps and AIs (the person's own changes and Engram's are left out) and the full
+  activity log. An app that never read says so.
+- **Forget from a note's full page lands on Memory.** "All details" opens the capture page over the note (D420); forgetting there used
+  to pop only the page, showing the note just forgotten. `NavState.forgotten` now drops every place open on that id.
+- **Split.** Backup with restore inside the app, Forget by date, an About page with the licence and the rename of Privacy and lock
+  into the lock settings are new work rather than folds; they are the second half (PR 3b), so every step leaves Settings whole.
+- **Strings.** New: the page and row titles above. Removed with their rows: `privacy_apps`, `privacy_apps_body`,
+  `privacy_apps_row_body`, `audit_log_row_body`, `settings_screenshots`; `settings_group_capture` is `settings_group_memory`.
+- Also: `ImageImportance.items`' KDoc said it was a reminder the person set; it is marks the caller keeps outside the memory.
+Pictures: new `settings-sources-screenshots-*`, `settings-sources-lower-*`, `settings-sources-empty-*`, `settings-access-*`,
+`settings-access-lower-*`, `settings-access-empty-*`, `settings-access-sensitive-*`; changed `settings-*`, `settings-sources-*`,
+`settings-privacy-*` and the unfolded pictures that show the list beside a page; removed `settings-screenshots-*`,
+`settings-other-apps-*` and `settings-privacy-no-apps-*` (Privacy and lock has no app rows left to hide, so that test went with
+them). Tests: `NavStateTest` (forgetting from a note's capture page lands on Memory; a saved Screenshots page opens Sources),
+`SourcesAccessTest` (Sources leaves the text problems to the reading group; recent reads are other apps' and AIs' only, capped).
+Not verified on a phone: a real health problem's card and fix on Sources, a real Cosmos Link app's reads and its cut-off, and Atom's
+status on Apps and AIs.

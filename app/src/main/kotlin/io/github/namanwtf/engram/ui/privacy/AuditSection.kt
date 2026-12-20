@@ -66,8 +66,9 @@ private fun LogRow(title: String, lines: List<String>) {
 
 private const val PAGE = 15
 
+/** One row of the activity log, as the log and Apps and AIs show it. */
 @Composable
-private fun AuditRow(e: AuditEntry) {
+internal fun AuditRow(e: AuditEntry) {
     val actor = when (e.actor) {
         "user" -> stringResource(R.string.audit_actor_you)
         "engram" -> stringResource(R.string.audit_actor_engram)
