@@ -138,7 +138,7 @@ place. `LocalOnly` keeps both out of Cosmos Link and the AI role (D142). Pauses 
 
 `events` (append-only; a re-import adds an `update` entry), `items` (with `source_key`, `source_hash` since schema 2; `auto_title`,
 `auto_summary`, `gist_v` and the person's own `summary` since schema 5; since D418 `auto_title` is the plain first line and
-`auto_summary` stays empty),
+`auto_summary` stays empty; `pinned`, 0 or 1, since schema 11, D419),
 `source_tombstones` (schema 2), `transcripts` (schema 3: the origin of a voice note's text), `calls`, `places`, `stays` (schema 6), `attachments`, `extractions`, `entities`, `entity_aliases`, `links`, `commitments`,
 `embeddings`, `items_fts`, `cards`, `audit`, `capture_consents`, `link_consents`, `metrics`, `jobs`, `meta`, `image_expiry`
 (schema 8: a screenshot's full image kept on purpose or removed, D190, D193). Every derived row
@@ -205,9 +205,12 @@ prepared-while-quiet are kept per day and shown in Settings > Privacy.
    Advanced: Other apps | Activity log;  Forget (red, last)
 ```
 
-`NavState` keeps a destination (Home or Settings) and a stack of opened things (item, Settings page, brief), ids, dates and a brief's kind only,
+`NavState` keeps a destination (Home, Settings, or the new Memory screen, D419) and a stack of opened things (item, note, Settings page, brief), ids, dates and a brief's kind only,
 saved with the Activity; a saved day, person or open loops page (gone, D340) is dropped when read. `MainShell` shows the list and
-the opened thing side by side when the window is not compact (`WindowSizeClass`), else one at a time. The screens are split into a stateful wrapper and a stateless part (`HomeContent`, `ItemDetailContent`, `CapturePillContent`,
+the opened thing side by side when the window is not compact (`WindowSizeClass`), else one at a time. The Memory and Note screens of the plan (section 5, screens 1 and 2) are built beside Home in `ui/memory` (D419): `MemoryScreen`
+(`MemoryModel`: pinned notes, the newest, and its own `SearchModel`; Ask is `AiModel.ask`) and `NoteScreen` (one note read through
+`ItemModel.detail`, its actions through `ItemActions`, the pin through `MemoryStore.setPinned`); they are opened from Settings, Extras,
+and Home stays the start screen until a later change. The screens are split into a stateful wrapper and a stateless part (`HomeContent`, `ItemDetailContent`, `MemoryContent`, `NoteContent`, `CapturePillContent`,
 `BriefContent`, `BackupContent`, `FirstRunContent`, `LockContent`,
 `RestoreContent`, `RecoveryContent`, and each Settings page: `SourcesPage`, `PrivacyPage`, `LockPage`, `LinkPage`, `ActivityPage`, `ForgetPage`,
 `CallsPlacesPage`, `ScreenshotsContent`, `BriefSettingsContent`, `SetupContent`, `MattersContent`, `AiReadingContent`, `ModelsContent`), which the JVM screenshot

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A first look at the new, simpler Memory screen: Settings, Extras, "Try the new Memory screen". One search field with "Ask Atom"
+  under it, your pinned notes, then the newest; a tapped note opens on its own page with its text, its links, and Pin, Share, Ask
+  Atom about this and Forget. Home stays as it is. Backups now keep which notes you pinned; an older Engram cannot restore them.
 - Every screenshot you take is kept as soon as Engram may see your photos, from any screenshot folder on the phone (Samsung,
   Xiaomi, Pixel, Honor and others), not only one named "Screenshots". Nothing is posted after a screenshot: the "Screenshot kept"
   notification is gone. Engram no longer offers to delete old screenshots: the review, its Home suggestion, the night review's

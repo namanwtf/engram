@@ -3467,3 +3467,43 @@ to-dos kept; the rows of an older schema written as that schema wrote them). The
 asks for `on_device_only` with the switch off. Not checked without a phone: a real Atom's answers to the whole-note request, its
 ids in the text and its cloud answers with `allow_cloud`, how long two model calls take, and how the new switch reads on the screen
 of a phone (the screenshots are Robolectric's).
+
+## 2026-12-20 (the Memory and Note screens, beside Home)
+
+**D419. The Memory screen and the Note screen are built beside Home first; a note can be pinned.** Step 4 of the plan (section 5,
+seven screens) is built as small changes. This first one only adds, and removes and rewires nothing:
+- **Where.** A third destination, `Dest.MEMORY`, and a detail, `Detail.Note(id)` (saved as `n:<id>`, the id only, as every place
+  is). It is opened from Settings, Extras, "Try the new Memory screen"; back from it is Home, which stays the start screen. Making
+  Memory the start screen and removing Home, For you and the cards is a later change.
+- **Memory** (`ui/memory/MemoryScreen.kt`, `MemoryModel`): one search field; "Ask Atom" right under it, shown only with "Use Atom's
+  AI" on and Atom on the phone and asking only on its tap, as Home's Ask (D115, D373, the same `AiModel.ask`; with nothing typed it
+  says to type first); the notes the person pinned, then the newest (`MemoryStore.pinnedItems`, `newestUnpinned`), each drawn by
+  `CaptureRow` as on Home: the title (the person's own, else Atom's, else the plain first line, D418), one line, where it came from
+  and when, and never a code (D411). One Add button, the capture pill as on Home (a tap for a note, held for a voice note, D291).
+  Typing searches with the same engine as Home's search, in its own `SearchModel`, so Home's search box is not changed by it; an
+  answer from Atom is shown here only for the words in this field.
+- **Note** (`ui/memory/NoteScreen.kt`): one note, read through `ItemModel.detail` as the capture page reads it, one note at a time
+  (nothing is read in bulk for it): its picture, its title, the line the person or Atom wrote of it, where and when; the actions Pin
+  (Unpin), Share (the same words only, as the capture page's Share), Ask Atom about this and Forget (asks first, as before); its text
+  and the text read from its picture; its links, the people, places, organisations and projects the graph already ties it to (a
+  person's searches Memory for them). "Ask Atom about this" is the capture page's "Open in Atom" (D116): the note's words to Atom's
+  own screen, after the same one-time note, only when Atom is installed and checks out, never for a sensitive note, a call or a stay;
+  Engram has no Ask about one note of its own yet. A sensitive note shows its text on its own page, as its capture page does (D411),
+  says it is never sent to Atom, and has no "Ask Atom about this". Links from one note to another (the wiki of plan section 1) come
+  later; the voice player, to-dos, reminders and corrections stay on the capture page for now.
+- **The pin.** Schema 11 adds `items.pinned INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1))`; every note is unpinned after the
+  migration. `MemoryStore.setPinned` changes only that column: not the updated time, the analysis, Atom's digest or the full-text row
+  (a pin is not an edit). It drives nothing yet but the order of the Memory screen; what is kept and for how long (plan section 1)
+  comes later. It is the person's, so it is exported: format 2 now holds schemas 10 and 11, an item's record of schema 11 ends with
+  `pinned` (only 0 or 1; anything else, or a record without it, is damage), and an item of a schema 10 or format 1 file is restored
+  unpinned. A build that knows schema 10 only refuses a schema 11 file as made by a newer Engram, so the format byte did not move.
+- No new permission, network, background work or analytics. Every new word on screen is a resource (`strings_memory.xml`, English
+  only, as the rest).
+Tests: `PinnedNotesTest` (the pin, not an edit, pinned first and not listed twice, a sensitive note pinned, only 0 or 1, the
+migration from schema 10), `ExportPinnedTest` (the pin through an export, a schema 10 file unpinned, a pin only 0 or 1),
+`NavStateTest.theMemoryScreenAndANoteRoundTripAndBackLeadsHome`, and the screenshots `memory-*`, `memory-empty-*`,
+`memory-search-*`, `note-*`, `note-plain-*`, `note-sensitive-*` (`MemoryScreensTest`). The tests that build or cut back an older
+database (`TestDb.dropSchemaTen`, now through `dropSchemaEleven`; `ShotsMigrationTest`'s stand-ins) and the two that named schema
+10 as the newest (`DigestsTableTest`, `ExportOriginTest`, `ExportRejectTest`) follow schema 11; the hand-made export files of the
+other export tests are of schema 10 unless they say otherwise (`craft`). Not checked without a phone: the screens on a real phone
+(the screenshots are Robolectric's), "Ask Atom about this" handing over to a real Atom, and how the Add button feels beside a list.
