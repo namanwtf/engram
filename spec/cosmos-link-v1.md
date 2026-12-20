@@ -93,6 +93,15 @@ All inputs ignore unknown fields.
 `kind`: `note | message | screenshot | photo | voice | web | event | other` **(Engram)**. `sensitivity`: `general | personal | sensitive`.
 `dueAt` is optional. **(Engram)** An item may also carry `attachments: [{"uri":"engram://file/<id>","mime":"image/png","size":123}]`
 and, in search results, a `snippet`. There is no relevance score: it would say something about the rank of items the caller may not read.
+**(Engram, D418)** An item of `memory.search` or `memory.get` may also carry what Atom wrote of it:
+
+```json
+"digest":{"title":"Flight to Pune on Friday","summary":"IndiGo 6E-512 leaves at 9:40 on Fri.","todos":["Web check-in"],"by":"atom","model":"Gemma 3n"}
+```
+
+It is optional and additive (`v` stays 1; a client that does not know it ignores it): present only when Atom made a current digest of
+the item, never for a `sensitive` item. `title` beside it stays the person's own title (empty when they wrote none); `todos` are the
+open to-dos Atom gave the item that the person did not reject. It is read under the same grants as the item's text.
 
 ### Card
 

@@ -13,6 +13,7 @@ import io.github.namanwtf.engram.core.store.ActResult
 import io.github.namanwtf.engram.core.store.AttachmentSource
 import io.github.namanwtf.engram.core.store.AuditAction
 import io.github.namanwtf.engram.core.store.CaptureResult
+import io.github.namanwtf.engram.core.store.Digests
 import io.github.namanwtf.engram.core.store.MemoryStore
 import io.github.namanwtf.engram.core.store.SearchEngine
 import io.github.namanwtf.engram.core.store.SearchFilter
@@ -345,8 +346,9 @@ class LinkHandler(
         val more = hits.size > limit
         val shown = hits.take(limit)
         // `score` is not returned: it would tell a caller something about the rank of items it may not read
+        val digests = shown.associate { it.item.id to digestJson(store, it.item) }
         val body = fitPage(rpcId, "items", shown, more, { kept -> encodeCursor(offset + kept, scope) }) { h, level ->
-            itemJson(h.item, trim = limits.searchTextChars shr level, snippet = h.snippet)
+            itemJson(h.item, trim = limits.searchTextChars shr level, snippet = h.snippet, digest = digests[h.item.id])
         }
         store.audit.log(caller.label, AuditAction.SEARCH, auditClass(readable), "query of ${query.length} characters", (body["items"] as JsonArray).size)
         return body
@@ -357,7 +359,7 @@ class LinkHandler(
         needAnyRead(grants, caller, store)
         val item = shareable(store, id) ?: throw RpcError(-32005, "not_found", "no such item")
         need(grants, DataClass.readFor(item.sensitivity), caller, store)
-        val body = buildJsonObject { put("v", 1); put("item", itemJson(item, trim = Int.MAX_VALUE)) }
+        val body = buildJsonObject { put("v", 1); put("item", itemJson(item, trim = Int.MAX_VALUE, digest = digestJson(store, item))) }
         if (realSize(rpcId, body) > limits.targetBytes) throw RpcError(-32004, "too_large", "this item is larger than the limit")
         store.audit.log(caller.label, AuditAction.GET, DataClass.readFor(item.sensitivity), "", 1)
         return body
@@ -429,7 +431,25 @@ class LinkHandler(
 
     // ---- json shapes ----------------------------------------------------------------------------------------------------
 
-    private fun itemJson(i: Item, trim: Int, snippet: String? = null) = buildJsonObject {
+    /**
+     * Atom's digest of [i] for another app (D418): `{"title", "summary", "todos": [...], "by": "atom", "model"}`, added to the item only
+     * when Atom made a current one and the item may be shared: never for a sensitive item, a call or a stay (they have none). Optional
+     * and additive: the item's `title` stays the person's own, and `v` stays 1.
+     */
+    private fun digestJson(store: MemoryStore, i: Item): JsonObject? {
+        val d = i.atom ?: return null
+        if (i.sensitivity == Sensitivity.SENSITIVE || LocalOnly.isLocalOnly(i)) return null
+        val todos = store.atomTodos(i.id)
+        return buildJsonObject {
+            put("title", d.title.take(MAX_TITLE_CHARS))
+            put("summary", d.summary.take(MAX_DIGEST_SUMMARY_CHARS))
+            putJsonArray("todos") { todos.take(MAX_LIST).forEach { add(JsonPrimitive(it.take(MAX_TITLE_CHARS))) } }
+            put("by", Digests.ENGINE_ATOM) // where Atom ran it is not said: "by" names who wrote it
+            put("model", d.model.take(MAX_NAME_CHARS))
+        }
+    }
+
+    private fun itemJson(i: Item, trim: Int, snippet: String? = null, digest: JsonObject? = null) = buildJsonObject {
         put("id", i.id); put("kind", i.kind.wire); put("source", i.source.wire); put("createdAt", i.createdAt)
         put("title", i.title.take(MAX_TITLE_CHARS))
         if (i.text.length > trim) { put("text", i.text.take(trim) + "…"); put("textTruncated", true) } else put("text", i.text)
@@ -440,6 +460,7 @@ class LinkHandler(
             i.attachments.take(MAX_LIST).forEach { a -> add(buildJsonObject { put("uri", "engram://file/${a.id}"); put("kind", a.kind.take(MAX_NAME_CHARS)); put("mime", a.mime.take(MAX_NAME_CHARS)); put("size", a.size) }) }
         }
         snippet?.let { put("snippet", it.take(MAX_SNIPPET_CHARS)) }
+        digest?.let { put("digest", it) }
     }
 
     private fun cardJson(c: Card) = buildJsonObject {
@@ -518,6 +539,8 @@ class LinkHandler(
         private const val MAX_NAME_CHARS = 100
         private const val MAX_SNIPPET_CHARS = 300
         private const val MAX_LIST = 50
+        /** The longest summary of Atom's digest given to another app (D418). */
+        private const val MAX_DIGEST_SUMMARY_CHARS = 1000
         private const val MAX_TRIM_STEPS = 12
     }
 }
