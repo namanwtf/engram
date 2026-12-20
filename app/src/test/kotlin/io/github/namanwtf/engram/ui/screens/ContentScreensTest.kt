@@ -25,7 +25,9 @@ import io.github.namanwtf.engram.core.model.Attachment
 import io.github.namanwtf.engram.core.model.Card
 import io.github.namanwtf.engram.core.model.CardAction
 import io.github.namanwtf.engram.core.model.CaptureSource
+import io.github.namanwtf.engram.core.model.AtomDigest
 import io.github.namanwtf.engram.core.model.Item
+import io.github.namanwtf.engram.core.model.PlainTitle
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.store.SearchHit
@@ -188,8 +190,8 @@ object DayFakes {
     ) = Item(
         id = id, kind = kind, source = source, createdAt = at, updatedAt = at, title = "", text = text, dueAt = null,
         sensitivity = Sensitivity.PERSONAL, direction = if (sender != null) Direction.INCOMING else Direction.SELF, sender = sender, app = app,
-        thread = null, state = "active", attachments = attachments, autoTitle = title, autoSummary = summary,
-    )
+        thread = null, state = "active", attachments = attachments,
+    ).let { it.copy(autoTitle = PlainTitle.of(it), autoSummary = "", atom = AtomDigest(title, summary, Fakes.ATOM_MODEL)) } // as since D418
 
     val meeting = item("d-meet", ItemKind.EVENT, CaptureSource.CALENDAR, t0 + 10 * HOUR, "Design review", "Design review")
     val shot = item(

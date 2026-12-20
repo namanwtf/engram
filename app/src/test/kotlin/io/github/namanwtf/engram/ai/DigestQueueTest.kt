@@ -74,6 +74,32 @@ class DigestQueueTest {
         assertEquals(2 * DigestWork.PER_OPENING, r.worker.asked)
     }
 
+    @Test fun theCloudSwitchLetsARunGoAndStartsAgainOnlyAfterIt() = runTest {
+        val r = Rig(this, Fake(waiting = 3))
+        r.worker.hold = CompletableDeferred()
+        r.active.value = true; settle()
+        assertTrue(r.queue.state.value.running)
+        // "Let Atom use a cloud model" changed while a request waited: that run is let go, and one run goes again
+        r.queue.restart(); settle()
+        assertEquals(1, r.worker.cancelled)
+        assertEquals(listOf(DigestWork.PER_OPENING, DigestWork.PER_OPENING), r.worker.budgets, "the second run starts once the first is over")
+        r.worker.hold!!.complete(Unit); settle()
+        assertEquals(3, r.worker.asked)
+        // a run that stopped for good (not set up for on-device AI) may go again after the switch changes
+        r.worker.waiting = 2; r.worker.stopWith = AiErrorKind.CLOUD_REFUSED
+        r.nudges.emit(Unit); settle()
+        val before = r.worker.budgets.size
+        r.worker.stopWith = null
+        r.nudges.emit(Unit); settle()
+        assertEquals(before, r.worker.budgets.size, "stopped for good in this opening")
+        r.queue.restart(); settle()
+        assertEquals(before + 1, r.worker.budgets.size)
+        // switched off or Engram closed: nothing starts
+        r.active.value = false; settle()
+        r.queue.restart(); settle()
+        assertEquals(before + 1, r.worker.budgets.size)
+    }
+
     @Test fun theBudgetIsSharedByTheRunsOfOneOpening() = runTest {
         val r = Rig(this, Fake(waiting = 5))
         r.active.value = true; settle()

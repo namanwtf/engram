@@ -48,6 +48,7 @@ class SessionModels(val controller: AppController, val scope: CoroutineScope) {
 
     init {
         ai.useChanged = { on -> if (!on) digests.pause() }
+        ai.cloudChanged = digests::restart
         setup.readScreenshots = shots::readNow
         setup.readScreenshotsAgain = shots::readAgain
         setup.leaveFailedScreenshots = shots::leaveFailed

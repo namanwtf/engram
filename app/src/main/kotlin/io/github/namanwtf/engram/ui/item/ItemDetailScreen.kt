@@ -83,7 +83,7 @@ import io.github.namanwtf.engram.ui.common.ReadableBox
 import io.github.namanwtf.engram.ui.common.RowDivider
 import io.github.namanwtf.engram.ui.common.SectionLabel
 import io.github.namanwtf.engram.ui.common.SmallTitlePage
-import io.github.namanwtf.engram.ui.common.displaySummary
+import io.github.namanwtf.engram.ui.common.writtenSummary
 import io.github.namanwtf.engram.ui.common.summaryByAtom
 import io.github.namanwtf.engram.ai.DigestQueueState
 import kotlinx.coroutines.flow.StateFlow
@@ -265,7 +265,7 @@ private fun ItemBody(
             }
         }
         // a call or a stay has no summary to show: what it holds is said in its own card, and never leaves the phone (D142)
-        if (!localOnly) SummarySection(item.displaySummary(), byAtom = item.summaryByAtom(), working = summarising)
+        if (!localOnly) SummarySection(item.writtenSummary(), byAtom = item.summaryByAtom(), working = summarising, inCloud = item.atom?.onDevice == false)
         // nor to-dos: a call or a stay stays out of tasks, as it stays out of Link and the AI (D284)
         if (!localOnly) TodoSection(d, actions)
         NoteSection(d, actions)

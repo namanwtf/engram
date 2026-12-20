@@ -31,6 +31,7 @@ import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.ai.AiError
 import io.github.namanwtf.engram.core.ai.AiErrorKind
 import io.github.namanwtf.engram.core.ai.AiTask
+import io.github.namanwtf.engram.core.ai.AiWhere
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.ui.common.CalmDialog
 import io.github.namanwtf.engram.ui.common.CardButtonSpec
@@ -75,11 +76,14 @@ fun aiErrorRes(error: AiError): Int = when (error.kind) {
     AiErrorKind.CHANGED -> R.string.ai_err_changed
 }
 
-/** "Answered by Gemma on this phone": an answer from anywhere else is never shown (D370). */
+/**
+ * "Answered by Gemma on this phone", or "... in the cloud" for an answer Atom said it made there: only a request the person allowed the
+ * cloud for may get one (D418); for any other, a cloud answer is never shown (D370).
+ */
 @Composable
 fun answeredBy(run: AiRun.Done): String {
     val model = run.answer.model.ifBlank { stringResource(R.string.ai_atom) }
-    return stringResource(R.string.ai_by_on_device, model)
+    return stringResource(if (run.answer.where == AiWhere.ON_DEVICE) R.string.ai_by_on_device else R.string.ai_by_cloud, model)
 }
 
 /**

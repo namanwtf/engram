@@ -4,6 +4,7 @@
     <string name="item_summary">Summary</string>
     <!-- Under a summary Atom's on-device model wrote (D390), and while it is writing one -->
     <string name="item_summary_by_atom">✦ Summary by Atom · on this phone</string>
+    <string name="item_summary_by_atom_cloud">✦ Summary by Atom · in the cloud</string>
     <string name="item_summarising">Summarising…</string>
     <!-- On a capture's tile or row when its summary is Atom's (D390): shown, and what TalkBack says for it -->
     <string name="tile_by_atom">✦ Atom</string>

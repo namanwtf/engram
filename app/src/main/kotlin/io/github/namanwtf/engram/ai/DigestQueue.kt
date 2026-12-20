@@ -84,6 +84,22 @@ class DigestQueue(
         _state.value = DigestQueueState()
     }
 
+    /**
+     * "Let Atom use a cloud model" changed (D418): a request asked the old way is let go (its try is given back), and the queue starts
+     * again with what is left of this opening's requests. A run that stopped for good (Atom not set up for on-device AI, say) may go
+     * again, since the new setting can change that answer.
+     */
+    fun restart() {
+        if (!on) return
+        val old = job
+        job = null
+        old?.cancel()
+        _state.value = DigestQueueState()
+        blocked = false
+        // the old run has given its capture back before the new one may take it: never two runs at once
+        scope.launch { old?.join(); kick() }
+    }
+
     /** Starts a run unless one is going, the queue is paused, the opening's requests are used, or a run stopped for good. */
     fun kick() {
         if (!on || blocked || left <= 0) return
@@ -128,7 +144,7 @@ class AtomDigests(private val c: AppController, private val client: AiClient, pr
     override suspend fun run(budget: Int, doing: (String?) -> Unit): DigestRun {
         if (!settings().on) return DigestRun(0, AiErrorKind.OFF)
         if (host.store { DigestWork.hasWork(this) } != true) return DigestRun(0)
-        return when (val r = client.batch { b -> DigestWork.run(host, settings, session(b), budget, doing) }) {
+        return when (val r = client.batch(allowCloud = settings().allowCloud) { b -> DigestWork.run(host, settings, session(b), budget, doing) }) {
             is AiOutcome.Ok -> r.value
             is AiOutcome.Err -> DigestRun(0, r.error.kind)
         }
@@ -136,8 +152,8 @@ class AtomDigests(private val c: AppController, private val client: AiClient, pr
 
     private fun session(b: AiClient.Batch) = object : DigestSession {
         override val provider: String = b.provider
-        override suspend fun generate(plan: AiPlan, deadlineMs: Long, beforeSend: suspend (String) -> AiErrorKind?, mayHandOver: () -> Boolean): DigestSent {
-            val s = b.generate(plan, deadlineMs, beforeSend, mayHandOver)
+        override suspend fun generate(plan: AiPlan, waitMs: Long, beforeSend: suspend (String) -> AiErrorKind?, mayHandOver: () -> Boolean): DigestSent {
+            val s = b.generate(plan, beforeSend = beforeSend, mayHandOver = mayHandOver, waitMs = waitMs)
             return DigestSent(s.outcome, s.handedOver)
         }
     }

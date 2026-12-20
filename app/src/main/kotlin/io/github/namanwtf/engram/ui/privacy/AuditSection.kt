@@ -132,6 +132,8 @@ private fun aiSettingLine(detail: String): String? {
         "include_personal=false" -> R.string.audit_ai_setting_personal_off
         AiModel.USE_ON -> R.string.audit_ai_setting_use_on
         AiModel.USE_OFF -> R.string.audit_ai_setting_use_off
+        AiModel.CLOUD_ON -> R.string.audit_ai_setting_cloud_on
+        AiModel.CLOUD_OFF -> R.string.audit_ai_setting_cloud_off
         else -> return null
     }
     return stringResource(res)

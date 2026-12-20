@@ -141,10 +141,10 @@ class AiClient(
      * when [block] returns, fails or is cancelled (Engram went to the background, locked, or the switch was turned off), and at the
      * latest after [holdMs]. Every D112 guarantee of a single request holds for each request of the batch: the certificate is checked
      * again right before each, a request that Engram stopped waiting for never sends its data (the abandoned mark), and the binder
-     * calls run on the two [CALL_THREADS]. An Atom whose `ai.info` lists no model on this phone is not asked at all
-     * ([AiErrorKind.CLOUD_REFUSED]: not set up for on-device AI).
+     * calls run on the two [CALL_THREADS]. Unless [allowCloud] (D418), an Atom whose `ai.info` lists no model on this phone is not
+     * asked at all ([AiErrorKind.CLOUD_REFUSED]: not set up for on-device AI); with it, any model Atom lists will do.
      */
-    suspend fun <T> batch(holdMs: Long = BATCH_HOLD_MS, block: suspend (Batch) -> T): AiOutcome<T> {
+    suspend fun <T> batch(holdMs: Long = BATCH_HOLD_MS, allowCloud: Boolean = false, block: suspend (Batch) -> T): AiOutcome<T> {
         val found = when (val f = locate()) { is AiOutcome.Ok -> f.value; is AiOutcome.Err -> return f }
         val connected = CompletableDeferred<IBinder?>()
         val conn = object : ServiceConnection {
@@ -172,7 +172,7 @@ class AiClient(
                 }
                 when (info) {
                     is AiOutcome.Err -> info
-                    is AiOutcome.Ok -> if (info.value.onDevice.isEmpty()) AiOutcome.Err(AiErrorKind.CLOUD_REFUSED) else {
+                    is AiOutcome.Ok -> if ((if (allowCloud) info.value.models else info.value.onDevice).isEmpty()) AiOutcome.Err(AiErrorKind.CLOUD_REFUSED) else {
                         b.info = info.value
                         AiOutcome.Ok(block(b))
                     }
@@ -188,7 +188,8 @@ class AiClient(
     /**
      * The requests of one [batch]. [generate] is the single request's [generate] over the batch's binding: it checks the certificate
      * again, writes the audit row through [beforeSend] before anything goes, asks [mayHandOver] right before the data goes, and gives
-     * up at [deadlineMs]; a request given up on is abandoned and never sends its data afterwards.
+     * up at [deadlineMs] (and a little more for the binder), or at [waitMs] when it is given: the digests wait longer than one model
+     * call of Atom's (D418). A request given up on is abandoned and never sends its data afterwards.
      */
     inner class Batch internal constructor(private val found: Found) {
         val provider get() = found.packageName
@@ -233,11 +234,12 @@ class AiClient(
             beforeSend: suspend (provider: String) -> AiErrorKind? = { null },
             mayHandOver: () -> Boolean = { true },
             onHandedOver: () -> Unit = {},
+            waitMs: Long? = null,
         ): Sent<AiAnswer> {
             verifyAgain(found)?.let { return Sent(found.packageName, AiOutcome.Err(it), false) }
             beforeSend(found.packageName)?.let { return Sent(found.packageName, AiOutcome.Err(it), false) }
             var handedOver = false
-            val r = call(plan.request, (deadlineMs + CALL_MARGIN_MS).coerceAtMost(AiProtocol.MAX_HOLD_MS)) {
+            val r = call(plan.request, waitMs ?: (deadlineMs + CALL_MARGIN_MS).coerceAtMost(AiProtocol.MAX_HOLD_MS)) {
                 if (!mayHandOver()) AiErrorKind.FORGOTTEN else { handedOver = true; onHandedOver(); null }
             }
             val outcome = r.then { raw -> withContext(Dispatchers.Default) { AiFlow.finish(plan, raw) } }
@@ -338,10 +340,10 @@ class AiClient(
         /** What a request of a batch waits beyond the deadline it gave Atom (the answer still has to cross the binder). */
         private const val CALL_MARGIN_MS = 2_000L
         /**
-         * The longest a batch keeps Atom bound: twenty requests of 30 seconds and the set-up. In practice it ends far sooner: when its
-         * requests are done, or the moment Engram goes to the background or locks (D390).
+         * The longest a batch keeps Atom bound: twenty digest requests of the longest wait (130 seconds, D418) and the set-up. In
+         * practice it ends far sooner: when its requests are done, or the moment Engram goes to the background or locks (D390).
          */
-        const val BATCH_HOLD_MS = 11 * 60_000L
+        const val BATCH_HOLD_MS = 45 * 60_000L
 
         /**
          * Two daemon threads for every binder call to a provider, in the whole process. A binder call cannot be interrupted, so a

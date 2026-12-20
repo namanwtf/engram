@@ -126,6 +126,15 @@ class AppPrefs(context: Context) {
         }
         set(v) { p.edit().putBoolean(KEY_AI_USE, v).remove(OLD_AI_MODE).remove(OLD_AI_PERSONAL).remove(OLD_AI_WORK).apply() }
 
+    /**
+     * "Let Atom use a cloud model" under "Use Atom's AI" (D418): off for a new install, after an update and after the vault is deleted.
+     * Off, every request asks for Atom's on-device model only (`on_device_only`); on, `allow_cloud`, and Atom may answer with the model
+     * the person chose in Atom, cloud included. Sensitive items, calls and places are never sent either way.
+     */
+    var aiAllowCloud: Boolean
+        get() = p.getBoolean(KEY_AI_CLOUD, AI_CLOUD_DEFAULT)
+        set(v) { p.edit().putBoolean(KEY_AI_CLOUD, v).apply() }
+
     /** "Not now" on the Home card "What matters to you?" holds until this time (D170). */
     var mattersCardSnoozedUntil: Long
         get() = p.getLong("matters_card_snoozed_until", 0L)
@@ -262,6 +271,9 @@ class AppPrefs(context: Context) {
         fun hideFrom(stored: Boolean?): Boolean = stored ?: HIDE_DEFAULT
 
         const val KEY_AI_USE = "ai_use_atom"
+        const val KEY_AI_CLOUD = "ai_allow_cloud"
+        /** "Let Atom use a cloud model" for a person who never chose: off (D418). */
+        const val AI_CLOUD_DEFAULT = false
         /** The keys of the three-way choice before D370: the mode, "Include personal items" and "work in cloud AI". */
         const val OLD_AI_MODE = "ai_mode"
         const val OLD_AI_PERSONAL = "ai_include_personal"

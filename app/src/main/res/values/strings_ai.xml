@@ -4,12 +4,16 @@
     <string name="settings_ai_reading">AI and reading</string>
     <string name="ai_group_atom">Atom</string>
     <string name="ai_use">Use Atom’s AI</string>
-    <string name="ai_use_body">While Engram is open, Atom writes a short summary and to-dos for each new capture, and answers when you tap Ask, Draft or Summarize. Engram asks only for Atom’s on-device model, so your text stays on this phone.</string>
+    <string name="ai_use_body">While Engram is open, Atom writes a short summary and to-dos for each new capture, and answers when you tap Ask, Draft or Summarize. Unless you let Atom use a cloud model, Engram asks only for Atom’s on-device model, so your text stays on this phone.</string>
+    <string name="ai_allow_cloud">Let Atom use a cloud model</string>
+    <string name="ai_allow_cloud_body">Off: only Atom’s on-device model answers. On: Atom may use the model you chose in Atom, a cloud one too. Sensitive items, calls and places are never sent.</string>
     <string name="ai_what_goes_title">What Atom gets</string>
-    <string name="ai_what_goes_body">For a summary, the one capture, at most twenty each time you open Engram. For Ask and the cards, the items that match your question or the card, at most eight at a time: your notes, pictures’ text, voice notes, messages and notifications. Only Atom’s on-device model may answer; an answer from a cloud model is not shown. Sensitive items (codes, bank, card and health details), calls and places are never sent. Every request is in the activity log, without its text.</string>
+    <string name="ai_what_goes_body">For a summary, the one capture, at most twenty each time you open Engram. For Ask and the cards, the items that match your question or the card, at most eight at a time: your notes, pictures’ text, voice notes, messages and notifications. Only Atom’s on-device model may answer, and an answer from a cloud model is not shown, unless you let Atom use a cloud model: then the model you chose in Atom may answer, wherever it runs. Sensitive items (codes, bank, card and health details), calls and places are never sent. Every request is in the activity log, without its text.</string>
     <string name="ai_status_checking">Looking for Atom…</string>
     <string name="ai_status_using">Using Atom’s on-device AI</string>
     <string name="ai_status_ready_local">On this phone: %1$s</string>
+    <string name="ai_status_using_cloud">Using Atom’s AI, cloud allowed</string>
+    <string name="ai_status_ready_models">Atom’s models: %1$s</string>
     <string name="ai_status_ready_off">Atom’s on-device AI is ready</string>
     <string name="ai_status_off_body">Engram sends nothing to Atom while this is off.</string>
     <string name="ai_status_not_set_up">Atom isn’t set up for on-device AI</string>
@@ -29,8 +33,8 @@
     <string name="ai_summaries">Summaries by Atom</string>
     <string name="ai_summaries_none">None yet. New captures are summarised while Engram is open.</string>
     <plurals name="ai_summaries_done">
-        <item quantity="one">%d capture summarised on this phone</item>
-        <item quantity="other">%d captures summarised on this phone</item>
+        <item quantity="one">%d capture summarised by Atom</item>
+        <item quantity="other">%d captures summarised by Atom</item>
     </plurals>
     <plurals name="ai_summaries_waiting">
         <item quantity="one">%d waiting</item>
@@ -57,6 +61,7 @@
     <string name="ai_stop">Stop</string>
     <string name="ai_you_asked">You asked: %1$s</string>
     <string name="ai_by_on_device">Answered by %1$s on this phone</string>
+    <string name="ai_by_cloud">Answered by %1$s in the cloud</string>
     <string name="ai_atom">Atom</string>
     <string name="ai_sources">From your memory</string>
     <string name="ai_source_cd">Open %1$s</string>
@@ -119,5 +124,7 @@
     <string name="audit_ai_setting_personal_off">Personal items: not included</string>
     <string name="audit_ai_setting_use_on">Changed to: use Atom’s AI</string>
     <string name="audit_ai_setting_use_off">Changed to: don’t use Atom’s AI</string>
+    <string name="audit_ai_setting_cloud_on">Changed to: Atom may use a cloud model</string>
+    <string name="audit_ai_setting_cloud_off">Changed to: only Atom’s on-device model</string>
     <string name="ai_open_in_atom_gone">Atom is no longer available or no longer checks out, so nothing was shared.</string>
 </resources>

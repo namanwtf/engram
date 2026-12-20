@@ -79,8 +79,8 @@ sealed interface AiRun {
 
 /**
  * "Use Atom's AI" (D370 to D373, after D110 to D116): the switch, the status on Settings, AI and reading, and the requests the person
- * makes with a tap (Ask on the search screen, Draft reply or Summarize on a card). Every request asks for Atom's on-device model only
- * and is audited; no answer is kept unless the person saves it as a note.
+ * makes with a tap (Ask on the search screen, Draft reply or Summarize on a card). Every request asks for Atom's on-device model only,
+ * unless the person turned on "Let Atom use a cloud model" (D418), and is audited; no answer is kept unless the person saves it as a note.
  */
 class AiModel(private val c: AppController, private val scope: CoroutineScope, private val client: AiClient = AiClient(c.app)) {
     private val _settings = MutableStateFlow(read())
@@ -97,11 +97,17 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
     val present: StateFlow<Boolean> = _present
 
     private val _summaries = MutableStateFlow<DigestCounts?>(null)
-    /** For Settings, AI and reading (D394): how many captures Atom summarised on this phone, and how many wait. Null until read. */
+    /**
+     * For Settings, AI and reading (D394): how many captures Atom summarised (on this phone, or in the cloud once allowed, D418), and
+     * how many wait. Null until read.
+     */
     val summaries: StateFlow<DigestCounts?> = _summaries
 
     /** Told at once when "Use Atom's AI" changes, before anything else: the digest queue stops the moment it is turned off. */
     var useChanged: (Boolean) -> Unit = {}
+
+    /** Told when "Let Atom use a cloud model" changes: the digest queue lets go of a request asked the old way and starts again. */
+    var cloudChanged: () -> Unit = {}
 
     private val _ask = MutableStateFlow<AiRun?>(null)
     /** The Ask result shown under the search field. */
@@ -119,7 +125,21 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
     /** Atom was asked for `ai.info` once in this process (D373): opening the page again only reads the package manager. */
     private val askedOnce = AtomicBoolean(false)
 
-    private fun read() = AiSettings(on = c.prefs.aiUseAtom)
+    private fun read() = AiSettings(on = c.prefs.aiUseAtom, allowCloud = c.prefs.aiAllowCloud)
+
+    /**
+     * "Let Atom use a cloud model" (D418). Like [setUse], a change stops any request made under the old setting: one asked with
+     * `allow_cloud` is not waited for once the person said on-device only. [cloudChanged] then lets the digest queue start again.
+     */
+    fun setAllowCloud(allow: Boolean) {
+        if (allow == _settings.value.allowCloud) return
+        cancelAll()
+        c.prefs.aiAllowCloud = allow
+        _settings.value = read()
+        cloudChanged()
+        scope.launch { c.store { audit.log("user", SETTING, "none", if (allow) CLOUD_ON else CLOUD_OFF) } }
+        if (_settings.value.on) checkAgain() else showStatus()
+    }
 
     /** "Use Atom's AI". A change stops any request made under the old setting (it would not be sent the same way now). */
     fun setUse(on: Boolean) {
@@ -326,10 +346,15 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
 
         fun sameQuestion(a: String, b: String): Boolean = a.trim().lowercase() == b.trim().lowercase()
 
-        /** The audit action of a change of the AI settings; the detail is the new value ([USE_ON], [USE_OFF]; older rows: `mode=...`). */
+        /**
+         * The audit action of a change of the AI settings; the detail is the new value ([USE_ON], [USE_OFF], [CLOUD_ON], [CLOUD_OFF];
+         * older rows: `mode=...`).
+         */
         const val SETTING = "ai_setting"
         const val USE_ON = "use_atom=on"
         const val USE_OFF = "use_atom=off"
+        const val CLOUD_ON = "allow_cloud=on"
+        const val CLOUD_OFF = "allow_cloud=off"
 
         fun taskFor(card: Card): AiTask? = when (card.kind) {
             CardKind.REPLY_OWED -> AiTask.DRAFT_REPLY

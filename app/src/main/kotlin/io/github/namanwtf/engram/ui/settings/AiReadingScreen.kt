@@ -50,7 +50,7 @@ fun AiReadingScreen(ai: AiModel, models: ModelsModel, onBack: (() -> Unit)?, onO
         models.refresh()
     }
     AiReadingContent(
-        settings, status, reading, onUse = ai::setUse, onCheck = ai::checkAgain,
+        settings, status, reading, onUse = ai::setUse, onCheck = ai::checkAgain, onAllowCloud = ai::setAllowCloud,
         onApproval = { s -> ai.openApproval(s.error, s.provider) }, onOpenFiles = { onOpenPage(SettingsPage.MODELS) }, onBack = onBack,
         summaries = summaries,
     )
@@ -73,6 +73,8 @@ fun AiReadingContent(
     onBack: (() -> Unit)?,
     /** How many captures Atom summarised and how many wait (D394); the line is shown while the switch is on. */
     summaries: DigestCounts? = null,
+    /** "Let Atom use a cloud model" (D418). */
+    onAllowCloud: (Boolean) -> Unit = {},
 ) {
     LazyTitlePage(title = stringResource(R.string.settings_ai_reading), onBack = onBack) {
         item(key = "atom") {
@@ -80,6 +82,12 @@ fun AiReadingContent(
                 val (title, body) = atomLine(settings, status)
                 StatusRow(title, body, live = true)
                 SwitchRow(title = stringResource(R.string.ai_use), checked = settings.on, onCheckedChange = onUse)
+                if (settings.on) {
+                    SwitchRow(
+                        title = stringResource(R.string.ai_allow_cloud), checked = settings.allowCloud, onCheckedChange = onAllowCloud,
+                        summary = stringResource(R.string.ai_allow_cloud_body),
+                    )
+                }
                 if (settings.on && summaries != null) StatusRow(stringResource(R.string.ai_summaries), summariesLine(summaries), live = true)
                 if (status is AiStatus.Problem && status.error.kind == AiErrorKind.APPROVAL_REQUIRED && status.error.approveAction != null) {
                     ArrowRow(title = stringResource(R.string.ai_open_atom), onClick = { onApproval(status) })
@@ -112,7 +120,10 @@ private fun atomLine(settings: AiSettings, status: AiStatus): Pair<String, Strin
         stringResource(if (settings.on) R.string.ai_status_found_on else R.string.ai_status_off_body)
     is AiStatus.Ready -> {
         val local = status.info.onDevice
+        val all = status.info.models
         when {
+            settings.on && settings.allowCloud && all.isNotEmpty() ->
+                stringResource(R.string.ai_status_using_cloud) to stringResource(R.string.ai_status_ready_models, all.joinToString(", ") { it.name })
             local.isEmpty() -> stringResource(R.string.ai_status_not_set_up) to stringResource(R.string.ai_status_no_local)
             settings.on -> stringResource(R.string.ai_status_using) to stringResource(R.string.ai_status_ready_local, local.joinToString(", ") { it.name })
             else -> stringResource(R.string.ai_status_ready_off) to stringResource(R.string.ai_status_off_body)
@@ -126,7 +137,7 @@ private fun atomLine(settings: AiSettings, status: AiStatus): Pair<String, Strin
     }
 }
 
-/** "12 captures summarised on this phone · 3 waiting", or that there are none yet (D394). */
+/** "12 captures summarised by Atom · 3 waiting", or that there are none yet (D394, D418). */
 @Composable
 private fun summariesLine(c: DigestCounts): String {
     if (c.done == 0 && c.waiting == 0) return stringResource(R.string.ai_summaries_none)

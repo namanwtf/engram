@@ -8,6 +8,7 @@ import android.graphics.Shader
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import io.github.namanwtf.engram.core.extract.Direction
+import io.github.namanwtf.engram.core.model.AtomDigest
 import io.github.namanwtf.engram.core.model.Attachment
 import io.github.namanwtf.engram.core.model.Card
 import io.github.namanwtf.engram.core.people.LoopKind
@@ -19,6 +20,7 @@ import io.github.namanwtf.engram.core.model.Commitment
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.Link
+import io.github.namanwtf.engram.core.model.PlainTitle
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.model.StoredExtraction
 import io.github.namanwtf.engram.core.model.UserState
@@ -55,14 +57,22 @@ object Fakes {
     val today: Long = LocalDate.of(2026, 12, 11).atStartOfDay(zone).toInstant().toEpochMilli()
     val clock: Clock = Clock.fixed(Instant.ofEpochMilli(today + 11 * HOUR + 30 * 60_000), zone)
 
+    /**
+     * A capture as the memory holds it since D418: the plain first line of its text as stored, no summary of the rules', and, when
+     * [byAtom], Atom's digest with [title] and [summary]; without it, the capture waits for Atom and shows its first line only.
+     */
     private fun item(
-        id: String, kind: ItemKind, source: CaptureSource, at: Long, text: String, autoTitle: String, autoSummary: String,
+        id: String, kind: ItemKind, source: CaptureSource, at: Long, text: String, title: String, summary: String,
         attachments: List<Attachment> = emptyList(), sender: String? = null, app: String? = null, direction: Direction = Direction.SELF,
+        byAtom: Boolean = true,
     ) = Item(
         id = id, kind = kind, source = source, createdAt = at, updatedAt = at, title = "", text = text, dueAt = null,
         sensitivity = Sensitivity.PERSONAL, direction = direction, sender = sender, app = app, thread = null, state = "active",
-        attachments = attachments, autoTitle = autoTitle, autoSummary = autoSummary,
-    )
+        attachments = attachments,
+    ).let { it.copy(autoTitle = PlainTitle.of(it), autoSummary = "", atom = if (byAtom) AtomDigest(title, summary, ATOM_MODEL) else null) }
+
+    /** The model Atom names in the screenshots. */
+    const val ATOM_MODEL = "Gemma 3n"
 
     val flight = item(
         "i-flight", ItemKind.NOTE, CaptureSource.SHARE, today + 9 * HOUR + 12 * 60_000,
@@ -82,12 +92,12 @@ object Fakes {
     )
     val hindi = item(
         "i-hindi", ItemKind.NOTE, CaptureSource.MANUAL, today + 7 * HOUR + 50 * 60_000,
-        "कल सुबह दस बजे डॉक्टर से मिलना है", "डॉक्टर · कल सुबह 10 बजे", "",
+        "कल सुबह दस बजे डॉक्टर से मिलना है", "", "", byAtom = false,
     )
     val promise = item(
         "i-promise", ItemKind.MESSAGE, CaptureSource.NOTIFICATION, today - 2 * DAY + 16 * HOUR,
-        "I'll send the deck to Riya by next Thursday", "You said you'd send the deck to Riya", "by next Thursday",
-        app = "com.whatsapp", direction = Direction.OUTGOING,
+        "I'll send the deck to Riya by next Thursday", "", "",
+        app = "com.whatsapp", direction = Direction.OUTGOING, byAtom = false,
     )
     val photo = item(
         "i-photo", ItemKind.PHOTO, CaptureSource.CAMERA, today - 2 * DAY + 11 * HOUR,

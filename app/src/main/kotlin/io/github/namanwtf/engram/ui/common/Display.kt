@@ -8,19 +8,30 @@ import io.github.namanwtf.engram.core.store.SearchHit
 import io.github.namanwtf.engram.core.voice.VoiceFormat
 
 /**
- * What a capture is called on screen: the person's own title, else Atom's when it made a current digest (D390), else the title the
- * rules made on the phone (D103), else its first line. Empty only for an item with no words at all (the screen then names its kind).
+ * What a capture is called on screen: the person's own title, else Atom's when it made a current digest (D390), else its plain first
+ * line as stored (D418; a title the rules made before that, until the capture is analysed again), else its first line. Empty only for
+ * an item with no words at all (the screen then names its kind).
  */
 fun Item.displayTitle(): String = title.trim().ifEmpty { atom?.title?.trim().orEmpty() }.ifEmpty { autoTitle.trim() }.ifEmpty { headline() }
 
 /**
- * The summary under the title: the person's own, else Atom's (D390), else the rules', else the next line of the text. Never the title
- * again.
+ * The line under the title in a list: the summary written for the capture ([writtenSummary]), else the next line of its own text.
+ * Never the title again.
  */
 fun Item.displaySummary(): String {
     val t = displayTitle()
-    val s = summary?.trim()?.takeIf { it.isNotEmpty() } ?: atom?.summary?.trim()?.takeIf { it.isNotEmpty() } ?: autoSummary.trim().ifEmpty { preview() }
+    val s = writtenSummary().ifEmpty { preview() }
     return if (s.equals(t, ignoreCase = true)) "" else s
+}
+
+/**
+ * The summary written for the capture, for its page's Summary: the person's own, else Atom's (D390), else one the rules stored before
+ * D418 (until the capture is analysed again). Empty until Atom writes one (D418): the page then shows no summary, not a line of the
+ * text dressed as one. Never the title again.
+ */
+fun Item.writtenSummary(): String {
+    val s = summary?.trim()?.takeIf { it.isNotEmpty() } ?: atom?.summary?.trim()?.takeIf { it.isNotEmpty() } ?: autoSummary.trim()
+    return if (s.equals(displayTitle(), ignoreCase = true)) "" else s
 }
 
 /**
