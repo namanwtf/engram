@@ -1,42 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- What is left of the Day page (D150 to D154; the page is gone, D340): the source of the notes written on it, and the night
-     review's "your day in one line". -->
+<!-- What is left of the Day page (D150 to D154; the page is gone, D340): the source of the notes written on it. -->
 <resources>
     <string name="source_day_page">Day page</string>
     <string name="source_day_page_why">A note you wrote about a day on its Day page. It is a typed note: switching typed notes off stops these too.</string>
-
-    <!-- the header sentence: one phrase each, put together in this order -->
-    <string name="daypage_at">At %1$s.</string>
-    <plurals name="daypage_places_count">
-        <item quantity="one">At %d place.</item>
-        <item quantity="other">At %d places.</item>
-    </plurals>
-    <plurals name="daypage_other_places">
-        <item quantity="one">%d other place</item>
-        <item quantity="other">%d other places</item>
-    </plurals>
-    <string name="daypage_met">Met %1$s.</string>
-    <plurals name="daypage_others">
-        <item quantity="one">%d other</item>
-        <item quantity="other">%d others</item>
-    </plurals>
-    <plurals name="daypage_calls">
-        <item quantity="one">%d call.</item>
-        <item quantity="other">%d calls.</item>
-    </plurals>
-    <plurals name="daypage_calls_missed">
-        <item quantity="one">%1$d call, %2$d missed.</item>
-        <item quantity="other">%1$d calls, %2$d missed.</item>
-    </plurals>
-    <plurals name="daypage_promises">
-        <item quantity="one">%d promise.</item>
-        <item quantity="other">%d promises.</item>
-    </plurals>
-    <plurals name="daypage_kept">
-        <item quantity="one">%d thing kept.</item>
-        <item quantity="other">%d things kept.</item>
-    </plurals>
-    <string name="daypage_nothing">Nothing kept on this day.</string>
-    <string name="daypage_list_and">%1$s and %2$s</string>
-    <string name="daypage_list_comma">", "</string>
 </resources>

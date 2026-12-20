@@ -245,7 +245,6 @@ class PrivacyModel(private val c: AppController, private val scope: CoroutineSco
             if (!purgeInbox(null)) { c.message(R.string.msg_forget_failed); return@launch }
             if (c.changeAndSay(null, R.string.msg_forget_failed) { forgetter.forgetAll() } !is Outcome.Ok) return@launch
             val words = withContext(Dispatchers.IO) {
-                io.github.namanwtf.engram.remind.Reminders.retainOnly(c.app, emptySet()) // nothing is left to be reminded of
                 // the words that opened the old memory stop working; new ones are made for the empty one (D100)
                 // the card comes back first, so a change of key cut off by a crash (finished at the next unlock, D139) still shows it
                 c.prefs.backupCardGone = false; c.prefs.backupCardSnoozedUntil = 0

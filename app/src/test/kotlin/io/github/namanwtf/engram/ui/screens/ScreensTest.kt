@@ -8,13 +8,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.hasScrollToIndexAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeUp
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.namanwtf.engram.core.voice.RecorderState
@@ -22,9 +17,10 @@ import io.github.namanwtf.engram.ui.capture.CapturePillContent
 import io.github.namanwtf.engram.ui.capture.PillScrim
 import io.github.namanwtf.engram.ui.common.LocalPictureLoader
 import io.github.namanwtf.engram.R
-import io.github.namanwtf.engram.ui.home.HomeActions
-import io.github.namanwtf.engram.ui.home.HomeContent
 import io.github.namanwtf.engram.ui.item.ItemDetailContent
+import io.github.namanwtf.engram.ui.memory.AskActions
+import io.github.namanwtf.engram.ui.memory.MemoryActions
+import io.github.namanwtf.engram.ui.memory.MemoryContent
 import io.github.namanwtf.engram.ui.state.AuthProblem
 import io.github.namanwtf.engram.ui.lock.LockContent
 import io.github.namanwtf.engram.ui.onboarding.FirstRunContent
@@ -39,16 +35,9 @@ import io.github.namanwtf.engram.ui.shell.Dest
 import io.github.namanwtf.engram.ui.shell.SinglePaneLayout
 import io.github.namanwtf.engram.ui.shell.TwoPaneLayout
 import io.github.namanwtf.engram.ui.state.BackupView
-import io.github.namanwtf.engram.core.model.ItemKind
-import io.github.namanwtf.engram.ui.state.FeedFilter
-import io.github.namanwtf.engram.ui.state.HomeState
-import io.github.namanwtf.engram.ui.state.HomeTab
 import io.github.namanwtf.engram.ui.state.ItemDetail
 import io.github.namanwtf.engram.ui.state.ItemLoad
-import io.github.namanwtf.engram.ui.state.PromiseEntry
 import io.github.namanwtf.engram.ui.state.SearchState
-import io.github.namanwtf.engram.core.model.Card
-import io.github.namanwtf.engram.core.model.CardAction
 import io.github.namanwtf.engram.core.model.TranscriptInfo
 import io.github.namanwtf.engram.core.model.EntityType
 import io.github.namanwtf.engram.core.model.Link
@@ -120,36 +109,16 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
 
     private val options = RoborazziOptions(recordOptions = RoborazziOptions.RecordOptions(resizeScale = 0.6))
 
-    private val noHome = object : HomeActions {
-        override fun query(q: String) = Unit
-        override fun tab(t: HomeTab) = Unit
-        override fun filter(f: FeedFilter) = Unit
-        override fun openItem(id: String) = Unit
-        override fun cardAction(card: Card, action: CardAction) = Unit
-        override fun promiseDone(p: PromiseEntry) = Unit
-        override fun loadMore() = Unit
-        override fun searchMore() = Unit
-        override fun retry() = Unit
-        override fun openBackup() = Unit
-        override fun dismissBackupCard() = Unit
-        override fun settings() = Unit
+    private val noMemory = object : MemoryActions {
+        override val askActions: AskActions = object : AskActions {}
     }
 
-    private val full = HomeState(
-        loaded = true, cards = Fakes.cards, dates = listOf(Fakes.dinnerDate) + Fakes.dates, promises = Fakes.promises, loops = Fakes.loops, feed = Fakes.feed,
-        feedEnd = true, tiles = Fakes.tiles, ranked = Fakes.ranked, latest = Fakes.latest,
-        sources = mapOf(Fakes.flight.id to Fakes.flightShot),
-    )
-
+    /** Memory, the start screen (D420): the list, and unfolded what is open beside it (or the plain line of the empty pane). */
     @Composable
-    private fun Home(
-        state: HomeState, tab: HomeTab, backupCard: Boolean, twoPane: Boolean, open: ItemDetail? = null, filter: FeedFilter = FeedFilter.ALL,
-    ) {
-        val list = @Composable {
-            HomeContent(state, tab, filter, "", SearchState(), backupCard, open?.item?.id, noHome)
-        }
-        // "Add" is in Home's own floating bar (D202)
-        if (twoPane) TwoPaneLayout(list, detail = { if (open == null) DetailPlaceholder(Dest.HOME) else Item(open) }, fab = null)
+    private fun Memory(twoPane: Boolean, open: ItemDetail? = null) {
+        val list = @Composable { MemoryContent(MemoryFakes.state, "", SearchState(), open?.item?.id, noMemory) }
+        // "Add" is Memory's own button
+        if (twoPane) TwoPaneLayout(list, detail = { if (open == null) DetailPlaceholder(Dest.MEMORY) else Item(open) }, fab = null)
         else SinglePaneLayout(list, fab = null)
     }
 
@@ -159,7 +128,6 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
     }
 
     private val flightDetail = ItemDetail(Fakes.flight, Fakes.flightFacts, emptyList(), emptyList())
-    private val flightShotDetail = ItemDetail(Fakes.flightShot, Fakes.flightFacts, emptyList(), emptyList())
     private val todosDetail = ItemDetail(Fakes.promise, Fakes.promiseFacts, emptyList(), Fakes.promiseTodos)
     private val pictureDetail = ItemDetail(Fakes.screenshot, emptyList(), emptyList(), emptyList())
     private val voiceDetail = ItemDetail(
@@ -172,54 +140,11 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
         FirstRunContent(busy = false, failed = false, noScreenLock = false, onStart = {}, onRestore = {})
     }
 
-    // the backup words are taken care of here, so SUGGESTED holds what is left (old screenshots went with D416, setup with D417)
-    @Test fun homeForYou() = shoot("home") { two -> Home(full, HomeTab.FOR_YOU, backupCard = false, twoPane = two, open = if (two) flightShotDetail else null) }
-
-    // For you further down: the end of TASKS and the newest captures in two columns, with "See all" (D271)
-    @Test fun homeCaptures() = shoot("home-captures", devices = listOf(Device.PHONE), before = {
-        // to the end of the list, where "See all" is
-        rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(RuntimeEnvironment.getApplication().getString(R.string.home_see_all)))
-            .performTouchInput { swipeUp() }
-    }) { Home(full, HomeTab.FOR_YOU, backupCard = false, twoPane = false) }
-
-    // TASKS in full: the cards and promises, then a missed call not returned and a question asked, which no card stands for (D340)
-    @Test fun homeTasks() = shoot("home-tasks", devices = listOf(Device.PHONE), before = {
-        // TASKS' last row clear of the floating bar
-        rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Call back Mom"))
-            .performTouchInput { swipeUp(startY = bottom * 0.7f, endY = bottom * 0.35f) }
-    }) { Home(full, HomeTab.FOR_YOU, backupCard = false, twoPane = false) }
-
-    // the Captures tab (D330): the kind tiles over the grid by day. Unfolded with nothing opened yet: the second pane says so
-    // (item-picture-unfolded shows it with a picture open)
-    @Test fun capturesTab() = shoot("captures-tab") { two -> Home(full, HomeTab.CAPTURES, backupCard = false, twoPane = two) }
-
-    // the Screenshots tile tapped: only screenshots under it, and the tile ringed as the one that is on
-    @Test fun capturesTabScreenshots() = shoot("captures-tab-screenshots", devices = listOf(Device.PHONE)) {
-        val shots = full.copy(feed = Fakes.latest.filter { it.kind == ItemKind.SCREENSHOT })
-        Home(shots, HomeTab.CAPTURES, backupCard = false, twoPane = false, filter = FeedFilter.SCREENSHOTS)
-    }
-
-    // a memory with no pictures yet: every tile shows its kind's glyph; the Voice tile is on
-    @Test fun capturesTabVoice() = shoot("captures-tab-voice", devices = listOf(Device.PHONE)) {
-        val words = full.copy(feed = listOf(Fakes.voice), tiles = Fakes.tiles.filter { it.thumbId == null })
-        Home(words, HomeTab.CAPTURES, backupCard = false, twoPane = false, filter = FeedFilter.VOICE)
-    }
-
-    // the largest font size (200 %): the bar's switch gets a row of its own and the buttons of a card stack, so no word is cut
-    // at 200 % the suggestion is the backup words, so a suggestion card's stacked buttons are seen too
-    @Test fun homeLargeFont() = shoot("home-font-200", devices = listOf(Device.PHONE), fontScale = 2f) { Home(full, HomeTab.FOR_YOU, backupCard = true, twoPane = false) }
-
-    @Test fun capturesTabLargeFont() = shoot("captures-tab-font-200", devices = listOf(Device.PHONE), fontScale = 2f) {
-        Home(full, HomeTab.CAPTURES, backupCard = false, twoPane = false)
-    }
-
-    @Test fun homeEmpty() = shoot("home-empty") { two -> Home(HomeState(loaded = true, empty = true), HomeTab.FOR_YOU, backupCard = false, twoPane = two) }
-
-    // the capture pill (D290) over a dimmed Home: a note with the small "Picture" pill above it; a picture with its words; recording
+    // the capture pill (D290) over a dimmed Memory: a note with the small "Picture" pill above it; a picture with its words; recording
     // while "+" is held (D291)
     @Test fun capturePill() = shoot("capture-pill") { two ->
         Box(Modifier.fillMaxSize()) {
-            Home(full, HomeTab.FOR_YOU, backupCard = false, twoPane = two)
+            Memory(two)
             PillScrim(onDismiss = {}) {
                 CapturePillContent(
                     text = "Call the plumber about the kitchen tap", onText = {}, rec = null, held = false, canSave = true, onSave = {},
@@ -231,7 +156,7 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
 
     @Test fun capturePillPicture() = shoot("capture-pill-picture", devices = listOf(Device.PHONE)) {
         Box(Modifier.fillMaxSize()) {
-            Home(full, HomeTab.FOR_YOU, backupCard = false, twoPane = false)
+            Memory(false)
             PillScrim(onDismiss = {}) {
                 CapturePillContent(
                     text = "Receipt for the new chair, keep for the warranty", onText = {}, rec = null, held = false, canSave = true, onSave = {},
@@ -244,7 +169,7 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
 
     @Test fun capturePillRecording() = shoot("capture-pill-recording", devices = listOf(Device.PHONE)) {
         Box(Modifier.fillMaxSize()) {
-            Home(full, HomeTab.FOR_YOU, backupCard = false, twoPane = false)
+            Memory(false)
             PillScrim(onDismiss = {}) {
                 CapturePillContent(
                     text = "", onText = {}, rec = RecorderState.Recording(elapsedMs = 83_000, level = 0.4f), held = true, canSave = false, onSave = {},
@@ -257,7 +182,7 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
     // from "Add a note" on the notification after a screenshot (D320): the screenshot it is for on the left, not a picture to change
     @Test fun capturePillScreenshot() = shoot("capture-pill-screenshot", devices = listOf(Device.PHONE)) {
         Box(Modifier.fillMaxSize()) {
-            Home(full, HomeTab.FOR_YOU, backupCard = false, twoPane = false)
+            Memory(false)
             PillScrim(onDismiss = {}) {
                 CapturePillContent(
                     text = "Ask Asha if this fare can be refunded", onText = {}, rec = null, held = false, canSave = true, onSave = {},
@@ -269,11 +194,11 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
     }
 
     @Test fun itemPicture() = shoot("item-picture") { two ->
-        if (two) Home(full, HomeTab.CAPTURES, backupCard = false, twoPane = true, open = pictureDetail) else Item(pictureDetail)
+        if (two) Memory(true, open = pictureDetail) else Item(pictureDetail)
     }
 
     @Test fun itemVoice() = shoot("item-voice") { two ->
-        if (two) Home(full, HomeTab.CAPTURES, backupCard = false, twoPane = true, open = voiceDetail) else Item(voiceDetail)
+        if (two) Memory(true, open = voiceDetail) else Item(voiceDetail)
     }
 
     @Test fun itemBooking() = shoot("item-booking", devices = listOf(Device.PHONE)) { Item(flightDetail) }

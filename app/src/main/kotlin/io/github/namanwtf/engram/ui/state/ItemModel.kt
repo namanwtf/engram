@@ -40,7 +40,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import androidx.compose.ui.graphics.ImageBitmap
-import io.github.namanwtf.engram.remind.Reminders
 import io.github.namanwtf.engram.ui.common.decodePicture
 
 /** A link of an item, with the name of what it points at ("mentions Asha Sharma"). */
@@ -61,8 +60,6 @@ data class ItemDetail(
     val ocr: ModelPacks.OcrAvailability? = null,
     /** A picture of this item is waiting to be read (while charging). */
     val ocrQueued: Boolean = false,
-    /** When "Remind me" is set for (D104), read with the rest, off the main thread. */
-    val reminderAt: Long? = null,
     /** "Open in Atom" (D116): Atom's package when it is installed and checks out and this item may be offered (never a sensitive one). */
     val atomPackage: String? = null,
     /** The one-time note before the first "Open in Atom" was seen. */
@@ -106,7 +103,6 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
                     ocrQueued = isJobPending(id, MemoryStore.JOB_OCR),
                     ocrWaitingSince = ScreenshotBacklog(this).waitingSince(id),
                     image = if (item.kind == ItemKind.SCREENSHOT) ImageExpiry(this).state(id) else null,
-                    reminderAt = runCatching { Reminders.book(c.app).at(id) }.getOrNull(),
                 ),
             )
         }
@@ -292,11 +288,10 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
         scope.launch { c.changeAndSay(R.string.msg_item_updated, R.string.msg_save_failed) { correctTranscript(id, text.trim()) } }
     }
 
-    /** [then] runs only when the item was really forgotten. Its reminder goes with it (D104). */
+    /** [then] runs only when the item was really forgotten. */
     override fun forget(id: String, then: () -> Unit) {
         scope.launch {
             if (c.changeAndSay(R.string.msg_forgotten, R.string.msg_forget_failed) { forgetter.forgetItem(id) } is Outcome.Ok) {
-                withContext(Dispatchers.IO) { Reminders.cancel(c.app, listOf(id)) }
                 then()
             }
         }
@@ -323,7 +318,7 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
         }
     }
 
-    /** The circle: done, with Undo for a few seconds, the same as the circle of a promise on Home (D202). */
+    /** The circle: done, with Undo for a few seconds, as the circle of a task row was (D202). */
     override fun tickTodo(todo: Commitment) {
         if (!todoInFlight.add(todo.id)) return
         scope.launch {
@@ -349,55 +344,6 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
 
     override fun deleteTodo(todo: Commitment) {
         scope.launch { c.changeAndSay(R.string.msg_todo_deleted, R.string.msg_action_failed) { Todos.delete(this, todo.id) } }
-    }
-
-    // ---- reminders (D104) ---------------------------------------------------------------------------------------------------
-
-    private val _notifyPrompt = MutableStateFlow<NotifyPrompt?>(null)
-    override val notifyPrompt: StateFlow<NotifyPrompt?> = _notifyPrompt
-    private var waiting: Pair<String, Long>? = null
-    private val _reminders = MutableStateFlow(0)
-
-    init {
-        scope.launch {
-            c.notificationAnswers.collect { granted ->
-                val w = waiting ?: return@collect
-                if (granted) { waiting = null; setReminder(w.first, w.second) } else _notifyPrompt.value = NotifyPrompt.SETTINGS
-            }
-        }
-    }
-
-    override fun remind(item: Item, at: Long) {
-        if (Reminders.canNotify(c.app)) { setReminder(item.id, at); return }
-        waiting = item.id to at
-        _notifyPrompt.value = NotifyPrompt.EXPLAIN
-    }
-
-    private fun setReminder(itemId: String, at: Long) {
-        scope.launch {
-            withContext(Dispatchers.IO) { Reminders.set(c.app, itemId, at) }
-            _reminders.value++
-            c.changed()
-            c.message(R.string.remind_set, io.github.namanwtf.engram.ui.common.Format.when_(c.app.resources, at))
-        }
-    }
-
-    override fun notifyContinue() {
-        when (_notifyPrompt.value) {
-            NotifyPrompt.EXPLAIN -> { _notifyPrompt.value = null; c.emit(UiEvent.AskNotifications) }
-            NotifyPrompt.SETTINGS -> { _notifyPrompt.value = null; waiting = null; c.emit(UiEvent.OpenAppSettings) }
-            null -> Unit
-        }
-    }
-
-    override fun notifyDismiss() { _notifyPrompt.value = null; waiting = null }
-
-    override fun cancelReminder(item: Item) {
-        scope.launch {
-            withContext(Dispatchers.IO) { Reminders.cancel(c.app, listOf(item.id)) }
-            c.changed()
-            c.message(R.string.remind_cancelled)
-        }
     }
 
     override fun addToCalendar(title: String, startMs: Long?) = c.emit(UiEvent.CalendarInsert(title, startMs))

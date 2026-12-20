@@ -55,7 +55,6 @@
     <string name="reading_files_body">Engram has no internet, so it reads with files you import. Atom can’t read pictures or voice for other apps yet.</string>
 
     <!-- Ask, Draft reply, Summarize -->
-    <string name="ai_ask">Ask</string>
     <string name="ai_asking">Asking Atom…</string>
     <string name="ai_writing">Atom is writing…</string>
     <string name="ai_stop">Stop</string>
@@ -67,12 +66,7 @@
     <string name="ai_source_cd">Open %1$s</string>
     <string name="ai_saved">Saved</string>
     <string name="ai_saved_from">From Atom (%1$s)</string>
-    <string name="ai_draft_title">Draft from Atom</string>
-    <string name="ai_summary_title">Summary from Atom</string>
     <string name="ai_answer_title">Answer from Atom</string>
-    <string name="ai_draft_hint">Read it before you use it. Engram sends nothing.</string>
-    <string name="ai_card_draft">Draft with Atom</string>
-    <string name="ai_card_summarize">Summarize with Atom</string>
 
     <!-- what went wrong, in plain words -->
     <string name="ai_err_not_allowed">Atom turned Engram away. You can allow Engram in Atom.</string>

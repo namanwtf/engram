@@ -28,7 +28,7 @@ import io.github.namanwtf.engram.ui.common.LazyTitlePage
 import io.github.namanwtf.engram.ui.common.LearnMoreRow
 import io.github.namanwtf.engram.ui.common.SettingsGroup
 import io.github.namanwtf.engram.ui.common.SwitchRow
-import io.github.namanwtf.engram.ui.home.aiErrorRes
+import io.github.namanwtf.engram.ui.memory.aiErrorRes
 import io.github.namanwtf.engram.ui.privacy.scriptName
 import io.github.namanwtf.engram.ui.privacy.speechModelName
 import io.github.namanwtf.engram.ui.state.AiModel

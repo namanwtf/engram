@@ -11,10 +11,8 @@ import kotlinx.coroutines.flow.combine
 /** Everything the signed-in screens read and do. Created at unlock, cancelled and dropped at lock. */
 class SessionModels(val controller: AppController, val scope: CoroutineScope) {
     val capture = CaptureModel(controller, scope)
-    val home = HomeModel(controller, scope)
-    val search = SearchModel(controller, scope)
     val item = ItemModel(controller, scope)
-    /** The new Memory screen (D419), built beside Home: its lists and its own search. */
+    /** The Memory screen (D419, the start screen since D420): its lists, its own search and the backup card. */
     val memory = MemoryModel(controller, scope)
     val privacy = PrivacyModel(controller, scope)
     val export = ExportModel(controller, scope)
@@ -38,13 +36,6 @@ class SessionModels(val controller: AppController, val scope: CoroutineScope) {
     val setup = SetupModel(controller, scope)
     /** Calls and places (D140 to D146): pauses, deletes, naming. */
     val local = CallsPlacesModel(controller, scope)
-    /** "What matters to me" (D170 to D174): important people, goals, work and personal, and what the taps taught. */
-    val matters = MattersModel(controller, scope)
-    /** The morning brief and the night review (D160 to D169): the Brief screen, composed live, and the briefs' settings. */
-    val brief = BriefModel(controller, scope)
-    /** Settings, Extras (D300, D301): the briefs and What matters, each off until the person turns it on. */
-    val extras = ExtrasModel(controller, scope)
-
     /** Screenshots (D190 to D192): the image setting, "Read now" for the ones that wait, and the review of old images. */
     val shots = ShotsModel(controller, scope)
 
@@ -57,12 +48,13 @@ class SessionModels(val controller: AppController, val scope: CoroutineScope) {
     }
 
     /**
-     * A name tapped on a capture (D340): Home's search for it, as if typed. [ShellContent] then shows Home, where the search is.
+     * A name tapped on a note or a capture (D340): Memory's search for it, as if typed. [ShellContent] then shows Memory, where the
+     * search is.
      */
     fun searchFor(name: String) {
         val q = name.trim()
         if (q.isEmpty()) return
-        search.query = q
+        memory.search.query = q
         ai.queryChanged(q)
     }
 

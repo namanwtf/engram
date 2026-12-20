@@ -1,7 +1,5 @@
 package io.github.namanwtf.engram.ui.state
 
-import io.github.namanwtf.engram.brief.BriefNotifier
-import io.github.namanwtf.engram.brief.BriefPrefs
 import io.github.namanwtf.engram.capture.NotificationAccess
 import io.github.namanwtf.engram.capture.ScreenshotWatcher
 import io.github.namanwtf.engram.core.health.HealthCheck
@@ -10,7 +8,6 @@ import io.github.namanwtf.engram.core.health.HealthReport
 import io.github.namanwtf.engram.core.health.SystemSignals
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.setup.MakerPageKind
-import io.github.namanwtf.engram.remind.Reminders
 import io.github.namanwtf.engram.setup.HealthSignals
 import io.github.namanwtf.engram.setup.SystemScreens
 import kotlinx.coroutines.CoroutineScope
@@ -29,7 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * What "Keep Engram running" and the health line on Home show. [labels]: the names the phone gives the apps in [health] (package to
+ * What "Keep Engram running" and the suggestion at the top of Memory show. [labels]: the names the phone gives the apps in [health] (package to
  * label), for the screen only. [makerPages]: the kinds of maker page that resolve on this phone.
  */
 data class SetupState(
@@ -43,7 +40,7 @@ data class SetupState(
 )
 
 /**
- * "Keep Engram running" and the health report (D122, D417). Both are computed while a screen shows them (Home, the page): when it opens
+ * "Keep Engram running" and the health report (D122, D417). Both are computed while a screen shows them (Memory, the page): when it opens
  * or comes back to the front (the person may have changed something in Android's settings) and when the memory changes meanwhile (a
  * capture filed, the inbox drained). Never by a timer and never in the background: five seconds after the last screen showing them has
  * gone, nothing is computed until one shows them again. Nothing is posted.
@@ -109,9 +106,6 @@ class SetupModel(private val c: AppController, private val scope: CoroutineScope
             Android(
                 signals,
                 facts = SetupFacts(
-                    // with a brief on, its own channel must not be blocked either (D168)
-                    notifyWanted = BriefPrefs(app).settings.anyOn,
-                    canNotify = Reminders.canNotify(app) && BriefNotifier.allowed(app),
                     batteryIgnored = batteryIgnored,
                     makerId = maker?.id,
                     makerDone = maker != null && prefs.makerStepDone == maker.id,

@@ -1,4 +1,4 @@
-package io.github.namanwtf.engram.ui.home
+package io.github.namanwtf.engram.ui.memory
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -33,10 +33,8 @@ import io.github.namanwtf.engram.core.ai.AiErrorKind
 import io.github.namanwtf.engram.core.ai.AiTask
 import io.github.namanwtf.engram.core.ai.AiWhere
 import io.github.namanwtf.engram.core.model.Item
-import io.github.namanwtf.engram.ui.common.CalmDialog
 import io.github.namanwtf.engram.ui.common.CardButtonSpec
 import io.github.namanwtf.engram.ui.common.CardButtons
-import io.github.namanwtf.engram.ui.common.DialogButton
 import io.github.namanwtf.engram.ui.common.GroupCard
 import io.github.namanwtf.engram.ui.common.LinkPill
 import io.github.namanwtf.engram.ui.common.displayTitle
@@ -49,8 +47,18 @@ import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** What Home shows of Atom's AI: whether Ask is offered ("Use Atom's AI" is on and Atom is on this phone, D373) and the Ask result. */
-data class HomeAi(val on: Boolean = false, val ask: AiRun? = null)
+/** What Memory shows of Atom's AI: whether Ask is offered ("Use Atom's AI" is on and Atom is on this phone, D373) and the Ask result. */
+data class MemoryAi(val on: Boolean = false, val ask: AiRun? = null)
+
+/** What the Ask panel's own buttons do (Stop, Copy, Close, Save, an approval, a source); the screenshot tests pass no-ops. */
+interface AskActions {
+    fun openItem(id: String) {}
+    fun stopAi() {}
+    fun closeAsk() {}
+    fun saveAsk() {}
+    fun aiApproval(error: AiError, provider: String?) {}
+    fun copied() {}
+}
 
 /** The words for what went wrong. */
 @StringRes
@@ -92,7 +100,7 @@ fun answeredBy(run: AiRun.Done): String {
  * taps Save.
  */
 @Composable
-fun AskPanel(run: AiRun, actions: HomeActions, modifier: Modifier = Modifier) {
+fun AskPanel(run: AiRun, actions: AskActions, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val colors = MiuixTheme.colorScheme
     GroupCard(modifier) {
@@ -122,9 +130,9 @@ fun AskPanel(run: AiRun, actions: HomeActions, modifier: Modifier = Modifier) {
     }
 }
 
-/** The part of a result both the Ask panel and the card dialog show: progress, the text with its sources, or what went wrong. */
+/** The body of the Ask panel: progress, the text with its sources, or what went wrong. */
 @Composable
-private fun AiRunBody(run: AiRun, actions: HomeActions) {
+private fun AiRunBody(run: AiRun, actions: AskActions) {
     val colors = MiuixTheme.colorScheme
     when (run) {
         is AiRun.Working -> {
@@ -160,29 +168,5 @@ private fun SourceChips(sources: List<Item>, onOpenItem: (String) -> Unit) {
                 modifier = Modifier.widthIn(max = 240.dp).semantics { contentDescription = cd },
             )
         }
-    }
-}
-
-/** A draft or summary for a card, as a miuix dialog. Copy and Close only: nothing here sends. */
-@Composable
-fun AiCardDialog(run: AiRun, actions: HomeActions) {
-    val context = LocalContext.current
-    val buttons = when (run) {
-        is AiRun.Working -> listOf(DialogButton(stringResource(R.string.ai_stop), actions::stopCardAi))
-        is AiRun.Done -> listOf(
-            DialogButton(stringResource(R.string.action_close), actions::closeCardAi),
-            DialogButton(stringResource(R.string.action_copy), { copy(context, run.answer.text); actions.copied() }, primary = true),
-        )
-        is AiRun.Failed -> listOf(DialogButton(stringResource(R.string.action_close), actions::closeCardAi))
-    }
-    CalmDialog(
-        title = stringResource(if (run.task == AiTask.DRAFT_REPLY) R.string.ai_draft_title else R.string.ai_summary_title),
-        onDismiss = if (run is AiRun.Working) actions::stopCardAi else actions::closeCardAi,
-        buttons = buttons,
-    ) {
-        if (run.task == AiTask.DRAFT_REPLY && run is AiRun.Done) {
-            Text(stringResource(R.string.ai_draft_hint), fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-        }
-        AiRunBody(run, actions)
     }
 }

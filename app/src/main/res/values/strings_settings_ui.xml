@@ -10,16 +10,6 @@
     <string name="settings_group_capture">Capture</string>
     <string name="settings_group_ai">AI</string>
     <string name="settings_group_safety">Safety</string>
-    <string name="settings_extras">Extras</string>
-
-    <!-- Settings, Extras (D300, D301): one switch each, off for a new memory -->
-    <string name="extras_briefs">Morning brief and night review</string>
-    <string name="extras_briefs_body">A short notification in the morning and at night: what is coming, what is open, what can go.</string>
-    <string name="extras_briefs_open">Times and what they show</string>
-    <string name="extras_matters">What matters to me</string>
-    <string name="extras_matters_body">Important people and goals come first on For you, and \"Not important\" and \"More like this\" teach it. Off, For you goes by due time and by what is newest.</string>
-    <string name="extras_matters_open">People, goals and labels</string>
-    <string name="extras_foot">Extras are off until you turn them on. Turned off, one stops at once and keeps what it knows, in your memory, your exports and your backups. Forget everything removes it.</string>
 
     <!-- the activity log: an extra switched on or off (D302) -->
     <string name="audit_action_extra">Extras</string>

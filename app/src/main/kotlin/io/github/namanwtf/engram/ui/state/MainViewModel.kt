@@ -42,7 +42,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     sessionJob?.cancel()
                     sessionJob = null
                     _session.value = null
-                    controller.draft.value = null
                     lock.reset()
                     if (state == VaultState.UNINITIALIZED) onboarding.resetForNewVault()
                 }

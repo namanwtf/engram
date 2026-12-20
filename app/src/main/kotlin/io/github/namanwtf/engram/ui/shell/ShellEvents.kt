@@ -13,18 +13,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import io.github.namanwtf.engram.ui.common.CalmDialog
-import io.github.namanwtf.engram.ui.common.CalmTextField
-import io.github.namanwtf.engram.ui.common.DialogButton
-import io.github.namanwtf.engram.ui.common.DialogText
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.stringResource
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.link.AiClient
 import io.github.namanwtf.engram.ui.state.SessionModels
@@ -60,7 +51,6 @@ fun EventEffects(models: SessionModels, nav: NavState, snackbar: SnackbarHostSta
                 is UiEvent.Share -> share(context, e.text) { models.controller.message(it) }
                 is UiEvent.SendToApp -> sendToApp(context, e, onSent = { models.controller.prefs.openInAtomNoteSeen = true }) { models.controller.message(it) }
                 is UiEvent.OpenInApp -> openInApp(context, e) { models.controller.message(it) }
-                UiEvent.AskNotifications -> host.askNotifications()
                 UiEvent.OpenAppSettings -> host.openAppSettings()
             }
         }
@@ -87,26 +77,6 @@ private fun openUrl(context: Context, url: String, models: SessionModels) {
     if (uri == null || (scheme != "http" && scheme != "https")) { models.controller.message(R.string.msg_no_link_app); return }
     val view = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
     try { context.startActivity(view) } catch (_: ActivityNotFoundException) { models.controller.message(R.string.msg_no_link_app) }
-}
-
-/** A message Engram prepared. It is edited here and sent from whichever app the person picks; Engram sends nothing itself. */
-@Composable
-fun DraftDialog(initial: String, onShown: (Int) -> Unit, onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    var text by remember(initial) { mutableStateOf(initial) }
-    CalmDialog(
-        title = stringResource(R.string.draft_title),
-        onDismiss = onDismiss,
-        buttons = listOf(
-            // three buttons are stacked, the accent one first: Share, Copy, Close
-            DialogButton(stringResource(R.string.action_copy), { copy(context, text); onShown(R.string.msg_copied) }),
-            DialogButton(stringResource(R.string.action_close), onDismiss),
-            DialogButton(stringResource(R.string.action_share), { share(context, text, onShown) }, primary = true),
-        ),
-    ) {
-        DialogText(stringResource(R.string.draft_hint))
-        CalmTextField(text, { text = it }, label = stringResource(R.string.draft_field), minLines = 3, floatingLabel = true)
-    }
 }
 
 internal fun copy(context: Context, text: String) {

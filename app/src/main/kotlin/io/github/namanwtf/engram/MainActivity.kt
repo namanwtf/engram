@@ -15,10 +15,6 @@ import androidx.core.app.ActivityCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
-import io.github.namanwtf.engram.brief.BriefReceiver
-import io.github.namanwtf.engram.brief.BriefNotifier
-import io.github.namanwtf.engram.ui.state.PendingBrief
-import io.github.namanwtf.engram.remind.Reminders
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -69,10 +65,6 @@ class MainActivity : FragmentActivity(), EngramHost {
         if (uri != null) model.controller.pickedPicture.value = uri
     }
 
-    private val notificationAccess = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        model.controller.notificationAnswer(granted)
-    }
-
     /** The Backup screen shows the words (D100). */
     private val showingWords = MutableStateFlow(false)
 
@@ -94,28 +86,9 @@ class MainActivity : FragmentActivity(), EngramHost {
                 // while paused the window only ever becomes more secure: the words hidden on pause must not lift it before the recents picture
                 .collect { if (!paused || it) applySecure(it) }
         }
-        openFromReminder(intent)
         setContent { EngramRoot(activity = this, host = this) }
-        // Settings has buttons that confirm other apps' requests (forget, card actions): a window drawn on top must not be able to tap them
+        // Settings has buttons that confirm other apps' requests (forget, card actions asked over Cosmos Link): a window drawn on top must not be able to tap them
         window.hardenAgainstOverlays()
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        openFromReminder(intent)
-    }
-
-    /** A reminder's notification was tapped: the item opens once the memory is open (the id is all the intent carries). */
-    private fun openFromReminder(intent: Intent?) {
-        if (intent?.hasExtra(BriefNotifier.EXTRA_BRIEF) == true) {
-            // a brief's notification: only its kind and date travel; the brief of that date is composed once the memory is open
-            BriefNotifier.opened(intent)?.let { (kind, date) -> model.controller.pendingBrief.value = PendingBrief(kind.wire, date) }
-            intent.removeExtra(BriefNotifier.EXTRA_BRIEF)
-            intent.removeExtra(BriefNotifier.EXTRA_BRIEF_DATE)
-        }
-        val id = intent?.getStringExtra(Reminders.EXTRA_ITEM)?.takeIf { it.isNotBlank() && it.length <= 64 } ?: return
-        model.controller.pendingOpen.value = id
-        intent.removeExtra(Reminders.EXTRA_ITEM)
     }
 
     private fun secureFor(hide: Boolean, words: Boolean, typing: Boolean) = (hide && !words) || typing
@@ -145,8 +118,6 @@ class MainActivity : FragmentActivity(), EngramHost {
         // onPause may have made the window secure for the words; back in front, the setting decides again
         applySecure(secureFor(engram.hideInScreenshots.value, showingWords.value, typingWords.value))
         model.sources.onHostResumed() // back from Android's settings: look at the access again
-        // notifications may have been allowed meanwhile (or a refused brief left its alarm unarmed): arm the briefs again, off the main thread
-        BriefReceiver.armLater(applicationContext)
     }
 
     override fun onPause() {
@@ -170,17 +141,6 @@ class MainActivity : FragmentActivity(), EngramHost {
         engram.allowSystemScreen()
         try { picture.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
         catch (_: android.content.ActivityNotFoundException) { engram.systemScreenClosed(); model.controller.message(R.string.capture_no_picker) }
-    }
-
-    override fun askNotifications() {
-        if (Build.VERSION.SDK_INT < 33 || Reminders.canNotify(this)) { model.controller.notificationAnswer(Reminders.canNotify(this)); return }
-        val permission = Manifest.permission.POST_NOTIFICATIONS
-        if (engram.prefs.asked(permission) && !ActivityCompat.shouldShowRequestPermissionRationale(this, permission)) {
-            model.controller.notificationAnswer(false) // Android will not ask again: the screen offers its settings page
-            return
-        }
-        engram.prefs.markAsked(permission)
-        notificationAccess.launch(permission)
     }
 
     override fun typingWords(typing: Boolean) { typingWords.value = typing }

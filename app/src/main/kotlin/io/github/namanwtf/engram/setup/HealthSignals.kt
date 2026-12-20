@@ -14,7 +14,7 @@ import io.github.namanwtf.engram.ui.state.SetupGuide
 
 /**
  * What Android says about the sources, for the health check (D122): read outside the store's lock (it asks Android's services). Used by
- * "Keep Engram running", Home and the morning brief's digest (D164), so all of them see the same quiet sources.
+ * "Keep Engram running" and the suggestion at the top of Memory (D420), so both see the same quiet sources.
  */
 object HealthSignals {
     class Read(val on: Set<CaptureSource>, val granted: Set<CaptureSource>, val signals: SystemSignals)

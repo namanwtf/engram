@@ -43,8 +43,6 @@ ALLOWED_PERMISSIONS = {
     "android.permission.ACCESS_COARSE_LOCATION",
     "android.permission.ACCESS_FINE_LOCATION",
     "android.permission.ACCESS_BACKGROUND_LOCATION",
-    # "Remind me" (D104): the one notification Engram posts, only for a reminder the person set; asked for at their first "Remind me"
-    "android.permission.POST_NOTIFICATIONS",
     # "Let Engram run in the background" (D121): shows Android's own dialog, only from that setup step; a normal permission that
     # grants nothing until the person says yes, and nothing here polls or holds a wake lock
     "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
@@ -60,7 +58,7 @@ NEVER_ALLOWED = {
     "android.permission.CHANGE_WIFI_STATE",
     "android.permission.WAKE_LOCK",
     "android.permission.FOREGROUND_SERVICE",
-    # reminders use inexact alarms only (D104)
+    # never an exact alarm: the reminders and briefs that used inexact ones are gone too (D104, D160, D420)
     "android.permission.SCHEDULE_EXACT_ALARM",
     "android.permission.USE_EXACT_ALARM",
     "android.permission.SYSTEM_ALERT_WINDOW",

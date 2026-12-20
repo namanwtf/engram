@@ -18,7 +18,6 @@ import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.ui.capture.CapturePill
 import io.github.namanwtf.engram.ui.common.BlockDefaults
 import io.github.namanwtf.engram.ui.common.LocalPictureLoader
@@ -42,37 +40,24 @@ fun isTwoPane(width: androidx.compose.ui.unit.Dp, height: androidx.compose.ui.un
     WindowSizeClass.calculateFromSize(DpSize(width, height)).widthSizeClass != WindowWidthSizeClass.Compact
 
 /**
- * The open app (D102): Home, and Settings behind the gear. No tabs at the bottom. On an unfolded phone (or any wide window) the list is on
- * the left and the opened memory, person or Settings page on the right; folding it again keeps the place.
+ * The open app (D420): Memory, and Settings behind its gear. No tabs at the bottom. On an unfolded phone (or any wide window) the list is
+ * on the left and the opened note, capture or Settings page on the right; folding it again keeps the place.
  */
 @Composable
 fun MainShell(models: SessionModels) {
     val nav = rememberNavState()
     var showCapture by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
-    val controller = models.controller
-    val draft by controller.draft.collectAsStateWithLifecycle()
-    val pendingOpen by controller.pendingOpen.collectAsStateWithLifecycle()
 
     EventEffects(models, nav, snackbar)
-    // a tapped reminder opens its memory
-    LaunchedEffect(pendingOpen) { pendingOpen?.let { nav.openItem(it); controller.pendingOpen.value = null } }
-    // the pages of an extra that is off are never shown: a notification that leads to one opens Home, and a restored place loses
-    // it (D304). Dropped here, while composing and before anything below reads the stack, so not even one frame of such a page is drawn
-    val extras by models.extras.state.collectAsStateWithLifecycle()
-    val gate = NavGate(briefs = extras.briefs, matters = extras.matters)
-    if (nav.stack.any { !gate.allows(it) }) nav.drop(gate)
-    // a tapped brief opens the Brief screen, composed live from the open memory (D164)
-    val pendingBrief by controller.pendingBrief.collectAsStateWithLifecycle()
-    LaunchedEffect(pendingBrief) { pendingBrief?.let { nav.openBrief(Detail.Brief(it.kind, it.date), gate); controller.pendingBrief.value = null } }
 
-    BackHandler(enabled = nav.stack.isNotEmpty() || nav.dest != Dest.HOME) { nav.back() }
+    BackHandler(enabled = nav.stack.isNotEmpty() || nav.dest != Dest.MEMORY) { nav.back() }
 
     CompositionLocalProvider(LocalPictureLoader provides models.pictures) {
         Scaffold(
             contentWindowInsets = WindowInsets(0),
             snackbarHost = {
-                // where Home's list shows, the message (and its Undo) sits above Home's floating bar, not over it (D202)
+                // where Memory's list shows, the message (and its Undo) sits above its Add button, not over it
                 BoxWithConstraints {
                     val overBar = nav.top == null || isTwoPane(maxWidth, maxHeight)
                     val lift = if (largeFont()) BlockDefaults.BarClearanceTall else BlockDefaults.BarClearance
@@ -85,7 +70,7 @@ fun MainShell(models: SessionModels) {
                 Modifier.fillMaxSize().padding(padding),
             ) {
                 val twoPane = isTwoPane(maxWidth, maxHeight)
-                // "Add" is in Home's own floating bar (D202): a tap opens the pill for a note, a hold records while held (D291)
+                // "Add" is on Memory: a tap opens the pill for a note, a hold records while held (D291)
                 val add = { showCapture = true }
                 val holdAdd = { pressed: Boolean ->
                     if (pressed) { showCapture = true; models.capture.holdStart() } else models.capture.holdEnd()
@@ -105,7 +90,6 @@ fun MainShell(models: SessionModels) {
     }
 
     if (showCapture) CapturePill(models.capture, onDismiss = { showCapture = false })
-    draft?.let { text -> DraftDialog(text, onShown = controller::message, onDismiss = { controller.draft.value = null }) }
 }
 
 /** One pane: the list, and [fab] (if any) floating at its bottom end. */

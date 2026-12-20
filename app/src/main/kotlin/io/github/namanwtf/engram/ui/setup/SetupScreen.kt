@@ -1,8 +1,5 @@
 package io.github.namanwtf.engram.ui.setup
 
-import android.Manifest
-import android.app.Activity
-import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,7 +37,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.app.ActivityCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -50,9 +46,7 @@ import io.github.namanwtf.engram.core.health.HealthProblem
 import io.github.namanwtf.engram.core.health.HealthReport
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.setup.MakerPageKind
-import io.github.namanwtf.engram.engram
 import io.github.namanwtf.engram.setup.SystemScreens
-import io.github.namanwtf.engram.ui.LocalEngramHost
 import io.github.namanwtf.engram.ui.common.CalmDialog
 import io.github.namanwtf.engram.ui.common.DialogText
 import io.github.namanwtf.engram.ui.common.GroupCard
@@ -75,13 +69,12 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** The question on screen before Android is asked: why (then Android's own request), or where to go when it will not ask again. */
-private enum class SetupDialog { NOTIFY_EXPLAIN, NOTIFY_SETTINGS, BATTERY_EXPLAIN, BATTERY_LIST }
+private enum class SetupDialog { BATTERY_EXPLAIN, BATTERY_LIST }
 
 /**
  * "Keep Engram running" (D417; it was the setup checklist of D120): what the phone stopped, if anything (D122), then what keeps
- * Engram running in the background: battery saving and the maker's own settings, and notifications while a brief cannot reach the
- * person. Opened from the problem on Home and from the briefs' page. It looks again whenever it comes back to the front, since these
- * are changed in Android's settings.
+ * Engram running in the background: battery saving and the maker's own settings. Opened from the problem on Memory (D420). It looks
+ * again whenever it comes back to the front, since these are changed in Android's settings.
  */
 @Composable
 fun SetupScreen(model: SetupModel, onBack: (() -> Unit)?, onOpenPage: (SettingsPage) -> Unit) {
@@ -91,23 +84,13 @@ fun SetupScreen(model: SetupModel, onBack: (() -> Unit)?, onOpenPage: (SettingsP
         SystemScreens.returned(context) // back from a settings page this page opened: the lock's grace for it ends (D95)
         model.refresh()
     }
-    val host = LocalEngramHost.current
     var dialog by rememberSaveable { mutableStateOf<SetupDialog?>(null) }
-
-    fun notifications() {
-        val activity = context as? Activity
-        val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.POST_NOTIFICATIONS else null
-        val asked = permission != null && context.engram.prefs.asked(permission)
-        val canAsk = permission != null && (!asked || (activity != null && ActivityCompat.shouldShowRequestPermissionRationale(activity, permission)))
-        dialog = if (canAsk) SetupDialog.NOTIFY_EXPLAIN else SetupDialog.NOTIFY_SETTINGS
-    }
 
     fun battery() { dialog = if (state.batteryAsked) SetupDialog.BATTERY_LIST else SetupDialog.BATTERY_EXPLAIN }
 
     val actions = object : StepActions {
         override fun step(s: SetupStep) {
             when (s.id) {
-                StepId.NOTIFICATIONS -> notifications()
                 StepId.BATTERY -> battery()
                 StepId.MAKER -> Unit
             }
@@ -134,14 +117,6 @@ fun SetupScreen(model: SetupModel, onBack: (() -> Unit)?, onOpenPage: (SettingsP
     SetupContent(state, actions, onBack)
 
     when (dialog) {
-        SetupDialog.NOTIFY_EXPLAIN -> AskDialog(R.string.setup_notify_explain_title, R.string.setup_notify_explain_body, onDismiss = { dialog = null }) {
-            dialog = null
-            host.askNotifications() // the answer comes back as a resume: the step looks again then
-        }
-        SetupDialog.NOTIFY_SETTINGS -> AskDialog(R.string.setup_notify_explain_title, R.string.setup_notify_settings_body, R.string.action_open_settings, onDismiss = { dialog = null }) {
-            dialog = null
-            SystemScreens.openNotificationSettings(context)
-        }
         SetupDialog.BATTERY_EXPLAIN -> AskDialog(R.string.setup_battery_explain_title, R.string.setup_battery_explain_body, onDismiss = { dialog = null }) {
             dialog = null
             model.batteryAsked()
@@ -247,7 +222,6 @@ private fun MakerPart(s: SetupStep, state: SetupState, actions: StepActions) {
 
 @Composable
 private fun stepText(s: SetupStep, state: SetupState): Pair<String, String> = when (s.id) {
-    StepId.NOTIFICATIONS -> stringResource(R.string.setup_notify_title) to stringResource(R.string.setup_notify_why)
     StepId.BATTERY -> stringResource(R.string.setup_battery_title) to stringResource(R.string.setup_battery_why)
     StepId.MAKER -> {
         val name = state.makerId?.let { MakerText.of(it) }?.let { stringResource(it.first) }
@@ -262,7 +236,6 @@ private fun extraLine(s: SetupStep): String? = when {
 }
 
 private fun actionRes(s: SetupStep): Int? = if (s.status != StepStatus.NEEDED) null else when (s.id) {
-    StepId.NOTIFICATIONS -> R.string.action_allow_notifications
     StepId.BATTERY -> R.string.action_allow_background
     StepId.MAKER -> null
 }

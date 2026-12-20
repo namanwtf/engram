@@ -48,9 +48,6 @@ interface ItemActions {
     fun saveEdit(item: Item, title: String, summary: String, text: String)
     /** [then] runs only when the item was really forgotten. */
     fun forget(id: String, then: () -> Unit)
-    /** "Remind me" at [at] (epoch ms), D104. */
-    fun remind(item: Item, at: Long)
-    fun cancelReminder(item: Item)
     /** "Add to calendar": the system's new-event screen, filled in; nothing is written by Engram. */
     fun addToCalendar(title: String, startMs: Long?)
     fun openLink(url: String)
@@ -69,11 +66,4 @@ interface ItemActions {
     fun editTodo(c: Commitment, what: String) {}
     /** "Delete" in its menu: a hand-written one is deleted, a found one is "not a to-do" and does not come back. */
     fun deleteTodo(c: Commitment) {}
-
-    /** "Remind me" needs Android's notification permission first: why (EXPLAIN), or where to allow it (SETTINGS). */
-    val notifyPrompt: StateFlow<NotifyPrompt?>
-    fun notifyContinue()
-    fun notifyDismiss()
 }
-
-enum class NotifyPrompt { EXPLAIN, SETTINGS }

@@ -9,15 +9,11 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
-import io.github.namanwtf.engram.core.brief.BriefSettings
 import io.github.namanwtf.engram.core.health.HealthProblem
 import io.github.namanwtf.engram.core.setup.MakerPageKind
-import io.github.namanwtf.engram.ui.brief.BriefSettingsContent
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.LocalPictureLoader
 import io.github.namanwtf.engram.ui.lock.RecoveryContent
-import io.github.namanwtf.engram.ui.matters.MattersActions
-import io.github.namanwtf.engram.ui.matters.MattersContent
 import io.github.namanwtf.engram.ui.onboarding.RestoreContent
 import io.github.namanwtf.engram.ui.privacy.ActivityPage
 import io.github.namanwtf.engram.ui.privacy.CallsPlacesActions
@@ -33,9 +29,7 @@ import io.github.namanwtf.engram.ui.privacy.SourcesPage
 import io.github.namanwtf.engram.ui.settings.AiReadingContent
 import io.github.namanwtf.engram.core.ai.DigestCounts
 import io.github.namanwtf.engram.ui.settings.SettingsList
-import io.github.namanwtf.engram.ui.settings.ExtrasContent
 import io.github.namanwtf.engram.ui.settings.SettingsPage
-import io.github.namanwtf.engram.ui.state.ExtrasState
 import io.github.namanwtf.engram.ui.settings.ShotsActions
 import io.github.namanwtf.engram.ui.settings.ScreenshotsContent
 import io.github.namanwtf.engram.ui.setup.SetupContent
@@ -123,14 +117,6 @@ class SettingsScreensTest(private val device: ScreensTest.Device, private val da
         PrivacyPage(SettingsFakes.privacy.copy(linkApps = emptyList(), pending = emptyList(), callers = emptyList()), SettingsFakes.lock, privacyActions, onBack = {}, onOpenPage = {})
     }
 
-    @Test fun extras() = shoot("settings-extras", devices = ScreensTest.Device.entries) { two ->
-        InSettings(SettingsPage.EXTRAS, two) { ExtrasContent(ExtrasState(), onBriefs = {}, onMatters = {}, onBack = if (two) null else ({}), onOpenPage = {}) }
-    }
-
-    @Test fun extrasOn() = shoot("settings-extras-on") {
-        ExtrasContent(ExtrasState(briefs = true, matters = true), onBriefs = {}, onMatters = {}, onBack = {}, onOpenPage = {})
-    }
-
     @Test fun lockSettings() = shoot("settings-lock") { LockPage(SettingsFakes.lock, privacyActions, onBack = {}) }
 
     @Test fun otherApps() = shoot("settings-other-apps") { LinkPage(SettingsFakes.privacy, privacyActions, onBack = {}) }
@@ -147,16 +133,10 @@ class SettingsScreensTest(private val device: ScreensTest.Device, private val da
         ScreenshotsContent(SettingsFakes.shots, reading = false, actions = object : ShotsActions {}, onBack = {})
     }
 
-    @Test fun briefs() = shoot("settings-briefs") {
-        BriefSettingsContent(BriefSettings(), canPost = true, makerSettings = false, onSave = {}, onOpenSetup = {}, onBack = {})
-    }
-
-    // "Keep Engram running" (D417): the phone stopped the watcher, on an Honor phone with a brief whose notifications are blocked
+    // "Keep Engram running" (D417): the phone stopped the watcher, on an Honor phone
     @Test fun keepRunning() = shoot("settings-running", devices = ScreensTest.Device.entries) { two ->
         InSettings(SettingsPage.RUNNING, two) { SetupContent(SettingsFakes.setup, steps, onBack = if (two) null else ({})) }
     }
-
-    @Test fun matters() = shoot("settings-matters") { MattersContent(SettingsFakes.matters, object : MattersActions {}, onBack = {}) }
 
     // AI and reading (D370, D373): Atom ready on this phone, installed but not set up for on-device AI, and not installed
 

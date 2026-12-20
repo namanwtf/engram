@@ -14,7 +14,6 @@ import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import io.github.namanwtf.engram.capture.SourceAccess
-import io.github.namanwtf.engram.core.model.CardAction
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.store.NamingCandidate
 import io.github.namanwtf.engram.link.LinkApprovalPage
@@ -24,11 +23,8 @@ import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.PastScreenshotsDialog
 import io.github.namanwtf.engram.ui.common.SourcePromptDialog
 import io.github.namanwtf.engram.ui.common.SuggestionCard
-import io.github.namanwtf.engram.ui.home.ConfirmCardActionDialog
-import io.github.namanwtf.engram.ui.home.NamePlaceCard
-import io.github.namanwtf.engram.ui.shell.DraftDialog
+import io.github.namanwtf.engram.ui.memory.NamePlaceCard
 import io.github.namanwtf.engram.ui.state.FlowStep
-import io.github.namanwtf.engram.ui.state.PendingCardAction
 import io.github.namanwtf.engram.ui.state.SourcePrompt
 import io.github.namanwtf.engram.ui.theme.EngramTheme
 import org.junit.Rule
@@ -42,8 +38,9 @@ import java.io.File
 import java.time.LocalDate
 
 /**
- * The last places that had the old look, now calm (D240 to D245): the Home card that asks to name a place, the questions before a
- * source is switched on, the reply draft, the confirmation of a card's action, and the page where another app asks to use the memory.
+ * The last places that had the old look, now calm (D240 to D245): the card that asks to name a place (on Memory since D420), the
+ * questions before a source is switched on, and the page where another app asks to use the memory. The reply draft and the confirmation
+ * of a card's action went with Home's cards (D420).
  * Drawn like [ScreensTest]; a dialog is taken with its window over the page ([captureScreenRoboImage]), so the picture is what the
  * phone shows, dimmed page and all.
  */
@@ -83,10 +80,10 @@ class LeftoverScreensTest(private val device: ScreensTest.Device, private val da
         }
     }
 
-    // ---- Home ---------------------------------------------------------------------------------------------------------------
+    // ---- the suggestion cards ---------------------------------------------------------------------------------------------------------
 
     /** The place card under another suggestion, so the two can be compared: the same white card, badge and buttons (D240). */
-    @Test fun namePlace() = shoot("home-name-place") {
+    @Test fun namePlace() = shoot("suggestion-name-place") {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SuggestionCard(
                 title = "Save your backup words", body = "Without them a new phone cannot open your memory.", actionLabel = "Show the words",
@@ -96,16 +93,8 @@ class LeftoverScreensTest(private val device: ScreensTest.Device, private val da
         }
     }
 
-    @Test fun namePlaceLarge() = shoot("home-name-place-font-200", fontScale = 2f) {
+    @Test fun namePlaceLarge() = shoot("suggestion-name-place-font-200", fontScale = 2f) {
         Column(Modifier.padding(16.dp)) { NamePlaceCard(place, onName = { _, _ -> }, onIgnore = {}) }
-    }
-
-    @Test fun cardConfirm() = shoot("home-card-confirm") {
-        ConfirmCardActionDialog(PendingCardAction(card, CardAction("add_to_calendar", "Add to calendar", needsConfirm = true)), onConfirm = {}, onDismiss = {})
-    }
-
-    @Test fun draft() = shoot("home-draft") {
-        DraftDialog("Hi Riya, yes, Friday dinner works for me. 8 at the usual place?", onShown = {}, onDismiss = {})
     }
 
     // ---- switching a source on ----------------------------------------------------------------------------------------------
@@ -151,7 +140,6 @@ class LeftoverScreensTest(private val device: ScreensTest.Device, private val da
     private val place = NamingCandidate(
         "stay-1", 28.61, 77.21, listOf(LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 8), LocalDate.of(2026, 12, 10)), 9L * 3600_000 + 40 * 60_000, 4,
     )
-    private val card = Fakes.travelCard
     private val cert = listOf("9f2c 41d8 7a0e 33b6 c5e1 08f4 72aa 1d93", "e6b0 5c27 d4f1 806a 3b9e 27c5 f018 4ad2")
 
     companion object {

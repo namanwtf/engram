@@ -9,8 +9,6 @@ import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.DeleteSweep
-import androidx.compose.material.icons.outlined.Extension
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
@@ -19,7 +17,6 @@ import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Screenshot
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,14 +27,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.namanwtf.engram.R
-import io.github.namanwtf.engram.ui.brief.BriefSettingsScreen
 import io.github.namanwtf.engram.ui.common.ArrowRow
 import io.github.namanwtf.engram.ui.common.Footnote
 import io.github.namanwtf.engram.ui.common.LazyTitlePage
 import io.github.namanwtf.engram.ui.common.Monogram
 import io.github.namanwtf.engram.ui.common.SettingsGroup
 import io.github.namanwtf.engram.ui.common.TextRow
-import io.github.namanwtf.engram.ui.matters.MattersScreen
 import io.github.namanwtf.engram.ui.privacy.CallsPlacesScreen
 import io.github.namanwtf.engram.ui.privacy.ModelsScreen
 import io.github.namanwtf.engram.ui.privacy.PrivacyPages
@@ -51,11 +46,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * the open page is saved by its name, so a saved page still opens when pages are added (D223).
  */
 enum class SettingsPage(val titleRes: Int, val icon: ImageVector, val listed: Boolean = true) {
-    /** "Keep Engram running" (D417; the setup checklist of D120 before): from the problem on Home that says the phone stopped Engram. */
+    /** "Keep Engram running" (D417; the setup checklist of D120 before): from the problem on Memory that says the phone stopped Engram. */
     RUNNING(R.string.settings_keep_running, Icons.Outlined.BatteryChargingFull, listed = false),
-    /** An extra (D300, D301): reached from Extras, and only while it is on. */
-    MATTERS(R.string.settings_matters, Icons.Outlined.FavoriteBorder, listed = false),
-    BRIEFS(R.string.settings_briefs, Icons.Outlined.WbSunny, listed = false),
     SOURCES(R.string.settings_sources, Icons.Outlined.Tune),
     SCREENSHOTS(R.string.settings_screenshots, Icons.Outlined.Screenshot),
     /** Pause, delete an hour or a day, and the named places (D144, D146): on their own page, no longer under the switches of Sources. */
@@ -70,24 +62,22 @@ enum class SettingsPage(val titleRes: Int, val icon: ImageVector, val listed: Bo
     MODELS(R.string.reading_files, Icons.Outlined.Memory, listed = false),
     LINK(R.string.privacy_apps, Icons.Outlined.Apps, listed = false),
     ACTIVITY(R.string.audit_log, Icons.Outlined.History, listed = false),
-    /** The extras, each one switch, off for a new memory (D300). */
-    EXTRAS(R.string.settings_extras, Icons.Outlined.Extension),
     FORGET(R.string.settings_forget, Icons.Outlined.DeleteSweep),
 }
 
 /**
- * The groups of the list, in order (D303, after D223): Capture, AI and Safety, and Forget alone, in red. Seven rows; the extras, the
- * lock, other apps, the activity log and "Keep Engram running" are one level down (the setup checklist went, D417).
+ * The groups of the list, in order (D303, after D223): Capture, AI and Safety, and Forget alone, in red. Seven rows; the lock, other
+ * apps, the activity log and "Keep Engram running" are one level down (the setup checklist went, D417; the Extras page, D420).
  */
 internal val SettingsGroups: List<Pair<Int?, List<SettingsPage>>> = listOf(
     R.string.settings_group_capture to listOf(SettingsPage.SOURCES, SettingsPage.SCREENSHOTS, SettingsPage.CALLS_PLACES),
     R.string.settings_group_ai to listOf(SettingsPage.AI_READING),
-    R.string.settings_group_safety to listOf(SettingsPage.BACKUP, SettingsPage.PRIVACY, SettingsPage.EXTRAS),
+    R.string.settings_group_safety to listOf(SettingsPage.BACKUP, SettingsPage.PRIVACY),
     null to listOf(SettingsPage.FORGET),
 )
 
 /**
- * Settings, reached from the round button on Home: a large title, Engram's monogram (never a photo) with "Only on this phone", then
+ * Settings, reached from the gear on Memory (D420): a large title, Engram's monogram (never a photo) with "Only on this phone", then
  * groups of rows, each opening its page, and the promise at the foot. [selected]: the page open beside
  * the list on a wide screen. "Lock Engram now" is on the page "Privacy and lock" (D303).
  */
@@ -119,13 +109,10 @@ fun SettingsList(selected: SettingsPage?, onOpen: (SettingsPage) -> Unit, onBack
 
 /** One page of Settings. [onOpenPage]: another page, opened from this one (AI and reading links to the reading files). */
 @Composable
-fun SettingsPageScreen(page: SettingsPage, models: SessionModels, onBack: (() -> Unit)?, onOpenPage: (SettingsPage) -> Unit = {}, onOpenMemory: () -> Unit = {}) {
+fun SettingsPageScreen(page: SettingsPage, models: SessionModels, onBack: (() -> Unit)?, onOpenPage: (SettingsPage) -> Unit = {}) {
     when (page) {
         SettingsPage.BACKUP -> BackupScreen(models, onBack)
         SettingsPage.RUNNING -> SetupScreen(models.setup, onBack, onOpenPage)
-        SettingsPage.MATTERS -> MattersScreen(models.matters, onBack)
-        SettingsPage.EXTRAS -> ExtrasScreen(models.extras, onBack, onOpenPage, onOpenMemory)
-        SettingsPage.BRIEFS -> BriefSettingsScreen(models.brief, onBack, onOpenSetup = { onOpenPage(SettingsPage.RUNNING) })
         SettingsPage.SCREENSHOTS -> ScreenshotsScreen(models.shots, onBack)
         SettingsPage.AI_READING -> AiReadingScreen(models.ai, models.controller.models, onBack, onOpenPage)
         SettingsPage.MODELS -> ModelsScreen(models.controller.models, onBack)

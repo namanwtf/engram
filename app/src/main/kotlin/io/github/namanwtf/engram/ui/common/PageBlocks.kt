@@ -399,7 +399,7 @@ fun Modifier.cardSlice(index: Int, count: Int, color: Color): Modifier {
 }
 
 /**
- * A round white field on the grey page with a search icon and a close button (named for TalkBack): the search of Home. [focusNow]:
+ * A round white field on the grey page with a search icon and a close button (named for TalkBack): the search of Memory. [focusNow]:
  * the keyboard comes up at once.
  */
 @Composable

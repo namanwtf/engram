@@ -22,7 +22,7 @@
     <!-- what the circle of a ticked-off to-do does, said by TalkBack: "Not done yet: buy milk" -->
     <string name="item_todo_reopen">Not done yet</string>
     <string name="item_todo_delete_title">Delete this to-do?</string>
-    <string name="item_todo_delete_body">It is removed from this memory and from Home.</string>
+    <string name="item_todo_delete_body">It is removed from this memory.</string>
     <string name="item_todo_not_one_body">Engram found it in the text. It will not be suggested again for this memory.</string>
     <string name="item_your_note">Your note</string>
     <string name="item_text">Text</string>

@@ -82,7 +82,7 @@ class BackupModel(private val c: AppController, private val scope: CoroutineScop
 
     /**
      * Keeps the typed words when they are this memory's (checked against its recovery copy, as for an export). Nothing is shown: the
-     * person has them in front of them. The card on Home goes, since they have the words.
+     * person has them in front of them. The card on Memory goes, since they have the words.
      */
     fun keepTyped(phrase: String) {
         val v = _view.value as? BackupView.Typing ?: return
@@ -130,6 +130,6 @@ class BackupModel(private val c: AppController, private val scope: CoroutineScop
         _view.value = BackupView.Hidden
     }
 
-    /** "I saved them": the Home card goes for good. */
+    /** "I saved them": the card on Memory goes for good. */
     fun saved() { c.prefs.backupCardGone = true; c.changed() }
 }

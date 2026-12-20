@@ -32,7 +32,7 @@ data class AutoBackupView(
     /** How long the failed run had been going (for "stopped after N min"). */
     val failureTookMs: Long = 0,
     val running: BackupRunning? = null,
-    /** The person said they saved the backup words (the Home card is gone). */
+    /** The person said they saved the backup words (the backup card on Memory is gone). */
     val wordsSaved: Boolean = true,
     /** This memory keeps its backup words, which "Back up now" (an export) needs; the nightly snapshot does not. */
     val wordsKept: Boolean = true,

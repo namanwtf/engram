@@ -1,19 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Keep Engram running (D417; the setup checklist of D120 before), opened from a problem on Home -->
+    <!-- Keep Engram running (D417; the setup checklist of D120 before), opened from a problem at the top of Memory (D420) -->
     <string name="settings_keep_running">Keep Engram running</string>
     <string name="running_intro">Some phones stop apps in the background. These settings let Engram keep watching for screenshots and notifications.</string>
 
     <string name="setup_status_done">Done</string>
     <string name="setup_status_needed">Needed</string>
     <string name="setup_status_not_possible">Not possible on this phone</string>
-
-    <string name="setup_notify_title">Let Engram notify you</string>
-    <string name="setup_notify_why">For reminders you set, and the morning brief and the night review if you turn them on in Extras.</string>
-    <string name="setup_notify_explain_title">Let Engram post notifications?</string>
-    <string name="setup_notify_explain_body">Engram posts only what you ask for: a reminder you set, and, if you turn them on in Settings, Extras, one morning brief and one night review a day. Nothing from your memory is shown on the lock screen, unless your phone is set to show all notification content; a brief can then be set to Counts only. Android asks next.</string>
-    <string name="setup_notify_settings_body">Android will not ask again. In the settings that open, allow notifications for Engram.</string>
-    <string name="action_allow_notifications">Allow notifications</string>
 
     <string name="setup_battery_title">Let Engram run in the background</string>
     <string name="setup_battery_why">So battery saving does not stop Engram while it waits for a screenshot or a notification. Engram runs no repeating timers: it wakes only when the phone hands it something.</string>
@@ -25,7 +18,7 @@
     <string name="action_open_battery_settings">Open battery settings</string>
 
     <string name="setup_maker_title">Your phone\'s own settings</string>
-    <string name="setup_maker_why">Some phones stop apps in the background on top of Android\'s rules, and then reminders may not arrive on time. Engram cannot see these settings: tell it when you have changed them.</string>
+    <string name="setup_maker_why">Some phones stop apps in the background on top of Android\'s rules, and then Engram may miss screenshots or notifications. Engram cannot see these settings: tell it when you have changed them.</string>
     <string name="setup_maker_none">This phone adds nothing to Android\'s own rules.</string>
     <string name="setup_maker_fallback">If the page does not open, Engram opens its App info: look there for Battery or App launch.</string>
     <string name="action_open_app_launch">Open app launch</string>

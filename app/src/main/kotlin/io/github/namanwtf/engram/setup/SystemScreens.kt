@@ -61,10 +61,6 @@ object SystemScreens {
     fun hasMakerPage(context: Context, kind: MakerPageKind, maker: Maker? = this.maker): Boolean =
         MakerSettings.resolve(maker, kind) { resolves(context, intentFor(context, it)) } != null
 
-    /** The settings of Engram's notifications (Android 8+), else App info. */
-    fun openNotificationSettings(context: Context): Boolean =
-        start(context, Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)) || openAppInfo(context)
-
     /** Where a screen lock is set: the security settings, else the phone's settings. */
     fun openScreenLockSettings(context: Context): Boolean =
         start(context, Intent(Settings.ACTION_SECURITY_SETTINGS)) || start(context, Intent(Settings.ACTION_SETTINGS))

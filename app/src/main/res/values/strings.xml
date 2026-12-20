@@ -21,7 +21,7 @@
     <string name="source_camera_why">Keep a picture of a note, a receipt or a whiteboard, chosen from your gallery with Add. Engram sees only the picture you choose.</string>
     <string name="source_voice_why">Say it instead of typing it. Recorded only between your two taps on the microphone; turned into text on this phone.</string>
     <string name="source_notification_why">Keeps notifications from apps you pick, such as a question you have not answered. Needs notification access that you allow in Android\'s settings.</string>
-    <string name="source_calendar_why">Reads the calendars you choose so plans and trips show up in For you and next to your notes. Never writes to them. Needs calendar access.</string>
+    <string name="source_calendar_why">Reads the calendars you choose so plans and trips are kept next to your notes. Never writes to them. Needs calendar access.</string>
     <string name="source_clipboard_why">Pastes what you copied, only when you tap paste inside Engram. It is never read in the background.</string>
     <string name="source_link_why">Lets an app you approved ask Engram for things. Every request is written to the log.</string>
     <string name="source_import_why">Memories brought in from an Engram export.</string>
@@ -135,24 +135,6 @@
     </plurals>
     <string name="first_run_failed">Engram could not set itself up on this phone. Try again.</string>
     <string name="first_run_no_lock">This phone has no screen lock, so anyone holding it can open Engram. You can add one in Android\'s settings.</string>
-
-    <!-- destinations -->
-
-    <!-- home -->
-    <string name="card_why">Why you are seeing this</string>
-    <string name="card_action_open">Open</string>
-    <string name="card_action_draft">Draft a reply</string>
-    <string name="card_action_snooze">Tomorrow</string>
-    <string name="card_action_dismiss">Dismiss</string>
-    <string name="card_action_calendar">Add to calendar</string>
-    <string name="confirm_calendar_title">Add to your calendar?</string>
-    <string name="confirm_calendar_body">Engram will open your calendar app with the details of \"%1$s\". Nothing is added until you save it there.</string>
-    <string name="confirm_generic_body">Do this for \"%1$s\"?</string>
-    <string name="draft_title">Draft</string>
-    <string name="draft_field">Your message</string>
-    <string name="draft_hint">Edit it here, then send it from the app you choose. Engram never sends anything.</string>
-
-    <!-- timeline -->
 
     <!-- search -->
     <string name="search_hint">Search your memory</string>
@@ -272,7 +254,6 @@
     <string name="forget_delete_body">Everything is deleted, including the keys and settings, and your backup words will no longer open anything on this phone. Engram goes back to its first screen.</string>
     <string name="forget_delete_phrase">delete vault</string>
 
-
     <!-- permissions for sources -->
     <string name="action_not_now">Not now</string>
     <string name="action_open_settings">Open settings</string>
@@ -319,6 +300,4 @@
     <string name="audit_class_item">a memory</string>
     <string name="audit_class_entity">a person</string>
     <string name="audit_class_all">everything</string>
-    <string name="card_action_replied">I replied</string>
-    <string name="card_action_done">Done</string>
 </resources>

@@ -24,9 +24,6 @@ interface EngramHost {
     /** The system photo picker, for one picture (no storage permission: the picker grants that picture). The answer goes to the controller. */
     fun pickPicture()
 
-    /** Android's request to post notifications (13+), for "Remind me". The answer goes to the controller. */
-    fun askNotifications()
-
     /**
      * The backup words are on screen (D100): screenshots are allowed while [allow] is true, whatever the setting of D101. The recents
      * thumbnail stays blank on Android 13+.
@@ -43,7 +40,6 @@ object NoHost : EngramHost {
     override fun perform(source: CaptureSource, action: FlowAction) = Unit
     override fun pickModelFile(modelId: String) = Unit
     override fun pickPicture() = Unit
-    override fun askNotifications() = Unit
     override fun allowScreenshots(allow: Boolean) = Unit
     override fun typingWords(typing: Boolean) = Unit
 }

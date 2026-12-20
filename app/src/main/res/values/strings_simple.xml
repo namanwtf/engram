@@ -3,32 +3,14 @@
     <!-- first run (D100, D106) -->
     <string name="first_run_restore">Restore from a backup</string>
 
-    <!-- Home (D102) -->
-    <string name="home_tab_for_you">For you</string>
-    <string name="home_tab_captures">Captures</string>
-    <string name="home_empty">Share anything to Engram, or tap Add to keep a note.</string>
-    <string name="home_date_reason">Found in something you saved %1$s</string>
-    <string name="home_promise">%1$s</string>
-    <string name="home_promise_to">%1$s, for %2$s</string>
-    <string name="home_promise_reason">You said it %1$s</string>
-    <!-- a to-do the person wrote by hand on a capture's page, under its row on Home: "Added Tue, 15 Dec" (D286) -->
-    <string name="home_todo_added">Added %1$s</string>
+    <!-- Memory and search -->
     <string name="home_show_more">Show more</string>
     <string name="search_nothing">Nothing found.</string>
     <string name="msg_no_link_app">No app on this phone opens that link</string>
-    <string name="pane_empty_home">Pick something on the left to see it here.</string>
     <string name="pane_empty_settings">Pick a setting on the left.</string>
     <string name="feed_voice_length">%1$d:%2$02d</string>
 
-    <string name="filter_screenshots">Screenshots</string>
-    <string name="filter_pictures">Pictures</string>
-    <string name="filter_voice">Voice</string>
-    <string name="filter_notes">Notes</string>
-    <string name="filter_shared">Shared</string>
-    <!-- a kind tile over Captures, read by TalkBack: "Screenshots, 108" -->
-    <string name="captures_tile_description">%1$s, %2$d</string>
-
-    <!-- backup card on Home -->
+    <!-- the backup card at the top of Memory (D100, D420) -->
     <string name="backup_card_title">Save your backup words</string>
     <string name="backup_card_body">17 words open a copy of your memory on a new phone. Write them down somewhere safe.</string>
     <string name="backup_card_open">Show words</string>
@@ -45,24 +27,7 @@
     <string name="state_open">Open</string>
     <string name="state_closed">Closed</string>
     <string name="action_add_to_calendar">Add to calendar</string>
-    <string name="action_remind">Remind me</string>
     <string name="action_open_link">Open link</string>
-
-    <!-- reminders (D104) -->
-    <string name="remind_on">Reminder %1$s</string>
-    <string name="remind_later_today">Later today, %1$s</string>
-    <string name="remind_tomorrow">Tomorrow, %1$s</string>
-    <string name="remind_next_week">Next week, %1$s</string>
-    <string name="remind_set">Reminder set for %1$s</string>
-    <string name="remind_cancelled">Reminder removed</string>
-    <string name="remind_permission_title">Allow one notification?</string>
-    <string name="remind_permission_body">Engram posts a notification only for a reminder you set, when it is due. It says only \"You asked to be reminded\"; the memory stays in Engram.</string>
-    <string name="remind_settings_title">Notifications are off for Engram</string>
-    <string name="remind_settings_body">Android will not ask again. To get reminders, allow notifications for Engram in Android\'s settings.</string>
-    <string name="remind_channel">Reminders you set</string>
-    <string name="remind_channel_about">Only the reminders you ask for.</string>
-    <string name="remind_notification_title">Engram</string>
-    <string name="remind_notification_body">You asked to be reminded. Tap to see it.</string>
 
     <!-- sources, short lines -->
     <string name="source_share_short">Things you share to Engram</string>

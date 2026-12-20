@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Memory screen and the Note screen (D419), built beside Home while the seven screens of the plan are made. -->
+<!-- The Memory screen, the start screen since D420, and the Note screen (D419). -->
 <resources>
     <string name="memory_title">Memory</string>
     <string name="memory_search_clear">Clear search</string>
@@ -26,7 +26,4 @@
     <string name="note_link_search">Search for %1$s</string>
     <string name="note_sensitive">Sensitive</string>
     <string name="note_sensitive_body">Never sent to Atom, and never shared with any app unless you allow it.</string>
-
-    <string name="extras_memory">Try the new Memory screen</string>
-    <string name="extras_memory_body">A first look at the simpler screens to come: one search, your newest notes, and each note on its own page. Home stays as it is.</string>
 </resources>

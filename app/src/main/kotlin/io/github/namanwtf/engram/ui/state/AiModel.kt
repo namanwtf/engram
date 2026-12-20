@@ -17,8 +17,6 @@ import io.github.namanwtf.engram.core.ai.AiTask
 import io.github.namanwtf.engram.core.ai.AiWhere
 import io.github.namanwtf.engram.core.ai.DigestCounts
 import io.github.namanwtf.engram.core.ai.DigestWork
-import io.github.namanwtf.engram.core.model.Card
-import io.github.namanwtf.engram.core.model.CardKind
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.ItemKind
@@ -55,10 +53,9 @@ sealed interface AiStatus {
     data class Problem(val error: AiError, val provider: String) : AiStatus
 }
 
-/** Where an AI result is shown: under the search field (Ask) or over a card. */
+/** Where an AI result is shown: under the search field (Ask). The cards of For you that had their own went with it (D420). */
 sealed interface AiOrigin {
     data class Ask(val question: String) : AiOrigin
-    data class FromCard(val cardId: String) : AiOrigin
 }
 
 /** One request the person made and what it came to. Nothing of it is stored unless they tap Save. */
@@ -79,7 +76,7 @@ sealed interface AiRun {
 
 /**
  * "Use Atom's AI" (D370 to D373, after D110 to D116): the switch, the status on Settings, AI and reading, and the requests the person
- * makes with a tap (Ask on the search screen, Draft reply or Summarize on a card). Every request asks for Atom's on-device model only,
+ * makes with a tap (Ask under Memory's search field). Every request asks for Atom's on-device model only,
  * unless the person turned on "Let Atom use a cloud model" (D418), and is audited; no answer is kept unless the person saves it as a note.
  */
 class AiModel(private val c: AppController, private val scope: CoroutineScope, private val client: AiClient = AiClient(c.app)) {
@@ -113,11 +110,7 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
     /** The Ask result shown under the search field. */
     val ask: StateFlow<AiRun?> = _ask
 
-    private val _card = MutableStateFlow<AiRun?>(null)
-    /** A draft or summary for a card, shown in a dialog over Home. */
-    val card: StateFlow<AiRun?> = _card
-
-    /** One request per place it is shown: an Ask and a card request do not cancel each other. */
+    /** One request per place it is shown. */
     private val jobs = HashMap<MutableStateFlow<AiRun?>, Job>()
     private var statusJob: Job? = null
     /** What Atom said at the last check, shown until the next one. Never stored. */
@@ -148,7 +141,7 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
         cancelAll()
         c.prefs.aiUseAtom = on
         _settings.value = read()
-        if (!on) { _ask.value = null; _card.value = null; lastInfo = null }
+        if (!on) { _ask.value = null; lastInfo = null }
         scope.launch { c.store { audit.log("user", SETTING, "none", if (on) USE_ON else USE_OFF) } }
         if (on) checkAgain() else showStatus()
     }
@@ -165,7 +158,7 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
     /** Reads the counts of the summaries line again (the page is shown, or the queue wrote some). */
     fun refreshSummaries() { scope.launch { c.store { DigestWork.counts(this) }?.let { _summaries.value = it } } }
 
-    /** Home is shown: whether Atom is there, from the package manager only. */
+    /** Memory is shown: whether Atom is there, from the package manager only. */
     fun checkPresent() { scope.launch { _present.value = client.locate() is AiOutcome.Ok } }
 
     /** Reads the package manager only (installed, offers the role, signed with the pinned key) and shows the last answer. Never binds. */
@@ -212,13 +205,6 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
         run(AiOrigin.Ask(q), AiTask.ANSWER, _ask) {
             c.store { search.search(q, SEARCH_POOL, 0, SearchFilter()).map { it.item } }
         }
-    }
-
-    /** "Draft with Atom" on a reply-owed card, "Summarize with Atom" on a follow-up or trip card. */
-    fun forCard(card: Card) {
-        if (!_settings.value.on) return
-        val task = taskFor(card) ?: return
-        run(AiOrigin.FromCard(card.id), task, _card) { c.store { listOfNotNull(getItem(card.sourceRef)) } }
     }
 
     private fun run(origin: AiOrigin, task: AiTask, into: MutableStateFlow<AiRun?>, items: suspend () -> List<Item>?) {
@@ -294,16 +280,12 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
         into.update { if (it is AiRun.Working) null else it }
     }
 
-    /** Stop: the request whose Stop was tapped (Ask, or the card dialog). */
+    /** Stop: the Ask whose Stop was tapped. */
     fun cancelAsk() = cancel(_ask)
 
-    fun cancelCard() = cancel(_card)
-
-    private fun cancelAll() { cancel(_ask); cancel(_card) }
+    private fun cancelAll() { cancel(_ask) }
 
     fun clearAsk() { cancel(_ask); _ask.value = null }
-
-    fun clearCard() { cancel(_card); _card.value = null }
 
     /** The search text changed: an answer to another question no longer belongs under it (the same words, case aside, keep it). */
     fun queryChanged(query: String) {
@@ -355,11 +337,5 @@ class AiModel(private val c: AppController, private val scope: CoroutineScope, p
         const val USE_OFF = "use_atom=off"
         const val CLOUD_ON = "allow_cloud=on"
         const val CLOUD_OFF = "allow_cloud=off"
-
-        fun taskFor(card: Card): AiTask? = when (card.kind) {
-            CardKind.REPLY_OWED -> AiTask.DRAFT_REPLY
-            CardKind.FOLLOW_UP, CardKind.TRAVEL -> AiTask.SUMMARIZE
-            CardKind.OTHER -> null
-        }
     }
 }

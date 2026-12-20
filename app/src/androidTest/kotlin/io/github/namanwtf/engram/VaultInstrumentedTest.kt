@@ -66,7 +66,7 @@ class VaultInstrumentedTest {
     }
 
     @Test fun aSecondVaultWaitsForTheFirstOnesCloseBeforeItTouchesTheFiles() {
-        // the lock's close (the briefs' digest, the compaction check) reads the database on the first vault's thread; a second vault
+        // the lock's close (the compaction check) reads the database on the first vault's thread; a second vault
         // deleting and making the files meanwhile would have its journal rolled back and deleted under it (disk I/O error, code 5898)
         repeat(3) {
             val a = Vault(ctx)
@@ -94,7 +94,7 @@ class VaultInstrumentedTest {
         // b's making of the files closed a first: no session, and its queued work finds nothing to do
         assertNull(a.session)
         assertEquals(VaultState.LOCKED, a.state.value)
-        a.refreshBriefAsync(); a.drainAsync()
+        a.drainAsync()
         // the moment that broke b before, made deterministic: a read through a's old connection while b holds a write journal. With
         // a's connection still open on the deleted file, that read took b's journal for a hot journal of its own, rolled it back and
         // deleted it, and b's commit failed (disk I/O error, code 5898). Now the read is refused and b commits.

@@ -17,7 +17,7 @@
     <string name="action_open_app_info">Open App info</string>
 
     <string name="calendar_explain_title">Let Engram read your calendar?</string>
-    <string name="calendar_explain_body">Engram reads the events of the next 30 days from the calendars you choose, so meetings and trips show up in For you and next to your notes. It only reads: it never adds, changes or deletes anything in your calendar. What it reads stays encrypted on this phone. Android asks next.</string>
+    <string name="calendar_explain_body">Engram reads the events of the next 30 days from the calendars you choose, so meetings and trips are kept next to your notes. It only reads: it never adds, changes or deletes anything in your calendar. What it reads stays encrypted on this phone. Android asks next.</string>
     <string name="calendar_settings_title">Calendar access is blocked</string>
     <string name="calendar_settings_body">Android will not ask again. To read your calendar, open the settings of Engram, choose Permissions, then Calendar, and allow it. Then switch this on again.</string>
     <string name="msg_calendar_denied">Calendar stays off: Engram needs calendar access to read it.</string>

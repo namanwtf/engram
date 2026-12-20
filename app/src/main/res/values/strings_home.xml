@@ -1,59 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- For you's headline (D270): "You have 2 tasks and 1 event." Each count is said in full and drawn in bold. -->
-    <plurals name="home_count_tasks">
-        <item quantity="one">%d task</item>
-        <item quantity="other">%d tasks</item>
-    </plurals>
-    <plurals name="home_count_events">
-        <item quantity="one">%d event</item>
-        <item quantity="other">%d events</item>
-    </plurals>
-    <string name="home_headline_1">You have %1$s.</string>
-    <string name="home_headline_2">You have %1$s and %2$s.</string>
-    <!-- nothing to do and nothing coming: the newest captures are under it -->
-    <string name="home_headline_nothing">Nothing due today. Here\'s what you kept.</string>
-    <!-- the memory holds nothing yet: the headline, with home_empty under it -->
-    <string name="home_headline_empty">Keep something and it shows up here.</string>
-
-    <!-- the sections of For you, in this order (D270); drawn in capitals -->
-    <string name="home_suggested">Suggested</string>
-    <string name="home_events">Events</string>
-    <string name="home_tasks">Tasks</string>
-    <string name="home_captures">Captures</string>
-    <!-- TalkBack, on the CAPTURES heading: it opens the Everything tab -->
-    <string name="home_captures_open">See all captures</string>
-    <!-- the last tile of CAPTURES -->
-    <string name="home_see_all">See all</string>
-    <!-- the last row of TASKS: the rest of the list opens in place -->
-    <plurals name="home_tasks_more">
-        <item quantity="one">%d more</item>
-        <item quantity="other">%d more</item>
-    </plurals>
-    <string name="home_tasks_fewer">Show fewer</string>
-    <!-- the grey line of a promise with a due time: "By Thu, 17 Dec, 18:00" -->
-    <string name="home_task_due">By %1$s</string>
-    <!-- TASKS rows for what no card stands for (D340): a missed call not returned, a question the person asked someone -->
-    <string name="home_loop_call_back">Call back %1$s</string>
-    <plurals name="home_loop_missed">
-        <item quantity="one">Missed call, %2$s</item>
-        <item quantity="other">%1$d missed calls, the last %2$s</item>
-    </plurals>
-    <!-- "You asked Asha: send the signed lease by Friday" -->
-    <string name="home_loop_asked">You asked %1$s: %2$s</string>
-    <string name="home_loop_asked_noone">You asked: %1$s</string>
-    <string name="home_loop_asked_at">Asked %1$s</string>
-    <!-- nothing has said either way for two weeks (D183): tick it off, or it goes by itself a week later -->
-    <string name="home_loop_probably_done">Probably done?</string>
-    <!-- TalkBack, the long press on an event card: it opens why it is shown and its actions -->
-    <string name="home_event_menu">Show options</string>
-
     <!-- the circle of a task row, to TalkBack: "I replied: Riya asked about Friday" -->
     <string name="task_check">%1$s: %2$s</string>
-    <string name="home_search_open">Search</string>
-    <string name="home_search_close">Close search</string>
-    <!-- search opened with nothing typed yet -->
-    <string name="home_search_start">Type a word, a name or a place to find it in what you kept.</string>
 
     <!-- the circle of a task row was tapped: the snackbar, with Undo for a few seconds (D202) -->
     <string name="msg_marked_done">Marked as done</string>

@@ -1,6 +1,5 @@
 package io.github.namanwtf.engram.ui.item
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,14 +19,12 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.AlarmOn
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -44,10 +41,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -64,7 +59,6 @@ import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.LocalOnly
 import io.github.namanwtf.engram.core.model.UserState
-import io.github.namanwtf.engram.remind.ReminderBook
 import io.github.namanwtf.engram.ui.common.AttachmentPicture
 import io.github.namanwtf.engram.ui.common.BlockDefaults
 import io.github.namanwtf.engram.ui.common.CalmConfirmDialog
@@ -99,16 +93,14 @@ import io.github.namanwtf.engram.ui.state.ItemActions
 import io.github.namanwtf.engram.ui.state.ItemDetail
 import io.github.namanwtf.engram.ui.state.ItemLoad
 import io.github.namanwtf.engram.ui.state.ItemModel
-import io.github.namanwtf.engram.ui.state.NotifyPrompt
 import io.github.namanwtf.engram.ui.theme.Spacing
-import java.time.ZoneId
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * One capture, the way Essential Space shows one (D280): its picture large on top with round corners; its title (24 sp) with where it
  * came from, when, and what Engram found as pills (a name searches for it, D340); SUMMARY; TO-DOS (D281); the capture itself as YOUR NOTE (its
- * text, its voice, or its call or stay); one row of the actions that apply as pills ("Add to calendar", "Remind me", "Open link");
+ * text, its voice, or its call or stay); one row of the actions that apply as pills ("Add to calendar", "Open link");
  * then, folded away, "Text from image" (D283) and "Why Engram noticed this". "Share", "Edit", "Open in Atom", "Keep this image" and
  * "Forget this" (in red) are in the ⋮ menu of the top bar; each keeps its confirmation.
  */
@@ -140,7 +132,6 @@ fun ItemDetailContent(
     // the note is shown once: after it, this screen shares at once even before the item is read again
     var atomNoteShown by remember { mutableStateOf(false) }
     val ready = (load as? ItemLoad.Ready)?.detail
-    val prompt by actions.notifyPrompt.collectAsStateWithLifecycle()
     // "Open in Atom" (D116): only when Atom is installed and checks out, and never for a sensitive item
     val onAtom: (() -> Unit)? = ready?.atomPackage?.let { atom ->
         { if (ready.atomNoteSeen || atomNoteShown) actions.openInAtom(ready.item, atom, shareText(ready.item)) else atomNote = true }
@@ -184,17 +175,6 @@ fun ItemDetailContent(
             onConfirm = { atomNote = false; atomNoteShown = true; if (atom != null) actions.openInAtom(ready.item, atom, shareText(ready.item)) },
             onDismiss = { atomNote = false },
         )
-    }
-    when (prompt) {
-        NotifyPrompt.EXPLAIN -> CalmConfirmDialog(
-            title = stringResource(R.string.remind_permission_title), text = stringResource(R.string.remind_permission_body),
-            confirmLabel = stringResource(R.string.action_continue), onConfirm = actions::notifyContinue, onDismiss = actions::notifyDismiss,
-        )
-        NotifyPrompt.SETTINGS -> CalmConfirmDialog(
-            title = stringResource(R.string.remind_settings_title), text = stringResource(R.string.remind_settings_body),
-            confirmLabel = stringResource(R.string.action_open_settings), onConfirm = actions::notifyContinue, onDismiss = actions::notifyDismiss,
-        )
-        null -> Unit
     }
 }
 
@@ -308,49 +288,32 @@ private fun NoteSection(d: ItemDetail, actions: ItemActions) {
 }
 
 /**
- * The one-tap actions on what was found in it, as one row of accent-outlined pills that wraps when it must (D104: nothing happens
- * without the tap): the calendar's own new-event screen when a time was found, a reminder (its choices, or the one set, which a tap
- * cancels), the first link.
+ * The one-tap actions on what was found in it, as one row of accent-outlined pills that wraps when it must (nothing happens without
+ * the tap): the calendar's own new-event screen when a time was found, and the first link. "Remind me" is gone (D420): Atom keeps
+ * reminders. Nothing is drawn when neither applies.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun ActionPills(d: ItemDetail, actions: ItemActions) {
     val item = d.item
-    val resources = LocalResources.current
     val kept = d.extractions.filter { it.userState != UserState.REJECTED }
     val booking = kept.firstOrNull { it.kind == "booking" }
     val start = booking?.attrs?.get(BookingAttrs.START)?.toLongOrNull() ?: booking?.epochMs ?: item.dueAt ?: kept.firstOrNull { it.kind == "date" }?.epochMs
     val link = item.firstLink()
-    val reminder = d.reminderAt
-    var remindMenu by remember { mutableStateOf(false) }
+    if (start == null && link == null) return
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (start != null) ActionPill(stringResource(R.string.action_add_to_calendar), Icons.Outlined.Event) { actions.addToCalendar(item.displayTitle(), start) }
-        Box {
-            if (reminder == null) ActionPill(stringResource(R.string.action_remind), Icons.Outlined.NotificationsNone) { remindMenu = true }
-            else ActionPill(stringResource(R.string.remind_on, Format.when_(resources, reminder)), Icons.Outlined.AlarmOn, on = true) { actions.cancelReminder(item) }
-            DropdownMenu(expanded = remindMenu, onDismissRequest = { remindMenu = false }, shape = RoundedCornerShape(16.dp)) {
-                val c = ReminderBook.choices(System.currentTimeMillis(), ZoneId.systemDefault())
-                c.laterToday?.let { at ->
-                    MenuChoice(stringResource(R.string.remind_later_today, Format.time(at))) { remindMenu = false; actions.remind(item, at) }
-                }
-                MenuChoice(stringResource(R.string.remind_tomorrow, Format.time(c.tomorrow))) { remindMenu = false; actions.remind(item, c.tomorrow) }
-                MenuChoice(stringResource(R.string.remind_next_week, Format.dayHeading(resources, Format.day(c.nextWeek)))) { remindMenu = false; actions.remind(item, c.nextWeek) }
-            }
-        }
         if (link != null) ActionPill(stringResource(R.string.action_open_link), Icons.AutoMirrored.Outlined.OpenInNew) { actions.openLink(link) }
     }
 }
 
-/**
- * One action as a pill: an accent outline, the accent icon and words, 40 dp high inside a 48 dp target. [on]: it is set (a reminder),
- * so it is filled with the soft accent too.
- */
+/** One action as a pill: an accent outline, the accent icon and words, 40 dp high inside a 48 dp target. */
 @Composable
-private fun ActionPill(text: String, icon: ImageVector, on: Boolean = false, onClick: () -> Unit) {
+private fun ActionPill(text: String, icon: ImageVector, onClick: () -> Unit) {
     val colors = MiuixTheme.colorScheme
     Row(
         Modifier.minimumInteractiveComponentSize().clip(CircleShape).clickable(role = Role.Button, onClick = onClick)
-            .background(if (on) colors.tertiaryContainer else Color.Transparent).border(1.dp, colors.primary, CircleShape)
+            .border(1.dp, colors.primary, CircleShape)
             .heightIn(min = 40.dp).padding(start = 12.dp, end = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),

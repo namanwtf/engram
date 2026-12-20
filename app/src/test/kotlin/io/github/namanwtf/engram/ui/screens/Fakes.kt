@@ -10,11 +10,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import io.github.namanwtf.engram.core.extract.Direction
 import io.github.namanwtf.engram.core.model.AtomDigest
 import io.github.namanwtf.engram.core.model.Attachment
-import io.github.namanwtf.engram.core.model.Card
-import io.github.namanwtf.engram.core.people.LoopKind
-import io.github.namanwtf.engram.core.people.OpenLoop
-import io.github.namanwtf.engram.core.model.CardAction
-import io.github.namanwtf.engram.core.model.CardKind
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.Commitment
 import io.github.namanwtf.engram.core.model.Item
@@ -24,20 +19,9 @@ import io.github.namanwtf.engram.core.model.PlainTitle
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.model.StoredExtraction
 import io.github.namanwtf.engram.core.model.UserState
-import io.github.namanwtf.engram.core.matters.Candidate
-import io.github.namanwtf.engram.core.matters.Reason
-import io.github.namanwtf.engram.core.matters.ReasonKind
-import io.github.namanwtf.engram.core.matters.Score
 import io.github.namanwtf.engram.ui.common.PictureLoader
 import io.github.namanwtf.engram.ui.state.ItemActions
 import io.github.namanwtf.engram.ui.state.LinkView
-import io.github.namanwtf.engram.ui.state.NotifyPrompt
-import io.github.namanwtf.engram.ui.state.DateEntry
-import io.github.namanwtf.engram.ui.state.FeedFilter
-import io.github.namanwtf.engram.ui.state.KindTile
-import io.github.namanwtf.engram.ui.state.PromiseEntry
-import io.github.namanwtf.engram.ui.state.RankKey
-import io.github.namanwtf.engram.ui.state.Ranked
 import io.github.namanwtf.engram.voice.TranscribeProgress
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -105,66 +89,8 @@ object Fakes {
         attachments = listOf(Attachment("a-photo", "i-photo", "image", "image/jpeg", 300_000, today - 2 * DAY)),
     )
 
-    /** A table booked, kept as a screenshot: For you shows it as an event with its picture (D272). Not in [feed]. */
-    val dinner = item(
-        "i-dinner", ItemKind.SCREENSHOT, CaptureSource.SCREENSHOT, today + 10 * HOUR + 5 * 60_000,
-        "", "Table for 4 at Toit", "Sat 12 Dec, 8:00 pm · Indiranagar · booking TB-4471",
-        attachments = listOf(Attachment("a-dinner", "i-dinner", "image", "image/png", 140_000, today)),
-    )
-    val dinnerDate = DateEntry(dinner, today + DAY + 20 * HOUR, dinner.createdAt)
-
     /** Newest first, as the memory lists them. */
     val feed = listOf(flight, screenshot, voice, hindi, promise, photo).sortedByDescending { it.createdAt }
-
-    /** The kind tiles over Captures (D330), with counts of a memory a few months old: the two with pictures show the newest one. */
-    val tiles = listOf(
-        KindTile(FeedFilter.SCREENSHOTS, 108, "a-shot"), KindTile(FeedFilter.PICTURES, 12, "a-photo"), KindTile(FeedFilter.VOICE, 9, null),
-        KindTile(FeedFilter.NOTES, 40, null), KindTile(FeedFilter.SHARED, 31, null),
-    )
-
-    val replyCard = Card(
-        "c-reply", CardKind.REPLY_OWED, "Riya asked about Friday", "\"Are we still on for Friday dinner?\"",
-        "She asked a question two days ago and you have not answered.", "i-shot", 80, Sensitivity.PERSONAL, null,
-        listOf(
-            CardAction("open", "Open", false), CardAction("draft", "Draft a reply", false), CardAction("done", "I replied", false),
-            CardAction("snooze", "Tomorrow", false), CardAction("dismiss", "Dismiss", false),
-        ),
-    )
-    val travelCard = Card(
-        "c-travel", CardKind.TRAVEL, "Flight to Delhi on Monday", "6E 2134 · 9:40 · PNR ABX12K",
-        "A booking you shared is three days away.", "i-flight", 70, Sensitivity.PERSONAL, null,
-        listOf(CardAction("open", "Open", false), CardAction("add_to_calendar", "Add to calendar", true), CardAction("dismiss", "Dismiss", false)),
-    )
-    val cards = listOf(replyCard, travelCard)
-    val dates = listOf(DateEntry(hindi, today + DAY + 10 * HOUR, hindi.createdAt))
-    val promises = listOf(
-        PromiseEntry(Commitment("k1", promise.id, "mine", "e-riya", "send the deck", today + 6 * DAY + 18 * HOUR, "open", 0.9f, UserState.AUTO), promise, "Riya"),
-        // written by hand on the capture's page (D281): "Added <day>" under it (D286)
-        PromiseEntry(Commitment("k2", promise.id, "mine", null, "add the January numbers first", null, "open", 1f, UserState.KEPT, today - DAY + 21 * HOUR), promise, null),
-    )
-
-    /** What TASKS lists of the loops no card stands for (D340): a missed call not returned, and a question the owner asked. */
-    val loops = listOf(
-        OpenLoop(
-            "call:i-call", LoopKind.MISSED_CALL, null, "Mom", "i-call", "Mom", today + 8 * HOUR + 15 * 60_000, count = 2,
-            localOnly = true, source = CaptureSource.CALL_LOG,
-        ),
-        OpenLoop("asked:i-voice:1", LoopKind.I_ASKED, "e-arjun", "Arjun", voice.id, "the plumber's number", today - DAY + 18 * HOUR + 40 * 60_000),
-    )
-
-    /**
-     * The ranking of each thing on For you, as the app always has one (D170): its why line goes in the row's "more" menu, and the row
-     * keeps its own line (the question asked, when it is due).
-     */
-    val ranked: Map<String, Ranked> = mapOf(
-        RankKey.card(replyCard) to ranked(screenshot, Reason(ReasonKind.FROM_PERSON, "Riya"), Reason(ReasonKind.REPLY_OWED, at = screenshot.createdAt)),
-        RankKey.card(travelCard) to ranked(flight, Reason(ReasonKind.COMING_UP, at = today + 3 * DAY + 9 * HOUR)),
-        RankKey.date(dates[0]) to ranked(hindi, Reason(ReasonKind.COMING_UP, at = today + DAY + 10 * HOUR)),
-        RankKey.promise(promises[0]) to ranked(promise, Reason(ReasonKind.ABOUT_PERSON, "Riya"), Reason(ReasonKind.PROMISED, at = promise.createdAt)),
-    )
-
-    private fun ranked(item: Item, vararg why: Reason) =
-        Ranked(Candidate("fake", item.id, item.title, createdAt = item.createdAt), Score(1.0, why.toList()))
 
     val flightFacts = listOf(
         StoredExtraction("x1", flight.id, "booking", "Flight 6E 2134 BLR to DEL", 0, 40, 0.9f, "rules", today + 3 * DAY + 9 * HOUR + 40 * 60_000, mapOf("type" to "flight", "to" to "Delhi"), UserState.AUTO),
@@ -206,16 +132,6 @@ object Fakes {
         return b.asImageBitmap()
     }
 
-    /** The flight booking as a screenshot of it, for the pictures of For you: its trip card shows the picture (D272). */
-    val flightShot = flight.copy(
-        kind = ItemKind.SCREENSHOT, source = CaptureSource.SCREENSHOT,
-        attachments = listOf(Attachment("a-flight", "i-flight", "image", "image/png", 150_000, today)),
-    )
-
-    /** For you's newest captures (D271): [feed] with the flight as a screenshot, and the dinner booking. */
-    val latest = (feed.map { if (it.id == flight.id) flightShot else it } + dinner).sortedByDescending { it.createdAt }
-
-
     val pictures = PictureLoader { id, _ -> if (id == "a-shot") picture(0) else picture(1) }
 }
 
@@ -239,12 +155,7 @@ class FakeItemActions : ItemActions {
     override fun clearDue(id: String) = Unit
     override fun saveEdit(item: Item, title: String, summary: String, text: String) = Unit
     override fun forget(id: String, then: () -> Unit) = Unit
-    override fun remind(item: Item, at: Long) = Unit
-    override fun cancelReminder(item: Item) = Unit
     override fun addToCalendar(title: String, startMs: Long?) = Unit
     override fun openLink(url: String) = Unit
     override fun share(text: String) = Unit
-    override val notifyPrompt: StateFlow<NotifyPrompt?> = MutableStateFlow(null)
-    override fun notifyContinue() = Unit
-    override fun notifyDismiss() = Unit
 }

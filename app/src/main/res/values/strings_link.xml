@@ -22,7 +22,7 @@
     <string name="link_class_personal">Read personal items (messages, bookings, people)</string>
     <string name="link_class_sensitive">Read sensitive items (health, money, ID numbers)</string>
     <string name="link_class_write">Add things to your memory</string>
-    <string name="link_class_cards">See and act on the cards in For you</string>
+    <string name="link_class_cards">See and act on Engram\'s cards (replies owed, follow-ups, trips)</string>
     <string name="link_class_sensitive_warning">Sensitive items are the ones Engram keeps most carefully. Only allow this for an app you trust with them.</string>
     <string name="link_unlock_prompt_title">Unlock Engram</string>
     <string name="link_unlock_prompt_subtitle">An app is asking to use your memory</string>

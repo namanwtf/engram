@@ -45,14 +45,14 @@ interface OnboardingBackend {
     fun createVault()
 
     /**
-     * Android's photo access is to be asked once Home is up, and the past screenshots offered once it is allowed (D417). Set by "Start"
+     * Android's photo access is to be asked once Memory is up, and the past screenshots offered once it is allowed (D417). Set by "Start"
      * when it made a new memory; read (and cleared) by the screen that asks.
      */
     var photosAtStart: Boolean
 
     /**
      * "Start" made a new memory (D417): the past screenshots may be offered once photo access is allowed (never for a restore, whose
-     * memory may hold them already), and the backup words are offered on Home from the next day, not on the first screen after Start.
+     * memory may hold them already), and the backup words are offered on Memory from the next day, not on the first screen after Start.
      */
     fun startedFresh()
 
@@ -73,9 +73,9 @@ interface OnboardingBackend {
 }
 
 /**
- * The first run is one screen with one button (D100, D417): "Start" makes the vault and opens Home, and Android's photo request comes
+ * The first run is one screen with one button (D100, D417): "Start" makes the vault and opens Memory, and Android's photo request comes
  * right after ([askPhotos]): allowed, screenshots are kept from then on, and the screenshots already on the phone are offered once.
- * There is no phrase to copy, no check, no checklist and no model to import here; the backup words wait in Settings > Backup (Home
+ * There is no phrase to copy, no check, no checklist and no model to import here; the backup words wait in Settings > Backup (Memory
  * offers them later), and share, the tiles and the capture pill work from the start. A vault that already exists (a 0.1.0 setup that
  * was cut off) counts as set up: its backup words can be made in Settings. A small "Restore from a backup" opens the restore screen
  * instead (D106): a new phone has no stored words, so they are typed there.
@@ -168,7 +168,7 @@ class OnboardingModel(
         _restore.value = _restore.value.copy(error = RestoreError.NO_PICKER)
     }
 
-    /** Restores the chosen file with [phrase]. On success Home opens, with every capture source off (the restore switched them off). */
+    /** Restores the chosen file with [phrase]. On success Memory opens, with every capture source off (the restore switched them off). */
     fun startRestore(phrase: String) {
         val r = _restore.value
         val file = r.file

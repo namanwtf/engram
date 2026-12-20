@@ -25,7 +25,7 @@ class AppPrefs(context: Context) {
         set(v) { p.edit().putBoolean("onboarding_done", v).apply() }
 
     /**
-     * The Home card "Save your backup words" is gone for good: the person said they saved them (D100). A person who checked the phrase
+     * The card "Save your backup words" (on Memory, D420) is gone for good: the person said they saved them (D100). A person who checked the phrase
      * during 0.1.0's setup never sees it.
      */
     var backupCardGone: Boolean
@@ -135,11 +135,6 @@ class AppPrefs(context: Context) {
         get() = p.getBoolean(KEY_AI_CLOUD, AI_CLOUD_DEFAULT)
         set(v) { p.edit().putBoolean(KEY_AI_CLOUD, v).apply() }
 
-    /** "Not now" on the Home card "What matters to you?" holds until this time (D170). */
-    var mattersCardSnoozedUntil: Long
-        get() = p.getLong("matters_card_snoozed_until", 0L)
-        set(v) { p.edit().putLong("matters_card_snoozed_until", v).apply() }
-
     /** The one-time note before the first "Open in Atom" (Atom may use a cloud model, by its own settings) has been seen. */
     var openInAtomNoteSeen: Boolean
         get() = p.getBoolean("open_in_atom_note_seen", false)
@@ -152,7 +147,7 @@ class AppPrefs(context: Context) {
 
     // ---- one-step setup (D417) --------------------------------------------------------------------------------------------------
 
-    /** "Start" made a new memory: Android's photo access is asked once Home is up (no explain step, the first screen said why). */
+    /** "Start" made a new memory: Android's photo access is asked once Memory is up (no explain step, the first screen said why). */
     var photosAtStart: Boolean
         get() = p.getBoolean("photos_at_start", false)
         set(v) { p.edit().putBoolean("photos_at_start", v).apply() }
@@ -230,29 +225,16 @@ class AppPrefs(context: Context) {
         get() = p.getBoolean("battery_ignored_seen", false)
         set(v) { p.edit().putBoolean("battery_ignored_seen", v).apply() }
 
-    /**
-     * The extra "Morning brief and night review" (D300), or null when nothing was decided yet: an install from before the extras,
-     * not opened since ([io.github.namanwtf.engram.extras.Extras.briefsOn] then reads what the person chose for the briefs themselves).
-     */
-    var extraBriefs: Boolean?
-        get() = if (p.contains(KEY_EXTRA_BRIEFS)) p.getBoolean(KEY_EXTRA_BRIEFS, false) else null
-        set(v) { p.edit().apply { if (v == null) remove(KEY_EXTRA_BRIEFS) else putBoolean(KEY_EXTRA_BRIEFS, v) }.apply() }
-
-    /** The extra "What matters to me" (D301): off unless the person turned it on, or used it before the extras (the migration, D302). */
-    var extraMatters: Boolean
-        get() = p.getBoolean(KEY_EXTRA_MATTERS, false)
-        set(v) { p.edit().putBoolean(KEY_EXTRA_MATTERS, v).apply() }
-
-    /** The extras were decided once for this memory, at its first opening by a version that has them (D302). */
-    var extrasDecided: Boolean
-        get() = p.getBoolean("extras_decided", false)
-        set(v) { p.edit().putBoolean("extras_decided", v).apply() }
+    /** What an older version left of its briefs and reminders was cleared once ([LegacyCleanup], D420). */
+    var legacyCleaned: Boolean
+        get() = p.getBoolean("legacy_briefs_reminders_cleaned", false)
+        set(v) { p.edit().putBoolean("legacy_briefs_reminders_cleaned", v).apply() }
 
     fun clear() { p.edit().clear().apply() }
 
     /**
-     * The values of what D416 and D417 removed (the offer after a screenshot, "Not now" on old screenshots, "Not now" on the setup
-     * card): nothing reads them any more.
+     * The values of what D416, D417 and D420 removed (the offer after a screenshot, "Not now" on old screenshots, "Not now" on the setup
+     * card; "Not now" on "What matters to you?" and the extras): nothing reads them any more.
      */
     fun dropRemoved() {
         if (REMOVED.any(p::contains)) p.edit().apply { REMOVED.forEach { remove(it) } }.apply()
@@ -260,12 +242,13 @@ class AppPrefs(context: Context) {
 
     companion object {
         private const val KEY_HIDE = "hide_in_screenshots"
-        private val REMOVED = listOf("shot_follow_up", "old_shots_card_snoozed_until", "setup_card_snoozed_until")
+        private val REMOVED = listOf(
+            "shot_follow_up", "old_shots_card_snoozed_until", "setup_card_snoozed_until",
+            "matters_card_snoozed_until", "extra_briefs", "extra_matters", "extras_decided",
+        )
 
         /** "Hide Engram in screenshots and recent apps" for a person who never used the switch: off (D261). */
         const val HIDE_DEFAULT = false
-        const val KEY_EXTRA_BRIEFS = "extra_briefs"
-        const val KEY_EXTRA_MATTERS = "extra_matters"
 
         /** The switch from what is stored: the person's own choice when there is one (null: never used), else [HIDE_DEFAULT]. */
         fun hideFrom(stored: Boolean?): Boolean = stored ?: HIDE_DEFAULT

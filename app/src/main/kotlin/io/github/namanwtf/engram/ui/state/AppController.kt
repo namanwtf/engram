@@ -36,12 +36,12 @@ import java.io.BufferedInputStream
 import java.io.FilterInputStream
 import java.io.InputStream
 
-/** One-off things the screens react to: a short message, a jump to an item, a draft to show, a calendar entry to hand to the calendar app. */
+/** One-off things the screens react to: a short message, a jump to an item, a calendar entry to hand to the calendar app. */
 sealed interface UiEvent {
     data class Message(@StringRes val res: Int, val arg: String? = null) : UiEvent
     /** A short message that counts something ("12 earlier screenshots kept"): [res] is a plurals resource with the count as its argument. */
     data class MessageCount(@PluralsRes val res: Int, val count: Int) : UiEvent
-    /** A short message with Undo (a tap of feedback on For you, D173); [undo] runs only when Undo is tapped. */
+    /** A short message with Undo (a to-do ticked off); [undo] runs only when Undo is tapped. */
     class Undoable(@StringRes val res: Int, val undo: () -> Unit) : UiEvent
     data class OpenItem(val itemId: String) : UiEvent
     data class CalendarInsert(val title: String, val startMs: Long?) : UiEvent
@@ -53,8 +53,6 @@ sealed interface UiEvent {
     data class SendToApp(val packageName: String, val text: String) : UiEvent
     /** An activity of another app, by action, started in that app's package only (Atom's approval screen). */
     data class OpenInApp(val packageName: String, val action: String) : UiEvent
-    /** Android's notification request, for "Remind me". */
-    data object AskNotifications : UiEvent
     data object OpenAppSettings : UiEvent
 }
 
@@ -85,23 +83,8 @@ class AppController(val app: EngramApp, val scope: CoroutineScope) {
     /** Set by Settings, Backup just before it deletes an empty memory to restore an export in its place. */
     @Volatile var restoreRequested = false
 
-    /** A message drafted for the person to edit and send from the app they choose. Held here, not in saved state. */
-    val draft = MutableStateFlow<String?>(null)
-
-    /** An item to open once the memory is open (a reminder's notification was tapped). Only an id. */
-    val pendingOpen = MutableStateFlow<String?>(null)
-
-    /** A brief to open once the memory is open (its notification was tapped): its kind's wire name and its date only. */
-    val pendingBrief = MutableStateFlow<PendingBrief?>(null)
-
     /** A picture chosen in the system's photo picker for the capture sheet (Android grants read access to that one picture). */
     val pickedPicture = MutableStateFlow<android.net.Uri?>(null)
-
-    private val _notificationAnswer = Channel<Boolean>(Channel.CONFLATED)
-    /** The answer to Android's notification request (D104), for the reminder that asked. */
-    val notificationAnswers: Flow<Boolean> = _notificationAnswer.receiveAsFlow()
-
-    fun notificationAnswer(granted: Boolean) { _notificationAnswer.trySend(granted) }
 
     init {
         // the inbox is drained in the background after unlock and after a capture; its count falling to zero means new items exist
@@ -252,8 +235,6 @@ class AppOnboarding(private val c: AppController) : OnboardingBackend {
                     // committed: nothing from here on may destroy the restored memory. If the copy of the switches the outside doors read
                     // cannot be made, a door may still take a capture into the sealed inbox, but the store reads the switches themselves
                     // and refuses it; the copy is made again at the next unlock. So the failure only goes in the log.
-                    // the memory was opened empty first, so What matters was decided off; it comes back on when the export shows it in use
-                    runCatching { io.github.namanwtf.engram.extras.ExtrasMigration.afterRestore(c.app, s.store) }
                     runCatching { c.vault.mirrorConsents(s.store) }.onFailure {
                         runCatching { s.store.audit.log("engram", "restore_mirror_failed", "none", "the switches could not be copied after a restore") }
                     }
@@ -324,6 +305,3 @@ private class CountingInput(input: InputStream) : FilterInputStream(input) {
     override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, len).also { if (it > 0) count += it }
     override fun skip(n: Long): Long = super.skip(n).also { count += it }
 }
-
-/** The brief a tapped notification asks for: its kind's wire name and the date it was for (null: the current one). */
-data class PendingBrief(val kind: String, val date: java.time.LocalDate?)

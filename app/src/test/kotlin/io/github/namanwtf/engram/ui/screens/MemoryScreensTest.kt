@@ -3,16 +3,17 @@ package io.github.namanwtf.engram.ui.screens
 import android.app.Application
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.namanwtf.engram.core.ai.AiAnswer
 import io.github.namanwtf.engram.core.ai.AiTask
 import io.github.namanwtf.engram.core.ai.AiWhere
+import io.github.namanwtf.engram.core.model.AtomDigest
 import io.github.namanwtf.engram.core.model.CaptureSource
-import io.github.namanwtf.engram.core.model.Card
-import io.github.namanwtf.engram.core.model.CardAction
 import io.github.namanwtf.engram.core.model.EntityType
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.ItemKind
@@ -22,25 +23,27 @@ import io.github.namanwtf.engram.core.model.RecognizedText
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.model.UserState
 import io.github.namanwtf.engram.core.extract.Direction
+import io.github.namanwtf.engram.core.health.HealthProblem
+import io.github.namanwtf.engram.core.store.NamingCandidate
+import io.github.namanwtf.engram.core.store.SearchHit
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.LocalPictureLoader
-import io.github.namanwtf.engram.ui.home.HomeActions
-import io.github.namanwtf.engram.ui.home.HomeAi
+import io.github.namanwtf.engram.ui.memory.AskActions
 import io.github.namanwtf.engram.ui.memory.MemoryActions
+import io.github.namanwtf.engram.ui.memory.MemoryAi
+import io.github.namanwtf.engram.ui.memory.MemoryTop
 import io.github.namanwtf.engram.ui.memory.MemoryContent
 import io.github.namanwtf.engram.ui.memory.NoteContent
 import io.github.namanwtf.engram.ui.shell.SinglePaneLayout
 import io.github.namanwtf.engram.ui.shell.TwoPaneLayout
 import io.github.namanwtf.engram.ui.state.AiOrigin
 import io.github.namanwtf.engram.ui.state.AiRun
-import io.github.namanwtf.engram.ui.state.FeedFilter
-import io.github.namanwtf.engram.ui.state.HomeTab
 import io.github.namanwtf.engram.ui.state.ItemDetail
 import io.github.namanwtf.engram.ui.state.ItemLoad
 import io.github.namanwtf.engram.ui.state.LinkView
 import io.github.namanwtf.engram.ui.state.MemoryState
-import io.github.namanwtf.engram.ui.state.PromiseEntry
 import io.github.namanwtf.engram.ui.state.SearchKey
+import io.github.namanwtf.engram.ui.state.SearchPhase
 import io.github.namanwtf.engram.ui.state.SearchRange
 import io.github.namanwtf.engram.ui.state.SearchState
 import io.github.namanwtf.engram.ui.theme.EngramTheme
@@ -52,10 +55,12 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.time.LocalDate
 
 /**
- * The Memory and Note screens (D419, plan section 5, screens 1 and 2), built beside Home: drawn on the JVM as [ScreensTest] is, light
- * and dark, phone and unfolded, with made-up data ([Fakes], [MemoryFakes]). Unfolded, the list is on the left and the note on the right.
+ * The Memory and Note screens (D419, plan section 5, screens 1 and 2); Memory is the start screen since D420, with the one suggestion at
+ * its top. Drawn on the JVM as [ScreensTest] is, light and dark, phone and unfolded, with made-up data ([Fakes], [MemoryFakes]).
+ * Unfolded, the list is on the left and the note on the right.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -73,11 +78,12 @@ class MemoryScreensTest(private val device: ScreensTest.Device, private val dark
     private val options = RoborazziOptions(recordOptions = RoborazziOptions.RecordOptions(resizeScale = 0.6))
     private val phone = listOf(ScreensTest.Device.PHONE)
 
-    private fun shoot(name: String, devices: List<ScreensTest.Device> = ScreensTest.Device.entries, content: @Composable (twoPane: Boolean) -> Unit) {
+    private fun shoot(name: String, devices: List<ScreensTest.Device> = ScreensTest.Device.entries, fontScale: Float = 1f, content: @Composable (twoPane: Boolean) -> Unit) {
         if (device !in devices) return
         rule.setContent {
+            val density = LocalDensity.current
             EngramTheme(dark = dark) {
-                CompositionLocalProvider(LocalPictureLoader provides Fakes.pictures) {
+                CompositionLocalProvider(LocalPictureLoader provides Fakes.pictures, LocalDensity provides Density(density.density, density.fontScale * fontScale)) {
                     PhoneFrame { content(device == ScreensTest.Device.UNFOLDED) }
                 }
             }
@@ -89,8 +95,11 @@ class MemoryScreensTest(private val device: ScreensTest.Device, private val dark
 
     /** The Memory list on one pane, or beside [note] on two (nothing open: the plain line of the empty pane). */
     @Composable
-    private fun Memory(two: Boolean, state: MemoryState, note: ItemDetail?, query: String = "", found: SearchState = SearchState(), ai: HomeAi = HomeAi(on = true)) {
-        val list = @Composable { MemoryContent(state, query, found, if (two) note?.item?.id else null, NoMemory, ai, onBack = {}) }
+    private fun Memory(
+        two: Boolean, state: MemoryState, note: ItemDetail?, query: String = "", found: SearchState = SearchState(), ai: MemoryAi = MemoryAi(on = true),
+        top: MemoryTop = MemoryTop(),
+    ) {
+        val list = @Composable { MemoryContent(state, query, found, if (two) note?.item?.id else null, NoMemory, ai, top) }
         if (!two) return SinglePaneLayout(list, fab = null)
         TwoPaneLayout(list, detail = { if (note != null) Note(note, back = false) else io.github.namanwtf.engram.ui.shell.DetailPlaceholder(io.github.namanwtf.engram.ui.shell.Dest.MEMORY) }, fab = null)
     }
@@ -106,14 +115,35 @@ class MemoryScreensTest(private val device: ScreensTest.Device, private val dark
     @Test fun memory() = shoot("memory") { two -> Memory(two, MemoryFakes.state, MemoryFakes.screenshotNote) }
 
     /** A new memory: one line of what to do, and Add. "Ask Atom" is not shown while Atom's AI is off. */
-    @Test fun memoryEmpty() = shoot("memory-empty") { two -> Memory(two, MemoryState(loaded = true), null, ai = HomeAi(on = false)) }
+    @Test fun memoryEmpty() = shoot("memory-empty") { two -> Memory(two, MemoryState(loaded = true), null, ai = MemoryAi(on = false)) }
 
     /** Typing searches; "Ask Atom" under the field asks Atom the words typed, and its answer stands above the results. */
     @Test fun memorySearch() = shoot("memory-search", devices = phone) {
         val q = "when is dinner with Riya"
-        val found = DayFakes.found.copy(key = SearchKey(q, emptySet(), SearchRange.ANY), canLoadMore = false)
-        Memory(false, MemoryFakes.state, null, query = q, found = found, ai = HomeAi(on = true, ask = MemoryFakes.answer))
+        val found = MemoryFakes.found.copy(key = SearchKey(q, emptySet(), SearchRange.ANY), canLoadMore = false)
+        Memory(false, MemoryFakes.state, null, query = q, found = found, ai = MemoryAi(on = true, ask = MemoryFakes.answer))
     }
+
+    // ---- the suggestion at the top (D420) ---------------------------------------------------------------------------------------
+
+    /** A source that looks stopped (D122, D417): the one tap that may fix it, first of the three. */
+    @Test fun memoryProblem() = shoot("memory-problem", devices = phone) {
+        Memory(false, MemoryFakes.state, null, top = MemoryTop(problem = HealthProblem.AccessLost("notification", "notification"), backupCard = true))
+    }
+
+    /** "Save your backup words" (D100), as it was on Home. */
+    @Test fun memoryBackup() = shoot("memory-backup", devices = phone) { Memory(false, MemoryFakes.state, null, top = MemoryTop(backupCard = true)) }
+
+    /** A new memory with its backup words not yet saved: the card above the line of what to do. */
+    @Test fun memoryEmptyBackup() = shoot("memory-empty-backup", devices = phone) {
+        Memory(false, MemoryState(loaded = true), null, ai = MemoryAi(on = false), top = MemoryTop(backupCard = true))
+    }
+
+    /** A place the phone stays at most days, to name (D415): Home, Work or a name. Unfolded, beside the opened note. */
+    @Test fun memoryNamePlace() = shoot("memory-name-place") { two -> Memory(two, MemoryFakes.state, MemoryFakes.screenshotNote, top = MemoryTop(naming = MemoryFakes.place)) }
+
+    /** The largest font size (200 %): the card's buttons stack, so no word is cut. */
+    @Test fun memoryLargeFont() = shoot("memory-font-200", devices = phone, fontScale = 2f) { Memory(false, MemoryFakes.state, null, top = MemoryTop(backupCard = true)) }
 
     // ---- Note -------------------------------------------------------------------------------------------------------------------
 
@@ -127,20 +157,7 @@ class MemoryScreensTest(private val device: ScreensTest.Device, private val dark
     @Test fun noteSensitive() = shoot("note-sensitive") { two -> if (two) Memory(true, MemoryFakes.state, MemoryFakes.sensitiveNote) else Note(MemoryFakes.sensitiveNote) }
 
     private object NoMemory : MemoryActions {
-        override val askActions: HomeActions = object : HomeActions {
-            override fun query(q: String) = Unit
-            override fun tab(t: HomeTab) = Unit
-            override fun filter(f: FeedFilter) = Unit
-            override fun openItem(id: String) = Unit
-            override fun cardAction(card: Card, action: CardAction) = Unit
-            override fun promiseDone(p: PromiseEntry) = Unit
-            override fun loadMore() = Unit
-            override fun searchMore() = Unit
-            override fun retry() = Unit
-            override fun openBackup() = Unit
-            override fun dismissBackupCard() = Unit
-            override fun settings() = Unit
-        }
+        override val askActions: AskActions = object : AskActions {}
     }
 
     companion object {
@@ -194,6 +211,39 @@ object MemoryFakes {
 
     /** As the model reads it: no Atom to offer for a sensitive note (D116). */
     val sensitiveNote = ItemDetail(otp, emptyList(), listOf(link("l4", otp, "e-hdfc", "HDFC Bank", EntityType.ORG)), emptyList(), atomPackage = null)
+
+    /** A regular place to name (D415): three nights this week, from about 9:40 pm. */
+    val place = NamingCandidate(
+        "stay-1", 28.61, 77.21, listOf(LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 8), LocalDate.of(2026, 12, 10)), 9L * 3600_000 + 40 * 60_000, 4,
+    )
+
+    /** A search hit as the memory holds it since D418: its plain first line, and Atom's digest. */
+    private fun hit(id: String, kind: ItemKind, source: CaptureSource, at: Long, text: String, title: String, summary: String = "", sender: String? = null, app: String? = null) = Item(
+        id = id, kind = kind, source = source, createdAt = at, updatedAt = at, title = "", text = text, dueAt = null,
+        sensitivity = Sensitivity.PERSONAL, direction = if (sender != null) Direction.INCOMING else Direction.SELF, sender = sender, app = app,
+        thread = null, state = "active",
+    ).let { it.copy(autoTitle = PlainTitle.of(it), autoSummary = "", atom = AtomDigest(title, summary, Fakes.ATOM_MODEL)) }
+
+    private val riyaAsked = hit(
+        "d-n1", ItemKind.MESSAGE, CaptureSource.NOTIFICATION, Fakes.today + 11 * HOUR + 2 * 60_000, "Are we still on for Friday dinner?",
+        "Riya: Are we still on for Friday dinner?", sender = "Riya", app = "com.whatsapp",
+    )
+    private val birthday = hit(
+        "d-note", ItemKind.NOTE, CaptureSource.MANUAL, Fakes.today + 8 * HOUR, "Riya's birthday next week: get the book she mentioned",
+        "Riya's birthday next week", "get the book she mentioned",
+    )
+
+    /** What a search for Riya finds, best first. */
+    val found = SearchState(
+        key = SearchKey("Riya", emptySet(), SearchRange.ANY), phase = SearchPhase.DONE, canLoadMore = true,
+        hits = listOf(
+            SearchHit(Fakes.screenshot, 1.0, "[Riya] asked about Friday dinner", emptyList()),
+            SearchHit(riyaAsked, 0.9, "[Riya]: Are we still on for Friday dinner?", emptyList()),
+            SearchHit(Fakes.promise, 0.8, "I'll send the deck to [Riya] by next Thursday", emptyList()),
+            SearchHit(birthday, 0.7, "[Riya]'s birthday next week: get the book she mentioned", emptyList()),
+            SearchHit(Fakes.photo, 0.5, "", emptyList()),
+        ),
+    )
 
     val answer = AiRun.Done(
         AiOrigin.Ask("when is dinner with Riya"), AiTask.ANSWER,

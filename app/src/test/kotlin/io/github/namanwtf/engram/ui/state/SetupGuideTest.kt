@@ -8,7 +8,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** "Keep Engram running" (D417): what keeps Engram running in the background, and notifications only while a brief cannot reach the person. */
+/** "Keep Engram running" (D417): what keeps Engram running in the background (the notifications row went with the briefs, D420). */
 class SetupGuideTest {
     private fun status(steps: List<SetupStep>, id: StepId) = steps.single { it.id == id }.status
 
@@ -25,14 +25,6 @@ class SetupGuideTest {
         assertEquals(StepStatus.NEEDED, status(SetupGuide.steps(f), StepId.MAKER))
         val done = SetupGuide.steps(f.copy(batteryIgnored = true, makerDone = true))
         assertTrue(done.all { it.status == StepStatus.DONE })
-    }
-
-    @Test fun notificationsAreARowOnlyWhileABriefCannotReachThePerson() {
-        assertTrue(SetupGuide.steps(SetupFacts(notifyWanted = false, canNotify = false)).none { it.id == StepId.NOTIFICATIONS }, "nothing that posts is on")
-        assertTrue(SetupGuide.steps(SetupFacts(notifyWanted = true, canNotify = true)).none { it.id == StepId.NOTIFICATIONS }, "nothing is broken")
-        val blocked = SetupGuide.steps(SetupFacts(notifyWanted = true, canNotify = false))
-        assertEquals(StepId.NOTIFICATIONS, blocked.first().id)
-        assertEquals(StepStatus.NEEDED, blocked.first().status)
     }
 
     @Test fun everyMakerInTheTableHasItsWords() {

@@ -65,6 +65,8 @@ class EngramApp : Application() {
         prefs = AppPrefs(this)
         _hideInScreenshots.value = prefs.hideInScreenshots
         forgetRemovedOffers()
+        // what the briefs and reminders of an older version left outside the memory (D420): once, off the main thread
+        Thread({ runCatching { LegacyCleanup.run(this, prefs) } }, "engram-cleanup").apply { priority = Thread.MIN_PRIORITY }.start()
         voice = VoiceTranscription(this, vault)
         io.github.namanwtf.engram.capture.ScreenshotWatcher.schedule(this)
         // voice notes and pictures are turned into text while charging, and only while the memory is open: arm a job when something waits, drop both at lock

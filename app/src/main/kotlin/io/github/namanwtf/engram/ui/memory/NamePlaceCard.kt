@@ -1,4 +1,4 @@
-package io.github.namanwtf.engram.ui.home
+package io.github.namanwtf.engram.ui.memory
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -43,8 +43,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * "Name this place?" (D143): shown when the same unnamed place held stays on two days or more. One tap names it Home, Work or Gym; any
- * other name through the dialog; or never ask about it again. Drawn like the other suggestions on Home (D240): a white card, the
- * question and why, a soft round place badge, the three names as grey pills, and two buttons (grey "Don't ask", accent "Name").
+ * other name through the dialog; or never ask about it again. Drawn like the other suggestions at the top of Memory (D240, D420): a
+ * white card, the question and why, a soft round place badge, the three names as grey pills, and two buttons (grey "Don't ask", accent "Name").
  */
 @Composable
 fun NamePlaceCard(c: NamingCandidate, onName: (String, PlaceLabel) -> Unit, onIgnore: () -> Unit, modifier: Modifier = Modifier) {

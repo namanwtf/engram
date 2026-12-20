@@ -10,9 +10,6 @@ import io.github.namanwtf.engram.core.health.HealthProblem
 import io.github.namanwtf.engram.core.health.HealthReport
 import io.github.namanwtf.engram.core.link.Confirmations
 import io.github.namanwtf.engram.core.link.DataClass
-import io.github.namanwtf.engram.core.matters.Goal
-import io.github.namanwtf.engram.core.matters.ImportantPerson
-import io.github.namanwtf.engram.core.matters.Label
 import io.github.namanwtf.engram.core.model.AuditEntry
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.models.ModelCatalog
@@ -24,18 +21,15 @@ import io.github.namanwtf.engram.core.store.Place
 import io.github.namanwtf.engram.models.ModelPacks
 import io.github.namanwtf.engram.ui.common.ToggleableSources
 import io.github.namanwtf.engram.ui.state.AppCaller
-import io.github.namanwtf.engram.ui.state.AppLabelRow
 import io.github.namanwtf.engram.ui.state.CalendarChoice
 import io.github.namanwtf.engram.ui.state.CallsPlacesState
 import io.github.namanwtf.engram.ui.state.LinkApp
 import io.github.namanwtf.engram.ui.state.LinkClass
 import io.github.namanwtf.engram.ui.state.LockSettings
-import io.github.namanwtf.engram.ui.state.MattersState
 import io.github.namanwtf.engram.ui.state.MetricsSummary
 import io.github.namanwtf.engram.ui.state.ModelRow
 import io.github.namanwtf.engram.ui.state.ModelsState
 import io.github.namanwtf.engram.ui.state.NotificationApp
-import io.github.namanwtf.engram.ui.state.PersonLabelRow
 import io.github.namanwtf.engram.ui.state.PrivacyState
 import io.github.namanwtf.engram.ui.state.SetupState
 import io.github.namanwtf.engram.ui.state.SetupStep
@@ -118,7 +112,6 @@ object SettingsFakes {
     val setup = SetupState(
         loaded = true,
         steps = listOf(
-            SetupStep(StepId.NOTIFICATIONS, StepStatus.NEEDED),
             SetupStep(StepId.BATTERY, StepStatus.NEEDED),
             SetupStep(StepId.MAKER, StepStatus.NEEDED),
         ),
@@ -126,14 +119,6 @@ object SettingsFakes {
         makerId = "honor",
         makerPages = setOf(MakerPageKind.LAUNCH),
         batteryAsked = false,
-    )
-
-    val matters = MattersState(
-        loaded = true,
-        people = listOf(ImportantPerson("m1", "Riya", "e-riya", setOf("riya")), ImportantPerson("m2", "Arjun Mehta", "e-arjun", setOf("arjun mehta"))),
-        goals = listOf(Goal("g1", "Finish the Q1 launch", Fakes.today + 40 * DAY, now - 10 * DAY), Goal("g2", "Health", null, now - 30 * DAY)),
-        apps = listOf(AppLabelRow("com.example.mail", "Work mail", Label.WORK), AppLabelRow("com.example.chat", "Chat", null)),
-        labelledPeople = listOf(PersonLabelRow("Riya", "e-riya", Label.PERSONAL)),
     )
 
     val models: ModelsState by lazy {

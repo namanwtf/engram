@@ -86,7 +86,7 @@ private fun AuditRow(e: AuditEntry) {
         )
         if (e.action == AuditAction.AI_GENERATE) aiAuditLine(e)?.let { add(it) }
         if (e.action == AiModel.SETTING) aiSettingLine(e.detail)?.let { add(it) }
-        if (e.action == io.github.namanwtf.engram.extras.ExtrasMigration.AUDIT_ACTION) addAll(extraLines(e.detail))
+        if (e.action == EXTRA_AUDIT_ACTION) addAll(extraLines(e.detail))
         // the stored detail is English text of the engine: shown only for actions this screen does not know by name
         if (known == null && e.detail.isNotBlank()) add(e.detail)
     }
@@ -143,7 +143,13 @@ private fun aiSettingLine(detail: String): String? {
  * Whether a row says "Allowed" or "Refused". A setting that was changed (an extra, by the person or decided once by Engram, or the AI
  * settings) was not asked for by anyone, so it has no outcome: the row says what it was changed to.
  */
-internal fun showsOutcome(action: String): Boolean = action != io.github.namanwtf.engram.extras.ExtrasMigration.AUDIT_ACTION && action != AiModel.SETTING
+internal fun showsOutcome(action: String): Boolean = action != EXTRA_AUDIT_ACTION && action != AiModel.SETTING
+
+/**
+ * The action of an extra switched on or off (D300 to D302). The extras are gone (D420), but the activity log keeps 90 days, so rows
+ * written before are still read by name.
+ */
+internal const val EXTRA_AUDIT_ACTION = "extra_set"
 
 /** An extra switched on or off (D300 to D302): which, and, when Engram decided it once, whether it was in use before. */
 @Composable
@@ -166,7 +172,7 @@ private fun extraLines(detail: String): List<String> {
 
 @androidx.annotation.StringRes
 private fun auditActionRes(action: String): Int? = when (action) {
-    io.github.namanwtf.engram.extras.ExtrasMigration.AUDIT_ACTION -> R.string.audit_action_extra
+    EXTRA_AUDIT_ACTION -> R.string.audit_action_extra
     AuditAction.AI_GENERATE -> R.string.audit_action_ai
     AuditAction.OPEN_IN_ATOM -> R.string.audit_action_open_in_atom
     AiModel.SETTING -> R.string.audit_action_ai_setting

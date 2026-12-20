@@ -13,7 +13,7 @@
 
     <!-- asking for access -->
     <string name="calls_explain_title">Let Engram read your call log?</string>
-    <string name="calls_explain_body">Engram keeps who you called and when: the number, the name your phone shows for it, which way, how long, and missed calls, so a missed call can remind you to call back. It never records or hears a call. It reads the log while Engram is open, never in the background, and keeps the calls encrypted on this phone. Android asks next.</string>
+    <string name="calls_explain_body">Engram keeps who you called and when: the number, the name your phone shows for it, which way, how long, and missed calls. It never records or hears a call. It reads the log while Engram is open, never in the background, and keeps the calls encrypted on this phone. Android asks next.</string>
     <string name="calls_settings_title">Call log access is blocked</string>
     <string name="calls_settings_body">Android will not ask again. Open Engram\'s settings, choose Permissions, then Call logs, and allow it. Then switch Calls on again.</string>
     <string name="calls_restricted_body">Engram was installed from a file, so Android may treat the call log as a restricted setting and refuse it without asking. You can allow it for Engram:</string>

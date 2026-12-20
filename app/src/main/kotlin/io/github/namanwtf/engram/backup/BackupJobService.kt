@@ -59,7 +59,7 @@ class BackupJobService : JobService() {
         /**
          * Arms [DAILY], to run no sooner than [waitMs] from now, on the charger with a battery that is not low. A job already waiting
          * is left as it is unless [replace]. Persisted: Android keeps it across a restart of the phone (this uses the
-         * RECEIVE_BOOT_COMPLETED permission Engram already holds for its other persisted jobs and reminders; no receiver is added).
+         * RECEIVE_BOOT_COMPLETED permission Engram already holds for its other persisted jobs; no receiver is added).
          */
         fun scheduleDaily(context: Context, waitMs: Long = 0L, replace: Boolean = false): Boolean {
             val js = context.getSystemService(JobScheduler::class.java) ?: return false
