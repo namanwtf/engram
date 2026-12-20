@@ -18,7 +18,6 @@ import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.models.ModelCatalog
 import io.github.namanwtf.engram.core.models.ModelStatus
 import io.github.namanwtf.engram.core.shots.Backlog
-import io.github.namanwtf.engram.core.shots.ExpiryAfter
 import io.github.namanwtf.engram.core.store.AuditAction
 import io.github.namanwtf.engram.core.store.Place
 import io.github.namanwtf.engram.models.ModelPacks
@@ -113,7 +112,7 @@ object SettingsFakes {
         precise = true, gps = false,
     )
 
-    val shots = ShotsState(loaded = true, setting = ExpiryAfter.DAYS_60, backlog = Backlog(waiting = 7, overdue = 2, oldestSince = now - 6 * DAY), candidates = 23, ocrReady = true, followUp = true, sourceOn = true)
+    val shots = ShotsState(loaded = true, backlog = Backlog(waiting = 7, overdue = 2, oldestSince = now - 6 * DAY), ocrReady = true, sourceOn = true)
 
     val setup = SetupState(
         loaded = true,

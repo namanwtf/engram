@@ -45,7 +45,6 @@ class BriefAssemblerTest {
         loops = { now, local -> OpenLoopsFeed(f.store).loops(now, local) + if (local) listOf(missed) else emptyList() },
         day = DayHeadlines(f.store),
         backlog = { io.github.namanwtf.engram.core.shots.Backlog(14, 3, f.at(2026, 12, 6)) },
-        oldShots = { 23 },
     )
 
     private fun fill() {
@@ -119,7 +118,7 @@ class BriefAssemblerTest {
         val words = b.lines.map { BriefWords.line(it, BriefPhrases.English, f.clock, f.zone) }
         assertEquals(LineKind.DAY, b.lines.first().kind, words.joinToString("\n"))
         assertTrue("You promised: book a table for Friday" in words, words.joinToString("\n"))
-        assertTrue("23 old screenshots can go" in words)
+        assertTrue(words.none { "old screenshot" in it }, words.joinToString("\n")) // nothing offers to clear screenshots (D415)
         assertEquals("Tomorrow 08:15 Flight to Pune", words.last())
         assertEquals(LineRef.Page(Pages.day(today)), b.lines.first().ref)
     }

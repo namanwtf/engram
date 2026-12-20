@@ -25,13 +25,12 @@ object DigestCounts {
     const val SCREENSHOTS_WAITING = "screenshots_waiting"
     const val LOOPS_OPENED = "loops_opened"
     const val PROMISES_MADE = "promises_made"
-    const val OLD_SCREENSHOTS = "old_screenshots"
     /** Live at fire time only (never kept): the backup needs a look. */
     const val BACKUP = "backup"
 
     /** The order in which "Counts only" says them. */
     val MORNING = listOf(OVERDUE, PROMISES_DUE, REMINDERS, LOOPS, THEIR_PROMISES, QUIET, SCREENSHOTS_WAITING)
-    val NIGHT = listOf(LOOPS_OPENED, PROMISES_MADE, OLD_SCREENSHOTS)
+    val NIGHT = listOf(LOOPS_OPENED, PROMISES_MADE)
 }
 
 /** A calendar the person switched on, for the live read at fire time: its id on this phone and what it is (account and name). */
@@ -108,7 +107,6 @@ object DigestPolicy {
             BriefKind.NIGHT -> {
                 count(DigestCounts.LOOPS_OPENED, LineKind.LOOP_OPENED)
                 count(DigestCounts.PROMISES_MADE, LineKind.PROMISE_MADE)
-                counts[DigestCounts.OLD_SCREENSHOTS] = shared.firstOrNull { it.kind == LineKind.OLD_SCREENSHOTS }?.count ?: 0
             }
         }
         val date = brief.date.toString()
@@ -130,7 +128,7 @@ object DigestPolicy {
     private val MORNING_ORDER = listOf(
         LineKind.PROMISE_OVERDUE, LineKind.PROMISE_DUE, LineKind.REMINDER, LineKind.LOOP, LineKind.THEIR_PROMISE, LineKind.QUIET, LineKind.SCREENSHOTS_WAITING,
     )
-    private val NIGHT_ORDER = listOf(LineKind.LOOP_OPENED, LineKind.PROMISE_MADE, LineKind.OLD_SCREENSHOTS)
+    private val NIGHT_ORDER = listOf(LineKind.LOOP_OPENED, LineKind.PROMISE_MADE)
 }
 
 /** Reads the digest; the only thing about the memory the fire-time code can reach (D163). Null when there is none or it cannot be opened. */

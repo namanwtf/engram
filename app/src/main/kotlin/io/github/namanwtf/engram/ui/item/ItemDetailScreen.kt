@@ -28,7 +28,6 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.NotificationsNone
-import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -209,24 +208,18 @@ private val margin = BlockDefaults.PageMargin
 private val othersText = setOf(CaptureSource.SHARE, CaptureSource.NOTIFICATION, CaptureSource.CALENDAR, CaptureSource.CLIPBOARD, CaptureSource.LINK, CaptureSource.IMPORT)
 
 /**
- * The ⋮ of the top bar (D280): the actions on the capture itself. "Forget this" is last and in red, and asks first; "Keep this image"
- * (a watcher's screenshot whose image is still there, D190) says in a message what it did.
+ * The ⋮ of the top bar (D280): the actions on the capture itself. "Forget this" is last and in red, and asks first. ("Keep this image"
+ * went with D415: nothing offers to remove an image now.)
  */
 @Composable
 private fun ItemMenu(d: ItemDetail, actions: ItemActions, onEdit: () -> Unit, onForget: () -> Unit, onAtom: (() -> Unit)?) {
     var open by remember { mutableStateOf(false) }
-    val kept = d.image?.kept == true
     Box {
         PageIconButton(Icons.Outlined.MoreVert, stringResource(R.string.item_menu), onClick = { open = true })
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(16.dp)) {
             MenuChoice(stringResource(R.string.action_share), Icons.Outlined.Share) { open = false; actions.share(shareText(d.item)) }
             MenuChoice(stringResource(R.string.item_edit), Icons.Outlined.Edit) { open = false; onEdit() }
             if (onAtom != null) MenuChoice(stringResource(R.string.ai_open_in_atom), Icons.Outlined.AutoAwesome) { open = false; onAtom() }
-            if (canKeepImage(d)) {
-                MenuChoice(stringResource(if (kept) R.string.item_keep_image_off else R.string.shots_keep_image), Icons.Outlined.PushPin) {
-                    open = false; actions.keepImage(d.item.id, !kept)
-                }
-            }
             MenuChoice(stringResource(R.string.item_forget), Icons.Outlined.DeleteOutline, destructive = true) { open = false; onForget() }
         }
     }

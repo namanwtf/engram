@@ -26,11 +26,8 @@
     <string name="item_your_note">Your note</string>
     <string name="item_text">Text</string>
     <string name="item_menu">More options</string>
-    <string name="item_keep_image_off">Stop keeping this image</string>
     <string name="item_others_promises">What others said they would do</string>
     <string name="msg_todo_added">Added to the to-dos</string>
     <string name="msg_todo_saved">To-do saved</string>
     <string name="msg_todo_deleted">To-do deleted</string>
-    <string name="msg_image_kept">Image kept. It is never offered on Old screenshots you may not need.</string>
-    <string name="msg_image_not_kept">Image no longer kept. Once it is old it may be offered on Old screenshots you may not need.</string>
 </resources>

@@ -10,10 +10,8 @@ import io.github.namanwtf.engram.MainActivity
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.brief.BriefKind
 import io.github.namanwtf.engram.core.brief.BriefPoster
-import io.github.namanwtf.engram.core.brief.DigestCounts
 import io.github.namanwtf.engram.core.brief.Notice
 import io.github.namanwtf.engram.remind.Reminders
-import io.github.namanwtf.engram.shots.OldScreenshots
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -92,13 +90,6 @@ class BriefNotifier(private val context: Context) : BriefPoster {
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(true)
                 .setSilent(quiet(now))
-            // the night: old screenshots can go, so "Review" opens part 8's review straight away (it only opens a page; removing asks there)
-            if (notice.kind == BriefKind.NIGHT && (notice.counts[DigestCounts.OLD_SCREENSHOTS] ?: 0) > 0) {
-                val review = PendingIntent.getActivity(
-                    context, BriefAlarms.REQUEST_OLD_SHOTS, OldScreenshots.intent(context), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                )
-                b.addAction(0, context.getString(R.string.brief_action_old_screenshots), review)
-            }
             return b.build()
         }
     }

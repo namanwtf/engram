@@ -16,14 +16,16 @@ import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewAttachment
 import io.github.namanwtf.engram.core.model.NewCapture
+import io.github.namanwtf.engram.core.shots.ScreenshotFolders
 import io.github.namanwtf.engram.core.shots.ShotFiles
 import io.github.namanwtf.engram.shots.ThumbnailMaker
 import io.github.namanwtf.engram.engram
 
 /**
  * Notices new screenshots without polling: a JobScheduler job that Android wakes when the media database changes. It reads only images
- * that live in a "Screenshots" folder and were added after the moment the user switched this source on, and never one taken while
- * Engram showed the backup words ([WordsOnScreen]).
+ * that live in a screenshot folder, wherever the phone keeps it ([ScreenshotFolders], D415), and were added after the moment this
+ * source was switched on, and never one taken while Engram showed the backup words ([WordsOnScreen]). It posts nothing after a
+ * screenshot (D415 removed the "Screenshot kept" offer).
  */
 object ScreenshotWatcher {
     private const val JOB_ID = 4201
@@ -53,7 +55,6 @@ object ScreenshotWatcher {
         prefs.screenshotJobBoot = -1
         prefs.bootSeen = -1
         context.getSystemService(JobScheduler::class.java).cancel(JOB_ID)
-        ShotFollowUp.cancel(context) // an offer still showing goes with the source
     }
 
     /**
@@ -119,41 +120,69 @@ object ScreenshotWatcher {
     fun oldestWaiting(context: Context): Long? = runCatching {
         if (!hasAccess(context)) return null
         val since = context.engram.prefs.lastScreenshotAdded
-        val (where, args) = if (Build.VERSION.SDK_INT >= 29) {
-            "${MediaStore.Images.Media.DATE_ADDED} > ? AND ${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?" to arrayOf(since.toString(), "%/Screenshots/")
-        } else {
-            @Suppress("DEPRECATION") "${MediaStore.Images.Media.DATE_ADDED} > ? AND ${MediaStore.Images.Media.DATA} LIKE ?" to arrayOf(since.toString(), "%/Screenshots/%")
-        }
-        val q = android.os.Bundle().apply {
-            putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION, where)
-            putStringArray(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, args)
+        val q = query(">", since).apply {
             putString(android.content.ContentResolver.QUERY_ARG_SQL_SORT_ORDER, "${MediaStore.Images.Media.DATE_ADDED} ASC")
-            putInt(android.content.ContentResolver.QUERY_ARG_LIMIT, 1)
+            putInt(android.content.ContentResolver.QUERY_ARG_LIMIT, WAITING_LOOK)
         }
-        context.contentResolver.query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.Images.Media.DATE_ADDED), q, null)?.use { c ->
-            if (c.moveToFirst()) c.getLong(0) * 1000 else null
+        context.contentResolver.query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, folderColumns + MediaStore.Images.Media.DATE_ADDED, q, null)?.use { c ->
+            while (c.moveToNext()) if (isScreenshot(c)) return@use c.getLong(FOLDER_COLUMNS) * 1000
+            null
         }
     }.getOrNull()
+
+    /** How many rows whose folder looks like it may be a screenshot folder [oldestWaiting] reads at most before it gives up. */
+    private const val WAITING_LOOK = 50
+
+    /**
+     * The media rows added at or after [since] (seconds; [op] is ">=" or ">") whose folder contains [ScreenshotFolders.HINT]: a broad
+     * question the media database can answer, narrowed to real screenshot folders by [isScreenshot] on each row (D415).
+     */
+    private fun query(op: String, since: Long): android.os.Bundle {
+        val hint = "%${ScreenshotFolders.HINT}%"
+        val (where, args) = if (Build.VERSION.SDK_INT >= 29) {
+            "${MediaStore.Images.Media.DATE_ADDED} $op ? AND (${MediaStore.Images.Media.RELATIVE_PATH} LIKE ? OR ${MediaStore.Images.Media.BUCKET_DISPLAY_NAME} LIKE ?)" to
+                arrayOf(since.toString(), hint, hint)
+        } else {
+            @Suppress("DEPRECATION")
+            "${MediaStore.Images.Media.DATE_ADDED} $op ? AND (${MediaStore.Images.Media.DATA} LIKE ? OR ${MediaStore.Images.Media.BUCKET_DISPLAY_NAME} LIKE ?)" to
+                arrayOf(since.toString(), hint, hint)
+        }
+        return android.os.Bundle().apply {
+            putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION, where)
+            putStringArray(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, args)
+        }
+    }
+
+    /** The columns that say a row's folder, first in every query here: RELATIVE_PATH (or DATA before Android 10) and the folder's name. */
+    @Suppress("DEPRECATION")
+    private val folderColumns: Array<String> =
+        arrayOf(if (Build.VERSION.SDK_INT >= 29) MediaStore.Images.Media.RELATIVE_PATH else MediaStore.Images.Media.DATA, MediaStore.Images.Media.BUCKET_DISPLAY_NAME)
+    private const val FOLDER_COLUMNS = 2
+
+    private fun isScreenshot(c: android.database.Cursor): Boolean {
+        val path = c.getString(0)
+        val bucket = c.getString(1)
+        return if (Build.VERSION.SDK_INT >= 29) ScreenshotFolders.matches(relativePath = path, bucket = bucket)
+        else ScreenshotFolders.matches(relativePath = null, bucket = bucket, dataPath = path)
+    }
 
     /** Reads new screenshots and seals them into the inbox. Returns how many were taken. */
     fun scan(context: Context): Int {
         if (!context.engram.prefs.sourceOn(CaptureSource.SCREENSHOT.wire, false) || !hasAccess(context)) return 0
         val prefs = context.engram.prefs
         val since = prefs.lastScreenshotAdded
-        val projection = arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.DATE_ADDED, MediaStore.Images.Media.MIME_TYPE, MediaStore.Images.Media.DISPLAY_NAME)
-        val (where, args) = if (Build.VERSION.SDK_INT >= 29) {
-            "${MediaStore.Images.Media.DATE_ADDED} >= ? AND ${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?" to arrayOf(since.toString(), "%/Screenshots/")
-        } else {
-            @Suppress("DEPRECATION") "${MediaStore.Images.Media.DATE_ADDED} >= ? AND ${MediaStore.Images.Media.DATA} LIKE ?" to arrayOf(since.toString(), "%/Screenshots/%")
+        val projection = folderColumns + arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.DATE_ADDED, MediaStore.Images.Media.MIME_TYPE)
+        val q = query(">=", since).apply {
+            putString(android.content.ContentResolver.QUERY_ARG_SQL_SORT_ORDER, "${MediaStore.Images.Media.DATE_ADDED} ASC, ${MediaStore.Images.Media._ID} ASC")
         }
         var taken = 0
-        var offer: Triple<String, Long, Long>? = null // the newest screenshot kept in this run: key, media row, when it was taken
         var newest = since
         var newestId = prefs.lastScreenshotId
-        context.contentResolver.query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, projection, where, args, "${MediaStore.Images.Media.DATE_ADDED} ASC")?.use { c ->
+        context.contentResolver.query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, projection, q, null)?.use { c ->
             while (c.moveToNext()) {
-                val id = c.getLong(0)
-                val added = c.getLong(1)
+                if (!isScreenshot(c)) continue // a folder whose name only contains "screen" (a screen recorder's): not a screenshot
+                val id = c.getLong(FOLDER_COLUMNS)
+                val added = c.getLong(FOLDER_COLUMNS + 1)
                 // the same second can hold several shots: skip only those already taken
                 if (added == since && id <= prefs.lastScreenshotId) continue
                 // taken while the backup words were on screen (or just after): never filed into the memory, skipped for good (D100)
@@ -170,18 +199,18 @@ object ScreenshotWatcher {
                 run {
                     // its small preview is made now, from the bytes already read (D192): when the full image goes later, this stays
                     val preview = ThumbnailMaker.makeOrNull(bytes)?.let { NewAttachment(ShotFiles.THUMB, it.mime, it.bytes) }
-                    // a name of its own, so a note written for it in the next seconds can join it (D320); random, it says nothing
+                    // a name of its own, so a note written for it can join it (D320); random, it says nothing
                     val key = newKey()
                     val o = Capturer.submit(
                         context,
                         NewCapture(
                             CaptureSource.SCREENSHOT, ItemKind.SCREENSHOT, text = "", createdAt = added * 1000,
-                            attachments = listOfNotNull(NewAttachment(ShotFiles.IMAGE, c.getString(2) ?: "image/png", bytes), preview), actor = "screenshot",
+                            attachments = listOfNotNull(NewAttachment(ShotFiles.IMAGE, c.getString(FOLDER_COLUMNS + 2) ?: "image/png", bytes), preview), actor = "screenshot",
                             sourceKey = key,
                         ),
                     )
                     if (o is Capturer.Outcome.Failed) break // try again at the next change: the watermark stays before this one
-                    if (o == Capturer.Outcome.Saved) { taken++; offer = Triple(key, id, added * 1000) }
+                    if (o == Capturer.Outcome.Saved) taken++
                 }
                 if (added > newest || (added == newest && id > newestId)) { newest = added; newestId = id }
             }
@@ -191,8 +220,6 @@ object ScreenshotWatcher {
             prefs.lastScreenshotAdded = newest
             prefs.lastScreenshotId = newestId
         }
-        // "Screenshot kept", with Add a note and Add voice, for the newest one only (D321); it checks the switch and the source itself
-        offer?.let { (key, id, at) -> runCatching { ShotFollowUp.offer(context, key, id, at) } }
         return taken
     }
 

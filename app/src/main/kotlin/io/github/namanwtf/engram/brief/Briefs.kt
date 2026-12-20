@@ -6,10 +6,8 @@ import io.github.namanwtf.engram.extras.Extras
 import io.github.namanwtf.engram.core.brief.BriefFeeds
 import io.github.namanwtf.engram.core.brief.BriefSettings
 import io.github.namanwtf.engram.core.brief.DayHeadlines
-import io.github.namanwtf.engram.core.brief.OldShots
 import io.github.namanwtf.engram.core.brief.OpenLoopsFeed
 import io.github.namanwtf.engram.core.brief.ShotsBacklog
-import io.github.namanwtf.engram.shots.Shots
 import io.github.namanwtf.engram.core.brief.DigestCalendar
 import io.github.namanwtf.engram.core.brief.DigestKeeper
 import io.github.namanwtf.engram.core.brief.DigestMaker
@@ -41,13 +39,11 @@ object Briefs {
     fun attach(context: Context, store: MemoryStore, recompute: () -> Unit) =
         DigestKeeper.attach(store, BriefDigests.of(context), onForget = { cancelShown(context) }, recompute = recompute)
 
-    /** What the briefs read from the other parts (D165): open loops, the day's sentence, the screenshot backlog, old screenshots. */
+    /** What the briefs read from the other parts (D165): open loops, the day's sentence, the screenshot backlog. */
     fun feeds(context: Context, store: MemoryStore) = BriefFeeds(
         loops = OpenLoopsFeed(store),
         day = DayHeadlines(store, ResourcePhrases(context.resources)),
         backlog = ShotsBacklog(store),
-        // the same importance as the review screen, so the number said is the number of tiles shown (D190)
-        oldShots = OldShots(store, Shots.importance(context)),
     )
 
     /**

@@ -157,12 +157,6 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
 
     override fun retry() { c.changed() }
 
-    /** "Keep this image" on a screenshot (D190): never offered for removal while it is set; off again lets it be offered when old. */
-    override fun keepImage(id: String, keep: Boolean) {
-        // said in words: from the page's menu (D280) nothing else shows that it took
-        scope.launch { c.changeAndSay(if (keep) R.string.msg_image_kept else R.string.msg_image_not_kept, R.string.msg_action_failed) { ImageExpiry(this).keep(listOf(id), keep) } }
-    }
-
     /**
      * Runs a blocking model call on the IO pool (it may wait minutes for the model lock while the other kind of model runs, which
      * must not hold a thread of the shared Default pool). [block] gets a stop check that turns true when this coroutine is cancelled;

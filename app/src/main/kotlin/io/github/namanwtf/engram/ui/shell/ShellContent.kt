@@ -103,7 +103,6 @@ private fun BriefPane(models: SessionModels, nav: NavState, top: Detail.Brief, s
 /** A page a brief's line names ([io.github.namanwtf.engram.core.brief.Pages]). */
 private fun pageOf(page: String): SettingsPage = when (page) {
     Pages.BACKUP -> SettingsPage.BACKUP
-    Pages.OLD_SCREENSHOTS -> io.github.namanwtf.engram.shots.OldScreenshots.PAGE
     Pages.SCREENSHOTS -> SettingsPage.SCREENSHOTS
     else -> SettingsPage.SETUP
 }

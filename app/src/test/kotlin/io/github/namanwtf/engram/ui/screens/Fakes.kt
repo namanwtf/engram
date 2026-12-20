@@ -205,10 +205,8 @@ object Fakes {
     /** For you's newest captures (D271): [feed] with the flight as a screenshot, and the dinner booking. */
     val latest = (feed.map { if (it.id == flight.id) flightShot else it } + dinner).sortedByDescending { it.createdAt }
 
-    /** The previews of three old screenshots, for the suggestion to review them (D273). */
-    val oldShotThumbs = listOf("t-1", "t-2", "t-3")
 
-    val pictures = PictureLoader { id, _ -> if (id == "a-shot" || id == "t-2") picture(0) else picture(1) }
+    val pictures = PictureLoader { id, _ -> if (id == "a-shot") picture(0) else picture(1) }
 }
 
 /** Does nothing: the screenshots only draw. */

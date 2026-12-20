@@ -88,8 +88,6 @@ class AppController(val app: EngramApp, val scope: CoroutineScope) {
     /** An item to open once the memory is open (a reminder's notification was tapped). Only an id. */
     val pendingOpen = MutableStateFlow<String?>(null)
 
-    /** A Settings page to open once the memory is open (the night review's link to the old screenshots). */
-    val pendingPage = MutableStateFlow<io.github.namanwtf.engram.ui.settings.SettingsPage?>(null)
     /** A brief to open once the memory is open (its notification was tapped): its kind's wire name and its date only. */
     val pendingBrief = MutableStateFlow<PendingBrief?>(null)
 

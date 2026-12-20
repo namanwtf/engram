@@ -265,7 +265,7 @@
     <string name="action_not_now">Not now</string>
     <string name="action_open_settings">Open settings</string>
     <string name="photo_explain_title">Let Engram see your screenshots?</string>
-    <string name="photo_explain_body">To notice new screenshots, Android has to let Engram read the photos on this phone. Engram looks only at images in the Screenshots folder that are taken after you switch this on, and keeps them encrypted on this phone. Nothing is sent anywhere. Android asks next.</string>
+    <string name="photo_explain_body">To notice new screenshots, Android has to let Engram read the photos on this phone. Engram looks only at images in a screenshot folder that are taken from then on, and keeps them encrypted on this phone. Nothing is sent anywhere. Android asks next.</string>
     <string name="photo_settings_title">Photo access is blocked</string>
     <string name="photo_settings_body">Android will not ask again. To keep screenshots, open the settings of Engram, choose Permissions, then Photos, and allow access to all photos. Then switch this on again.</string>
     <string name="msg_photo_denied">Screenshots stay off: Engram needs access to your photos to see them.</string>

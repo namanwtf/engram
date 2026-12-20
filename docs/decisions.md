@@ -3272,3 +3272,50 @@ on Atom's own settings. Engram cannot see what happens after that."; and every s
 Nothing in the code changes. Personal and work material are treated alike here; the owner decides per item by tapping or not.
 Outside the AI features, text also leaves Engram through the plain "Share" and through a Cosmos Link app the owner has granted
 read access (D25, D30), which may then send it where it likes; neither is changed here.
+
+## 2026-12-20 (screenshots kept by default, from every folder, with nothing after)
+
+**D415. Every screenshot is kept, from any screenshot folder; nothing is posted after one and nothing offers to delete one
+(plan section 7).** This removes features; it does not skip or quarantine any test. Each test that goes, goes with the feature it
+tested. What changes:
+- **Kept by default.** The screenshots source no longer waits for its own switch: once Android allows photo access, it switches
+  itself on, from that moment on (older screenshots are not read in), at the next unlock or on coming back to Engram
+  (`SourceSwitches.keepScreenshotsByDefault`, rule `ScreenshotsByDefault.switchOn`, tested). It never overrides a choice: a
+  consent that was ever recorded (the person switched it off, or a restore kept it off) stays as it is
+  (`CaptureConsents.isSet`, tested). The consent's detail says it was kept by default. The switch in Settings > Sources still turns it
+  off. An install that already allowed photo access and never touched the switch is switched on at its next unlock.
+- **Any screenshot folder.** The watcher used to read only `RELATIVE_PATH LIKE '%/Screenshots/'`, which misses a folder at the top
+  of the storage, "Screenshot" and "Screen capture" folders and a folder per app inside one. `ScreenshotFolders` (`:core`, tested
+  on the JVM) decides from any of the three forms the media database gives: a folder of `RELATIVE_PATH` ("DCIM/Screenshots/",
+  Samsung, Xiaomi, OnePlus; "Pictures/Screenshots/", Pixel, Honor's MagicOS, Huawei; "Screenshots/"), the folder's own name
+  (`BUCKET_DISPLAY_NAME`), or, before Android 10, a folder of the file's path. Names are compared without case, spaces, "_", "-"
+  or ".": screenshots, screenshot, screen capture(s), screencaps. The query asks for folders containing "screen" and each row is
+  matched, so a "Screen Recorder" folder is not read. A file's own name never counts (a chat app's copy of a screenshot someone sent
+  is not this phone's screenshot). `ScreenshotFoldersInstrumentedTest` (API 34) inserts pictures in five folders and expects three;
+  compiled here, not run (no emulator).
+- **Nothing after a screenshot (replaces D321, and the notification parts of D322).** `ShotFollowUp`, its high-importance channel
+  "After a screenshot", the switch "Offer a note after a screenshot" (`AppPrefs.shotFollowUp`) and `ShotFollowUpInstrumentedTest`
+  are removed, as a feature, not as a skipped test. At start, an older install's channel (`after_screenshot`) is deleted and the
+  two settings nothing reads are dropped (`AppPrefs.dropRemoved`). The pill's screenshot mode (`QuickCaptureActivity.forScreenshot`,
+  D322, D325) and the joining of a note to its screenshot (D320) stay in the code, with their tests and picture, but nothing opens
+  that mode now.
+- **No removal offers (replaces D190's review and setting, D193's removal from the app, D194 and D273).** Gone: Settings >
+  Screenshots' "Old images" choice (30, 60, 90 days or never) and its count, the page "Old screenshots you may not need" (`SettingsPage.OLD_SCREENSHOTS`,
+  `OldScreenshots`, its intent and route, `ShotPreviewWork.forReview`), Home's suggestion "23 old screenshots you may not need"
+  (`Suggestion.OLD_SHOTS`, its "Not now"), the night review's line and count "n old screenshots can go" with its notification button
+  ("Review") and the brief's "To tidy" section (`LineKind.OLD_SCREENSHOTS`, `WhyKind.OLD_IMAGES`, `OldShotsFeed`,
+  `DigestCounts.OLD_SCREENSHOTS`), `Shots.importance`, and "Keep this image" on an item (a mark that only mattered to the review).
+  A digest sealed before this with an old-screenshots count is read as before; that count is no longer said. Settings > Screenshots
+  now holds only the reading of their text, with a line saying every screenshot is kept and nothing is offered for deletion.
+  An image removed before this still shows "Image removed on <date>; text kept". `ImageExpiry`, `ExpiryCandidates` and the
+  importance rules stay in `:core` with their tests, unused by the app, for the retention rule of the plan (section 1), which will
+  use or replace them; schema 8's `image_expiry` table and export format 1 are unchanged.
+- **Hiding Engram from screenshots stays an option, off by default (D261), checked, unchanged.** `FLAG_SECURE` is set whatever the
+  switch says only where backup words or a passphrase are typed (restore, recovery, keeping a 0.1.0 memory's words, the export
+  phrase), on the Cosmos Link approval screen (`LinkApprovalActivity`), and on the dialog that confirms another app's request
+  (Settings > Other apps, D101). The Backup page still allows screenshots while it shows the words (D100). The last two differ from
+  the plan's "only on the fields that show backup words or a passphrase": the approval screen stays secure by the owner's review of
+  the plan; the confirmation dialog and the Backup page are left as they are and named here for the owner to decide.
+Not checked without a phone: the folders MagicOS really uses on the owner's phone (the matcher takes any screenshot folder, so a
+new path only needs its name), that the old channel disappears from Android's notification settings after the update, and that the
+source switches itself on at the first unlock after photo access is allowed in Android's settings.

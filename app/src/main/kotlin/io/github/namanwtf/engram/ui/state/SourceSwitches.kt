@@ -91,7 +91,7 @@ class SourceSwitches(private val c: AppController) {
 
     /** The Activity is in front again: a flow that sent the person to a settings page looks at the access now. */
     fun onHostResumed() {
-        val (source, flow) = current ?: run { resumePending(); return }
+        val (source, flow) = current ?: run { resumePending(); keepScreenshotsByDefault(); return }
         val before = flow.step
         flow.onResumed(SourceAccess.stageGranted(c.app, source, stage), SourceAccess.restrictedPossible(c.app, source))
         if (flow.step != before) publish()
@@ -213,9 +213,35 @@ class SourceSwitches(private val c: AppController) {
     /** The memory opened: finish a switch that was allowed while it was locked, and read the calendar (a source that is off reads nothing). */
     fun onUnlocked() {
         resumePending()
+        keepScreenshotsByDefault()
         syncCalendar()
         refreshLocal(throttled = false)
     }
+
+    // ---- screenshots, kept by default (D415) -----------------------------------------------------------------------------------
+
+    /**
+     * Screenshots are kept by default (D415): once Android allows photo access, the screenshots source is switched on, with no question
+     * of its own, from that moment on (older screenshots are not read in). Never against a choice: a source the person switched off,
+     * or one a restored backup kept off, has its consent recorded and stays as it is. Looked at when the memory opens and when Engram
+     * comes back to the front (access may have been allowed in Android's settings meanwhile). Needs the open memory.
+     */
+    fun keepScreenshotsByDefault() {
+        val source = CaptureSource.SCREENSHOT
+        if (c.vault.session == null || current?.first == source || c.prefs.sourceOn(source.wire, false)) return
+        if (!SourceAccess.granted(c.app, source)) return
+        if (!switchingOnByDefault.compareAndSet(false, true)) return // the memory opening and the return to the front can come together
+        c.scope.launch {
+            try {
+                val recorded = c.store { consents.isSet(source.wire) } ?: return@launch
+                if (ScreenshotsByDefault.switchOn(c.prefs.sourceOn(source.wire, false), SourceAccess.granted(c.app, source), recorded)) {
+                    apply(source, true, ScreenshotsByDefault.DETAIL)
+                }
+            } finally { switchingOnByDefault.set(false) }
+        }
+    }
+
+    private val switchingOnByDefault = java.util.concurrent.atomic.AtomicBoolean(false)
 
     // ---- calls and places (D140, D141) ---------------------------------------------------------------------------------------
 
@@ -252,4 +278,13 @@ class SourceSwitches(private val c: AppController) {
             if (r != null) c.changed()
         }
     }
+}
+
+/** When the screenshots source switches itself on (D415), as a plain rule (tested on the JVM). */
+internal object ScreenshotsByDefault {
+    /** What the consent record says of a source switched on this way. */
+    const val DETAIL = "kept by default once photo access was allowed (D415)"
+
+    /** Off now, Android allows photo access, and no choice about it was ever recorded (switched off, or kept off by a restore). */
+    fun switchOn(sourceOn: Boolean, accessGranted: Boolean, consentRecorded: Boolean): Boolean = !sourceOn && accessGranted && !consentRecorded
 }

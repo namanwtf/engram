@@ -56,14 +56,6 @@ class AppPrefs(context: Context) {
         get() = p.getLong("last_screenshot_id", -1L)
         set(v) { p.edit().putLong("last_screenshot_id", v).apply() }
 
-    /**
-     * "Offer a note after a screenshot" (D321): a quiet notification for 20 seconds after each screenshot kept, with "Add a note" and
-     * "Add voice". On unless the person switches it off; it only ever shows while the screenshots source is on.
-     */
-    var shotFollowUp: Boolean
-        get() = p.getBoolean("shot_follow_up", true)
-        set(v) { p.edit().putBoolean("shot_follow_up", v).apply() }
-
     var lastScreenshotAdded: Long
         get() = p.getLong("last_screenshot_added", 0L)
         set(v) { p.edit().putLong("last_screenshot_added", v).apply() }
@@ -138,11 +130,6 @@ class AppPrefs(context: Context) {
     var mattersCardSnoozedUntil: Long
         get() = p.getLong("matters_card_snoozed_until", 0L)
         set(v) { p.edit().putLong("matters_card_snoozed_until", v).apply() }
-
-    /** "Not now" on the Home suggestion "23 old screenshots you may not need" holds until this time (D273). */
-    var oldShotsCardSnoozedUntil: Long
-        get() = p.getLong("old_shots_card_snoozed_until", 0L)
-        set(v) { p.edit().putLong("old_shots_card_snoozed_until", v).apply() }
 
     /** The one-time note before the first "Open in Atom" (Atom may use a cloud model, by its own settings) has been seen. */
     var openInAtomNoteSeen: Boolean
@@ -222,8 +209,14 @@ class AppPrefs(context: Context) {
 
     fun clear() { p.edit().clear().apply() }
 
+    /** The values of what D415 removed (the offer after a screenshot, "Not now" on old screenshots): nothing reads them any more. */
+    fun dropRemoved() {
+        if (REMOVED.any(p::contains)) p.edit().apply { REMOVED.forEach { remove(it) } }.apply()
+    }
+
     companion object {
         private const val KEY_HIDE = "hide_in_screenshots"
+        private val REMOVED = listOf("shot_follow_up", "old_shots_card_snoozed_until")
 
         /** "Hide Engram in screenshots and recent apps" for a person who never used the switch: off (D261). */
         const val HIDE_DEFAULT = false

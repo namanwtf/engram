@@ -7,8 +7,6 @@ import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
 import io.github.namanwtf.engram.EngramApp
-import io.github.namanwtf.engram.core.shots.ExpiryCandidates
-import io.github.namanwtf.engram.core.shots.ImageImportance
 import io.github.namanwtf.engram.core.shots.PreviewResult
 import io.github.namanwtf.engram.core.shots.ShotPreviews
 import io.github.namanwtf.engram.core.store.MemoryStore
@@ -17,16 +15,11 @@ import io.github.namanwtf.engram.vault.Session
 /**
  * Makes the previews of screenshots that have none (D192): those kept before previews existed, and any whose preview could not be made
  * when it was taken. Newest first. Needs the open memory (the images are encrypted), so it runs from [ShotsJobService] while the phone
- * charges and Engram is open, or for a bounded few when the old-screenshot review opens ([forReview]). A picture that cannot be decoded
+ * charges and Engram is open. A picture that cannot be decoded
  * at all is remembered ([ShotPreviews.markUndecodable]) and keeps its full image; any other failure is tried again later.
  */
 object ShotPreviewWork {
     private const val BATCH = 20
-
-    /** At most this many previews are made when the review opens, in the foreground ... */
-    const val REVIEW_PREVIEWS = 48
-    /** ... and for at most this long, so the review opens quickly; the rest are made while the phone charges or at the next visit. */
-    private const val REVIEW_BUDGET_MS = 8_000L
 
     /** What came of one screenshot. */
     enum class Done { MADE, UNDECODABLE, RETRY_LATER }
@@ -44,23 +37,6 @@ object ShotPreviewWork {
                 if (makeOne(app, s, itemId, imageId) == Done.RETRY_LATER) later += itemId
             }
         }
-    }
-
-    /**
-     * When "Old screenshots you may not need" opens: makes the previews of the old screenshots that would be offered but have none yet,
-     * at most [REVIEW_PREVIEWS] and for a few seconds, so each one can be seen before it is offered (a screenshot without a preview is
-     * never offered). Returns how many were made.
-     */
-    fun forReview(app: EngramApp, importance: ImageImportance, shouldStop: () -> Boolean = { false }): Int {
-        val s = app.vault.session ?: return 0
-        val until = System.currentTimeMillis() + REVIEW_BUDGET_MS
-        val wanted = onStore(app, s) { ExpiryCandidates(this, importance).needingPreview(now(), REVIEW_PREVIEWS) } ?: return 0
-        var made = 0
-        for ((itemId, imageId) in wanted) {
-            if (shouldStop() || app.vault.session !== s || System.currentTimeMillis() > until) break
-            if (makeOne(app, s, itemId, imageId) == Done.MADE) made++
-        }
-        return made
     }
 
     /**

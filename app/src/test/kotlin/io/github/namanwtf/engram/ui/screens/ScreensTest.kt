@@ -42,7 +42,6 @@ import io.github.namanwtf.engram.ui.state.BackupView
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.ui.state.FeedFilter
 import io.github.namanwtf.engram.ui.state.HomeState
-import io.github.namanwtf.engram.ui.state.OldShotsHint
 import io.github.namanwtf.engram.ui.state.HomeTab
 import io.github.namanwtf.engram.ui.state.ItemDetail
 import io.github.namanwtf.engram.ui.state.ItemLoad
@@ -139,7 +138,7 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
     private val full = HomeState(
         loaded = true, cards = Fakes.cards, dates = listOf(Fakes.dinnerDate) + Fakes.dates, promises = Fakes.promises, loops = Fakes.loops, feed = Fakes.feed,
         feedEnd = true, tiles = Fakes.tiles, ranked = Fakes.ranked, latest = Fakes.latest,
-        sources = mapOf(Fakes.flight.id to Fakes.flightShot), oldShots = OldShotsHint(23, Fakes.oldShotThumbs),
+        sources = mapOf(Fakes.flight.id to Fakes.flightShot),
     )
 
     @Composable

@@ -13,6 +13,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -87,18 +88,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.ui.semantics.Role
-import io.github.namanwtf.engram.core.brief.OLD_SHOTS_CAP
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.ui.common.displaySummary
 import io.github.namanwtf.engram.ui.common.shownSnippet
 import io.github.namanwtf.engram.ui.common.sentenceStart
-import io.github.namanwtf.engram.ui.state.OldShotsHint
 import io.github.namanwtf.engram.ui.state.Suggestion
 import io.github.namanwtf.engram.ui.state.pickSuggestion
 import top.yukonga.miuix.kmp.basic.Card
@@ -200,10 +197,6 @@ interface HomeActions {
     fun healthNormal(p: HealthProblem.Quiet) {}
     fun healthLeave(p: HealthProblem.TextFailed) {}
 
-    // old screenshots to clear, the suggestion (D273): the review opens; "Not now" puts it away
-    fun openOldShots() {}
-    fun dismissOldShots() {}
-
     // what matters (D170 to D173)
     fun feedback(r: Ranked, signal: Signal) {}
     fun openMatters() {}
@@ -287,8 +280,6 @@ fun HomeScreen(
         override fun feedback(r: Ranked, signal: Signal) = home.feedback(r, signal)
         override fun openMatters() = onOpenMatters()
         override fun dismissMatters() = home.dismissMattersCard()
-        override fun openOldShots() = onOpenPage(SettingsPage.OLD_SCREENSHOTS)
-        override fun dismissOldShots() = home.dismissOldShots()
     }
     val homeSetup = HomeSetup(
         progress = if (setup.cardShown) SetupGuide.progress(setup.steps) else null,
@@ -442,7 +433,7 @@ private fun ForYou(state: HomeState, backupCard: Boolean, selectedItemId: String
     val pad = Modifier.padding(horizontal = pageMargin)
     // one suggestion at a time, the most useful (D270)
     val suggestion = if (!state.loaded) null else pickSuggestion(
-        problem = setup.problem != null, backup = backupCard, setup = setup.progress != null, oldShots = state.oldShots != null,
+        problem = setup.problem != null, backup = backupCard, setup = setup.progress != null,
         namePlace = naming != null && local != null, matters = state.mattersCard,
     )
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = Spacing.s, bottom = barClearance()), verticalArrangement = Arrangement.spacedBy(BlockDefaults.Gap)) {
@@ -470,7 +461,6 @@ private fun ForYou(state: HomeState, backupCard: Boolean, selectedItemId: String
                             dismissLabel = stringResource(R.string.home_setup_dismiss), onDismiss = actions::dismissSetup, icon = Icons.Outlined.Checklist, modifier = pad,
                         )
                     }
-                    Suggestion.OLD_SHOTS -> state.oldShots?.let { OldShotsCard(it, actions, pad) }
                     Suggestion.NAME_PLACE -> if (naming != null && local != null) {
                         Box(pad) { NamePlaceCard(naming, onName = { name, label -> local.namePlace(naming.anchorItemId, name, label) }, onIgnore = { local.ignorePlace(naming.anchorItemId) }) }
                     }
@@ -567,40 +557,6 @@ private fun MoreRow(text: String, open: Boolean, onClick: () -> Unit) {
     ) {
         MiuixText(text, fontSize = 15.sp, color = MiuixTheme.colorScheme.primary, modifier = Modifier.weight(1f).padding(vertical = 12.dp))
         Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, contentDescription = null, tint = MiuixTheme.colorScheme.primary)
-    }
-}
-
-/**
- * "23 old screenshots you may not need" (D273): the review of old screenshots (D190) as the one suggestion, with up to three of their
- * previews overlapping on the right. "Not now" puts it away for two weeks; "Review" opens the review, where nothing goes without a tap.
- */
-@Composable
-private fun OldShotsCard(hint: OldShotsHint, actions: HomeActions, modifier: Modifier) {
-    val count = if (hint.count >= OLD_SHOTS_CAP) stringResource(R.string.home_old_shots_many, OLD_SHOTS_CAP)
-    else pluralStringResource(R.plurals.home_old_shots, hint.count, hint.count)
-    SuggestionCard(
-        title = stringResource(R.string.home_old_shots_line, count), body = null, emphasis = count,
-        actionLabel = stringResource(R.string.home_old_shots_review), onAction = actions::openOldShots,
-        dismissLabel = stringResource(R.string.action_not_now), onDismiss = actions::dismissOldShots,
-        dismissDescription = stringResource(R.string.home_old_shots_dismiss), modifier = modifier,
-        pictures = if (hint.thumbs.isEmpty()) null else ({ OverlappingPictures(hint.thumbs) }),
-    )
-}
-
-/** Up to three small previews, each a little over the one before and a little lower or higher, as on a desk. */
-@Composable
-private fun OverlappingPictures(ids: List<String>) {
-    val shown = ids.take(3)
-    val w = 58.dp
-    val step = 30.dp
-    Box(Modifier.size(width = w + step * (shown.size - 1), height = 86.dp)) {
-        shown.forEachIndexed { i, id ->
-            AttachmentPicture(
-                id, maxPx = 200, contentDescription = null,
-                modifier = Modifier.offset(x = step * i, y = if (i % 2 == 0) 0.dp else 10.dp).size(width = w, height = 76.dp)
-                    .clip(RoundedCornerShape(10.dp)).border(2.dp, MiuixTheme.colorScheme.surfaceContainer, RoundedCornerShape(10.dp)),
-            )
-        }
     }
 }
 

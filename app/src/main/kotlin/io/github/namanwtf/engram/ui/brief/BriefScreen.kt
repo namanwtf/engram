@@ -132,7 +132,6 @@ private val MORNING_SECTIONS = listOf(
 private val NIGHT_SECTIONS = listOf(
     R.string.brief_section_day to setOf(LineKind.DAY),
     R.string.brief_section_confirm to setOf(LineKind.LOOP_OPENED, LineKind.PROMISE_MADE),
-    R.string.brief_section_tidy to setOf(LineKind.OLD_SCREENSHOTS),
     R.string.brief_section_tomorrow to setOf(LineKind.TOMORROW_EVENT),
 )
 

@@ -62,7 +62,7 @@ class BriefPerformanceTest {
             val db = JdbcSqlDb(file)
             var now = 0L
             val store = MemoryStore(db, VaultKeys(VaultKeys.newMasterKey()), MemoryBlobStore(), HashingEmbedder(), RuleExtractor, { now }, zone)
-            val feeds = BriefFeeds(OpenLoopsFeed(store), DayHeadlines(store), { io.github.namanwtf.engram.core.shots.Backlog(3, 1, null) }, { 23 })
+            val feeds = BriefFeeds(OpenLoopsFeed(store), DayHeadlines(store), { io.github.namanwtf.engram.core.shots.Backlog(3, 1, null) })
             val briefs = BriefAssembler(store, feeds)
             val maker = DigestMaker(store, feeds)
             // the last two weeks, newest first, each seeing only its own past ([forgetAfter]): every sample has about two years behind it

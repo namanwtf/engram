@@ -224,7 +224,6 @@ object DayFakes {
         row(LineKind.DAY, "d", "At Home and Work. Met Riya and Arjun. 2 calls, 1 missed. 1 promise.", "What Engram kept today", WhyKind.CALENDAR),
         row(LineKind.LOOP_OPENED, "o1", "Reply to Riya: Are we still on for Friday dinner?", "Started today: is it right?", WhyKind.CALENDAR, LineRef.Loop("loop-1", "d-n1"), listOf(Fix.DONE, Fix.NOT_A_LOOP)),
         row(LineKind.PROMISE_MADE, "m1", "You promised: send the deck", "Started today: is it right?", WhyKind.CALENDAR, LineRef.Promise("d-k1", "d-n1"), listOf(Fix.DONE, Fix.NOT_A_LOOP)),
-        row(LineKind.OLD_SCREENSHOTS, "s", "12 old screenshots can go", "Old screenshots nothing keeps: not from an important person, no reminder", WhyKind.CALENDAR, LineRef.Page("screenshots")),
         row(LineKind.TOMORROW_EVENT, "t1", "Tomorrow 07:15 Train to Mysore", "In your calendar", WhyKind.CALENDAR, LineRef.Item(shot.id)),
     )
     val night = BriefLoad.Ready(Brief(BriefKind.NIGHT, date, Fakes.clock.millis(), nightRows.map { it.line }), nightRows)

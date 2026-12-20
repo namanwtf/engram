@@ -9,7 +9,7 @@ class SnoozeTest {
     private val now = 1_700_000_000_000L
     private val day = 24 * 3_600_000L
 
-    private val lengths = listOf(SETUP_CARD_SNOOZE_MS, BACKUP_CARD_SNOOZE_MS, OLD_SHOTS_CARD_SNOOZE_MS, MATTERS_CARD_SNOOZE_MS)
+    private val lengths = listOf(SETUP_CARD_SNOOZE_MS, BACKUP_CARD_SNOOZE_MS, MATTERS_CARD_SNOOZE_MS)
 
     @Test fun holdsFromTheTapUntilItsEnd() {
         for (length in lengths) {

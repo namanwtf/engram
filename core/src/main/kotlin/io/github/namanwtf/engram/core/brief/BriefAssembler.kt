@@ -169,8 +169,6 @@ class BriefAssembler(private val store: MemoryStore, private val feeds: BriefFee
                 sensitive = item?.sensitivity == Sensitivity.SENSITIVE, candidate = Candidates.ofPromise(c, item, who),
             )
         }
-        val old = feeds.oldShots.count(ctx.now)
-        if (old > 0) out += BriefLine(LineKind.OLD_SCREENSHOTS, "old_screenshots", "", Why(WhyKind.OLD_IMAGES), count = old, ref = LineRef.Page(Pages.OLD_SCREENSHOTS))
         // tomorrow's first event
         val (tFrom, tTo) = window(ctx.date.plusDays(1), ctx.zone)
         (ctx.tomorrowEvents ?: eventsBetween(tFrom, tTo)).firstOrNull()?.let { out += eventLine(LineKind.TOMORROW_EVENT, it) }

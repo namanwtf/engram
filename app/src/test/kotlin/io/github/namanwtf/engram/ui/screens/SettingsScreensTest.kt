@@ -144,7 +144,7 @@ class SettingsScreensTest(private val device: ScreensTest.Device, private val da
     }
 
     @Test fun screenshots() = shoot("settings-screenshots") {
-        ScreenshotsContent(SettingsFakes.shots, reading = false, actions = object : ShotsActions {}, onBack = {}, onOpenReview = {})
+        ScreenshotsContent(SettingsFakes.shots, reading = false, actions = object : ShotsActions {}, onBack = {})
     }
 
     @Test fun briefs() = shoot("settings-briefs") {

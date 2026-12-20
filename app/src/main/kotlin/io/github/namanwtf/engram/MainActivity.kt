@@ -35,8 +35,9 @@ import io.github.namanwtf.engram.voice.MicSource
 
 /**
  * The one screen of the app. A FragmentActivity because the biometric prompt needs one. While "Hide Engram in screenshots and recent
- * apps" is on (the default, D101) everything it shows is behind FLAG_SECURE, so the recents thumbnail is blank and screenshots and screen
- * recording are blocked; the Backup screen lifts it while the words are shown (D100). It ignores touches while another window covers it
+ * apps" is on (off unless the person turns it on, D261) everything it shows is behind FLAG_SECURE, so the recents thumbnail is blank and
+ * screenshots and screen recording are blocked; the Backup screen lifts it while the words are shown (D100). A field where the backup
+ * words or the export phrase are typed is secure whatever the switch says (D106, D415). It ignores touches while another window covers it
  * and asks Android to hide overlay windows (API 31+), since its Settings confirm things other apps asked for.
  */
 class MainActivity : FragmentActivity(), EngramHost {
@@ -106,11 +107,6 @@ class MainActivity : FragmentActivity(), EngramHost {
 
     /** A reminder's notification was tapped: the item opens once the memory is open (the id is all the intent carries). */
     private fun openFromReminder(intent: Intent?) {
-        // or a page: the night review's link to the old screenshots (D190)
-        io.github.namanwtf.engram.shots.OldScreenshots.pageOf(intent)?.let { page ->
-            model.controller.pendingPage.value = page
-            intent?.removeExtra(io.github.namanwtf.engram.shots.OldScreenshots.EXTRA_PAGE)
-        }
         if (intent?.hasExtra(BriefNotifier.EXTRA_BRIEF) == true) {
             // a brief's notification: only its kind and date travel; the brief of that date is composed once the memory is open
             BriefNotifier.opened(intent)?.let { (kind, date) -> model.controller.pendingBrief.value = PendingBrief(kind.wire, date) }

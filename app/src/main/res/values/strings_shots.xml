@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Screenshots: reading their text within a week, and old images the person may not need (D190 to D195). -->
+<!-- Screenshots: kept from every screenshot folder, and reading their text within a week (D191, D415). -->
 <resources>
     <string name="settings_screenshots">Screenshots</string>
 
@@ -31,6 +31,8 @@
 
     <!-- Settings, Screenshots -->
     <string name="shots_reading_title">Reading their text</string>
+    <!-- under the group, while the screenshots source is on (D415) -->
+    <string name="shots_kept_footer">Every screenshot you take is kept, from any screenshot folder on this phone. Engram posts nothing after a screenshot and never offers to delete one.</string>
     <string name="shots_all_read">Every screenshot has been read.</string>
     <string name="shots_none_waiting">No screenshot waits to be read.</string>
     <plurals name="shots_failed">
@@ -45,38 +47,8 @@
         <item quantity="one">%d screenshot waits for its text. Import the text-reading models in Settings, Models to read it.</item>
         <item quantity="other">%d screenshots wait for their text. Import the text-reading models in Settings, Models to read them.</item>
     </plurals>
-    <string name="shots_images_title">Old images</string>
-    <string name="shots_images_body">Engram keeps the text, people and dates of every screenshot for good. After this long, a full image you may not need is offered for removal; nothing is removed until you confirm, and a small preview always stays.</string>
-    <plurals name="shots_after_days">
-        <item quantity="one">After %d day</item>
-        <item quantity="other">After %d days</item>
-    </plurals>
-    <string name="shots_after_never">Never offer</string>
-    <string name="shots_review_none">No old screenshots to review.</string>
-    <plurals name="shots_review_count">
-        <item quantity="one">%d old screenshot can go</item>
-        <item quantity="other">%d old screenshots can go</item>
-    </plurals>
-
-    <!-- the review (D190) -->
-    <string name="shots_review_title">Old screenshots you may not need</string>
-    <string name="shots_review_body">The selected images are removed (%1$s). Their text, people, dates and a small preview stay. Tap a picture to keep it.</string>
-    <string name="shots_review_empty_title">Nothing to review</string>
-    <string name="shots_review_empty_body">Old screenshots with no plans, promises, dates ahead or important people show up here.</string>
-    <string name="shots_keep_all">Keep all</string>
-    <plurals name="shots_remove">
-        <item quantity="one">Remove %d image</item>
-        <item quantity="other">Remove %d images</item>
-    </plurals>
-    <string name="shots_tile">Screenshot from %1$s: %2$s</string>
-    <string name="shots_tile_no_words">Screenshot from %1$s, no text found in it</string>
-    <string name="shots_tile_no_preview">%1$s. Its preview cannot be shown.</string>
-    <string name="shots_making_previews">Making previews of old screenshots…</string>
-    <string name="shots_removed_msg">Old images removed: %1$s. Their text and previews are kept.</string>
-    <string name="shots_kept_all">Kept: %1$s. They will not be offered again.</string>
 
     <!-- the item screen (D190, D193) -->
     <string name="shots_image_removed">Image removed on %1$s; text kept</string>
-    <string name="shots_keep_image">Keep this image</string>
     <string name="attachment_preview">Preview</string>
 </resources>

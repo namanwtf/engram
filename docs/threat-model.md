@@ -370,16 +370,17 @@ shortcuts, and adds no new reach:
 - **Not verified on the phone:** the MagicOS launcher preview and resize, the pin request from Settings > Sources on MagicOS's
   launcher, and that the system binds the unexported receiver there as on stock Android.
 
-## After a screenshot: the notification and the note for it (D320 to D322)
+## After a screenshot: nothing posted, and the note for it (D320 to D322, D415)
 
-- **The notification shows nothing of the screenshot.** It says "Screenshot kept", with "Add a note" and "Add voice"; no picture, no
-  text read from it, no app name. It is `VISIBILITY_PRIVATE` with a public version of the same two words and no actions, so a locked phone
-  shows at most "Screenshot kept". (Engram also asks for a private channel, but Android leaves a channel's lock-screen setting to
-  the system and the person and ignores the app's value; the notification's own visibility is what holds.) It goes by itself after 20
-  seconds and is never sent to a watch. Its existence says that a screenshot was just kept: that is the point, and only while the
-  person has the screenshots source and the switch on.
-- **Its actions are immutable and explicit.** Each is a `PendingIntent.getActivity` with `FLAG_IMMUTABLE` on an explicit intent to
-  `QuickCaptureActivity`, which stays not exported. Another app can neither fill in nor redirect them. The screenshot's key and media
+- **Nothing is posted after a screenshot (D415).** The "Screenshot kept" notification and its channel are gone; an older install's
+  channel is deleted at start. A screenshot is kept from any screenshot folder (`ScreenshotFolders`): a picture saved in another
+  folder, including a chat app's copy of a screenshot someone sent, is not read. The source switches itself on once photo access
+  is allowed (D415), from that moment on, and never against a recorded choice: switched off, or kept off by a restore, it stays off.
+  With it on, every screenshot taken is read, including one of a chat, a bank page or a code; what is sensitive in it is handled as
+  for any capture (D410 to D413). A screenshot taken while the backup words are shown is still skipped (D100).
+- **The pill's screenshot mode has no way in now.** What follows describes `QuickCaptureActivity.forScreenshot`, kept for a later
+  way in; nothing opens it since the notification went. An intent to it must be explicit, and `QuickCaptureActivity` stays not
+  exported, so another app cannot open it. The screenshot's key and media
   row are the only extras; the pill accepts a key only in the watcher's form, and `ShortcutActivity` (exported) never passes one, so
   no other app can attach a note to a screenshot or learn a key.
 - **The key says nothing.** `shot:` and a new id (its time and 80 random bits), stored as the item's `source_key` inside the encrypted
@@ -883,19 +884,14 @@ heading is not. It goes with everything else on a forget (a test proves the file
 part of the memory), and Cosmos Link serves it under the same grant as the item it belongs to, like the full image. A preview is
 never read by OCR.
 
-Removing an old image (D193) happens only on the person's tap on "Old screenshots you may not need"; nothing is removed on a timer.
-The image's file is deleted after its row and its wrapped key are deleted from the database. Until SQLite next checkpoints its
+Nothing offers to remove an old image now (D415): the review "Old screenshots you may not need", its Home suggestion and the night
+review's line are gone, and nothing is removed on a timer. What follows held for an image removed before D415 (D193). The image's file is deleted after its row and its wrapped key are deleted from the database. Until SQLite next checkpoints its
 write-ahead log, the old page with that wrapped key may still be in the WAL file (encrypted under the master key like every page), and
 the flash may keep the file's encrypted bytes until it reuses the blocks; so the image becomes unreadable through Engram at once, and
 unrecoverable from the chip only once the WAL is checkpointed and the key's page overwritten. No image is removed before its preview
 exists, so the person always saw what they removed. A forget goes further: it also vacuums the database (above). The item, its text, facts and preview stay, by design: removing an image is not
 forgetting. The `image_expiry` row (keep or removed, and when) is in the vault and in exports; it holds no content. An export made
 before the removal still has the full image (D96 holds here as for a forget).
-
-Home's suggestion "23 old screenshots you may not need" (D273) shows the previews of the newest three of them on For you, drawn only
-while Engram is unlocked, from the same candidates and the same importance as the review. Opening it removes nothing; "Review" opens
-the review, where only a tap removes an image. Its "Not now" adds one time to the plain preferences (when it may come back), nothing
-about the screenshots. With "Hide Engram in screenshots" off (D261), a screenshot of Home shows these previews like any other capture.
 
 ## Morning brief and night review
 

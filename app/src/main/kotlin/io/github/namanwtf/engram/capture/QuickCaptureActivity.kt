@@ -56,9 +56,9 @@ import kotlinx.coroutines.withContext
  * The capture pill outside the app (D290): from the Quick Settings tiles and the app shortcuts (D293), over the lock screen too. It
  * opens for a [QuickMode]: a note with the keyboard up, recording at once, or the photo picker first. Whatever is kept is sealed into
  * the inbox without unlocking Engram (this screen cannot read it back). Not exported: only the tiles and [ShortcutActivity] open it,
- * through [intent], with a mode and where it came from and nothing else (D292), and the notification after a screenshot, through
- * [forScreenshot], which adds that screenshot's key and its row in the media database (D320): the note or the voice note then joins
- * the screenshot, whose picture shows on the left (not over the lock screen).
+ * through [intent], with a mode and where it came from and nothing else (D292). [forScreenshot] adds a screenshot's key and its row in
+ * the media database (D320): the note or the voice note then joins the screenshot, whose picture shows on the left (not over the lock
+ * screen). Since D415 removed the notification after a screenshot, nothing opens it that way; the mode stays for a later way in.
  */
 class QuickCaptureActivity : ComponentActivity() {
     private val model by lazy { ViewModelProvider(this)[QuickCaptureModel::class.java] }
@@ -156,7 +156,6 @@ class QuickCaptureActivity : ComponentActivity() {
 
     /** The pill is for this screenshot (D320, D322): what is kept joins it. Its picture shows from [onStart], only while unlocked. */
     private fun adopt(attachTo: String, mediaId: Long) {
-        ShotFollowUp.cancel(this) // the offer was taken
         model.attachTo = attachTo
         model.voice(this, actor).attachTo = attachTo
         model.shotMediaId = mediaId

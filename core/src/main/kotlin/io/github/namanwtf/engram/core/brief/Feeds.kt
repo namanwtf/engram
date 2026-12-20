@@ -11,8 +11,6 @@ import io.github.namanwtf.engram.core.people.LoopKind
 import io.github.namanwtf.engram.core.people.MattersRanker
 import io.github.namanwtf.engram.core.people.OpenLoop
 import io.github.namanwtf.engram.core.shots.Backlog
-import io.github.namanwtf.engram.core.shots.ExpiryCandidates
-import io.github.namanwtf.engram.core.shots.ImageImportance
 import io.github.namanwtf.engram.core.shots.ScreenshotBacklog
 import io.github.namanwtf.engram.core.store.MemoryStore
 import java.time.LocalDate
@@ -67,30 +65,9 @@ fun interface BacklogFeed {
     companion object { val NONE = BacklogFeed { Backlog.NONE } }
 }
 
-/**
- * Old screenshots whose images can go (part 8's `ExpiryCandidates.count`, D190), counted no further than [OLD_SHOTS_CAP]: a result equal
- * to the cap means "that many or more".
- */
-fun interface OldShotsFeed {
-    fun count(now: Long): Int
-
-    companion object { val NONE = OldShotsFeed { 0 } }
-}
-
-/** How far the night review counts old screenshots: "100+ old screenshots can go". */
-const val OLD_SHOTS_CAP = 100
-
 /** Part 8's backlog of screenshots waiting for their text. */
 class ShotsBacklog(private val store: MemoryStore) : BacklogFeed {
     override fun backlog(now: Long): Backlog = ScreenshotBacklog(store).backlog(now)
-}
-
-/**
- * Part 8's old screenshots, asked with the same [importance] as its review screen (the app passes `Shots.importance(context)`), so the
- * number said is the number of tiles shown.
- */
-class OldShots(private val store: MemoryStore, private val importance: ImageImportance = ImageImportance.DEFAULT) : OldShotsFeed {
-    override fun count(now: Long): Int = ExpiryCandidates(store, importance).count(now, OLD_SHOTS_CAP)
 }
 
 /** What the briefs read that other parts of the program provide. */
@@ -98,7 +75,6 @@ class BriefFeeds(
     val loops: LoopFeed,
     val day: DayHeaderFeed = DayHeaderFeed.NONE,
     val backlog: BacklogFeed = BacklogFeed.NONE,
-    val oldShots: OldShotsFeed = OldShotsFeed.NONE,
 )
 
 /**

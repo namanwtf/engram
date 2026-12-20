@@ -50,11 +50,21 @@ class EngramApp : Application() {
     /** The settings went back to their defaults (the memory was deleted): the switch shows the default again, and nothing is written. */
     fun resetHideInScreenshots() { _hideInScreenshots.value = AppPrefs.HIDE_DEFAULT }
 
+    /**
+     * What D415 removed goes from an older install too: the channel of the "Screenshot kept" notification (so it no longer shows in
+     * Android's notification settings) and the two settings nothing reads now. Cheap and safe to repeat at every start.
+     */
+    private fun forgetRemovedOffers() {
+        runCatching { getSystemService(android.app.NotificationManager::class.java)?.deleteNotificationChannel(REMOVED_SHOT_CHANNEL) }
+        runCatching { prefs.dropRemoved() }
+    }
+
     override fun onCreate() {
         super.onCreate()
         vault = Vault(this)
         prefs = AppPrefs(this)
         _hideInScreenshots.value = prefs.hideInScreenshots
+        forgetRemovedOffers()
         voice = VoiceTranscription(this, vault)
         io.github.namanwtf.engram.capture.ScreenshotWatcher.schedule(this)
         // voice notes and pictures are turned into text while charging, and only while the memory is open: arm a job when something waits, drop both at lock
@@ -143,6 +153,11 @@ class EngramApp : Application() {
             LockTiming.Action.LockNow -> { handler.removeCallbacks(lockNow); vault.lock() }
             is LockTiming.Action.LockIn -> { handler.removeCallbacks(lockNow); handler.postDelayed(lockNow, a.ms) }
         }
+    }
+
+    private companion object {
+        /** The channel of the "Screenshot kept" notification that D415 removed (it was "after_screenshot"). */
+        const val REMOVED_SHOT_CHANNEL = "after_screenshot"
     }
 }
 

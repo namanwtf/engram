@@ -72,8 +72,6 @@ enum class SettingsPage(val titleRes: Int, val icon: ImageVector, val listed: Bo
     /** The extras, each one switch, off for a new memory (D300). */
     EXTRAS(R.string.settings_extras, Icons.Outlined.Extension),
     FORGET(R.string.settings_forget, Icons.Outlined.DeleteSweep),
-    /** "Old screenshots you may not need" (D190): from Settings, Screenshots, and from the night review ([io.github.namanwtf.engram.shots.OldScreenshots]). */
-    OLD_SCREENSHOTS(R.string.shots_review_title, Icons.Outlined.Screenshot, listed = false),
 }
 
 /**
@@ -127,9 +125,8 @@ fun SettingsPageScreen(page: SettingsPage, models: SessionModels, onBack: (() ->
         SettingsPage.SETUP -> SetupScreen(models.setup, onBack, onOpenPage)
         SettingsPage.MATTERS -> MattersScreen(models.matters, onBack)
         SettingsPage.EXTRAS -> ExtrasScreen(models.extras, onBack, onOpenPage)
-        SettingsPage.OLD_SCREENSHOTS -> OldScreenshotsScreen(models.shots, onBack)
         SettingsPage.BRIEFS -> BriefSettingsScreen(models.brief, onBack, onOpenSetup = { onOpenPage(SettingsPage.SETUP) })
-        SettingsPage.SCREENSHOTS -> ScreenshotsScreen(models.shots, onBack) { onOpenPage(SettingsPage.OLD_SCREENSHOTS) }
+        SettingsPage.SCREENSHOTS -> ScreenshotsScreen(models.shots, onBack)
         SettingsPage.AI_READING -> AiReadingScreen(models.ai, models.controller.models, onBack, onOpenPage)
         SettingsPage.MODELS -> ModelsScreen(models.controller.models, onBack)
         SettingsPage.CALLS_PLACES -> CallsPlacesScreen(models.local, models.privacy, onBack)

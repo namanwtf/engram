@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Every screenshot you take is kept as soon as Engram may see your photos, from any screenshot folder on the phone (Samsung,
+  Xiaomi, Pixel, Honor and others), not only one named "Screenshots". Nothing is posted after a screenshot: the "Screenshot kept"
+  notification is gone. Engram no longer offers to delete old screenshots: the review, its Home suggestion, the night review's
+  line and "Keep this image" are gone. If you switched screenshots off, they stay off.
+
 ## 0.6.1
 
 Privacy fixes since 0.6.0. When a capture is about a secret, its one-time code, PIN, CVV or password, in Hindi or English digits,

@@ -38,8 +38,6 @@ enum class LineKind {
     LOOP_OPENED,
     /** The night: a promise the person made on the day, to confirm or correct. */
     PROMISE_MADE,
-    /** The night: old screenshots whose images can go (part 8), only when there are some. */
-    OLD_SCREENSHOTS,
     /** The night: the first event of the next day. */
     TOMORROW_EVENT,
 }
@@ -71,7 +69,6 @@ object Pages {
     const val SETUP = "setup"
     const val BACKUP = "backup"
     const val SCREENSHOTS = "screenshots"
-    const val OLD_SCREENSHOTS = "old_screenshots"
     const val DAY_PREFIX = "day:"
     /** "day:2026-12-13": the Day page of that date (part 4). */
     fun day(d: LocalDate) = "$DAY_PREFIX$d"
@@ -99,8 +96,6 @@ enum class WhyKind {
     DAY,
     /** "Started today". */
     OPENED_TODAY,
-    /** "Old screenshots with nothing that keeps them: not from an important person, no reminder". */
-    OLD_IMAGES,
 }
 
 data class Why(val kind: WhyKind, val at: Long? = null, val count: Int? = null, val reasons: List<Reason> = emptyList())

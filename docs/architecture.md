@@ -104,11 +104,13 @@ copy (`Vault.mirrorConsents`, plain preferences only, under the store's lock) an
 listener component and arms the screenshot job (`Vault.applySources`). The sealed inbox gives notifications their own share
 (`InboxQuota`); a voice note's envelope is never dropped by it.
 
-After a screenshot (D320 to D322): the screenshot job gives each screenshot a random key (`sourceKey`) and, once it is sealed, posts
-"Screenshot kept" (`ShotFollowUp`, its own quiet channel, 20 s) when the source, the switch and Android allow it. Its two actions open
-the pill (`QuickCaptureActivity.forScreenshot`, immutable explicit intents) with that key; the note or voice note goes into the inbox
-with `attachTo`, is stored under its own switch, and then joins the screenshot's item (`ShotNotes`, in `MemoryStore.capture`): at
-once when the screenshot is there, or when it is stored later (a wait in `meta`); otherwise it stays on its own.
+Screenshots (D415): the screenshot job reads every new picture in a screenshot folder, wherever the phone keeps it
+(`ScreenshotFolders`: RELATIVE_PATH, BUCKET_DISPLAY_NAME or, before Android 10, the file's path; the media database is asked for
+folders containing "screen" and each row is matched), and posts nothing after it. The source switches itself on once photo access
+is allowed, unless a consent for it was ever recorded (`SourceSwitches.keepScreenshotsByDefault`, at unlock and on coming back to
+the front). Each screenshot gets a random key (`sourceKey`); a note or voice note carrying it (`attachTo`, from the pill's
+screenshot mode, `QuickCaptureActivity.forScreenshot`, which nothing opens since D415 removed the "Screenshot kept" notification)
+joins the screenshot's item (`ShotNotes`, in `MemoryStore.capture`).
 
 A capture that carries a `sourceKey` (a calendar instance: `calendar:<calendar>:<event>:<start>`; a notification:
 `notification:<package>:<key>:<content hash>`) updates the item with the same source
@@ -142,7 +144,7 @@ are written in one transaction. 3. A job queue (`jobs` table) holds work: `extra
 while unlocked. 4. Extraction output are rows with provenance;
 the graph and cards are recomputed from them.
 
-## Screenshots: read within a week, old images offered (D190 to D195)
+## Screenshots: kept from every folder, read within a week (D191, D192, D195, D415)
 
 A screenshot is kept with its full image and a small preview made at capture (`ThumbnailMaker`: 256 px on the long edge, WebP or JPEG
 at quality 60, an attachment of kind `thumb`, encrypted like every file). Its OCR job is read while charging (`OcrJobService`, 4204)
@@ -151,13 +153,10 @@ or on "Read now", the newest of the last two days first, then the backlog, longe
 shows "n screenshots have waited 5 days for their text" from five days on, with "Read now" (or Reading files when no reading model is in),
 and failed readings with "Read again". `ShotsJobService` (4230, charging and battery not low, armed at unlock when needed, cancelled
 at lock) makes the previews of older screenshots (`PreviewSteps` tells a picture that cannot be decoded, remembered as a failed
-`preview` job, from a failure that may pass). After the person's setting (30, 60 or 90 days, or never; vault `meta`),
-`ExpiryCandidates` lists screenshots of the watcher that have a preview, whose text was read, that the person gave no title or
-summary, and that hold no open loop, booking, promise, date ahead or important person (`ImageImportance`: what matters to the
-person, part 6's important people and goals, plus the people Engram sees; the app's one importance is `Shots.importance`); Settings > Screenshots and the night review link to "Old screenshots you may not need" (`SettingsPage.OLD_SCREENSHOTS`,
-route `s:OLD_SCREENSHOTS`, `OldScreenshots.intent`), which first makes the missing previews of would-be candidates (bounded), and
-where one tap removes the selected full images (`ImageExpiry.remove`) and keeps
-the others. Nothing is removed without that tap.
+`preview` job, from a failure that may pass). Nothing offers to remove a screenshot or its image (D415): the review of old
+screenshots, its Home suggestion, the night review's line and "Keep this image" are gone. `ImageExpiry` and `ExpiryCandidates` stay
+in `:core`, unused by the app, for the retention rule of the plan (docs/plan.md, section 1); an image removed before D415 still
+shows "Image removed on <date>; text kept" (`ImageExpiry.state`).
 
 ## Search
 
@@ -188,7 +187,7 @@ prepared-while-quiet are kept per day and shown in Settings > Privacy.
        | Share | Edit (title, summary, text) | Open in Atom ──► "Why Engram noticed this" (folded; a person ──► search, ⋯ About someone else | Not a person | Forget them, D341) ──► Forget
  Settings (gear): Set up Engram (steps, source health)
    You: What matters to me | Morning brief and night review (switches, times, lines or counts)
-   What Engram keeps: Sources | Screenshots (reading, old images ──► Old screenshots you may not need) | Calls and places
+   What Engram keeps: Sources | Screenshots (reading their text) | Calls and places
    AI: AI and reading (Atom's status, Use Atom's AI, reading lines ──► Reading files)
    Safety: Backup (words, export, restore while empty) | Privacy (screenshot switch, numbers) | Lock
    Advanced: Other apps | Activity log;  Forget (red, last)

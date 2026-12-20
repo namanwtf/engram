@@ -37,7 +37,6 @@ interface BriefPhrases {
     fun backup(days: Int?): String
     fun screenshotsWaiting(n: Int): String
     fun promiseMade(what: String): String
-    fun oldScreenshots(n: Int): String
 
     /** "Counts only": one short phrase per count ([DigestCounts] keys). */
     fun count(key: String, n: Int): String
@@ -61,7 +60,6 @@ interface BriefPhrases {
     fun whyOpenedToday(): String
     /** A loop with nothing that ranks it higher: how long it has been open. */
     fun whyOpenSince(day: String): String
-    fun whyOldImages(): String
     fun reason(r: Reason, now: Long, zone: ZoneId): String
 
     /** The same words in English, for tests and anything outside the app. */
@@ -94,11 +92,6 @@ interface BriefPhrases {
         override fun backup(days: Int?) = if (days == null) "No backup made yet" else "No backup for $days days"
         override fun screenshotsWaiting(n: Int) = if (n == 1) "1 screenshot waiting for its text" else "$n screenshots waiting for their text"
         override fun promiseMade(what: String) = "You promised: $what"
-        override fun oldScreenshots(n: Int) = when {
-            n >= OLD_SHOTS_CAP -> "$OLD_SHOTS_CAP+ old screenshots can go"
-            n == 1 -> "1 old screenshot can go"
-            else -> "$n old screenshots can go"
-        }
 
         override fun count(key: String, n: Int): String = when (key) {
             DigestCounts.LOOPS -> plural(n, "open loop", "open loops")
@@ -110,7 +103,6 @@ interface BriefPhrases {
             DigestCounts.SCREENSHOTS_WAITING -> plural(n, "screenshot waiting", "screenshots waiting")
             DigestCounts.LOOPS_OPENED -> plural(n, "new loop", "new loops")
             DigestCounts.PROMISES_MADE -> plural(n, "promise made", "promises made")
-            DigestCounts.OLD_SCREENSHOTS -> if (n >= OLD_SHOTS_CAP) "$OLD_SHOTS_CAP+ old screenshots can go" else plural(n, "old screenshot can go", "old screenshots can go")
             DigestCounts.BACKUP -> "Backup needs a look"
             else -> "$n"
         }
@@ -132,7 +124,6 @@ interface BriefPhrases {
         override fun whyDay() = "What Engram kept today"
         override fun whyOpenedToday() = "Started today: is it right?"
         override fun whyOpenSince(day: String) = "Open since $day"
-        override fun whyOldImages() = "Old screenshots nothing keeps: not from an important person, no reminder"
         override fun reason(r: Reason, now: Long, zone: ZoneId) = Reasons.english(r, now, zone)
 
         private fun plural(n: Int, one: String, many: String) = "$n ${if (n == 1) one else many}"
@@ -160,7 +151,6 @@ object BriefWords {
             LineKind.SCREENSHOTS_WAITING -> { _ -> p.screenshotsWaiting(l.count) }
             LineKind.DAY -> { t -> t }
             LineKind.PROMISE_MADE -> { t -> p.promiseMade(t) }
-            LineKind.OLD_SCREENSHOTS -> { _ -> p.oldScreenshots(l.count) }
         }
         return fit(l.text, max, template)
     }
@@ -185,7 +175,6 @@ object BriefWords {
         WhyKind.WAITING -> p.whyWaiting(p.day(w.at ?: now, now, zone))
         WhyKind.DAY -> p.whyDay()
         WhyKind.OPENED_TODAY -> p.whyOpenedToday()
-        WhyKind.OLD_IMAGES -> p.whyOldImages()
     }
 
     /** The person a promise is for, unless its words already name them ("send the deck to Asha", not "…, for Asha"). */

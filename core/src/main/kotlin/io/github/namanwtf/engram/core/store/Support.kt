@@ -143,6 +143,9 @@ class CaptureConsents(private val db: SqlDb, private val now: () -> Long) {
         return defaultFor(key)
     }
 
+    /** Whether the consent [key] was ever recorded, on or off (a choice made, or kept from a backup), rather than read as its default. */
+    fun isSet(key: String): Boolean = db.query("SELECT 1 FROM capture_consents WHERE source = ?", listOf(key)) { 1 }.isNotEmpty()
+
     /** [identity], when given, records what the consent is for (a calendar: account, type and name); null keeps the one stored. */
     fun set(key: String, enabled: Boolean, detail: String = "", identity: String? = null) {
         db.execute(

@@ -48,16 +48,6 @@
     <!-- TalkBack, the long press on an event card: it opens why it is shown and its actions -->
     <string name="home_event_menu">Show options</string>
 
-    <!-- the suggestion to review old screenshots (D273): "23 old screenshots you may not need." with the count in bold -->
-    <plurals name="home_old_shots">
-        <item quantity="one">%d old screenshot</item>
-        <item quantity="other">%d old screenshots</item>
-    </plurals>
-    <string name="home_old_shots_many">%d+ old screenshots</string>
-    <string name="home_old_shots_line">%1$s you may not need.</string>
-    <string name="home_old_shots_review">Review</string>
-    <string name="home_old_shots_dismiss">Not now, old screenshots</string>
-
     <!-- the circle of a task row, to TalkBack: "I replied: Riya asked about Friday" -->
     <string name="task_check">%1$s: %2$s</string>
     <string name="home_search_open">Search</string>
