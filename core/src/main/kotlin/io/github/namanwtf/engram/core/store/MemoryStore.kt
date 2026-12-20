@@ -708,6 +708,25 @@ class MemoryStore(
 
     fun itemCount(): Long = synchronized(lock) { db.count("SELECT COUNT(*) FROM items") }
 
+    /**
+     * Pins or unpins a note (D419). Not an edit of what it says: its updated time, its analysis, its digest and its row in search stay
+     * as they are. False when there is no such note.
+     */
+    fun setPinned(id: String, pinned: Boolean): Boolean = synchronized(lock) {
+        db.execute("UPDATE items SET pinned = ? WHERE id = ?", listOf(if (pinned) 1 else 0, id))
+        db.count("SELECT COUNT(*) FROM items WHERE id = ?", listOf(id)) > 0
+    }
+
+    /** The notes the person pinned (D419), newest first, at most [limit], not archived: the top of the Memory screen. */
+    fun pinnedItems(limit: Int = MAX_PINNED_SHOWN): List<Item> = synchronized(lock) {
+        itemsByIds(db.query("SELECT id FROM items WHERE pinned = 1 AND state != 'archived' ORDER BY created_at DESC, rid DESC LIMIT ?", listOf(limit)) { it.getString(0) })
+    }
+
+    /** The newest [limit] notes that are not pinned, not archived (D419): the Memory screen's list under the pinned ones. */
+    fun newestUnpinned(limit: Int): List<Item> = synchronized(lock) {
+        itemsByIds(db.query("SELECT id FROM items WHERE pinned = 0 AND state != 'archived' ORDER BY created_at DESC, rid DESC LIMIT ?", listOf(limit)) { it.getString(0) })
+    }
+
     fun events(limit: Int = 100): List<EventRecord> = synchronized(lock) {
         db.query("SELECT seq, id, ts, source, kind, sensitivity, consent, app, item_id FROM events ORDER BY seq DESC LIMIT ?", listOf(limit)) {
             EventRecord(it.getLong(0), it.getString(1), it.getLong(2), it.getString(3), it.getString(4), Sensitivity.parse(it.getString(5)), it.getString(6), it.getStringOrNull(7), it.getStringOrNull(8))
@@ -842,7 +861,7 @@ class MemoryStore(
         createdAt = r.getLong(3), updatedAt = r.getLong(4), title = r.getString(5), text = r.getString(6), dueAt = r.getLongOrNull(7),
         sensitivity = Sensitivity.parse(r.getString(8)), direction = Direction.entries.firstOrNull { it.name.equals(r.getString(9), true) } ?: Direction.SELF,
         sender = r.getStringOrNull(10), app = r.getStringOrNull(11), thread = r.getStringOrNull(12), state = r.getString(13),
-        autoTitle = r.getString(14), autoSummary = r.getString(15), summary = r.getStringOrNull(16),
+        autoTitle = r.getString(14), autoSummary = r.getString(15), summary = r.getStringOrNull(16), pinned = r.getLong(17) != 0L,
     )
 
     /**
@@ -895,6 +914,8 @@ class MemoryStore(
         fun keyHash(sourceKey: String): String =
             MessageDigest.getInstance("SHA-256").digest(sourceKey.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 
-        const val ITEM_COLS = "id, kind, source, created_at, updated_at, title, text, due_at, sensitivity, direction, sender, app, thread, state, auto_title, auto_summary, summary"
+        /** The most pinned notes the Memory screen shows at once (D419). */
+        const val MAX_PINNED_SHOWN = 50
+        const val ITEM_COLS = "id, kind, source, created_at, updated_at, title, text, due_at, sensitivity, direction, sender, app, thread, state, auto_title, auto_summary, summary, pinned"
     }
 }

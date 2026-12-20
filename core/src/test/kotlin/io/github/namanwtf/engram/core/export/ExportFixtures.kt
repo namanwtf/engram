@@ -48,8 +48,11 @@ fun exportOf(f: StoreFixture, p: Phrase): ByteArray {
     return out.toByteArray()
 }
 
-/** An export with a body written by hand, for the cases Engram itself never writes. */
-internal fun craft(p: Phrase, schema: Int = ExportFormat.SCHEMA, build: (RecordWriter) -> Unit): ByteArray {
+/**
+ * An export with a body written by hand, for the cases Engram itself never writes. Of schema 10 unless said: an item's record then has
+ * no pin (schema 11, D419, which [ExportPinnedTest] crafts itself), and such a file is still one this build restores.
+ */
+internal fun craft(p: Phrase, schema: Int = ExportFormat.FORMAT2_SCHEMA, build: (RecordWriter) -> Unit): ByteArray {
     val out = ByteArrayOutputStream()
     val (h, key) = ExportFormat.newHeader(p.root, 1_000L, schema = schema)
     out.write(h.bytes)

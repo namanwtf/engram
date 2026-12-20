@@ -54,7 +54,7 @@ class DigestsTableTest {
 
             val db = JdbcSqlDb(file)
             assertNull(Schema.migrate(db))
-            assertEquals(10, db.queryOne("PRAGMA user_version") { it.getInt(0) })
+            assertEquals(11, db.queryOne("PRAGMA user_version") { it.getInt(0) }, "on through schema 11 (D419)")
             assertEquals(0L, db.count("SELECT COUNT(*) FROM digests"))
             // the hand-written to-do is the person's; the rules' stays the rules'
             assertEquals(mapOf("Call the plumber" to "person", "Pay ₹500" to "rules"), origins(db, bill))

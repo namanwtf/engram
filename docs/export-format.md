@@ -9,9 +9,10 @@ Automatic backups (decisions D130 to D139) are named `engram-backup-<set>-<UTC t
 made with "Back up now" is an export in this format; the nightly one, made while Engram is locked, is a vault snapshot in **snapshot
 format 1** (the last section below). The restore screen tells them apart by their first four bytes (`ENGX` or `ENGS`).
 
-Engram writes **format 2** (database schema 10) and reads formats 1 and 2. Format 2 is format 1 with one more field at the end of
-a commitment's record, who wrote it (`origin`, D352); everything else below holds for both. An older Engram, which reads format 1
-only, refuses a format 2 file as made by a newer Engram.
+Engram writes **format 2** (database schema 11) and reads formats 1 and 2. Format 2 is format 1 with one more field at the end of
+a commitment's record, who wrote it (`origin`, D352), and, from schema 11, one more at the end of an item's record, whether the person
+pinned it (`pinned`, D419); everything else below holds for both. An older Engram, which reads format 1 only, refuses a format 2 file
+as made by a newer Engram, and one that reads format 2 at schema 10 only refuses a schema 11 file the same way.
 
 The format is meant to be reused later (a sync between two phones of the same person would send the same records). Nothing in this
 version talks to a network: Engram has no network permission.
@@ -132,7 +133,7 @@ a file, a row after the first file, a file for an item that is not in the export
 | Code | Table | Columns (in order) | What the writer puts in |
 | --- | --- | --- | --- |
 | 1 | events | seq, id, ts, source, kind, sensitivity, consent, app?, item_id? | all |
-| 2 | items | id, kind, source, created_at, updated_at, title, text, due_at?, sensitivity, direction, sender?, app?, thread?, event_id, state, source_key?, source_hash?, summary? | all |
+| 2 | items | id, kind, source, created_at, updated_at, title, text, due_at?, sensitivity, direction, sender?, app?, thread?, event_id, state, source_key?, source_hash?, summary?, pinned (schema 11 only: 0 or 1) | all |
 | 3 | entities | id, type, name, norm, created_at, user_state | all (names, renames, merges, rejections) |
 | 4 | entity_aliases | entity_id, alias_norm | all |
 | 5 | extractions | id, item_id, kind, value, span_start, span_end, confidence (double), extractor, epoch_ms?, attrs, user_state, created_at | all except what the rules found and nobody judged (`user_state = 'auto' AND extractor LIKE 'extractor:%'`): so the person's confirmed, corrected and rejected facts, and the facts a source stated (a calendar event's time, place, attendees: extractor `source:calendar`), and the rules' fact of a promise the person judged (`kind = 'promise'` that a commitment with `user_state != 'auto'` points at). The restore keeps such a promise fact only until the analysis, which keeps its id when it finds it again and deletes it when it does not, so a promise in the person's own words stays tied to it and is not made a second time; an older Engram drops it, as it always did |
@@ -166,7 +167,10 @@ record with the columns of the file's own schema (`Col.since`), so a format 1 re
 any other count is damage. A commitment from a format 1 file is restored with origin `person` when it is a hand-written to-do
 (`kept`) and `rules` otherwise, as the migration to schema 10 sets them; a to-do the person reworded before schema 10 (`corrected`)
 is the rules' there too, since nothing then said who wrote its words. Schema 10's other table, `digests` (what Atom's on-device
-model made of a capture, D350), is not exported: it is made again from the text after a restore, as the rules' titles are. Source keys and consent identities
+model made of a capture, D350), is not exported: it is made again from the text after a restore, as the rules' titles are. Schema
+11 (D419) added `items.pinned`, the note the person pinned on the Note screen; format 2 holds schemas 10 and 11, an item's record of
+a schema 11 file has nineteen fields (eighteen at schema 10), its last only 0 or 1 (anything else, or a missing field, is damage), and
+an item from a schema 10 or format 1 file is restored unpinned. Source keys and consent identities
 came with schema 2, transcripts with 3, read text with 4, the person's own summary (`items.summary`) with 5; tables 9 to 11, the last three columns of `items` and the last two of `capture_consents`
 were added to format 1 before it shipped, so format 1 has them all. The codes are in ascending order of the body.
 A test walks every table and column of a migrated database and fails unless each is exported or on a list of what is left out on

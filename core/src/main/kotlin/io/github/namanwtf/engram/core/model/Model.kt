@@ -234,6 +234,8 @@ data class Item(
     val stay: StayDetails? = null,
     /** Atom's digest of the item (D390), when one is current: made from the words the item has now, with this build's template. */
     val atom: AtomDigest? = null,
+    /** The person pinned it on the Note screen (D419): it comes first on the Memory screen. Nothing else reads it yet. */
+    val pinned: Boolean = false,
 )
 
 /**

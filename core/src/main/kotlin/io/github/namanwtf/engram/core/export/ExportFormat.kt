@@ -87,7 +87,7 @@ class ExportHeader internal constructor(
 }
 
 object ExportFormat {
-    /** The format this build writes (format 2, schema 10). It reads format 1 too, see [FORMAT1_SCHEMA]. */
+    /** The format this build writes (format 2, schema 11). It reads format 1 too, see [FORMAT1_SCHEMA]. */
     const val FORMAT = 2
     /** The oldest format this build reads. */
     const val MIN_FORMAT = 1
@@ -113,14 +113,20 @@ object ExportFormat {
      * commitment of a format 1 file is restored with origin `rules`, or `person` when it is a hand-written to-do (`kept`).
      */
     const val FORMAT2_SCHEMA = 10
+    /**
+     * Schema 11 (D419) added one field at the end of an item's record, whether the person pinned it (`pinned`, [Col.since]); format 2
+     * holds it too. A file of schema 10 restores every note unpinned. A build that knows schema 10 only refuses a file of schema 11 as
+     * made by a newer Engram (its schema is past what format 2 held for that build), so the format byte did not need to move.
+     */
+    const val PINNED_SCHEMA = 11
     /** The schema of the files this build writes. */
-    const val SCHEMA = FORMAT2_SCHEMA
+    const val SCHEMA = PINNED_SCHEMA
 
     /** The format that holds [schema] (format 1 up to schema 9, format 2 from schema 10). */
     internal fun formatOf(schema: Int): Int = if (schema > FORMAT1_SCHEMA) 2 else 1
 
     /** The schemas a file of [format] may say it holds. */
-    internal fun schemasOf(format: Int): IntRange = if (format == 1) FORMAT1_MIN_SCHEMA..FORMAT1_SCHEMA else FORMAT2_SCHEMA..FORMAT2_SCHEMA
+    internal fun schemasOf(format: Int): IntRange = if (format == 1) FORMAT1_MIN_SCHEMA..FORMAT1_SCHEMA else FORMAT2_SCHEMA..SCHEMA
     const val MAX_HEADER = 4096
     /** No record is larger than this (an item's text is at most 256,000 characters, under 1 MiB of UTF-8). */
     const val MAX_RECORD = 4 * 1024 * 1024
@@ -249,7 +255,8 @@ internal enum class Table(val code: Int, val sqlName: String, val cols: List<Col
     ITEMS(2, "items", listOf(Col("id", ColType.TEXT), Col("kind", ColType.TEXT), Col("source", ColType.TEXT), Col("created_at", ColType.INT), Col("updated_at", ColType.INT),
         Col("title", ColType.TEXT), Col("text", ColType.TEXT), Col("due_at", ColType.INT, true), Col("sensitivity", ColType.TEXT), Col("direction", ColType.TEXT),
         Col("sender", ColType.TEXT, true), Col("app", ColType.TEXT, true), Col("thread", ColType.TEXT, true), Col("event_id", ColType.TEXT), Col("state", ColType.TEXT),
-        Col("source_key", ColType.TEXT, true), Col("source_hash", ColType.TEXT, true), Col("summary", ColType.TEXT, true))),
+        Col("source_key", ColType.TEXT, true), Col("source_hash", ColType.TEXT, true), Col("summary", ColType.TEXT, true),
+        Col("pinned", ColType.INT, since = ExportFormat.PINNED_SCHEMA))),
     ENTITIES(3, "entities", listOf(Col("id", ColType.TEXT), Col("type", ColType.TEXT), Col("name", ColType.TEXT), Col("norm", ColType.TEXT), Col("created_at", ColType.INT),
         Col("user_state", ColType.TEXT))),
     ALIASES(4, "entity_aliases", listOf(Col("entity_id", ColType.TEXT), Col("alias_norm", ColType.TEXT))),

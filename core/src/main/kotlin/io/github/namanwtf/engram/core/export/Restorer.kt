@@ -211,7 +211,10 @@ class Restorer(private val store: MemoryStore) {
                         ((v[17] as String?)?.length ?: 0) > MemoryStore.MAX_TITLE_CHARS) {
                         throw ExportException(ExportException.Reason.TOO_LARGE, "an item is longer than Engram keeps")
                     }
-                    insert(t, v)
+                    // whether the person pinned it came with schema 11 (D419): an older file's notes are not pinned; only 0 or 1 is a pin
+                    val i = if (v.size == t.cols.size) v else v + 0L
+                    if (i[18] != 0L && i[18] != 1L) throw damaged("pinned")
+                    insert(t, i)
                 }
                 Table.ENTITIES -> { id(v[0]); userState(v[5]); insert(t, v) }
                 Table.ALIASES -> { id(v[0]); insert(t, v) }

@@ -98,8 +98,14 @@ class JdbcSqlDb(file: File? = null) : SqlDb {
     companion object {
         fun migrated(file: File? = null) = JdbcSqlDb(file).also { Schema.migrate(it) }
 
-        /** Takes a database of the current schema back to schema 9: without the digests and the origin of commitments. */
+        /** Takes a database of the current schema back to schema 10: without the pin of a note (D419). */
+        fun JdbcSqlDb.dropSchemaEleven() {
+            execute("ALTER TABLE items DROP COLUMN pinned")
+        }
+
+        /** Takes a database of the current schema back to schema 9: without the digests and the origin of commitments, nor schema 11's. */
         fun JdbcSqlDb.dropSchemaTen() {
+            dropSchemaEleven()
             for (t in listOf("commitments_origin_insert", "commitments_origin_update")) execute("DROP TRIGGER $t")
             execute("DROP TABLE digests")
             execute("ALTER TABLE commitments DROP COLUMN origin")

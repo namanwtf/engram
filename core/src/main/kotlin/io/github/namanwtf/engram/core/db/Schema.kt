@@ -5,7 +5,7 @@ package io.github.namanwtf.engram.core.db
  * `PRAGMA user_version` holds the applied version.
  */
 object Schema {
-    const val VERSION = 10
+    const val VERSION = 11
 
     val MIGRATIONS: List<String> = listOf(
         """
@@ -397,6 +397,12 @@ object Schema {
         CREATE TRIGGER commitments_origin_update BEFORE UPDATE OF origin, user_state ON commitments
             WHEN NEW.origin NOT IN ('rules', 'atom', 'person') OR (NEW.user_state = 'kept' AND NEW.origin != 'person')
             BEGIN SELECT RAISE(ABORT, 'a commitment of no known origin, or a hand-written one that is not the person''s'); END;
+        """.trimIndent(),
+        // 11: a note the person pinned (D419), from the Note screen. 0 or 1, never anything else; a pin drives nothing yet (what is kept
+        // and for how long comes later, plan section 1), it only puts the note first on the Memory screen. Exported (format 2 holds
+        // schema 10 and 11; a file of schema 10 restores every note unpinned).
+        """
+        ALTER TABLE items ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1));
         """.trimIndent(),
     )
 

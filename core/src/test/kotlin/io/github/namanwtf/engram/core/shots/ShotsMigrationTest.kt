@@ -82,10 +82,11 @@ class ShotsMigrationTest {
             }
             assertTrue(runCatching { old.count("SELECT COUNT(*) FROM image_expiry") }.isFailure, "really schema 7")
             assertTrue("items_source" in old.query("SELECT name FROM sqlite_master WHERE type = 'index'") { it.getString(0) })
-            // this build's store reads Atom's digests and who wrote a commitment (schema 10) when it analyses an item: stand-ins while
-            // the old data is written, dropped again before the migrations make the real ones
+            // this build's store reads Atom's digests and who wrote a commitment (schema 10) when it analyses an item, and a note's pin
+            // (schema 11) when it reads one: stand-ins while the old data is written, dropped again before the migrations make the real ones
             old.execute("CREATE TABLE digests(item_id TEXT PRIMARY KEY, summary TEXT, title TEXT, engine TEXT, model TEXT, input_hash TEXT, template_v INTEGER, created_at INTEGER)")
             old.execute("ALTER TABLE commitments ADD COLUMN origin TEXT NOT NULL DEFAULT 'rules'")
+            old.execute("ALTER TABLE items ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
             val oldStore = MemoryStore(old, keys, blobs, HashingEmbedder(), RuleExtractor, { t }, zone).also { it.open() }
             oldStore.consents.set(CaptureSource.SCREENSHOT.wire, true)
             val shot = (oldStore.capture(NewCapture(CaptureSource.SCREENSHOT, ItemKind.SCREENSHOT, "", "", createdAt = t,
@@ -98,6 +99,7 @@ class ShotsMigrationTest {
             oldStore.matters.addGoal("Visa application")!!
             old.execute("DROP TABLE digests")
             old.execute("ALTER TABLE commitments DROP COLUMN origin")
+            old.execute("ALTER TABLE items DROP COLUMN pinned")
             old.close()
 
             val db = JdbcSqlDb(file)
