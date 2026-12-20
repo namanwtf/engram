@@ -7,8 +7,9 @@
   and For you, the morning brief and night review, What matters to me, the Extras page and "Remind me" are gone (Atom keeps
   reminders), so Engram never posts a notification and no longer asks to. What the briefs and reminders left on the phone, their
   sealed summary and its key, alarms and settings, is deleted once. Other apps you allowed still see Engram's cards as before.
-- A tapped note opens on its own page with its text, its links, and Pin, Share, Ask Atom about this and Forget. Backups now keep
-  which notes you pinned; an older Engram cannot restore them.
+- A tapped note opens on its own page with its text, its links, and Pin, Share, Ask Atom about this and Forget; "All details"
+  opens the full page with its to-dos, voice, edit and privacy. Backups now keep which notes you pinned; an older Engram cannot
+  restore them.
 - Every screenshot you take is kept as soon as Engram may see your photos, from any screenshot folder on the phone (Samsung,
   Xiaomi, Pixel, Honor and others), not only one named "Screenshots". Nothing is posted after a screenshot: the "Screenshot kept"
   notification is gone. Engram no longer offers to delete old screenshots: the review, its Home suggestion, the night review's

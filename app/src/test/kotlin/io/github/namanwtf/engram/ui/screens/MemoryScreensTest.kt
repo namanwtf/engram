@@ -106,7 +106,7 @@ class MemoryScreensTest(private val device: ScreensTest.Device, private val dark
 
     @Composable
     private fun Note(d: ItemDetail, back: Boolean = true) {
-        NoteContent(d.item.id, ItemLoad.Ready(d), FakeItemActions(), onBack = if (back) ({}) else null, onSearch = {}, onGone = {})
+        NoteContent(d.item.id, ItemLoad.Ready(d), FakeItemActions(), onBack = if (back) ({}) else null, onSearch = {}, onGone = {}, onDetails = {})
     }
 
     // ---- Memory -----------------------------------------------------------------------------------------------------------------
@@ -147,7 +147,7 @@ class MemoryScreensTest(private val device: ScreensTest.Device, private val dark
 
     // ---- Note -------------------------------------------------------------------------------------------------------------------
 
-    /** A screenshot: its picture, Atom's title and line, the actions, the text read from it, and what it is linked to. */
+    /** A screenshot: its picture, Atom's title and line, the actions (All details opens its capture page, D420), the text read from it, and what it is linked to. */
     @Test fun note() = shoot("note") { two -> if (two) Memory(true, MemoryFakes.state, MemoryFakes.screenshotNote) else Note(MemoryFakes.screenshotNote) }
 
     /** A pinned voice note Atom has not written of yet: its plain first line as the title, no summary, its whole text, and "Unpin". */

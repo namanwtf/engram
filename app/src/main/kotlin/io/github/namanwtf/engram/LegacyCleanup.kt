@@ -14,7 +14,7 @@ import java.security.KeyStore
  * What an older version left outside the memory for the morning brief, the night review (D160 to D169) and "Remind me" (D104), all
  * removed by D420. Run once at the first start of this version ([run]) and again whenever the vault is deleted ([wipe]):
  *
- * - the briefs' sealed digest (`files/brief/digest.sealed`, D161) and its own Keystore key: what the briefs knew of the memory, kept
+ * - the briefs' sealed digest (`files/brief/digest.sealed`, D161, and a `.tmp` a cut-short write left) and its own Keystore key: what the briefs knew of the memory, kept
  *   outside the vault so an alarm could read it while locked. It is the one piece of personal data this removes, so it goes first;
  * - the alarms the two kinds left armed (the briefs' two, one per reminder), cancelled by their own pending intents;
  * - the two notification channels, which takes any brief or reminder still on screen away with them;
@@ -26,6 +26,8 @@ import java.security.KeyStore
 object LegacyCleanup {
     /** The briefs' digest file under the app's files folder, and the alias of the Keystore key it was sealed with (D161). */
     internal const val DIGEST_PATH = "brief/digest.sealed"
+    /** What a write of the digest cut short by a crash could leave beside it (unreadable once the key is gone, removed all the same). */
+    internal const val DIGEST_TMP_PATH = "brief/digest.sealed.tmp"
     internal const val DIGEST_KEY_ALIAS = "engram.brief.v1"
 
     /** The two notification channels the removed features posted on. */
@@ -53,7 +55,10 @@ object LegacyCleanup {
     /** Everything in the list above, each step on its own. Safe to repeat, and safe when nothing is there. */
     fun wipe(context: Context) {
         val app = context.applicationContext ?: context
-        runCatching { File(app.filesDir, DIGEST_PATH).let { f -> f.delete(); f.parentFile?.takeIf { it.list().isNullOrEmpty() }?.delete() } }
+        runCatching {
+            File(app.filesDir, DIGEST_TMP_PATH).delete()
+            File(app.filesDir, DIGEST_PATH).let { f -> f.delete(); f.parentFile?.takeIf { it.list().isNullOrEmpty() }?.delete() }
+        }
         runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.let { ks -> if (ks.containsAlias(DIGEST_KEY_ALIAS)) ks.deleteEntry(DIGEST_KEY_ALIAS) } }
         runCatching { cancelAlarms(app) }
         runCatching { app.getSystemService(NotificationManager::class.java)?.let { nm -> CHANNELS.forEach { nm.deleteNotificationChannel(it) } } }

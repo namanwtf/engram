@@ -18,7 +18,7 @@ the page should show under a band. The clock is fixed (Friday 11 December 2026, 
 | Add: recording while "+" is held (phone only) | `capture-pill-recording-*` |
 | The pill for a screenshot, with that screenshot on the left (D322; nothing opens it since D416, phone only) | `capture-pill-screenshot-*` |
 | The home-screen widget, Note and Record, as a launcher draws it (3 by 1 cells, light and dark) | `widget-capture-*` |
-| An item with a picture; unfolded, beside Memory | `item-picture-*` |
+| An item (a capture page, opened from its note's "All details", D420) with a picture; unfolded, beside Memory | `item-picture-*` |
 | An item with a voice note; unfolded, beside Memory | `item-voice-*` |
 | A booking with its one-tap actions | `item-booking-*` |
 | An item's to-dos: one found with its date, one written by hand, one ticked off (phone only) | `item-todos-*` |
@@ -30,7 +30,7 @@ the page should show under a band. The clock is fixed (Friday 11 December 2026, 
 | Memory: "Save your backup words" (phone only); on a memory with nothing kept yet (phone only) | `memory-backup-*`, `memory-empty-backup-*` |
 | Memory: a regular place to name (D415); unfolded, beside a note | `memory-name-place-*` |
 | Memory with the backup card at the largest font size (200 %, phone only) | `memory-font-200-*` |
-| Note (D419): a screenshot with its picture, Atom's title and line, Pin, Share, Ask Atom about this, Forget, the text read from it and its links; unfolded, beside Memory | `note-*` |
+| Note (D419): a screenshot with its picture, Atom's title and line, Pin, Share, Ask Atom about this, All details (its capture page, D420), Forget, the text read from it and its links; unfolded, beside Memory | `note-*` |
 | Note: a pinned note Atom has not written of yet, its plain first line as the title (phone only) | `note-plain-*` |
 | Note: a sensitive note, its text on its own page, never sent to Atom, no "Ask Atom about this" | `note-sensitive-*` |
 | Settings: its rows in groups under the monogram, opened from the gear on Memory | `settings-*` |

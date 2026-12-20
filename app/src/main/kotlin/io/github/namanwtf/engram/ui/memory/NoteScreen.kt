@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.Business
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Place
@@ -88,22 +89,27 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * The Note screen (D419, plan section 5, screen 2), the model's side of [NoteContent]: one note, read on its own as the capture page
- * reads it ([ItemModel.detail], one note at a time; nothing is read in bulk for it).
+ * reads it ([ItemModel.detail], one note at a time; nothing is read in bulk for it). [onDetails]: "All details", the note's capture page
+ * over this screen (D420), where back returns here.
  */
 @Composable
-fun NoteScreen(noteId: String, model: ItemModel, onBack: (() -> Unit)?, onSearch: (String) -> Unit, onGone: () -> Unit) {
+fun NoteScreen(noteId: String, model: ItemModel, onBack: (() -> Unit)?, onSearch: (String) -> Unit, onGone: () -> Unit, onDetails: (() -> Unit)? = null) {
     val load by remember(noteId) { model.detail(noteId) }.collectAsStateWithLifecycle(initialValue = ItemLoad.Loading)
-    NoteContent(noteId, load, model, onBack, onSearch, onGone)
+    NoteContent(noteId, load, model, onBack, onSearch, onGone, onDetails)
 }
 
 /**
  * One note: its picture, its title, what Atom said of it in one line when it did, where it came from and when; the actions Pin, Share,
- * Ask Atom about this and Forget; then its text (and the text read from its picture) and its links (the people, places, organisations
+ * Ask Atom about this, All details ([onDetails]: the capture page, with what is not on this screen yet: marking it sensitive, its
+ * to-dos, the voice player, Edit, the corrections, Add to calendar, reading and transcribing, D420) and Forget; then its text (and the text read from its picture) and its links (the people, places, organisations
  * and projects it is connected to; a person's searches for them). A sensitive note shows its text here as its capture page does (its
  * own page is where a code shows, D411), says that it is never sent to Atom, and has no "Ask Atom about this".
  */
 @Composable
-fun NoteContent(noteId: String, load: ItemLoad, actions: ItemActions, onBack: (() -> Unit)?, onSearch: (String) -> Unit, onGone: () -> Unit) {
+fun NoteContent(
+    noteId: String, load: ItemLoad, actions: ItemActions, onBack: (() -> Unit)?, onSearch: (String) -> Unit, onGone: () -> Unit,
+    onDetails: (() -> Unit)? = null,
+) {
     var forgetting by remember(noteId) { mutableStateOf(false) }
     var atomNote by remember(noteId) { mutableStateOf(false) }
     // the note before the first "Open in Atom" is shown once: after it, this screen hands over at once even before the note is read again
@@ -117,7 +123,7 @@ fun NoteContent(noteId: String, load: ItemLoad, actions: ItemActions, onBack: ((
                 ItemLoad.Gone -> EmptyState(Icons.Outlined.ErrorOutline, stringResource(R.string.item_gone_title), stringResource(R.string.item_gone_body))
                 is ItemLoad.Ready -> NoteBody(
                     load.detail, actions, onSearch,
-                    onForget = { forgetting = true },
+                    onForget = { forgetting = true }, onDetails = onDetails,
                     // "Ask Atom about this" is the capture page's "Open in Atom" (D116): only when Atom is installed and checks out, and
                     // never for a sensitive note, a call or a stay (the model offers no package then)
                     onAsk = load.detail.atomPackage?.let { atom ->
@@ -153,7 +159,9 @@ private val margin = BlockDefaults.PageMargin
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NoteBody(d: ItemDetail, actions: ItemActions, onSearch: (String) -> Unit, onForget: () -> Unit, onAsk: (() -> Unit)?) {
+private fun NoteBody(
+    d: ItemDetail, actions: ItemActions, onSearch: (String) -> Unit, onForget: () -> Unit, onAsk: (() -> Unit)?, onDetails: (() -> Unit)?,
+) {
     val item = d.item
     val colors = MiuixTheme.colorScheme
     val localOnly = LocalOnly.isLocalOnly(item)
@@ -185,6 +193,8 @@ private fun NoteBody(d: ItemDetail, actions: ItemActions, onSearch: (String) -> 
             NoteAction(stringResource(if (item.pinned) R.string.note_unpin else R.string.note_pin), Icons.Outlined.PushPin, on = item.pinned) { actions.setPinned(item.id, !item.pinned) }
             NoteAction(stringResource(R.string.action_share), Icons.Outlined.Share) { actions.share(shareText(item)) }
             if (onAsk != null) NoteAction(stringResource(R.string.note_ask), Icons.Outlined.AutoAwesome, onClick = onAsk)
+            // the capture page, for everything this screen does not have yet (step 5 moves the main ones here)
+            if (onDetails != null) NoteAction(stringResource(R.string.note_all_details), Icons.Outlined.Info, onClick = onDetails)
             NoteAction(stringResource(R.string.action_forget), Icons.Outlined.DeleteOutline, destructive = true, onClick = onForget)
         }
         if (sensitive) {

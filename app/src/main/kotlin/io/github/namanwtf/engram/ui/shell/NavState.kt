@@ -67,6 +67,9 @@ class NavState(initialDest: Dest, initialStack: List<Detail>) {
     /** Open something from inside another detail (a Settings page from another, a memory from a brief): back returns to where it was. */
     fun push(detail: Detail) { if (top != detail) stack.add(detail) }
 
+    /** "All details" on a note (D420): its capture page over the note, so back returns to the note. */
+    fun openDetails(id: String) = push(Detail.Item(id))
+
     /** Open a capture page from anywhere (a jump): it lands on Memory with that page open. */
     fun openItem(id: String) { dest = Dest.MEMORY; select(Detail.Item(id)) }
 

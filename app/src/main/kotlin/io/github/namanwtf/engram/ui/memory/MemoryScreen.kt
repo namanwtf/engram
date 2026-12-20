@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -268,7 +269,11 @@ private fun AskRow(query: String, run: AiRun?, actions: MemoryActions) {
         if (query.isNotBlank()) LinkPill(stringResource(R.string.memory_ask), onClick = { actions.ask(query) }, icon = Icons.Outlined.AutoAwesome)
         else {
             PillChip(stringResource(R.string.memory_ask), icon = Icons.Outlined.AutoAwesome, onPage = true)
-            MiuixText(stringResource(R.string.memory_ask_type), fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 2)
+            // short, so it is whole at the largest font size too; past two lines it ends in an ellipsis, never cut mid-word
+            MiuixText(
+                stringResource(R.string.memory_ask_type), fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

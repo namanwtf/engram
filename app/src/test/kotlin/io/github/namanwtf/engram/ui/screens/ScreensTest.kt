@@ -113,7 +113,10 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
         override val askActions: AskActions = object : AskActions {}
     }
 
-    /** Memory, the start screen (D420): the list, and unfolded what is open beside it (or the plain line of the empty pane). */
+    /**
+     * Memory, the start screen (D420): the list, and unfolded what is open beside it (or the plain line of the empty pane). A capture
+     * page is opened from its note's "All details" (D420), so it has a back arrow to the note, and the note stays picked in the list.
+     */
     @Composable
     private fun Memory(twoPane: Boolean, open: ItemDetail? = null) {
         val list = @Composable { MemoryContent(MemoryFakes.state, "", SearchState(), open?.item?.id, noMemory) }

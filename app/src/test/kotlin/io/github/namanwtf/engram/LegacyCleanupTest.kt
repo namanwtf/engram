@@ -35,6 +35,7 @@ class LegacyCleanupTest {
     private val am get() = context.getSystemService(AlarmManager::class.java)
     private val nm get() = context.getSystemService(NotificationManager::class.java)
     private val digest get() = File(context.filesDir, LegacyCleanup.DIGEST_PATH)
+    private val digestTmp get() = File(context.filesDir, LegacyCleanup.DIGEST_TMP_PATH)
 
     @Before fun fresh() {
         context.getSharedPreferences("engram_prefs", Context.MODE_PRIVATE).edit().clear().commit()
@@ -49,10 +50,11 @@ class LegacyCleanupTest {
     private fun briefIntent() = Intent("io.github.namanwtf.engram.action.BRIEF_DUE")
         .setComponent(ComponentName(context.packageName, "io.github.namanwtf.engram.brief.BriefReceiver"))
 
-    /** What an older version left behind: a sealed digest, two reminders and both briefs armed, the channels, the preferences. */
+    /** What an older version left behind: a sealed digest and a cut-short write of it, two reminders and both briefs armed, the channels, the preferences. */
     private fun leftBehind() {
         digest.parentFile!!.mkdirs()
         digest.writeBytes(byteArrayOf(1, 2, 3))
+        digestTmp.writeBytes(byteArrayOf(4, 5)) // a write the old code never finished
         context.getSharedPreferences("engram_reminders", Context.MODE_PRIVATE).edit()
             .putLong("r:item-1", 1_000L).putLong("r:item-2", 2_000L).commit()
         context.getSharedPreferences("engram_briefs", Context.MODE_PRIVATE).edit().putBoolean("morning_on", true).commit()
@@ -72,6 +74,7 @@ class LegacyCleanupTest {
         val prefs = AppPrefs(context)
         LegacyCleanup.run(context, prefs)
         assertFalse(digest.exists(), "the sealed digest")
+        assertFalse(digestTmp.exists(), "a write of it cut short")
         assertFalse(digest.parentFile!!.exists(), "its empty folder")
         assertTrue(shadowOf(am).scheduledAlarms.isEmpty(), "every alarm the two left armed")
         for (id in LegacyCleanup.CHANNELS) assertNull(nm.getNotificationChannel(id), id)

@@ -4,7 +4,7 @@
     <string name="memory_title">Memory</string>
     <string name="memory_search_clear">Clear search</string>
     <string name="memory_ask">Ask Atom</string>
-    <string name="memory_ask_type">Type a question above, then ask Atom.</string>
+    <string name="memory_ask_type">Type a question first.</string>
     <string name="memory_pinned">Pinned</string>
     <string name="memory_newest">Newest</string>
     <string name="memory_empty_title">Nothing kept yet</string>
@@ -16,6 +16,8 @@
     <string name="note_unpin">Unpin</string>
     <string name="note_pinned">Pinned</string>
     <string name="note_ask">Ask Atom about this</string>
+    <!-- opens the capture page: marking it sensitive, to-dos, voice, Edit, corrections (D420) -->
+    <string name="note_all_details">All details</string>
     <string name="note_text">Text</string>
     <string name="note_text_from_picture">Text from the picture</string>
     <string name="note_links">Links</string>

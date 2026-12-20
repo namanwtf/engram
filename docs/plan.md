@@ -208,6 +208,8 @@ The "no network permission" rule (threat model, "Who we defend against" item 5; 
    `memory.annotate`, since until then nothing else makes what Cosmos Link's `cards.list` and the capture page show.
 4. **Seven screens** (section 5); delete the screens section 4 lists (the rules wait for step 6, above).
 5. **Memory notes, originals with retention and links back, topic and day notes** (sections 1 and 2); Strong lock as default.
+   The Note screen takes over the capture page's main controls (sensitivity, to-dos, voice); until then its "All details" opens the
+   capture page (D420).
 6. **Atom reads and writes Engram as its memory** (search, open, annotate), through the four layers.
 7. **Encrypted sync and the computer companion** serving memory to desktop AIs; then the connector for web and phone AIs.
 

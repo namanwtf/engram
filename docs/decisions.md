@@ -3518,6 +3518,13 @@ matters (2026-12-20), and to keep place naming (D415) and Calls and places as th
   Settings is Memory, back on Memory leaves the app. Details are a note (`n:`), a capture page (`i:`) and a Settings page (`s:`). A
   place saved by an older version on Home, a brief (`b:`), What matters, the briefs' page or Extras comes back on Memory or on what
   it was opened from; nothing saved can throw (`NavStateTest`).
+- **The capture page is reached from a note.** Memory's rows and Ask's sources open the Note screen, so the Note screen has "All
+  details" (beside Pin, Share and Ask Atom about this), which opens the note's capture page over it (`NavState.openDetails`, a
+  `Detail.Item` pushed on the `Detail.Note`); back returns to the note. Everything that is still only there stays reachable: marking
+  a note sensitive or not (a privacy control), its to-dos (ticking one off is how a follow-up card closes), the voice player and
+  transcription, Edit, the corrections of what was found, Add to calendar, Read text now, and Open in Atom. The capture page stays
+  the full view for now; step 5 of the plan (memory notes) moves the main controls, sensitivity, to-dos and voice, onto the Note
+  screen so the capture page can retire.
 - **One suggestion at the top of Memory**, the first that applies (`pickSuggestion`): a source that looks stopped, with its one fix
   (D122, D417); "Save your backup words" (D100, from the day after Start, "Not now" for 30 days as D277 says); a regular place to name
   (D415, `NamePlaceCard`, moved to `ui/memory`). Not shown over a search. They are Home's three, unchanged; what For you also showed
@@ -3535,13 +3542,15 @@ matters (2026-12-20), and to keep place naming (D415) and Calls and places as th
   receivers (`ReminderReceiver`, `BriefReceiver`) go; `RECEIVE_BOOT_COMPLETED` stays for the screenshot job and passive places
   (`BootReceiver`) and the persisted jobs.
 - **What the old features left outside the memory is cleared** (`LegacyCleanup`, Android's classes only, none of the removed code):
-  the briefs' sealed digest (`files/brief/digest.sealed`) and its Keystore key `engram.brief.v1`, the one piece of personal data
+  the briefs' sealed digest (`files/brief/digest.sealed`, and a `.tmp` a cut-short write left) and its Keystore key `engram.brief.v1`, the one piece of personal data
   kept outside the vault (D161), first; the alarms still armed, found again by their own pending intents (each reminder's, read from
   the reminders' preferences, and the briefs' two); the `briefs` and `reminders` notification channels, which takes any brief or
   reminder still on screen with them; the two preference files. Once per install, on a low-priority thread after `EngramApp` starts,
   marked done only when it ran to the end (a crash part-way runs it again at the next start), each step on its own so a step that
   fails stops no other, and again whenever the vault is deleted. Seven app preferences of Home and the extras are dropped with the
   others (`AppPrefs.REMOVED`).
+- Opening the memory no longer runs `reanalyzeOwnerNotes`: it was a one-time backfill of who wrote a note that only the open loops
+  read, and they are gone from the app.
 - **What matters is switched off, not deleted.** `Vault` opens the memory with `matters.enabled = false`: nothing reads or writes its
   tables, no old mark ranks a loop or labels a capture as work, and `MattersImportance` counts nothing in `ImageExpiry` (unused by
   the app since D416). Its rows (`matters`, `feedback`, the loops' marks) stay as they were: exported, read by a restore of any
@@ -3559,9 +3568,11 @@ matters (2026-12-20), and to keep place naming (D415) and Calls and places as th
 This replaces D102 and D330 (Home's tabs), D104, D115's card actions, D160 to D169, D170 to D173, D202, D270 to D276 (D277's rule
 stays, for the backup card), D300 to D304 and D303's Settings rows. No new permission, network, background work or analytics; the
 release asset name and the locked error code are unchanged. Tests: `LegacyCleanupTest` (everything left behind is gone and marked;
-once only; nothing there is not an error; another alarm of the app is left alone), `NavStateTest` rewritten for two destinations
-(Home, `b:` and the extras' pages dropped when read), `SuggestionPickTest` (three kinds), `SnoozeTest` (the backup card), and the
-screenshots `memory-problem-*`, `memory-backup-*`, `memory-empty-backup-*`, `memory-name-place-*`, `memory-font-200-*`. Removed
+once only; nothing there is not an error; another alarm of the app is left alone; the digest's `.tmp` goes too), `NavStateTest`
+rewritten for two destinations (Home, `b:` and the extras' pages dropped when read; a note's capture page over it, back to the note),
+`NoteDetailsBridgeTest` ("All details" on a note, sensitive or not, reaches the capture page's to-dos and privacy, and back returns), `SuggestionPickTest` (three kinds), `SnoozeTest` (the backup card), and the
+screenshots `memory-problem-*`, `memory-backup-*`, `memory-empty-backup-*`, `memory-name-place-*`, `memory-font-200-*` (the Ask
+hint is now "Type a question first.", whole at 200 %), and `note-*` with "All details". Removed
 with their features: `PromiseLineTest`, `ForYouPartsTest`, `SeeAllCapturesTest`, `CardActionGateTest`, `BriefSnoozeTest`,
 `MattersUiTest`, `BriefReceiverTest`, `ReminderBookTest`, `ExtrasTest`, the instrumented `BriefInstrumentedTest` and
 `ExtrasInstrumentedTest`, `SetupGuideTest`'s notifications row, `NavStateTest`'s brief and extras cases, and the screenshots of

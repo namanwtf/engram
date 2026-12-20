@@ -63,10 +63,12 @@ fun DetailContent(models: SessionModels, nav: NavState, top: Detail, showBack: B
                 onSearch = searchFor,
                 onGone = { nav.back() },
             )
+            // "All details" opens the note's capture page over it (D420); back returns to the note
             is Detail.Note -> NoteScreen(
                 noteId = top.id, model = models.item, onBack = if (showBack) back else null,
                 onSearch = searchFor,
                 onGone = { nav.back() },
+                onDetails = { nav.openDetails(top.id) },
             )
             // a Settings page always has a way back to the list (on a wide screen the list is beside it, and back still closes it)
             is Detail.Settings -> SettingsPageScreen(

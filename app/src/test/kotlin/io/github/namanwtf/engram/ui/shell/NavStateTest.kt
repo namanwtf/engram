@@ -76,6 +76,25 @@ class NavStateTest {
         assertTrue(opened.stack.isEmpty())
     }
 
+    @Test fun aNotesCapturePageOpensOverItAndBackLandsOnTheNote() {
+        // D420: "All details" on a note is the bridge to the capture page (sensitivity, to-dos, voice, Edit, corrections)
+        val n = NavState(Dest.MEMORY, emptyList())
+        n.select(Detail.Note("n1"))
+        n.openDetails("n1")
+        assertEquals(Dest.MEMORY, n.dest)
+        assertEquals(listOf<Detail>(Detail.Note("n1"), Detail.Item("n1")), n.stack.toList())
+        assertEquals(Detail.Item("n1"), n.top)
+        n.openDetails("n1") // a second tap does not stack it twice
+        assertEquals(2, n.stack.size)
+        assertEquals(listOf("MEMORY", "n:n1", "i:n1"), save(n), "the place survives a restart, ids only")
+        assertEquals(listOf<Detail>(Detail.Note("n1"), Detail.Item("n1")), restore(save(n))!!.stack.toList())
+        assertTrue(n.back(), "back closes the capture page")
+        assertEquals(Detail.Note("n1"), n.top, "and lands on the note")
+        assertTrue(n.back())
+        assertTrue(n.stack.isEmpty())
+        assertEquals(Dest.MEMORY, n.dest)
+    }
+
     @Test fun malformedDetailsAreDroppedNotFatal() {
         val back = restore(listOf("SETTINGS", "i:", "p:", "x:1", "", "s:", "s:NOPE", "i:ok", "nonsense", "i:also-ok", "s:BACKUP"))!!
         assertEquals(Dest.SETTINGS, back.dest)
