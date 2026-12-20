@@ -3285,3 +3285,17 @@ chose "Allow cloud with consent": captures that are not sensitive may go to the 
 included (`allow_cloud`), once the person turns one switch on (it starts off), while sensitive items, calls and places are never
 sent (this supersedes D370's on-device-only rule and adjusts D371). And as part of the plan the owner accepted, the "Screenshot
 kept" notification after each screenshot (D321) goes (plan section 7). "Open in Atom" (D413) stays.
+
+## 2026-12-20 (a regular place can be named)
+
+**D415. Place naming stays, and a place regular for more than a week is offered a label.** Asked whether to keep place naming
+under the new plan (D414), the owner said to keep it and to go further: when Engram has seen a place as a regular stop for more
+than a week, it asks the owner once what the place is — Home, Office, Gym, Hotel, or a name of their own — and stores that against
+the place to use inside Engram. This builds on what is already there: `LocalSources.namingCandidates` finds the repeated stays,
+`nameFromStay` stores a name and a `PlaceLabel`, and `ignoreFromStay` drops a place the owner does not want named. The change is
+the "more than a week, regular" trigger for the one-time ask (today a candidate only needs repeated stays in a 14-day window), and
+a `HOTEL` value added to `PlaceLabel` (which is `HOME`, `WORK`, `GYM`, `OTHER` today; "Office" is `WORK`). The ask is shown once
+per place and never nags: `ignoreFromStay` still silences it, and a named place is not asked again. Places stay local in every
+case — they are kept out of Cosmos Link and out of everything handed to an AI (D371, unchanged) — so a label is only ever for
+Engram's own use (grouping a day, answering "when was I at the gym" inside Engram). The label set and the exact "regular for a
+week" rule land with the places work in the screens step; this decision fixes the behaviour the owner wants.

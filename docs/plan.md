@@ -127,9 +127,10 @@ From the audit of the code at 5405fc1:
 - **Deleted:** `core/matters/*` (restore keeps reading, or skips, the matters tables of older backups: `core/export/Restorer.kt`
   imports them), `ImageExpiry`, `MattersImportance`, `app/remind/*` (Atom already does reminders; the notification-permission
   check `Reminders.canNotify` moves where the kept code needs it, and alarms already set are cancelled once on upgrade).
-- **Decided with the owner when the screens step lands:** place naming (`NamePlaceCard` on Home, and the naming parts of
-  `LocalSources`: `namingCandidates`, `nameFromStay`, `ignoreFromStay`). The owner said "Keep as now" for calls and places.
-  `LocalSources` itself stays in every case: it is the store of calls and places, their timeline and their forgetting.
+- **Place naming stays and grows (owner, 2026-12-20; D415).** `NamePlaceCard` on Home and the naming parts of `LocalSources`
+  (`namingCandidates`, `nameFromStay`, `ignoreFromStay`) stay. When a place has been a regular stop for more than a week,
+  Engram asks the owner once to say what it is — Home, Office, Gym, Hotel, or a name of their own — and keeps that label
+  (`PlaceLabel`, with `HOTEL` added) to use inside Engram. Places remain local: never in Cosmos Link, never to any AI.
 - **Kept (mechanical, or protects data before it leaves):** `SensitivityRules`, `SecretWords`, `WordEdge` and `WordEdgeCases`,
   OCR, transcription, full-text search and vectors, source health, the OCR queue, the calls-and-places store (`LocalSources`).
 - **Changes to the AI link:**
