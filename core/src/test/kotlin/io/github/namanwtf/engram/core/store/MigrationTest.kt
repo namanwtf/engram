@@ -6,6 +6,7 @@ import io.github.namanwtf.engram.core.crypto.VaultKeys
 import io.github.namanwtf.engram.core.db.Schema
 import io.github.namanwtf.engram.core.db.count
 import io.github.namanwtf.engram.core.db.queryOne
+import io.github.namanwtf.engram.core.extract.GistRules
 import io.github.namanwtf.engram.core.extract.RuleExtractor
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.ItemKind
@@ -199,8 +200,9 @@ class MigrationTest {
             while (store.backfillGists() > 0) Unit
             val item = store.getItem(note)!!
             assertEquals("My title", item.title, "the person's title is kept")
-            assertEquals("Pay the electricity bill", item.autoTitle, "the background pass after opening gave the old item a title")
-            assertEquals("before the weekend", item.autoSummary)
+            assertEquals("", item.autoTitle, "the background pass after opening: the person's title wins, no plain title beside it (D418)")
+            assertEquals("", item.autoSummary, "no rule summary (D418)")
+            assertEquals(GistRules.VERSION, db.queryOne("SELECT gist_v FROM items WHERE id = ?", listOf(note)) { it.getInt(0) }, "the background pass reached it")
             assertNull(item.summary)
             assertTrue(store.search.search("weekend").any { it.item.id == note })
             Schema.migrate(db)

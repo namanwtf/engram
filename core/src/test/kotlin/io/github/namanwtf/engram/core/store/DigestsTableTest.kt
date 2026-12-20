@@ -40,6 +40,12 @@ class DigestsTableTest {
             val bill = (oldStore.capture(io.github.namanwtf.engram.core.model.NewCapture(io.github.namanwtf.engram.core.model.CaptureSource.MANUAL,
                 io.github.namanwtf.engram.core.model.ItemKind.NOTE, "Pay Rs 500 by 20 Dec.", "", createdAt = t)) as CaptureResult.Stored).itemId
             assertNotNull(Todos.add(oldStore, bill, "Call the plumber"))
+            // the rules' to-do as the store wrote it before D418 (no rule writes one now), tied to the bill's date
+            val date = old.queryOne("SELECT id FROM extractions WHERE item_id = ? AND kind = 'date'", listOf(bill)) { it.getString(0) }
+            old.execute(
+                "INSERT INTO commitments(id, item_id, extraction_id, direction, entity_id, what, due_at, confidence, created_at) VALUES('rule-todo', ?, ?, 'mine', NULL, 'Pay ₹500', NULL, 0.7, ?)",
+                listOf(bill, date, t),
+            )
             old.dropSchemaTen()
             old.execute("PRAGMA user_version = 9")
             assertTrue(runCatching { old.count("SELECT COUNT(*) FROM digests") }.isFailure, "really schema 9")

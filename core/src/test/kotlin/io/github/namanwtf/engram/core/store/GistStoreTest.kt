@@ -10,21 +10,24 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The title and summary each capture gets on the phone: stored at analysis, found by search, never written over the person's own. */
+/**
+ * The title and summary each capture gets on the phone (D418): its plain first line until Atom writes one, and no summary but the
+ * person's own or Atom's; stored at analysis, found by search, never written over the person's own.
+ */
 class GistStoreTest {
-    @Test fun aCaptureGetsATitleAndSummaryWhenItIsAnalysed() {
+    @Test fun aCaptureGetsItsPlainFirstLineAndNoSummaryWhenItIsAnalysed() {
         val f = StoreFixture()
         val id = f.note("Buy milk and eggs\nalso call the plumber")
         val item = f.store.getItem(id)!!
         assertEquals("Buy milk and eggs", item.autoTitle)
-        assertEquals("also call the plumber", item.autoSummary)
+        assertEquals("", item.autoSummary, "no rule writes a summary: Atom does")
         assertEquals(GistRules.VERSION, f.db.queryOne("SELECT gist_v FROM items WHERE id = ?", listOf(id)) { it.getLong(0).toInt() })
     }
 
-    @Test fun aPromiseIsTitledInThePersonsWords() {
+    @Test fun aPromiseIsTitledByItsOwnFirstLineNotReworded() {
         val f = StoreFixture()
         val id = f.note("I'll send the deck to Riya tomorrow")
-        assertTrue(f.store.getItem(id)!!.autoTitle.startsWith("You said you'd send the deck"), f.store.getItem(id)!!.autoTitle)
+        assertEquals("I'll send the deck to Riya tomorrow", f.store.getItem(id)!!.autoTitle)
     }
 
     @Test fun theirOwnTitleAndSummaryAreNeverWrittenOver() {
@@ -36,9 +39,12 @@ class GistStoreTest {
         val item = f.store.getItem(id)!!
         assertEquals("Groceries", item.title)
         assertEquals("for the weekend", item.summary)
-        assertEquals("Buy milk, eggs and bread", item.autoTitle, "the rules' own title follows the text")
+        assertEquals("", item.autoTitle, "their own title wins: no plain title beside it")
+        f.store.updateItem(id, title = " ")
+        assertEquals("Buy milk, eggs and bread", f.store.getItem(id)!!.autoTitle, "without theirs, the plain first line, as the text says now")
         f.store.updateItem(id, summary = " ")
-        assertNull(f.store.getItem(id)!!.summary, "a blank summary goes back to the rules' summary")
+        assertNull(f.store.getItem(id)!!.summary, "a blank summary goes back to none until Atom writes one")
+        assertEquals("", f.store.getItem(id)!!.autoSummary)
     }
 
     @Test fun searchFindsTheTitlesAndSummaries() {

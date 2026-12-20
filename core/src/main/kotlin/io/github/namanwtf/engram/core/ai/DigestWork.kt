@@ -34,7 +34,8 @@ data class DigestSent(val outcome: AiOutcome<AiAnswer>, val handedOver: Boolean)
  */
 interface DigestSession {
     val provider: String
-    suspend fun generate(plan: AiPlan, deadlineMs: Long, beforeSend: suspend (String) -> AiErrorKind?, mayHandOver: () -> Boolean): DigestSent
+    /** [waitMs] is how long Engram waits for this answer; the deadline Atom is given is in [plan]'s request. */
+    suspend fun generate(plan: AiPlan, waitMs: Long, beforeSend: suspend (String) -> AiErrorKind?, mayHandOver: () -> Boolean): DigestSent
 }
 
 /** What a run of the queue came to: how many captures Atom was asked about, and why it stopped early (null: no work or no budget left). */
@@ -50,7 +51,8 @@ data class DigestCounts(val done: Int, val waiting: Int)
  *  - A capture is queued when it may go to Atom ([mayQueue]: not sensitive, not a call or a stay, has words) and has no current digest.
  *    "Current" is [Digests.isCurrent]: made from the same words ([inputHash]) with this template ([AiTemplates.DIGEST_V]). A capture
  *    analysed again with the same words is not asked about again; a new model in Atom alone never makes one again.
- *  - The answer is read by [DigestParser]; an answer it refuses, or none, leaves the rules' title, summary and to-dos as they are.
+ *  - The answer is read by [DigestParser]; an answer it refuses, or none, leaves the capture with its plain title (`PlainTitle`),
+ *    no summary and none of Atom's to-dos (D418: no rule writes them any more). What Atom wrote is indexed for search.
  *  - Atom's to-dos are written with origin `atom`; its earlier to-dos that the person has not touched (open, `auto`) are replaced, and
  *    a to-do whose words any to-do of the capture already has (the rules', the person's, one ticked off or deleted) is not added.
  */
@@ -58,9 +60,17 @@ object DigestWork {
     const val JOB = "digest"
     /** At most this many requests each time Engram is opened (plan section 4.2). */
     const val PER_OPENING = 20
-    /** What Engram waits for each answer. */
-    const val DEADLINE_MS = 30_000L
-    /** Tries of one capture before it is left to the rules (a job marked failed). */
+    /**
+     * The `deadline_ms` each digest request gives Atom: the most Atom takes (D418). Atom applies it to each model call it makes, and
+     * it may make a second (its retry when an answer cites no sent id), so Engram waits longer than this: [WAIT_MS].
+     */
+    const val DEADLINE_MS = 60_000L
+    /**
+     * What Engram waits for one digest answer: two of Atom's model calls of [DEADLINE_MS] each and the binder both ways. The capture
+     * stays claimed ([MemoryStore.beginJob]) the whole time, so no other run asks about it meanwhile, and it is not given up on sooner.
+     */
+    const val WAIT_MS = 130_000L
+    /** Tries of one capture before it is left with its plain title (a job marked failed). */
     const val MAX_ATTEMPTS = 3
     /** How sure an Atom to-do is said to be: below what the person's own words are, like a rule's guess. */
     private const val TODO_CONFIDENCE = 0.7
@@ -147,12 +157,13 @@ object DigestWork {
      * the item is gone ([Applied.GONE]) or its words changed while Atom worked, or it may no longer be sent ([Applied.CHANGED]: the
      * analysis of the new words queued it again, so the job stays).
      */
-    fun apply(store: MemoryStore, itemId: String, hash: String, digest: ParsedDigest, model: String): Applied = synchronized(store.lock) {
+    fun apply(store: MemoryStore, itemId: String, hash: String, digest: ParsedDigest, model: String, where: AiWhere = AiWhere.ON_DEVICE): Applied = synchronized(store.lock) {
         val db = store.db
         db.transaction {
             val item = store.getItem(itemId) ?: run { store.closeJob(itemId, JOB); return@transaction Applied.GONE }
             if (!mayQueue(item) || inputHash(item) != hash) return@transaction Applied.CHANGED
-            val stored = store.digests.put(StoredDigest(itemId, digest.title, digest.summary, Digests.ENGINE_ATOM, model, hash, AiTemplates.DIGEST_V, store.now()))
+            val engine = if (where == AiWhere.ON_DEVICE) Digests.ENGINE_ATOM else Digests.ENGINE_ATOM_CLOUD
+            val stored = store.digests.put(StoredDigest(itemId, digest.title, digest.summary, engine, model, hash, AiTemplates.DIGEST_V, store.now()))
             if (!stored) { store.closeJob(itemId, JOB); return@transaction Applied.GONE }
             // Atom's own earlier to-dos that nobody touched give way to the new ones; anything the person judged, wrote or edited stays
             db.execute(
@@ -169,6 +180,8 @@ object DigestWork {
                 )
             }
             store.closeJob(itemId, JOB)
+            // a search finds what Atom wrote (D418): its title, summary and to-dos go into the item's full-text row
+            store.indexDigest(itemId)
             Applied.WRITTEN
         }
     }
@@ -183,8 +196,8 @@ object DigestWork {
 
     /** The digest shown for [item]: its stored one when it was made with this template (the analysis drops one made from other words). */
     internal fun shown(store: MemoryStore, itemId: String): AtomDigest? = store.db.queryOne(
-        "SELECT title, summary, model FROM digests WHERE item_id = ? AND template_v = ?", listOf(itemId, AiTemplates.DIGEST_V),
-    ) { AtomDigest(it.getString(0), it.getString(1), it.getString(2)) }
+        "SELECT title, summary, model, engine FROM digests WHERE item_id = ? AND template_v = ?", listOf(itemId, AiTemplates.DIGEST_V),
+    ) { AtomDigest(it.getString(0), it.getString(1), it.getString(2), onDevice = it.getString(3) == Digests.ENGINE_ATOM) }
 
     /**
      * Asks [session] for the digests of up to [budget] waiting captures, newest first, one at a time. Stops early when the setting is
@@ -206,7 +219,7 @@ object DigestWork {
                     is AiOutcome.Err -> { host.store { closeJob(item.id, JOB) } ?: return DigestRun(asked, AiErrorKind.LOCKED); continue }
                 }
                 val tries = host.store { beginJob(item.id, JOB, MAX_ATTEMPTS) ?: 0 } ?: return DigestRun(asked, AiErrorKind.LOCKED)
-                if (tries == 0) continue // gone, or given up after its tries: the rules' digest stays
+                if (tries == 0) continue // gone, or given up after its tries: the plain title stays (D418)
                 asked++
                 doing(item.id)
                 val stop = ask(host, session, item.id, hash, plan)
@@ -233,7 +246,7 @@ object DigestWork {
             }
         }
         val sent = try {
-            session.generate(plan, DEADLINE_MS, beforeSend) { pending.get()?.watch?.forgotten != true }
+            session.generate(plan, WAIT_MS, beforeSend) { pending.get()?.watch?.forgotten != true }
         } catch (e: CancellationException) {
             // Engram left the foreground, locked, or the switch was turned off: the try is not the capture's fault
             withContext(NonCancellable) {
@@ -253,7 +266,7 @@ object DigestWork {
                 val result = if (parsed == null) AiErrorKind.BAD_RESPONSE.wire else "ok"
                 val written = host.store {
                     p?.let { AiAudit.finish(this, it, sent.handedOver, o.value.where, result) }
-                    if (parsed == null) { jobError(itemId, JOB, "unreadable digest", MAX_ATTEMPTS); null } else apply(this, itemId, hash, parsed, o.value.model)
+                    if (parsed == null) { jobError(itemId, JOB, "unreadable digest", MAX_ATTEMPTS); null } else apply(this, itemId, hash, parsed, o.value.model, o.value.where)
                 }
                 if (written == null && parsed != null) AiErrorKind.LOCKED else null
             }
@@ -262,7 +275,7 @@ object DigestWork {
                 host.store {
                     if (p != null) AiAudit.finish(this, p, sent.handedOver, o.error.where, kind.wire)
                     else if (kind !in NO_ROW) AiAudit.record(audit, session.provider, plan.task, plan.privacy, null, o.error.where, kind.wire)
-                    // not the capture's fault: the try is given back; otherwise it counts, and after its tries the rules' digest stays
+                    // not the capture's fault: the try is given back; otherwise it counts, and after its tries the plain title stays
                     if (stopsBatch(kind) || kind in NO_ROW) refundJobAttempt(itemId, JOB) else jobError(itemId, JOB, kind.wire, MAX_ATTEMPTS)
                 } ?: return AiErrorKind.LOCKED
                 kind.takeIf { stopsBatch(it) }

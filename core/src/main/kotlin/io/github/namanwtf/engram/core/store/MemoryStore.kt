@@ -16,22 +16,20 @@ import io.github.namanwtf.engram.core.extract.Precision
 import io.github.namanwtf.engram.core.extract.Extraction
 import io.github.namanwtf.engram.core.extract.ExtractionContext
 import io.github.namanwtf.engram.core.extract.Extractor
-import io.github.namanwtf.engram.core.extract.CaptureDigest
-import io.github.namanwtf.engram.core.extract.CaptureDigestRules
-import io.github.namanwtf.engram.core.extract.Gist
-import io.github.namanwtf.engram.core.extract.GistFact
 import io.github.namanwtf.engram.core.extract.GistRules
 import io.github.namanwtf.engram.core.extract.RuleExtractor
-import io.github.namanwtf.engram.core.extract.TodoKind
 import io.github.namanwtf.engram.core.model.AnalysedText
+import io.github.namanwtf.engram.core.ai.AiTemplates
 import io.github.namanwtf.engram.core.ai.DigestWork
 import io.github.namanwtf.engram.core.model.Attachment
 import io.github.namanwtf.engram.core.model.CaptureSource
+import io.github.namanwtf.engram.core.model.CommitmentOrigin
 import io.github.namanwtf.engram.core.model.EventRecord
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.LocalOnly
 import io.github.namanwtf.engram.core.model.NewCapture
+import io.github.namanwtf.engram.core.model.PlainTitle
 import io.github.namanwtf.engram.core.model.RecognizedText
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.model.TranscriptInfo
@@ -335,46 +333,35 @@ class MemoryStore(
     }
 
     /**
-     * Runs rules and the embedder on an item's current text and rebuilds what is derived from it. The user's corrections are kept:
-     * a rejected extraction is not added again, a confirmed or corrected one is not touched.
+     * Rebuilds what is derived from an item's current text. Atom writes its title, summary and to-dos (D418): the item is queued for
+     * that first, whatever the rules find, and until Atom answers it has only its plain first line ([PlainTitle]). The extraction rules
+     * still run, for the features built on what they find (cards, briefs, What matters, reminders, the calendar and people); their
+     * facts no longer make the item's title, summary or to-dos, nor go into its full-text row. The user's corrections are kept: a
+     * rejected extraction is not added again, a confirmed or corrected one is not touched.
      */
     fun analyze(itemId: String) = synchronized(lock) {
         db.transaction {
             val item = getItemInternal(itemId) ?: return@transaction
+            // calls and stays are what their source said, not text to read (D142): no rule runs on them, nothing goes to Atom
+            if (LocalOnly.isLocalOnly(item)) { analyzeLocal(item); return@transaction }
+            // Atom's digest (D391, D418): asked for straight away, from the words alone; one made from other words is dropped
+            DigestWork.queueIn(this, item)
             val ctx = ExtractionContext(item.createdAt, zone, item.direction, item.sender, ownerWrote = OwnerWritten.of(item))
             // the text read from the item's pictures is analysed after its own text (spans index into AnalysedText.of(item))
-            // calls and stays are what their source said, not text to read (D142): no rule runs on them, no gist is made
-            if (LocalOnly.isLocalOnly(item)) { analyzeLocal(item); return@transaction }
             val text = AnalysedText.of(item)
             val found = extractor.extract(text, ctx)
-            graph.replaceExtractions(item, found, extractor) { ruleTodos(item, text, ctx) }
+            // no rule to-dos any more (D418): the rules' earlier ones that nobody touched go, the person's and Atom's stay
+            graph.replaceExtractions(item, found, extractor)
             writeGist(item)
-            // Atom's digest (D391): one made from other words is dropped, and the item waits for a new one while Engram is open
-            DigestWork.queueIn(this, item)
-            // the full-text row also carries what was extracted, so "asha" finds "Hi A." from a person named Asha
+            writeFts(item, atomWords(itemId))
+            // the vector is made as before, with the people, places, organisations and bookings found in the text
             val extra = (graph.peopleOf(itemId) + found.filter { it.kind.name in setOf("PLACE", "ORG", "BOOKING") }.map { it.value }).distinct().joinToString(" ")
-            writeFts(item, extra)
             val vec = embedder.embed(titles(itemId) + " " + bodyWithRecognized(item) + " " + extra)
             db.execute(
                 "INSERT INTO embeddings(item_id, model_id, dim, vec) VALUES(?,?,?,?) ON CONFLICT(item_id) DO UPDATE SET model_id = excluded.model_id, dim = excluded.dim, vec = excluded.vec",
                 listOf(itemId, embedder.modelId, vec.size, VectorCodec.encode(vec)),
             )
             vectors.put(itemId, vec)
-        }
-    }
-
-    /**
-     * The to-dos of the rules' digest (D310, D314) that are stored as commitments: those that are not a promise (stored from its fact
-     * already) or a reply owed (a card already asks for it), each tied to the fact it came from, from the facts kept for the item now
-     * (a fact the person rejected is left out, so no to-do comes from it).
-     */
-    private fun ruleTodos(item: Item, text: String, ctx: ExtractionContext): List<RuleTodo> {
-        val kept = graph.extractionsOf(item.id).filter { it.userState != UserState.REJECTED }
-        val facts = kept.map { GistFact(it.kind, it.value, it.start, it.end, it.confidence, it.epochMs, it.attrs) }
-        val digest = runCatching { CaptureDigestRules.of(text, facts, ctx, item.title) }.getOrDefault(CaptureDigest.EMPTY)
-        return digest.todos.filter { it.kind != TodoKind.PROMISE && it.kind != TodoKind.REPLY }.mapNotNull { t ->
-            val i = t.fact?.let(facts::indexOf)?.takeIf { it >= 0 } ?: return@mapNotNull null
-            RuleTodo(t.text, t.dueAt, t.confidence, kept[i].id)
         }
     }
 
@@ -395,26 +382,51 @@ class MemoryStore(
         vectors.remove(item.id)
     }
 
-    /** Rebuilds an item's full-text row (the "extra" column holds the people, places and organisations found in it). */
+    /**
+     * Rebuilds an item's full-text row (the "extra" column holds what Atom wrote of it, D418) and its plain title; with [embed], its
+     * vector too (from the people, places, organisations and bookings found in it, as before).
+     */
     internal fun refreshFts(itemId: String, embed: Boolean = true) {
         getItemInternal(itemId)?.takeIf { LocalOnly.isLocalOnly(it) }?.let { analyzeLocal(it); return }
+        val item = getItemInternal(itemId) ?: return
+        writeGist(item)
+        writeFts(item, atomWords(itemId))
+        if (!embed) return
         val extra = (graph.peopleOf(itemId) + db.query("SELECT value FROM extractions WHERE item_id = ? AND kind IN ('place','org','booking') AND user_state != 'rejected'", listOf(itemId)) { it.getString(0) })
             .distinct().joinToString(" ")
-        val item = getItemInternal(itemId) ?: return
-        writeGist(item) // a fact or a person behind the title may be gone
-        writeFts(item, extra)
-        if (!embed) return
         val vec = embedder.embed(titles(itemId) + " " + bodyWithRecognized(item) + " " + extra)
         db.execute("UPDATE embeddings SET dim = ?, vec = ? WHERE item_id = ?", listOf(vec.size, VectorCodec.encode(vec), itemId))
         vectors.put(itemId, vec)
+    }
+
+    /**
+     * Atom's digest of an item was written or dropped (D418): its full-text row follows, so a search finds what Atom wrote. The
+     * vector is left as it is. Nothing for a call or a stay (Atom never has one).
+     */
+    internal fun indexDigest(itemId: String) {
+        val item = getItemInternal(itemId)?.takeUnless { LocalOnly.isLocalOnly(it) } ?: return
+        writeFts(item, atomWords(itemId))
+    }
+
+    /**
+     * What Atom wrote of an item, for its full-text row: the title and summary of its current digest and the to-dos Atom gave it that
+     * the person did not reject. Empty for an item Atom may not have (sensitive, a call or a stay): it has no digest and no such to-do.
+     */
+    private fun atomWords(itemId: String): String {
+        val digest = db.queryOne("SELECT title || ' ' || summary FROM digests WHERE item_id = ? AND template_v = ?", listOf(itemId, AiTemplates.DIGEST_V)) { it.getString(0) }
+        val todos = db.query(
+            "SELECT what FROM commitments WHERE item_id = ? AND origin = ? AND user_state != ?", listOf(itemId, CommitmentOrigin.ATOM.wire, UserState.REJECTED.wire),
+        ) { it.getString(0) }
+        return (listOfNotNull(digest) + todos).joinToString(" ").trim()
     }
 
     /** The item's body as indexed: its own text, then the text read from its pictures. */
     private fun bodyWithRecognized(item: Item): String = AnalysedText.of("", item.text, item.recognized.map { it.text })
 
     /**
-     * Replaces the item's full-text row; the "text" column carries the text read from its pictures too, so a search finds it there, and
-     * the "title" column the person's title, the rules' title and both summaries, so a search finds what a card says.
+     * Replaces the item's full-text row; the "text" column carries the text read from its pictures too, so a search finds it there, the
+     * "title" column the person's title and summary and the plain title (a summary the rules wrote before D418 too, until the item is
+     * analysed again), and [extra] what Atom wrote of it ([atomWords]).
      */
     private fun writeFts(item: Item, extra: String) {
         db.execute("DELETE FROM items_fts WHERE rowid = (SELECT rid FROM items WHERE id = ?)", listOf(item.id))
@@ -429,20 +441,13 @@ class MemoryStore(
         db.queryOne("SELECT title || ' ' || auto_title || ' ' || auto_summary || ' ' || COALESCE(summary, '') FROM items WHERE id = ?", listOf(itemId)) { it.getString(0) }.orEmpty()
 
     /**
-     * Makes the item's title and summary again from its text and the facts kept for it (rejected facts left out), with the rules of
-     * [GistRules]. Only the rules' columns are written; the person's own title and summary are never touched.
+     * Writes the item's plain title ([PlainTitle], D418) and clears what the rules wrote before: no rule makes a title or summary now,
+     * Atom does. A call or a stay keeps none (its own card says what it is). The person's own title and summary are never touched.
      */
     private fun writeGist(item: Item) {
-        if (LocalOnly.isLocalOnly(item)) {
-            db.execute("UPDATE items SET auto_title = '', auto_summary = '', gist_v = ? WHERE id = ?", listOf(GistRules.VERSION, item.id))
-            return
-        }
-        val ctx = ExtractionContext(item.createdAt, zone, item.direction, item.sender, ownerWrote = OwnerWritten.of(item))
-        val facts = graph.extractionsOf(item.id).filter { it.userState != UserState.REJECTED }
-            .map { GistFact(it.kind, it.value, it.start, it.end, it.confidence, it.epochMs, it.attrs) }
-        val g = runCatching { GistRules.of(AnalysedText.of(item), facts, ctx, item.title) }.getOrDefault(Gist.EMPTY)
-        db.execute("UPDATE items SET auto_title = ?, auto_summary = ?, gist_v = ? WHERE id = ?", listOf(g.title, g.summary, GistRules.VERSION, item.id))
-        graph.hideCodesInTodos(item) // to-dos stored by older rules may hold a code (D411)
+        val title = if (LocalOnly.isLocalOnly(item)) "" else PlainTitle.of(item)
+        db.execute("UPDATE items SET auto_title = ?, auto_summary = '', gist_v = ? WHERE id = ?", listOf(title, GistRules.VERSION, item.id))
+        if (!LocalOnly.isLocalOnly(item)) graph.hideCodesInTodos(item) // to-dos stored by older rules may hold a code (D411)
     }
 
     /** After a fact was confirmed, rejected or restored: the title may have come from it. Rebuilds the gist and the full-text row. */
@@ -813,7 +818,7 @@ class MemoryStore(
             if (title != null || textChanged) analyze(id) else if (summary != null) refreshFts(id)
             // a sensitivity set by hand: an item marked sensitive keeps nothing of Atom's and waits for nothing (D391); one marked back
             // waits for a digest again
-            if (sensitivity != null && title == null && !textChanged) getItemInternal(id)?.let { DigestWork.queueIn(this, it) }
+            if (sensitivity != null && title == null && !textChanged) getItemInternal(id)?.let { DigestWork.queueIn(this, it); indexDigest(id) }
         }
         cards.refreshForItem(id)
     }
@@ -836,6 +841,17 @@ class MemoryStore(
         sender = r.getStringOrNull(10), app = r.getStringOrNull(11), thread = r.getStringOrNull(12), state = r.getString(13),
         autoTitle = r.getString(14), autoSummary = r.getString(15), summary = r.getStringOrNull(16),
     )
+
+    /**
+     * The open to-dos Atom gave [itemId] that the person did not reject, oldest first: for the digest another app is shown (D418).
+     * None for an item Atom may not have (sensitive, a call or a stay): their Atom to-dos are dropped when they become so.
+     */
+    fun atomTodos(itemId: String): List<String> = synchronized(lock) {
+        db.query(
+            "SELECT what FROM commitments WHERE item_id = ? AND origin = ? AND user_state != ? AND state = 'open' ORDER BY created_at, id",
+            listOf(itemId, CommitmentOrigin.ATOM.wire, UserState.REJECTED.wire),
+        ) { it.getString(0) }
+    }
 
     internal fun withExtras(i: Item): Item = i.copy(
         people = graph.peopleOf(i.id),

@@ -12,7 +12,7 @@ data class StoredDigest(
     val itemId: String,
     val title: String,
     val summary: String,
-    /** Which engine wrote it: [Digests.ENGINE_ATOM]. */
+    /** Which engine wrote it, and where: [Digests.ENGINE_ATOM] (on this phone) or [Digests.ENGINE_ATOM_CLOUD] (D418). */
     val engine: String,
     /** The model Atom named; a new model alone never makes a digest again. */
     val model: String,
@@ -68,7 +68,9 @@ class Digests(private val store: MemoryStore) {
 
     companion object {
         const val ENGINE_ATOM = "atom"
-        private val ENGINES = setOf(ENGINE_ATOM)
+        /** Atom, with a model that it said ran in the cloud: only for a request the person allowed it for (D418). */
+        const val ENGINE_ATOM_CLOUD = "atom_cloud"
+        private val ENGINES = setOf(ENGINE_ATOM, ENGINE_ATOM_CLOUD)
         /** The longest summary kept: a few short lines, never a second copy of the text. */
         const val MAX_SUMMARY_CHARS = 2000
         private val HASH = Regex("[0-9a-f]{64}")

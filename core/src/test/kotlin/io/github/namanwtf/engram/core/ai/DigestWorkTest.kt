@@ -37,7 +37,7 @@ class DigestWorkTest {
         val asked = ArrayList<AiPlan>()
         var gate: CompletableDeferred<Unit>? = null
 
-        override suspend fun generate(plan: AiPlan, deadlineMs: Long, beforeSend: suspend (String) -> AiErrorKind?, mayHandOver: () -> Boolean): DigestSent {
+        override suspend fun generate(plan: AiPlan, waitMs: Long, beforeSend: suspend (String) -> AiErrorKind?, mayHandOver: () -> Boolean): DigestSent {
             beforeSend(provider)?.let { return DigestSent(AiOutcome.Err(it), false) }
             if (!mayHandOver()) return DigestSent(AiOutcome.Err(AiErrorKind.FORGOTTEN), false)
             asked += plan
@@ -285,7 +285,8 @@ class DigestWorkTest {
     }
 
     @Test fun aToDoTheRulesFindTooIsTheRulesOne() {
-        val words = "Lunch with the team. Pay the internet bill by 18 Dec."
+        // a promise: the one to-do the rules still store from its fact (D418), for the follow-up card
+        val words = "Lunch with the team. I'll send the deck to Riya tomorrow."
         // the words the rules give the to-do, from the same text on another item
         val rule = rows(f.note(words)).filterValues { it.first == "rules" }.keys.single()
         f.db.execute("DELETE FROM jobs")

@@ -270,6 +270,12 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
         val oldExtractions = idsBy(
             "SELECT id, kind, value, span_start FROM extractions WHERE item_id = ? AND user_state = 'auto' AND extractor LIKE 'extractor:%' ORDER BY created_at, id", item.id,
         ) { "${it.getString(1)}\n${it.getString(2)}\n${it.getInt(3)}" }
+        // the rules' ticked-off to-dos as they are now, with the kind of fact each came from, while those facts are still stored
+        val ticked = db.query(
+            "SELECT c.id, c.extraction_id, c.direction, c.entity_id, c.what, c.due_at, c.state, c.confidence, c.created_at, x.kind " +
+                "FROM commitments c ${CommitmentFacts.JOIN} WHERE c.item_id = ? AND c.origin = 'rules' AND c.user_state = 'auto' AND c.state != 'open'",
+            listOf(item.id),
+        ) { r -> TickedRow(r.getString(0), r.getStringOrNull(1), r.getString(2), r.getStringOrNull(3), r.getString(4), r.getLongOrNull(5), r.getString(6), r.getDouble(7), r.getLong(8), r.getStringOrNull(9)) }
         val oldCommitments = OldCommitments(
             idsBy("SELECT id, direction, what FROM commitments WHERE item_id = ? AND $RULES_OWN ORDER BY created_at, id", item.id) {
                 "${it.getString(1)}\n${it.getString(2)}"
@@ -309,6 +315,7 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
         // the rules' other to-dos (D314), from the facts as now stored, beside the promises: they keep their ids and ticks the same way
         for (t in ruleTodos()) addRuleTodo(item, t, oldCommitments)
         for ((dir, what, state) in finished) db.execute("UPDATE commitments SET state = ? WHERE item_id = ? AND direction = ? AND what = ? AND state = 'open' AND $RULES_OWN", listOf(state, item.id, dir, what))
+        keepTicked(item, ticked)
         // a to-do of Atom's that the rules now find too gives way to the rules' one, which has the fact, its due and its "Why"
         db.execute(
             "DELETE FROM commitments WHERE item_id = ? AND origin = 'atom' AND user_state = 'auto' AND state = 'open' AND lower(what) IN " +
@@ -373,6 +380,31 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
             val q = byWords["$direction\n$what"] ?: return null to null
             while (q.isNotEmpty()) { val id = q.removeFirst(); if (taken.add(id)) return id to null }
             return null to null
+        }
+    }
+
+    /** A ticked-off commitment of the rules' as it was before the item was analysed again; [factKind] null when its fact is not stored. */
+    private class TickedRow(
+        val id: String, val extractionId: String?, val direction: String, val entityId: String?, val what: String, val dueAt: Long?,
+        val state: String, val confidence: Double, val createdAt: Long, val factKind: String?,
+    )
+
+    /**
+     * A rules' to-do that is not a promise (D314) and that the person ticked off stays as it was when no rule makes it again: since
+     * D418 none does, and the tick is the person's. Put back with its id, words, due and tick, unless a commitment of the item has its
+     * id or its words now (a promise made again keeps its tick by its fact or its words, above).
+     */
+    private fun keepTicked(item: Item, ticked: List<TickedRow>) {
+        for (t in ticked) {
+            if (t.direction != "mine" || t.factKind == "promise") continue
+            if (db.count(
+                    "SELECT COUNT(*) FROM commitments WHERE id = ? OR (item_id = ? AND direction = ? AND lower(what) = lower(?))",
+                    listOf(t.id, item.id, t.direction, t.what),
+                ) > 0) continue
+            db.execute(
+                "INSERT INTO commitments(id, item_id, extraction_id, direction, entity_id, what, due_at, state, confidence, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                listOf(t.id, item.id, t.extractionId, t.direction, t.entityId, t.what, t.dueAt, t.state, t.confidence, t.createdAt),
+            )
         }
     }
 

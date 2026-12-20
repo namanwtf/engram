@@ -236,8 +236,11 @@ data class Item(
     val atom: AtomDigest? = null,
 )
 
-/** What Atom's on-device model made of a capture (D390): shown in place of the rules' title and summary, never of the person's own. */
-data class AtomDigest(val title: String, val summary: String, val model: String)
+/**
+ * What Atom made of a capture (D390): shown in place of the plain title, never of the person's own. [onDevice] false when Atom said
+ * its model ran in the cloud, which only a request the person allowed it for may get (D418).
+ */
+data class AtomDigest(val title: String, val summary: String, val model: String, val onDevice: Boolean = true)
 
 enum class EntityType(val wire: String) {
     PERSON("person"), ORG("org"), PLACE("place"), PROJECT("project");
