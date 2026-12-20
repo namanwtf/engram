@@ -3265,8 +3265,10 @@ Robolectric names the jar it looked for). The jar is test-only and never reaches
 feature whose text may reach a cloud model: it hands one item's text to Atom's share screen, and from there Atom's own settings decide
 where the text goes, a cloud model included (the plain "Share" goes wherever the person picks, as any share does). Engram's own AI
 asks only for on-device answers and does not show one from a cloud model (D370); this does not. It is kept because it is the owner's
-tap on one item, never automatic, and because the safeguards of D116 hold: it is never offered for a sensitive item (codes, bank,
-card and health details), nor for calls or places (`AiEligibility.mayOpenInAtom`, checked again at the tap); it goes only to Atom's
+tap on one item, never automatic, and because the safeguards of D116 hold: it is never offered for a sensitive item (codes,
+passwords, ID numbers, bank, card and health details), nor for calls or places (`AiEligibility.mayOpenInAtom`, checked again at the tap); it goes only to Atom's
 package after the package and certificate check, with no chooser; the first time, a note says "Atom may use a cloud model, depending
 on Atom's own settings. Engram cannot see what happens after that."; and every share is an audit row (`open_in_atom`).
 Nothing in the code changes. Personal and work material are treated alike here; the owner decides per item by tapping or not.
+Outside the AI features, text also leaves Engram through the plain "Share" and through a Cosmos Link app the owner has granted
+read access (D25, D30), which may then send it where it likes; neither is changed here.
