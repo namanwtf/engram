@@ -3294,8 +3294,10 @@ than a week, it asks the owner once what the place is — Home, Office, Gym, Hot
 the place to use inside Engram. This builds on what is already there: `LocalSources.namingCandidates` finds the repeated stays,
 `nameFromStay` stores a name and a `PlaceLabel`, and `ignoreFromStay` drops a place the owner does not want named. The change is
 the "more than a week, regular" trigger for the one-time ask (today a candidate only needs repeated stays in a 14-day window), and
-a `HOTEL` value added to `PlaceLabel` (which is `HOME`, `WORK`, `GYM`, `OTHER` today; "Office" is `WORK`). The ask is shown once
-per place and never nags: `ignoreFromStay` still silences it, and a named place is not asked again. Places stay local in every
-case — they are kept out of Cosmos Link and out of everything handed to an AI (D371, unchanged) — so a label is only ever for
-Engram's own use (grouping a day, answering "when was I at the gym" inside Engram). The label set and the exact "regular for a
+a `HOTEL` value added to `PlaceLabel` (which is `HOME`, `WORK`, `GYM`, `OTHER` today), and the owner's word "Office" shown for
+`WORK` in place of today's "Work" (`place_label_work`). The ask becomes once per place and never nags (today the Home card
+re-offers the newest candidate on every visit until it is named or ignored, so the screens step adds a once-only record):
+`ignoreFromStay` still silences it, and a named place is not asked again. Places stay local in every case — they are kept out of
+Cosmos Link and out of everything handed to an AI, enforced by `LocalOnly` (D142, D371, both unchanged) — so a label is only ever
+for Engram's own use (grouping a day, answering "when was I at the gym" inside Engram). The label set and the exact "regular for a
 week" rule land with the places work in the screens step; this decision fixes the behaviour the owner wants.

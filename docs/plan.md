@@ -202,7 +202,6 @@ The "no network permission" rule (threat model, "Who we defend against" item 5; 
 7. **Encrypted sync and the computer companion** serving memory to desktop AIs; then the connector for web and phone AIs.
 
 Decisions this replaces, to be rewritten as each step lands: D10, D11, D12, D102, D103, D104, D120, D121, D123, D160 to D169, D170
-to D173 (D174 was already removed by D370), D190, D193, D194, D273, D300, D321 (and the notification parts of D322), D330, D390,
-D391, and D143 if the owner lets place naming go. D5 (no WorkManager, so no wake lock or foreground service) and D122 (source
+to D173 (D174 was already removed by D370), D190, D193, D194, D273, D300, D321 (and the notification parts of D322), D330, D390, D391 (D143, naming a place, stays and is extended by D415). D5 (no WorkManager, so no wake lock or foreground service) and D122 (source
 health) stay; sync may at most need D5's `ACCESS_NETWORK_STATE` clause rewritten. Also replaced: the extraction, "Attention
 budget" and "Screens" sections of `architecture.md`; the extraction and network parts of `threat-model.md`; `models.md`.
