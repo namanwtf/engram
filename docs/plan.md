@@ -29,14 +29,46 @@ Every capture becomes a **memory note**:
 
 Videos get a transcript, a few key moments described, and a summary. Documents get their text in sections and a summary.
 
-**Originals do not pile up.** An original (the picture, the recording, the file) is kept until its note is done and checked,
-then for a retention window (default 30 days, pending the owner's choice), then deleted; the note and a small preview stay.
-Anything pinned keeps its original for good (receipts, IDs). There is a storage budget: past it, the oldest unpinned
-originals go first. Memory size grows with notes, not with files.
+**Originals do not pile up, but the way back stays.** An original (the picture, the recording, the file) is kept until its
+note is done and checked, then for a retention window of 3 months (6 months as the other choice), then deleted; the note and a
+small preview stay. Anything pinned keeps its original for good (receipts, IDs). There is a storage budget: past it, the oldest
+unpinned originals go first. Memory size grows with notes, not with files.
 
-**A second brain.** Notes link to each other. Topic pages build themselves ("Goa trip" gathers every screenshot, message and
-booking about it) and a day page is the journal of that day. Everything exports as a plain Markdown folder that opens in
-Obsidian or any notes app: no lock-in.
+Every note keeps **a link back to where the thing lives**, so it can be opened again after the copy is gone:
+
+- a post or video shared from an app: its web address and the app it came from (opens that post in that app);
+- a screenshot of a post: the address of what was on screen when it was taken, where the app shows one (Atom can read it
+  from the screen), else the app and the time;
+- your own photo or video: a reference to it in your gallery or photo backup, so Engram does not keep a second copy at all;
+- a document: where it is stored.
+
+If the post or file was deleted at its source, the link says so plainly, and the note still holds what was in it.
+
+**A second brain, inside Engram only.** Notes link to each other like a wiki. Topic pages build themselves ("Goa trip"
+gathers every screenshot, message and booking about it) and a day page is the journal of that day. The links, pages and graph
+live inside Engram's encrypted store and are shown only in Engram (and to an AI you allowed, one note at a time). There is no
+plain-text export and no other notes app opens the memory; the only export is the encrypted backup.
+
+## Security: strong, not only "encrypted"
+
+The encryption itself (AES-256-GCM; each file under its own random key) cannot be broken by any computer or AI known or
+planned, so attacks go after the keys and the phone instead. Engram closes those doors:
+
+- **The master key lives in the phone's security chip** (StrongBox, else the TEE) and cannot be copied out.
+- **Strong lock becomes the default** (the threat model's "Strong lock mode", today only planned). The key works only right
+  after you unlock with your fingerprint, face or screen lock. Even someone with root on the phone and Engram's identity
+  cannot unwrap it without you.
+- **Locked means sealed.** Engram locks itself after a short time in the background. While locked, nothing can be read, not
+  by apps and not by AIs. New captures go into a sealed inbox that only the unlocked app can open.
+- **Notes are decrypted one at a time**, only for the note an allowed AI asked for or that you opened. Nothing is ever
+  decrypted in bulk for an AI.
+- **Secrets never leave the phone** (codes, passwords, cards, bank, health), not even to Atom's on-device AI.
+- **Sync between your devices** (later) is end-to-end encrypted, with a key exchange that also resists future quantum
+  computers (classical plus ML-KEM). The relay in the middle holds only scrambled data and never the keys.
+- **Every read by an app or AI is logged** and shown to you; each can be cut off with one tap.
+
+What no software can promise: if your phone is unlocked in someone else's hands, they see what you could see. That is why
+Engram locks quickly and keeps secrets out of everything it hands out.
 
 ## 2. An AI gets only what it asks for
 
@@ -65,7 +97,7 @@ notes. Tool descriptions teach an AI to search narrowly (a person, a topic, a ti
 | "Next Friday" in an old screenshot | Dates are read relative to when it was captured. |
 | An AI saving junk | Limits on what an AI may write, and a short review: "an AI added 12 facts today". |
 | A new or lost phone | Encrypted backup that restores without making you write words down at setup. |
-| A mistake after the original is gone | Originals stay until their note is checked; pinned ones never go. |
+| A mistake after the original is gone | Originals stay until their note is checked; pinned ones never go; the link back reopens the source while it exists. |
 | Languages | English, Hindi and Hinglish, as today. |
 
 ## 4. AI work moves out of Engram
@@ -138,7 +170,7 @@ The "no network permission" rule (threat model, "Who we defend against" item 5; 
    - person-allowed `allow_cloud`.
 3. **One-step setup and the screenshot policy** (sections 6 and 7).
 4. **Seven screens** (section 5); delete the rules and screens section 4 lists.
-5. **Memory notes, originals with retention, topic and day notes, Markdown export** (sections 1 and 2).
+5. **Memory notes, originals with retention and links back, topic and day notes** (sections 1 and 2); Strong lock as default.
 6. **Atom reads and writes Engram as its memory** (search, open, annotate), through the four layers.
 7. **Encrypted sync and the computer companion** serving memory to desktop AIs; then the connector for web and phone AIs.
 
