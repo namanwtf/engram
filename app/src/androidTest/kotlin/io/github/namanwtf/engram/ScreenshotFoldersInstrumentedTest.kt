@@ -1,6 +1,5 @@
 package io.github.namanwtf.engram
 
-import android.Manifest
 import android.app.NotificationManager
 import android.content.ContentValues
 import android.graphics.Bitmap
@@ -20,7 +19,7 @@ import org.junit.runner.RunWith
 /**
  * Screenshots from any screenshot folder (D416), on a real device (API 34): pictures in the folders Samsung, Xiaomi, Pixel and Honor
  * phones use are kept, a picture in another folder is not (even one whose name contains "screen"), and nothing is posted after a
- * screenshot is kept.
+ * screenshot is kept (Engram has no POST_NOTIFICATIONS since D420, so it cannot post at all).
  */
 @RunWith(AndroidJUnit4::class)
 @SdkSuppress(minSdkVersion = 34)
@@ -34,8 +33,6 @@ class ScreenshotFoldersInstrumentedTest {
     @Before fun setUp() {
         app.vault.destroy(); app.vault.create(); app.vault.lock()
         inst.uiAutomation.grantRuntimePermission(ctx.packageName, ScreenshotWatcher.permission())
-        // allowed, so that "nothing posted" below means nothing was posted, not that Android refused it
-        inst.uiAutomation.grantRuntimePermission(ctx.packageName, Manifest.permission.POST_NOTIFICATIONS)
         assertTrue(ScreenshotWatcher.enable(ctx))
         nm.cancelAll()
     }
