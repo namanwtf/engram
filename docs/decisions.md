@@ -3258,3 +3258,12 @@ copies it to `app/build/robolectric-jars`, and every unit-test task depends on i
 `robolectric.dependency.dir` pointing there. Gradle retries, verifies and caches the download like any dependency, and the CI's Gradle
 cache keeps it between runs. When Robolectric is bumped, its runtime version must be bumped with it: a mismatch fails loudly (offline
 Robolectric names the jar it looked for). The jar is test-only and never reaches an APK.
+
+## 2026-12-20 (one memory for every AI and every device)
+
+**D413. Engram becomes the store under every AI and device; AI work leaves Engram.** The owner decided Engram keeps what you
+capture, turns it into memory notes, and serves those notes to the AIs you allow, on this phone and later on your other devices;
+every job that needs understanding goes to an AI (Atom first) instead of Engram's own rules. The reasons are the owner's: the app was
+too heavy to use, it did AI work with rules instead of handing it to Atom, setup was a chore, and screenshots were hard to keep. The
+whole direction, the order of work and the decisions it replaces are in [plan.md](plan.md). Until each step lands, the code and the
+decisions it names still describe what ships.
