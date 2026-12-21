@@ -3702,7 +3702,9 @@ with `CATEGORY_BROWSABLE`; Engram itself still has no `INTERNET`).
   "Today" at first), each picked on a month in a calm dialog; then how many things were kept on those days, and a red row that asks
   "Forget N things?" with both days written out. Both days are included in full, by the phone's clock: the range is half-open, from
   midnight at the start of From until midnight at the end of To, by `created_at` (when each thing was kept), and never past the
-  moment of the count, so nothing kept after the count goes uncounted (`keptRange`). The count and the forget use the same range;
+  moment of the count, so nothing kept after the count goes uncounted (`keptRange`). The count and the forget use the same range,
+  and the count is kept with the days it was made for: when a day changes, the count is cleared and the red row and its question
+  wait for the new one, so the number asked about and the days forgotten can never disagree;
   only ids and a `COUNT(*)` are read, nothing is opened or decrypted in bulk. `Forgetter.forgetKeptBetween` chooses the ids and hands
   them to `forgetItems`, exactly as on an item's page: files, derived rows, the rows older versions kept for it (D421) and a calendar
   instance's tombstone, then compaction. The audit log says `forget` / `dates` and how many, never the dates. A thing is whole: a
@@ -3713,7 +3715,9 @@ with `CATEGORY_BROWSABLE`; Engram itself still has no `INTERNET`).
   Privacy" or "Settings, Models" now name Apps and AIs and AI and reading.
 - **About.** Engram's version and build number (`BuildConfig`), the Cosmos suite line, GPL-3.0 with "Read the licence"
   (gnu.org) and the source code (github.com/namanwtf/engram), each address also written out for a phone with no browser, and the
-  open-source parts inside the app with their licences as `docs/licenses.md` lists them (a test keeps the two in step). Models the
+  open-source parts inside the app with their licences as `docs/licenses.md` lists them. The licence table has a Ships column
+  (`app`, `imported`, `test`, `later`); `AboutNoticesTest` reads it and fails when a row marked `app` is missing from About, when
+  About lists a part the table does not mark `app`, or when About's licence is not the start of that row's Licence cell. Models the
   person imports carry their own licences, shown where they are imported.
 - **The split.** Backup's restore inside the app is the second half of PR 3b. Today restore goes only into an empty memory (D92,
   D106), and the restore path builds the new vault where the old one is (`Vault.createForRestore` deletes the device key and the
@@ -3729,7 +3733,7 @@ Pictures: new `settings-forget-dates-*`, `settings-forget-dates-none-*`, `settin
 (its line now names Settings, Apps and AIs); removed `settings-privacy-*` (now
 `settings-security-*`) and `settings-lock-*` (the page went). Tests: `ForgetByDateTest` (the start included, the end not; an empty or
 backward range forgets nothing and is still logged; files, derived rows and older versions' rows go; a calendar instance leaves its
-tombstone), `ForgetDatesTest` (both days whole, a single day, the beginning, today stopping at the count, the phone's zone),
-`AboutNoticesTest`, `NavStateTest` (a saved Lock page opens Lock and security). Not verified on a phone: the day picker with
+tombstone; the audit log holds the word `dates`, never the days), `ForgetDatesTest` (both days whole, a single day, the beginning, today stopping at the count, the phone's zone),
+`AboutNoticesTest` (About against the table, and each way they could drift caught), `NavStateTest` (a saved Lock page opens Lock and security). Not verified on a phone: the day picker with
 TalkBack and at the largest font, a forget by date over a real memory (its time and the compaction after it), and the links of
 About in a real browser.

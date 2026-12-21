@@ -74,6 +74,26 @@ class ForgetByDateTest {
         assertEquals(1, forget.n)
     }
 
+    @Test fun theAuditLogNeverHoldsTheDates() {
+        val f = StoreFixture()
+        val from = f.at(2026, 11, 1, 0, 0)
+        val until = f.at(2026, 12, 1, 0, 0)
+        f.note("in the range", createdAt = f.at(2026, 11, 20, 9, 30))
+        f.store.forgetter.forgetKeptBetween(from, until) // one thing goes
+        f.store.forgetter.forgetKeptBetween(from, until) // now an empty range: nothing goes, still written
+        f.store.forgetter.forgetKeptBetween(until, from) // a backward range
+        val forgets = f.store.audit.list().filter { it.action == "forget" }
+        assertEquals(listOf(0, 0, 1), forgets.map { it.n }.sorted())
+        for (row in forgets) {
+            assertEquals(Forgetter.DATES, row.dataClass)
+            assertEquals(Forgetter.DATES, row.detail, "only the word, never the days")
+        }
+        val written = listOf(from, until, from / 1000, until / 1000).map(Long::toString) + listOf("2026-11", "2026-12", "2026/11", "Nov", "Dec")
+        for (row in f.store.audit.list()) for (w in written) {
+            assertTrue(w !in row.detail && w !in row.dataClass, "'$w' is in the audit log: ${row.action} ${row.dataClass} ${row.detail}")
+        }
+    }
+
     @Test fun aCalendarInstanceForgottenByDateDoesNotComeBack() {
         val f = StoreFixture()
         f.store.consents.set("calendar", true)

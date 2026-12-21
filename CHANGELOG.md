@@ -3,7 +3,8 @@
 ## Unreleased
 
 - Settings, Forget can now forget everything kept between two days you pick, after saying how many things that is. "Privacy and
-  lock" is now "Lock and security", with the lock's timing on the same page. A new About page shows the version, the licence
+  lock" is now "Lock and security", with the lock's timing on the same page. While the count for new days is being made, the
+  forget button waits for it, so the number you confirm is always the one for the days shown. A new About page shows the version, the licence
   (GPL-3.0) and the source code, opened in your browser, and the open-source parts inside Engram.
 
 - Settings, Sources now shows everything Engram keeps in one place: what the phone stopped, with the tap that fixes it, every

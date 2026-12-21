@@ -22,7 +22,6 @@ import io.github.namanwtf.engram.core.health.HealthFix
 import io.github.namanwtf.engram.core.health.HealthProblem
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.ui.common.ActionRow
-import io.github.namanwtf.engram.ui.common.ArrowRow
 import io.github.namanwtf.engram.ui.common.Footnote
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.LazyTitlePage
@@ -98,20 +97,29 @@ private fun ForgetDatesScreen(models: SessionModels, state: PrivacyState, action
     var toDay by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
     val from = fromDay?.let(LocalDate::ofEpochDay)
     val to = LocalDate.ofEpochDay(minOf(toDay, today.toEpochDay()))
-    var counted by remember { mutableStateOf<Pair<Pair<Long, Long>, Int?>?>(null) }
+    var counted by remember { mutableStateOf<DatesCount?>(null) }
     LaunchedEffect(fromDay, toDay, state) {
-        val range = keptRange(from, to, Format.clock.zone, Format.clock.millis())
-        counted = range to models.privacy.countKeptBetween(range.first, range.second)
+        counted = null // "Counting…", and nothing to forget, until the count for these days is in
+        val (start, end) = keptRange(from, to, Format.clock.zone, Format.clock.millis())
+        counted = DatesCount(fromDay, toDay, start, end, models.privacy.countKeptBetween(start, end))
     }
+    // only a count made for the days picked now is shown or acted on: the number asked about and the range forgotten are one
+    fun current() = counted?.takeIf { it.fromDay == fromDay && it.toDay == toDay }
     ForgetDatesPage(
-        from = from, to = to, count = counted?.second, today = today, onBack = onBack, failed = state.failed, onRetry = actions::retry,
+        from = from, to = to, count = current()?.n, today = today, onBack = onBack, failed = state.failed, onRetry = actions::retry,
         actions = object : ForgetDatesActions {
             override fun pickFrom(day: LocalDate?) { fromDay = day?.toEpochDay() }
             override fun pickTo(day: LocalDate) { toDay = day.toEpochDay() }
-            override fun forget() { counted?.first?.let { (f, u) -> actions.forgetKeptBetween(f, u) } }
+            override fun forget() {
+                val c = current() ?: return
+                if ((c.n ?: 0) > 0) actions.forgetKeptBetween(c.from, c.until)
+            }
         },
     )
 }
+
+/** A count of Forget by date with the days it was made for ([fromDay], [toDay] as picked) and the range they gave. */
+private data class DatesCount(val fromDay: Long?, val toDay: Long, val from: Long, val until: Long, val n: Int?)
 
 /** The health buttons of Sources in the app: the same taps as the problem on Memory (D420). */
 private fun sourceHealthActions(models: SessionModels, onOpenPage: (SettingsPage) -> Unit) = object : SourceHealthActions {

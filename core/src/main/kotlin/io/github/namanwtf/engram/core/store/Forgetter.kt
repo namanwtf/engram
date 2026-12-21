@@ -324,13 +324,13 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
         /** The meta keys of the marks older versions put on open loops: `loop:` and the loop's id (D186). */
         internal const val LOOP_MARK = "loop:"
 
+        /** What a forget by date is written as in the audit log (its `data_class` and detail): never the dates themselves. */
+        const val DATES = "dates"
+
         /**
          * The id an older version gave the loop of a promise, as its mark is keyed: the side ("mine" or "theirs"), the memory, and the
          * first 8 bytes of the SHA-256 of the direction and the words, in hex. Kept exactly, so a mark on it is found to be forgotten.
          */
-        /** What a forget by date is written as in the audit log (its `data_class` and detail): never the dates themselves. */
-        const val DATES = "dates"
-
         internal fun promiseMarkId(itemId: String, direction: String, what: String): String {
             val side = if (direction == "mine") "mine" else "theirs"
             val hash = MessageDigest.getInstance("SHA-256").digest((direction + "\n" + what).toByteArray(Charsets.UTF_8)).take(8).joinToString("") { "%02x".format(it) }
