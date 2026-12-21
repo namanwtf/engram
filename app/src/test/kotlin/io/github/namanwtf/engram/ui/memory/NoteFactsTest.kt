@@ -101,6 +101,22 @@ class NoteFactsTest {
         assertEquals(listOf("Toit"), words(row(d, FactKey.WHERE)))
     }
 
+    @Test fun noRemovedFactOfAnyKindShows() {
+        val no = UserState.REJECTED
+        val d = detail(
+            found = listOf(
+                found("date", "Friday", at, state = no), found("booking", "6E 2134", attrs = mapOf(BookingAttrs.REF to "ABX12K"), state = no),
+                found("org", "Toit", state = no), found("place", "Indiranagar", state = no),
+            ),
+            links = listOf(link("Flat move", EntityType.PROJECT, no), link("Acme", EntityType.ORG, no)),
+        )
+        for (k in listOf(FactKey.WHEN, FactKey.BOOKING, FactKey.ORG, FactKey.WHERE, FactKey.TOPIC)) assertNull(row(d, k), "$k")
+        assertFalse(NoteFacts.worthATable(NoteFacts.of(d)))
+        // a removed booking does not hide one that was kept
+        val kept = detail(found = listOf(found("booking", "old", attrs = mapOf(BookingAttrs.REF to "R1"), state = no), found("booking", "new", attrs = mapOf(BookingAttrs.REF to "R2"))))
+        assertEquals(listOf("R2"), words(row(kept, FactKey.BOOKING)))
+    }
+
     @Test fun whoIsTheSenderFirstThenLinksThenFoundOnceEach() {
         val d = detail(
             item(sender = "Riya Sharma", direction = Direction.INCOMING),
@@ -232,6 +248,21 @@ class NoteFactsTest {
         val voice = item(type = NoteType.VOICE, source = CaptureSource.VOICE, kind = ItemKind.VOICE)
         assertEquals(CapturedBy.TRANSCRIPT, capturedBy(detail(voice, transcript = t)))
         assertEquals(CapturedBy.TRANSCRIPT_CORRECTED, capturedBy(detail(voice, transcript = t.copy(userState = UserState.CORRECTED))))
+        // a transcript is said whatever the note's type: the person may retype a voice note, and a screenshot a voice note joined (D320)
+        // holds the recording's transcript; a model's words are never said to be the person's
+        for (type in listOf(NoteType.NOTE, NoteType.JOURNAL, NoteType.LEARNED)) {
+            assertEquals(CapturedBy.TRANSCRIPT, capturedBy(detail(voice.copy(type = type), transcript = t)), "$type")
+        }
+        val joined = item(type = NoteType.SCREENSHOT, source = CaptureSource.SCREENSHOT, kind = ItemKind.SCREENSHOT)
+        assertEquals(CapturedBy.TRANSCRIPT, capturedBy(detail(joined, transcript = t)))
+        assertEquals(CapturedBy.TRANSCRIPT_CORRECTED, capturedBy(detail(joined, transcript = t.copy(userState = UserState.CORRECTED))))
+        val shared = item(type = NoteType.NOTE, source = CaptureSource.SHARE)
+        assertEquals(CapturedBy.TRANSCRIPT, capturedBy(detail(shared, transcript = t)))
+        val message = item(type = NoteType.MESSAGE, source = CaptureSource.NOTIFICATION, sender = "Riya", direction = Direction.INCOMING)
+        assertEquals(CapturedBy.TRANSCRIPT, capturedBy(detail(message, transcript = t)))
+        // words the person wrote on a voice note before any transcript are kept as a corrected record with no model: theirs
+        assertEquals(CapturedBy.YOU, capturedBy(detail(voice.copy(type = NoteType.JOURNAL), transcript = t.copy(modelId = "", userState = UserState.CORRECTED))))
+        assertEquals(CapturedBy.TRANSCRIPT, capturedBy(detail(voice, transcript = t.copy(modelId = ""))))
         assertEquals(CapturedBy.YOU, capturedBy(detail(voice)))
         assertEquals(CapturedBy.SENDER, capturedBy(detail(item(source = CaptureSource.NOTIFICATION, sender = "Riya", direction = Direction.INCOMING), app = "WhatsApp")))
         assertEquals(CapturedBy.APP, capturedBy(detail(item(source = CaptureSource.NOTIFICATION, sender = " ", direction = Direction.INCOMING), app = "Uber")))

@@ -3942,8 +3942,12 @@ first of three steps of the Note screen (U1b: where it appears; U1c: what each t
   Atom's, in an accent callout that says it is Atom's and where it ran ("on this phone", or "in the cloud" when Atom said so);
   else the rules' line under the title. Never two summaries. The facts do not depend on the summary.
 - **What was captured** says who wrote it: "You wrote", "Riya Sharma wrote", "From WhatsApp", "What was shared", "From your
-  calendar", "Transcript, made on this phone" (or "corrected by you"); the words are selectable. The text read from a picture is a
-  block of its own ("Text read from the picture").
+  calendar", "Transcript, made on this phone" (or "corrected by you"); the words are selectable. A transcript is said whenever the
+  note has one, whatever its type (the person may retype a voice note as a Journal; a screenshot a voice note joined, D320, holds
+  the recording's transcript): a model's words are never said to be the person's. Words the person wrote on a voice note before any
+  transcript (kept as a corrected record with no model) are "You wrote". Not yet: text the person edited on a message or a share
+  still carries the sender's or "What was shared" label, as Engram keeps no mark of an edit outside a transcript; a mark would be
+  a write-side change, left for later. The text read from a picture is a block of its own ("Text read from the picture").
 - **One place for the look.** `ui/theme/NoteTokens` holds the Note screen's radii, spacing, type sizes, row limits and colour
   roles (all from the miuix colour scheme), so a later restyle changes one file.
 - **Unchanged.** No new permission, table, column, query, export field, job or Link change; AI is still one note at a time behind
@@ -3952,5 +3956,22 @@ Pictures: `note-*` redrawn; new `note-message-*` (phone). Tests: `NoteFactsTest`
 sensitive and local-only notes, who first and once each, more than three counted, dates in order and a day as a day, a
 booking's reference and type, topic only from projects, open to-dos, the site only for a web link back or a link note, each
 type's lead and every type ordering every key once, the six-row cap keeping From and Saved, the person's and Atom's summaries
-both present with the same facts, amounts, who wrote what was captured), `NoteBlocksTest` (the person's summary wins and the
-facts stay, Atom's summary says where it ran, no table for a note with nothing more).
+both present with the same facts, amounts, who wrote what was captured, a transcript said whatever the type, no removed fact of
+any kind), `NoteBlocksTest` (the person's summary wins and the facts stay, Atom's summary says where it ran and is not said twice
+when it is the title, no table for a note with nothing more and then the pills, with a table no pills, a sensitive note keeps
+the person's summary, an amount as money, a value cut at two lines, a retyped voice note still says transcript). The amount rule
+uses `[0-9]`, never `\d` (D410, D411).
+
+**D429. `:core:test` declares the source folders its tests read as text, so an app-only change runs it.** Found in the review of
+D428: `NoAsciiWordBoundaryTest` (D410, D411) walks every Kotlin file of `core/src/main` and `app/src/main` as text, but those
+files were not inputs of the `:core:test` task. A change to the app alone left the task up to date, or taken from the build cache
+in CI (`setup-gradle` restores it), so the check never ran on the change; D428's first push had a `\d` the test would have
+refused, CI was green, and the release workflow (`cache-disabled: true`) would have failed after the merge. Every app-only change
+before it had the same hole.
+- `core/build.gradle.kts`: `tasks.test` takes `**/*.kt` under `core/src/main` and `app/src/main` as inputs (relative paths), so
+  they are part of its up-to-date check and its cache key. A test that comes to read another folder of the project adds it there.
+  No `--rerun`: caching stays correct and cheap.
+- Checked: with D428's `\d` in place, `:core:test` went from UP-TO-DATE to running and failing on it; with the rule fixed, it
+  passed; a change to a comment in one app file alone then ran `:core:test` again (not up to date, not from the cache), and a
+  second run with nothing changed was UP-TO-DATE.
+- No other test in `:core` reads the project's files (the rest use temporary files and folders).

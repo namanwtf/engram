@@ -121,7 +121,7 @@ object NoteFacts {
         FactKey.TODO, FactKey.FROM, FactKey.SAVED,
     )
 
-    private val AMOUNT = Regex("""([A-Z]{3}) (\d+(?:\.\d{1,2})?)""")
+    private val AMOUNT = Regex("""([A-Z]{3}) ([0-9]+(?:\.[0-9]{1,2})?)""")
 
     /**
      * An amount as the rules keep it ("INR 1200.50") in the phone's way of writing money ("₹1,200.50"; a whole amount without its

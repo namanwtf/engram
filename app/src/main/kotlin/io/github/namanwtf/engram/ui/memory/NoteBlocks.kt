@@ -36,7 +36,6 @@ import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.extract.Direction
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.Item
-import io.github.namanwtf.engram.core.model.NoteType
 import io.github.namanwtf.engram.core.model.UserState
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.bookingTypeRes
@@ -161,15 +160,21 @@ fun NoteSummaryBlock(item: Item, title: String) {
 enum class CapturedBy { YOU, SENDER, APP, SHARED, CALENDAR, TRANSCRIPT, TRANSCRIPT_CORRECTED, CAPTURED }
 
 /**
- * Who wrote what was captured, from what Engram knows of it: a voice note's transcript (made on this phone, or corrected by the
- * person); the person's own typing; a message from someone (its sender); a notification of an app; something shared; a calendar
- * event; else plainly "what was captured".
+ * Who wrote what was captured, from what Engram knows of it: a transcript (made on this phone, or corrected by the person); the
+ * person's own typing; a message from someone (its sender); a notification of an app; something shared; a calendar event; else
+ * plainly "what was captured".
+ *
+ * A transcript is said whenever the note has one, whatever its type: the type is the person's to change (a voice note retyped as a
+ * Journal), and a screenshot a voice note joined (D320) holds the recording's transcript as its text. A model's words are never said
+ * to be the person's. Words the person wrote on a voice note before any transcript are kept as a corrected record with no model
+ * ([io.github.namanwtf.engram.core.store.MemoryStore.updateItem]): those are theirs.
  */
 fun capturedBy(d: ItemDetail): CapturedBy {
     val i = d.item
     val t = d.transcript
     return when {
-        t != null && i.type == NoteType.VOICE -> if (t.userState == UserState.CORRECTED) CapturedBy.TRANSCRIPT_CORRECTED else CapturedBy.TRANSCRIPT
+        t != null && t.userState == UserState.CORRECTED && t.modelId.isBlank() -> CapturedBy.YOU
+        t != null -> if (t.userState == UserState.CORRECTED) CapturedBy.TRANSCRIPT_CORRECTED else CapturedBy.TRANSCRIPT
         i.direction == Direction.INCOMING && !i.sender.isNullOrBlank() -> CapturedBy.SENDER
         i.source == CaptureSource.NOTIFICATION && !d.originApp.isNullOrBlank() -> CapturedBy.APP
         i.source in setOf(CaptureSource.MANUAL, CaptureSource.TILE, CaptureSource.VOICE, CaptureSource.DAY_PAGE, CaptureSource.CAMERA) -> CapturedBy.YOU
