@@ -4002,6 +4002,7 @@ Pictures: new `note-appears-*` (phone, scrolled); `note-sensitive-*` and `note-o
 `AppearsInTest` (`:core`: counts per entity, one note once, a cut link and a rejected entity not counted, a sensitive note
 counted but never related while its own page still has its related notes, the newest first with what they share, the limit,
 never itself or through a cut link on either side or a rejected entity, a call never linked or counted, not even one linked
-in an older store, reading writes nothing), `NoteAppearsTest` (each once in type order with its count, cut, rejected, nameless and unidentified links left out,
+in an older store, an archived note neither counted nor related, notes of the same moment in the order kept, only
+mentions count or relate on either side, reading writes nothing), `NoteAppearsTest` (each once in type order with its count, cut, rejected, nameless and unidentified links left out,
 the counts and the search on tap, the cap with its count, a related note's line and the tap that opens it, nothing when there is
 nothing, and the model's last check that drops a sensitive related note).

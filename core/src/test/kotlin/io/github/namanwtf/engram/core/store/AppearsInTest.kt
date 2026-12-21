@@ -44,9 +44,9 @@ class AppearsInTest {
     private fun related(id: String, limit: Int = 5) = g.relatedNotes(id, limit)
 
     /** A link row as it may be in a store kept before the rules that stop it (a restore, an older build): written as SQL. */
-    private fun rawLink(item: String, entity: String) = f.db.execute(
+    private fun rawLink(item: String, entity: String, rel: String = "mentions") = f.db.execute(
         "INSERT INTO links(id, src_type, src_id, rel, dst_type, dst_id, confidence, item_id, extraction_id, how, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-        listOf("raw-$item-$entity-${n++}", "item", item, "mentions", "entity", entity, 0.9, item, null, "test", f.clock),
+        listOf("raw-$item-$entity-${n++}", "item", item, rel, "entity", entity, 0.9, item, null, "test", f.clock),
     )
 
     @Test fun eachEntityCountsTheNotesItIsIn() {
@@ -138,6 +138,41 @@ class AppearsInTest {
         val riya = entity("person", "Riya")
         rawLink(call, riya)
         assertEquals(1, g.noteCounts(listOf(riya))[riya])
+        assertEquals(emptyList(), related(me))
+    }
+
+    /** An archived note (a restore may bring one; Memory, search and Link hide it) is neither counted nor offered. */
+    @Test fun anArchivedNoteIsNeitherCountedNorRelated() {
+        val me = note("person" to "Riya")
+        val old = note("person" to "Riya")
+        val riya = entity("person", "Riya")
+        assertEquals(2, g.noteCounts(listOf(riya))[riya])
+        assertEquals(listOf(old), related(me).map { it.itemId })
+        f.db.execute("UPDATE items SET state = 'archived' WHERE id = ?", listOf(old))
+        assertEquals(1, g.noteCounts(listOf(riya))[riya])
+        assertEquals(emptyList(), related(me))
+    }
+
+    /** Notes kept at the same moment come newest kept first: the later row first, whatever their ids. */
+    @Test fun notesOfTheSameMomentComeInTheOrderTheyWereKeptNewestFirst() {
+        val me = note("person" to "Riya", at = f.clock - 60 * min)
+        val same = (1..3).map { note("person" to "Riya", at = f.clock) }
+        // rows in an order that is neither their ids' order nor its reverse: the order of the rows is what is read
+        val (x, y, z) = same.sorted()
+        for ((id, rid) in listOf(y to 903, x to 902, z to 901)) f.db.execute("UPDATE items SET rid = ? WHERE id = ?", listOf(rid, id))
+        assertEquals(listOf(y, x, z), related(me).map { it.itemId })
+    }
+
+    /** A link that is not a mention (a restore does not check what a link says) neither counts nor relates notes, on either side. */
+    @Test fun onlyMentionsCountOrRelate() {
+        val me = note("person" to "Riya")
+        val riya = entity("person", "Riya")
+        val toit = entity("org", "Toit").also { note("org" to "Toit") }
+        val viaOther = note()
+        rawLink(viaOther, riya, rel = "about") // the other note's side
+        rawLink(me, toit, rel = "about") // this note's side
+        assertEquals(1, g.noteCounts(listOf(riya))[riya])
+        assertEquals(1, g.noteCounts(listOf(toit))[toit])
         assertEquals(emptyList(), related(me))
     }
 
