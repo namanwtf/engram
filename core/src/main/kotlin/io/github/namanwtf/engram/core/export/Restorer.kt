@@ -13,7 +13,12 @@ import io.github.namanwtf.engram.core.model.CallType
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.CommitmentOrigin
 import io.github.namanwtf.engram.core.model.ItemKind
+import io.github.namanwtf.engram.core.model.LocalOnly
 import io.github.namanwtf.engram.core.model.NoteType
+import io.github.namanwtf.engram.core.model.Origin
+import io.github.namanwtf.engram.core.model.OriginHow
+import io.github.namanwtf.engram.core.model.OriginKind
+import io.github.namanwtf.engram.core.model.OriginRules
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.model.TypeBy
 import io.github.namanwtf.engram.core.places.Geo
@@ -143,6 +148,8 @@ class Restorer(private val store: MemoryStore) {
                     Rec.FILE_BEGIN -> file(rec.payload, reader)
                     Rec.END -> {
                         if (header.schema < ExportFormat.TYPES_SCHEMA) deriveTypes()
+                        // a file from before origins (D426): each note gets the one its content allows, as an unlock after the migration gives it
+                        if (header.schema < ExportFormat.ORIGINS_SCHEMA) while (store.origins.backfill() > 0) Unit
                         rebuild()
                         // a transcript or a reading belongs to a file of its own item, which must have come with the export; a transcript
                         // with no file is only the person's own words on a voice note that has no audio
@@ -217,6 +224,8 @@ class Restorer(private val store: MemoryStore) {
                     // the person's or the capture's; an AI's comes with a later schema (step 6), and a call or a stay is never the person's choice
                     if (i[20] != TypeBy.CAPTURE.wire && i[20] != TypeBy.PERSON.wire) throw damaged("who gave the type")
                     if (i[20] == TypeBy.PERSON.wire && NoteType.parse(i[19] as String) !in NoteType.choosable) throw damaged("a type the person cannot give")
+                    // nor does the person give a call or a stay a type, as the store refuses it (`MemoryStore.setType`)
+                    if (i[20] == TypeBy.PERSON.wire && LocalOnly.isLocalOnly(ItemKind.parse(v[1] as String), CaptureSource.parse(v[2] as String))) throw damaged("a type the person gave a call or a stay")
                     insert(t, i)
                 }
                 Table.ENTITIES -> { id(v[0]); userState(v[5]); insert(t, v) }
@@ -338,6 +347,20 @@ class Restorer(private val store: MemoryStore) {
                     id(v[0]); known(v[1], IMAGE_STATES, "image state")
                     if ((v[2] as Long) <= 0L) throw damaged("image state time")
                     if (db.count("SELECT COUNT(*) FROM items WHERE id = ? AND source = ?", listOf(v[0], CaptureSource.SCREENSHOT.wire)) == 0L) throw damaged("an image state for an item that is not a screenshot")
+                    insert(t, v)
+                }
+                Table.ORIGINS -> {
+                    // where the note's thing lives (D426): only what the store itself would write, for a note that came from outside
+                    // Engram (never a typed note, a call or a stay), one per note; the gallery's kind comes with a later schema (PR 4)
+                    id(v[0])
+                    val kind = OriginKind.parse(v[1] as String)?.takeIf { it in OriginKind.written } ?: throw damaged("origin kind")
+                    val how = OriginHow.parse(v[7] as String) ?: throw damaged("how an origin was learned")
+                    val o = Origin(v[0] as String, kind, v[2] as String?, v[3] as String?, v[4] as String?, v[5] as String?, v[6] as Long, how)
+                    if (!OriginRules.valid(o)) throw damaged("origin")
+                    val owner = db.queryOne("SELECT kind, source FROM items WHERE id = ?", listOf(o.itemId)) { ItemKind.parse(it.getString(0)) to CaptureSource.parse(it.getString(1)) }
+                        ?: throw damaged("an origin for an item that is not in the file")
+                    if (owner.second !in OriginRules.sources || LocalOnly.isLocalOnly(owner.first, owner.second)) throw damaged("an origin for an item that has none")
+                    if (db.count("SELECT COUNT(*) FROM origins WHERE item_id = ?", listOf(o.itemId)) > 0) throw damaged("two origins for one item")
                     insert(t, v)
                 }
             }

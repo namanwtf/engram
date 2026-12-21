@@ -56,4 +56,22 @@
     <string name="note_type_event">Event</string>
     <string name="note_type_call">Call</string>
     <string name="note_type_place">Place</string>
+    <!-- where the note's thing lives (D426): a row on the Note screen. Engram has no internet, so it never says whether a web page is still there -->
+    <string name="note_origin_label">Where it came from</string>
+    <string name="note_origin_open">Open where it came from</string>
+    <string name="note_origin_web">Opens %1$s. Engram can\'t check from here whether it is still there.</string>
+    <string name="note_origin_web_screen">The address in the screenshot. Opens %1$s; Engram can\'t check from here whether it is still there.</string>
+    <string name="note_origin_from_app">From %1$s</string>
+    <string name="note_origin_file">Opens %1$s in the app that keeps it.</string>
+    <string name="note_origin_file_unnamed">Opens the file you shared, in the app that keeps it.</string>
+    <string name="note_origin_calendar">Opens the event in your calendar.</string>
+    <string name="note_origin_gone">No longer on this phone</string>
+    <string name="note_origin_gone_file">%1$s was deleted or moved. This note still holds what was in it.</string>
+    <string name="note_origin_gone_file_unnamed">The file was deleted or moved. This note still holds what was in it.</string>
+    <string name="note_origin_gone_event">The event was deleted from your calendar. This note still holds what was in it.</string>
+    <string name="note_origin_unreachable">Engram can no longer open %1$s. This note still holds what was in it.</string>
+    <string name="note_origin_unreachable_unnamed">Engram can no longer open the file. This note still holds what was in it.</string>
+    <string name="note_origin_app">%1$s, %2$s</string>
+    <string name="note_origin_app_unknown">Engram wasn\'t told which app. Kept %1$s.</string>
+    <string name="note_origin_cannot_open">Engram can no longer open that file</string>
 </resources>

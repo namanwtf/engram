@@ -77,6 +77,8 @@ data class NewCapture(
     val call: CallDetails? = null,
     /** A stay at a place: kept in the `stays` table next to the item (D141). */
     val stay: StayDetails? = null,
+    /** What the source can say about where the thing lives (D426): a shared file's address, the app for sure. See [OriginRules.of]. */
+    val origin: NewOrigin? = null,
     /**
      * The [sourceKey] of the screenshot this note or voice note was written for, from the quiet notification after a screenshot (D320).
      * The words and the sound join that screenshot's item, whether it is kept before or after them; when it is never kept, the note

@@ -599,14 +599,18 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     }
 
     /**
-     * Titles for items kept before 0.2.0 (D103), after the unlock, on the worker thread, a small batch at a time: the store's lock is
-     * held for one item at a time, and a lock stops it after the batch that is running.
+     * Titles for items kept before 0.2.0 (D103), then where notes kept before origins existed came from (D426), after the unlock, on the worker
+     * thread, a small batch at a time: the store's lock is held for one item at a time, and a lock stops it after the batch that is
+     * running. Each is a pass that ends when nothing is left, not a poll: once done, the next unlock finds nothing to do.
      */
     private fun backfillAsync() {
         val s = session ?: return
         worker.execute {
             while (session === s) {
                 if (runCatching { s.store.backfillGists(BACKFILL_BATCH) }.getOrDefault(0) == 0) break
+            }
+            while (session === s) {
+                if (runCatching { s.store.origins.backfill() }.getOrDefault(0) == 0) break
             }
         }
     }

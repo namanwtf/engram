@@ -229,6 +229,11 @@ The "no network permission" rule (threat model, "Who we defend against" item 5; 
    among the quick names (D415). **D425** (PR 2) gives every note a type from how it came in (Screenshot, Photo, Video, Voice
    note, Link, Document, Message, Event, Call, Place, Note, Journal), which the person can change on the Note screen, also to
    Topic, Learned, Highlight, Skill, Code or AI chat; schema 13. Not handed to other apps or AIs until step 6.
+   **D426** (PR 3) keeps a link back for each note that came from outside Engram (schema 14, `origins`): the web address it came
+   with or its screenshot shows, a shared file's place, a calendar event, or at least the app and the time; the Note screen opens
+   it with "Open where it came from" (ACTION_VIEW only), says so plainly when a file or an event is no longer on this phone, and
+   says it cannot check a web page from here (no internet). Notes kept before get theirs once, after the next unlock. No new
+   permission: a link back to the person's own photos and videos waits for PR 4. Not handed to other apps or AIs until step 6.
 6. **Atom reads and writes Engram as its memory** (search, open, annotate), through the four layers.
 7. **Encrypted sync and the computer companion** serving memory to desktop AIs; then the connector for web and phone AIs.
 

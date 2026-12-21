@@ -66,7 +66,7 @@ class NoteTypeMigrationTest {
 
             val db = JdbcSqlDb(file)
             assertNull(Schema.migrate(db))
-            assertEquals(13, db.queryOne("PRAGMA user_version") { it.getInt(0) })
+            assertEquals(Schema.VERSION, db.queryOne("PRAGMA user_version") { it.getInt(0) })
             val got = db.query("SELECT id, type, type_by FROM items") { Triple(it.getString(0), it.getString(1), it.getString(2)) }
             assertEquals(expected.size, got.size)
             val wrong = got.filter { (id, type, _) -> expected[id]!!.wire != type }

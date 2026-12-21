@@ -104,8 +104,14 @@ class JdbcSqlDb(file: File? = null) : SqlDb {
             execute("ALTER TABLE items DROP COLUMN pinned")
         }
 
+        /** Takes a database of the current schema back to schema 13: without where notes came from (D426). */
+        fun JdbcSqlDb.dropSchemaFourteen() {
+            execute("DROP TABLE origins")
+        }
+
         /** Takes a database of the current schema back to schema 12: without the notes' types (D425). Schema 12 changed no table. */
         fun JdbcSqlDb.dropSchemaThirteen() {
+            dropSchemaFourteen()
             for (t in listOf("items_type_insert", "items_type_update")) execute("DROP TRIGGER $t")
             execute("ALTER TABLE items DROP COLUMN type_by")
             execute("ALTER TABLE items DROP COLUMN type")

@@ -9,6 +9,7 @@ import java.io.ByteArrayInputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 /**
  * Schema 13 (D425): a note's type and who gave it are in the export; a file of an earlier schema gets each note's type from its source,
@@ -38,7 +39,7 @@ class ExportTypesTest {
         a.store.setType(mine, NoteType.CODE)
         val bytes = exportOf(a, p)
         assertEquals(ExportFormat.SCHEMA, ExportFormat.readHeader(ByteArrayInputStream(bytes)).schema)
-        assertEquals(13, ExportFormat.SCHEMA)
+        assertTrue(ExportFormat.SCHEMA >= ExportFormat.TYPES_SCHEMA, "a file this build writes carries the types")
         val b = restore(bytes)
         assertEquals(NoteType.CODE to TypeBy.PERSON, type(b, mine))
         assertEquals(NoteType.VIDEO to TypeBy.CAPTURE, type(b, video))

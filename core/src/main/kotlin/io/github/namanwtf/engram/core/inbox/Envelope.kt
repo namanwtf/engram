@@ -8,6 +8,7 @@ import io.github.namanwtf.engram.core.model.EventDetails
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewAttachment
 import io.github.namanwtf.engram.core.model.NewCapture
+import io.github.namanwtf.engram.core.model.NewOrigin
 import io.github.namanwtf.engram.core.model.Sensitivity
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -35,6 +36,9 @@ private data class EventHeader(
 )
 
 @Serializable
+private data class OriginHeader(val fileUri: String? = null, val fileName: String? = null, val app: String? = null)
+
+@Serializable
 private data class Header(
     val v: Int = 1,
     val source: String,
@@ -56,6 +60,8 @@ private data class Header(
     val event: EventHeader? = null,
     /** The source key of the screenshot a note or voice note was written for (D320). */
     val attachTo: String? = null,
+    /** What the source said about where the thing lives (D426); checked again by the store. */
+    val origin: OriginHeader? = null,
 )
 
 /**
@@ -78,6 +84,7 @@ object Envelope {
             sourceKey = c.sourceKey,
             event = c.event?.let { EventHeader(it.calendarId, it.eventId, it.start, it.end, it.allDay, it.location, it.attendees) },
             attachTo = c.attachTo,
+            origin = c.origin?.let { OriginHeader(it.fileUri, it.fileName, it.app) },
         )
         return json.encodeToString(header).toByteArray(Charsets.UTF_8)
     }
@@ -114,6 +121,7 @@ object Envelope {
         sourceKey = h.sourceKey,
         event = h.event?.let { EventDetails(it.calendarId, it.eventId, it.start, it.end, it.allDay, it.location, it.attendees) },
         attachTo = h.attachTo,
+        origin = h.origin?.let { NewOrigin(it.fileUri, it.fileName, it.app) },
     )
 
     fun seal(inboxPublic: ByteArray, c: NewCapture): ByteArray = SealedBox.seal(inboxPublic, encode(c))

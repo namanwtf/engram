@@ -5,7 +5,7 @@ package io.github.namanwtf.engram.core.db
  * `PRAGMA user_version` holds the applied version.
  */
 object Schema {
-    const val VERSION = 13
+    const val VERSION = 14
 
     val MIGRATIONS: List<String> = listOf(
         """
@@ -441,6 +441,21 @@ object Schema {
             BEGIN SELECT RAISE(ABORT, 'a note type this version does not know'); END;
         CREATE TRIGGER items_type_update BEFORE UPDATE OF type ON items WHEN NEW.type NOT IN ('note', 'journal', 'topic', 'learned', 'highlight', 'skill', 'code', 'ai_session', 'screenshot', 'photo', 'video', 'voice', 'link', 'document', 'message', 'event', 'call', 'place')
             BEGIN SELECT RAISE(ABORT, 'a note type this version does not know'); END;
+        """.trimIndent(),
+        // 14: where each note's thing lives, so it can be opened again there (D426, `Origin`): a web address, a shared file's address, a
+        // calendar event, or only the app and the time. 'gallery' is kept for the person's own photos and videos (PR 4) and not written
+        // yet. Filled at capture; notes kept before get theirs after an unlock (`Origins.backfill`), from what they hold. Exported.
+        """
+        CREATE TABLE origins(
+            item_id TEXT PRIMARY KEY,
+            kind TEXT NOT NULL CHECK (kind IN ('web', 'file', 'calendar', 'app', 'gallery')),
+            url TEXT,
+            app TEXT,
+            location TEXT,
+            label TEXT,
+            at INTEGER NOT NULL,
+            how TEXT NOT NULL CHECK (how IN ('capture', 'screen', 'backfill'))
+        );
         """.trimIndent(),
     )
 

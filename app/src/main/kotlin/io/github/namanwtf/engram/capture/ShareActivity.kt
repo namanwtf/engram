@@ -5,14 +5,18 @@ import android.content.ClipData
 import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.OpenableColumns
 import androidx.core.content.IntentCompat
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewAttachment
 import io.github.namanwtf.engram.core.model.NewCapture
+import io.github.namanwtf.engram.core.model.NewOrigin
+import io.github.namanwtf.engram.core.model.OriginRules
 
 /**
  * The share sheet target. It has no screen: it hands what was shared to a worker thread, which seals it into the inbox, and closes at
@@ -26,23 +30,29 @@ class ShareActivity : Activity() {
         val appContext = applicationContext
         val shared = intent
         val resolver = contentResolver
+        val sender = sender() // asked now, while this activity is the one Android started
         Thread {
-            val outcome = try { handle(appContext, resolver, shared) } catch (_: Throwable) { Capturer.Outcome.Failed("error") }
+            val outcome = try { handle(appContext, resolver, shared, sender) } catch (_: Throwable) { Capturer.Outcome.Failed("error") }
             Handler(Looper.getMainLooper()).post { Capturer.toast(appContext, outcome) }
         }.start()
         finish()
     }
 
-    private fun handle(context: android.content.Context, resolver: ContentResolver, intent: Intent): Capturer.Outcome {
+    private fun handle(context: android.content.Context, resolver: ContentResolver, intent: Intent, sender: String?): Capturer.Outcome {
         val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty().take(MAX_TEXT)
         val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty().take(200)
         val attachments = ArrayList<Blob>()
         var total = 0L
+        var file: Pair<Uri, String?>? = null
         for (uri in streams(intent)) {
             val blob = read(resolver, uri, MAX_TOTAL_BYTES - total) ?: continue
             total += blob.bytes.size
             attachments += blob
+            // where the first file lives, to open it there again (D426); a photo or video of the gallery is the person's own, kept by reference in a later step
+            if (file == null && !OriginRules.isGallery(uri.toString())) file = uri to displayName(resolver, uri)
         }
+        // kept open for later only when the sender allowed it for good; most shares allow it for this moment only
+        file?.first?.let { u -> runCatching { resolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
         if (text.isBlank() && attachments.isEmpty()) return Capturer.Outcome.Failed("empty")
         val isImage = attachments.any { it.mime.startsWith("image/") }
         val kind = when {
@@ -57,9 +67,18 @@ class ShareActivity : Activity() {
                 // no label for the sender: the referrer can be set by the caller, so it is not evidence of anything
                 attachments = attachments.map { NewAttachment(if (it.mime.startsWith("image/")) "image" else "file", it.mime, it.bytes) },
                 actor = "share",
+                // the sender, only when Android vouches for it (it chose to share who it is, Android 14 and later), and the file's place
+                origin = NewOrigin(fileUri = file?.first?.toString(), fileName = file?.second, app = sender),
             ),
         )
     }
+
+    /** The app that sent this, as Android itself knows it: only when that app chose to share who it is (Android 14 and later). */
+    private fun sender(): String? = if (Build.VERSION.SDK_INT >= 34) runCatching { launchedFromPackage }.getOrNull() else null
+
+    private fun displayName(resolver: ContentResolver, uri: Uri): String? = runCatching {
+        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null }
+    }.getOrNull()
 
     private class Blob(val mime: String, val bytes: ByteArray)
 

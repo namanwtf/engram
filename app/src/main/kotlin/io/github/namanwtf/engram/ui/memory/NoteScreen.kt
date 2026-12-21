@@ -20,6 +20,8 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Business
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -27,6 +29,7 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Place
@@ -54,12 +57,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.core.link.LinkDisplay
 import io.github.namanwtf.engram.core.model.EntityType
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.LocalOnly
 import io.github.namanwtf.engram.core.model.NoteType
+import io.github.namanwtf.engram.core.model.Origin
+import io.github.namanwtf.engram.core.model.OriginHow
+import io.github.namanwtf.engram.core.model.OriginKind
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.model.UserState
+import io.github.namanwtf.engram.origin.OriginAccess
+import io.github.namanwtf.engram.origin.OriginState
 import io.github.namanwtf.engram.ui.common.AttachmentPicture
 import io.github.namanwtf.engram.ui.common.BlockDefaults
 import io.github.namanwtf.engram.ui.common.CalmConfirmDialog
@@ -107,7 +116,7 @@ fun NoteScreen(noteId: String, model: ItemModel, onBack: (() -> Unit)?, onSearch
 /**
  * One note: its picture, its title, what Atom said of it in one line when it did, its type (a tap changes it, D425), where it came from and when; the actions Pin, Share,
  * Ask Atom about this, All details ([onDetails]: the capture page, with what is not on this screen yet: marking it sensitive, its
- * to-dos, the voice player, Edit, the corrections, Add to calendar, reading and transcribing, D420) and Forget; then its text (and the text read from its picture) and its links (the people, places, organisations
+ * to-dos, the voice player, Edit, the corrections, Add to calendar, reading and transcribing, D420) and Forget; then where it came from (D426); then its text (and the text read from its picture) and its links (the people, places, organisations
  * and projects it is connected to; a person's searches for them). A sensitive note shows its text here as its capture page does (its
  * own page is where a code shows, D411), says that it is never sent to Atom, and has no "Ask Atom about this".
  */
@@ -246,6 +255,8 @@ private fun NoteBody(
                 }
             }
         }
+        // where the thing lives (D426); a call or a stay has none (it lives in Engram only)
+        if (!localOnly) d.origin?.let { NoteOrigin(it, d.originState, d.originApp, actions::openOrigin) }
         when {
             localOnly -> CallStaySection(item)
             // a note of one line is its title: not said twice (as on the capture page)
@@ -254,6 +265,70 @@ private fun NoteBody(
         val read = item.recognized.joinToString("\n") { it.text }.trim()
         if (!localOnly && read.isNotEmpty()) TextCard(stringResource(R.string.note_text_from_picture), read)
         NoteLinks(d.links, onSearch)
+    }
+}
+
+/**
+ * "Where it came from" (D426): a row that opens the note's web address, file or calendar event where it lives ([onOpen]: an ACTION_VIEW,
+ * never a fetch). A web address says it cannot be checked from here (Engram has no internet); a file or an event that is gone from this
+ * phone says so plainly and opens nothing; an origin of only an app and a time is said, and opens nothing.
+ */
+@Composable
+internal fun NoteOrigin(o: Origin, state: OriginState?, app: String?, onOpen: (Origin) -> Unit) {
+    val colors = MiuixTheme.colorScheme
+    val name = o.label?.let { LinkDisplay.safeLabel(it, fallback = it, maxChars = 60) }
+    val gone = state == OriginState.GONE
+    val openable = !gone && state != OriginState.UNREACHABLE && when (o.kind) {
+        OriginKind.WEB -> OriginAccess.host(o.url) != null
+        OriginKind.FILE, OriginKind.CALENDAR -> true
+        OriginKind.APP, OriginKind.GALLERY -> false
+    }
+    val title = when {
+        gone -> stringResource(R.string.note_origin_gone)
+        openable -> stringResource(R.string.note_origin_open)
+        else -> stringResource(R.string.note_origin_label)
+    }
+    val lines = buildList {
+        when {
+            gone -> add(
+                when {
+                    o.kind == OriginKind.CALENDAR -> stringResource(R.string.note_origin_gone_event)
+                    name != null -> stringResource(R.string.note_origin_gone_file, name)
+                    else -> stringResource(R.string.note_origin_gone_file_unnamed)
+                },
+            )
+            state == OriginState.UNREACHABLE -> add(name?.let { stringResource(R.string.note_origin_unreachable, it) } ?: stringResource(R.string.note_origin_unreachable_unnamed))
+            o.kind == OriginKind.WEB -> OriginAccess.host(o.url)?.let { h ->
+                add(stringResource(if (o.how == OriginHow.SCREEN) R.string.note_origin_web_screen else R.string.note_origin_web, h))
+            }
+            o.kind == OriginKind.FILE -> add(name?.let { stringResource(R.string.note_origin_file, it) } ?: stringResource(R.string.note_origin_file_unnamed))
+            o.kind == OriginKind.CALENDAR -> add(stringResource(R.string.note_origin_calendar))
+        }
+        when {
+            o.kind == OriginKind.APP || o.kind == OriginKind.GALLERY ->
+                add(app?.let { stringResource(R.string.note_origin_app, it, Format.dateTime(o.at)) } ?: stringResource(R.string.note_origin_app_unknown, Format.dateTime(o.at)))
+            app != null -> add(stringResource(R.string.note_origin_from_app, app))
+        }
+    }
+    val icon = when {
+        gone || state == OriginState.UNREACHABLE -> Icons.Outlined.LinkOff
+        openable -> Icons.AutoMirrored.Outlined.OpenInNew
+        else -> Icons.Outlined.Apps
+    }
+    GroupCard {
+        Row(
+            Modifier.fillMaxWidth()
+                .then(if (openable) Modifier.clickable(role = Role.Button) { onOpen(o) } else Modifier)
+                .semantics(mergeDescendants = true) {}
+                .heightIn(min = Spacing.minTouch).padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, contentDescription = null, tint = if (openable) colors.primary else colors.onSurfaceVariantSummary, modifier = Modifier.size(22.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, fontSize = 16.sp, color = if (openable) colors.primary else colors.onSurface)
+                for (l in lines) Text(l, fontSize = 13.sp, lineHeight = 18.sp, color = colors.onSurfaceVariantSummary)
+            }
+        }
     }
 }
 

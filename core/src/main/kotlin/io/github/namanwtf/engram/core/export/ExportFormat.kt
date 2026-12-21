@@ -87,7 +87,7 @@ class ExportHeader internal constructor(
 }
 
 object ExportFormat {
-    /** The format this build writes (format 2, schema 13). It reads format 1 too, see [FORMAT1_SCHEMA]. */
+    /** The format this build writes (format 2, schema 14). It reads format 1 too, see [FORMAT1_SCHEMA]. */
     const val FORMAT = 2
     /** The oldest format this build reads. */
     const val MIN_FORMAT = 1
@@ -131,8 +131,14 @@ object ExportFormat {
      * newer Engram, so the format byte did not need to move.
      */
     const val TYPES_SCHEMA = 13
+    /**
+     * Schema 14 (D426) added a table after all the others, `origins` (where each note's thing lives), so it stays in format 2 as schemas
+     * 6 to 8 did in format 1: a file of an earlier schema has none, and its notes get theirs from what they hold at the end of the
+     * restore (`Origins.backfill`), as an unlock after the migration gives them.
+     */
+    const val ORIGINS_SCHEMA = 14
     /** The schema of the files this build writes. */
-    const val SCHEMA = TYPES_SCHEMA
+    const val SCHEMA = ORIGINS_SCHEMA
 
     /** The format that holds [schema] (format 1 up to schema 9, format 2 from schema 10). */
     internal fun formatOf(schema: Int): Int = if (schema > FORMAT1_SCHEMA) 2 else 1
@@ -324,7 +330,10 @@ internal enum class Table(val code: Int, val sqlName: String, val cols: List<Col
     FEEDBACK(17, "feedback", listOf(Col("id", ColType.TEXT), Col("ts", ColType.INT), Col("signal", ColType.TEXT), Col("item_id", ColType.TEXT), Col("shown", ColType.TEXT),
         Col("person", ColType.TEXT, true), Col("app", ColType.TEXT, true), Col("goal_id", ColType.TEXT, true), Col("off", ColType.TEXT)), since = 7),
     /** What the person decided about a screenshot's full image: kept, or removed and when (schema 8, D193). Its text and preview stay. */
-    IMAGE_EXPIRY(18, "image_expiry", listOf(Col("item_id", ColType.TEXT), Col("state", ColType.TEXT), Col("at", ColType.INT)), since = 8);
+    IMAGE_EXPIRY(18, "image_expiry", listOf(Col("item_id", ColType.TEXT), Col("state", ColType.TEXT), Col("at", ColType.INT)), since = 8),
+    /** Where each note's thing lives, to open it there again (schema 14, D426): a web address, a shared file, a calendar event, or the app and time. */
+    ORIGINS(19, "origins", listOf(Col("item_id", ColType.TEXT), Col("kind", ColType.TEXT), Col("url", ColType.TEXT, true), Col("app", ColType.TEXT, true),
+        Col("location", ColType.TEXT, true), Col("label", ColType.TEXT, true), Col("at", ColType.INT), Col("how", ColType.TEXT)), since = ExportFormat.ORIGINS_SCHEMA);
 
     /** The columns a file of [schema] holds for this table. */
     fun colsAt(schema: Int): List<Col> = if (cols.all { it.since <= schema }) cols else cols.filter { it.since <= schema }

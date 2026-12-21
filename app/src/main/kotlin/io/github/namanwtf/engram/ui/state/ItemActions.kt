@@ -1,6 +1,7 @@
 package io.github.namanwtf.engram.ui.state
 
 import androidx.compose.ui.graphics.ImageBitmap
+import io.github.namanwtf.engram.core.model.Origin
 import io.github.namanwtf.engram.core.model.Commitment
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.Link
@@ -54,6 +55,8 @@ interface ItemActions {
     /** "Add to calendar": the system's new-event screen, filled in; nothing is written by Engram. */
     fun addToCalendar(title: String, startMs: Long?)
     fun openLink(url: String)
+    /** "Open where it came from" on the Note screen (D426): the web address, file or calendar event the note came from. */
+    fun openOrigin(o: Origin) {}
     fun share(text: String)
     /** "Open in Atom" (D116): [text] to Atom's share screen in [packageName]. */
     fun openInAtom(item: Item, packageName: String, text: String) {}

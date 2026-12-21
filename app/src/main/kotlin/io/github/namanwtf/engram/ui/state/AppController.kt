@@ -5,6 +5,7 @@ import android.provider.OpenableColumns
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import androidx.core.net.toUri
+import io.github.namanwtf.engram.core.model.Origin
 import io.github.namanwtf.engram.AppPrefs
 import io.github.namanwtf.engram.EngramApp
 import io.github.namanwtf.engram.R
@@ -47,6 +48,8 @@ sealed interface UiEvent {
     data class CalendarInsert(val title: String, val startMs: Long?) : UiEvent
     /** A web address written in an item, opened in the app the person uses for links (Engram itself has no network). */
     data class OpenUrl(val url: String) : UiEvent
+    /** "Open where it came from" (D426): the note's origin opened where it lives, by ACTION_VIEW only (never fetched: no network). */
+    data class OpenOrigin(val origin: Origin) : UiEvent
     /** The item's words, handed to the share sheet; the person picks where they go. */
     data class Share(val text: String) : UiEvent
     /** Text handed to one app's share screen (an explicit intent to [packageName]): "Open in Atom". */

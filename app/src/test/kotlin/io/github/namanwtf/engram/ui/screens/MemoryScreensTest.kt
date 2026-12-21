@@ -26,6 +26,8 @@ import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.Link
 import io.github.namanwtf.engram.core.model.NoteType
+import io.github.namanwtf.engram.core.model.Origin
+import io.github.namanwtf.engram.core.model.OriginKind
 import io.github.namanwtf.engram.core.model.PlainTitle
 import io.github.namanwtf.engram.core.model.RecognizedText
 import io.github.namanwtf.engram.core.model.TypeBy
@@ -35,6 +37,7 @@ import io.github.namanwtf.engram.core.extract.Direction
 import io.github.namanwtf.engram.core.health.HealthProblem
 import io.github.namanwtf.engram.core.store.NamingCandidate
 import io.github.namanwtf.engram.core.store.SearchHit
+import io.github.namanwtf.engram.origin.OriginState
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.LocalPictureLoader
 import io.github.namanwtf.engram.ui.memory.AskActions
@@ -184,6 +187,12 @@ class MemoryScreensTest(private val device: ScreensTest.Device, private val dark
         if (two) Memory(true, MemoryFakes.state, MemoryFakes.learnedNote) else Note(MemoryFakes.learnedNote)
     }
 
+    /** Where it came from (D426): a web page shared from the browser, opened there by "Open where it came from". */
+    @Test fun noteOriginWeb() = shoot("note-origin-web") { two -> if (two) Memory(true, MemoryFakes.state, MemoryFakes.webNote) else Note(MemoryFakes.webNote) }
+
+    /** A shared document deleted from the phone since: "No longer on this phone", and the note still holds what was in it. */
+    @Test fun noteOriginGone() = shoot("note-origin-gone", devices = phone) { Note(MemoryFakes.goneNote) }
+
     private object NoMemory : MemoryActions {
         override val askActions: AskActions = object : AskActions {}
     }
@@ -233,6 +242,34 @@ object MemoryFakes {
         shot, emptyList(),
         listOf(link("l1", shot, "e-riya", "Riya Sharma", EntityType.PERSON), link("l2", shot, "e-toit", "Toit", EntityType.ORG), link("l3", shot, "e-indira", "Indiranagar", EntityType.PLACE)),
         emptyList(), atomPackage = "app.atom",
+        // its file name said the app (D426); the chat shows no web address, so its way back is the app and the time only
+        origin = Origin(shot.id, OriginKind.APP, app = "WhatsApp", at = shot.createdAt), originState = OriginState.NONE, originApp = "WhatsApp",
+    )
+
+    private val toitPage = hit(
+        "i-web", ItemKind.WEB, CaptureSource.SHARE, Fakes.today + 9 * HOUR + 40 * 60_000,
+        "Toit, Indiranagar: table bookings, menu and opening hours https://www.zomato.com/bangalore/toit-indiranagar-bangalore",
+        "Toit, Indiranagar", "table bookings, menu and opening hours",
+    ).copy(type = NoteType.LINK)
+
+    /** A web page shared from the browser (D426): "Open where it came from" opens it there; Engram has no internet, so it says it cannot check the page is still there. */
+    val webNote = ItemDetail(
+        toitPage, emptyList(), listOf(link("l5", toitPage, "e-toit", "Toit", EntityType.ORG)), emptyList(), atomPackage = "app.atom",
+        origin = Origin(toitPage.id, OriginKind.WEB, url = "https://www.zomato.com/bangalore/toit-indiranagar-bangalore", app = "com.android.chrome", at = toitPage.createdAt),
+        originState = OriginState.WEB, originApp = "Chrome",
+    )
+
+    private val lease = hit(
+        "i-lease", ItemKind.NOTE, CaptureSource.SHARE, Fakes.today - 3 * 24 * HOUR + 16 * HOUR,
+        "Lease agreement, flat 4B, Indiranagar. Rent Rs 32,000 a month from 1 January 2027. Deposit Rs 1,50,000. Notice period two months.",
+        "Lease for flat 4B", "Rs 32,000 a month from 1 January",
+    ).copy(type = NoteType.DOCUMENT)
+
+    /** A shared document that was later deleted from the phone (D426): said plainly, nothing to open; the note keeps what was in it. */
+    val goneNote = ItemDetail(
+        lease, emptyList(), emptyList(), emptyList(), atomPackage = "app.atom",
+        origin = Origin(lease.id, OriginKind.FILE, location = "content://com.android.providers.downloads.documents/document/1042", label = "Lease 4B.pdf", app = "com.google.android.apps.docs", at = lease.createdAt),
+        originState = OriginState.GONE, originApp = "Drive",
     )
 
     /** A voice note Atom has not written of yet (D418): its plain first line, cut at a word, is its title; pinned. */

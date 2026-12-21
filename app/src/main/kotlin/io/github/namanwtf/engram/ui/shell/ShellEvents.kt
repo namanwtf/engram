@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.link.AiClient
+import io.github.namanwtf.engram.origin.OriginAccess
 import io.github.namanwtf.engram.ui.state.SessionModels
 import io.github.namanwtf.engram.ui.state.UiEvent
 import kotlinx.coroutines.launch
@@ -48,6 +49,7 @@ fun EventEffects(models: SessionModels, nav: NavState, snackbar: SnackbarHostSta
                 is UiEvent.OpenItem -> nav.select(Detail.Item(e.itemId))
                 is UiEvent.CalendarInsert -> insertIntoCalendar(context, e, models)
                 is UiEvent.OpenUrl -> openUrl(context, e.url, models)
+                is UiEvent.OpenOrigin -> openOrigin(context, e, models)
                 is UiEvent.Share -> share(context, e.text) { models.controller.message(it) }
                 is UiEvent.SendToApp -> sendToApp(context, e, onSent = { models.controller.prefs.openInAtomNoteSeen = true }) { models.controller.message(it) }
                 is UiEvent.OpenInApp -> openInApp(context, e) { models.controller.message(it) }
@@ -77,6 +79,18 @@ private fun openUrl(context: Context, url: String, models: SessionModels) {
     if (uri == null || (scheme != "http" && scheme != "https")) { models.controller.message(R.string.msg_no_link_app); return }
     val view = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
     try { context.startActivity(view) } catch (_: ActivityNotFoundException) { models.controller.message(R.string.msg_no_link_app) }
+}
+
+/**
+ * "Open where it came from" (D426): the app on this phone that opens the note's web address, file or calendar event. Only an
+ * ACTION_VIEW of what [OriginAccess.viewIntent] allows (a web address only http or https); nothing is fetched. No app: the message
+ * About shows too; a file Engram may no longer hand on: said plainly.
+ */
+private fun openOrigin(context: Context, e: UiEvent.OpenOrigin, models: SessionModels) {
+    val view = OriginAccess.viewIntent(e.origin) ?: run { models.controller.message(R.string.msg_no_link_app); return }
+    try { context.startActivity(view) }
+    catch (_: ActivityNotFoundException) { models.controller.message(R.string.msg_no_link_app) }
+    catch (_: SecurityException) { models.controller.message(R.string.note_origin_cannot_open) }
 }
 
 internal fun copy(context: Context, text: String) {

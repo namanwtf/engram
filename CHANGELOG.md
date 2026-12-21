@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- A note now remembers where it came from: the web page you shared or that your screenshot shows, the file you shared, the
+  calendar event, or at least the app and when. "Open where it came from" on the note's page opens it there. If a file or an
+  event is no longer on this phone, the note says so and still holds what was in it; for a web page, Engram can't check from
+  here (it has no internet). The notes you already have get theirs after the next unlock. Backups keep it; an older Engram
+  cannot restore them.
+
 - Every note now says what it is (Screenshot, Photo, Video, Voice note, Link, Document, Message, Event, Note, Journal and others),
   worked out from how it came in, including the notes you already have. Tap it on the note's page to pick another, such as
   Learned, Highlight, Skill, Code or AI chat; Engram keeps your choice. Backups keep the types; an older Engram cannot restore them.

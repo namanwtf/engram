@@ -11,6 +11,9 @@ import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.TranscriptInfo
 import io.github.namanwtf.engram.core.model.Link
 import io.github.namanwtf.engram.core.model.NoteType
+import io.github.namanwtf.engram.core.model.Origin
+import io.github.namanwtf.engram.origin.OriginAccess
+import io.github.namanwtf.engram.origin.OriginState
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.model.StoredExtraction
 import io.github.namanwtf.engram.core.model.UserState
@@ -69,6 +72,12 @@ data class ItemDetail(
     val ocrWaitingSince: Long? = null,
     /** For a screenshot: the person kept its full image, or it was removed and when (D190, D193); null when neither. */
     val image: ImageState? = null,
+    /** Where the thing lives (D426): a web address, a file, a calendar event, or at least the app and the time; null when Engram has none. */
+    val origin: Origin? = null,
+    /** Whether that place is still there, as far as Engram can tell from this phone (never for a web address: no internet). */
+    val originState: OriginState? = null,
+    /** The app the thing came from, as a name to show (its label when this phone can see it, else what was recorded). */
+    val originApp: String? = null,
 )
 
 sealed interface ItemLoad {
@@ -104,6 +113,7 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
                     ocrQueued = isJobPending(id, MemoryStore.JOB_OCR),
                     ocrWaitingSince = ScreenshotBacklog(this).waitingSince(id),
                     image = if (item.kind == ItemKind.SCREENSHOT) ImageExpiry(this).state(id) else null,
+                    origin = origins.of(id),
                 ),
             )
         }
@@ -111,7 +121,11 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
             is Outcome.Ok -> (r.value as? ItemLoad.Ready)?.let { ready ->
                 val hasPicture = ready.detail.item.attachments.any { it.kind == "image" }
                 val atom = if (AiEligibility.mayOpenInAtom(ready.detail.item)) atomTarget() else null
-                val d = ready.detail.copy(atomPackage = atom, atomNoteSeen = c.prefs.openInAtomNoteSeen)
+                val o = ready.detail.origin
+                val (state, app) = if (o == null) null to null else withContext(Dispatchers.IO) {
+                    OriginAccess.check(c.app, o) to o.app?.let { OriginAccess.appName(c.app, it) }
+                }
+                val d = ready.detail.copy(atomPackage = atom, atomNoteSeen = c.prefs.openInAtomNoteSeen, originState = state, originApp = app)
                 if (!hasPicture) ItemLoad.Ready(d)
                 else ItemLoad.Ready(d.copy(ocr = withContext(Dispatchers.IO) { runCatching { OcrRunner.availability(c.app) }.getOrNull() }))
             } ?: r.value
@@ -352,6 +366,7 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
     override fun addToCalendar(title: String, startMs: Long?) = c.emit(UiEvent.CalendarInsert(title, startMs))
 
     override fun openLink(url: String) = c.emit(UiEvent.OpenUrl(url))
+    override fun openOrigin(o: Origin) = c.emit(UiEvent.OpenOrigin(o))
 
     override fun share(text: String) = c.emit(UiEvent.Share(text))
 

@@ -8,6 +8,7 @@ import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.LocalOnly
 import io.github.namanwtf.engram.core.model.NewCapture
+import io.github.namanwtf.engram.core.model.NewOrigin
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.store.ActResult
 import io.github.namanwtf.engram.core.store.AttachmentSource
@@ -318,6 +319,8 @@ class LinkHandler(
             text = text, title = args.str("title").orEmpty().take(200), createdAt = host.now(),
             sensitivity = args.str("sensitivity")?.let { s -> Sensitivity.entries.firstOrNull { it.wire == s } },
             dueAt = args.long("dueAt"), people = args.list("people").map { it.take(100) }.take(20), actor = caller.label,
+            // where it came from (D426): the calling app, known from its uid; none when the uid is shared by several packages
+            origin = caller.packages.singleOrNull()?.let { NewOrigin(app = it.packageName) },
         )
         if (store == null) {
             host.enqueue(c)

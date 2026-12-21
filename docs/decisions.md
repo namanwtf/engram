@@ -3806,3 +3806,52 @@ unfolded). Tests: `NoteTypeDeriveTest` (each rule, the order of files, odd and u
 (the migration against the rules over every combination; the trigger and the check), `NoteTypeStoreTest`, `ExportTypesTest`,
 `LinkNoteTypeTest`, `NoteTypePickTest`.
 
+**D426. Every note from outside Engram keeps a link back to where its thing lives.** Step 5 of the plan, PR 3 (plan section 1).
+- **Schema 14, `origins`** (one row per note at most, forgotten with it): `item_id` (key), `kind` (`web`, `file`, `calendar`,
+  `app`; `gallery` is allowed by the check for PR 4 and written by nothing here), `url`, `app` (a package, or an app's name a
+  screenshot's file name gave), `location` (a file's `content://` address, or a calendar event's id), `label` (a file's name),
+  `at` (when it was kept) and `how` (`capture`, `screen`: an address read from a screenshot, or `backfill`). `OriginRules.valid`
+  checks every row before it is written: the fields its kind needs and no others, http or https only, at most 2048 characters, no
+  spaces or controls, an app's name of letters, digits and `._+-` only.
+- **What is recorded, per capture** (`OriginRules.of`, first match wins). A calendar event: its event id. A share with a file that
+  is not the gallery's: the file's address and name (Engram also asks to keep the share's read grant for good, which only a
+  sender that allowed it gives; most allow it for that moment only). A share or a Cosmos Link capture whose text holds a web
+  address: the first one. Otherwise the app and the time. The app is the sender Android itself vouches for (`launchedFromPackage`,
+  Android 14 on, only when the sender chose to share who it is; never the referrer, which the caller sets), the calling app's
+  package for a Cosmos Link capture, a notification's package, or the app a screenshot's file name says it was taken in
+  (`Screenshot_<date>_<App>.png`, the name read with the images access Engram already has). A screenshot whose read text shows an
+  address (in its text, or as an address bar's `site.tld/path` line near the top) gets that address once it is read
+  (`how = screen`), keeping its app; never in place of an address a source gave. A typed, voice, tile or day-page note lives in
+  Engram and has none; a call or a stay has none (local only, D142).
+- **Notes kept before.** After each unlock, on the existing worker thread, right after the old-titles pass (D103) and in the same
+  way: a batch at a time, the store's lock held for one note at a time, stopped by a lock. It gives each note that could have an
+  origin and has none the best its own content allows: a calendar event's id from its source key, the first web address in what
+  was shared or sent, the address a screenshot's read text shows, else a notification's app (or none) and the time; `how =
+  backfill`. A shared file's address was never kept, so such a note gets the app and time only. It is a pass that ends, not a
+  poll: once every note has one, it finds nothing. A restore of a file from before schema 14 runs it to the end too.
+- **The Note screen.** A row under the actions: "Open where it came from" with "Opens example.com. Engram can't check from here
+  whether it is still there." for a web address (with "From Chrome" when the app is known), the file's name, or the calendar; a tap
+  is an ACTION_VIEW of the address (a web one also BROWSABLE and only http or https; a file's with its read grant handed on; an
+  event by id), never a fetch; no app opens it: "No app on this phone opens that link", as About; a file Engram may no longer hand
+  on: said. A file or event checked and gone: "No longer on this phone", and that the note still holds what was in it; nothing to
+  tap. A file still there but no longer Engram's to open (the share's grant ended): said, nothing to tap. Only an app and a time:
+  "Where it came from" with them, nothing to tap. The check is one look, for the note on screen only: the file's own grant, the
+  calendar's access only when it is already granted (else nothing is said and the row is offered).
+- **Engram can't check a web address** (plan decision 5): it has no internet, so a post deleted at its source is only found out
+  in the app that opens it. Only a local source says "no longer on this phone".
+- **No new permission.** Opening uses ACTION_VIEW; checking uses access Engram already has. A shared photo or video of the
+  gallery gets the app and time only: keeping it by reference needs the gallery's video permission, which PR 4 asks the owner
+  about (`OriginKind.GALLERY` is kept for it).
+- **Export.** Format 2 at schema 14 gains table 19 `origins` with its `since` (a schema-only addition, as schemas 6 to 8 did in
+  format 1). The restore checks each row as the store does, plus the note being in the file from a source that can have one and
+  not a call or a stay, and one per note; an older file gets the backfill at the end. An older Engram refuses a schema 14 file as
+  made by a newer one.
+- **Not handed out yet.** Cosmos Link's `memory.search` and `memory.get` list an item's fields one by one, and the origin is not
+  among them: the contract, `v` and the digest are unchanged (a test checks the fields, that no origin or app shows, and that both
+  read the same, byte for byte, after an origin changes or goes). Step 6 decides what Atom sees.
+- **Also.** A restore no longer accepts a person's type (D425) for a call or a stay from a schema 13 file, as `setType` refuses
+  it: damage, as for a person's Call or Place.
+No network, no wake lock, no poll. Pictures: `note-phone-*` shows the screenshot's "Where it came from" (WhatsApp and the
+time; unfolded, it is below the frame); new `note-origin-web-*` (phone and unfolded) and `note-origin-gone-*` (phone). Tests: `OriginRulesTest`,
+`OriginStoreTest` (capture, screen reading, backfill, forget), `ExportOriginsTest`, `LinkOriginTest`, `OriginAccessTest` (the
+intents, the file and calendar checks), `NoteOriginTest` (the row), `ScreenshotColumnsTest`.

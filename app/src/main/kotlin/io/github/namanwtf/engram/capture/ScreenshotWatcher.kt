@@ -16,6 +16,8 @@ import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewAttachment
 import io.github.namanwtf.engram.core.model.NewCapture
+import io.github.namanwtf.engram.core.model.NewOrigin
+import io.github.namanwtf.engram.core.model.OriginRules
 import io.github.namanwtf.engram.core.shots.ScreenshotFolders
 import io.github.namanwtf.engram.core.shots.ShotFiles
 import io.github.namanwtf.engram.shots.ThumbnailMaker
@@ -162,6 +164,13 @@ object ScreenshotWatcher {
         arrayOf(if (Build.VERSION.SDK_INT >= 29) MediaStore.Images.Media.RELATIVE_PATH else MediaStore.Images.Media.DATA, MediaStore.Images.Media.BUCKET_DISPLAY_NAME)
     internal const val FOLDER_COLUMNS = 2
 
+    /**
+     * What [keep] reads of a row, after [folderColumns]: its id, when it was added, its type and its file name (the name only says which
+     * app it was taken in, where the phone writes that, D426).
+     */
+    internal val keepColumns: Array<String> =
+        folderColumns + arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.DATE_ADDED, MediaStore.Images.Media.MIME_TYPE, MediaStore.Images.Media.DISPLAY_NAME)
+
     internal fun isScreenshot(c: android.database.Cursor): Boolean {
         val path = c.getString(0)
         val bucket = c.getString(1)
@@ -174,7 +183,7 @@ object ScreenshotWatcher {
         if (!context.engram.prefs.sourceOn(CaptureSource.SCREENSHOT.wire, false) || !hasAccess(context)) return 0
         val prefs = context.engram.prefs
         val since = prefs.lastScreenshotAdded
-        val projection = folderColumns + arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.DATE_ADDED, MediaStore.Images.Media.MIME_TYPE)
+        val projection = keepColumns
         val q = query(">=", since).apply {
             putString(android.content.ContentResolver.QUERY_ARG_SQL_SORT_ORDER, "${MediaStore.Images.Media.DATE_ADDED} ASC, ${MediaStore.Images.Media._ID} ASC")
         }
@@ -188,7 +197,7 @@ object ScreenshotWatcher {
                 val added = c.getLong(FOLDER_COLUMNS + 1)
                 // the same second can hold several shots: skip only those already taken
                 if (added == since && id <= prefs.lastScreenshotId) continue
-                when (val o = keep(context, id, added, c.getString(FOLDER_COLUMNS + 2))) {
+                when (val o = keep(context, id, added, c.getString(FOLDER_COLUMNS + 2), c.getString(FOLDER_COLUMNS + 3))) {
                     is Capturer.Outcome.Failed -> break // try again at the next change: the watermark stays before this one
                     Capturer.Outcome.Saved -> taken++
                     else -> Unit // skipped for good, or already kept
@@ -205,11 +214,11 @@ object ScreenshotWatcher {
     }
 
     /**
-     * Reads the screenshot [id] (added at [added], seconds) and seals it into the inbox, with its small preview. Null when it is skipped
+     * Reads the screenshot [id] (added at [added], seconds; [fileName] its file's name) and seals it into the inbox, with its small preview. Null when it is skipped
      * for good: taken while the backup words were on screen or just after (never filed into the memory, D100), or unreadable or too large
      * (a retry would not help). Also used for the past screenshots the person brings in ([PastScreenshots]).
      */
-    internal fun keep(context: Context, id: Long, added: Long, mime: String?): Capturer.Outcome? {
+    internal fun keep(context: Context, id: Long, added: Long, mime: String?, fileName: String? = null): Capturer.Outcome? {
         if (WordsOnScreen.covers(context.engram.prefs, added)) return null
         val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
         val bytes = try { context.contentResolver.openInputStream(uri)?.use { readLimited(it, 16 * 1024 * 1024) } } catch (_: Exception) { null }
@@ -224,6 +233,8 @@ object ScreenshotWatcher {
                 CaptureSource.SCREENSHOT, ItemKind.SCREENSHOT, text = "", createdAt = added * 1000,
                 attachments = listOfNotNull(NewAttachment(ShotFiles.IMAGE, mime ?: "image/png", bytes), preview), actor = "screenshot",
                 sourceKey = key,
+                // the app it was taken in, when its file name says (D426); the address it shows is read with its text
+                origin = OriginRules.appFromScreenshotName(fileName)?.let { NewOrigin(app = it) },
             ),
         )
     }

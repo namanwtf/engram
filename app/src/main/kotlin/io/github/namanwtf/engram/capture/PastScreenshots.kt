@@ -55,7 +55,7 @@ object PastScreenshots {
                 val added = c.getLong(ScreenshotWatcher.FOLDER_COLUMNS + 1)
                 if (!PastShotsRule.isPast(added, id, prefs.pastShotsBefore, prefs.pastShotsBeforeId)) return@rows true
                 if (!prefs.sourceOn(CaptureSource.SCREENSHOT.wire, false)) { prefs.pastShotsLeft = 0; return@rows false }
-                val o = ScreenshotWatcher.keep(context, id, added, c.getString(ScreenshotWatcher.FOLDER_COLUMNS + 2))
+                val o = ScreenshotWatcher.keep(context, id, added, c.getString(ScreenshotWatcher.FOLDER_COLUMNS + 2), c.getString(ScreenshotWatcher.FOLDER_COLUMNS + 3))
                 if (o is Capturer.Outcome.Failed) { stopped = true; return@rows false }
                 if (o == Capturer.Outcome.Saved) kept++
                 prefs.pastShotsBefore = added
@@ -75,7 +75,7 @@ object PastScreenshots {
         val q = ScreenshotWatcher.query(">=", since, until = before).apply {
             putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, "${MediaStore.Images.Media.DATE_ADDED} DESC, ${MediaStore.Images.Media._ID} DESC")
         }
-        val projection = ScreenshotWatcher.folderColumns + arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.DATE_ADDED, MediaStore.Images.Media.MIME_TYPE)
+        val projection = ScreenshotWatcher.keepColumns
         context.contentResolver.query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, projection, q, null)?.use { c ->
             while (c.moveToNext()) {
                 if (!ScreenshotWatcher.isScreenshot(c)) continue

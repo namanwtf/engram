@@ -129,7 +129,8 @@ place. `LocalOnly` keeps both out of Cosmos Link and the AI role (D142). Pauses 
 since schema 13, D425),
 `source_tombstones` (schema 2), `transcripts` (schema 3: the origin of a voice note's text), `calls`, `places`, `stays` (schema 6), `attachments`, `extractions`, `entities`, `entity_aliases`, `links`, `commitments`,
 `embeddings`, `items_fts`, `cards`, `audit`, `capture_consents`, `link_consents`, `metrics`, `jobs`, `meta`, `image_expiry`
-(schema 8: a screenshot's full image kept on purpose or removed, D190, D193). Every derived row
+(schema 8: a screenshot's full image kept on purpose or removed, D190, D193), `origins` (schema 14, D426: where a note's
+thing lives, a web address, a shared file, a calendar event, or the app and the time; shown on the Note screen only). Every derived row
 points back to the event or item it came from (`provenance`) with a `confidence` and a `user_state`
 (`auto | confirmed | corrected | rejected`, and on a commitment also `kept`, a to-do the person wrote, schema 9, D285), so a correction survives re-extraction and a rejected fact stays rejected.
 

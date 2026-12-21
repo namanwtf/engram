@@ -100,6 +100,9 @@ class MemoryStore(
     /** Atom's digests of captures (schema 10, D350): read and written here, forgotten with their items, never exported. */
     val digests = Digests(this)
 
+    /** Where each note's thing lives (schema 14, D426): written at capture, shown on the Note screen only. */
+    val origins = Origins(this)
+
     /** Loads vectors into memory after unlock. Vectors from another model are recomputed lazily by [reindexVectors]. */
     fun open() = synchronized(lock) {
         db.query("SELECT item_id, vec FROM embeddings WHERE model_id = ?", listOf(embedder.modelId)) { it.getString(0) to it.getBlob(1) }
@@ -205,6 +208,7 @@ class MemoryStore(
                 }
                 writeSourceFacts(itemId, c)
                 local.write(itemId, c)
+                origins.atCapture(itemId, c)
                 analyze(itemId)
                 audit.log(c.actor, "write", sens.wire, c.source.wire, 1)
                 metrics.bump(Metrics.QUIET)
@@ -494,6 +498,7 @@ class MemoryStore(
             )
             db.execute("UPDATE items SET updated_at = ? WHERE id = ?", listOf(now(), itemId))
             db.execute("UPDATE jobs SET state = 'done' WHERE item_id = ? AND kind = ?", listOf(itemId, JOB_OCR))
+            origins.fromScreen(itemId) // the address a screenshot shows, if any, is its way back (D426)
             reclassify(itemId)
             analyze(itemId)
             true
