@@ -240,6 +240,10 @@ The "no network permission" rule (threat model, "Who we defend against" item 5; 
    note again in the transaction at the delete and in this build refuses anything but a dry run. Settings, Sources shows
    "Would free X, N originals" with the default rule (3 months, 2 GB); nothing is deleted until PR 6 turns it on with the
    person's choice of window and budget. PR 4 (photos and videos by reference, with the gallery's video permission) is next.
+   **D428** (U1a) shows a note on the Note screen as a typed object: a short table of its facts (who, when, where, amounts, a
+   booking, its topic, where it came from and when it was kept), from what Engram already holds and led by what its type is
+   about; the person's own summary over Atom's, Atom's said to be Atom's; what was captured, said whose words they are; the look
+   in one file of tokens. App only. U1b (where a note appears) and U1c (what each type adds) follow.
 6. **Atom reads and writes Engram as its memory** (search, open, annotate), through the four layers.
 7. **Encrypted sync and the computer companion** serving memory to desktop AIs; then the connector for web and phone AIs.
 

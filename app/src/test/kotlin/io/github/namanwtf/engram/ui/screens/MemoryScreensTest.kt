@@ -20,6 +20,7 @@ import io.github.namanwtf.engram.core.ai.AiAnswer
 import io.github.namanwtf.engram.core.ai.AiTask
 import io.github.namanwtf.engram.core.ai.AiWhere
 import io.github.namanwtf.engram.core.model.AtomDigest
+import io.github.namanwtf.engram.core.model.Commitment
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.EntityType
 import io.github.namanwtf.engram.core.model.Item
@@ -32,7 +33,10 @@ import io.github.namanwtf.engram.core.model.PlainTitle
 import io.github.namanwtf.engram.core.model.RecognizedText
 import io.github.namanwtf.engram.core.model.TypeBy
 import io.github.namanwtf.engram.core.model.Sensitivity
+import io.github.namanwtf.engram.core.model.StoredExtraction
+import io.github.namanwtf.engram.core.model.TranscriptInfo
 import io.github.namanwtf.engram.core.model.UserState
+import io.github.namanwtf.engram.core.extract.DateAttrs
 import io.github.namanwtf.engram.core.extract.Direction
 import io.github.namanwtf.engram.core.health.HealthProblem
 import io.github.namanwtf.engram.core.store.NamingCandidate
@@ -170,10 +174,10 @@ class MemoryScreensTest(private val device: ScreensTest.Device, private val dark
 
     // ---- Note -------------------------------------------------------------------------------------------------------------------
 
-    /** A screenshot: its picture, Atom's title and line, the actions (All details opens its capture page, D420), the text read from it, and what it is linked to. */
+    /** A screenshot: its picture, Atom's title and line, the actions (All details opens its capture page, D420), its facts (D428: the app and the time first, then who, when and where), the text read from it, and what it is linked to. */
     @Test fun note() = shoot("note") { two -> if (two) Memory(true, MemoryFakes.state, MemoryFakes.screenshotNote) else Note(MemoryFakes.screenshotNote) }
 
-    /** A pinned voice note Atom has not written of yet: its plain first line as the title, no summary, its whole text, and "Unpin". */
+    /** A pinned voice note Atom has not written of yet: its plain first line as the title, no summary, no facts table, its whole transcript, and "Unpin". */
     @Test fun notePlain() = shoot("note-plain", devices = phone) { Note(MemoryFakes.plainNote) }
 
     /** A sensitive note: its own page shows its text, as its capture page does (D411); it says so, and has no "Ask Atom about this". */
@@ -186,6 +190,12 @@ class MemoryScreensTest(private val device: ScreensTest.Device, private val dark
     @Test fun noteType() = shoot("note-type", tap = RuntimeEnvironment.getApplication().getString(R.string.note_type_change)) { two ->
         if (two) Memory(true, MemoryFakes.state, MemoryFakes.learnedNote) else Note(MemoryFakes.learnedNote)
     }
+
+    /**
+     * A message with the person's own summary and Atom's digest (D428): their summary wins; the facts, who first, still show what was
+     * found in it, and its open to-do.
+     */
+    @Test fun noteMessage() = shoot("note-message", devices = phone) { Note(MemoryFakes.messageNote) }
 
     /** Where it came from (D426): a web page shared from the browser, opened there by "Open where it came from". */
     @Test fun noteOriginWeb() = shoot("note-origin-web") { two -> if (two) Memory(true, MemoryFakes.state, MemoryFakes.webNote) else Note(MemoryFakes.webNote) }
@@ -227,6 +237,10 @@ object MemoryFakes {
         Link(id, "item", item.id, "mentions", "entity", entity, 0.9f, item.id, null, "extractor:rules", UserState.AUTO), name, entity, type,
     )
 
+    /** What the rules found in [item] (D428 shows it as the note's facts). */
+    private fun found(id: String, item: Item, kind: String, value: String, at: Long? = null, attrs: Map<String, String> = emptyMap()) =
+        StoredExtraction(id, item.id, kind, value, 0, value.length, 0.9f, "rules", at, attrs, UserState.AUTO)
+
     private val shot = Fakes.screenshot.copy(
         type = NoteType.SCREENSHOT,
         recognized = listOf(
@@ -239,7 +253,12 @@ object MemoryFakes {
     )
 
     val screenshotNote = ItemDetail(
-        shot, emptyList(),
+        shot,
+        listOf(
+            found("x1", shot, "date", "Friday", Fakes.today + 20 * HOUR),
+            found("x2", shot, "person", "Riya Sharma"),
+            found("x3", shot, "place", "Indiranagar"),
+        ),
         listOf(link("l1", shot, "e-riya", "Riya Sharma", EntityType.PERSON), link("l2", shot, "e-toit", "Toit", EntityType.ORG), link("l3", shot, "e-indira", "Indiranagar", EntityType.PLACE)),
         emptyList(), atomPackage = "app.atom",
         // its file name said the app (D426); the chat shows no web address, so its way back is the app and the time only
@@ -254,7 +273,7 @@ object MemoryFakes {
 
     /** A web page shared from the browser (D426): "Open where it came from" opens it there; Engram has no internet, so it says it cannot check the page is still there. */
     val webNote = ItemDetail(
-        toitPage, emptyList(), listOf(link("l5", toitPage, "e-toit", "Toit", EntityType.ORG)), emptyList(), atomPackage = "app.atom",
+        toitPage, listOf(found("x4", toitPage, "place", "Indiranagar")), listOf(link("l5", toitPage, "e-toit", "Toit", EntityType.ORG)), emptyList(), atomPackage = "app.atom",
         origin = Origin(toitPage.id, OriginKind.WEB, url = "https://www.zomato.com/bangalore/toit-indiranagar-bangalore", app = "com.android.chrome", at = toitPage.createdAt),
         originState = OriginState.WEB, originApp = "Chrome",
     )
@@ -267,19 +286,51 @@ object MemoryFakes {
 
     /** A shared document that was later deleted from the phone (D426): said plainly, nothing to open; the note keeps what was in it. */
     val goneNote = ItemDetail(
-        lease, emptyList(), emptyList(), emptyList(), atomPackage = "app.atom",
+        lease,
+        listOf(
+            found("x5", lease, "amount", "INR 32000"),
+            found("x6", lease, "amount", "INR 150000"),
+            found("x7", lease, "date", "1 January 2027", java.time.LocalDate.of(2027, 1, 1).atStartOfDay(Fakes.zone).toInstant().toEpochMilli(), mapOf(DateAttrs.PRECISION to "day")),
+            found("x8", lease, "place", "Indiranagar"),
+        ),
+        emptyList(), emptyList(), atomPackage = "app.atom",
         origin = Origin(lease.id, OriginKind.FILE, location = "content://com.android.providers.downloads.documents/document/1042", label = "Lease 4B.pdf", app = "com.google.android.apps.docs", at = lease.createdAt),
         originState = OriginState.GONE, originApp = "Drive",
     )
 
-    /** A voice note Atom has not written of yet (D418): its plain first line, cut at a word, is its title; pinned. */
-    val plainNote = ItemDetail(Fakes.voice.copy(atom = null, pinned = true, type = NoteType.VOICE), emptyList(), emptyList(), emptyList(), atomPackage = "app.atom")
+    /**
+     * A voice note Atom has not written of yet (D418): its plain first line, cut at a word, is its title; pinned. Nothing was found in
+     * it, so no facts table (D428): how it came in and when stay pills; its words are said to be the transcript made on this phone.
+     */
+    val plainNote = ItemDetail(
+        Fakes.voice.copy(atom = null, pinned = true, type = NoteType.VOICE), emptyList(), emptyList(), emptyList(), atomPackage = "app.atom",
+        transcript = TranscriptInfo(Fakes.voice.id, "a-voice", "whisper-base", "en", 0.9f, Fakes.voice.createdAt, Fakes.voice.createdAt, UserState.AUTO),
+    )
 
     /** A typed note the person gave the type Learned (D425). */
     val learnedNote = ItemDetail(
         hit("i-learned", ItemKind.NOTE, CaptureSource.MANUAL, Fakes.today + 10 * HOUR, "Toit takes table bookings only for groups of six or more, and only on weekdays.",
             "Toit books tables for six or more", "only on weekdays").copy(type = NoteType.LEARNED, typeBy = TypeBy.PERSON),
         emptyList(), emptyList(), emptyList(), atomPackage = "app.atom",
+    )
+
+    private val dinnerAsk = hit(
+        "i-msg", ItemKind.MESSAGE, CaptureSource.NOTIFICATION, Fakes.today + 11 * HOUR + 2 * 60_000,
+        "Are we still on for Friday dinner? I can book Toit for 8 if you say yes by 5.",
+        "Riya asks to confirm Friday dinner", "Toit at 8 if you say yes by 5", sender = "Riya Sharma", app = "com.whatsapp",
+    ).copy(type = NoteType.MESSAGE, summary = "Said yes. Toit, Friday at 8: I pay this time.")
+
+    /**
+     * A message the person wrote their own summary of, which Atom also read (D428): their summary is shown, not Atom's; what was found
+     * in it is still the facts (who first, as a message's), with the open to-do it holds.
+     */
+    val messageNote = ItemDetail(
+        dinnerAsk,
+        listOf(found("x9", dinnerAsk, "date", "Friday", Fakes.today + 20 * HOUR), found("x10", dinnerAsk, "org", "Toit")),
+        emptyList(),
+        listOf(Commitment("c1", dinnerAsk.id, "mine", null, "Say yes to Riya by 5", Fakes.today + 17 * HOUR, "open", 0.8f, UserState.AUTO)),
+        atomPackage = "app.atom",
+        origin = Origin(dinnerAsk.id, OriginKind.APP, app = "com.whatsapp", at = dinnerAsk.createdAt), originState = OriginState.NONE, originApp = "WhatsApp",
     )
 
     /** As the model reads it: no Atom to offer for a sensitive note (D116). */

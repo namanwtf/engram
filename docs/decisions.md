@@ -3921,3 +3921,36 @@ edge, too few qualify and none goes, only the age skipped, all or none at the ru
 floor at the run, sizes read again at the run, a note twice refused), `RetentionDryRunTest` (nothing
 changes, a real delete refused, the sweep only reports, Link shows nothing), `RetentionRandomTest` (60 random stores: every
 would-delete note passes every check as the store and a Kotlin oracle read it, and the plan is the oracle's).
+
+**D428. The Note screen shows a note as a typed object: its facts as a table, whose words are whose, and one place for its look.**
+The owner asked for the data formatting of the best second-mind apps (Notion's properties, Capacities' typed objects). U1a, the
+first of three steps of the Note screen (U1b: where it appears; U1c: what each type adds). App only.
+- **Facts** (`NoteFacts.of`, pure): rows of key and value under the title and actions, from what Engram already holds for the
+  note and nothing else: Booking (its reference; the row is named by its type: Flight, Train...), When (dates found, in order,
+  two at most and "and N more"; a day said without a time is shown as the day), Due, Who (the sender of a message someone else
+  sent, then people it is linked to, then names found, once each), Where, Site (the host of a web link back, or of a link note's
+  address), Amount (in the phone's way of writing money), Organisation, Topic (only a project it is linked to), To-dos (how many
+  are open), From (how it came in, and the app) and Saved. Nothing is invented and nothing is written. A fact or link the person
+  removed (rejected) never shows; a rejected to-do is not counted. Facts made by Atom show as the rules' do: they are stored as
+  extractions alike.
+- **The type picks what comes first**: a message, who; an event, when and where; a link, the site; a document, amounts and
+  when; a screenshot, photo or video, the app and the time (what it is about). Then one order for the rest.
+- **Short and graceful.** At most 6 rows (From and Saved always among them) and 2 lines a value, so what was captured stays near
+  the top. With nothing beyond From and Saved there is no table: the two stay pills under the title, as before. A sensitive note
+  shows only From and Saved, so never a table; a call or a stay keeps its own section (U1c).
+- **Summary: whose words.** The person's own summary is shown in a block of its own ("Your summary") and wins over Atom's; else
+  Atom's, in an accent callout that says it is Atom's and where it ran ("on this phone", or "in the cloud" when Atom said so);
+  else the rules' line under the title. Never two summaries. The facts do not depend on the summary.
+- **What was captured** says who wrote it: "You wrote", "Riya Sharma wrote", "From WhatsApp", "What was shared", "From your
+  calendar", "Transcript, made on this phone" (or "corrected by you"); the words are selectable. The text read from a picture is a
+  block of its own ("Text read from the picture").
+- **One place for the look.** `ui/theme/NoteTokens` holds the Note screen's radii, spacing, type sizes, row limits and colour
+  roles (all from the miuix colour scheme), so a later restyle changes one file.
+- **Unchanged.** No new permission, table, column, query, export field, job or Link change; AI is still one note at a time behind
+  consent, and nothing here calls it.
+Pictures: `note-*` redrawn; new `note-message-*` (phone). Tests: `NoteFactsTest` (only what is held, removed facts never show,
+sensitive and local-only notes, who first and once each, more than three counted, dates in order and a day as a day, a
+booking's reference and type, topic only from projects, open to-dos, the site only for a web link back or a link note, each
+type's lead and every type ordering every key once, the six-row cap keeping From and Saved, the person's and Atom's summaries
+both present with the same facts, amounts, who wrote what was captured), `NoteBlocksTest` (the person's summary wins and the
+facts stay, Atom's summary says where it ran, no table for a note with nothing more).

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A note's page now starts with its facts, as a short table: who, when, where, amounts, a booking reference, its topic, where it
+  came from and when it was saved, whichever the note has, with what matters for its type first. Your own summary is shown as
+  yours and comes before Atom's; Atom's summary says it is Atom's. What was captured says whose words it is ("You wrote",
+  "Riya wrote", "What was shared", "Transcript, made on this phone").
+
 - Settings, Sources has a new part, "Originals over time". It shows how much space Engram would free by letting go of old
   originals (pictures, recordings) once their notes are done and checked: after 3 months, or the oldest first past 2 GB. The
   note, its words and a small preview would stay, and pinned notes and anything still due would keep theirs. This is a trial run

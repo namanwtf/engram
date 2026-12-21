@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -97,6 +96,7 @@ import io.github.namanwtf.engram.ui.state.ItemDetail
 import io.github.namanwtf.engram.ui.state.ItemLoad
 import io.github.namanwtf.engram.ui.state.ItemModel
 import io.github.namanwtf.engram.ui.state.LinkView
+import io.github.namanwtf.engram.ui.theme.NoteTokens
 import io.github.namanwtf.engram.ui.theme.Spacing
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
@@ -210,6 +210,9 @@ private fun NoteBody(
     val colors = MiuixTheme.colorScheme
     val localOnly = LocalOnly.isLocalOnly(item)
     val sensitive = item.sensitivity == Sensitivity.SENSITIVE
+    // the facts (D428): a table when they say more than how it came in and when; else those two stay pills under the title
+    val facts = NoteFacts.of(d)
+    val table = NoteFacts.worthATable(facts)
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = margin, end = margin, top = Spacing.xs, bottom = Spacing.xl),
         verticalArrangement = Arrangement.spacedBy(BlockDefaults.Gap),
@@ -217,26 +220,32 @@ private fun NoteBody(
         item.pictureId()?.let { pic ->
             AttachmentPicture(
                 pic, maxPx = 1600, contentDescription = stringResource(R.string.item_picture), scale = ContentScale.FillWidth,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp).clip(RoundedCornerShape(24.dp)),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp).clip(RoundedCornerShape(NoteTokens.PictureRadius)),
             )
         }
+        // the person's own title, else Atom's, else the plain first line (D418); a call or a stay is said from what was kept
+        val title = localTitle(item) ?: item.displayTitle()
         Column(Modifier.padding(horizontal = 4.dp, vertical = Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-            // the person's own title, else Atom's, else the plain first line (D418); a call or a stay is said from what was kept
-            val title = localTitle(item) ?: item.displayTitle()
-            if (title.isNotBlank()) Text(title, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium, modifier = Modifier.semantics { heading() })
-            // what it says, in one line, when the person or Atom wrote one (never a line of the text dressed as one, D418)
-            if (!localOnly) item.writtenSummary().takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 16.sp, lineHeight = 22.sp, color = colors.onSurfaceVariantSummary) }
-            FlowRow(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 // its type (D425), first: a tap opens the choice; a call's or a stay's is only said
                 if (localOnly) PillChip(stringResource(item.type.labelRes()), icon = item.type.icon())
                 else PillChip(
                     stringResource(item.type.labelRes()), icon = item.type.icon(), onClick = onType, action = true,
                     trailingIcon = Icons.Outlined.ExpandMore, onClickLabel = stringResource(R.string.note_type_change),
                 )
-                PillChip(stringResource(item.source.labelRes()), icon = item.source.icon())
-                PillChip(Format.dateTime(item.createdAt))
+                if (!table) {
+                    PillChip(stringResource(item.source.labelRes()), icon = item.source.icon())
+                    PillChip(Format.dateTime(item.createdAt))
+                }
                 if (item.pinned) PillChip(stringResource(R.string.note_pinned), icon = Icons.Outlined.PushPin, selected = true)
                 if (sensitive) PillChip(stringResource(R.string.note_sensitive), icon = Icons.Outlined.Lock)
+            }
+            if (title.isNotBlank()) {
+                Text(title, fontSize = NoteTokens.TitleSize, lineHeight = NoteTokens.TitleLine, fontWeight = FontWeight.Medium, color = NoteTokens.ink, modifier = Modifier.semantics { heading() })
+            }
+            // the rules' line, only when neither the person nor Atom wrote a summary (theirs is a block of its own, below)
+            if (!localOnly && item.summary.isNullOrBlank() && item.atom?.summary.isNullOrBlank()) {
+                item.writtenSummary().takeIf { it.isNotBlank() }?.let { Text(it, fontSize = NoteTokens.SubSize, lineHeight = NoteTokens.SubLine, color = NoteTokens.muted) }
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -255,15 +264,17 @@ private fun NoteBody(
                 }
             }
         }
-        // where the thing lives (D426); a call or a stay has none (it lives in Engram only)
-        if (!localOnly) d.origin?.let { NoteOrigin(it, d.originState, d.originApp, actions::openOrigin) }
+        if (table) NoteFactsBlock(facts)
+        if (!localOnly) NoteSummaryBlock(item, title)
         when {
             localOnly -> CallStaySection(item)
             // a note of one line is its title: not said twice (as on the capture page)
-            item.text.isNotBlank() && item.text.trim() != item.displayTitle() -> TextCard(stringResource(R.string.note_text), item.text)
+            item.text.isNotBlank() && item.text.trim() != item.displayTitle() -> NoteCapturedBlock(d, item.text.trim())
         }
         val read = item.recognized.joinToString("\n") { it.text }.trim()
-        if (!localOnly && read.isNotEmpty()) TextCard(stringResource(R.string.note_text_from_picture), read)
+        if (!localOnly && read.isNotEmpty()) NoteReadBlock(read)
+        // where the thing lives (D426); a call or a stay has none (it lives in Engram only)
+        if (!localOnly) d.origin?.let { NoteOrigin(it, d.originState, d.originApp, actions::openOrigin) }
         NoteLinks(d.links, onSearch)
     }
 }
@@ -275,7 +286,6 @@ private fun NoteBody(
  */
 @Composable
 internal fun NoteOrigin(o: Origin, state: OriginState?, app: String?, onOpen: (Origin) -> Unit) {
-    val colors = MiuixTheme.colorScheme
     val name = o.label?.let { LinkDisplay.safeLabel(it, fallback = it, maxChars = 60) }
     val gone = state == OriginState.GONE
     val openable = !gone && state != OriginState.UNREACHABLE && when (o.kind) {
@@ -315,28 +325,20 @@ internal fun NoteOrigin(o: Origin, state: OriginState?, app: String?, onOpen: (O
         openable -> Icons.AutoMirrored.Outlined.OpenInNew
         else -> Icons.Outlined.Apps
     }
-    GroupCard {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(NoteTokens.BlockRadius)).background(NoteTokens.block)) {
         Row(
             Modifier.fillMaxWidth()
                 .then(if (openable) Modifier.clickable(role = Role.Button) { onOpen(o) } else Modifier)
                 .semantics(mergeDescendants = true) {}
-                .heightIn(min = Spacing.minTouch).padding(horizontal = 16.dp, vertical = 12.dp),
+                .heightIn(min = Spacing.minTouch).padding(horizontal = NoteTokens.BlockPadding, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(icon, contentDescription = null, tint = if (openable) colors.primary else colors.onSurfaceVariantSummary, modifier = Modifier.size(22.dp))
+            Icon(icon, contentDescription = null, tint = if (openable) NoteTokens.accent else NoteTokens.muted, modifier = Modifier.size(22.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, fontSize = 16.sp, color = if (openable) colors.primary else colors.onSurface)
-                for (l in lines) Text(l, fontSize = 13.sp, lineHeight = 18.sp, color = colors.onSurfaceVariantSummary)
+                Text(title, fontSize = 16.sp, color = if (openable) NoteTokens.accent else NoteTokens.ink)
+                for (l in lines) Text(l, fontSize = NoteTokens.LabelSize, lineHeight = 18.sp, color = NoteTokens.muted)
             }
         }
-    }
-}
-
-@Composable
-private fun TextCard(label: String, text: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SectionLabel(label)
-        GroupCard { SelectionContainer { Text(text, fontSize = 16.sp, lineHeight = 22.sp, modifier = Modifier.padding(16.dp)) } }
     }
 }
 
