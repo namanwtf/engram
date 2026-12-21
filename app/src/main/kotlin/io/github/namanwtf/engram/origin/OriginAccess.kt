@@ -40,7 +40,8 @@ enum class OriginState {
 object OriginAccess {
     /** The intent that opens [o] where it lives, or null when it has nowhere to open (only an app and a time) or its address is not one to hand out. */
     fun viewIntent(o: Origin): Intent? = when (o.kind) {
-        OriginKind.WEB -> o.url?.takeIf { OriginRules.isWeb(it) }?.let { Intent(Intent.ACTION_VIEW, it.toUri()).addCategory(Intent.CATEGORY_BROWSABLE) }
+        // the scheme in lower case: isWeb takes "HTTPS://", but an app's intent filter matches the scheme as written (D431)
+        OriginKind.WEB -> o.url?.takeIf { OriginRules.isWeb(it) }?.let { Intent(Intent.ACTION_VIEW, it.toUri().normalizeScheme()).addCategory(Intent.CATEGORY_BROWSABLE) }
         OriginKind.FILE -> o.location?.takeIf { OriginRules.isFileUri(it) && !OriginRules.isGallery(it) }?.let {
             Intent(Intent.ACTION_VIEW, it.toUri()).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }

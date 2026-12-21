@@ -50,13 +50,14 @@ data class NoteLinkCard(val url: String, val host: String, val title: String, va
 
 object NoteLinkCards {
     /**
-     * The card of a link note: its way back when that is a web address it can open; else, for a note that is not sensitive, the first
-     * address in its words. Null for any other note, for one with no address Engram opens, and for a way back it may no longer open.
+     * The card of a link note: its way back when that is a web address it can open and may offer ([OriginRules.offerable]: never one
+     * read off a screen, on a sensitive note); else, for a note that is not sensitive, the first address in its words. Null for any
+     * other note, for one with no address Engram opens, and for a way back it may no longer open.
      */
     fun of(d: ItemDetail): NoteLinkCard? {
         val item = d.item
         if (item.type != NoteType.LINK || LocalOnly.isLocalOnly(item)) return null
-        val o = d.origin
+        val o = OriginRules.offerable(item, d.origin)
         val origin = when {
             o != null && o.kind == OriginKind.WEB -> o.takeIf { OriginRules.isWeb(it.url) && d.originState != OriginState.UNREACHABLE && d.originState != OriginState.GONE }
             item.sensitivity == Sensitivity.SENSITIVE -> null
@@ -68,8 +69,8 @@ object NoteLinkCards {
     }
 }
 
-/** A web address read in the note's picture, to open (D431). */
-data class PictureLink(val url: String, val host: String)
+/** A web address read in the note's picture (D431), and the way back that opens it (read off the screen). */
+data class PictureLink(val url: String, val host: String, val origin: Origin)
 
 object NotePictureLinks {
     /** At most this many. */
@@ -77,15 +78,19 @@ object NotePictureLinks {
 
     /**
      * The web addresses the note's picture shows (its read text), each once, in the order they come, at most [MAX]; not the one its
-     * way back already opens. None for a sensitive note: what its picture shows is not handed to another app from here (its way back,
-     * which the person kept, still opens).
+     * way back already opens. Each is read off the screen, so none on a sensitive note ([OriginRules.offerable]): an address on a
+     * sign-in or a bank's screen may carry a token. None for a call or a stay.
      */
     fun of(d: ItemDetail): List<PictureLink> {
-        if (d.item.sensitivity == Sensitivity.SENSITIVE || LocalOnly.isLocalOnly(d.item)) return emptyList()
-        val read = d.item.recognized.joinToString("\n") { it.text }
+        val item = d.item
+        if (LocalOnly.isLocalOnly(item)) return emptyList()
+        val read = item.recognized.joinToString("\n") { it.text }
         if (read.isBlank()) return emptyList()
         val back = d.origin?.takeIf { it.kind == OriginKind.WEB }?.url
-        return OriginRules.webAddresses(read, MAX + 1).filter { it != back }.mapNotNull { u -> NoteFacts.hostOf(u)?.let { PictureLink(u, it) } }.take(MAX)
+        return OriginRules.webAddresses(read, MAX + 1).filter { it != back }.mapNotNull { u ->
+            val host = NoteFacts.hostOf(u) ?: return@mapNotNull null
+            OriginRules.offerable(item, Origin(item.id, OriginKind.WEB, url = u, at = item.createdAt, how = OriginHow.SCREEN))?.let { PictureLink(u, host, it) }
+        }.take(MAX)
     }
 }
 
@@ -131,7 +136,7 @@ fun NoteLinkCardBlock(card: NoteLinkCard, app: String?, onOpen: (Origin) -> Unit
 
 /** The web addresses the picture shows (D431), each a row that opens it in the app for links. Nothing when there is none. */
 @Composable
-fun NotePictureLinksBlock(itemId: String, at: Long, links: List<PictureLink>, onOpen: (Origin) -> Unit) {
+fun NotePictureLinksBlock(links: List<PictureLink>, onOpen: (Origin) -> Unit) {
     if (links.isEmpty()) return
     NoteBlock {
         BlockLabel(stringResource(R.string.note_picture_links), icon = null)
@@ -140,7 +145,7 @@ fun NotePictureLinksBlock(itemId: String, at: Long, links: List<PictureLink>, on
                 ListRow(
                     mark = { AvatarIcon(Icons.Outlined.Language) }, title = l.host, line = l.url,
                     clickLabel = stringResource(R.string.note_picture_link_open, l.host),
-                ) { onOpen(Origin(itemId, OriginKind.WEB, url = l.url, at = at, how = OriginHow.SCREEN)) }
+                ) { onOpen(l.origin) }
             }
         }
     }

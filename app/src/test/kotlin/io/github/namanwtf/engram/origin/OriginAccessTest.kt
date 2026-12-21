@@ -51,6 +51,14 @@ class OriginAccessTest {
         assertEquals(0, i.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 
+    /** D431: an address written "HTTPS://" opens as "https://": apps match an intent's scheme as written, in lower case. */
+    @Test fun aWebAddressOpensWithItsSchemeInLowerCase() {
+        val i = OriginAccess.viewIntent(origin(OriginKind.WEB, url = "HTTPS://Example.com/Post"))!!
+        assertEquals("https", i.data!!.scheme)
+        assertEquals("https://Example.com/Post", i.data.toString())
+        assertTrue(i.hasCategory(Intent.CATEGORY_BROWSABLE))
+    }
+
     @Test fun anAddressThatIsNotAWebOneOpensNothing() {
         for (u in listOf("javascript:alert(1)", "intent://x#Intent;scheme=a;end", "file:///sdcard/a.pdf", "content://a/b", "https://", "https://a b.com/")) {
             assertNull(OriginAccess.viewIntent(origin(OriginKind.WEB, url = u)), u)

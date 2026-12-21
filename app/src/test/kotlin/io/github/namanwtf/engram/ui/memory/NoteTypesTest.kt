@@ -202,6 +202,44 @@ class NoteTypesTest {
         rule.onNodeWithText(text(R.string.note_origin_web_screen, "zomato.com")).performScrollTo().assertExists()
     }
 
+    /**
+     * The review's case (D431): a sensitive screenshot whose way back was read off its screen, with a second address in it, offers
+     * neither to another app: no address rows, no card (even when the person made it a Link), no way-back row. The words stay readable.
+     */
+    @Test fun aSensitiveScreenshotOffersNoAddressReadOffItsScreen() {
+        val token = "https://bank.example.com/login?token=91AB"
+        val read = "Sign in: $token\nHelp: https://help.example.com/otp"
+        for (how in listOf(OriginHow.SCREEN, OriginHow.BACKFILL)) for (type in listOf(NoteType.SCREENSHOT, NoteType.LINK)) {
+            val d = detail(shot(read, Sensitivity.SENSITIVE).copy(type = type), Origin("i1", OriginKind.WEB, url = token, at = at, how = how), OriginState.WEB)
+            assertEquals(emptyList(), NotePictureLinks.of(d), "$how $type")
+            assertNull(NoteLinkCards.of(d), "$how $type")
+        }
+        val d = detail(shot(read, Sensitivity.SENSITIVE).copy(type = NoteType.LINK), Origin("i1", OriginKind.WEB, url = token, at = at, how = OriginHow.SCREEN), OriginState.WEB)
+        show(d)
+        rule.onNodeWithText(text(R.string.note_picture_links)).assertDoesNotExist()
+        rule.onNodeWithText(text(R.string.note_origin_web_screen, "bank.example.com")).assertDoesNotExist()
+        rule.onNodeWithText(text(R.string.note_origin_open)).assertDoesNotExist()
+        rule.onNodeWithText(text(R.string.note_origin_label)).assertDoesNotExist()
+        rule.onNode(clickLabelled(text(R.string.note_origin_open))).assertDoesNotExist()
+        rule.onNode(clickLabelled(text(R.string.note_picture_link_open, "help.example.com"))).assertDoesNotExist()
+        assertTrue(rule.onAllNodes(hasClickAction() and hasText("bank.example.com", substring = true)).fetchSemanticsNodes().isEmpty())
+        // the person can still read it
+        rule.onNode(hasText(token, substring = true)).performScrollTo().assertExists()
+        rule.waitForIdle()
+        assertEquals(emptyList(), opened)
+    }
+
+    @Test fun theSameScreenshotNotSensitiveOffersAllOfIt() {
+        val token = "https://bank.example.com/login?token=91AB"
+        val o = Origin("i1", OriginKind.WEB, url = token, at = at, how = OriginHow.SCREEN)
+        val d = detail(shot("Sign in: $token\nHelp: https://help.example.com/otp"), o, OriginState.WEB)
+        assertEquals(listOf("https://help.example.com/otp"), NotePictureLinks.of(d).map { it.url })
+        assertEquals(o, NoteLinkCards.of(d.copy(item = d.item.copy(type = NoteType.LINK)))?.origin)
+        show(d)
+        rule.onNodeWithText(text(R.string.note_origin_web_screen, "bank.example.com")).performScrollTo().assertExists()
+        rule.onNodeWithText(text(R.string.note_picture_links)).performScrollTo().assertExists()
+    }
+
     @Test fun atMostFiveAddressesAreOffered() {
         val read = (1..8).joinToString(" ") { "https://site$it.example.com/" }
         assertEquals((1..5).map { "site$it.example.com" }, NotePictureLinks.of(detail(shot(read))).map { it.host })
@@ -233,10 +271,12 @@ class NoteTypesTest {
         assertEquals(Origin("i1", OriginKind.WEB, url = url, at = at), card.origin)
     }
 
-    @Test fun aSensitiveLinkIsACardOnlyOfTheWayBackThePersonKept() {
+    @Test fun aSensitiveLinkIsACardOnlyOfAWayBackASourceSaid() {
         assertNull(NoteLinkCards.of(detail(page(Sensitivity.SENSITIVE))))
         val o = Origin("i1", OriginKind.WEB, url = url, at = at)
         assertEquals(o, NoteLinkCards.of(detail(page(Sensitivity.SENSITIVE), o, OriginState.WEB))?.origin)
+        // but never one read off a screen (D431)
+        assertNull(NoteLinkCards.of(detail(page(Sensitivity.SENSITIVE), o.copy(how = OriginHow.SCREEN), OriginState.WEB)))
     }
 
     @Test fun onlyALinkNoteThatOpensIsACard() {

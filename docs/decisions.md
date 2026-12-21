@@ -4038,10 +4038,21 @@ D430); the Today dashboard (U2) follows.
   and in the way back.
 - **Sensitive notes, decided.** A sensitive call or stay shows its own details, as it did before on both pages (they are what it
   is, as a sensitive note's text is shown on its own page, D411), but nothing from other notes: no count of the place's stays.
-  A sensitive picture is cut the same way and its read text is shown as before, but **no web address in it is offered** to
-  another app (an address on a sensitive screen may carry a sign-in token); its way back, which the person kept, still opens. A
-  sensitive link is a card only of that way back, never of an address taken from its words. A call or a stay never has a
-  card, a web address row or a way back (D142).
+  A sensitive picture is cut the same way and its read text is shown as before.
+- **A sensitive note never offers a web address read off a screen to another app** (after review). A screenshot's way back is
+  not something the person kept: `Origins.fromScreen` reads the first address out of the picture's text and stores it as a web
+  way back (how = SCREEN), and an older note gets one the same way from a screenshot's text (how = BACKFILL). On a sign-in or a
+  bank's screen that address may carry a token. So on a sensitive note such an address is never one tap from another app: no
+  "Web addresses in the picture" rows, no link card (even when the person made it a Link), and no "Open where it came from"
+  row. The person still reads it in "Text read from the picture". One rule decides it everywhere, `OriginRules.offerable(item,
+  origin)` (with `readOffScreen`): the link card, the way-back row and the picture's address rows all go through it. The capture
+  page shows no way back, so there is nothing to route there. A way back a source said (a page shared from the browser) is still
+  offered on a sensitive note; a sensitive link is a card only of such a way back, never of an address from its words. The data
+  is unchanged: the address is still kept and exported (D426), only not offered, so the rule can change without a migration. A
+  call or a stay never has a card, a web address row or a way back (D142). This tightens D426, which offered a sensitive
+  screenshot's read address in its way-back row.
+- **Opening** a web address hands the app for links its scheme in lower case (`Uri.normalizeScheme`): `isWeb` takes
+  "HTTPS://", but an app's intent filter matches the scheme as written.
 - **The look** is NoteTokens: `PictureMaxHeight` 240 dp, `PictureMinHeight` 160 dp (the old fixed value), and `alert` (the
   theme's error colour) for a missed call; the facts table takes the heading it is given; `AttachmentPicture` (ui/common) takes
   an alignment (Center as before) so the cut picture shows its top. No new permission, no network, no background work, and no
@@ -4054,5 +4065,10 @@ page's lines not said again, a missed call, the count, an unnamed place, a sensi
 ways, the addresses opened as a web origin read from the screen, each once, at most five, only http and https, none for a
 sensitive picture, not the way back again; the card, its tap, no second way-back row, from the words, not for a sensitive note's
 words, not for another type, an address Engram does not open or a way back it cannot reach, and never for a call),
-`OriginRulesTest` (`webAddresses`) and `LocalSourcesTest` (`visitsAt`: a place's stays, another place's not, archived and
-deleted ones not counted, nothing written).
+`OriginRulesTest` (`webAddresses`; `offerable`: a sensitive note offers no address read off a screen, when read or worked out
+later from a screenshot, and still offers what a source said or a share's address; a note that is not sensitive offers all),
+`NoteTypesTest` again (a sensitive screenshot whose way back was read off it, with a second address, as a screenshot or a Link:
+no address row, no card, no way-back row, nothing opened, its text still readable; the same note not sensitive offers all of
+it), `OriginAccessTest` (the scheme in lower case), `CallStayCardTest` (the capture page still shows a call's and a stay's whole
+card) and `LocalSourcesTest` (`visitsAt`: a place's stays, another place's not, archived and deleted ones not counted, nothing
+written).

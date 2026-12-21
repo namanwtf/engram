@@ -6,6 +6,8 @@
   marked. A stay shows the place, when, how long, and how many times you have been there. A screenshot's picture is shorter, so
   its title and facts are on screen; tap it to see all of it. Web addresses in a screenshot's text can be opened from the
   page (not for sensitive notes). A saved link is a card with its site and title; tap it to open the page.
+  A sensitive note no longer offers to open a web address read from its screenshot, as "Open where it came from" or otherwise;
+  you can still read it in the text read from the picture.
 
 - A note's page now ends with "Appears in": the people, places, organisations and projects it mentions, each with how many of
   your notes it is in. Tap one to search for it. Under it, "Related notes" lists the newest notes that share one of them, and

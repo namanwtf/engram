@@ -58,6 +58,7 @@ import io.github.namanwtf.engram.core.model.NoteType
 import io.github.namanwtf.engram.core.model.Origin
 import io.github.namanwtf.engram.core.model.OriginHow
 import io.github.namanwtf.engram.core.model.OriginKind
+import io.github.namanwtf.engram.core.model.OriginRules
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.origin.OriginAccess
 import io.github.namanwtf.engram.origin.OriginState
@@ -268,10 +269,11 @@ private fun NoteBody(
         if (!localOnly && read.isNotEmpty()) NoteReadBlock(read)
         // the web addresses the picture shows, each to open in the browser (D431); never a sensitive note's, a call's or a stay's,
         // nor its way back again (NotePictureLinks decides)
-        NotePictureLinksBlock(item.id, item.createdAt, NotePictureLinks.of(d), actions::openOrigin)
+        NotePictureLinksBlock(NotePictureLinks.of(d), actions::openOrigin)
         // where the thing lives (D426); a call or a stay has none (it lives in Engram only)
-        // a link's card says it already (D431)
-        if (!localOnly && card?.origin != d.origin) d.origin?.let { NoteOrigin(it, d.originState, d.originApp, actions::openOrigin) }
+        // a link's card says it already (D431); a sensitive note never offers an address read off its screen (D431)
+        val wayBack = OriginRules.offerable(item, d.origin)
+        if (!localOnly && card?.origin != wayBack) wayBack?.let { NoteOrigin(it, d.originState, d.originApp, actions::openOrigin) }
         // where it appears (D430): what it is linked to, with how many notes each is in, then the newest notes that share one
         NoteAppearsInBlock(NoteAppears.of(d), onSearch)
         NoteRelatedBlock(d.related, onOpenNote)

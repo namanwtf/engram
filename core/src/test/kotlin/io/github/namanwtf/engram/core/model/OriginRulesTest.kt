@@ -38,6 +38,33 @@ class OriginRulesTest {
         assertEquals(OriginRules.webAddress(many), OriginRules.webAddresses(many).first())
     }
 
+    private fun note(source: CaptureSource, sensitivity: Sensitivity) = Item(
+        id = "i1", kind = ItemKind.SCREENSHOT, source = source, createdAt = at, updatedAt = at, title = "", text = "", dueAt = null,
+        sensitivity = sensitivity, direction = io.github.namanwtf.engram.core.extract.Direction.SELF, sender = null, app = null, thread = null, state = "active",
+    )
+
+    /** D431: a sensitive note never offers a web address read off a screen (when read, or worked out later from a screenshot's text). */
+    @Test fun aSensitiveNoteNeverOffersAnAddressReadOffAScreen() {
+        val url = "https://bank.example.com/login?token=91AB"
+        val screen = Origin("i1", OriginKind.WEB, url = url, at = at, how = OriginHow.SCREEN)
+        val later = screen.copy(how = OriginHow.BACKFILL)
+        val said = screen.copy(how = OriginHow.CAPTURE)
+        val app = Origin("i1", OriginKind.APP, app = "com.whatsapp", at = at)
+        val secret = note(CaptureSource.SCREENSHOT, Sensitivity.SENSITIVE)
+        assertNull(OriginRules.offerable(secret, screen))
+        assertNull(OriginRules.offerable(secret, later))
+        assertNull(OriginRules.offerable(note(CaptureSource.CAMERA, Sensitivity.SENSITIVE), screen))
+        // what a source said, or what was shared, is the way back the person kept; an app opens nothing
+        assertEquals(said, OriginRules.offerable(secret, said))
+        assertEquals(later, OriginRules.offerable(note(CaptureSource.SHARE, Sensitivity.SENSITIVE), later))
+        assertEquals(app, OriginRules.offerable(secret, app))
+        assertNull(OriginRules.offerable(secret, null))
+        // a note that is not sensitive offers them all
+        for (o in listOf(screen, later, said, app)) assertEquals(o, OriginRules.offerable(note(CaptureSource.SCREENSHOT, Sensitivity.PERSONAL), o))
+        assertTrue(OriginRules.readOffScreen(secret, screen) && OriginRules.readOffScreen(secret, later))
+        assertFalse(OriginRules.readOffScreen(note(CaptureSource.SHARE, Sensitivity.PERSONAL), later) || OriginRules.readOffScreen(secret, said))
+    }
+
     @Test fun onlyAWebAddressWithAHostIsOneToOpen() {
         for (ok in listOf("https://example.com", "http://example.com/a?b=c#d", "https://xn--e1afmkfd.xn--p1ai/")) assertTrue(OriginRules.isWeb(ok), ok)
         for (bad in listOf(null, "", "https://", "https:///etc/passwd", "https://@evil", "content://media/1", "file:///sdcard/a", "intent://x#Intent;end",

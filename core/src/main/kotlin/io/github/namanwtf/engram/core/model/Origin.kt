@@ -99,6 +99,23 @@ object OriginRules {
     }
 
     /**
+     * Whether [o] is a web address Engram read off a screen rather than one a source said (D431): read from a picture's text when it
+     * was read ([OriginHow.SCREEN]), or worked out from a screenshot's read text for a note kept before ways back existed
+     * ([OriginHow.BACKFILL] on a screenshot).
+     */
+    fun readOffScreen(item: Item, o: Origin): Boolean =
+        o.kind == OriginKind.WEB && (o.how == OriginHow.SCREEN || (o.how == OriginHow.BACKFILL && item.source == CaptureSource.SCREENSHOT))
+
+    /**
+     * The way back of [item] that may be offered to open in another app, or null (D431). A sensitive note never offers a web address
+     * read off a screen: one on a sign-in or a bank's screen may carry a token. The person still sees it in the text read from the
+     * picture; it is just never one tap from another app. Every surface that offers to open a note's way back, or an address read in
+     * it, asks this: the link card, the "Open where it came from" row and the addresses read in the picture.
+     */
+    fun offerable(item: Item, o: Origin?): Origin? =
+        o?.takeUnless { item.sensitivity == Sensitivity.SENSITIVE && readOffScreen(item, it) }
+
+    /**
      * Every http or https address in [text] (D431), in the order they come, each once, without the punctuation that ends a sentence,
      * at most [max]; only those [isWeb] accepts. For the addresses a picture's read text shows, as rows to open in the browser.
      */
