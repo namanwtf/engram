@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.capture.PlacesSource
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.store.Place
 import io.github.namanwtf.engram.ui.common.ArrowRow
@@ -75,10 +76,13 @@ fun CallsPlacesPage(state: CallsPlacesState, callsOn: Boolean, placesOn: Boolean
             SourceGroup(CaptureSource.PLACES, placesOn, state, actions, onPause = { pausing = it.wire }, onDelete = { deleting = it.wire }) {
                 if (placesOn) {
                     var gpsInfo by rememberSaveable { mutableStateOf(false) }
-                    if (gpsInfo) InfoDialog(stringResource(R.string.places_gps), stringResource(R.string.places_gps_body)) { gpsInfo = false }
+                    // what GPS now and then does differs below Android 12 (D433)
+                    val hourly = PlacesSource.gpsHourly()
+                    val body = if (hourly) R.string.places_gps_body_hourly else R.string.places_gps_body
+                    if (gpsInfo) InfoDialog(stringResource(R.string.places_gps), stringResource(body)) { gpsInfo = false }
                     SwitchRow(
                         title = stringResource(R.string.places_gps), checked = state.gps && state.precise, onCheckedChange = actions::setGps,
-                        enabled = state.precise, summary = stringResource(R.string.places_gps_short),
+                        enabled = state.precise, summary = stringResource(if (hourly) R.string.places_gps_short_hourly else R.string.places_gps_short),
                         info = { gpsInfo = true }, infoDescription = stringResource(R.string.ui_about_source, stringResource(R.string.places_gps)),
                         warning = if (!state.precise) stringResource(R.string.places_gps_needs_precise) else null,
                     )

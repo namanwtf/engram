@@ -788,8 +788,9 @@ call's row and the call item's own text and never enters the people graph, entit
 **Places (D141, D147).** Off until switched on, in two steps (location while in use, then all the time). **No network location:**
 Engram never uses `NETWORK_PROVIDER` or the fused provider and has no Play services, so no location server is asked where the phone is
 on Engram's behalf. By default ("Passive only") Engram makes no location request of its own and only receives fixes Android already
-has for other apps (at most one a minute, after a 30 m move); this can miss places. The optional "Use GPS now and then" adds a
-satellite GPS request at most every 15 minutes after a 100 m move, at a battery cost the screen states. Engram sends nothing for it, but when the GPS starts the phone
+has for other apps (at most one in 5 minutes, after a 30 m move); this can miss places. The optional "Use GPS now and then" adds
+one satellite GPS fix now and then (D433: on Android 12+ a single try that ends within a minute, at most every 30 minutes and 12
+times a day; on Android 8 to 11 a request once an hour), at a battery cost the screen states. Engram sends nothing for it, but when the GPS starts the phone
 itself may download assistance data (SUPL or XTRA, depending on the phone), which can tell that server roughly where the phone is. Fixes reach a
 non-exported receiver through Engram's own PendingIntent; no service, no wake lock, no Wi-Fi scans, no network lookup of where a point
 is. The requests are removed while Places is off or paused until resumed; a timed pause keeps only

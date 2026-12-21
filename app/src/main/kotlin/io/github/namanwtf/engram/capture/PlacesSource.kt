@@ -9,7 +9,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
+import android.location.LocationRequest
 import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import io.github.namanwtf.engram.AppPrefs
@@ -92,18 +94,37 @@ object FixBuffer {
 }
 
 /**
- * Places (D141): stays, not tracks, and never through a network location service. By default only Android's passive fixes: the ones
- * other apps asked for, at no extra battery and with no request of Engram's own, so places where no app asked for a fix are missed.
- * With "Use GPS now and then" switched on, also a GPS request (the satellite receiver only: offline) at most every 15 minutes after a
- * move of 100 m. Never the network or fused provider, which on many phones send Wi-Fi and cell scans to an online location service.
- * Fixes come to [PlaceFixReceiver] by a PendingIntent (no service, no wake lock, no polling, no Play services), go to [FixBuffer] while
- * the memory is locked, and are turned into stays by the detector whenever it is open.
+ * Places (D141, D433): stays, not tracks, and never through a network location service. By default only Android's passive fixes: the
+ * ones other apps asked for, with no request of Engram's own, so places where no app asked for a fix are missed. With "Use GPS now and
+ * then" switched on, also one GPS fix now and then (the satellite receiver only: offline), each over within a minute, at most every
+ * 30 minutes and [GPS_DAY_MAX] times a day ([shouldTryGps]); never a standing GPS request, which cycled the receiver every 15 to 30
+ * minutes all day, and found nothing indoors after a minute of searching each time (D433). Never the network or fused provider, which
+ * on many phones send Wi-Fi and cell scans to an online location service. Fixes come to [PlaceFixReceiver] by a PendingIntent (no
+ * service, no wake lock, no alarm, no polling, no Play services), go to [FixBuffer] while the memory is locked, and are turned into
+ * stays by the detector whenever it is open.
  */
 object PlacesSource {
-    /** The passive request is throttled too: a phone navigating with GPS would otherwise wake Engram every second. */
-    const val PASSIVE_INTERVAL_MS = 60_000L
+    /**
+     * The passive request is throttled: at most one fix every 5 minutes, after a 30 m move (D433; it was one a minute). Each fix wakes
+     * Engram, often starting its process, so a phone where another app asks for location all the time (navigation, a fitness app)
+     * would otherwise wake it every minute. A stay lasts at least 10 minutes ([StayConfig.minStayMs]), and a silence means "did not move".
+     */
+    const val PASSIVE_INTERVAL_MS = 5 * 60_000L
     const val PASSIVE_MIN_DISTANCE_M = 30f
-    const val GPS_INTERVAL_MS = 15 * 60_000L
+    /** One GPS try: the receiver searches at most this long, then the request ends by itself (Android 12+), fix or not. */
+    const val GPS_TRY_MS = 60_000L
+    /** Between two tries at least this long. */
+    const val GPS_GAP_MS = 30 * 60_000L
+    /** At most this many tries a day (a day in UTC). */
+    const val GPS_DAY_MAX = 12
+    /** A fix rougher than this (a cell tower's guess), or none newer than [GPS_FRESH_MS], is when a GPS try helps. */
+    const val GPS_ROUGH_M = 100.0
+    const val GPS_FRESH_MS = 30 * 60_000L
+    /**
+     * Android 8 to 11, which cannot end a request by itself after a minute: a standing GPS request once an hour (it was every 15 minutes).
+     * Android's GPS sleeps between fixes and stops searching when none came within about a minute.
+     */
+    const val GPS_HOURLY_MS = 60 * 60_000L
     const val GPS_MIN_DISTANCE_M = 100f
     /** A fix this close to the last one kept, this soon after it, says nothing new: it is not written. */
     const val NEAR_M = 25.0
@@ -113,9 +134,14 @@ object PlacesSource {
     private const val REQ_PASSIVE = 4_220
     private const val REQ_GPS = 4_221
     private const val PREF_GPS = "places_gps"
+    // when the last GPS try began, and how many began that day: times and a count only, never where
+    private const val PREF_GPS_LAST = "places_gps_last"
+    private const val PREF_GPS_DAY = "places_gps_day"
+    private const val PREF_GPS_COUNT = "places_gps_count"
     const val ACTION = "io.github.namanwtf.engram.action.PLACE_FIX"
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "engram-places").apply { isDaemon = true } }
     private val lock = Any()
+    private val gpsLock = Any()
     private val lastKept = AtomicReference<Fix?>(null)
     private val lastRun = AtomicLong(0)
 
@@ -151,8 +177,7 @@ object PlacesSource {
     @SuppressLint("MissingPermission")
     fun arm(context: Context) {
         val on = AppPrefs(context).sourceOn(CaptureSource.PLACES.wire, false)
-        val pauseEnd = SourcePauses(context).endAt(CaptureSource.PLACES.wire, System.currentTimeMillis())
-        val want = requests(on, hasAccess(context), pauseEnd, gpsOn(context) && hasPrecise(context))
+        val want = wanted(context, on)
         if (!want.passive) {
             disarm(context)
             if (!on) FixBuffer.clear(context)
@@ -161,25 +186,103 @@ object PlacesSource {
         val lm = context.getSystemService(LocationManager::class.java) ?: return
         runCatching { lm.requestLocationUpdates(LocationManager.PASSIVE_PROVIDER, PASSIVE_INTERVAL_MS, PASSIVE_MIN_DISTANCE_M, intent(context, REQ_PASSIVE)) }
         val gps = intent(context, REQ_GPS)
-        if (want.gps && runCatching { LocationManager.GPS_PROVIDER in lm.allProviders }.getOrDefault(false)) {
-            runCatching { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, GPS_INTERVAL_MS, GPS_MIN_DISTANCE_M, gps) }
-        } else runCatching { lm.removeUpdates(gps) }
+        when (want.gps) {
+            Gps.HOURLY -> if (hasGpsProvider(lm)) {
+                runCatching { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, GPS_HOURLY_MS, GPS_MIN_DISTANCE_M, gps) }
+            } else runCatching { lm.removeUpdates(gps) }
+            // a try that began less than a minute ago ends by itself; anything else under this PendingIntent (the standing request
+            // of an older Engram, every 15 minutes) is removed
+            Gps.TRIES -> if (!tryRunning(System.currentTimeMillis(), budget(context).lastTry)) runCatching { lm.removeUpdates(gps) }
+            Gps.OFF -> runCatching { lm.removeUpdates(gps) }
+        }
     }
 
+    private fun wanted(context: Context, on: Boolean = AppPrefs(context).sourceOn(CaptureSource.PLACES.wire, false)): Requests {
+        val pauseEnd = SourcePauses(context).endAt(CaptureSource.PLACES.wire, System.currentTimeMillis())
+        return requests(on, hasAccess(context), pauseEnd, gpsOn(context) && hasPrecise(context))
+    }
+
+    private fun hasGpsProvider(lm: LocationManager) = runCatching { LocationManager.GPS_PROVIDER in lm.allProviders }.getOrDefault(false)
+
+    /** How Engram uses the GPS: not at all; one try now and then (Android 12+); a standing request once an hour (Android 8 to 11). */
+    enum class Gps { OFF, TRIES, HOURLY }
+
     /** Which location requests Engram holds. */
-    data class Requests(val passive: Boolean, val gps: Boolean)
+    data class Requests(val passive: Boolean, val gps: Gps)
 
     /**
      * The requests for the switch [on], the [access], the pause that holds now (its end, [Long.MAX_VALUE] for "until I resume", null
-     * for none) and whether GPS now and then is chosen ([gps], with precise location). A timed pause keeps the throttled passive request
-     * (its fixes are dropped where they arrive, at no cost) so Places goes on by itself when the pause ends, with nothing to wake
-     * Engram; only GPS, which costs battery, is stopped. "Until I resume" stops both.
+     * for none) and whether GPS now and then is chosen ([gps], with precise location), on Android [sdk]. A timed pause keeps the
+     * throttled passive request (its fixes are dropped where they arrive) so Places goes on by itself when the pause ends, with
+     * nothing to wake Engram; only GPS, which costs battery, is stopped. "Until I resume" stops both.
      */
-    fun requests(on: Boolean, access: Boolean, pauseEnd: Long?, gps: Boolean): Requests = when {
-        !on || !access -> Requests(passive = false, gps = false)
-        pauseEnd == Long.MAX_VALUE -> Requests(passive = false, gps = false)
-        pauseEnd != null -> Requests(passive = true, gps = false)
-        else -> Requests(passive = true, gps = gps)
+    fun requests(on: Boolean, access: Boolean, pauseEnd: Long?, gps: Boolean, sdk: Int = Build.VERSION.SDK_INT): Requests = when {
+        !on || !access -> Requests(passive = false, gps = Gps.OFF)
+        pauseEnd == Long.MAX_VALUE -> Requests(passive = false, gps = Gps.OFF)
+        pauseEnd != null || !gps -> Requests(passive = true, gps = Gps.OFF)
+        sdk >= 31 -> Requests(passive = true, gps = Gps.TRIES)
+        else -> Requests(passive = true, gps = Gps.HOURLY)
+    }
+
+    /** Whether "Use GPS now and then" is the hourly standing request (Android 8 to 11) rather than tries: what the screen says. */
+    fun gpsHourly(sdk: Int = Build.VERSION.SDK_INT): Boolean = requests(on = true, access = true, pauseEnd = null, gps = true, sdk = sdk).gps == Gps.HOURLY
+
+    /** The GPS tries so far: when the last began, and on which day (UTC days since 1970) [count] of them began. */
+    data class GpsBudget(val lastTry: Long = 0, val day: Long = -1, val count: Int = 0) {
+        /** The budget after a try that begins at [now]. */
+        fun spend(now: Long): GpsBudget = GpsBudget(now, dayOf(now), if (dayOf(now) == day) count + 1 else 1)
+    }
+
+    fun dayOf(t: Long): Long = Math.floorDiv(t, 86_400_000L)
+
+    /** Whether a try that began at [lastTry] may still be searching at [now]. */
+    fun tryRunning(now: Long, lastTry: Long): Boolean = lastTry in (now - GPS_TRY_MS + 1)..now
+
+    /**
+     * Whether a GPS fix would tell something: the newest fix Android has is missing, older than [GPS_FRESH_MS] or rougher than
+     * [GPS_ROUGH_M]. [fixAt] and [accuracyM] are that fix's time and accuracy (null accuracy: unknown, as rough).
+     */
+    fun needsFix(now: Long, fixAt: Long?, accuracyM: Double?): Boolean =
+        fixAt == null || now - fixAt >= GPS_FRESH_MS || accuracyM == null || accuracyM > GPS_ROUGH_M
+
+    /**
+     * Whether to begin a GPS try now (D433): only when GPS now and then holds ([want], so not while off, paused or without precise
+     * location), a fix would tell something ([need]), the last try began at least [GPS_GAP_MS] ago, and fewer than [GPS_DAY_MAX]
+     * began today. A clock set back (a last try "in the future") does not block tries for good.
+     */
+    fun shouldTryGps(want: Requests, need: Boolean, now: Long, budget: GpsBudget): Boolean {
+        if (want.gps != Gps.TRIES || !need) return false
+        if (budget.lastTry in (now - GPS_GAP_MS + 1)..now) return false
+        return budget.day != dayOf(now) || budget.count < GPS_DAY_MAX
+    }
+
+    private fun budget(context: Context): GpsBudget = prefs(context).let {
+        GpsBudget(it.getLong(PREF_GPS_LAST, 0L), it.getLong(PREF_GPS_DAY, -1L), it.getInt(PREF_GPS_COUNT, 0))
+    }
+
+    /**
+     * One GPS fix if [shouldTryGps] says so: the request asks for a single fix and ends by itself after [GPS_TRY_MS], fix or not, so
+     * the receiver never searches longer than a minute. [fixAt] and [accuracyM]: the newest fix there is (see [needsFix]). Called when
+     * Engram comes to the front or the memory opens, and when a rough fix from another app arrives. Returns whether a try began.
+     */
+    @SuppressLint("MissingPermission")
+    fun tryGps(context: Context, fixAt: Long?, accuracyM: Double?): Boolean = synchronized(gpsLock) {
+        if (Build.VERSION.SDK_INT < 31) return false
+        val now = System.currentTimeMillis()
+        val budget = budget(context)
+        if (!shouldTryGps(wanted(context), needsFix(now, fixAt, accuracyM), now, budget)) return false
+        val lm = context.getSystemService(LocationManager::class.java) ?: return false
+        if (!hasGpsProvider(lm)) return false
+        val began = runCatching { requestOneGpsFix(lm, intent(context, REQ_GPS)); true }.getOrDefault(false)
+        if (began) budget.spend(now).let { b -> prefs(context).edit { putLong(PREF_GPS_LAST, b.lastTry); putLong(PREF_GPS_DAY, b.day); putInt(PREF_GPS_COUNT, b.count) } }
+        began
+    }
+
+    @RequiresApi(31)
+    @SuppressLint("MissingPermission")
+    private fun requestOneGpsFix(lm: LocationManager, pi: PendingIntent) {
+        val request = LocationRequest.Builder(GPS_TRY_MS).setMaxUpdates(1).setDurationMillis(GPS_TRY_MS).build()
+        lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, request, pi)
     }
 
     fun disarm(context: Context) {
@@ -204,13 +307,17 @@ object PlacesSource {
         return FixBuffer.add(context, f).also { if (it) lastKept.set(f) }
     }
 
-    /** The last fix any app got, which costs nothing: taken at unlock so a long stay without movement still has a recent fix. */
+    /**
+     * The last fix any app got, which costs nothing: taken at unlock so a long stay without movement still has a recent fix. With GPS
+     * now and then, a GPS try follows when that fix is missing, old or rough ([tryGps]).
+     */
     @SuppressLint("MissingPermission")
     fun takeLastKnown(context: Context) {
         if (!hasAccess(context)) return
         val lm = context.getSystemService(LocationManager::class.java) ?: return
-        val loc = runCatching { lm.getLastKnownLocation(LocationManager.PASSIVE_PROVIDER) }.getOrNull() ?: return
-        if (System.currentTimeMillis() - loc.time < 30 * 60_000L) accept(context, loc)
+        val loc = runCatching { lm.getLastKnownLocation(LocationManager.PASSIVE_PROVIDER) }.getOrNull()
+        if (loc != null && System.currentTimeMillis() - loc.time < 30 * 60_000L) accept(context, loc)
+        runCatching { tryGps(context, loc?.time, loc?.takeIf { it.hasAccuracy() }?.accuracy?.toDouble()) }
     }
 
     /**
@@ -281,6 +388,9 @@ class PlaceFixReceiver : BroadcastReceiver() {
                 var any = false
                 for (l in locs) any = runCatching { PlacesSource.accept(app, l) }.getOrDefault(false) || any
                 if (any) PlacesSource.processSoon(app)
+                // a rough fix from another app (a cell tower's guess): with GPS now and then, one GPS try may follow (D433)
+                val newest = locs.maxBy { it.time }
+                runCatching { PlacesSource.tryGps(app, newest.time.takeIf { it > 0 }, newest.takeIf { it.hasAccuracy() }?.accuracy?.toDouble()) }
             } finally { pending.finish() }
         }
     }

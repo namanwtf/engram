@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Places uses much less battery. Engram now takes the location other apps asked for at most once every 5 minutes, and "Use
+  GPS now and then" no longer keeps the GPS on a schedule all day: it asks for one fix when you open Engram and its last location
+  is old or rough, or when another app got only a rough one, at most every 30 minutes and 12 times a day, and the GPS stops after a
+  minute, fix or not. On Android 11 and older it asks once an hour instead of every 15 minutes.
+
 - A note's page now shows what kind of thing it is. A call shows who, which way, when and how long, and a missed call is
   marked. A stay shows the place, when, how long, and how many times you have been there. A screenshot's picture is shorter, so
   its title and facts are on screen; tap it to see all of it. Web addresses in a screenshot's text can be opened from the

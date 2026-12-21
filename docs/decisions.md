@@ -940,7 +940,8 @@ pause and the GPS setting: armed when the memory opens, when Engram comes to the
 removed when it is switched off, paused until resumed (a timed pause stops only GPS, D146), forgotten, or the vault is deleted, and the buffer is cleared after they are removed.
 Cost: a stay shows only after it has ended and the detector has run (a departure can wait for the next fix or the next unlock);
 in passive-only mode, a place where no app asked for location is not seen at all. Battery: passive costs nothing; GPS now and then
-wakes the GPS at most every 15 minutes. Not measured on a real phone.
+wakes the GPS at most every 15 minutes. Not measured on a real phone. (Both changed by D433: the passive request is one fix in 5 minutes,
+and GPS now and then is one short try at a time, no longer a standing request.)
 
 **D142. Calls and stays never leave the phone, except in the encrypted export.** Owner decision. `LocalOnly` (in :core) names the
 kinds and sources (`call`, `stay`; `call_log`, `places`), and every way out checks it: Cosmos Link search, get, open, forget and
@@ -994,7 +995,8 @@ are skipped when read and the cursor moves past them. Resuming ends the pause no
 phone when a pause ends.
 
 **D147. Location without the network.** Decided in the review of the places source. Engram's location settings are exactly
-two: "Passive only" (default) and "Use GPS now and then" (GPS_PROVIDER, 15 minutes and 100 m, precise location only). Never
+two: "Passive only" (default) and "Use GPS now and then" (GPS_PROVIDER, 15 minutes and 100 m, precise location only; how it
+asks changed with D433). Never
 `NETWORK_PROVIDER` and never the fused provider, because either may send nearby cell and Wi-Fi to a location server. A third choice,
 network-assisted location for indoor places or phones whose GPS is slow, was left out on purpose; **for the owner to decide** whether
 to offer it later, with its cost (a location server learns where the phone is) said on the switch.
@@ -4072,3 +4074,49 @@ no address row, no card, no way-back row, nothing opened, its text still readabl
 it), `OriginAccessTest` (the scheme in lower case), `CallStayCardTest` (the capture page still shows a call's and a stay's whole
 card) and `LocalSourcesTest` (`visitsAt`: a place's stays, another place's not, archived and deleted ones not counted, nothing
 written).
+
+**D433. Places cost almost nothing by default, and GPS now and then is one short try at a time.** Found on the owner's phone,
+2026-12-21: Android's battery page showed Engram at 233 mAh in the background for 29 seconds of background CPU, with Android's
+warning "Frequently checks your location". So little CPU cannot spend that much: the power is the location receiver's. Engram held
+two location requests (D141), both by `PendingIntent` to `PlaceFixReceiver`:
+- **GPS now and then** (off by default): a standing `GPS_PROVIDER` request every 15 minutes after a 100 m move. The minimum distance
+  does not keep the receiver off: Android applies it to the fixes it hands over, and starts the GPS at every interval whether the
+  phone moved or not. With an interval of a minute or more the GPS searches for up to about a minute when no fix comes (indoors,
+  which is where a stay mostly is), then sleeps until the next interval; Android's background location limits stretch a background
+  app's interval to about 30 minutes. That is 48 to 96 searches a day of up to a minute each, plus the satellite help data the phone
+  may download at each start: of the order of the drain shown. The screen's "little while you stay" was wrong.
+- **The passive request** (always, while Places is on): at most one fix a minute after a 30 m move. It turns on no receiver, but each
+  fix wakes Engram (often starting its process) to seal and write it; with an app that asks for location all the time (navigation, a
+  fitness app) that is up to 60 wakes an hour, and Android counts these background deliveries towards its warning.
+The report does not say whether GPS now and then was on; if it was off, the passive request is all that is left. Both change; the
+power itself cannot be measured here, so this is the low-power design by construction, and the owner checks the battery page again.
+- **Passive:** at most one fix in 5 minutes (`PASSIVE_INTERVAL_MS`), still after a 30 m move. A stay lasts at least 10 minutes and
+  a silence already means "did not move" (`StayConfig`), so stays are found as before; a drive gives fewer points, which no stay needs.
+- **GPS now and then, Android 12 and newer:** no standing request. A **try** is one `LocationRequest` on `GPS_PROVIDER` with
+  `setMaxUpdates(1)` and `setDurationMillis(60 s)`, to the same `PendingIntent`: it ends by itself at the first fix or after a
+  minute, whatever happens to Engram's process, with no alarm and no wake lock of Engram's. A try begins (`shouldTryGps`) only when
+  a fix would tell something (`needsFix`: the newest fix is missing, older than 30 minutes or rougher than 100 m), at most every 30
+  minutes and 12 times a UTC day, and only while GPS now and then holds (on, not paused, precise location, all-the-time access). The
+  moments: Engram comes to the front or the memory opens (`refreshLocal` reads Android's last fix, `takeLastKnown`), Places is
+  switched on, or a rough fix from another app arrives (a cell tower's guess: the person is somewhere Engram cannot place yet). At
+  most 12 minutes of GPS a day, usually much less; before, up to 96. The time of the last try and the day's count are kept in
+  Engram's preferences: times and a number, never where. `arm` removes anything else under the GPS `PendingIntent` unless a try
+  began less than a minute ago, so the standing request of an older Engram goes at the first unlock, return to Engram or boot.
+- **Android 8 to 11** cannot end a request by itself after a minute without an alarm, so GPS now and then stays a standing request
+  there, but once an hour (`GPS_HOURLY_MS`, was 15 minutes); Android's GPS gives up a search without a fix after about a minute.
+  The screen says which of the two the phone does (`gpsHourly`, `places_gps_body`, `places_gps_body_hourly`).
+- **Not done:** `NETWORK_PROVIDER` (Wi-Fi and cell, far cheaper than GPS) stays out. D141 and D147 promise it never, because it may
+  send nearby cell towers and Wi-Fi networks to a location server; using it is the owner's decision, not a battery fix. No fused
+  provider, no Play services. No quality hint on the requests: it is meant for the fused provider, and the GPS's own low-power mode
+  is a system-only setting, so it would promise a saving it does not bring. `getCurrentLocation` is not used: its answer goes to a
+  callback inside Engram's process, which a background broadcast cannot keep alive for the minute a fix can take; a request with one
+  update and a duration reaches the receiver however long the fix takes.
+- **REQUEST_IGNORE_BATTERY_OPTIMIZATIONS stays (D121)**, and the manifest is unchanged. It grants nothing until the person says yes,
+  and no request of Engram's runs more often because of it; every location request is bounded above whatever the battery setting.
+  Without it, phones that stop background apps stop the screenshot job and the notification listener, and nothing is kept while the
+  person thinks it is. If the battery page still shows a lot after this build, setting Engram back to "Optimised" in Android's
+  battery settings is the next thing to try, and would say whether the exemption is part of it.
+No new permission, no `INTERNET`, no schema change; the fix buffer and the detector are unchanged. Tests: `PlacesRequestsTest`
+(which requests for off, no access, a timed pause, "until I resume", GPS off and on, on Android 8, 11, 12 and 16; the throttle;
+when a fix is needed; that a try needs GPS now and then and a need; 30 minutes between tries, a clock set back; 12 a day and a new
+day; how long a try runs; what the screen says below and from Android 12).

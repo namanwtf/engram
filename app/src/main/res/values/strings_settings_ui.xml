@@ -26,7 +26,8 @@
 
     <string name="ui_more_for">More for %1$s</string>
     <string name="calls_places_off">Off. Switch it on in Sources.</string>
-    <string name="places_gps_short">At most every 15 minutes, after you have moved. Off: only the location other apps asked for.</string>
+    <string name="places_gps_short">One fix now and then, at most 12 a day, a minute each. Off: only the location other apps asked for.</string>
+    <string name="places_gps_short_hourly">Once an hour. Off: only the location other apps asked for.</string>
 
     <!-- Sources (plan screen 4, D422) -->
     <string name="running_row_body">Battery saving and your phone’s own settings, so nothing is missed</string>

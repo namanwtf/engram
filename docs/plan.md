@@ -137,6 +137,10 @@ From the audit of the code at 5405fc1:
   (`PlaceLabel`, with `HOTEL` added) to use inside Engram. Places remain local: never in Cosmos Link, never to any AI. As built
   (D424): three days in 28, the first and last more than seven apart; asked the day the question is first shown, and an unanswered
   question counts as "Don't ask".
+- **Places battery (D433, 2026-12-21).** The owner's battery page showed Engram's location use as a drain. As built: the passive
+  request is one fix in 5 minutes, and "Use GPS now and then" is one GPS try that ends within a minute, at most every 30 minutes and
+  12 times a day, when Engram's newest fix is old or rough (hourly standing request below Android 12). No network location (D147),
+  no new permission, manifest unchanged.
 - **Kept (mechanical, or protects data before it leaves):** `SensitivityRules`, `SecretWords`, `WordEdge` and `WordEdgeCases`,
   OCR, transcription, full-text search and vectors, source health, the OCR queue, the calls-and-places store (`LocalSources`).
 - **Changes to the AI link:**
