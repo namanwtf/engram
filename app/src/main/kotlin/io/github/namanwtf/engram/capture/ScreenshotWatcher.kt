@@ -225,19 +225,18 @@ object ScreenshotWatcher {
         if (bytes == null || bytes.isEmpty()) return null
         // its small preview is made now, from the bytes already read (D192): when the full image goes later, this stays
         val preview = ThumbnailMaker.makeOrNull(bytes)?.let { NewAttachment(ShotFiles.THUMB, it.mime, it.bytes) }
-        // a name of its own, so a note written for it can join it (D320); random, it says nothing
-        val key = newKey()
-        return Capturer.submit(
-            context,
-            NewCapture(
-                CaptureSource.SCREENSHOT, ItemKind.SCREENSHOT, text = "", createdAt = added * 1000,
-                attachments = listOfNotNull(NewAttachment(ShotFiles.IMAGE, mime ?: "image/png", bytes), preview), actor = "screenshot",
-                sourceKey = key,
-                // the app it was taken in, when its file name says (D426); the address it shows is read with its text
-                origin = OriginRules.appFromScreenshotName(fileName)?.let { NewOrigin(app = it) },
-            ),
-        )
+        // under a name of its own, so a note written for it can join it (D320); random, it says nothing
+        return Capturer.submit(context, captureOf(added, mime, bytes, preview, newKey(), fileName))
     }
+
+    /** What [keep] seals for a screenshot added at [added] (seconds), its picture [bytes] and its [preview], under the name [key]. */
+    internal fun captureOf(added: Long, mime: String?, bytes: ByteArray, preview: NewAttachment?, key: String, fileName: String?): NewCapture = NewCapture(
+        CaptureSource.SCREENSHOT, ItemKind.SCREENSHOT, text = "", createdAt = added * 1000,
+        attachments = listOfNotNull(NewAttachment(ShotFiles.IMAGE, mime ?: "image/png", bytes), preview), actor = "screenshot",
+        sourceKey = key,
+        // the app it was taken in, when its file name says (D426); the address it shows is read with its text
+        origin = OriginRules.appFromScreenshotName(fileName)?.let { NewOrigin(app = it) },
+    )
 
     /** A screenshot's key: "shot:" and a new id (the time and 80 random bits), never derived from the picture or its file. */
     internal fun newKey(): String = "shot:" + io.github.namanwtf.engram.core.Ids.new(System.currentTimeMillis())

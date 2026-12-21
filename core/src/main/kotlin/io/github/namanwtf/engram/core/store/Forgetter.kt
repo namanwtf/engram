@@ -43,6 +43,12 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
      */
     @Volatile var onAnyForget: ((everything: Boolean) -> Unit)? = null
 
+    /**
+     * Told the addresses of shared files (D426) that no note points at any more, after a forget is committed, under the store's lock: the
+     * app gives back the lasting read grant it may hold for each, so access to a file does not outlive its note.
+     */
+    @Volatile var onFilesForgotten: ((List<String>) -> Unit)? = null
+
     fun forgetItem(id: String): ForgetReport = forgetItems(listOf(id))
 
     /**
@@ -210,6 +216,9 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
     fun forgetItems(ids: List<String>, why: String = "item", actor: String = "user", tombstone: Boolean = true, compactNow: Boolean = true, quiet: Boolean = false): ForgetReport = synchronized(store.lock) {
         if (ids.isEmpty()) return ForgetReport(0, 0)
         val files = ArrayList<String>()
+        // the shared files these notes came from (D426), whose read grant goes with the last note that points at them
+        val sharedFiles = ArrayList<String>()
+        val released = ArrayList<String>()
         db.transaction {
             db.execute("INSERT INTO forget_lock(id) VALUES(1)")
             val captured = ArrayList<HealthMarks.Captured>()
@@ -233,6 +242,7 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
                 db.execute("DELETE FROM transcripts WHERE item_id = ?", listOf(id))
                 db.execute("DELETE FROM image_expiry WHERE item_id = ?", listOf(id)) // a screenshot's kept or removed image (D193)
                 db.execute("DELETE FROM digests WHERE item_id = ?", listOf(id)) // Atom's title and summary of it (D350)
+                db.query("SELECT location FROM origins WHERE item_id = ? AND kind = 'file' AND location IS NOT NULL", listOf(id)) { it.getString(0) }.let { sharedFiles.addAll(it) }
                 db.execute("DELETE FROM origins WHERE item_id = ?", listOf(id)) // where it came from (D426)
                 db.execute("DELETE FROM cards WHERE item_id = ?", listOf(id))
                 db.execute("DELETE FROM calls WHERE item_id = ?", listOf(id))
@@ -248,6 +258,7 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
                 db.execute("DELETE FROM feedback WHERE item_id IN ($marks)", chunk)
                 db.execute("DELETE FROM matters WHERE kind = 'label' AND target IN ($marks)", chunk.map { "item:$it" })
             }
+            sharedFiles.distinct().filterTo(released) { db.count("SELECT COUNT(*) FROM origins WHERE kind = 'file' AND location = ?", listOf(it)) == 0L }
             forgetGoneAppLabels() // once, after the items went: the labels of apps nothing is kept from any more (D173)
             store.graph.collectOrphans()
             // a snooze or "still open" on a loop of these memories (D186)
@@ -264,6 +275,7 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
         ids.forEach { store.vectors.remove(it) }
         files.forEach { runCatching { blobs.delete(it) } }
         runCatching { onForgotten?.invoke(ids) }
+        if (released.isNotEmpty()) runCatching { onFilesForgotten?.invoke(released) }
         if (!quiet) runCatching { onAnyForget?.invoke(false) } // a note joining its screenshot (D320) forgot nothing
         if (compactNow) compact() else db.execute("INSERT INTO meta(key, value) VALUES('compact_due', '1') ON CONFLICT(key) DO UPDATE SET value = '1'")
         ForgetReport(ids.size, files.size)

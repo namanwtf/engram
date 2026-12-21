@@ -3812,10 +3812,13 @@ unfolded). Tests: `NoteTypeDeriveTest` (each rule, the order of files, odd and u
   screenshot's file name gave), `location` (a file's `content://` address, or a calendar event's id), `label` (a file's name),
   `at` (when it was kept) and `how` (`capture`, `screen`: an address read from a screenshot, or `backfill`). `OriginRules.valid`
   checks every row before it is written: the fields its kind needs and no others, http or https only, at most 2048 characters, no
-  spaces or controls, an app's name of letters, digits and `._+-` only.
+  spaces or controls; an app's name or a file's name at most 255 characters, not blank, with no control characters (an app's label
+  may hold spaces and any script, so nothing narrower: the Note screen shows it as text only, cleaned of direction marks and cut
+  short by `LinkDisplay.safeLabel`). A screenshot's file name gives only a name of letters, digits, spaces and `._+-`.
 - **What is recorded, per capture** (`OriginRules.of`, first match wins). A calendar event: its event id. A share with a file that
   is not the gallery's: the file's address and name (Engram also asks to keep the share's read grant for good, which only a
-  sender that allowed it gives; most allow it for that moment only). A share or a Cosmos Link capture whose text holds a web
+  sender that allowed it gives; most allow it for that moment only; it is given back when the last note from that file is
+  forgotten, by any path: `Forgetter.onFilesForgotten` tells the app, which releases it). A share or a Cosmos Link capture whose text holds a web
   address: the first one. Otherwise the app and the time. The app is the sender Android itself vouches for (`launchedFromPackage`,
   Android 14 on, only when the sender chose to share who it is; never the referrer, which the caller sets), the calling app's
   package for a Cosmos Link capture, a notification's package, or the app a screenshot's file name says it was taken in
@@ -3853,5 +3856,6 @@ unfolded). Tests: `NoteTypeDeriveTest` (each rule, the order of files, odd and u
   it: damage, as for a person's Call or Place.
 No network, no wake lock, no poll. Pictures: `note-phone-*` shows the screenshot's "Where it came from" (WhatsApp and the
 time; unfolded, it is below the frame); new `note-origin-web-*` (phone and unfolded) and `note-origin-gone-*` (phone). Tests: `OriginRulesTest`,
-`OriginStoreTest` (capture, screen reading, backfill, forget), `ExportOriginsTest`, `LinkOriginTest`, `OriginAccessTest` (the
-intents, the file and calendar checks), `NoteOriginTest` (the row), `ScreenshotColumnsTest`.
+`OriginStoreTest` (capture, screen reading for screenshots only, backfill, forget and the file grant given back),
+`ExportOriginsTest`, `LinkOriginTest`, `OriginAccessTest` (the intents, the file and calendar checks, giving a grant back),
+`NoteOriginTest` (the row), `ScreenshotColumnsTest` (the columns, the app from a screenshot's file name).

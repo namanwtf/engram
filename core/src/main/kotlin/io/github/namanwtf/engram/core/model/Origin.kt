@@ -132,6 +132,10 @@ object OriginRules {
     /** The phone's gallery (MediaStore): a shared photo or video from there is the person's own, kept by reference in PR 4, not here. */
     fun isGallery(uri: String): Boolean = uri.lowercase().startsWith("content://media/")
 
+    /**
+     * An app's name (a package or a label) or a file's name as kept: at most [MAX_NAME] characters, not blank, no control characters.
+     * Nothing narrower: a label may hold spaces and any script; it is only ever shown as text, cleaned of direction marks.
+     */
     fun isAppName(app: String?): Boolean = app != null && app.length <= MAX_NAME && app.isNotBlank() && app.none { it.isISOControl() }
 
     fun isEventId(id: String?): Boolean = id != null && id.length in 1..19 && id.all { it in '0'..'9' }

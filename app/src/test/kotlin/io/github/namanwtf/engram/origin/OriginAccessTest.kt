@@ -3,7 +3,9 @@ package io.github.namanwtf.engram.origin
 import android.Manifest
 import android.app.Application
 import android.content.ContentProvider
+import android.content.ContentResolver
 import android.content.ContentValues
+import android.content.ContextWrapper
 import android.content.Intent
 import android.database.Cursor
 import android.database.MatrixCursor
@@ -149,6 +151,31 @@ class OriginAccessTest {
         // no internet: Engram cannot tell whether a page is still there, and says so
         assertEquals(OriginState.WEB, OriginAccess.check(app, origin(OriginKind.WEB, url = "https://example.com/")))
         assertEquals(OriginState.NONE, OriginAccess.check(app, Origin("i1", OriginKind.APP, at = 1L)))
+    }
+
+    @Test fun aSharedFilesLastingGrantIsGivenBack() {
+        val doc = Uri.parse("content://docs.example/document/present")
+        val other = Uri.parse("content://docs.example/document/kept")
+        app.contentResolver.takePersistableUriPermission(doc, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        app.contentResolver.takePersistableUriPermission(other, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // one Engram holds no grant for, and addresses that are not a file's, are skipped without a fault
+        OriginAccess.release(app, listOf(doc.toString(), "content://docs.example/document/none", "https://example.com/a", "file:///sdcard/a"))
+        assertEquals(listOf(other), app.contentResolver.persistedUriPermissions.map { it.uri })
+    }
+
+    @Test fun aGrantThatCannotBeGivenBackDoesNotStopTheOthers() {
+        // Android refuses to release a grant Engram does not hold (a sender that allowed the file for that moment only)
+        val released = ArrayList<String>()
+        val resolver = object : ContentResolver(app) {
+            override fun releasePersistableUriPermission(uri: Uri, modeFlags: Int) {
+                if (uri.lastPathSegment == "none") throw SecurityException("no persistable grant")
+                assertEquals(Intent.FLAG_GRANT_READ_URI_PERMISSION, modeFlags)
+                released += uri.toString()
+            }
+        }
+        val context = object : ContextWrapper(app) { override fun getContentResolver(): ContentResolver = resolver }
+        OriginAccess.release(context, listOf("content://docs.example/document/none", "content://docs.example/document/1"))
+        assertEquals(listOf("content://docs.example/document/1"), released)
     }
 
     // ---- what the row says ------------------------------------------------------------------------------------------------------

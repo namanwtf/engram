@@ -26,7 +26,9 @@ class OriginRulesTest {
     @Test fun onlyAWebAddressWithAHostIsOneToOpen() {
         for (ok in listOf("https://example.com", "http://example.com/a?b=c#d", "https://xn--e1afmkfd.xn--p1ai/")) assertTrue(OriginRules.isWeb(ok), ok)
         for (bad in listOf(null, "", "https://", "https:///etc/passwd", "https://@evil", "content://media/1", "file:///sdcard/a", "intent://x#Intent;end",
-            "javascript:alert(1)", "https://exa mple.com", "https://example.com/\n", "market://details?id=x")) assertFalse(OriginRules.isWeb(bad), bad.toString())
+            "javascript:alert(1)", "https://exa mple.com", "https://example.com/\n", "market://details?id=x",
+            // a control character that is not a space: a NUL or a DEL hidden in the address
+            "https://e.com/\u0000", "https://e.com/a\u007Fb")) assertFalse(OriginRules.isWeb(bad), bad.toString())
     }
 
     @Test fun aScreenshotsAddressIsAWebAddressOrAnAddressBarNearItsTop() {
@@ -105,14 +107,35 @@ class OriginRulesTest {
             Origin("i", OriginKind.WEB, url = "https://e.com", location = "7", at = at),
             Origin("i", OriginKind.FILE, location = "content://media/external/images/media/9", at = at),
             Origin("i", OriginKind.FILE, location = "file:///a", at = at),
+            Origin("i", OriginKind.FILE, location = "content:///x", at = at), // no authority: no app's file
+            Origin("i", OriginKind.FILE, location = "content://p/1", url = "https://e.com", at = at),
             Origin("i", OriginKind.CALENDAR, location = "x7", at = at),
             Origin("i", OriginKind.CALENDAR, location = "7", url = "https://e.com", at = at),
             Origin("i", OriginKind.APP, url = "https://e.com", at = at),
+            Origin("i", OriginKind.APP, location = "content://p/1", at = at),
             Origin("i", OriginKind.APP, label = "a.pdf", at = at),
             Origin("i", OriginKind.APP, at = at, how = OriginHow.SCREEN),
             Origin("i", OriginKind.APP, app = "a\nb", at = at),
             Origin("i", OriginKind.APP, at = 0),
         )) assertFalse(OriginRules.valid(bad), bad.toString())
+    }
+
+    /**
+     * An app's name or a file's name, as kept: at most 255 characters, not blank, no control characters. Anything else is allowed (an app's
+     * label has spaces and any script; the Note screen shows it as text only, cleaned by LinkDisplay.safeLabel). A screenshot's file
+     * name gives only a name of letters, digits, spaces and ._+- ([OriginRules.appFromScreenshotName]).
+     */
+    @Test fun anAppsNameIsShortNotBlankAndHasNoControlCharacter() {
+        for (ok in listOf("Chrome", "Google Chrome", "com.android.chrome", "a<b> c", "हिंदी ऐप", "x".repeat(OriginRules.MAX_NAME))) {
+            assertTrue(OriginRules.isAppName(ok), ok)
+            assertTrue(OriginRules.valid(Origin("i", OriginKind.APP, app = ok, at = at)), ok)
+            assertTrue(OriginRules.valid(Origin("i", OriginKind.FILE, location = "content://p/1", label = ok, at = at)), ok)
+        }
+        for (bad in listOf(null, "", "   ", "a\u0000b", "a\tb", "a\u001Bb", "a\u007Fb", "a\u0085b", "x".repeat(OriginRules.MAX_NAME + 1))) {
+            assertFalse(OriginRules.isAppName(bad), bad.toString())
+            assertFalse(OriginRules.valid(Origin("i", OriginKind.APP, app = bad ?: "", at = at)), bad.toString())
+            assertFalse(OriginRules.valid(Origin("i", OriginKind.FILE, location = "content://p/1", label = bad ?: "", at = at)), bad.toString())
+        }
     }
 
     @Test fun storedValuesNeverChange() {

@@ -94,6 +94,43 @@ class OriginStoreTest {
         assertEquals(Origin(s, OriginKind.WEB, url = "https://given.example/a", app = "Chrome", at = at), origin(s))
     }
 
+    @Test fun onlyAScreenshotTakesItsWayBackFromWhatItShows() {
+        // a photo the person added in Engram: no origin, and reading its picture gives it none (it could not be restored)
+        val photo = keep(NewCapture(CaptureSource.MANUAL, ItemKind.PHOTO, "", createdAt = at, attachments = listOf(NewAttachment("image", "image/jpeg", ByteArray(10)))))
+        f.store.setImageText(photo, null, "https://menu.example/today\nexample.org/a", 0.9f, "ocr")
+        assertNull(origin(photo))
+        // a gallery photo shared to Engram keeps the app and the time; what its picture shows does not replace it
+        val shared = keep(NewCapture(CaptureSource.SHARE, ItemKind.PHOTO, "", createdAt = at + 1, attachments = listOf(NewAttachment("image", "image/jpeg", ByteArray(10))),
+            origin = NewOrigin(fileUri = "content://media/external/images/media/9", app = "com.google.android.apps.photos")))
+        val before = Origin(shared, OriginKind.APP, app = "com.google.android.apps.photos", at = at + 1)
+        assertEquals(before, origin(shared))
+        f.store.setImageText(shared, null, "https://menu.example/today", 0.9f, "ocr")
+        assertEquals(before, origin(shared))
+    }
+
+    @Test fun forgettingTheLastNoteFromASharedFileGivesItsGrantBack() {
+        val told = ArrayList<List<String>>()
+        f.store.forgetter.onFilesForgotten = { told += it }
+        fun shared(uri: String, t: Long) = keep(NewCapture(CaptureSource.SHARE, ItemKind.NOTE, "x$t", createdAt = t,
+            attachments = listOf(NewAttachment("file", "application/pdf", ByteArray(10))), origin = NewOrigin(fileUri = uri, fileName = "a.pdf")))
+        val a = shared("content://p/document/1", at)
+        val b = shared("content://p/document/1", at + 1) // the same file shared twice
+        val c = shared("content://p/document/2", at + 2)
+        val web = keep(NewCapture(CaptureSource.SHARE, ItemKind.WEB, "https://example.com/a", createdAt = at + 3))
+        f.store.forgetter.forgetItems(listOf(a, web))
+        assertEquals(emptyList(), told, "another note still comes from that file; a web page holds no grant")
+        f.store.forgetter.forgetItems(listOf(b))
+        assertEquals(listOf(listOf("content://p/document/1")), told)
+        f.store.forgetter.forgetAll()
+        assertEquals(listOf(listOf("content://p/document/1"), listOf("content://p/document/2")), told)
+        assertNull(origin(c))
+        // a listener that throws does not undo the forget
+        f.store.forgetter.onFilesForgotten = { error("broken") }
+        val d = shared("content://p/document/3", at + 4)
+        f.store.forgetter.forgetItems(listOf(d))
+        assertNull(f.store.getItem(d))
+    }
+
     @Test fun anOriginIsForgottenWithItsNote() {
         val a = keep(NewCapture(CaptureSource.SHARE, ItemKind.WEB, "https://example.com/a", createdAt = at))
         val b = keep(NewCapture(CaptureSource.SHARE, ItemKind.WEB, "https://example.com/b", createdAt = at + 1))
@@ -121,10 +158,12 @@ class OriginStoreTest {
         val read = shot("Chrome", at + 3)
         f.store.setImageText(read, null, "https://news.example/story", 0.9f, "ocr")
         val unread = shot("Chrome", at + 4)
+        val bar = shot(null, at + 5)
+        f.store.setImageText(bar, null, "9:41\nnews.example/2026/12/story\nHeadline", 0.9f, "ocr") // only an address bar's text
         val typed = f.note("https://example.com/typed")
         // as a memory of schema 13 holds them: no origins at all
         f.db.execute("DELETE FROM origins")
-        assertEquals(6, f.store.origins.backfill())
+        assertEquals(7, f.store.origins.backfill())
         val b = OriginHow.BACKFILL
         assertEquals(Origin(web, OriginKind.WEB, url = "https://example.com/post/1", at = at, how = b), origin(web), "the sender's name was never kept: not guessed")
         assertEquals(Origin(file, OriginKind.APP, at = at + 1, how = b), origin(file), "a file's address was never kept")
@@ -132,6 +171,7 @@ class OriginStoreTest {
         assertEquals(Origin(msg, OriginKind.APP, app = "com.whatsapp", at = at + 2, how = b), origin(msg))
         assertEquals(Origin(read, OriginKind.WEB, url = "https://news.example/story", at = at + 3, how = b), origin(read))
         assertEquals(Origin(unread, OriginKind.APP, at = at + 4, how = b), origin(unread))
+        assertEquals(Origin(bar, OriginKind.WEB, url = "https://news.example/2026/12/story", at = at + 5, how = b), origin(bar))
         assertNull(origin(typed))
         assertEquals(0, f.store.origins.backfill(), "done once")
         // a screenshot read after its origin was worked out still gets the address it shows

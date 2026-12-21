@@ -9,6 +9,7 @@ import android.net.Uri
 import android.provider.CalendarContract
 import android.provider.OpenableColumns
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import io.github.namanwtf.engram.core.link.LinkDisplay
 import io.github.namanwtf.engram.core.model.Origin
 import io.github.namanwtf.engram.core.model.OriginKind
@@ -39,9 +40,9 @@ enum class OriginState {
 object OriginAccess {
     /** The intent that opens [o] where it lives, or null when it has nowhere to open (only an app and a time) or its address is not one to hand out. */
     fun viewIntent(o: Origin): Intent? = when (o.kind) {
-        OriginKind.WEB -> o.url?.takeIf { OriginRules.isWeb(it) }?.let { Intent(Intent.ACTION_VIEW, Uri.parse(it)).addCategory(Intent.CATEGORY_BROWSABLE) }
+        OriginKind.WEB -> o.url?.takeIf { OriginRules.isWeb(it) }?.let { Intent(Intent.ACTION_VIEW, it.toUri()).addCategory(Intent.CATEGORY_BROWSABLE) }
         OriginKind.FILE -> o.location?.takeIf { OriginRules.isFileUri(it) && !OriginRules.isGallery(it) }?.let {
-            Intent(Intent.ACTION_VIEW, Uri.parse(it)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            Intent(Intent.ACTION_VIEW, it.toUri()).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         OriginKind.CALENDAR -> o.location?.takeIf { OriginRules.isEventId(it) }?.let {
             Intent(Intent.ACTION_VIEW, ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, it.toLong()))
@@ -49,10 +50,21 @@ object OriginAccess {
         OriginKind.APP, OriginKind.GALLERY -> null
     }
 
+    /**
+     * Gives back the lasting read grant Engram may hold for each shared file in [uris] (taken at share when the sender allowed it), once
+     * no note comes from it any more (D426). A file Engram holds no grant for is skipped. Only read grants on content addresses.
+     */
+    fun release(context: Context, uris: List<String>) {
+        for (u in uris) {
+            if (!OriginRules.isFileUri(u)) continue
+            runCatching { context.contentResolver.releasePersistableUriPermission(u.toUri(), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        }
+    }
+
     /** Whether [o] is still where it was, as far as Engram can tell from this phone. Blocking: call it off the main thread. */
     fun check(context: Context, o: Origin): OriginState = when (o.kind) {
         OriginKind.WEB -> OriginState.WEB
-        OriginKind.FILE -> o.location?.takeIf { OriginRules.isFileUri(it) }?.let { checkFile(context, Uri.parse(it)) } ?: OriginState.NONE
+        OriginKind.FILE -> o.location?.takeIf { OriginRules.isFileUri(it) }?.let { checkFile(context, it.toUri()) } ?: OriginState.NONE
         OriginKind.CALENDAR -> o.location?.takeIf { OriginRules.isEventId(it) }?.let { checkEvent(context, it.toLong()) } ?: OriginState.NONE
         OriginKind.APP, OriginKind.GALLERY -> OriginState.NONE
     }
@@ -86,7 +98,7 @@ object OriginAccess {
 
     /** The site a web address opens, to say on the row ("opens example.com"): its host without "www.", shown as text only; null when it has none. */
     fun host(url: String?): String? {
-        val h = url?.takeIf { OriginRules.isWeb(it) }?.let { runCatching { Uri.parse(it).host }.getOrNull() }?.removePrefix("www.")
+        val h = url?.takeIf { OriginRules.isWeb(it) }?.let { runCatching { it.toUri().host }.getOrNull() }?.removePrefix("www.")
         return h?.takeIf { it.isNotBlank() }?.let { LinkDisplay.safeLabel(it, fallback = it, maxChars = 60) }
     }
 

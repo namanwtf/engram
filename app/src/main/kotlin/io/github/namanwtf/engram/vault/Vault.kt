@@ -35,6 +35,7 @@ import io.github.namanwtf.engram.core.vault.RotationHost
 import io.github.namanwtf.engram.models.ModelPacks
 import io.github.namanwtf.engram.ocr.OcrJobService
 import io.github.namanwtf.engram.core.shots.ShotPreviews
+import io.github.namanwtf.engram.origin.OriginAccess
 import io.github.namanwtf.engram.shots.ShotsJobService
 import io.github.namanwtf.engram.ocr.OcrRunner
 import io.github.namanwtf.engram.backup.BackupPrefs
@@ -575,6 +576,8 @@ class Vault(private val context: Context, private val clock: () -> Long = System
             // the time indexes (D151) only speed up reading a day: if they cannot be made (a full phone), the memory opens without them
             val indexFailure = Schema.migrate(db)
             val store = MemoryStore(db, keys, FileBlobStore(blobDir))
+            // a shared file's lasting read grant goes with the last note that came from it (D426)
+            store.forgetter.onFilesForgotten = { OriginAccess.release(context, it) }
             store.open()
             if (indexFailure != null) runCatching { store.audit.log("engram", "index_failed", "none", indexFailure.javaClass.simpleName) }
             // a forget that could not finish compacting last time; one that was put off (a calendar sync removed events) while charging
