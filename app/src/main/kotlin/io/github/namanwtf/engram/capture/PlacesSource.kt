@@ -186,14 +186,18 @@ object PlacesSource {
         val lm = context.getSystemService(LocationManager::class.java) ?: return
         runCatching { lm.requestLocationUpdates(LocationManager.PASSIVE_PROVIDER, PASSIVE_INTERVAL_MS, PASSIVE_MIN_DISTANCE_M, intent(context, REQ_PASSIVE)) }
         val gps = intent(context, REQ_GPS)
-        when (want.gps) {
-            Gps.HOURLY -> if (hasGpsProvider(lm)) {
-                runCatching { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, GPS_HOURLY_MS, GPS_MIN_DISTANCE_M, gps) }
+        val standing = standingGpsMs(want.gps)
+        when {
+            standing != null -> if (hasGpsProvider(lm)) {
+                runCatching { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, standing, GPS_MIN_DISTANCE_M, gps) }
             } else runCatching { lm.removeUpdates(gps) }
             // a try that began less than a minute ago ends by itself; anything else under this PendingIntent (the standing request
-            // of an older Engram, every 15 minutes) is removed
-            Gps.TRIES -> if (!tryRunning(System.currentTimeMillis(), budget(context).lastTry)) runCatching { lm.removeUpdates(gps) }
-            Gps.OFF -> runCatching { lm.removeUpdates(gps) }
+            // of an older Engram, every 15 minutes) is removed. Under the try's lock: a try requested on the receiver's thread but not
+            // yet written down is not taken for a leftover.
+            want.gps == Gps.TRIES -> synchronized(gpsLock) {
+                if (!tryRunning(System.currentTimeMillis(), budget(context).lastTry)) runCatching { lm.removeUpdates(gps) }
+            }
+            else -> runCatching { lm.removeUpdates(gps) }
         }
     }
 
@@ -223,6 +227,12 @@ object PlacesSource {
         sdk >= 31 -> Requests(passive = true, gps = Gps.TRIES)
         else -> Requests(passive = true, gps = Gps.HOURLY)
     }
+
+    /**
+     * The interval of the standing GPS request for [gps], or null for none (Android 8 to 11 only: once an hour, D433). Re-armed with
+     * every [arm], as before D433; on those versions Android may start a search again when the same request is made again.
+     */
+    fun standingGpsMs(gps: Gps): Long? = if (gps == Gps.HOURLY) GPS_HOURLY_MS else null
 
     /** Whether "Use GPS now and then" is the hourly standing request (Android 8 to 11) rather than tries: what the screen says. */
     fun gpsHourly(sdk: Int = Build.VERSION.SDK_INT): Boolean = requests(on = true, access = true, pauseEnd = null, gps = true, sdk = sdk).gps == Gps.HOURLY

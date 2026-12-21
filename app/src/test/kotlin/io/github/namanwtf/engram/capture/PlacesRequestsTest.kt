@@ -45,6 +45,13 @@ class PlacesRequestsTest {
         for (sdk in listOf(26, 31)) assertEquals(none, PlacesSource.requests(true, true, pauseEnd = Long.MAX_VALUE, gps = true, sdk = sdk))
     }
 
+    @Test fun onlyAndroid8To11HoldAStandingGpsRequestAndItIsHourly() {
+        assertEquals(60 * minute, PlacesSource.standingGpsMs(Gps.HOURLY))
+        assertEquals(null, PlacesSource.standingGpsMs(Gps.TRIES))
+        assertEquals(null, PlacesSource.standingGpsMs(Gps.OFF))
+        assertEquals(60 * minute, PlacesSource.standingGpsMs(PlacesSource.requests(true, true, null, gps = true, sdk = 30).gps))
+    }
+
     @Test fun theScreenSaysHourlyOnlyBelowAndroid12() {
         assertTrue(PlacesSource.gpsHourly(sdk = 26))
         assertTrue(PlacesSource.gpsHourly(sdk = 30))

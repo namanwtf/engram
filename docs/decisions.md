@@ -4119,4 +4119,12 @@ power itself cannot be measured here, so this is the low-power design by constru
 No new permission, no `INTERNET`, no schema change; the fix buffer and the detector are unchanged. Tests: `PlacesRequestsTest`
 (which requests for off, no access, a timed pause, "until I resume", GPS off and on, on Android 8, 11, 12 and 16; the throttle;
 when a fix is needed; that a try needs GPS now and then and a need; 30 minutes between tries, a clock set back; 12 a day and a new
-day; how long a try runs; what the screen says below and from Android 12).
+day; how long a try runs; what the screen says below and from Android 12; the standing interval, once an hour and only below
+Android 12, `standingGpsMs`) and `PlacesPowerTest` (Robolectric's `LocationManager`, from the review: the passive request's shortest
+interval is 5 minutes; a try is one GPS fix with a one-minute duration and is written down; a fresh precise fix begins none; GPS off
+or no precise location begins none; 50 rough fixes, 20 unlocks over an old fix and 20 receiver deliveries of a rough fix begin
+exactly one; 11 tries allow a twelfth, 12 none; `arm` keeps a try that began just now and removes one 61 seconds old, and removes
+GPS when it is switched off; and after every test, no network or fused request). `arm` reads the last try under the try's lock, so
+a try requested on the receiver's thread but not yet written down is not removed as a leftover. Known limit below Android 12: the
+hourly request is made again with every `arm` (as the 15-minute one was), and Android may start a search again when it is; the
+owner's phone (Android 12+) makes no standing request at all.
