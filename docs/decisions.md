@@ -3692,3 +3692,44 @@ change, an app's write or its refused write; newest first, eight at most, captur
 read for some actions only, newest first).
 Not verified on a phone: a real health problem's card and fix on Sources, a real Cosmos Link app's reads and its cut-off, and Atom's
 status on Apps and AIs.
+
+**D423. Forget by date; "Lock and security" takes in the Lock page; About; restore over a memory that holds things waits for its
+own change.** Step 4 of the plan, second part (PR 3b, first half). Settings has seven rows: "Your memory" (Sources, Apps and AIs),
+AI (AI and reading), Safety (Backup, Lock and security), Forget, and About. No schema, export format, crypto, Cosmos Link contract,
+release asset name or locked error code changes; no permission is added (About's links are opened by the browser, `ACTION_VIEW`
+with `CATEGORY_BROWSABLE`; Engram itself still has no `INTERNET`).
+- **Forget by date (screen 7).** A row of Forget opens its page (`FORGET_DATES`): From (a day, or "The beginning") and To (a day,
+  "Today" at first), each picked on a month in a calm dialog; then how many things were kept on those days, and a red row that asks
+  "Forget N things?" with both days written out. Both days are included in full, by the phone's clock: the range is half-open, from
+  midnight at the start of From until midnight at the end of To, by `created_at` (when each thing was kept), and never past the
+  moment of the count, so nothing kept after the count goes uncounted (`keptRange`). The count and the forget use the same range;
+  only ids and a `COUNT(*)` are read, nothing is opened or decrypted in bulk. `Forgetter.forgetKeptBetween` chooses the ids and hands
+  them to `forgetItems`, exactly as on an item's page: files, derived rows, the rows older versions kept for it (D421) and a calendar
+  instance's tombstone, then compaction. The audit log says `forget` / `dates` and how many, never the dates. A thing is whole: a
+  stay or call is forgotten by when it was kept, not cut at midnight (Calls and places keeps its own hour and day delete, D144).
+- **Lock and security.** "Privacy and lock" (D303) becomes "Lock and security", with when Engram locks and "Lock when the screen
+  turns off" on the page itself, so the Lock page goes; a saved place on it opens Lock and security (the enum keeps its saved name,
+  `PRIVACY`). The lock's default is not changed here: a stronger default is step 5. Strings that sent the person to "Settings,
+  Privacy" or "Settings, Models" now name Apps and AIs and AI and reading.
+- **About.** Engram's version and build number (`BuildConfig`), the Cosmos suite line, GPL-3.0 with "Read the licence"
+  (gnu.org) and the source code (github.com/namanwtf/engram), each address also written out for a phone with no browser, and the
+  open-source parts inside the app with their licences as `docs/licenses.md` lists them (a test keeps the two in step). Models the
+  person imports carry their own licences, shown where they are imported.
+- **The split.** Backup's restore inside the app is the second half of PR 3b. Today restore goes only into an empty memory (D92,
+  D106), and the restore path builds the new vault where the old one is (`Vault.createForRestore` deletes the device key and the
+  files first; a failure destroys everything). Replacing a memory that holds things, safely, needs a staged swap in `Vault`: the
+  phrase checked against the file first; the current files moved aside, the device key kept so the old `mk.ks` still opens them; the
+  restore into the empty place; then the old files deleted only once the restore is complete, a marker making a crash at any point
+  roll back at the next start; any failure moving the old files back. That is key handling in `Vault`, testable only by the
+  instrumented tests on a phone or emulator, and it reverses D92 ("no replace of a memory that holds anything"), an owner decision;
+  so it ships on its own, after the owner confirms the reversal.
+Pictures: new `settings-forget-dates-*`, `settings-forget-dates-none-*`, `settings-forget-dates-picker-*`,
+`settings-forget-dates-confirm-*`, `settings-about-*`, `settings-about-lower-*`, `settings-security-*`, `settings-security-lower-*`,
+`settings-forget-unfolded-*`; changed `settings-forget-phone-*`, `settings-phone-*` (About under Forget) and `link-approval-*`
+(its line now names Settings, Apps and AIs); removed `settings-privacy-*` (now
+`settings-security-*`) and `settings-lock-*` (the page went). Tests: `ForgetByDateTest` (the start included, the end not; an empty or
+backward range forgets nothing and is still logged; files, derived rows and older versions' rows go; a calendar instance leaves its
+tombstone), `ForgetDatesTest` (both days whole, a single day, the beginning, today stopping at the count, the phone's zone),
+`AboutNoticesTest`, `NavStateTest` (a saved Lock page opens Lock and security). Not verified on a phone: the day picker with
+TalkBack and at the largest font, a forget by date over a real memory (its time and the compaction after it), and the links of
+About in a real browser.

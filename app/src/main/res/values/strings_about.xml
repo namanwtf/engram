@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- About (D423): the web addresses and the parts inside the app, as docs/licenses.md lists them; names are not translated -->
+    <string name="about_license_url" translatable="false">https://www.gnu.org/licenses/gpl-3.0.html</string>
+    <string name="about_license_url_short" translatable="false">gnu.org/licenses/gpl-3.0</string>
+    <string name="about_source_url" translatable="false">https://github.com/namanwtf/engram</string>
+    <string name="about_source_url_short" translatable="false">github.com/namanwtf/engram</string>
+    <string-array name="about_notice_names" translatable="false">
+        <item>SQLCipher for Android</item>
+        <item>SQLite</item>
+        <item>AndroidX, Jetpack Compose, Material 3</item>
+        <item>kotlinx.coroutines, kotlinx.serialization</item>
+        <item>ONNX Runtime for Android</item>
+        <item>androidx.exifinterface</item>
+        <item>miuix, miuix-preference</item>
+        <item>material-color-utilities</item>
+        <item>Poko annotations</item>
+        <item>JetBrains Compose Multiplatform</item>
+    </string-array>
+    <string-array name="about_notice_licences">
+        <item>BSD-style</item>
+        <item>Public domain</item>
+        <item>Apache-2.0</item>
+        <item>Apache-2.0</item>
+        <item>MIT</item>
+        <item>Apache-2.0</item>
+        <item>Apache-2.0</item>
+        <item>MIT</item>
+        <item>Apache-2.0</item>
+        <item>Apache-2.0</item>
+    </string-array>
+</resources>

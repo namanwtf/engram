@@ -215,8 +215,10 @@ The "no network permission" rule (threat model, "Who we defend against" item 5; 
    As built so far: screens 1 to 3 came with D419 and D420. **D422** builds screens 4 and 5 inside Settings: Sources takes in
    the Screenshots page and shows what the phone stopped (D122) with its fix, and "Keep Engram running" one tap away; Apps and
    AIs puts each Cosmos Link app's switches, how much it read and a one-tap cut-off next to Atom's AI switches and the newest
-   reads. Settings goes from seven rows to six. Still to come (PR 3b): Backup with restore inside the app, Forget by date, an
-   About page with the licence, and the last of the Settings landing.
+   reads. Settings goes from seven rows to six. **D423** (PR 3b, first half) adds Forget by date to Forget (screen 7), folds the
+   Lock page into "Lock and security", and adds About (the licence, the source, the open-source parts): seven rows, the landing
+   settled. Still to come (PR 3b, second half): Backup with a restore inside the app that replaces a memory which holds things,
+   which reverses D92 and needs a staged, crash-safe swap of the vault (tested on a phone, D423).
 5. **Memory notes, originals with retention and links back, topic and day notes** (sections 1 and 2); Strong lock as default.
    The Note screen takes over the capture page's main controls (sensitivity, to-dos, voice); until then its "All details" opens the
    capture page (D420).

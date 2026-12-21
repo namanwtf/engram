@@ -1,15 +1,11 @@
 package io.github.namanwtf.engram.ui.privacy
 
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import io.github.namanwtf.engram.R
-import io.github.namanwtf.engram.ui.common.ArrowRow
 import io.github.namanwtf.engram.ui.common.ChoiceRow
-import io.github.namanwtf.engram.ui.common.LazyTitlePage
 import io.github.namanwtf.engram.ui.common.SettingsGroup
 import io.github.namanwtf.engram.ui.common.SwitchRow
 import io.github.namanwtf.engram.ui.state.LockSettings
@@ -21,22 +17,14 @@ private val Delays = listOf(
     900_000L to R.string.lock_delay_15m,
 )
 
-/** Lock: when Engram closes itself after it is left, whether it also locks when the screen turns off, and "Lock now". */
+/**
+ * When Engram closes itself after it is left, and whether it also locks when the screen turns off: one card on Lock and security
+ * (D423; the Lock page of D303 before). The lock's default is not changed here (a stronger default is step 5 of the plan).
+ */
 @Composable
-fun LockPage(lock: LockSettings, actions: PrivacyActions, onBack: (() -> Unit)?) {
-    LazyTitlePage(title = stringResource(R.string.settings_lock), onBack = onBack) {
-        item(key = "delay") {
-            SettingsGroup(title = stringResource(R.string.lock_delay_title), first = true, modifier = Modifier.selectableGroup()) {
-                for ((ms, label) in Delays) ChoiceRow(title = stringResource(label), selected = lock.delayMs == ms, onClick = { actions.setLockDelay(ms) })
-            }
-        }
-        item(key = "screen-off") {
-            SettingsGroup {
-                SwitchRow(title = stringResource(R.string.lock_screen_off), checked = lock.lockOnScreenOff, onCheckedChange = actions::setLockOnScreenOff)
-            }
-        }
-        item(key = "now") {
-            SettingsGroup { ArrowRow(title = stringResource(R.string.lock_now), icon = Icons.Outlined.Lock, onClick = actions::lockNow) }
-        }
+fun LockGroup(lock: LockSettings, actions: PrivacyActions) {
+    SettingsGroup(title = stringResource(R.string.lock_delay_title), modifier = Modifier.selectableGroup()) {
+        for ((ms, label) in Delays) ChoiceRow(title = stringResource(label), selected = lock.delayMs == ms, onClick = { actions.setLockDelay(ms) })
+        SwitchRow(title = stringResource(R.string.lock_screen_off), checked = lock.lockOnScreenOff, onCheckedChange = actions::setLockOnScreenOff)
     }
 }

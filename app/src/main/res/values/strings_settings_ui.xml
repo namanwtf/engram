@@ -20,11 +20,9 @@
     <string name="audit_extra_was_used">Kept on, as you used it before</string>
     <string name="audit_extra_was_unused">Off, as it was not used before</string>
 
-    <!-- Privacy and lock (D303) -->
+    <!-- Lock and security (D423; Privacy and lock of D303 before) -->
     <string name="privacy_lock_now">Lock Engram now</string>
-    <string name="privacy_lock_row_body">When Engram locks, and the screen lock it asks for</string>
     <string name="settings_calls_places">Calls and places</string>
-    <string name="settings_lock">Lock</string>
 
     <string name="ui_more_for">More for %1$s</string>
     <string name="calls_places_off">Off. Switch it on in Sources.</string>
@@ -47,4 +45,43 @@
     <string name="access_recent">Recent reads</string>
     <string name="access_recent_none">No app or AI has read anything yet.</string>
     <string name="access_full_log">Full activity log</string>
+
+    <!-- Lock and security, Forget by date, About (D423) -->
+    <string name="settings_security">Lock and security</string>
+    <string name="security_screens">Screenshots and recent apps</string>
+    <string name="forget_dates">Forget by date</string>
+    <string name="forget_dates_body">Everything Engram kept on these days goes: notes, screenshots, voice notes, messages, calendar events, calls and places. Both days are included in full, by this phone’s clock.</string>
+    <string name="forget_dates_from">From</string>
+    <string name="forget_dates_to">To</string>
+    <string name="forget_dates_beginning">The beginning</string>
+    <string name="forget_dates_today">Today</string>
+    <string name="forget_dates_counting">Counting…</string>
+    <plurals name="forget_dates_count">
+        <item quantity="one">%d thing was kept on these days.</item>
+        <item quantity="other">%d things were kept on these days.</item>
+    </plurals>
+    <string name="forget_dates_none">Nothing was kept on these days.</string>
+    <plurals name="forget_dates_go">
+        <item quantity="one">Forget this %d thing</item>
+        <item quantity="other">Forget these %d things</item>
+    </plurals>
+    <plurals name="forget_dates_title">
+        <item quantity="one">Forget %d thing?</item>
+        <item quantity="other">Forget %d things?</item>
+    </plurals>
+    <string name="forget_dates_confirm">Everything Engram kept from %1$s to %2$s goes, with its pictures, voice and what was found in it. This cannot be undone. A backup made before still holds it.</string>
+    <string name="forget_dates_pick_from">Forget from</string>
+    <string name="forget_dates_pick_to">Forget up to</string>
+    <string name="forget_dates_previous_month">Previous month</string>
+    <string name="forget_dates_next_month">Next month</string>
+    <string name="settings_about">About</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_cosmos">Part of the Cosmos suite, with Atom, Orbit, Kaon and Valence.</string>
+    <string name="about_license">Licence</string>
+    <string name="about_license_body">Engram is free software: you may use, study, share and change it under the GNU General Public License, version 3 (GPL-3.0). It comes with no warranty.</string>
+    <string name="about_license_read">Read the licence</string>
+    <string name="about_source">Source code</string>
+    <string name="about_source_body">Every line of Engram is public. Links open in your browser; Engram itself has no internet permission.</string>
+    <string name="about_notices">Open-source parts</string>
+    <string name="about_notices_body">Files you import for reading text and voice carry their own licences, listed where you import them.</string>
 </resources>

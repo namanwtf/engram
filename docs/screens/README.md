@@ -42,14 +42,20 @@ the page should show under a band. The clock is fixed (Friday 11 December 2026, 
 | Settings, Sources at the bottom: notification apps, calendars, Calls and places, Keep Engram running (phone only) | `settings-sources-lower-*` |
 | Settings, Sources on a new memory: every source off, nothing stopped, nothing waiting | `settings-sources-empty-*` |
 | Settings, Sources at the largest font size (200 %, phone only) | `settings-sources-font-200-*` |
-| Settings, Privacy and lock: lock now, lock, hide in screenshots, the quiet numbers | `settings-privacy-*` |
-| Settings, Lock | `settings-lock-*` |
+| Settings, Lock and security (D423): lock now, when it locks (the Lock page folded in), hide in screenshots | `settings-security-*` |
+| Settings, Lock and security lower down: the quiet numbers, where the key is kept, the promise (phone only) | `settings-security-lower-*` |
 | Settings, Apps and AIs (D422): a request waiting, an app allowed with its switches, how much it read, Cut off this app | `settings-access-*` |
 | Settings, Apps and AIs lower down: Atom's AI with its switches, the newest reads and Full activity log (phone only) | `settings-access-lower-*` |
 | Settings, Apps and AIs with no app allowed, Atom not installed, nothing read | `settings-access-empty-*` |
 | Settings, Apps and AIs at the most an app and Atom can be given: sensitive reads and writes allowed, cloud allowed (phone only) | `settings-access-sensitive-*` |
 | Settings, Activity log | `settings-activity-*` |
-| Settings, Forget | `settings-forget-*` |
+| Settings, Forget (plan screen 7): a source, by date, everything, the vault | `settings-forget-*` |
+| Settings, Forget by date (D423): November chosen, 214 things kept in it, the red row | `settings-forget-dates-*` |
+| Settings, Forget by date with nothing kept on the days chosen (phone only) | `settings-forget-dates-none-*` |
+| Settings, Forget by date, the day picker of "From" (November, the 1st picked; the days after "To" cannot be picked) | `settings-forget-dates-picker-*` |
+| Settings, Forget by date, the question with the number that goes and the two days | `settings-forget-dates-confirm-*` |
+| Settings, About (D423): version, the Cosmos suite, the licence and the source code | `settings-about-*` |
+| Settings, About lower down: the open-source parts and their licences (phone only) | `settings-about-lower-*` |
 | Settings, Calls and places (places paused) | `settings-calls-places-*` |
 | Keep Engram running (from Sources, and from Memory's suggestion when the phone stopped Engram) | `settings-running-*` |
 | Settings, AI and reading: Atom ready on this phone, Use Atom's AI on, text in pictures ready, voice needs its files (phone and unfolded) | `settings-ai-reading-ready-*` |

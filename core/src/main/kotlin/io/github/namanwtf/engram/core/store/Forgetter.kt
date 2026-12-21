@@ -73,6 +73,30 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
         r
     }
 
+    /**
+     * How many items were kept from [from] (included) until [until] (not included), by the time each was kept (`created_at`, epoch ms):
+     * the number Forget by date says before it asks (D423). Only rows are counted; nothing is opened or read.
+     */
+    fun countKeptBetween(from: Long, until: Long): Int = synchronized(store.lock) {
+        if (until <= from) 0 else db.count("SELECT COUNT(*) FROM items WHERE created_at >= ? AND created_at < ?", listOf(from, until)).toInt()
+    }
+
+    /**
+     * Forgets every item kept from [from] (included) until [until] (not included), as [countKeptBetween] counts them (D423): each goes
+     * through [forgetItems], as if forgotten on its own page, so everything made from it goes too, the rows older versions kept for it
+     * among them (D421), a calendar instance leaves its tombstone so the calendar does not bring it back, and the file is compacted.
+     * Only ids are read to choose them. A forget that finds nothing is still written in the audit log, as for a source.
+     */
+    fun forgetKeptBetween(from: Long, until: Long): ForgetReport = synchronized(store.lock) {
+        val ids = if (until <= from) emptyList()
+        else db.query("SELECT id FROM items WHERE created_at >= ? AND created_at < ? ORDER BY created_at", listOf(from, until)) { it.getString(0) }
+        if (ids.isEmpty()) {
+            store.audit.log("user", "forget", DATES, DATES, 0)
+            return ForgetReport(0, 0)
+        }
+        forgetItems(ids, DATES)
+    }
+
     /** How many items [forgetEntity] with `withItems` forgets: the number "Forget this person" says on its switch (D341). */
     fun countItemsOf(entityId: String): Int = synchronized(store.lock) { itemsOf(entityId).size }
 
@@ -304,6 +328,9 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
          * The id an older version gave the loop of a promise, as its mark is keyed: the side ("mine" or "theirs"), the memory, and the
          * first 8 bytes of the SHA-256 of the direction and the words, in hex. Kept exactly, so a mark on it is found to be forgotten.
          */
+        /** What a forget by date is written as in the audit log (its `data_class` and detail): never the dates themselves. */
+        const val DATES = "dates"
+
         internal fun promiseMarkId(itemId: String, direction: String, what: String): String {
             val side = if (direction == "mine") "mine" else "theirs"
             val hash = MessageDigest.getInstance("SHA-256").digest((direction + "\n" + what).toByteArray(Charsets.UTF_8)).take(8).joinToString("") { "%02x".format(it) }

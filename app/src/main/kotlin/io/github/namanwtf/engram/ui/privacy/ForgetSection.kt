@@ -35,12 +35,15 @@ private val ForgettableSources = listOf(
 )
 
 /**
- * Forget, the way out (D224): a whole source, everything, or the memory itself. Single items and people are forgotten on their own
+ * Forget, the way out (plan screen 7, D224, D423): a whole source, the things kept between two days (its own page), everything, or the
+ * memory itself. Single items and people are forgotten on their own
  * pages. The questions are the same as before, in calm dialogs: one tap to confirm for a source, the typed words for the rest.
  * [after]: what follows the rows (the offer to delete backups made before "forget everything", D134).
  */
 @Composable
-fun ForgetPage(state: PrivacyState, actions: PrivacyActions, onBack: (() -> Unit)?, after: @Composable () -> Unit = {}) {
+fun ForgetPage(
+    state: PrivacyState, actions: PrivacyActions, onBack: (() -> Unit)?, onOpenDates: () -> Unit = {}, after: @Composable () -> Unit = {},
+) {
     var dialog by rememberSaveable { mutableStateOf(ForgetDialog.NONE.name) }
     var source by rememberSaveable { mutableStateOf<String?>(null) }
     val current = ForgetDialog.valueOf(dialog)
@@ -59,6 +62,7 @@ fun ForgetPage(state: PrivacyState, actions: PrivacyActions, onBack: (() -> Unit
         item(key = "source") {
             SettingsGroup(first = !state.compactionPending, footer = stringResource(R.string.forget_body)) {
                 ArrowRow(title = stringResource(R.string.forget_source), onClick = { dialog = ForgetDialog.PICK_SOURCE.name })
+                ArrowRow(title = stringResource(R.string.forget_dates), onClick = onOpenDates)
             }
         }
         item(key = "everything") {

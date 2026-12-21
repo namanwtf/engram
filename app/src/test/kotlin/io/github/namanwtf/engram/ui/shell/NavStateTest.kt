@@ -164,6 +164,14 @@ class NavStateTest {
         assertEquals(false, n.back())
     }
 
+    @Test fun aPlaceSavedOnTheLockPageComesBackOnLockAndSecurity() {
+        // D423: the Lock page folded into Lock and security, which keeps the old page's saved name, PRIVACY
+        assertEquals(Detail.Settings(SettingsPage.PRIVACY), decodeDetail("s:LOCK"))
+        assertEquals(listOf<Detail>(Detail.Settings(SettingsPage.PRIVACY)), restore(listOf("SETTINGS", "s:LOCK"))!!.stack.toList())
+        assertEquals(Detail.Settings(SettingsPage.FORGET_DATES), decodeDetail("s:FORGET_DATES"))
+        assertEquals(Detail.Settings(SettingsPage.ABOUT), decodeDetail("s:ABOUT"))
+    }
+
     @Test fun settingsPagesRoundTripAndOpenFromAnywhere() {
         for (p in SettingsPage.entries) {
             val back = restore(save(NavState(Dest.SETTINGS, listOf(Detail.Settings(p)))))!!

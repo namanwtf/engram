@@ -240,8 +240,7 @@
     <string name="lock_delay_5m">After 5 minutes</string>
     <string name="lock_delay_15m">After 15 minutes</string>
     <string name="lock_screen_off">Lock when the screen turns off</string>
-    <string name="lock_now">Lock now</string>
-    <string name="forget_body">To forget one memory or one person, open it and choose Forget. Here you can forget a whole source or everything.</string>
+    <string name="forget_body">To forget one memory or one person, open it and choose Forget. Here you can forget a whole source, the days you choose, or everything.</string>
     <string name="forget_source">Forget everything from a source</string>
     <string name="forget_source_title">Forget everything from %1$s?</string>
     <string name="forget_source_body">Every memory that came from this source is deleted from this phone. This cannot be undone.</string>

@@ -17,7 +17,7 @@
     <string name="link_unknown_caller">Engram could not tell which app is asking, so it cannot show you a request.</string>
     <string name="link_close">Close</string>
     <string name="link_already">This app is already allowed to do this.</string>
-    <string name="link_change_note">You can turn this off again in Settings, Privacy.</string>
+    <string name="link_change_note">You can turn this off again in Settings, Apps and AIs.</string>
     <string name="link_class_general">Read general notes and facts</string>
     <string name="link_class_personal">Read personal items (messages, bookings, people)</string>
     <string name="link_class_sensitive">Read sensitive items (health, money, ID numbers)</string>

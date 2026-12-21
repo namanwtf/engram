@@ -11,7 +11,8 @@ import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Key
-import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Shield
@@ -61,14 +62,21 @@ enum class SettingsPage(val titleRes: Int, val icon: ImageVector, val listed: Bo
     /** The reading files (D374): from the Reading row of AI and reading, and from a health problem, until reading is built in. */
     MODELS(R.string.reading_files, Icons.Outlined.Memory, listed = false),
     BACKUP(R.string.settings_backup, Icons.Outlined.Key),
-    /** "Privacy and lock" (D303): lock now, the lock's page, and whether Engram shows in screenshots. */
-    PRIVACY(R.string.settings_privacy, Icons.Outlined.Shield),
-    LOCK(R.string.settings_lock, Icons.Outlined.Lock, listed = false),
-    FORGET(R.string.settings_forget, Icons.Outlined.DeleteSweep);
+    /**
+     * Lock and security (D423; "Privacy and lock" of D303 before, saved under its old name): lock now, when it locks (the Lock page
+     * folded in), whether Engram shows in screenshots, and where the key is kept.
+     */
+    PRIVACY(R.string.settings_security, Icons.Outlined.Shield),
+    /** Forget (plan screen 7, D224, D423): a source, the days chosen, everything, or the memory itself. */
+    FORGET(R.string.settings_forget, Icons.Outlined.DeleteSweep),
+    /** Forget by date (D423): from Forget. */
+    FORGET_DATES(R.string.forget_dates, Icons.Outlined.DateRange, listed = false),
+    /** About (D423): the version, the licence, the source code and the open-source parts. */
+    ABOUT(R.string.settings_about, Icons.Outlined.Info);
 
     companion object {
         /** Pages that were folded into another (D422): a saved place on one opens the page it is part of now. */
-        private val FOLDED = mapOf("SCREENSHOTS" to SOURCES)
+        private val FOLDED = mapOf("SCREENSHOTS" to SOURCES, "LOCK" to PRIVACY)
 
         /** The page saved under [name], or the page it was folded into; null for a page that is gone (an extra, What matters, D420). */
         fun parse(name: String): SettingsPage? = entries.firstOrNull { it.name == name } ?: FOLDED[name]
@@ -76,20 +84,22 @@ enum class SettingsPage(val titleRes: Int, val icon: ImageVector, val listed: Bo
 }
 
 /**
- * The groups of the list, in order (D422, after D303): your memory (what Engram keeps, and who can read it), AI, Safety, and Forget
- * alone, in red. Six rows; Calls and places, "Keep Engram running", the activity log and the lock are one level down.
+ * The groups of the list, in order (D423, after D422 and D303): your memory (what Engram keeps, and who can read it), AI, Safety
+ * (Backup, Lock and security), Forget alone, in red, and About. Seven rows; Calls and places, "Keep Engram running", the activity log,
+ * the reading files and Forget by date are one level down.
  */
 internal val SettingsGroups: List<Pair<Int?, List<SettingsPage>>> = listOf(
     R.string.settings_group_memory to listOf(SettingsPage.SOURCES, SettingsPage.LINK),
     R.string.settings_group_ai to listOf(SettingsPage.AI_READING),
     R.string.settings_group_safety to listOf(SettingsPage.BACKUP, SettingsPage.PRIVACY),
     null to listOf(SettingsPage.FORGET),
+    null to listOf(SettingsPage.ABOUT),
 )
 
 /**
  * Settings, reached from the gear on Memory (D420): a large title, Engram's monogram (never a photo) with "Only on this phone", then
  * groups of rows, each opening its page, and the promise at the foot. [selected]: the page open beside
- * the list on a wide screen. "Lock Engram now" is on the page "Privacy and lock" (D303).
+ * the list on a wide screen. "Lock Engram now" is on Lock and security (D303, D423).
  */
 @Composable
 fun SettingsList(selected: SettingsPage?, onOpen: (SettingsPage) -> Unit, onBack: (() -> Unit)?) {
@@ -126,7 +136,8 @@ fun SettingsPageScreen(page: SettingsPage, models: SessionModels, onBack: (() ->
         SettingsPage.AI_READING -> AiReadingScreen(models.ai, models.controller.models, onBack, onOpenPage)
         SettingsPage.MODELS -> ModelsScreen(models.controller.models, onBack)
         SettingsPage.CALLS_PLACES -> CallsPlacesScreen(models.local, models.privacy, onBack)
-        SettingsPage.SOURCES, SettingsPage.PRIVACY, SettingsPage.LOCK, SettingsPage.LINK, SettingsPage.ACTIVITY, SettingsPage.FORGET ->
+        SettingsPage.ABOUT -> AboutScreen(models, onBack)
+        SettingsPage.SOURCES, SettingsPage.PRIVACY, SettingsPage.LINK, SettingsPage.ACTIVITY, SettingsPage.FORGET, SettingsPage.FORGET_DATES ->
             PrivacyPages(page, models, onBack, onOpenPage)
     }
 }

@@ -11,7 +11,9 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.captureScreenRoboImage
 import io.github.namanwtf.engram.core.health.HealthProblem
 import io.github.namanwtf.engram.core.setup.MakerPageKind
 import io.github.namanwtf.engram.ui.common.Format
@@ -25,12 +27,15 @@ import io.github.namanwtf.engram.ui.privacy.ForgetPage
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.ui.privacy.AccessAiActions
 import io.github.namanwtf.engram.ui.privacy.AccessPage
-import io.github.namanwtf.engram.ui.privacy.LockPage
+import io.github.namanwtf.engram.ui.privacy.ForgetDatesActions
+import io.github.namanwtf.engram.ui.privacy.ForgetDatesDialog
+import io.github.namanwtf.engram.ui.privacy.ForgetDatesPage
 import io.github.namanwtf.engram.ui.privacy.ModelsActions
 import io.github.namanwtf.engram.ui.privacy.ModelsContent
 import io.github.namanwtf.engram.ui.privacy.PrivacyActions
 import io.github.namanwtf.engram.ui.privacy.PrivacyPage
 import io.github.namanwtf.engram.ui.privacy.SourcesPage
+import io.github.namanwtf.engram.ui.settings.AboutContent
 import io.github.namanwtf.engram.ui.settings.AiReadingContent
 import io.github.namanwtf.engram.core.ai.DigestCounts
 import io.github.namanwtf.engram.ui.settings.SettingsList
@@ -52,11 +57,13 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.time.LocalDate
 
 /**
  * The pictures of Settings' pages and the word-entry pages (redesign part 3), drawn like [ScreensTest]: light and dark on a phone,
  * and on an unfolded phone where Settings shows the list beside the page. Made-up data ([SettingsFakes]); the real stateless screens.
  */
+@OptIn(ExperimentalRoborazziApi::class)
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = Application::class)
@@ -74,7 +81,7 @@ class SettingsScreensTest(private val device: ScreensTest.Device, private val da
     private val phone = listOf(ScreensTest.Device.PHONE)
 
     private fun shoot(
-        name: String, devices: List<ScreensTest.Device> = phone, fontScale: Float = 1f, scrollTo: Int? = null,
+        name: String, devices: List<ScreensTest.Device> = phone, fontScale: Float = 1f, scrollTo: Int? = null, screen: Boolean = false,
         content: @Composable (twoPane: Boolean) -> Unit,
     ) {
         if (device !in devices) return
@@ -93,7 +100,9 @@ class SettingsScreensTest(private val device: ScreensTest.Device, private val da
             rule.waitForIdle()
         }
         val file = File(dir, "$name-${device.name.lowercase()}-${if (dark) "dark" else "light"}.png")
-        rule.onRoot().captureRoboImage(file.path, roborazziOptions = options)
+        // [screen]: a dialog is a window of its own, so the whole screen is taken, dimmed page and all
+        if (screen) captureScreenRoboImage(file.path, roborazziOptions = options)
+        else rule.onRoot().captureRoboImage(file.path, roborazziOptions = options)
     }
 
     /** A page of Settings: alone on a phone, beside the list (with its row selected) on an unfolded phone. */
@@ -167,17 +176,60 @@ class SettingsScreensTest(private val device: ScreensTest.Device, private val da
             aiStatus = AiStatus.Ready(SettingsFakes.atomInfo), aiActions = object : AccessAiActions {}, onOpenActivity = {})
     }
 
-    @Test fun privacy() = shoot("settings-privacy", devices = ScreensTest.Device.entries) { two ->
+    // Lock and security (D423): lock now, when it locks (the Lock page folded in), the screenshot switch; lower down the numbers and the key
+    @Test fun security() = shoot("settings-security", devices = ScreensTest.Device.entries) { two ->
         InSettings(SettingsPage.PRIVACY, two) {
-            PrivacyPage(SettingsFakes.privacy, SettingsFakes.lock, privacyActions, onBack = if (two) null else ({}), onOpenPage = {})
+            PrivacyPage(SettingsFakes.privacy, SettingsFakes.lock, privacyActions, onBack = if (two) null else ({}))
         }
     }
 
-    @Test fun lockSettings() = shoot("settings-lock") { LockPage(SettingsFakes.lock, privacyActions, onBack = {}) }
+    @Test fun securityLower() = shoot("settings-security-lower", scrollTo = R.string.privacy_promise) {
+        PrivacyPage(SettingsFakes.privacy, SettingsFakes.lock, privacyActions, onBack = {})
+    }
 
     @Test fun activity() = shoot("settings-activity") { ActivityPage(SettingsFakes.privacy, onRetry = {}, onBack = {}) }
 
-    @Test fun forget() = shoot("settings-forget") { ForgetPage(SettingsFakes.privacy, privacyActions, onBack = {}) }
+    // Forget (plan screen 7, D423): a source, by date, everything, the memory itself
+    @Test fun forget() = shoot("settings-forget", devices = ScreensTest.Device.entries) { two ->
+        InSettings(SettingsPage.FORGET, two) { ForgetPage(SettingsFakes.privacy, privacyActions, onBack = if (two) null else ({})) }
+    }
+
+    // Forget by date (D423): November chosen, and how many things were kept in it
+    @Test fun forgetDates() = shoot("settings-forget-dates", devices = ScreensTest.Device.entries) { two ->
+        InSettings(SettingsPage.FORGET, two) { ForgetDates(two) }
+    }
+
+    // nothing was kept on the days chosen: no red row to tap
+    @Test fun forgetDatesNone() = shoot("settings-forget-dates-none") {
+        ForgetDatesPage(from = LocalDate.of(2026, 12, 9), to = LocalDate.of(2026, 12, 10), count = 0, today = today, actions = object : ForgetDatesActions {}, onBack = {})
+    }
+
+    // the day picker of "From", on November with the 1st picked; days after "To" cannot be picked
+    @Test fun forgetDatesPicker() = shoot("settings-forget-dates-picker", devices = ScreensTest.Device.entries, screen = true) { two ->
+        InSettings(SettingsPage.FORGET, two) { ForgetDates(two, ForgetDatesDialog.FROM) }
+    }
+
+    // the question, with the number that goes and the two days
+    @Test fun forgetDatesConfirm() = shoot("settings-forget-dates-confirm", devices = ScreensTest.Device.entries, screen = true) { two ->
+        InSettings(SettingsPage.FORGET, two) { ForgetDates(two, ForgetDatesDialog.CONFIRM) }
+    }
+
+    private val today = LocalDate.of(2026, 12, 11)
+
+    @Composable
+    private fun ForgetDates(two: Boolean, dialog: ForgetDatesDialog = ForgetDatesDialog.NONE) = ForgetDatesPage(
+        from = LocalDate.of(2026, 11, 1), to = LocalDate.of(2026, 11, 30), count = 214, today = today,
+        actions = object : ForgetDatesActions {}, onBack = if (two) null else ({}), dialog = dialog,
+    )
+
+    // About (D423): the version, the Cosmos suite, the licence and the source; lower down the open-source parts
+    @Test fun about() = shoot("settings-about", devices = ScreensTest.Device.entries) { two ->
+        InSettings(SettingsPage.ABOUT, two) { AboutContent(version = "0.9.0 (9)", onOpen = {}, onBack = if (two) null else ({})) }
+    }
+
+    @Test fun aboutLower() = shoot("settings-about-lower", scrollTo = R.string.about_notices_body) {
+        AboutContent(version = "0.9.0 (9)", onOpen = {}, onBack = {})
+    }
 
     @Test fun callsPlaces() = shoot("settings-calls-places") {
         CallsPlacesPage(SettingsFakes.callsPlaces, callsOn = false, placesOn = true, actions = object : CallsPlacesActions {}, onBack = {})

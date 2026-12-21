@@ -25,6 +25,8 @@ interface PrivacyActions {
     fun reject(id: String) {}
     fun forgetSource(source: CaptureSource) {}
     fun forgetEverything() {}
+    /** Everything kept from [from] (included) until [until] (not included), as just counted (D423). */
+    fun forgetKeptBetween(from: Long, until: Long) {}
     fun compactNow() {}
     fun deleteVault() {}
     fun retry() {}
@@ -49,6 +51,7 @@ fun PrivacyModel.actions(): PrivacyActions = object : PrivacyActions {
     override fun reject(id: String) = m.reject(id)
     override fun forgetSource(source: CaptureSource) = m.forgetSource(source)
     override fun forgetEverything() = m.forgetEverything()
+    override fun forgetKeptBetween(from: Long, until: Long) = m.forgetKeptBetween(from, until)
     override fun compactNow() = m.compactNow()
     override fun deleteVault() = m.deleteVault()
     override fun retry() = m.retry()

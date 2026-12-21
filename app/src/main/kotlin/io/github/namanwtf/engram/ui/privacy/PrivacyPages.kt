@@ -3,11 +3,12 @@ package io.github.namanwtf.engram.ui.privacy
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -23,6 +24,7 @@ import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.ui.common.ActionRow
 import io.github.namanwtf.engram.ui.common.ArrowRow
 import io.github.namanwtf.engram.ui.common.Footnote
+import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.LazyTitlePage
 import io.github.namanwtf.engram.ui.common.SettingsGroup
 import io.github.namanwtf.engram.ui.common.SwitchRow
@@ -34,8 +36,9 @@ import io.github.namanwtf.engram.ui.settings.loadFailedItem
 import io.github.namanwtf.engram.ui.state.LockSettings
 import io.github.namanwtf.engram.ui.state.PrivacyState
 import io.github.namanwtf.engram.ui.state.SessionModels
+import java.time.LocalDate
 
-/** The Settings pages drawn from the privacy model: Sources, Apps and AIs, Privacy and lock, Lock, Activity log and Forget. */
+/** The Settings pages drawn from the privacy model: Sources, Apps and AIs, Lock and security, Activity log, Forget and Forget by date. */
 @Composable
 fun PrivacyPages(page: SettingsPage, models: SessionModels, onBack: (() -> Unit)?, onOpenPage: (SettingsPage) -> Unit) {
     val privacy = models.privacy
@@ -64,8 +67,7 @@ fun PrivacyPages(page: SettingsPage, models: SessionModels, onBack: (() -> Unit)
             val picker by privacy.launchable.collectAsStateWithLifecycle()
             picker?.let { apps -> AppPicker(apps, state, actions, onClose = privacy::closeAppPicker) }
         }
-        SettingsPage.PRIVACY -> PrivacyPage(state, lock, actions, onBack, onOpenPage)
-        SettingsPage.LOCK -> LockPage(lock, actions, onBack)
+        SettingsPage.PRIVACY -> PrivacyPage(state, lock, actions, onBack)
         SettingsPage.LINK -> {
             val ai by models.ai.settings.collectAsStateWithLifecycle()
             val aiStatus by models.ai.status.collectAsStateWithLifecycle()
@@ -77,9 +79,38 @@ fun PrivacyPages(page: SettingsPage, models: SessionModels, onBack: (() -> Unit)
         }
         SettingsPage.ACTIVITY -> ActivityPage(state, actions::retry, onBack)
         // after "forget everything": the backups made before it still hold what was forgotten (D134)
-        SettingsPage.FORGET -> ForgetPage(state, actions, onBack) { DeleteOldBackupsOffer(models.autoBackup) }
+        SettingsPage.FORGET -> ForgetPage(state, actions, onBack, onOpenDates = { onOpenPage(SettingsPage.FORGET_DATES) }) {
+            DeleteOldBackupsOffer(models.autoBackup)
+        }
+        SettingsPage.FORGET_DATES -> ForgetDatesScreen(models, state, actions, onBack)
         else -> Unit
     }
+}
+
+/**
+ * Forget by date in the app (D423): the two days are kept as day numbers (no time of day), the count is made again whenever they or
+ * the memory change, and the forget uses the very range that was counted, so the number in the question is the number that goes.
+ */
+@Composable
+private fun ForgetDatesScreen(models: SessionModels, state: PrivacyState, actions: PrivacyActions, onBack: (() -> Unit)?) {
+    val today = LocalDate.now(Format.clock)
+    var fromDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    var toDay by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
+    val from = fromDay?.let(LocalDate::ofEpochDay)
+    val to = LocalDate.ofEpochDay(minOf(toDay, today.toEpochDay()))
+    var counted by remember { mutableStateOf<Pair<Pair<Long, Long>, Int?>?>(null) }
+    LaunchedEffect(fromDay, toDay, state) {
+        val range = keptRange(from, to, Format.clock.zone, Format.clock.millis())
+        counted = range to models.privacy.countKeptBetween(range.first, range.second)
+    }
+    ForgetDatesPage(
+        from = from, to = to, count = counted?.second, today = today, onBack = onBack, failed = state.failed, onRetry = actions::retry,
+        actions = object : ForgetDatesActions {
+            override fun pickFrom(day: LocalDate?) { fromDay = day?.toEpochDay() }
+            override fun pickTo(day: LocalDate) { toDay = day.toEpochDay() }
+            override fun forget() { counted?.first?.let { (f, u) -> actions.forgetKeptBetween(f, u) } }
+        },
+    )
 }
 
 /** The health buttons of Sources in the app: the same taps as the problem on Memory (D420). */
@@ -107,27 +138,23 @@ private fun accessAiActions(models: SessionModels, onOpenPage: (SettingsPage) ->
 }
 
 /**
- * Privacy and lock (D303, D422): lock Engram now and the lock's page; then whether Engram shows in screenshots and recent apps (D101),
- * the counts that hold Engram to staying quiet, and at the foot where the key is kept and the promise. The other apps and the activity
- * log moved to Apps and AIs (D422); Atom's AI has its own page, AI and reading (D370).
+ * Lock and security (D423; Privacy and lock of D303 and D422 before): lock Engram now; when it locks after it is left, and on screen off
+ * (the Lock page folded in); whether Engram shows in screenshots and recent apps (D101); the counts that hold Engram to staying quiet;
+ * and at the foot where the key is kept and the promise. The other apps and the activity log are on Apps and AIs (D422), Atom's AI on
+ * AI and reading (D370).
  */
 @Composable
-fun PrivacyPage(
-    state: PrivacyState, lock: LockSettings, actions: PrivacyActions, onBack: (() -> Unit)?, onOpenPage: (SettingsPage) -> Unit,
-) {
-    LazyTitlePage(title = stringResource(R.string.settings_privacy), onBack = onBack) {
+fun PrivacyPage(state: PrivacyState, lock: LockSettings, actions: PrivacyActions, onBack: (() -> Unit)?) {
+    LazyTitlePage(title = stringResource(R.string.settings_security), onBack = onBack) {
         loadFailedItem(state.failed, actions::retry)
-        item(key = "lock") {
-            SettingsGroup(first = true) {
+        item(key = "lock-now") {
+            SettingsGroup(first = !state.failed) {
                 ActionRow(title = stringResource(R.string.privacy_lock_now), icon = Icons.Outlined.Lock, onClick = actions::lockNow)
-                ArrowRow(
-                    title = stringResource(R.string.settings_lock), summary = stringResource(R.string.privacy_lock_row_body),
-                    icon = Icons.Outlined.Timer, onClick = { onOpenPage(SettingsPage.LOCK) },
-                )
             }
         }
+        item(key = "lock") { LockGroup(lock, actions) }
         item(key = "screens") {
-            SettingsGroup {
+            SettingsGroup(title = stringResource(R.string.security_screens)) {
                 SwitchRow(
                     title = stringResource(R.string.privacy_hide_screens), checked = lock.hideInScreenshots, onCheckedChange = actions::setHideInScreenshots,
                     summary = stringResource(R.string.privacy_hide_screens_body),

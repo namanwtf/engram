@@ -43,8 +43,8 @@
         <item quantity="other">%d screenshots wait for their text. They are read the next time the phone charges while Engram is open, or now.</item>
     </plurals>
     <plurals name="shots_waiting_models">
-        <item quantity="one">%d screenshot waits for its text. Import the text-reading models in Settings, Models to read it.</item>
-        <item quantity="other">%d screenshots wait for their text. Import the text-reading models in Settings, Models to read them.</item>
+        <item quantity="one">%d screenshot waits for its text. Import the text-reading models in Settings, AI and reading to read it.</item>
+        <item quantity="other">%d screenshots wait for their text. Import the text-reading models in Settings, AI and reading to read them.</item>
     </plurals>
 
     <!-- the item screen (D190, D193) -->

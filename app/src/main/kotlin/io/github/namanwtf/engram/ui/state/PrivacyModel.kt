@@ -258,6 +258,17 @@ class PrivacyModel(private val c: AppController, private val scope: CoroutineSco
         }
     }
 
+    /** How many things were kept from [from] until [until] (Forget by date, D423); null while locked or when it could not be read. */
+    suspend fun countKeptBetween(from: Long, until: Long): Int? = c.store { forgetter.countKeptBetween(from, until) }
+
+    /**
+     * Forgets what was kept from [from] until [until], the range just counted (D423): item by item through the forgetter, as on each
+     * item's page. Nothing is purged from the inbox: the memory is open, so nothing waits there, and what arrives now is after [until].
+     */
+    fun forgetKeptBetween(from: Long, until: Long) {
+        scope.launch { c.changeAndSay(R.string.msg_forgotten, R.string.msg_forget_failed) { forgetter.forgetKeptBetween(from, until) } }
+    }
+
     fun forgetEverything() {
         scope.launch {
             if (!purgeInbox(null)) { c.message(R.string.msg_forget_failed); return@launch }

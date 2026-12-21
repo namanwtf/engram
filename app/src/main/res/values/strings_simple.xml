@@ -42,7 +42,6 @@
     <string name="settings_title">Settings</string>
     <string name="settings_sources">Sources</string>
     <string name="settings_backup">Backup</string>
-    <string name="settings_privacy">Privacy and lock</string>
     <string name="settings_forget">Forget</string>
     <string name="privacy_hide_screens">Hide Engram in screenshots and recent apps</string>
     <string name="privacy_hide_screens_body">Off unless you turn it on, so you can take a screenshot of Engram to share. When on, screenshots and screen recordings of Engram come out blank, and the recent apps view shows no picture of it.</string>
