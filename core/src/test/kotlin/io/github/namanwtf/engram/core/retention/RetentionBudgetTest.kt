@@ -108,6 +108,54 @@ class RetentionBudgetTest {
         assertEquals(80_000, ran.heldBytes)
     }
 
+    private fun RetentionFixture.resize(id: String, size: Long) =
+        db.execute("UPDATE attachments SET size = ? WHERE item_id = ? AND kind = 'image'", listOf(size, id))
+
+    @Test fun atTheRunAMemoryExactlyAtTheBudgetLosesNothingForSpace() {
+        val r = RetentionFixture()
+        val (d30, d20, _) = r.young(30, 20, 10)
+        val plan = r.plan(r.small)
+        assertEquals(listOf(d30), plan.candidates.map { it.itemId }, "120 000 → 80 000")
+        // meanwhile one original shrinks: 40 000 + 20 000 + 40 000 = 100 000, exactly the budget, not past it
+        r.resize(d20, 20_000)
+        val ran = r.retention.run(plan, r.now, r.small)
+        assertEquals(100_000, ran.heldBytes)
+        assertEquals(emptyList(), ran.candidates)
+        assertFalse(ran.budgetUnmet)
+    }
+
+    @Test fun atTheRunReachingTheFloorExactlyIsEnough() {
+        val r = RetentionFixture()
+        val (d30, d20, _) = r.young(30, 20, 10)
+        val plan = r.plan(r.small)
+        assertEquals(listOf(d30), plan.candidates.map { it.itemId })
+        // meanwhile one original grows: 130 000, and the oldest's 40 000 leaves 90 000, exactly the floor: it still goes
+        r.resize(d20, 50_000)
+        val ran = r.retention.run(plan, r.now, r.small)
+        assertEquals(130_000, ran.heldBytes)
+        assertEquals(listOf(d30), ran.candidates.map { it.itemId })
+        assertFalse(ran.budgetUnmet)
+    }
+
+    @Test fun theRunCountsWhatTheOriginalsTakeAtTheRun() {
+        val r = RetentionFixture()
+        val old = r.ready(daysAgo = 120.0)
+        val plan = r.plan()
+        assertEquals(40_000, plan.candidates.single().bytes)
+        r.resize(old, 35_000)
+        val ran = r.retention.run(plan, r.now)
+        assertEquals(RetentionCandidate(old, plan.candidates.single().createdAt, 35_000, 1, byBudget = false), ran.candidates.single())
+        assertEquals(35_000, ran.bytes)
+    }
+
+    @Test fun aRunRefusesANoteTwice() {
+        val r = RetentionFixture()
+        r.ready(daysAgo = 120.0)
+        val plan = r.plan()
+        val twice = plan.copy(candidates = plan.candidates + plan.candidates.single().copy(byBudget = true))
+        kotlin.test.assertFailsWith<IllegalArgumentException> { r.retention.run(twice, r.now) }
+    }
+
     @Test fun oldestFirstAndTiesByNote() {
         val r = RetentionFixture()
         val a = r.ready(daysAgo = 200.0)

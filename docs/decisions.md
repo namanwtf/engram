@@ -3884,7 +3884,10 @@ video permission and was put after this; it takes the next free number when it l
   5. *Link back*: an `origins` row (D426). Notes that live in Engram (a voice note recorded here, a photo added by hand) have
      none, so they keep their originals.
   6. *Checked*: Atom's digest of the words the note holds now (a digest made from other words is dropped, D350), or the
-     person's own title or summary.
+     person's own summary (not blank). Never a title: `items.title` can come from outside at capture (a share's subject, a
+     notification's title, a Cosmos Link caller's `title`), so it says nothing about whether anyone read the note. The summary
+     is written only by the Note screen's edit (`updateItem`) or restored from the person's own backup; no capture, share,
+     notification or Link call sets it.
   7. *Nothing still due*: no open to-do, no open or snoozed card, no due time from now on, no date found in it from now on
      (a booking, an event, a deadline) that the person did not reject.
   8. *Age*: created at or before now less the window (3 calendar months in the store's time zone; 6 is the other choice).
@@ -3894,8 +3897,9 @@ video permission and was put after this; it takes the next free number when it l
   skipped, never another check.
 - **One path, checked again at the delete.** `Retention.run` is the only path that deletes. Under the store's lock and in one
   transaction it asks every planned note's checks again (`failing`, the same SQL; the age not for the budget's notes), counts
-  only those that still pass, and takes the budget's notes only all together and only while they are still needed. In this
-  build it refuses anything but a dry run (`require(dryRun)`): it writes nothing.
+  only those that still pass, with the sizes their originals have then, and takes the budget's notes only all together and
+  only while they are still needed (past the budget, not at it; reaching the floor exactly is enough). It refuses a report
+  that names a note twice. In this build it refuses anything but a dry run (`require(dryRun)`): it writes nothing.
 - **The delete it is built for has two steps** (not reached): in the run's transaction, each file's name goes into a journal in
   `meta` (`retention_pending:<file>`, never exported) and its attachment row with its wrapped key is deleted; after the commit
   the files go and their journal lines are cleared. `Retention.sweep`, after each unlock on the worker after the backfills,
@@ -3911,7 +3915,9 @@ video permission and was put after this; it takes the next free number when it l
   file).
 Pictures: new `settings-sources-originals-*` (phone). Tests: `RetentionChecksTest` (each check alone, a case for every part,
 the window to the millisecond, each check asked again at the run, the note as a unit, files Engram cannot read, notes with no
-original, a recording's transcript as its preview), `RetentionBudgetTest` (oldest first to the floor, the window first, the
-floor's edge, too few qualify and none goes, only the age skipped, all or none at the run), `RetentionDryRunTest` (nothing
+original, a recording's transcript as its preview, a title from outside never checks, every recording transcribed, the window's
+end in the phone's zone at a month's end), `RetentionBudgetTest` (oldest first to the floor, the window first, the floor's
+edge, too few qualify and none goes, only the age skipped, all or none at the run, exactly at the budget and exactly at the
+floor at the run, sizes read again at the run, a note twice refused), `RetentionDryRunTest` (nothing
 changes, a real delete refused, the sweep only reports, Link shows nothing), `RetentionRandomTest` (60 random stores: every
 would-delete note passes every check as the store and a Kotlin oracle read it, and the plan is the oracle's).

@@ -3,6 +3,8 @@ package io.github.namanwtf.engram.core.retention
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewAttachment
+import io.github.namanwtf.engram.core.store.CaptureResult
+import io.github.namanwtf.engram.core.model.NewCapture
 import io.github.namanwtf.engram.core.model.UserState
 import io.github.namanwtf.engram.core.retention.RetentionCheck.ACTIVE_NOT_PINNED_NOT_KEPT
 import io.github.namanwtf.engram.core.retention.RetentionCheck.AGE
@@ -48,6 +50,8 @@ class RetentionChecksTest {
         Case("preview file gone", PREVIEW) { r -> r.ready().also { r.s.blobs.delete(r.thumbBlob(it)) } },
         Case("no way back", LINK_BACK) { r -> r.ready().also { r.db.execute("DELETE FROM origins WHERE item_id = ?", listOf(it)) } },
         Case("not checked", CHECKED) { r -> r.s.shot(120.0, "a receipt from the shop").also { r.settle(it) } },
+        Case("only a title", CHECKED) { r -> r.s.shot(120.0, "a receipt from the shop").also { r.store.updateItem(it, title = "Shop"); r.settle(it) } },
+        Case("a blank summary", CHECKED) { r -> r.s.shot(120.0, "a receipt from the shop").also { r.db.execute("UPDATE items SET summary = ' \n' WHERE id = ?", listOf(it)); r.settle(it) } },
         Case("an open promise", NOTHING_DUE) { r -> r.ready(text = "I will send the deck by mail") },
         Case("an open card", NOTHING_DUE) { r -> r.ready().also { r.card(it) } },
         Case("a snoozed card", NOTHING_DUE) { r -> r.ready().also { r.card(it, "snoozed") } },
@@ -102,7 +106,6 @@ class RetentionChecksTest {
 
     @Test fun whatEachCheckLetsThrough() {
         val r = RetentionFixture()
-        val titled = r.s.shot(120.0, "a receipt from the shop").also { r.store.updateItem(it, title = "Shop"); r.settle(it) }
         val summed = r.s.shot(120.0, "a receipt from the shop").also { r.store.updateItem(it, summary = "From the shop"); r.settle(it) }
         val pastDue = r.ready().also { r.store.updateItem(it, dueAt = r.now - DAY); r.settle(it) }
         val pastDate = r.ready(text = "PAST sale ended")
@@ -123,7 +126,7 @@ class RetentionChecksTest {
             r.db.execute("UPDATE commitments SET state = 'done' WHERE item_id = ?", listOf(id))
             r.db.execute("UPDATE cards SET state = 'done' WHERE item_id = ?", listOf(id))
         }
-        val all = listOf(titled, summed, pastDue, pastDate, dateJustGone, undated, rejected, closedCard, unkept, bigPreview, failedJob, voice, doneTodo)
+        val all = listOf(summed, pastDue, pastDate, dateJustGone, undated, rejected, closedCard, unkept, bigPreview, failedJob, voice, doneTodo)
         for (id in all) assertEquals(emptySet(), r.failing(id), id)
         assertEquals(all.toSet(), r.planned().toSet())
     }
@@ -197,7 +200,7 @@ class RetentionChecksTest {
         for (id in listOf(pdf, video)) assertEquals(setOf(DONE, MEANING_KEPT), r.failing(id))
         val shared = r.f.note("", source = CaptureSource.SHARE, kind = ItemKind.OTHER, createdAt = r.now - 120 * DAY,
             attachments = listOf(NewAttachment("file", "application/pdf", ByteArray(5_000))))
-        r.store.updateItem(shared, title = "Lease"); r.settle(shared)
+        r.store.updateItem(shared, summary = "The lease"); r.settle(shared)
         assertTrue(DONE in r.failing(shared))
         assertEquals(emptyList(), r.planned())
         assertEquals(emptyList(), r.planned(RetentionPolicy(budgetBytes = 1, floorPercent = 1)))
@@ -213,6 +216,52 @@ class RetentionChecksTest {
         assertEquals(setOf(PREVIEW, LINK_BACK), r.failing(photo(CaptureSource.MANUAL)))
         assertEquals(setOf(PREVIEW), r.failing(photo(CaptureSource.SHARE)))
         assertEquals(emptyList(), r.planned())
+    }
+
+    @Test fun aTitleFromOutsideIsNotACheck() {
+        val r = RetentionFixture()
+        // a photo shared in with the sharing app's subject as its title: read, nothing waiting, no digest, no summary, old enough
+        val shared = r.f.store.capture(NewCapture(CaptureSource.SHARE, ItemKind.PHOTO, "", "Shared from Gallery", r.now - 120 * DAY,
+            attachments = listOf(NewAttachment("image", "image/png", r.s.image())))).let { (it as CaptureResult.Stored).itemId }
+        r.s.read(shared, "a receipt from the shop")
+        r.settle(shared)
+        assertEquals("Shared from Gallery", r.store.getItem(shared)!!.title)
+        assertEquals(null, r.store.digests.get(shared))
+        assertTrue(CHECKED in r.failing(shared), "a title nobody wrote here checks nothing")
+        // even with its preview there (as when previews come for shared photos), it keeps its original: only CHECKED stops it
+        r.db.execute(
+            "INSERT INTO attachments(id, item_id, kind, mime, size, blob_name, wrapped_key, created_at) VALUES('t-shared', ?, 'thumb', 'image/webp', 9000, 'tshared', ?, 1)",
+            listOf(shared, ByteArray(1)),
+        )
+        r.s.blobs.write("tshared", byteArrayOf(1).inputStream())
+        assertEquals(setOf(CHECKED), r.failing(shared))
+        assertEquals(emptyList(), r.planned())
+        assertEquals(emptyList(), r.planned(RetentionPolicy(budgetBytes = 1, floorPercent = 1)), "nor for space")
+        // a notification's title and a Cosmos Link caller's title are the same column: only the digest or the person's summary count
+        r.store.updateItem(shared, summary = "The shop's receipt")
+        r.settle(shared)
+        assertEquals(emptySet(), r.failing(shared))
+    }
+
+    @Test fun everyRecordingOfANoteMustBeTranscribed() {
+        val r = RetentionFixture()
+        val two = r.f.note("", source = CaptureSource.SHARE, kind = ItemKind.VOICE, createdAt = r.now - 120 * DAY,
+            attachments = listOf(NewAttachment("audio", "audio/ogg", ByteArray(1_000) { 1 }), NewAttachment("audio", "audio/ogg", ByteArray(2_000) { 2 })))
+        val first = r.store.getItem(two)!!.attachments.first { it.kind == "audio" }.id
+        r.store.setTranscript(two, first, "call the plumber about the leak", "asr", "en", 0.9f)
+        r.checked(two)
+        // one transcript per note, of the first recording: the second was never transcribed
+        assertEquals(setOf(DONE), r.failing(two))
+        assertEquals(emptyList(), r.planned())
+    }
+
+    @Test fun theWindowEndsAtTheSameTimeOfDayInThePhonesZoneAtAMonthsEnd() {
+        val r = RetentionFixture()
+        val zone = r.f.zone
+        // 31 May, 02:00 in India (30 May in UTC): three months back is 28 February (no 31st), 02:00 in India
+        val now = ZonedDateTime.of(2026, 5, 31, 2, 0, 0, 0, zone).toInstant().toEpochMilli()
+        assertEquals(ZonedDateTime.of(2026, 2, 28, 2, 0, 0, 0, zone).toInstant().toEpochMilli(), RetentionPolicy.DEFAULT.cutoff(r.store, now))
+        assertEquals(ZonedDateTime.of(2025, 11, 30, 2, 0, 0, 0, zone).toInstant().toEpochMilli(), RetentionPolicy(months = 6).cutoff(r.store, now))
     }
 
     @Test fun aNoteWithNoOriginalHasNothingToDelete() {

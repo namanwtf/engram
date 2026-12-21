@@ -31,7 +31,7 @@ class RetentionRandomTest {
         "origin" to { r, id, _ -> r.db.execute("DELETE FROM origins WHERE item_id = ?", listOf(id)) },
         "digest" to { r, id, _ -> r.store.digests.delete(id) },
         "title" to { r, id, _ -> r.db.execute("UPDATE items SET title = 'mine' WHERE id = ?", listOf(id)) },
-        "summary" to { r, id, _ -> r.db.execute("UPDATE items SET summary = 'mine' WHERE id = ?", listOf(id)) },
+        "summary" to { r, id, rnd -> r.db.execute("UPDATE items SET summary = ? WHERE id = ?", listOf(listOf("mine", " ", "\n\t").random(rnd), id)) },
         "due" to { r, id, rnd -> r.db.execute("UPDATE items SET due_at = ? WHERE id = ?", listOf(r.now + rnd.nextLong(-3 * DAY, 3 * DAY), id)) },
         "card" to { r, id, rnd -> r.card(id, listOf("open", "snoozed", "dismissed", "done").random(rnd)) },
         "commitment" to { r, id, rnd -> r.db.execute("INSERT INTO commitments(id, item_id, direction, what, state, confidence, created_at) VALUES(?, ?, 'self', 'x', ?, 0.9, 1)", listOf("c$id${rnd.nextInt()}", id, listOf("open", "done").random(rnd))) },
@@ -102,7 +102,7 @@ class RetentionRandomTest {
             }
             val origs = originals(id)
             if (row == null || origs.isEmpty()) return asked
-            val (state, pinned, title, summary, due, created, text) = Row(row)
+            val (state, pinned, _, summary, due, created, text) = Row(row)
             val read = db.query("SELECT attachment_id, text FROM recognized_text WHERE item_id = ?", listOf(id)) { it.getStringOrNull(0) to it.getString(1) }
             val transcribed = strings("SELECT attachment_id FROM transcripts WHERE item_id = ?", id).toSet()
             val thumbs = atts(id).filter { it.kind == "thumb" }
@@ -118,7 +118,7 @@ class RetentionRandomTest {
             val preview = thumbs.any { it.mime.startsWith("image/") && it.size in 1..ShotFiles.MAX_THUMB_BYTES }
             if (hasImage && (!preview || thumbs.none { r.s.blobs.blobs.containsKey(it.blob) })) out += RetentionCheck.PREVIEW
             if (strings("SELECT item_id FROM origins WHERE item_id = ?", id).isEmpty()) out += RetentionCheck.LINK_BACK
-            if (strings("SELECT item_id FROM digests WHERE item_id = ?", id).isEmpty() && title == "" && summary == null) out += RetentionCheck.CHECKED
+            if (strings("SELECT item_id FROM digests WHERE item_id = ?", id).isEmpty() && blank(summary)) out += RetentionCheck.CHECKED // a title never checks
             val openTodo = strings("SELECT state FROM commitments WHERE item_id = ?", id).any { it == "open" }
             val openCard = strings("SELECT state FROM cards WHERE item_id = ?", id).any { it == "open" || it == "snoozed" }
             val dateAhead = db.query("SELECT epoch_ms, user_state FROM extractions WHERE item_id = ?", listOf(id)) {

@@ -91,12 +91,14 @@ enum class RetentionCheck {
     },
 
     /**
-     * Checked: the note was written from the words it holds now and someone stands behind it: Atom's digest of it (a digest made from
-     * other words is dropped when the words change, D350), or the person's own title or summary.
+     * Checked: the note was understood from the words it holds now: Atom's digest of it (a digest made from other words is dropped when
+     * the words change, D350), or the person's own summary (written only on the Note screen, or restored from their own backup). Never
+     * a title: a title can come from outside at capture (a share's subject, a notification's title, a Cosmos Link caller), so it says
+     * nothing about whether anyone read the note.
      */
     CHECKED {
         override fun sql(now: Long, cutoff: Long) =
-            "(EXISTS (SELECT 1 FROM digests d WHERE d.item_id = i.id) OR i.title != '' OR i.summary IS NOT NULL)"
+            "(EXISTS (SELECT 1 FROM digests d WHERE d.item_id = i.id) OR (i.summary IS NOT NULL AND $BLANK_S != ''))"
     },
 
     /**
@@ -124,6 +126,7 @@ enum class RetentionCheck {
         private const val WS = "' ' || char(9) || char(10) || char(13)"
         private const val BLANK_R = "trim(r.text, $WS)"
         private const val BLANK_I = "trim(i.text, $WS)"
+        private const val BLANK_S = "trim(i.summary, $WS)"
         /** Every check but the age: what the budget pass asks. */
         val BUT_AGE: List<RetentionCheck> = entries.filter { it != AGE }
     }
@@ -187,6 +190,7 @@ class Retention(private val store: MemoryStore) {
      */
     fun run(report: RetentionReport, now: Long = store.now(), policy: RetentionPolicy = RetentionPolicy.DEFAULT, dryRun: Boolean = true): RetentionReport {
         require(dryRun) { "deleting originals is not turned on in this build (D427)" }
+        require(report.candidates.map { it.itemId }.toSet().size == report.candidates.size) { "a note twice in one run" }
         val journal = ArrayList<String>()
         val result = synchronized(store.lock) {
             db.transaction {
