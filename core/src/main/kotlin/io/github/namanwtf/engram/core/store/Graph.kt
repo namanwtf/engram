@@ -19,6 +19,7 @@ import io.github.namanwtf.engram.core.model.Entity
 import io.github.namanwtf.engram.core.model.EntityType
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.Link
+import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.model.StoredExtraction
 import io.github.namanwtf.engram.core.model.UserState
 import io.github.namanwtf.engram.core.search.Text
@@ -173,6 +174,51 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
             "AND l.user_state != 'rejected' AND i.state != 'archived' ORDER BY i.created_at DESC LIMIT ?",
         listOf(entityId, limit),
     ) { it.getString(0) }
+
+    // ---- where a note appears (D430): read only ---------------------------------------------------------------------------
+
+    /**
+     * How many notes each of [entityIds] appears in (D430), for the Note screen's "Appears in": the notes the person can open (not
+     * archived; a call or a stay is never linked, D142), by a link nobody cut, to an entity nobody rejected. A sensitive note counts:
+     * a number says nothing of what is in it, and it is among the notes a search for the name finds. An id with none is left out.
+     */
+    fun noteCounts(entityIds: Collection<String>): Map<String, Int> {
+        val ids = entityIds.distinct()
+        if (ids.isEmpty()) return emptyMap()
+        val out = HashMap<String, Int>()
+        for (chunk in ids.chunked(400)) { // far below the limit on the number of SQL variables
+            db.query(
+                "SELECT l.dst_id, COUNT(DISTINCT l.src_id) FROM links l JOIN entities e ON e.id = l.dst_id " +
+                    "WHERE l.src_type = 'item' AND l.rel = 'mentions' AND l.dst_type = 'entity' AND l.user_state != 'rejected' AND e.user_state != 'rejected' " +
+                    "AND l.dst_id IN (${chunk.joinToString(",") { "?" }}) " +
+                    "AND l.src_id IN (SELECT id FROM items WHERE state != 'archived' AND ${LocalOnly.SQL_SHAREABLE}) GROUP BY l.dst_id",
+                chunk,
+            ) { it.getString(0) to it.getInt(1) }.forEach { (id, n) -> out[id] = n }
+        }
+        return out
+    }
+
+    /**
+     * The newest notes, at most [limit], that share a person, place, organisation or project with [itemId] (D430), each with the
+     * entities they share, for "Related notes". Only links nobody cut, on both sides, to entities nobody rejected; never [itemId]
+     * itself, an archived note, a call or a stay, or a **sensitive** note: a sensitive note is shown where the person looks for it
+     * (Memory, search, its own page), never offered beside another note.
+     */
+    fun relatedNotes(itemId: String, limit: Int = 5): List<RelatedNote> {
+        if (limit <= 0) return emptyList()
+        return db.query(
+            "SELECT i.id, group_concat(DISTINCT l2.dst_id) FROM links l1 " +
+                "JOIN entities e ON e.id = l1.dst_id AND e.user_state != 'rejected' " +
+                "JOIN links l2 ON l2.dst_id = l1.dst_id AND l2.dst_type = 'entity' AND l2.src_type = 'item' AND l2.rel = 'mentions' " +
+                "AND l2.user_state != 'rejected' AND l2.src_id != l1.src_id " +
+                "JOIN items i ON i.id = l2.src_id " +
+                "WHERE l1.src_type = 'item' AND l1.src_id = ? AND l1.rel = 'mentions' AND l1.dst_type = 'entity' AND l1.user_state != 'rejected' " +
+                "AND i.state != 'archived' AND i.sensitivity != '${Sensitivity.SENSITIVE.wire}' " +
+                "AND i.id IN (SELECT id FROM items WHERE ${LocalOnly.SQL_SHAREABLE}) " +
+                "GROUP BY i.id ORDER BY i.created_at DESC, i.rid DESC LIMIT ?",
+            listOf(itemId, limit),
+        ) { RelatedNote(it.getString(0), it.getString(1).split(',').filter { s -> s.isNotEmpty() }.sorted()) }
+    }
 
     /** Entities whose name or alias matches a word or phrase of the query (used to boost search). */
     fun matchQuery(query: String): List<String> {
@@ -538,3 +584,6 @@ internal object CommitmentFacts {
  * still says `rules`.
  */
 private const val RULES_OWN = "origin = 'rules' AND user_state = 'auto'"
+
+/** A note that shares something with another (D430): its id, and the ids of the entities they share. */
+data class RelatedNote(val itemId: String, val sharedEntityIds: List<String>)

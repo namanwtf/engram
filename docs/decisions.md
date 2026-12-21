@@ -3975,3 +3975,33 @@ before it had the same hole.
   passed; a change to a comment in one app file alone then ran `:core:test` again (not up to date, not from the cache), and a
   second run with nothing changed was UP-TO-DATE.
 - No other test in `:core` reads the project's files (the rest use temporary files and folders).
+
+**D430. The Note screen says where a note appears: what it is linked to, how many notes each is in, and the notes it shares
+them with.** U1b, after D428 and D429. It replaces the screen's "Links" list (D419).
+- **Appears in.** The people, places, organisations and projects the note is linked to (links nobody cut, entities nobody
+  rejected), each once, in the facts' order (people, places, organisations, projects), each with how many notes it is in, this
+  one included ("Person · 9 notes"; "Organisation · only in this note"). At most 8 rows, the rest counted ("2 more"). A tap
+  searches the memory for the name, for every type now, not only people (D340); the entity's own page comes later (U3).
+- **Related notes.** The newest 5 notes that share one of them, each with what it shares and the day it was saved; a tap opens
+  it over this note (back returns). Never the note itself, an archived note, a call or a stay, or a link someone cut on either
+  side or through a rejected entity.
+- **Sensitive notes, decided.** A sensitive note is **never a related note**: it shows where the person looks for it (Memory,
+  search, its own page), never offered beside another note, the kind of list a later step may hand on (step 6). The store's read
+  leaves them out, and the model checks again before the screen. A sensitive note **is counted** in an entity's number: a number
+  says nothing of what is in it, and it is among the notes the tap's search finds, so the count and the search agree. A
+  sensitive note's own page shows what it is linked to and the (never sensitive) notes it shares them with: nothing of it is
+  shown elsewhere by that.
+- **Two read-only queries in `:core`** (`Graph.noteCounts`, `Graph.relatedNotes`), justified: the screen needs counts and
+  neighbours over the whole graph, which no existing read gives (`itemsOf` is one entity at a time and has no sensitivity rule),
+  and reading them in SQL keeps the Note screen to one read per open. They only read: no write, table, column, index, export
+  field or schema change; a test checks that nothing in the database changes. Not offered over Cosmos Link: its contract is
+  unchanged.
+- **The look** is NoteTokens (D428): the same blocks, a round mark (a person's initial, else the type's icon), and the list's
+  spacing and limit there too. No new permission, no network, no background work, and no AI from these blocks.
+Pictures: new `note-appears-*` (phone, scrolled); `note-sensitive-*` and `note-origin-web-*` redrawn. Tests:
+`AppearsInTest` (`:core`: counts per entity, one note once, a cut link and a rejected entity not counted, a sensitive note
+counted but never related while its own page still has its related notes, the newest first with what they share, the limit,
+never itself or through a cut link on either side or a rejected entity, a call never linked or counted, not even one linked
+in an older store, reading writes nothing), `NoteAppearsTest` (each once in type order with its count, cut, rejected, nameless and unidentified links left out,
+the counts and the search on tap, the cap with its count, a related note's line and the tap that opens it, nothing when there is
+nothing, and the model's last check that drops a sensitive related note).

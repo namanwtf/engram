@@ -57,7 +57,22 @@
     <string name="note_captured_calendar">From your calendar</string>
     <string name="note_captured_transcript">Transcript, made on this phone</string>
     <string name="note_captured_transcript_corrected">Transcript, corrected by you</string>
-    <string name="note_links">Links</string>
+    <string name="note_appears_in">Appears in</string>
+    <!-- a person, place, organisation or project in this note only: "Person · only in this note" -->
+    <string name="note_appears_only_here">%1$s · only in this note</string>
+    <!-- its type and how many notes it is in, this one included: "Person · 9 notes" -->
+    <plurals name="note_appears_notes">
+        <item quantity="one">%1$s · %2$d note</item>
+        <item quantity="other">%1$s · %2$d notes</item>
+    </plurals>
+    <plurals name="note_appears_more">
+        <item quantity="one">%d more</item>
+        <item quantity="other">%d more</item>
+    </plurals>
+    <string name="note_related">Related notes</string>
+    <!-- what they share, and when the related note was saved: "Riya Sharma, Indiranagar · Dec 9, 2026" -->
+    <string name="note_related_line">%1$s · %2$s</string>
+    <string name="note_related_open">Open note</string>
     <string name="note_link_person">Person</string>
     <string name="note_link_place">Place</string>
     <string name="note_link_org">Organisation</string>

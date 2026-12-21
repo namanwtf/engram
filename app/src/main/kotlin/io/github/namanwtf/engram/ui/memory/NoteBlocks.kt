@@ -1,6 +1,22 @@
 package io.github.namanwtf.engram.ui.memory
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Business
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Place
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import io.github.namanwtf.engram.core.model.EntityType
+import io.github.namanwtf.engram.ui.theme.Spacing
+import io.github.namanwtf.engram.ui.common.displayTitle
+import io.github.namanwtf.engram.ui.common.icon
+import io.github.namanwtf.engram.ui.common.initialOf
+import io.github.namanwtf.engram.ui.state.RelatedView
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -211,4 +227,96 @@ private fun TextBlock(label: String, icon: ImageVector, text: String) {
         BlockLabel(label, icon)
         SelectionContainer { Text(text, fontSize = NoteTokens.BodySize, lineHeight = NoteTokens.BodyLine, color = NoteTokens.ink) }
     }
+}
+
+/**
+ * "Appears in" (D430): the people, places, organisations and projects the note is linked to, each with how many notes it is in
+ * ("Person · 9 notes"). A tap searches the memory for it (its own page comes later); at most [NoteTokens.MaxAppearsIn] rows, the
+ * rest counted. Nothing when there is none.
+ */
+@Composable
+fun NoteAppearsInBlock(list: List<Appearance>, onSearch: (String) -> Unit) {
+    if (list.isEmpty()) return
+    NoteBlock {
+        BlockLabel(stringResource(R.string.note_appears_in), icon = null)
+        Column(verticalArrangement = Arrangement.spacedBy(NoteTokens.ListRowGap)) {
+            for (a in list.take(NoteTokens.MaxAppearsIn)) {
+                val type = stringResource(entityLabel(a.type))
+                ListRow(
+                    mark = { if (a.type == EntityType.PERSON) AvatarLetter(initialOf(a.name)) else AvatarIcon(entityIcon(a.type)) },
+                    title = a.name,
+                    line = if (a.notes <= 1) stringResource(R.string.note_appears_only_here, type) else pluralStringResource(R.plurals.note_appears_notes, a.notes, type, a.notes),
+                    clickLabel = stringResource(R.string.note_link_search, a.name),
+                ) { onSearch(a.name) }
+            }
+            val more = list.size - NoteTokens.MaxAppearsIn
+            if (more > 0) Text(pluralStringResource(R.plurals.note_appears_more, more, more), fontSize = NoteTokens.LabelSize, color = NoteTokens.muted)
+        }
+    }
+}
+
+/**
+ * "Related notes" (D430): the newest few notes that share someone or something with this one, with what they share and when they
+ * were saved. A tap opens that note. Never a sensitive note (the model leaves them out). Nothing when there is none.
+ */
+@Composable
+fun NoteRelatedBlock(related: List<RelatedView>, onOpen: (String) -> Unit) {
+    if (related.isEmpty()) return
+    NoteBlock {
+        BlockLabel(stringResource(R.string.note_related), icon = null)
+        Column(verticalArrangement = Arrangement.spacedBy(NoteTokens.ListRowGap)) {
+            for (r in related) {
+                val date = Format.date(r.item.createdAt)
+                ListRow(
+                    mark = { AvatarIcon(r.item.type.icon()) },
+                    title = r.item.displayTitle(),
+                    line = if (r.via.isEmpty()) date else stringResource(R.string.note_related_line, r.via.joinToString(", "), date),
+                    clickLabel = stringResource(R.string.note_related_open),
+                ) { onOpen(r.item.id) }
+            }
+        }
+    }
+}
+
+/** A row of a list in a block: its round mark, a line of words and a quieter line under it, and a chevron; the whole row is one tap. */
+@Composable
+private fun ListRow(mark: @Composable () -> Unit, title: String, line: String, clickLabel: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(NoteTokens.CalloutRadius))
+            .clickable(role = Role.Button, onClickLabel = clickLabel, onClick = onClick)
+            .semantics(mergeDescendants = true) {}
+            .heightIn(min = Spacing.minTouch).padding(vertical = NoteTokens.LabelGap),
+        horizontalArrangement = Arrangement.spacedBy(NoteTokens.IconGap), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        mark()
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = NoteTokens.BodySize, lineHeight = NoteTokens.FactLine, color = NoteTokens.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(line, fontSize = NoteTokens.LabelSize, color = NoteTokens.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = NoteTokens.muted, modifier = Modifier.size(NoteTokens.LabelIcon + 4.dp))
+    }
+}
+
+@Composable
+private fun AvatarLetter(letter: String) = Box(
+    Modifier.size(NoteTokens.AvatarSize).clip(CircleShape).background(NoteTokens.calloutBackground), contentAlignment = Alignment.Center,
+) { Text(letter, fontSize = NoteTokens.FactSize, fontWeight = FontWeight.Medium, color = NoteTokens.accent) }
+
+@Composable
+private fun AvatarIcon(icon: ImageVector) = Box(
+    Modifier.size(NoteTokens.AvatarSize).clip(CircleShape).background(NoteTokens.calloutBackground), contentAlignment = Alignment.Center,
+) { Icon(icon, contentDescription = null, tint = NoteTokens.accent, modifier = Modifier.size(NoteTokens.AvatarIcon)) }
+
+internal fun entityIcon(t: EntityType): ImageVector = when (t) {
+    EntityType.PLACE -> Icons.Outlined.Place
+    EntityType.ORG -> Icons.Outlined.Business
+    EntityType.PROJECT -> Icons.Outlined.Folder
+    EntityType.PERSON -> Icons.Outlined.Person
+}
+
+internal fun entityLabel(t: EntityType): Int = when (t) {
+    EntityType.PLACE -> R.string.note_link_place
+    EntityType.ORG -> R.string.note_link_org
+    EntityType.PROJECT -> R.string.note_link_project
+    EntityType.PERSON -> R.string.note_link_person
 }

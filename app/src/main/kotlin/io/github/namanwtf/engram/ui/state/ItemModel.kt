@@ -17,6 +17,7 @@ import io.github.namanwtf.engram.origin.OriginState
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.model.StoredExtraction
 import io.github.namanwtf.engram.core.model.UserState
+import io.github.namanwtf.engram.core.store.RelatedNote
 import io.github.namanwtf.engram.voice.SpeechStatus
 import io.github.namanwtf.engram.core.voice.TranscribeOutcome
 import io.github.namanwtf.engram.voice.TranscribeProgress
@@ -78,7 +79,30 @@ data class ItemDetail(
     val originState: OriginState? = null,
     /** The app the thing came from, as a name to show (its label when this phone can see it, else what was recorded). */
     val originApp: String? = null,
+    /** In how many notes each entity this note is linked to appears (D430), by entity id; this note included. */
+    val entityCounts: Map<String, Int> = emptyMap(),
+    /** The newest notes that share an entity with this one (D430), never a sensitive one. */
+    val related: List<RelatedView> = emptyList(),
 )
+
+/** At most this many related notes on the Note screen (D430): the newest few. */
+const val RELATED_NOTES = 5
+
+/** A note related to the one open (D430): it, and the names of what they share. */
+data class RelatedView(val item: Item, val via: List<String>)
+
+/**
+ * [rel] as the Note screen shows it (D430), in its order: each note as read ([items]; one that is gone since is left out), with the
+ * names of what they share ([names] by entity id; one rejected since has none). A sensitive note is never a related note: the store's
+ * read leaves them out, and this is the last check before the screen.
+ */
+internal fun relatedViews(rel: List<RelatedNote>, items: List<Item>, names: Map<String, String>): List<RelatedView> {
+    val byId = items.associateBy { it.id }
+    return rel.mapNotNull { r ->
+        val item = byId[r.itemId]?.takeIf { it.sensitivity != Sensitivity.SENSITIVE } ?: return@mapNotNull null
+        RelatedView(item, r.sharedEntityIds.mapNotNull { names[it] })
+    }
+}
 
 sealed interface ItemLoad {
     data object Loading : ItemLoad
@@ -114,6 +138,13 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
                     ocrWaitingSince = ScreenshotBacklog(this).waitingSince(id),
                     image = if (item.kind == ItemKind.SCREENSHOT) ImageExpiry(this).state(id) else null,
                     origin = origins.of(id),
+                    // where it appears (D430): read only, from the graph
+                    entityCounts = graph.noteCounts(
+                        graph.linksOf(id).filter { it.srcId == id && it.dstType == "entity" && it.userState != UserState.REJECTED }.map { it.dstId },
+                    ),
+                    related = graph.relatedNotes(id, RELATED_NOTES).let { rel ->
+                        relatedViews(rel, itemsByIds(rel.map { it.itemId }), names.mapValues { it.value.name })
+                    },
                 ),
             )
         }

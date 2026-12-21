@@ -38,6 +38,12 @@ object NoteTokens {
     val LabelIcon: Dp = 16.dp
     /** The size of the mark of Atom's callout. */
     val CalloutIcon: Dp = 20.dp
+    /** The round mark before a person, place, organisation or project, and before a related note (D430). */
+    val AvatarSize: Dp = 36.dp
+    /** The icon inside that mark. */
+    val AvatarIcon: Dp = 20.dp
+    /** Between the rows of "Appears in" and of "Related notes" (each row is at least a touch target high). */
+    val ListRowGap: Dp = 2.dp
 
     // ---- text -------------------------------------------------------------------------------------------------------------------
     val TitleSize: TextUnit = 24.sp
@@ -54,6 +60,8 @@ object NoteTokens {
     const val MaxFactRows: Int = 6
     /** At most this many lines for one fact's value. */
     const val MaxFactLines: Int = 2
+    /** At most this many people, places, organisations and projects under "Appears in"; the rest is a count (D430). */
+    const val MaxAppearsIn: Int = 8
 
     // ---- colours (from the theme's roles) ------------------------------------------------------------------------------------------
     /** A block's surface: the card colour. */

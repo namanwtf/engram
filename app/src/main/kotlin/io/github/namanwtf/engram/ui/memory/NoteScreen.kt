@@ -18,20 +18,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Business
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -57,7 +52,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.link.LinkDisplay
-import io.github.namanwtf.engram.core.model.EntityType
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.LocalOnly
 import io.github.namanwtf.engram.core.model.NoteType
@@ -65,7 +59,6 @@ import io.github.namanwtf.engram.core.model.Origin
 import io.github.namanwtf.engram.core.model.OriginHow
 import io.github.namanwtf.engram.core.model.OriginKind
 import io.github.namanwtf.engram.core.model.Sensitivity
-import io.github.namanwtf.engram.core.model.UserState
 import io.github.namanwtf.engram.origin.OriginAccess
 import io.github.namanwtf.engram.origin.OriginState
 import io.github.namanwtf.engram.ui.common.AttachmentPicture
@@ -80,8 +73,6 @@ import io.github.namanwtf.engram.ui.common.GroupCard
 import io.github.namanwtf.engram.ui.common.LoadError
 import io.github.namanwtf.engram.ui.common.PillChip
 import io.github.namanwtf.engram.ui.common.ReadableBox
-import io.github.namanwtf.engram.ui.common.RowDivider
-import io.github.namanwtf.engram.ui.common.SectionLabel
 import io.github.namanwtf.engram.ui.common.SmallTitlePage
 import io.github.namanwtf.engram.ui.common.displayTitle
 import io.github.namanwtf.engram.ui.common.icon
@@ -95,7 +86,6 @@ import io.github.namanwtf.engram.ui.state.ItemActions
 import io.github.namanwtf.engram.ui.state.ItemDetail
 import io.github.namanwtf.engram.ui.state.ItemLoad
 import io.github.namanwtf.engram.ui.state.ItemModel
-import io.github.namanwtf.engram.ui.state.LinkView
 import io.github.namanwtf.engram.ui.theme.NoteTokens
 import io.github.namanwtf.engram.ui.theme.Spacing
 import top.yukonga.miuix.kmp.basic.Icon
@@ -108,22 +98,26 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * over this screen (D420), where back returns here.
  */
 @Composable
-fun NoteScreen(noteId: String, model: ItemModel, onBack: (() -> Unit)?, onSearch: (String) -> Unit, onGone: () -> Unit, onDetails: (() -> Unit)? = null) {
+fun NoteScreen(
+    noteId: String, model: ItemModel, onBack: (() -> Unit)?, onSearch: (String) -> Unit, onGone: () -> Unit, onDetails: (() -> Unit)? = null,
+    onOpenNote: (String) -> Unit = {},
+) {
     val load by remember(noteId) { model.detail(noteId) }.collectAsStateWithLifecycle(initialValue = ItemLoad.Loading)
-    NoteContent(noteId, load, model, onBack, onSearch, onGone, onDetails)
+    NoteContent(noteId, load, model, onBack, onSearch, onGone, onDetails, onOpenNote)
 }
 
 /**
  * One note: its picture, its title, what Atom said of it in one line when it did, its type (a tap changes it, D425), where it came from and when; the actions Pin, Share,
  * Ask Atom about this, All details ([onDetails]: the capture page, with what is not on this screen yet: marking it sensitive, its
- * to-dos, the voice player, Edit, the corrections, Add to calendar, reading and transcribing, D420) and Forget; then where it came from (D426); then its text (and the text read from its picture) and its links (the people, places, organisations
- * and projects it is connected to; a person's searches for them). A sensitive note shows its text here as its capture page does (its
+ * to-dos, the voice player, Edit, the corrections, Add to calendar, reading and transcribing, D420) and Forget; then where it came from (D426); then its text (and the text read from its picture), where it appears (the people, places,
+ * organisations and projects it is linked to, each with how many notes it is in, a tap searches for it) and its related notes
+ * ([onOpenNote] opens one, D430). A sensitive note shows its text here as its capture page does (its
  * own page is where a code shows, D411), says that it is never sent to Atom, and has no "Ask Atom about this".
  */
 @Composable
 fun NoteContent(
     noteId: String, load: ItemLoad, actions: ItemActions, onBack: (() -> Unit)?, onSearch: (String) -> Unit, onGone: () -> Unit,
-    onDetails: (() -> Unit)? = null,
+    onDetails: (() -> Unit)? = null, onOpenNote: (String) -> Unit = {},
 ) {
     var forgetting by remember(noteId) { mutableStateOf(false) }
     var atomNote by remember(noteId) { mutableStateOf(false) }
@@ -139,7 +133,7 @@ fun NoteContent(
                 ItemLoad.Failed -> LoadError(actions::retry)
                 ItemLoad.Gone -> EmptyState(Icons.Outlined.ErrorOutline, stringResource(R.string.item_gone_title), stringResource(R.string.item_gone_body))
                 is ItemLoad.Ready -> NoteBody(
-                    load.detail, actions, onSearch,
+                    load.detail, actions, onSearch, onOpenNote,
                     onForget = { forgetting = true }, onDetails = onDetails, onType = { typing = true },
                     // "Ask Atom about this" is the capture page's "Open in Atom" (D116): only when Atom is installed and checks out, and
                     // never for a sensitive note, a call or a stay (the model offers no package then)
@@ -203,8 +197,8 @@ private val margin = BlockDefaults.PageMargin
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NoteBody(
-    d: ItemDetail, actions: ItemActions, onSearch: (String) -> Unit, onForget: () -> Unit, onAsk: (() -> Unit)?, onDetails: (() -> Unit)?,
-    onType: () -> Unit,
+    d: ItemDetail, actions: ItemActions, onSearch: (String) -> Unit, onOpenNote: (String) -> Unit, onForget: () -> Unit, onAsk: (() -> Unit)?,
+    onDetails: (() -> Unit)?, onType: () -> Unit,
 ) {
     val item = d.item
     val colors = MiuixTheme.colorScheme
@@ -275,7 +269,9 @@ private fun NoteBody(
         if (!localOnly && read.isNotEmpty()) NoteReadBlock(read)
         // where the thing lives (D426); a call or a stay has none (it lives in Engram only)
         if (!localOnly) d.origin?.let { NoteOrigin(it, d.originState, d.originApp, actions::openOrigin) }
-        NoteLinks(d.links, onSearch)
+        // where it appears (D430): what it is linked to, with how many notes each is in, then the newest notes that share one
+        NoteAppearsInBlock(NoteAppears.of(d), onSearch)
+        NoteRelatedBlock(d.related, onOpenNote)
     }
 }
 
@@ -340,55 +336,6 @@ internal fun NoteOrigin(o: Origin, state: OriginState?, app: String?, onOpen: (O
             }
         }
     }
-}
-
-/**
- * The note's links (D419): what it is connected to in the graph Engram keeps (people, places, organisations, projects), the ones nobody
- * cut. A person's row searches the memory for them (as on the capture page, D340). Links from one note to another come later.
- */
-@Composable
-private fun NoteLinks(links: List<LinkView>, onSearch: (String) -> Unit) {
-    val shown = links.filter { it.link.userState != UserState.REJECTED && it.targetName != null }.distinctBy { it.targetEntityId ?: it.targetName }
-    if (shown.isEmpty()) return
-    val colors = MiuixTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SectionLabel(stringResource(R.string.note_links))
-        GroupCard {
-            shown.forEachIndexed { i, v ->
-                if (i > 0) RowDivider(start = 56.dp)
-                val name = v.targetName.orEmpty()
-                val search = v.targetType == EntityType.PERSON
-                Row(
-                    Modifier.fillMaxWidth()
-                        .then(if (search) Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.note_link_search, name)) { onSearch(name) } else Modifier)
-                        .semantics(mergeDescendants = true) {}
-                        .heightIn(min = Spacing.minTouch).padding(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(linkIcon(v.targetType), contentDescription = null, tint = colors.primary, modifier = Modifier.size(22.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(name, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(stringResource(linkLabel(v.targetType)), fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
-                    }
-                    if (search) Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = colors.onSurfaceVariantSummary, modifier = Modifier.size(20.dp))
-                }
-            }
-        }
-    }
-}
-
-private fun linkIcon(t: EntityType?): ImageVector = when (t) {
-    EntityType.PLACE -> Icons.Outlined.Place
-    EntityType.ORG -> Icons.Outlined.Business
-    EntityType.PROJECT -> Icons.Outlined.Folder
-    EntityType.PERSON, null -> Icons.Outlined.Person
-}
-
-private fun linkLabel(t: EntityType?): Int = when (t) {
-    EntityType.PLACE -> R.string.note_link_place
-    EntityType.ORG -> R.string.note_link_org
-    EntityType.PROJECT -> R.string.note_link_project
-    EntityType.PERSON, null -> R.string.note_link_person
 }
 
 /**

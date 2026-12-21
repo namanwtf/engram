@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A note's page now ends with "Appears in": the people, places, organisations and projects it mentions, each with how many of
+  your notes it is in. Tap one to search for it. Under it, "Related notes" lists the newest notes that share one of them, and
+  what they share; tap one to open it. Sensitive notes are never shown as a related note.
+
 - A note's page now starts with its facts, as a short table: who, when, where, amounts, a booking reference, its topic, where it
   came from and when it was saved, whichever the note has, with what matters for its type first. Your own summary is shown as
   yours and comes before Atom's; Atom's summary says it is Atom's. What was captured says whose words it is ("You wrote",

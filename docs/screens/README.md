@@ -35,7 +35,8 @@ the page should show under a band. The clock is fixed (Friday 11 December 2026, 
 | Note: "Open where it came from" (D426), a web page shared from the browser: it opens there, and Engram can't check from here whether it is still there; unfolded, beside Memory | `note-origin-web-*` |
 | Note: a shared document deleted from the phone since, "No longer on this phone", and the note still holds what was in it; its facts lead with the amounts (D428) (phone only) | `note-origin-gone-*` |
 | Note: a pinned voice note Atom has not written of yet, its plain first line as the title; nothing found in it, so no facts table (D428), and its transcript said to be made on this phone (phone only) | `note-plain-*` |
-| Note: a sensitive note, its text on its own page, never sent to Atom, no "Ask Atom about this" | `note-sensitive-*` |
+| Note: a sensitive note, its text on its own page, never sent to Atom, no "Ask Atom about this"; where it appears (D430): the bank, in 3 notes, and no related notes | `note-sensitive-*` |
+| Note: where it appears (D430), scrolled to: Indiranagar and Toit, each with how many notes it is in, then the newest notes that share one of them, with what they share (phone only) | `note-appears-*` |
 | Note: "Type of note", opened from its type pill (D425), every type a person may give with the current one checked; unfolded, beside Memory | `note-type-*` |
 | Settings: its rows in groups under the monogram, opened from the gear on Memory | `settings-*` |
 | Settings, Backup: the backup words shown | `backup-words-*` |

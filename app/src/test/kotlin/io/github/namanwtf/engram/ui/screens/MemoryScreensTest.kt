@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
@@ -57,6 +58,7 @@ import io.github.namanwtf.engram.ui.state.AiRun
 import io.github.namanwtf.engram.ui.state.ItemDetail
 import io.github.namanwtf.engram.ui.state.ItemLoad
 import io.github.namanwtf.engram.ui.state.LinkView
+import io.github.namanwtf.engram.ui.state.RelatedView
 import io.github.namanwtf.engram.ui.state.MemoryState
 import io.github.namanwtf.engram.ui.state.SearchKey
 import io.github.namanwtf.engram.ui.state.SearchPhase
@@ -97,7 +99,7 @@ class MemoryScreensTest(private val device: ScreensTest.Device, private val dark
 
     private fun shoot(
         name: String, devices: List<ScreensTest.Device> = ScreensTest.Device.entries, fontScale: Float = 1f, tap: String? = null,
-        content: @Composable (twoPane: Boolean) -> Unit,
+        scrollTo: String? = null, content: @Composable (twoPane: Boolean) -> Unit,
     ) {
         if (device !in devices) return
         rule.setContent {
@@ -109,6 +111,11 @@ class MemoryScreensTest(private val device: ScreensTest.Device, private val dark
             }
         }
         rule.waitForIdle()
+        // [scrollTo]: the page is scrolled until the words are on screen, as a person would to read what is lower down
+        if (scrollTo != null) {
+            rule.onNode(androidx.compose.ui.test.hasText(scrollTo)).performScrollTo()
+            rule.waitForIdle()
+        }
         // [tap]: what a tap with this label does is opened first, as a person would (a dialog is a window of its own, so the whole
         // screen is taken then, dimmed page and all)
         if (tap != null) {
@@ -197,6 +204,14 @@ class MemoryScreensTest(private val device: ScreensTest.Device, private val dark
      */
     @Test fun noteMessage() = shoot("note-message", devices = phone) { Note(MemoryFakes.messageNote) }
 
+    /**
+     * Where it appears (D430), scrolled to: Toit and Indiranagar with how many notes each is in (a tap searches for it), then the
+     * newest notes that share one of them, with what they share (a tap opens one).
+     */
+    @Test fun noteAppears() = shoot("note-appears", devices = phone, scrollTo = "Lease for flat 4B") {
+        Note(MemoryFakes.appearsNote)
+    }
+
     /** Where it came from (D426): a web page shared from the browser, opened there by "Open where it came from". */
     @Test fun noteOriginWeb() = shoot("note-origin-web") { two -> if (two) Memory(true, MemoryFakes.state, MemoryFakes.webNote) else Note(MemoryFakes.webNote) }
 
@@ -263,6 +278,7 @@ object MemoryFakes {
         emptyList(), atomPackage = "app.atom",
         // its file name said the app (D426); the chat shows no web address, so its way back is the app and the time only
         origin = Origin(shot.id, OriginKind.APP, app = "WhatsApp", at = shot.createdAt), originState = OriginState.NONE, originApp = "WhatsApp",
+        entityCounts = mapOf("e-riya" to 9, "e-toit" to 4, "e-indira" to 7),
     )
 
     private val toitPage = hit(
@@ -334,7 +350,25 @@ object MemoryFakes {
     )
 
     /** As the model reads it: no Atom to offer for a sensitive note (D116). */
-    val sensitiveNote = ItemDetail(otp, emptyList(), listOf(link("l4", otp, "e-hdfc", "HDFC Bank", EntityType.ORG)), emptyList(), atomPackage = null)
+    val sensitiveNote = ItemDetail(
+        otp, emptyList(), listOf(link("l4", otp, "e-hdfc", "HDFC Bank", EntityType.ORG)), emptyList(), atomPackage = null,
+        // the bank is in three notes; a sensitive note is never offered as a related note, and none is offered here (D430)
+        entityCounts = mapOf("e-hdfc" to 3),
+    )
+
+    /**
+     * The shared Toit page with where it appears (D430): Toit and Indiranagar, each with how many notes it is in, and the newest notes
+     * that share one of them, with what they share. The bank's sign-in code is linked to none of them; it would not be offered anyway.
+     */
+    val appearsNote = webNote.copy(
+        links = webNote.links + link("l6", toitPage, "e-indira", "Indiranagar", EntityType.PLACE),
+        entityCounts = mapOf("e-toit" to 4, "e-indira" to 7),
+        related = listOf(
+            RelatedView(dinnerAsk, listOf("Toit")),
+            RelatedView(shot, listOf("Toit", "Indiranagar")),
+            RelatedView(lease, listOf("Indiranagar")),
+        ),
+    )
 
     /** A regular place to name (D415, D424): five nights over more than a week, from 1 December. */
     val place = NamingCandidate(
