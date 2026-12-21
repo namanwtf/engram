@@ -34,7 +34,7 @@ class ExportHotelTest {
         val stay = (a.store.capture(a.store.local.capture(DetectedStay(15.5, 73.8, 18.0, a.clock - 5 * H, a.clock - 2 * H, 9))) as CaptureResult.Stored).itemId
         a.store.local.nameFromStay(stay, "Taj, Goa", PlaceLabel.HOTEL)!!
         val bytes = exportOf(a, p)
-        assertEquals(ExportFormat.HOTEL_SCHEMA, ExportFormat.readHeader(ByteArrayInputStream(bytes)).schema)
+        assertEquals(ExportFormat.SCHEMA, ExportFormat.readHeader(ByteArrayInputStream(bytes)).schema)
         val b = restore(bytes)
         assertEquals("hotel", b.store.local.places().single().label)
         assertEquals(PlaceLabel.HOTEL, PlaceLabel.parse(b.store.local.places().single().label))

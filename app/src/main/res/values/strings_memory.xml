@@ -28,4 +28,32 @@
     <string name="note_link_search">Search for %1$s</string>
     <string name="note_sensitive">Sensitive</string>
     <string name="note_sensitive_body">Never sent to Atom, and never shared with any app unless you allow it.</string>
+    <!-- the note's type (D425): a pill on the Note screen; a tap opens the choice. Engram gives it from how the note came in -->
+    <string name="note_type_change">Change type</string>
+    <string name="note_type_pick_title">Type of note</string>
+    <string name="note_type_pick_body">Engram picked this from how the note came in. If you pick another, Engram keeps yours.</string>
+    <string name="note_type_note">Note</string>
+    <string name="note_type_journal">Journal</string>
+    <string name="note_type_journal_summary">Your day, in your words</string>
+    <string name="note_type_topic">Topic</string>
+    <string name="note_type_topic_summary">Notes about one subject</string>
+    <string name="note_type_learned">Learned</string>
+    <string name="note_type_learned_summary">Something you found out</string>
+    <string name="note_type_highlight">Highlight</string>
+    <string name="note_type_highlight_summary">A line you marked in something you read</string>
+    <string name="note_type_skill">Skill</string>
+    <string name="note_type_skill_summary">How to do something</string>
+    <string name="note_type_code">Code</string>
+    <string name="note_type_ai_session">AI chat</string>
+    <string name="note_type_ai_session_summary">What you asked an AI and what it said</string>
+    <string name="note_type_screenshot">Screenshot</string>
+    <string name="note_type_photo">Photo</string>
+    <string name="note_type_video">Video</string>
+    <string name="note_type_voice">Voice note</string>
+    <string name="note_type_link">Link</string>
+    <string name="note_type_document">Document</string>
+    <string name="note_type_message">Message</string>
+    <string name="note_type_event">Event</string>
+    <string name="note_type_call">Call</string>
+    <string name="note_type_place">Place</string>
 </resources>

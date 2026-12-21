@@ -23,6 +23,17 @@ import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.FormatQuote
+import androidx.compose.material.icons.outlined.Handyman
+import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Tag
+import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import io.github.namanwtf.engram.core.model.NoteType
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.CardKind
@@ -221,4 +232,58 @@ fun searchReasonRes(reason: String): Pair<Int, String?> = when {
         m.startsWith("text/") -> R.string.mime_text
         else -> R.string.mime_other
     }
+}
+
+/** A note's type (D425), as the Note screen says it. */
+@StringRes fun NoteType.labelRes(): Int = when (this) {
+    NoteType.NOTE -> R.string.note_type_note
+    NoteType.JOURNAL -> R.string.note_type_journal
+    NoteType.TOPIC -> R.string.note_type_topic
+    NoteType.LEARNED -> R.string.note_type_learned
+    NoteType.HIGHLIGHT -> R.string.note_type_highlight
+    NoteType.SKILL -> R.string.note_type_skill
+    NoteType.CODE -> R.string.note_type_code
+    NoteType.AI_SESSION -> R.string.note_type_ai_session
+    NoteType.SCREENSHOT -> R.string.note_type_screenshot
+    NoteType.PHOTO -> R.string.note_type_photo
+    NoteType.VIDEO -> R.string.note_type_video
+    NoteType.VOICE -> R.string.note_type_voice
+    NoteType.LINK -> R.string.note_type_link
+    NoteType.DOCUMENT -> R.string.note_type_document
+    NoteType.MESSAGE -> R.string.note_type_message
+    NoteType.EVENT -> R.string.note_type_event
+    NoteType.CALL -> R.string.note_type_call
+    NoteType.PLACE -> R.string.note_type_place
+}
+
+/** A line under the types whose name alone does not say what they are for, in the choice of a type; null for the others. */
+@StringRes fun NoteType.summaryRes(): Int? = when (this) {
+    NoteType.JOURNAL -> R.string.note_type_journal_summary
+    NoteType.TOPIC -> R.string.note_type_topic_summary
+    NoteType.LEARNED -> R.string.note_type_learned_summary
+    NoteType.HIGHLIGHT -> R.string.note_type_highlight_summary
+    NoteType.SKILL -> R.string.note_type_skill_summary
+    NoteType.AI_SESSION -> R.string.note_type_ai_session_summary
+    else -> null
+}
+
+fun NoteType.icon(): ImageVector = when (this) {
+    NoteType.NOTE -> Icons.AutoMirrored.Outlined.Notes
+    NoteType.JOURNAL -> Icons.Outlined.Today
+    NoteType.TOPIC -> Icons.Outlined.Tag
+    NoteType.LEARNED -> Icons.Outlined.Lightbulb
+    NoteType.HIGHLIGHT -> Icons.Outlined.FormatQuote
+    NoteType.SKILL -> Icons.Outlined.Handyman
+    NoteType.CODE -> Icons.Outlined.Code
+    NoteType.AI_SESSION -> Icons.Outlined.AutoAwesome
+    NoteType.SCREENSHOT -> Icons.Outlined.Screenshot
+    NoteType.PHOTO -> Icons.Outlined.Image
+    NoteType.VIDEO -> Icons.Outlined.Videocam
+    NoteType.VOICE -> Icons.Outlined.Mic
+    NoteType.LINK -> Icons.Outlined.Link
+    NoteType.DOCUMENT -> Icons.Outlined.Description
+    NoteType.MESSAGE -> Icons.Outlined.ChatBubbleOutline
+    NoteType.EVENT -> Icons.Outlined.Event
+    NoteType.CALL -> Icons.Outlined.Call
+    NoteType.PLACE -> Icons.Outlined.Place
 }

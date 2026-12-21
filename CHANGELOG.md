@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Every note now says what it is (Screenshot, Photo, Video, Voice note, Link, Document, Message, Event, Note, Journal and others),
+  worked out from how it came in, including the notes you already have. Tap it on the note's page to pick another, such as
+  Learned, Highlight, Skill, Code or AI chat; Engram keeps your choice. Backups keep the types; an older Engram cannot restore them.
+
 - Engram now asks to name a place only once it has been a regular stop for more than a week, and asks only once: a question left
   unanswered that day is not asked again. "Hotel" joins the quick names, and "Work" is now "Office".
 

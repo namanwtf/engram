@@ -13,7 +13,9 @@ import io.github.namanwtf.engram.core.model.CallType
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.CommitmentOrigin
 import io.github.namanwtf.engram.core.model.ItemKind
+import io.github.namanwtf.engram.core.model.NoteType
 import io.github.namanwtf.engram.core.model.Sensitivity
+import io.github.namanwtf.engram.core.model.TypeBy
 import io.github.namanwtf.engram.core.places.Geo
 import io.github.namanwtf.engram.core.places.StayConfig
 import io.github.namanwtf.engram.core.search.Text
@@ -140,6 +142,7 @@ class Restorer(private val store: MemoryStore) {
                     Rec.ROW -> row(rec.payload)
                     Rec.FILE_BEGIN -> file(rec.payload, reader)
                     Rec.END -> {
+                        if (header.schema < ExportFormat.TYPES_SCHEMA) deriveTypes()
                         rebuild()
                         // a transcript or a reading belongs to a file of its own item, which must have come with the export; a transcript
                         // with no file is only the person's own words on a voice note that has no audio
@@ -206,8 +209,14 @@ class Restorer(private val store: MemoryStore) {
                         throw ExportException(ExportException.Reason.TOO_LARGE, "an item is longer than Engram keeps")
                     }
                     // whether the person pinned it came with schema 11 (D419): an older file's notes are not pinned; only 0 or 1 is a pin
-                    val i = if (v.size == t.cols.size) v else v + 0L
-                    if (i[18] != 0L && i[18] != 1L) throw damaged("pinned")
+                    val pinned = if (v.size > 18) v else v + 0L
+                    if (pinned[18] != 0L && pinned[18] != 1L) throw damaged("pinned")
+                    // its type and who gave it came with schema 13 (D425): an older file's notes get theirs from their files at the end
+                    val i = if (pinned.size == t.cols.size) pinned else pinned + listOf(NoteType.derive(v[1] as String, v[2] as String, emptyList()).wire, TypeBy.CAPTURE.wire)
+                    if (!NoteType.known(i[19] as String)) throw damaged("note type")
+                    // the person's or the capture's; an AI's comes with a later schema (step 6), and a call or a stay is never the person's choice
+                    if (i[20] != TypeBy.CAPTURE.wire && i[20] != TypeBy.PERSON.wire) throw damaged("who gave the type")
+                    if (i[20] == TypeBy.PERSON.wire && NoteType.parse(i[19] as String) !in NoteType.choosable) throw damaged("a type the person cannot give")
                     insert(t, i)
                 }
                 Table.ENTITIES -> { id(v[0]); userState(v[5]); insert(t, v) }
@@ -336,6 +345,15 @@ class Restorer(private val store: MemoryStore) {
 
         private fun insert(t: Table, v: List<Any?>) {
             db.execute("INSERT INTO ${t.sqlName}(${t.cols.joinToString(", ") { it.name }}) VALUES(${t.cols.joinToString(",") { "?" }})", v)
+        }
+
+        /** A file of a schema before 13: each note's type from its source, kind and files (D425), as the migration to schema 13 gives it. */
+        private fun deriveTypes() {
+            val mimes = HashMap<String, MutableList<String>>()
+            db.query("SELECT item_id, mime FROM attachments WHERE kind != 'thumb'") { it.getString(0) to it.getString(1) }.forEach { (id, m) -> mimes.getOrPut(id) { ArrayList() } += m }
+            for ((id, kind, source) in db.query("SELECT id, kind, source FROM items") { Triple(it.getString(0), it.getString(1), it.getString(2)) }) {
+                db.execute("UPDATE items SET type = ? WHERE id = ?", listOf(NoteType.derive(kind, source, mimes[id].orEmpty()).wire, id))
+            }
         }
 
         /**

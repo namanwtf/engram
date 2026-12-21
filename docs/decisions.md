@@ -3767,3 +3767,42 @@ day). Tests: `PlaceAskTest` (the rule at each edge: two days however far apart, 
 three just inside the 28 days; asked once; never settled unseen; a second card not replacing the first; answered; forgotten; the
 open question's place offered past five newer places, and nothing else shown while it cannot be), `ExportHotelTest`, `NamePlaceCardTest`; `LocalSourcesTest`'s two naming tests now use stays that meet the rule.
 Not verified on a phone: the ask over real weeks of stays.
+
+**D425. Every note has a type, given by how it came in, and the person can change it.** Step 5 of the plan, PR 2.
+- **The set** (`NoteType`, its wire in brackets), small and meant to last: what a note is, not what it is about. Kept by Engram from
+  how it came in: Screenshot (`screenshot`), Photo (`photo`), Video (`video`), Voice note (`voice`), Link (`link`), Document
+  (`document`), Message (`message`), Event (`event`), Call (`call`), Place (`place`); written by the person: Note (`note`, the
+  default), Journal (`journal`). Only a person gives, for now: Topic (`topic`), Learned (`learned`), Highlight (`highlight`), Skill
+  (`skill`), Code (`code`), AI chat (`ai_session`), the kinds of note plan section 1 names. Anything that fits none is a Note. What
+  a note is about (a trip, a person) is a topic or a link (later PRs), not a type, so the set does not grow with subjects.
+- **The rules** (`NoteType.derive(kind, source, file types)`), first match wins: by source, `screenshot` → Screenshot,
+  `call_log` → Call, `places` → Place, `calendar` → Event, `notification` → Message, `day_page` → Journal; by kind,
+  `screenshot`, `voice`, `call`, `stay`, `event`, `message`, `web` → Screenshot, Voice note, Call, Place, Event, Message, Link; by
+  its files (a screenshot's preview never counts; types compared trimmed and in lower case), any `video/` → Video, else any `image/`
+  → Photo, else any `audio/` → Voice note, else any file at all → Document; then kind `photo` (a photo whose file is gone) → Photo;
+  else Note. So a video or a PDF shared to Engram, which the share sheet keeps as a note with a file, is a Video or a Document. A
+  kind or source this build does not know falls through to Note; nothing throws.
+- **Who gave it** (`TypeBy`): `capture` (the rules, at capture or by the migration) or `person`. A third value, `ai`, is reserved
+  for step 6 and allowed by the column's check, but nothing writes it here, and a restore refuses it.
+- **The person's choice.** On the Note screen the type is the first pill under the title, with a small arrow; a tap opens "Type of
+  note", every type but Call and Place, the current one checked. A pick is stored at once (`MemoryStore.setType`) with
+  `type_by = person`; it changes nothing else (not the updated time, the titles or the search index), and a source sending the
+  same thing again (a calendar event) leaves it alone. A call's or a stay's type is only shown: it is what made it, and the store
+  refuses to change it, or to give Call or Place to anything else.
+- **Schema 13.** `items.type` (text, default `note`; a trigger refuses any value not in the set) and `items.type_by` (text, default
+  `capture`, check `capture`, `person` or `ai`). The migration gives every note kept before the type the rules give it, in SQL that
+  mirrors `derive`; a test runs it over every kind and source this build knows, and one of each it does not, with thirteen sets of
+  files, and fails on any note where the two disagree.
+- **Export.** Format 2 at schema 13: an item's record ends with `type` and `type_by` (21 fields; 19 at schemas 11 and 12, 18 at 10).
+  A file of an earlier schema restores each note with the type the rules give it from its source, kind and files (once its files
+  are in, at the end), `type_by = capture`, as the migration would. At schema 13 a type not in the set, a `type_by` other than
+  `capture` or `person`, or a person's Call or Place is damage. An older Engram refuses a schema 13 file as made by a newer one.
+- **Not handed out yet.** The type is shown on the Note screen only. Cosmos Link's `memory.search` and `memory.get` list an item's
+  fields one by one, and the type is not among them: the contract, `v` and the digest are unchanged (a test checks the fields and
+  that both read the same, byte for byte, after the person changes a type). Atom getting and setting types waits for step 6.
+No permission, no network, no background work. `PillChip` (ui/common) gains an optional icon after its words and a TalkBack label
+for its tap. Pictures: `note-*` and `memory-*`'s note pane show the type pill; new `note-type-*` (the choice open, phone and
+unfolded). Tests: `NoteTypeDeriveTest` (each rule, the order of files, odd and unknown values, the wires), `NoteTypeMigrationTest`
+(the migration against the rules over every combination; the trigger and the check), `NoteTypeStoreTest`, `ExportTypesTest`,
+`LinkNoteTypeTest`, `NoteTypePickTest`.
+

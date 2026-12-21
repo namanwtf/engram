@@ -87,7 +87,7 @@ class ExportHeader internal constructor(
 }
 
 object ExportFormat {
-    /** The format this build writes (format 2, schema 12). It reads format 1 too, see [FORMAT1_SCHEMA]. */
+    /** The format this build writes (format 2, schema 13). It reads format 1 too, see [FORMAT1_SCHEMA]. */
     const val FORMAT = 2
     /** The oldest format this build reads. */
     const val MIN_FORMAT = 1
@@ -124,8 +124,15 @@ object ExportFormat {
      * knows schema 11 only refuses a file of schema 12 as made by a newer Engram, so the format byte did not need to move.
      */
     const val HOTEL_SCHEMA = 12
+    /**
+     * Schema 13 (D425) added two fields at the end of an item's record: what kind of memory it is (`type`) and who said so (`type_by`,
+     * the capture's or the person's; `ai` is not written yet and is damage in a file). A file of an earlier schema gets each note's type
+     * from its source, kind and files, as the migration does. A build that knows schema 12 only refuses a file of schema 13 as made by a
+     * newer Engram, so the format byte did not need to move.
+     */
+    const val TYPES_SCHEMA = 13
     /** The schema of the files this build writes. */
-    const val SCHEMA = HOTEL_SCHEMA
+    const val SCHEMA = TYPES_SCHEMA
 
     /** The format that holds [schema] (format 1 up to schema 9, format 2 from schema 10). */
     internal fun formatOf(schema: Int): Int = if (schema > FORMAT1_SCHEMA) 2 else 1
@@ -261,7 +268,8 @@ internal enum class Table(val code: Int, val sqlName: String, val cols: List<Col
         Col("title", ColType.TEXT), Col("text", ColType.TEXT), Col("due_at", ColType.INT, true), Col("sensitivity", ColType.TEXT), Col("direction", ColType.TEXT),
         Col("sender", ColType.TEXT, true), Col("app", ColType.TEXT, true), Col("thread", ColType.TEXT, true), Col("event_id", ColType.TEXT), Col("state", ColType.TEXT),
         Col("source_key", ColType.TEXT, true), Col("source_hash", ColType.TEXT, true), Col("summary", ColType.TEXT, true),
-        Col("pinned", ColType.INT, since = ExportFormat.PINNED_SCHEMA))),
+        Col("pinned", ColType.INT, since = ExportFormat.PINNED_SCHEMA),
+        Col("type", ColType.TEXT, since = ExportFormat.TYPES_SCHEMA), Col("type_by", ColType.TEXT, since = ExportFormat.TYPES_SCHEMA))),
     ENTITIES(3, "entities", listOf(Col("id", ColType.TEXT), Col("type", ColType.TEXT), Col("name", ColType.TEXT), Col("norm", ColType.TEXT), Col("created_at", ColType.INT),
         Col("user_state", ColType.TEXT))),
     ALIASES(4, "entity_aliases", listOf(Col("entity_id", ColType.TEXT), Col("alias_norm", ColType.TEXT))),

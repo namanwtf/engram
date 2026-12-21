@@ -30,9 +30,10 @@ the page should show under a band. The clock is fixed (Friday 11 December 2026, 
 | Memory: "Save your backup words" (phone only); on a memory with nothing kept yet (phone only) | `memory-backup-*`, `memory-empty-backup-*` |
 | Memory: a regular place to name (D415); unfolded, beside a note | `memory-name-place-*` |
 | Memory with the backup card at the largest font size (200 %, phone only) | `memory-font-200-*` |
-| Note (D419): a screenshot with its picture, Atom's title and line, Pin, Share, Ask Atom about this, All details (its capture page, D420), Forget, the text read from it and its links; unfolded, beside Memory | `note-*` |
+| Note (D419): a screenshot with its picture, Atom's title and line, its type (D425), Pin, Share, Ask Atom about this, All details (its capture page, D420), Forget, the text read from it and its links; unfolded, beside Memory | `note-*` |
 | Note: a pinned note Atom has not written of yet, its plain first line as the title (phone only) | `note-plain-*` |
 | Note: a sensitive note, its text on its own page, never sent to Atom, no "Ask Atom about this" | `note-sensitive-*` |
+| Note: "Type of note", opened from its type pill (D425), every type a person may give with the current one checked; unfolded, beside Memory | `note-type-*` |
 | Settings: its rows in groups under the monogram, opened from the gear on Memory | `settings-*` |
 | Settings, Backup: the backup words shown | `backup-words-*` |
 | Settings, Backup for a memory set up with 0.1.0 (phone only) | `backup-from-0.1.0-*` |

@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import io.github.namanwtf.engram.core.model.Commitment
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.Link
+import io.github.namanwtf.engram.core.model.NoteType
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.model.StoredExtraction
 import io.github.namanwtf.engram.voice.TranscribeProgress
@@ -43,6 +44,8 @@ interface ItemActions {
     fun setSensitivity(id: String, s: Sensitivity)
     /** "Pin" and "Unpin" on the Note screen (D419): the note comes first on the Memory screen. Nothing else reads a pin yet. */
     fun setPinned(id: String, pinned: Boolean) {}
+    /** The type the person picked on the Note screen (D425): theirs from then on. Never a call's or a place's. */
+    fun setType(id: String, type: NoteType) {}
     fun clearDue(id: String)
     /** The edit sheet: the person's title, one-line summary and text (D103: a title or summary they write is never replaced). */
     fun saveEdit(item: Item, title: String, summary: String, text: String)

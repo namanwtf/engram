@@ -125,7 +125,8 @@ place. `LocalOnly` keeps both out of Cosmos Link and the AI role (D142). Pauses 
 
 `events` (append-only; a re-import adds an `update` entry), `items` (with `source_key`, `source_hash` since schema 2; `auto_title`,
 `auto_summary`, `gist_v` and the person's own `summary` since schema 5; since D418 `auto_title` is the plain first line and
-`auto_summary` stays empty; `pinned`, 0 or 1, since schema 11, D419),
+`auto_summary` stays empty; `pinned`, 0 or 1, since schema 11, D419; `type` and `type_by`, what the note is and who said so,
+since schema 13, D425),
 `source_tombstones` (schema 2), `transcripts` (schema 3: the origin of a voice note's text), `calls`, `places`, `stays` (schema 6), `attachments`, `extractions`, `entities`, `entity_aliases`, `links`, `commitments`,
 `embeddings`, `items_fts`, `cards`, `audit`, `capture_consents`, `link_consents`, `metrics`, `jobs`, `meta`, `image_expiry`
 (schema 8: a screenshot's full image kept on purpose or removed, D190, D193). Every derived row

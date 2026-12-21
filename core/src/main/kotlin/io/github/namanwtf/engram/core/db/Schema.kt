@@ -5,7 +5,7 @@ package io.github.namanwtf.engram.core.db
  * `PRAGMA user_version` holds the applied version.
  */
 object Schema {
-    const val VERSION = 12
+    const val VERSION = 13
 
     val MIGRATIONS: List<String> = listOf(
         """
@@ -408,6 +408,39 @@ object Schema {
         // refused by an older Engram as made by a newer one, not called damaged (as schema 9 did for D285). The one statement changes nothing.
         """
         UPDATE places SET label = label WHERE 0;
+        """.trimIndent(),
+        // 13: what kind of memory a note is (D425, `NoteType`), and who said so (`type_by`: the capture, the person, or, from step 6, an AI;
+        // 'ai' is allowed here and never written yet). Every note kept before gets its type from its source, kind and files, by the rules
+        // of `NoteType.derive` (a test runs both over every combination). The triggers keep the type to the known set; a later type is a
+        // later migration that drops and makes them again. Exported (format 2 holds schemas 10 to 13).
+        """
+        ALTER TABLE items ADD COLUMN type TEXT NOT NULL DEFAULT 'note';
+        ALTER TABLE items ADD COLUMN type_by TEXT NOT NULL DEFAULT 'capture' CHECK (type_by IN ('capture', 'person', 'ai'));
+        UPDATE items SET type = CASE
+            WHEN source = 'screenshot' THEN 'screenshot'
+            WHEN source = 'call_log' THEN 'call'
+            WHEN source = 'places' THEN 'place'
+            WHEN source = 'calendar' THEN 'event'
+            WHEN source = 'notification' THEN 'message'
+            WHEN source = 'day_page' THEN 'journal'
+            WHEN kind = 'screenshot' THEN 'screenshot'
+            WHEN kind = 'voice' THEN 'voice'
+            WHEN kind = 'call' THEN 'call'
+            WHEN kind = 'stay' THEN 'place'
+            WHEN kind = 'event' THEN 'event'
+            WHEN kind = 'message' THEN 'message'
+            WHEN kind = 'web' THEN 'link'
+            WHEN EXISTS (SELECT 1 FROM attachments a WHERE a.item_id = items.id AND a.kind != 'thumb' AND lower(trim(a.mime)) LIKE 'video/%') THEN 'video'
+            WHEN EXISTS (SELECT 1 FROM attachments a WHERE a.item_id = items.id AND a.kind != 'thumb' AND lower(trim(a.mime)) LIKE 'image/%') THEN 'photo'
+            WHEN EXISTS (SELECT 1 FROM attachments a WHERE a.item_id = items.id AND a.kind != 'thumb' AND lower(trim(a.mime)) LIKE 'audio/%') THEN 'voice'
+            WHEN EXISTS (SELECT 1 FROM attachments a WHERE a.item_id = items.id AND a.kind != 'thumb') THEN 'document'
+            WHEN kind = 'photo' THEN 'photo'
+            ELSE 'note'
+        END;
+        CREATE TRIGGER items_type_insert BEFORE INSERT ON items WHEN NEW.type NOT IN ('note', 'journal', 'topic', 'learned', 'highlight', 'skill', 'code', 'ai_session', 'screenshot', 'photo', 'video', 'voice', 'link', 'document', 'message', 'event', 'call', 'place')
+            BEGIN SELECT RAISE(ABORT, 'a note type this version does not know'); END;
+        CREATE TRIGGER items_type_update BEFORE UPDATE OF type ON items WHEN NEW.type NOT IN ('note', 'journal', 'topic', 'learned', 'highlight', 'skill', 'code', 'ai_session', 'screenshot', 'photo', 'video', 'voice', 'link', 'document', 'message', 'event', 'call', 'place')
+            BEGIN SELECT RAISE(ABORT, 'a note type this version does not know'); END;
         """.trimIndent(),
     )
 

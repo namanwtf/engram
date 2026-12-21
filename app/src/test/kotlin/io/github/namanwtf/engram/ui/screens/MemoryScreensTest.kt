@@ -6,9 +6,16 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
+import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.ai.AiAnswer
 import io.github.namanwtf.engram.core.ai.AiTask
 import io.github.namanwtf.engram.core.ai.AiWhere
@@ -18,8 +25,10 @@ import io.github.namanwtf.engram.core.model.EntityType
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.Link
+import io.github.namanwtf.engram.core.model.NoteType
 import io.github.namanwtf.engram.core.model.PlainTitle
 import io.github.namanwtf.engram.core.model.RecognizedText
+import io.github.namanwtf.engram.core.model.TypeBy
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.model.UserState
 import io.github.namanwtf.engram.core.extract.Direction
@@ -62,6 +71,7 @@ import java.time.LocalDate
  * its top. Drawn on the JVM as [ScreensTest] is, light and dark, phone and unfolded, with made-up data ([Fakes], [MemoryFakes]).
  * Unfolded, the list is on the left and the note on the right.
  */
+@OptIn(ExperimentalRoborazziApi::class)
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = Application::class)
@@ -78,7 +88,10 @@ class MemoryScreensTest(private val device: ScreensTest.Device, private val dark
     private val options = RoborazziOptions(recordOptions = RoborazziOptions.RecordOptions(resizeScale = 0.6))
     private val phone = listOf(ScreensTest.Device.PHONE)
 
-    private fun shoot(name: String, devices: List<ScreensTest.Device> = ScreensTest.Device.entries, fontScale: Float = 1f, content: @Composable (twoPane: Boolean) -> Unit) {
+    private fun shoot(
+        name: String, devices: List<ScreensTest.Device> = ScreensTest.Device.entries, fontScale: Float = 1f, tap: String? = null,
+        content: @Composable (twoPane: Boolean) -> Unit,
+    ) {
         if (device !in devices) return
         rule.setContent {
             val density = LocalDensity.current
@@ -89,8 +102,15 @@ class MemoryScreensTest(private val device: ScreensTest.Device, private val dark
             }
         }
         rule.waitForIdle()
+        // [tap]: what a tap with this label does is opened first, as a person would (a dialog is a window of its own, so the whole
+        // screen is taken then, dimmed page and all)
+        if (tap != null) {
+            rule.onNode(SemanticsMatcher("taps to $tap") { it.config.getOrNull(SemanticsActions.OnClick)?.label == tap }).performClick()
+            rule.waitForIdle()
+        }
         val file = File(dir, "$name-${device.name.lowercase()}-${if (dark) "dark" else "light"}.png")
-        rule.onRoot().captureRoboImage(file.path, roborazziOptions = options)
+        if (tap != null) captureScreenRoboImage(file.path, roborazziOptions = options)
+        else rule.onRoot().captureRoboImage(file.path, roborazziOptions = options)
     }
 
     /** The Memory list on one pane, or beside [note] on two (nothing open: the plain line of the empty pane). */
@@ -156,6 +176,14 @@ class MemoryScreensTest(private val device: ScreensTest.Device, private val dark
     /** A sensitive note: its own page shows its text, as its capture page does (D411); it says so, and has no "Ask Atom about this". */
     @Test fun noteSensitive() = shoot("note-sensitive") { two -> if (two) Memory(true, MemoryFakes.state, MemoryFakes.sensitiveNote) else Note(MemoryFakes.sensitiveNote) }
 
+    /**
+     * Its type, a pill first under the title (D425), opens the choice of every type a person may give, the one it has checked: here a
+     * typed note the person called Learned.
+     */
+    @Test fun noteType() = shoot("note-type", tap = RuntimeEnvironment.getApplication().getString(R.string.note_type_change)) { two ->
+        if (two) Memory(true, MemoryFakes.state, MemoryFakes.learnedNote) else Note(MemoryFakes.learnedNote)
+    }
+
     private object NoMemory : MemoryActions {
         override val askActions: AskActions = object : AskActions {}
     }
@@ -176,7 +204,7 @@ object MemoryFakes {
         id = "i-otp", kind = ItemKind.MESSAGE, source = CaptureSource.NOTIFICATION, createdAt = Fakes.today + 8 * HOUR + 2 * 60_000,
         updatedAt = Fakes.today + 8 * HOUR, title = "", text = "482913 is your OTP for a payment of Rs 4,999 at Croma. Do not share it with anyone. - HDFC Bank",
         dueAt = null, sensitivity = Sensitivity.SENSITIVE, direction = Direction.INCOMING, sender = "HDFC Bank", app = "com.google.android.apps.messaging",
-        thread = null, state = "active",
+        thread = null, state = "active", type = NoteType.MESSAGE,
     ).let { it.copy(autoTitle = PlainTitle.of(it)) }
 
     private val pinnedFlight = Fakes.flight.copy(pinned = true)
@@ -191,6 +219,7 @@ object MemoryFakes {
     )
 
     private val shot = Fakes.screenshot.copy(
+        type = NoteType.SCREENSHOT,
         recognized = listOf(
             RecognizedText(
                 "r-shot", Fakes.screenshot.id, "a-shot", "ocr",
@@ -207,7 +236,14 @@ object MemoryFakes {
     )
 
     /** A voice note Atom has not written of yet (D418): its plain first line, cut at a word, is its title; pinned. */
-    val plainNote = ItemDetail(Fakes.voice.copy(atom = null, pinned = true), emptyList(), emptyList(), emptyList(), atomPackage = "app.atom")
+    val plainNote = ItemDetail(Fakes.voice.copy(atom = null, pinned = true, type = NoteType.VOICE), emptyList(), emptyList(), emptyList(), atomPackage = "app.atom")
+
+    /** A typed note the person gave the type Learned (D425). */
+    val learnedNote = ItemDetail(
+        hit("i-learned", ItemKind.NOTE, CaptureSource.MANUAL, Fakes.today + 10 * HOUR, "Toit takes table bookings only for groups of six or more, and only on weekdays.",
+            "Toit books tables for six or more", "only on weekdays").copy(type = NoteType.LEARNED, typeBy = TypeBy.PERSON),
+        emptyList(), emptyList(), emptyList(), atomPackage = "app.atom",
+    )
 
     /** As the model reads it: no Atom to offer for a sensitive note (D116). */
     val sensitiveNote = ItemDetail(otp, emptyList(), listOf(link("l4", otp, "e-hdfc", "HDFC Bank", EntityType.ORG)), emptyList(), atomPackage = null)

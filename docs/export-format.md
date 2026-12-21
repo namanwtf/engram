@@ -9,11 +9,12 @@ Automatic backups (decisions D130 to D139) are named `engram-backup-<set>-<UTC t
 made with "Back up now" is an export in this format; the nightly one, made while Engram is locked, is a vault snapshot in **snapshot
 format 1** (the last section below). The restore screen tells them apart by their first four bytes (`ENGX` or `ENGS`).
 
-Engram writes **format 2** (database schema 12) and reads formats 1 and 2. Format 2 is format 1 with one more field at the end of
+Engram writes **format 2** (database schema 13) and reads formats 1 and 2. Format 2 is format 1 with one more field at the end of
 a commitment's record, who wrote it (`origin`, D352), and, from schema 11, one more at the end of an item's record, whether the person
-pinned it (`pinned`, D419); schema 12 only allows a place the label `hotel` (D424). Everything else below holds for both. An older
-Engram, which reads format 1 only, refuses a format 2 file as made by a newer Engram, and one that reads format 2 up to schema 10 or
-11 only refuses a file of a later schema the same way.
+pinned it (`pinned`, D419); schema 12 only allows a place the label `hotel` (D424); schema 13 adds two more at the end of an item's
+record, its type and who gave it (`type`, `type_by`, D425). Everything else below holds for both. An older Engram, which reads
+format 1 only, refuses a format 2 file as made by a newer Engram, and one that reads format 2 up to schema 10, 11 or 12 only refuses a
+file of a later schema the same way.
 
 The format is meant to be reused later (a sync between two phones of the same person would send the same records). Nothing in this
 version talks to a network: Engram has no network permission.
@@ -134,7 +135,7 @@ a file, a row after the first file, a file for an item that is not in the export
 | Code | Table | Columns (in order) | What the writer puts in |
 | --- | --- | --- | --- |
 | 1 | events | seq, id, ts, source, kind, sensitivity, consent, app?, item_id? | all |
-| 2 | items | id, kind, source, created_at, updated_at, title, text, due_at?, sensitivity, direction, sender?, app?, thread?, event_id, state, source_key?, source_hash?, summary?, pinned (schema 11 only: 0 or 1) | all |
+| 2 | items | id, kind, source, created_at, updated_at, title, text, due_at?, sensitivity, direction, sender?, app?, thread?, event_id, state, source_key?, source_hash?, summary?, pinned (schema 11 on: 0 or 1), type, type_by (both schema 13 on) | all. `type` is one of `note`, `journal`, `topic`, `learned`, `highlight`, `skill`, `code`, `ai_session`, `screenshot`, `photo`, `video`, `voice`, `link`, `document`, `message`, `event`, `call`, `place`; `type_by` is `capture` or `person`, and a `person` type is never `call` or `place` (D425) |
 | 3 | entities | id, type, name, norm, created_at, user_state | all (names, renames, merges, rejections) |
 | 4 | entity_aliases | entity_id, alias_norm | all |
 | 5 | extractions | id, item_id, kind, value, span_start, span_end, confidence (double), extractor, epoch_ms?, attrs, user_state, created_at | all except what the rules found and nobody judged (`user_state = 'auto' AND extractor LIKE 'extractor:%'`): so the person's confirmed, corrected and rejected facts, and the facts a source stated (a calendar event's time, place, attendees: extractor `source:calendar`), and the rules' fact of a promise the person judged (`kind = 'promise'` that a commitment with `user_state != 'auto'` points at). The restore keeps such a promise fact only until the analysis, which keeps its id when it finds it again and deletes it when it does not, so a promise in the person's own words stays tied to it and is not made a second time; an older Engram drops it, as it always did |
@@ -146,7 +147,7 @@ a file, a row after the first file, a file for an item that is not in the export
 | 11 | recognized_text | id, item_id, attachment_id?, kind, text, confidence (double), model_id, created_at | all, with a blank `text` for a picture read that held no text (so it is not read again) |
 | 12 | card states | kind, item_id, anchor, state, created_at, shown_at?, acted_at?, snooze_until? | every card with an anchor (below) |
 | 13 | calls | item_id, number, name?, type, started_at, duration_s, presentation, name_by_user | all (schema 6, D140) |
-| 14 | places | id, name, label, lat (double), lon (double), radius_m (double), state, created_at, updated_at | all: named places and the ones the person asked not to be asked about, or left a one-time question about unanswered (D424) (schema 6, D143). `label` is empty, `home`, `work`, `gym`, or `hotel` (schema 12 only, D424) |
+| 14 | places | id, name, label, lat (double), lon (double), radius_m (double), state, created_at, updated_at | all: named places and the ones the person asked not to be asked about, or left a one-time question about unanswered (D424) (schema 6, D143). `label` is empty, `home`, `work`, `gym`, or `hotel` (schema 12 on, D424) |
 | 15 | stays | item_id, lat (double), lon (double), accuracy_m (double), arrived_at, left_at, place_id? | all (schema 6, D141) |
 | 16 | matters | id, kind, target, name, value, entity_id?, ends_at?, created_at, updated_at | all: important people (`person`, target the normalized name), goals (`goal`, target the id), work and personal labels (`label`, target `app:<package>`, `person:<normalized name>` or `item:<item id>`, value `work` or `personal`; an `item:` label has an empty name and no entity, and its item must be in the file) (schema 7, D170, D172) |
 | 17 | feedback | id, ts, signal, item_id, shown, person?, app?, goal_id?, off | all: each "Not important" (`less`) and "More like this" (`more`) tap, what it was shown as, the features it teaches, and the features undone (`off`, a comma list) (schema 7, D173) |
@@ -173,7 +174,15 @@ model made of a capture, D350), is not exported: it is made again from the text 
 a schema 11 file has nineteen fields (eighteen at schema 10), its last only 0 or 1 (anything else, or a missing field, is damage), and
 an item from a schema 10 or format 1 file is restored unpinned. Schema 12 (D424) changed no table: it only allowed the place label
 `hotel`, so a file of an earlier schema that holds one is damaged, and an older Engram refuses a schema 12 file as made by a newer
-Engram rather than calling it damaged (as schema 9 did). Source keys and consent identities
+Engram rather than calling it damaged (as schema 9 did). Schema 13 (D425) added `items.type` and `items.type_by`: an item's record of
+a schema 13 file has twenty-one fields; a type outside the list above, a `type_by` other than `capture` or `person` (`ai` is kept for
+a later schema), a `person` type of `call` or `place`, or a missing field is damage. An item from a file of an earlier schema is
+restored with `type_by = capture` and the type the migration to schema 13 gives it, worked out from its source, kind and the types
+of its files (other than a screenshot's preview) once all its files are in: by source (`screenshot`, `call_log`, `places`,
+`calendar`, `notification`, `day_page`: screenshot, call, place, event, message, journal), else by kind (`screenshot`, `voice`,
+`call`, `stay`, `event`, `message`, `web`: screenshot, voice, call, place, event, message, link), else by its files (any `video/`:
+video, else any `image/`: photo, else any `audio/`: voice, else any file: document), else `photo` for kind `photo`, else `note`.
+Source keys and consent identities
 came with schema 2, transcripts with 3, read text with 4, the person's own summary (`items.summary`) with 5; tables 9 to 11, the last three columns of `items` and the last two of `capture_consents`
 were added to format 1 before it shipped, so format 1 has them all. The codes are in ascending order of the body.
 A test walks every table and column of a migrated database and fails unless each is exported or on a list of what is left out on
@@ -266,11 +275,13 @@ than 1 MiB.
 ## Versioning
 
 A change to the layout, the header keys, the key derivation, the record types or a table's columns is a new format number (byte 5
-and the `format` line both change). Format 2 is written at schema 10 and read at schema 10; format 1 is read at schemas 5 to 9: a
+and the `format` line both change). Format 2 is written at schema 13 and read at schemas 10 to 13; format 1 is read at schemas 5 to 9: a
 reader refuses any other `format` or `schema` (`UNSUPPORTED_VERSION`, with older and newer told apart so the screen can say which).
 A schema change that only adds tables (or file kinds) may stay in the current format, with the new tables after the others and
 their `since` set (as schemas 6, 7 and 8 did in format 1, D145, D170 and D193); any other change, or one that stores what the format
-cannot carry, is a new format number (as schema 10's `origin` column made format 2, D352). A later build must keep reading every
+cannot carry, is a new format number (as schema 10's `origin` column made format 2, D352). Within format 2, a column added at the
+end of a record with its `since` set (schema 11's `pinned`, schema 13's `type` and `type_by`) stays in the format: a record is read
+with the columns of the file's own schema, and the restore fills in what an older file lacks as the migration does. A later build must keep reading every
 older format's records into its own tables; the schema guard test fails until that is decided.
 
 ## Snapshot format 1 (vault snapshots)

@@ -30,11 +30,13 @@ import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.LocalOnly
 import io.github.namanwtf.engram.core.model.NewCapture
+import io.github.namanwtf.engram.core.model.NoteType
 import io.github.namanwtf.engram.core.model.PlainTitle
 import io.github.namanwtf.engram.core.model.RecognizedText
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.model.TranscriptInfo
 import io.github.namanwtf.engram.core.model.TranscriptWrite
+import io.github.namanwtf.engram.core.model.TypeBy
 import io.github.namanwtf.engram.core.model.UserState
 import io.github.namanwtf.engram.core.search.Embedder
 import io.github.namanwtf.engram.core.shots.ShotFiles
@@ -170,10 +172,10 @@ class MemoryStore(
                     listOf(eventId, now(), c.source.wire, "capture", sens.wire, consents.consentRef(consentKey), c.app, itemId),
                 )
                 db.execute(
-                    "INSERT INTO items(id, kind, source, created_at, updated_at, title, text, due_at, sensitivity, direction, sender, app, thread, event_id, source_key, source_hash) " +
-                        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    "INSERT INTO items(id, kind, source, created_at, updated_at, title, text, due_at, sensitivity, direction, sender, app, thread, event_id, source_key, source_hash, type) " +
+                        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     listOf(itemId, c.kind.wire, c.source.wire, c.createdAt, now(), c.title, c.text, c.dueAt, sens.wire, c.direction.name.lowercase(), c.sender, c.app, c.thread, eventId,
-                        c.sourceKey, c.sourceKey?.let { fingerprint(c) }),
+                        c.sourceKey, c.sourceKey?.let { fingerprint(c) }, typeOf(c).wire),
                 )
                 for (a in keptFiles(c)) {
                     val attId = Ids.new(now())
@@ -283,6 +285,9 @@ class MemoryStore(
         // a name is a person; an address alone is not shown as one
         for (a in e.attendees) if (a.isNotBlank() && '@' !in a) graph.mention(itemId, "person", a, 0.9f, extractionId, how)
     }
+
+    /** The type a capture is kept with (D425): from its source, kind and the files it keeps (a preview does not count). */
+    private fun typeOf(c: NewCapture): NoteType = NoteType.derive(c.kind.wire, c.source.wire, keptFiles(c).filter { it.kind != ShotFiles.THUMB }.map { it.mime })
 
     /**
      * The files of a capture that are kept: all of them, except a screenshot preview (D192) that is not one: a preview comes only with a
@@ -701,6 +706,18 @@ class MemoryStore(
     fun itemCount(): Long = synchronized(lock) { db.count("SELECT COUNT(*) FROM items") }
 
     /**
+     * The person says what kind of memory a note is (D425), from the Note screen: [NoteType.choosable] only, never on a call or a stay
+     * (what they are is what made them). Sets `type_by` to the person's. False when the note is gone or the change is not allowed.
+     */
+    fun setType(id: String, type: NoteType): Boolean = synchronized(lock) {
+        if (type !in NoteType.choosable) return false
+        val item = db.queryOne("SELECT kind, source FROM items WHERE id = ?", listOf(id)) { ItemKind.parse(it.getString(0)) to CaptureSource.parse(it.getString(1)) } ?: return false
+        if (LocalOnly.isLocalOnly(item.first, item.second)) return false
+        db.execute("UPDATE items SET type = ?, type_by = ? WHERE id = ?", listOf(type.wire, TypeBy.PERSON.wire, id))
+        true
+    }
+
+    /**
      * Pins or unpins a note (D419). Not an edit of what it says: its updated time, its analysis, its digest and its row in search stay
      * as they are. False when there is no such note.
      */
@@ -854,6 +871,7 @@ class MemoryStore(
         sensitivity = Sensitivity.parse(r.getString(8)), direction = Direction.entries.firstOrNull { it.name.equals(r.getString(9), true) } ?: Direction.SELF,
         sender = r.getStringOrNull(10), app = r.getStringOrNull(11), thread = r.getStringOrNull(12), state = r.getString(13),
         autoTitle = r.getString(14), autoSummary = r.getString(15), summary = r.getStringOrNull(16), pinned = r.getLong(17) != 0L,
+        type = NoteType.parse(r.getString(18)), typeBy = TypeBy.parse(r.getString(19)),
     )
 
     /**
@@ -908,6 +926,6 @@ class MemoryStore(
 
         /** The most pinned notes the Memory screen shows at once (D419). */
         const val MAX_PINNED_SHOWN = 50
-        const val ITEM_COLS = "id, kind, source, created_at, updated_at, title, text, due_at, sensitivity, direction, sender, app, thread, state, auto_title, auto_summary, summary, pinned"
+        const val ITEM_COLS = "id, kind, source, created_at, updated_at, title, text, due_at, sensitivity, direction, sender, app, thread, state, auto_title, auto_summary, summary, pinned, type, type_by"
     }
 }

@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Business
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
@@ -56,11 +57,15 @@ import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.model.EntityType
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.LocalOnly
+import io.github.namanwtf.engram.core.model.NoteType
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.model.UserState
 import io.github.namanwtf.engram.ui.common.AttachmentPicture
 import io.github.namanwtf.engram.ui.common.BlockDefaults
 import io.github.namanwtf.engram.ui.common.CalmConfirmDialog
+import io.github.namanwtf.engram.ui.common.CalmDialog
+import io.github.namanwtf.engram.ui.common.ChoiceRow
+import io.github.namanwtf.engram.ui.common.DialogButton
 import io.github.namanwtf.engram.ui.common.EmptyState
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.GroupCard
@@ -75,6 +80,7 @@ import io.github.namanwtf.engram.ui.common.icon
 import io.github.namanwtf.engram.ui.common.labelRes
 import io.github.namanwtf.engram.ui.common.localTitle
 import io.github.namanwtf.engram.ui.common.pictureId
+import io.github.namanwtf.engram.ui.common.summaryRes
 import io.github.namanwtf.engram.ui.common.writtenSummary
 import io.github.namanwtf.engram.ui.item.CallStaySection
 import io.github.namanwtf.engram.ui.state.ItemActions
@@ -99,7 +105,7 @@ fun NoteScreen(noteId: String, model: ItemModel, onBack: (() -> Unit)?, onSearch
 }
 
 /**
- * One note: its picture, its title, what Atom said of it in one line when it did, where it came from and when; the actions Pin, Share,
+ * One note: its picture, its title, what Atom said of it in one line when it did, its type (a tap changes it, D425), where it came from and when; the actions Pin, Share,
  * Ask Atom about this, All details ([onDetails]: the capture page, with what is not on this screen yet: marking it sensitive, its
  * to-dos, the voice player, Edit, the corrections, Add to calendar, reading and transcribing, D420) and Forget; then its text (and the text read from its picture) and its links (the people, places, organisations
  * and projects it is connected to; a person's searches for them). A sensitive note shows its text here as its capture page does (its
@@ -112,6 +118,8 @@ fun NoteContent(
 ) {
     var forgetting by remember(noteId) { mutableStateOf(false) }
     var atomNote by remember(noteId) { mutableStateOf(false) }
+    // the choice of the note's type (D425), opened from its pill
+    var typing by remember(noteId) { mutableStateOf(false) }
     // the note before the first "Open in Atom" is shown once: after it, this screen hands over at once even before the note is read again
     var atomNoteShown by remember { mutableStateOf(false) }
     val ready = (load as? ItemLoad.Ready)?.detail
@@ -123,7 +131,7 @@ fun NoteContent(
                 ItemLoad.Gone -> EmptyState(Icons.Outlined.ErrorOutline, stringResource(R.string.item_gone_title), stringResource(R.string.item_gone_body))
                 is ItemLoad.Ready -> NoteBody(
                     load.detail, actions, onSearch,
-                    onForget = { forgetting = true }, onDetails = onDetails,
+                    onForget = { forgetting = true }, onDetails = onDetails, onType = { typing = true },
                     // "Ask Atom about this" is the capture page's "Open in Atom" (D116): only when Atom is installed and checks out, and
                     // never for a sensitive note, a call or a stay (the model offers no package then)
                     onAsk = load.detail.atomPackage?.let { atom ->
@@ -140,6 +148,14 @@ fun NoteContent(
             onConfirm = { forgetting = false; actions.forget(noteId, onGone) }, onDismiss = { forgetting = false },
         )
     }
+    // a call's or a stay's type is what made it: never offered (the store refuses it too)
+    if (ready != null && typing && !LocalOnly.isLocalOnly(ready.item)) {
+        NoteTypeDialog(
+            current = ready.item.type,
+            onPick = { t -> typing = false; if (t != ready.item.type) actions.setType(noteId, t) },
+            onDismiss = { typing = false },
+        )
+    }
     if (ready != null && atomNote) {
         val atom = ready.atomPackage
         CalmConfirmDialog(
@@ -148,6 +164,24 @@ fun NoteContent(
             onConfirm = { atomNote = false; atomNoteShown = true; if (atom != null) actions.openInAtom(ready.item, atom, shareText(ready.item)) },
             onDismiss = { atomNote = false },
         )
+    }
+}
+
+/**
+ * The choice of a note's type (D425): every type a person may give, the one it has now checked. A tap picks it at once; the type is
+ * then the person's, and Engram never changes it again.
+ */
+@Composable
+private fun NoteTypeDialog(current: NoteType, onPick: (NoteType) -> Unit, onDismiss: () -> Unit) {
+    CalmDialog(
+        title = stringResource(R.string.note_type_pick_title), text = stringResource(R.string.note_type_pick_body), onDismiss = onDismiss,
+        buttons = listOf(DialogButton(stringResource(R.string.action_cancel), onDismiss)),
+    ) {
+        Column {
+            for (t in NoteType.choosable) {
+                ChoiceRow(title = stringResource(t.labelRes()), summary = t.summaryRes()?.let { stringResource(it) }, selected = t == current, onClick = { onPick(t) })
+            }
+        }
     }
 }
 
@@ -161,6 +195,7 @@ private val margin = BlockDefaults.PageMargin
 @Composable
 private fun NoteBody(
     d: ItemDetail, actions: ItemActions, onSearch: (String) -> Unit, onForget: () -> Unit, onAsk: (() -> Unit)?, onDetails: (() -> Unit)?,
+    onType: () -> Unit,
 ) {
     val item = d.item
     val colors = MiuixTheme.colorScheme
@@ -183,6 +218,12 @@ private fun NoteBody(
             // what it says, in one line, when the person or Atom wrote one (never a line of the text dressed as one, D418)
             if (!localOnly) item.writtenSummary().takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 16.sp, lineHeight = 22.sp, color = colors.onSurfaceVariantSummary) }
             FlowRow(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                // its type (D425), first: a tap opens the choice; a call's or a stay's is only said
+                if (localOnly) PillChip(stringResource(item.type.labelRes()), icon = item.type.icon())
+                else PillChip(
+                    stringResource(item.type.labelRes()), icon = item.type.icon(), onClick = onType, action = true,
+                    trailingIcon = Icons.Outlined.ExpandMore, onClickLabel = stringResource(R.string.note_type_change),
+                )
                 PillChip(stringResource(item.source.labelRes()), icon = item.source.icon())
                 PillChip(Format.dateTime(item.createdAt))
                 if (item.pinned) PillChip(stringResource(R.string.note_pinned), icon = Icons.Outlined.PushPin, selected = true)

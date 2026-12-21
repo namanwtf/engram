@@ -236,6 +236,9 @@ data class Item(
     val atom: AtomDigest? = null,
     /** The person pinned it on the Note screen (D419): it comes first on the Memory screen. Nothing else reads it yet. */
     val pinned: Boolean = false,
+    /** What kind of memory it is (D425), and who said so. Shown on the Note screen only: never handed to another app or an AI yet. */
+    val type: NoteType = NoteType.NOTE,
+    val typeBy: TypeBy = TypeBy.CAPTURE,
 )
 
 /**

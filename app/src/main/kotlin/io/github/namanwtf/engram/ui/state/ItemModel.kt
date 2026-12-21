@@ -10,6 +10,7 @@ import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.TranscriptInfo
 import io.github.namanwtf.engram.core.model.Link
+import io.github.namanwtf.engram.core.model.NoteType
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.model.StoredExtraction
 import io.github.namanwtf.engram.core.model.UserState
@@ -251,6 +252,8 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
     override fun setSensitivity(id: String, s: Sensitivity) = change { updateItem(id, sensitivity = s) }
 
     override fun setPinned(id: String, pinned: Boolean) = change { this.setPinned(id, pinned) } // the store's, not this model's
+
+    override fun setType(id: String, type: NoteType) = change { this.setType(id, type) } // the store's, not this model's
 
     override fun clearDue(id: String) = change { updateItem(id, clearDue = true) }
 

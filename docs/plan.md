@@ -226,7 +226,9 @@ The "no network permission" rule (threat model, "Who we defend against" item 5; 
    capture page (D420).
 
    As built so far: **D424** (PR 1) asks once about a place that has been a regular stop for more than a week, with Office and Hotel
-   among the quick names (D415).
+   among the quick names (D415). **D425** (PR 2) gives every note a type from how it came in (Screenshot, Photo, Video, Voice
+   note, Link, Document, Message, Event, Call, Place, Note, Journal), which the person can change on the Note screen, also to
+   Topic, Learned, Highlight, Skill, Code or AI chat; schema 13. Not handed to other apps or AIs until step 6.
 6. **Atom reads and writes Engram as its memory** (search, open, annotate), through the four layers.
 7. **Encrypted sync and the computer companion** serving memory to desktop AIs; then the connector for web and phone AIs.
 

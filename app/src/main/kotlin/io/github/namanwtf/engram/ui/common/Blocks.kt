@@ -151,7 +151,8 @@ fun GroupCard(modifier: Modifier = Modifier, selected: Boolean = false, content:
  * A small grey pill with an optional icon: a fact on a card ("Tomorrow, 10:00", a place, a site), or, with [onClick], a filter. A
  * filter that is on ([selected]) turns the accent colour; a pill that can be tapped keeps a 48 dp target around its 32 dp look.
  * [onPage]: the pill sits on the grey page rather than on a white card, so it is drawn white. [action]: a tap does something at once
- * ("Home" names a place) rather than turning a filter on, so TalkBack hears a button, not a tab.
+ * ("Home" names a place) rather than turning a filter on, so TalkBack hears a button, not a tab. [trailingIcon]: a small icon after the
+ * words, saying what a tap does (a pill that opens a choice); [onClickLabel]: what TalkBack says a tap does.
  */
 @Composable
 fun PillChip(
@@ -162,6 +163,8 @@ fun PillChip(
     onPage: Boolean = false,
     onClick: (() -> Unit)? = null,
     action: Boolean = false,
+    trailingIcon: ImageVector? = null,
+    onClickLabel: String? = null,
 ) {
     val colors = MiuixTheme.colorScheme
     val container = when {
@@ -172,15 +175,16 @@ fun PillChip(
     val content = if (selected) colors.onTertiaryContainer else colors.onSecondaryVariant
     val tap = if (onClick != null) {
         Modifier.minimumInteractiveComponentSize().clip(CircleShape)
-            .then(if (action) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier.selectable(selected = selected, role = Role.Tab, onClick = onClick))
+            .then(if (action) Modifier.clickable(role = Role.Button, onClickLabel = onClickLabel, onClick = onClick) else Modifier.selectable(selected = selected, role = Role.Tab, onClick = onClick))
     } else Modifier
     Row(
-        modifier.then(tap).clip(CircleShape).background(container).heightIn(min = 32.dp).padding(start = if (icon != null) 10.dp else 12.dp, end = 12.dp),
+        modifier.then(tap).clip(CircleShape).background(container).heightIn(min = 32.dp).padding(start = if (icon != null) 10.dp else 12.dp, end = if (trailingIcon != null) 8.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (icon != null) Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(16.dp))
         Text(text, color = content, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (trailingIcon != null) Icon(trailingIcon, contentDescription = null, tint = content, modifier = Modifier.size(16.dp))
     }
 }
 
