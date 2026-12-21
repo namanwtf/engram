@@ -9,10 +9,11 @@ Automatic backups (decisions D130 to D139) are named `engram-backup-<set>-<UTC t
 made with "Back up now" is an export in this format; the nightly one, made while Engram is locked, is a vault snapshot in **snapshot
 format 1** (the last section below). The restore screen tells them apart by their first four bytes (`ENGX` or `ENGS`).
 
-Engram writes **format 2** (database schema 11) and reads formats 1 and 2. Format 2 is format 1 with one more field at the end of
+Engram writes **format 2** (database schema 12) and reads formats 1 and 2. Format 2 is format 1 with one more field at the end of
 a commitment's record, who wrote it (`origin`, D352), and, from schema 11, one more at the end of an item's record, whether the person
-pinned it (`pinned`, D419); everything else below holds for both. An older Engram, which reads format 1 only, refuses a format 2 file
-as made by a newer Engram, and one that reads format 2 at schema 10 only refuses a schema 11 file the same way.
+pinned it (`pinned`, D419); schema 12 only allows a place the label `hotel` (D424). Everything else below holds for both. An older
+Engram, which reads format 1 only, refuses a format 2 file as made by a newer Engram, and one that reads format 2 up to schema 10 or
+11 only refuses a file of a later schema the same way.
 
 The format is meant to be reused later (a sync between two phones of the same person would send the same records). Nothing in this
 version talks to a network: Engram has no network permission.
@@ -35,7 +36,7 @@ Exactly these lines, in this order, each ending in `\n`. A reader refuses a miss
 | --- | --- |
 | `engram-export` | `1` |
 | `format` | `2` (the same as the format byte); `1` in a format 1 file |
-| `schema` | the database schema the file holds: `10` when written (`ExportFormat.SCHEMA`). A reader accepts `10` in format 2 and `5` to `9` in format 1 (`FORMAT1_MIN_SCHEMA` to `FORMAT1_SCHEMA`) and refuses any other value, as older or newer |
+| `schema` | the database schema the file holds: `12` when written (`ExportFormat.SCHEMA`). A reader accepts `10` to `12` in format 2 and `5` to `9` in format 1 (`FORMAT1_MIN_SCHEMA` to `FORMAT1_SCHEMA`) and refuses any other value, as older or newer |
 | `created` | milliseconds since 1970 (UTC) when the export started |
 | `export_id` | 16 random bytes, hex: names this export, and salts its key |
 | `kdf` | `hkdf-sha256` |
@@ -145,7 +146,7 @@ a file, a row after the first file, a file for an item that is not in the export
 | 11 | recognized_text | id, item_id, attachment_id?, kind, text, confidence (double), model_id, created_at | all, with a blank `text` for a picture read that held no text (so it is not read again) |
 | 12 | card states | kind, item_id, anchor, state, created_at, shown_at?, acted_at?, snooze_until? | every card with an anchor (below) |
 | 13 | calls | item_id, number, name?, type, started_at, duration_s, presentation, name_by_user | all (schema 6, D140) |
-| 14 | places | id, name, label, lat (double), lon (double), radius_m (double), state, created_at, updated_at | all: named places and the ones the person asked not to be asked about (schema 6, D143) |
+| 14 | places | id, name, label, lat (double), lon (double), radius_m (double), state, created_at, updated_at | all: named places and the ones the person asked not to be asked about, or left a one-time question about unanswered (D424) (schema 6, D143). `label` is empty, `home`, `work`, `gym`, or `hotel` (schema 12 only, D424) |
 | 15 | stays | item_id, lat (double), lon (double), accuracy_m (double), arrived_at, left_at, place_id? | all (schema 6, D141) |
 | 16 | matters | id, kind, target, name, value, entity_id?, ends_at?, created_at, updated_at | all: important people (`person`, target the normalized name), goals (`goal`, target the id), work and personal labels (`label`, target `app:<package>`, `person:<normalized name>` or `item:<item id>`, value `work` or `personal`; an `item:` label has an empty name and no entity, and its item must be in the file) (schema 7, D170, D172) |
 | 17 | feedback | id, ts, signal, item_id, shown, person?, app?, goal_id?, off | all: each "Not important" (`less`) and "More like this" (`more`) tap, what it was shown as, the features it teaches, and the features undone (`off`, a comma list) (schema 7, D173) |
@@ -170,7 +171,9 @@ is the rules' there too, since nothing then said who wrote its words. Schema 10'
 model made of a capture, D350), is not exported: it is made again from the text after a restore, as the rules' titles are. Schema
 11 (D419) added `items.pinned`, the note the person pinned on the Note screen; format 2 holds schemas 10 and 11, an item's record of
 a schema 11 file has nineteen fields (eighteen at schema 10), its last only 0 or 1 (anything else, or a missing field, is damage), and
-an item from a schema 10 or format 1 file is restored unpinned. Source keys and consent identities
+an item from a schema 10 or format 1 file is restored unpinned. Schema 12 (D424) changed no table: it only allowed the place label
+`hotel`, so a file of an earlier schema that holds one is damaged, and an older Engram refuses a schema 12 file as made by a newer
+Engram rather than calling it damaged (as schema 9 did). Source keys and consent identities
 came with schema 2, transcripts with 3, read text with 4, the person's own summary (`items.summary`) with 5; tables 9 to 11, the last three columns of `items` and the last two of `capture_consents`
 were added to format 1 before it shipped, so format 1 has them all. The codes are in ascending order of the body.
 A test walks every table and column of a migrated database and fails unless each is exported or on a list of what is left out on

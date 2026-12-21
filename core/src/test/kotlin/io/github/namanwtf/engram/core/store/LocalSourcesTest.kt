@@ -98,16 +98,18 @@ class LocalSourcesTest {
     @Test fun namingAPlaceLabelsItsStaysAndTheOnesThatFollow() {
         val f = fixture()
         val day = 24 * h
-        val mon = f.stay(f.clock - 4 * day, f.clock - 4 * day + 2 * h)
+        // a regular place for more than a week (D424): three days, the first and the last nine days apart
+        val mon = f.stay(f.clock - 11 * day, f.clock - 11 * day + 2 * h)
         val tue = f.stay(f.clock - 3 * day, f.clock - 3 * day + 2 * h, north = 40.0)
-        f.stay(f.clock - 2 * day, f.clock - 2 * day + h, north = 5_000.0) // another place, once
+        val wed = f.stay(f.clock - 2 * day, f.clock - 2 * day + h, north = -20.0)
+        f.stay(f.clock - 2 * day + 3 * h, f.clock - 2 * day + 4 * h, north = 5_000.0) // another place, once
         val cands = f.store.local.namingCandidates()
-        assertEquals(1, cands.size, "only a place seen on two days is offered")
-        assertEquals(2, cands.single().days.size)
-        assertEquals(4 * h, cands.single().totalMs)
+        assertEquals(1, cands.size, "only a regular place is offered")
+        assertEquals(3, cands.single().days.size)
+        assertEquals(5 * h, cands.single().totalMs)
         val place = assertNotNull(f.store.local.nameFromStay(cands.single().anchorItemId, "Gym", PlaceLabel.GYM))
         assertEquals("gym", place.label)
-        for (id in listOf(mon, tue)) {
+        for (id in listOf(mon, tue, wed)) {
             val s = f.store.getItem(id)!!
             assertEquals("Gym", s.stay!!.placeName)
             assertEquals("Gym", s.text, "so a search finds it")
@@ -134,6 +136,7 @@ class LocalSourcesTest {
         val f = fixture()
         val a = f.stay(f.clock - 48 * h, f.clock - 46 * h)
         f.stay(f.clock - 24 * h, f.clock - 22 * h)
+        f.stay(f.clock - 10 * 24 * h, f.clock - 10 * 24 * h + 2 * h)
         assertEquals(1, f.store.local.namingCandidates().size)
         assertTrue(f.store.local.ignoreFromStay(a))
         assertTrue(f.store.local.namingCandidates().isEmpty())

@@ -138,7 +138,7 @@ class LeftoverScreensTest(private val device: ScreensTest.Device, private val da
     @Test fun linkNotReal() = shoot("link-not-real") { LinkNotRealPage("com.example.atom", onClose = {}) }
 
     private val place = NamingCandidate(
-        "stay-1", 28.61, 77.21, listOf(LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 8), LocalDate.of(2026, 12, 10)), 9L * 3600_000 + 40 * 60_000, 4,
+        "stay-1", 28.61, 77.21, listOf(1, 4, 7, 8, 10).map { LocalDate.of(2026, 12, it) }, 41L * 3600_000 + 40 * 60_000, 5,
     )
     private val cert = listOf("9f2c 41d8 7a0e 33b6 c5e1 08f4 72aa 1d93", "e6b0 5c27 d4f1 806a 3b9e 27c5 f018 4ad2")
 

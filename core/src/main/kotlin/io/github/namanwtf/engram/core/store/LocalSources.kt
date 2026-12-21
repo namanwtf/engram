@@ -23,6 +23,7 @@ import io.github.namanwtf.engram.core.places.StayDetector
 import io.github.namanwtf.engram.core.search.Text
 import java.time.Instant
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 
 /** A place the person named, or one they asked not to be asked about ([ignored]). */
 data class Place(
@@ -30,14 +31,17 @@ data class Place(
     val createdAt: Long, val updatedAt: Long,
 )
 
-/** The quick labels offered when a place is named. The name is what the person reads; the label lets later parts find "home". */
-enum class PlaceLabel(val wire: String) { HOME("home"), WORK("work"), GYM("gym"), OTHER("") ;
+/**
+ * The quick labels offered when a place is named. The name is what the person reads; the label lets later parts find "home". `WORK` is
+ * shown as "Office" (D424, the owner's word; its wire stays `work`). `HOTEL` came with schema 12 (D424).
+ */
+enum class PlaceLabel(val wire: String) { HOME("home"), WORK("work"), GYM("gym"), HOTEL("hotel"), OTHER("") ;
     companion object { fun parse(s: String?): PlaceLabel = entries.firstOrNull { it.wire == s && it != OTHER } ?: OTHER }
 }
 
 /**
- * "Name this place?" (D143): unnamed stays close together, on [days] different days, [totalMs] in all. [anchorItemId] is the newest of
- * them; naming it names the place of all of them.
+ * "Name this place?" (D143, D424): unnamed stays close together, on [days] different days, [totalMs] in all. [anchorItemId] is the newest
+ * of them; naming it names the place of all of them.
  */
 data class NamingCandidate(val anchorItemId: String, val lat: Double, val lon: Double, val days: List<LocalDate>, val totalMs: Long, val stays: Int)
 
@@ -217,10 +221,11 @@ class LocalSources internal constructor(private val store: MemoryStore) {
     }
 
     /**
-     * Stays worth naming (D143): unnamed stays of the last [windowDays] days that lie within [GROUP_RADIUS_M] of one another, on at least
-     * two different days. Newest first, at most [max].
+     * Stays worth naming (D143, D424): unnamed stays of the last [windowDays] days that lie within [GROUP_RADIUS_M] of one another, a
+     * regular place for more than a week: on at least [REGULAR_DAYS] different days, the first and the last more than [REGULAR_SPAN_DAYS]
+     * days apart (an office from Monday to the Tuesday after; a gym once a week, at its third visit). Newest first, at most [max].
      */
-    fun namingCandidates(now: Long = store.now(), windowDays: Int = 14, max: Int = 3): List<NamingCandidate> = synchronized(store.lock) {
+    fun namingCandidates(now: Long = store.now(), windowDays: Int = WINDOW_DAYS, max: Int = 3): List<NamingCandidate> = synchronized(store.lock) {
         val rows = db.query(
             "SELECT item_id, lat, lon, arrived_at, left_at FROM stays WHERE place_id IS NULL AND arrived_at >= ? ORDER BY arrived_at DESC",
             listOf(now - windowDays * 86_400_000L),
@@ -233,11 +238,46 @@ class LocalSources internal constructor(private val store: MemoryStore) {
             val group = rows.filter { it[0] as String !in used && Geo.distanceM(r[1] as Double, r[2] as Double, it[1] as Double, it[2] as Double) <= GROUP_RADIUS_M }
             group.forEach { used += it[0] as String }
             val days = group.map { Instant.ofEpochMilli(it[3] as Long).atZone(store.zone).toLocalDate() }.distinct().sorted()
-            if (days.size < 2) continue
+            if (days.size < REGULAR_DAYS || ChronoUnit.DAYS.between(days.first(), days.last()) <= REGULAR_SPAN_DAYS) continue
             out += NamingCandidate(id, group.map { it[1] as Double }.average(), group.map { it[2] as Double }.average(), days, group.sumOf { (it[4] as Long) - (it[3] as Long) }, group.size)
             if (out.size >= max) break
         }
         out
+    }
+
+    /**
+     * The place to ask about on Memory (D424), at most one: once a place's question has been shown ([asked]), it is asked that day only.
+     * A question left unanswered past the day it was first shown counts as "Don't ask" ([ignoreFromStay]), so a place is asked once and
+     * never again; it can still be named from one of its stays. A question shown and then answered, or whose stay was forgotten, is
+     * settled too. While a question is open, its place comes first. Never asks about a place before its question has been shown.
+     */
+    fun placeToAsk(now: Long = store.now()): NamingCandidate? = synchronized(store.lock) {
+        val open = settleAsked(now)
+        val candidates = namingCandidates(now, max = 3)
+        if (open == null) return candidates.firstOrNull()
+        candidates.firstOrNull { Geo.distanceM(it.lat, it.lon, open.first, open.second) <= GROUP_RADIUS_M } ?: candidates.firstOrNull()
+    }
+
+    /**
+     * The question about the place of [anchorItemId] was shown (D424): the day it was first shown is kept, in the encrypted memory and
+     * never exported (a restore may ask once more). Only the first question shown counts until it is settled ([placeToAsk]).
+     */
+    fun asked(anchorItemId: String, now: Long = store.now()) = synchronized(store.lock) {
+        if (meta(META_PLACE_ASKED) == null && db.count("SELECT COUNT(*) FROM stays WHERE item_id = ? AND place_id IS NULL", listOf(anchorItemId)) > 0) {
+            setMeta(META_PLACE_ASKED, "$anchorItemId|$now")
+        }
+    }
+
+    /** Settles a question shown on an earlier day ("Don't ask"), answered, or whose stay is gone; returns where an open one is asked. */
+    private fun settleAsked(now: Long): Pair<Double, Double>? {
+        val (anchor, shownAt) = meta(META_PLACE_ASKED)?.split('|')?.takeIf { it.size == 2 }?.let { it[0] to it[1].toLongOrNull() } ?: return null
+        val stay = db.queryOne("SELECT lat, lon, place_id FROM stays WHERE item_id = ?", listOf(anchor)) { Triple(it.getDouble(0), it.getDouble(1), it.getStringOrNull(2)) }
+        val today = Instant.ofEpochMilli(now).atZone(store.zone).toLocalDate()
+        val open = stay != null && stay.third == null && shownAt != null && !Instant.ofEpochMilli(shownAt).atZone(store.zone).toLocalDate().isBefore(today)
+        if (open) return stay!!.first to stay.second
+        if (stay != null && stay.third == null && shownAt != null) ignoreFromStay(anchor) // asked on an earlier day, never answered
+        setMeta(META_PLACE_ASKED, null)
+        return null
     }
 
     // ---- calls -------------------------------------------------------------------------------------------------------------------
@@ -445,6 +485,8 @@ class LocalSources internal constructor(private val store: MemoryStore) {
         const val CONSENT_PLACES = "places"
         const val META_CALL_CURSOR = "call_log_cursor"
         const val META_OPEN_STAY = "places_open_stay"
+        /** The question about a place shown on Memory and not yet settled (D424): `<stay item id>|<when first shown, epoch ms>`. */
+        const val META_PLACE_ASKED = "places_asked"
         internal const val CALL_COLS = "number, name, type, started_at, duration_s, presentation, name_by_user"
         const val STATE_NAMED = "named"
         const val STATE_IGNORED = "ignored"
@@ -453,5 +495,11 @@ class LocalSources internal constructor(private val store: MemoryStore) {
         const val MIN_RADIUS_M = 100.0
         const val MAX_RADIUS_M = 500.0
         const val MAX_PLACE_NAME = 80
+        /** How far back stays are looked at for a place to name (D424). */
+        const val WINDOW_DAYS = 28
+        /** A regular place (D424): seen on this many different days at least... */
+        const val REGULAR_DAYS = 3
+        /** ...the first and the last more than this many days apart: more than a week. */
+        const val REGULAR_SPAN_DAYS = 7L
     }
 }

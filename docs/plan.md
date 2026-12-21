@@ -134,7 +134,9 @@ From the audit of the code at 5405fc1:
 - **Place naming stays and grows (owner, 2026-12-20; D415).** `NamePlaceCard` (on Memory since D420) and the naming parts of `LocalSources`
   (`namingCandidates`, `nameFromStay`, `ignoreFromStay`) stay. When a place has been a regular stop for more than a week,
   Engram asks the owner once to say what it is — Home, Office, Gym, Hotel, or a name of their own — and keeps that label
-  (`PlaceLabel`, with `HOTEL` added) to use inside Engram. Places remain local: never in Cosmos Link, never to any AI.
+  (`PlaceLabel`, with `HOTEL` added) to use inside Engram. Places remain local: never in Cosmos Link, never to any AI. As built
+  (D424): three days in 28, the first and last more than seven apart; asked the day the question is first shown, and an unanswered
+  question counts as "Don't ask".
 - **Kept (mechanical, or protects data before it leaves):** `SensitivityRules`, `SecretWords`, `WordEdge` and `WordEdgeCases`,
   OCR, transcription, full-text search and vectors, source health, the OCR queue, the calls-and-places store (`LocalSources`).
 - **Changes to the AI link:**
@@ -222,6 +224,9 @@ The "no network permission" rule (threat model, "Who we defend against" item 5; 
 5. **Memory notes, originals with retention and links back, topic and day notes** (sections 1 and 2); Strong lock as default.
    The Note screen takes over the capture page's main controls (sensitivity, to-dos, voice); until then its "All details" opens the
    capture page (D420).
+
+   As built so far: **D424** (PR 1) asks once about a place that has been a regular stop for more than a week, with Office and Hotel
+   among the quick names (D415).
 6. **Atom reads and writes Engram as its memory** (search, open, annotate), through the four layers.
 7. **Encrypted sync and the computer companion** serving memory to desktop AIs; then the connector for web and phone AIs.
 

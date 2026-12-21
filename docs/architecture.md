@@ -177,7 +177,7 @@ with at most one suggestion at its top (a stopped source, the backup words, a pl
  Memory ─┬─ gear ──► Settings
          ├─ search field; "Ask Atom" under it (with Atom's AI on); results as `CaptureRow`s
          ├─ one suggestion, the first that applies: a source that looks stopped ──► its fix, or "Keep Engram running" | backup words
-         │    (from the day after Start, until saved or dismissed) | a regular place to name (D415)
+         │    (from the day after Start, until saved or dismissed) | a regular place to name (D415, asked once, D424)
          ├─ Pinned, then Newest ──► Note: picture, title, line, Pin | Share | Ask Atom about this | All details ──► Item | Forget, text, links
          └─ Add ──► capture pill: words | microphone (tap, or hold "+" or the mic) | Picture (+ words in the same item)
  Item (from a note's "All details", D420; back returns to the note; step 5 moves sensitivity, to-dos and voice onto the Note): picture or voice, title, summary, pills (source, date, facts; a person ──► search for them), text ──► Add to calendar | Open link

@@ -87,7 +87,7 @@ class ExportHeader internal constructor(
 }
 
 object ExportFormat {
-    /** The format this build writes (format 2, schema 11). It reads format 1 too, see [FORMAT1_SCHEMA]. */
+    /** The format this build writes (format 2, schema 12). It reads format 1 too, see [FORMAT1_SCHEMA]. */
     const val FORMAT = 2
     /** The oldest format this build reads. */
     const val MIN_FORMAT = 1
@@ -119,8 +119,13 @@ object ExportFormat {
      * made by a newer Engram (its schema is past what format 2 held for that build), so the format byte did not need to move.
      */
     const val PINNED_SCHEMA = 11
+    /**
+     * Schema 12 (D424) only allowed the label `hotel` on a place: a file of an earlier schema that holds one is damaged. A build that
+     * knows schema 11 only refuses a file of schema 12 as made by a newer Engram, so the format byte did not need to move.
+     */
+    const val HOTEL_SCHEMA = 12
     /** The schema of the files this build writes. */
-    const val SCHEMA = PINNED_SCHEMA
+    const val SCHEMA = HOTEL_SCHEMA
 
     /** The format that holds [schema] (format 1 up to schema 9, format 2 from schema 10). */
     internal fun formatOf(schema: Int): Int = if (schema > FORMAT1_SCHEMA) 2 else 1

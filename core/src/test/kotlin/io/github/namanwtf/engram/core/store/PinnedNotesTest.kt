@@ -74,7 +74,7 @@ class PinnedNotesTest {
             old.close()
             val db = JdbcSqlDb(file)
             assertNull(Schema.migrate(db))
-            assertEquals(11, db.queryOne("PRAGMA user_version") { it.getInt(0) })
+            assertEquals(Schema.VERSION, db.queryOne("PRAGMA user_version") { it.getInt(0) }, "on through the newest schema")
             assertEquals(0L, db.queryOne("SELECT pinned FROM items WHERE id = 'A1'") { it.getLong(0) })
             db.close()
         } finally { file.delete() }

@@ -42,7 +42,7 @@ class ExportOriginTest {
         val bytes = exportOf(a, p)
         val h = ExportFormat.readHeader(ByteArrayInputStream(bytes))
         assertEquals(2, h.format)
-        assertEquals(ExportFormat.PINNED_SCHEMA, h.schema, "format 2 now holds schema 11 too (D419)")
+        assertEquals(ExportFormat.SCHEMA, h.schema, "format 2 now holds schemas 11 and 12 too (D419, D424)")
         val b = restore(bytes)
         // the reworded promise keeps its fact through the restore, so the rules do not make it again in their own words
         assertEquals(mapOf("Call the plumber" to ("kept" to "person"), "Send Asha the deck" to ("corrected" to "person")), origins(b))

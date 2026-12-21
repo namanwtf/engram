@@ -122,11 +122,17 @@ fun CallStaySection(item: Item) {
 fun labelFor(typed: String, quick: Map<PlaceLabel, String>): PlaceLabel =
     quick.entries.firstOrNull { it.value.trim().equals(typed.trim(), ignoreCase = true) }?.key ?: PlaceLabel.OTHER
 
-/** A name, typed or (for a place) picked from the quick labels Home, Work and Gym; the label follows the name ([labelFor]). */
+/** The quick labels of a place and their words (D424): Home, Office (`WORK`), Gym and Hotel. */
+val PlaceQuickLabels: List<Pair<PlaceLabel, Int>> = listOf(
+    PlaceLabel.HOME to R.string.place_label_home, PlaceLabel.WORK to R.string.place_label_work,
+    PlaceLabel.GYM to R.string.place_label_gym, PlaceLabel.HOTEL to R.string.place_label_hotel,
+)
+
+/** A name, typed or (for a place) picked from the quick labels ([PlaceQuickLabels]); the label follows the name ([labelFor]). */
 @Composable
 fun NameDialog(title: String, initial: String, withLabels: Boolean, onDismiss: () -> Unit, onDone: (String, PlaceLabel) -> Unit) {
     var name by rememberSaveable { mutableStateOf(initial) }
-    val quick = listOf(PlaceLabel.HOME to R.string.place_label_home, PlaceLabel.WORK to R.string.place_label_work, PlaceLabel.GYM to R.string.place_label_gym)
+    val quick = PlaceQuickLabels
     val texts = quick.associate { (l, res) -> l to stringResource(res) }
     val label = if (withLabels) labelFor(name, texts) else PlaceLabel.OTHER
     CalmDialog(

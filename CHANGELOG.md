@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Engram now asks to name a place only once it has been a regular stop for more than a week, and asks only once: a question left
+  unanswered that day is not asked again. "Hotel" joins the quick names, and "Work" is now "Office".
+
 - Settings, Forget can now forget everything kept between two days you pick, after saying how many things that is. "Privacy and
   lock" is now "Lock and security", with the lock's timing on the same page. While the count for new days is being made, the
   forget button waits for it, so the number you confirm is always the one for the days shown. A new About page shows the version, the licence

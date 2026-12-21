@@ -98,6 +98,8 @@ interface MemoryActions {
     fun dismissBackupCard() {}
     fun namePlace(anchorItemId: String, name: String, label: PlaceLabel) {}
     fun ignorePlace(anchorItemId: String) {}
+    /** The question about a place was shown (D424): it is asked that day only. */
+    fun placeAsked(anchorItemId: String) {}
 }
 
 /**
@@ -173,6 +175,7 @@ fun MemoryScreen(
         override fun dismissBackupCard() = memory.dismissBackupCard()
         override fun namePlace(anchorItemId: String, name: String, label: PlaceLabel) { local?.namePlace(anchorItemId, name, label) }
         override fun ignorePlace(anchorItemId: String) { local?.ignorePlace(anchorItemId) }
+        override fun placeAsked(anchorItemId: String) { local?.placeAsked(anchorItemId) }
     }
     // an answer belongs under the words it was asked with: one asked for other words is not shown here
     val ask = asked?.takeIf { run -> (run.origin as? AiOrigin.Ask)?.question?.trim().equals(search.query.trim(), ignoreCase = true) }
@@ -249,7 +252,10 @@ private fun Suggested(suggestion: Suggestion, top: MemoryTop, actions: MemoryAct
             dismissLabel = stringResource(R.string.backup_card_dismiss), onDismiss = actions::dismissBackupCard, icon = Icons.Outlined.Key, modifier = modifier,
         )
         Suggestion.NAME_PLACE -> top.naming?.let { n ->
-            NamePlaceCard(n, onName = { name, label -> actions.namePlace(n.anchorItemId, name, label) }, onIgnore = { actions.ignorePlace(n.anchorItemId) }, modifier = modifier)
+            NamePlaceCard(
+                n, onName = { name, label -> actions.namePlace(n.anchorItemId, name, label) }, onIgnore = { actions.ignorePlace(n.anchorItemId) },
+                modifier = modifier, onShown = { actions.placeAsked(n.anchorItemId) },
+            )
         }
     }
 }

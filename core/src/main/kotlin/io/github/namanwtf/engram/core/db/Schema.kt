@@ -5,7 +5,7 @@ package io.github.namanwtf.engram.core.db
  * `PRAGMA user_version` holds the applied version.
  */
 object Schema {
-    const val VERSION = 11
+    const val VERSION = 12
 
     val MIGRATIONS: List<String> = listOf(
         """
@@ -403,6 +403,11 @@ object Schema {
         // schema 10 and 11; a file of schema 10 restores every note unpinned).
         """
         ALTER TABLE items ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1));
+        """.trimIndent(),
+        // 12: a place's label may be 'hotel' (D424). No table or column changes; the version moves so that a backup holding one is
+        // refused by an older Engram as made by a newer one, not called damaged (as schema 9 did for D285). The one statement changes nothing.
+        """
+        UPDATE places SET label = label WHERE 0;
         """.trimIndent(),
     )
 

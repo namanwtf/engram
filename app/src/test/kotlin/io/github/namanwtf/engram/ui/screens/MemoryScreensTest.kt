@@ -212,9 +212,9 @@ object MemoryFakes {
     /** As the model reads it: no Atom to offer for a sensitive note (D116). */
     val sensitiveNote = ItemDetail(otp, emptyList(), listOf(link("l4", otp, "e-hdfc", "HDFC Bank", EntityType.ORG)), emptyList(), atomPackage = null)
 
-    /** A regular place to name (D415): three nights this week, from about 9:40 pm. */
+    /** A regular place to name (D415, D424): five nights over more than a week, from 1 December. */
     val place = NamingCandidate(
-        "stay-1", 28.61, 77.21, listOf(LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 8), LocalDate.of(2026, 12, 10)), 9L * 3600_000 + 40 * 60_000, 4,
+        "stay-1", 28.61, 77.21, listOf(1, 4, 7, 8, 10).map { LocalDate.of(2026, 12, it) }, 41L * 3600_000 + 40 * 60_000, 5,
     )
 
     /** A search hit as the memory holds it since D418: its plain first line, and Atom's digest. */

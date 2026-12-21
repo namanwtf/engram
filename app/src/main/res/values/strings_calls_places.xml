@@ -79,14 +79,15 @@
     <!-- naming a place -->
     <string name="name_place_card_title">Name this place?</string>
     <plurals name="name_place_card_body">
-        <item quantity="one">You spent %2$s here on %3$s. Name it, and the stays there will say so.</item>
-        <item quantity="other">You spent %2$s here on %1$d days: %3$s. Name it, and the stays there will say so.</item>
+        <item quantity="one">You have been here on %1$d day since %3$s, %2$s in all. Name it, and the stays there will say so. Engram asks only once.</item>
+        <item quantity="other">You have been here on %1$d days since %3$s, %2$s in all. Name it, and the stays there will say so. Engram asks only once.</item>
     </plurals>
     <string name="name_place_title">Name this place</string>
     <string name="name_place_hint">Name</string>
     <string name="place_label_home">Home</string>
-    <string name="place_label_work">Work</string>
+    <string name="place_label_work">Office</string>
     <string name="place_label_gym">Gym</string>
+    <string name="place_label_hotel">Hotel</string>
     <string name="action_not_this_place">Don\'t ask about this place</string>
 
     <!-- Settings, Sources -->

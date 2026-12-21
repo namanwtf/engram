@@ -3737,3 +3737,29 @@ tombstone; the audit log holds the word `dates`, never the days), `ForgetDatesTe
 `AboutNoticesTest` (About against the table, and each way they could drift caught), `NavStateTest` (a saved Lock page opens Lock and security). Not verified on a phone: the day picker with
 TalkBack and at the largest font, a forget by date over a real memory (its time and the compaction after it), and the links of
 About in a real browser.
+
+## 2026-12-21 (step 5 begins: a regular place is asked about once)
+
+**D424. A place is asked about once it has been a regular stop for more than a week, and only once; Office and Hotel.** Step 5 of
+the plan, PR 1 (the behaviour D415 fixed; the "regular for a week" rule and the label set land here, as D415 said they would).
+- **Regular for more than a week.** `LocalSources.namingCandidates` now offers an unnamed place when its stays of the last 28 days
+  (`WINDOW_DAYS`, was 14) fall on at least three different days (`REGULAR_DAYS`) whose first and last are more than seven days
+  apart (`REGULAR_SPAN_DAYS`): an office from one Monday to the Tuesday after, a gym once a week at its third visit. Two days, or
+  three within one week, are not enough. Grouping (150 m) is unchanged.
+- **Asked once.** Memory shows at most one place question (`placeToAsk`). When `NamePlaceCard` is first shown, the day is kept
+  (`asked`; the meta row `places_asked`, `<stay item id>|<epoch ms>`, in the encrypted memory, not exported: a restore may ask
+  once more). The question stays on Memory that day; while it is open its place comes first. Left unanswered past that day, it
+  counts as "Don't ask about this place" (`ignoreFromStay`): an ignored place, not listed, never asked again, and still named from
+  one of its stays' pages as before. A question answered, or whose stay was forgotten, is settled at the next look. A question
+  never shown (another suggestion sat on Memory) is never settled, so nothing is decided for the person unseen. The card says
+  "Engram asks only once", and since how many days now grows with the window, it gives the first day rather than every day.
+- **Office and Hotel.** `PlaceLabel.HOTEL` (`hotel`) is added; `WORK` keeps its wire `work` and is shown as "Office", the owner's
+  word. The quick names, on the card and in the name dialog, are Home, Office, Gym and Hotel (`PlaceQuickLabels`).
+- **Schema 12.** No table or column changes: the version moves only so that an export holding a `hotel` place is refused by an older
+  Engram as made by a newer one rather than called damaged, as schema 9 did (D285). Format 2 holds schemas 10 to 12; a file of
+  schema 10 or 11 holding `hotel` is damaged.
+Places stay local (D142, D371 unchanged): nothing here reaches Cosmos Link, the digest or any AI. No permission, no background work.
+Pictures: changed `memory-name-place-*`, `suggestion-name-place-*` and `suggestion-name-place-font-200-*` (four names, the first
+day). Tests: `PlaceAskTest` (the regular rule at its edges, the window, asked once, never settled unseen, answered, forgotten, the
+open question first), `ExportHotelTest`, `NamePlaceCardTest`; `LocalSourcesTest`'s two naming tests now use stays that meet the rule.
+Not verified on a phone: the ask over real weeks of stays.

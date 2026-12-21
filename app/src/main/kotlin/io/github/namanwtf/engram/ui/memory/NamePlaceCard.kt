@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -37,28 +38,32 @@ import io.github.namanwtf.engram.ui.common.GroupCard
 import io.github.namanwtf.engram.ui.common.PillChip
 import io.github.namanwtf.engram.ui.common.durationText
 import io.github.namanwtf.engram.ui.item.NameDialog
+import io.github.namanwtf.engram.ui.item.PlaceQuickLabels
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * "Name this place?" (D143): shown when the same unnamed place held stays on two days or more. One tap names it Home, Work or Gym; any
- * other name through the dialog; or never ask about it again. Drawn like the other suggestions at the top of Memory (D240, D420): a
- * white card, the question and why, a soft round place badge, the three names as grey pills, and two buttons (grey "Don't ask", accent "Name").
+ * "Name this place?" (D143, D424): shown when an unnamed place has been a regular stop for more than a week. One tap names it Home,
+ * Office, Gym or Hotel; any other name through the dialog; or never ask about it again. Asked once: [onShown] records the day the
+ * question was first shown, and one left unanswered past that day is not asked again. Drawn like the other suggestions at the top of
+ * Memory (D240, D420): a white card, the question and why, a soft round place badge, the four names as grey pills, and two buttons
+ * (grey "Don't ask", accent "Name").
  */
 @Composable
-fun NamePlaceCard(c: NamingCandidate, onName: (String, PlaceLabel) -> Unit, onIgnore: () -> Unit, modifier: Modifier = Modifier) {
+fun NamePlaceCard(c: NamingCandidate, onName: (String, PlaceLabel) -> Unit, onIgnore: () -> Unit, modifier: Modifier = Modifier, onShown: () -> Unit = {}) {
     val resources = LocalResources.current
     var naming by rememberSaveable(c.anchorItemId) { mutableStateOf(false) }
-    val quick = listOf(PlaceLabel.HOME to R.string.place_label_home, PlaceLabel.WORK to R.string.place_label_work, PlaceLabel.GYM to R.string.place_label_gym)
+    LaunchedEffect(c.anchorItemId) { onShown() }
+    val quick = PlaceQuickLabels
     val colors = MiuixTheme.colorScheme
     GroupCard(modifier) {
         Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(R.string.name_place_card_title), fontSize = 17.sp, fontWeight = FontWeight.Medium, modifier = Modifier.semantics { heading() })
-                val days = c.days.joinToString(", ") { Format.dayHeading(resources, it) }
+                val since = Format.dayHeading(resources, c.days.first())
                 Text(
-                    pluralStringResource(R.plurals.name_place_card_body, c.days.size, c.days.size, durationText(c.totalMs / 1000), days),
+                    pluralStringResource(R.plurals.name_place_card_body, c.days.size, c.days.size, durationText(c.totalMs / 1000), since),
                     fontSize = 14.sp, color = colors.onSurfaceVariantSummary,
                 )
             }

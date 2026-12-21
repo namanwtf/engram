@@ -30,7 +30,7 @@ class ExportPinnedTest {
         val other = a.note("Buy milk")
         assertTrue(a.store.setPinned(pinned, true))
         val bytes = exportOf(a, p)
-        assertEquals(ExportFormat.PINNED_SCHEMA, ExportFormat.readHeader(ByteArrayInputStream(bytes)).schema)
+        assertEquals(ExportFormat.SCHEMA, ExportFormat.readHeader(ByteArrayInputStream(bytes)).schema)
         val b = restore(bytes)
         assertTrue(b.store.getItem(pinned)!!.pinned)
         assertFalse(b.store.getItem(other)!!.pinned)

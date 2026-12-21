@@ -54,7 +54,7 @@ class CallsPlacesModel(private val c: AppController, private val scope: Coroutin
         val gps = withContext(Dispatchers.IO) { PlacesSource.gpsOn(c.app) }
         val placesOn = c.prefs.sourceOn(CaptureSource.PLACES.wire, false)
         return c.store {
-            CallsPlacesState(local.places(), if (placesOn) local.namingCandidates(max = 1).firstOrNull() else null, paused, precise, gps)
+            CallsPlacesState(local.places(), if (placesOn) local.placeToAsk() else null, paused, precise, gps)
         } ?: CallsPlacesState(pausedUntil = paused, precise = precise, gps = gps)
     }
 
@@ -134,6 +134,9 @@ class CallsPlacesModel(private val c: AppController, private val scope: Coroutin
     }
 
     fun ignorePlace(anchorItemId: String) { scope.launch { c.change { local.ignoreFromStay(anchorItemId) } } }
+
+    /** The question about a place was shown on Memory (D424): asked that day only, then not again. Nothing on screen changes now. */
+    fun placeAsked(anchorItemId: String) { scope.launch { c.store { local.asked(anchorItemId) } } }
 
     fun renameCall(itemId: String, name: String) {
         scope.launch { c.changeAndSay(R.string.msg_call_renamed, R.string.msg_consent_failed) { local.correctCallName(itemId, name) } }

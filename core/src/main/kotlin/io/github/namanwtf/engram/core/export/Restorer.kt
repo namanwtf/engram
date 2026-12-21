@@ -276,6 +276,7 @@ class Restorer(private val store: MemoryStore) {
                     id(v[0])
                     val state = v[6] as String
                     known(state, PLACE_STATES, "place state"); known(v[2], PLACE_LABELS, "place label")
+                    if (v[2] == PlaceLabel.HOTEL.wire && header.schema < ExportFormat.HOTEL_SCHEMA) throw damaged("a place label schema ${header.schema} does not have")
                     val name = v[1] as String
                     if (name.length > LocalSources.MAX_PLACE_NAME || (state == LocalSources.STATE_NAMED && name.isBlank())) throw damaged("place name")
                     if (!Geo.valid(v[3] as Double, v[4] as Double)) throw damaged("place position")
