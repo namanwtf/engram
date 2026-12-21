@@ -105,4 +105,21 @@ class VoiceHoldTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(listOf<VoiceNotes.Outcome>(VoiceNotes.Outcome.Saved(Capturer.Outcome.SourceOff)), said)
     }
+
+    @Test fun aRefusalIsACardWithTryAgainAndARefusalForGoodSaysWhereToAllowIt() {
+        allowed = false
+        val v = notes()
+        v.toggle()
+        assertEquals(MicPrompt.EXPLAIN, v.prompt.value)
+        v.permissionResult(granted = false, permanent = false)
+        assertEquals(MicPrompt.DENIED, v.prompt.value, "a card that offers Try again (D434)")
+        assertEquals(emptyList(), messages(), "the card says it: no message as well")
+        v.permissionResult(granted = false, permanent = true)
+        assertEquals(MicPrompt.SETTINGS, v.prompt.value)
+        allowed = true
+        v.permissionResult(granted = true, permanent = false)
+        assertNull(v.prompt.value)
+        assertTrue(v.recorder.isRecording, "allowed after Try again: the tap records")
+        v.discard()
+    }
 }

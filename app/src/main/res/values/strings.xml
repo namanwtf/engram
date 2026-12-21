@@ -17,7 +17,7 @@
     <string name="source_manual_why">Things you type into Engram yourself.</string>
     <string name="source_share_why">Keep a link, text or image you send to Engram from another app\'s Share menu.</string>
     <string name="source_tile_why">Save what you are looking at with one tap from the Quick Settings panel.</string>
-    <string name="source_screenshot_why">Reads new screenshots on this phone, so a ticket or a chat you captured is not lost. Needs photo access.</string>
+    <string name="source_screenshot_why">Reads new screenshots on this phone, so a ticket or a chat you took a picture of is not lost. Needs photo access.</string>
     <string name="source_camera_why">Keep a picture of a note, a receipt or a whiteboard, chosen from your gallery with Add. Engram sees only the picture you choose.</string>
     <string name="source_voice_why">Say it instead of typing it. Recorded only between your two taps on the microphone; turned into text on this phone.</string>
     <string name="source_notification_why">Keeps notifications from apps you pick, such as a question you have not answered. Needs notification access that you allow in Android\'s settings.</string>
@@ -98,8 +98,8 @@
     <!-- lock -->
     <string name="lock_title">Engram is locked</string>
     <plurals name="lock_waiting">
-        <item quantity="one">%1$d capture is waiting to be filed when you unlock.</item>
-        <item quantity="other">%1$d captures are waiting to be filed when you unlock.</item>
+        <item quantity="one">%1$d note is waiting. It is added when you unlock.</item>
+        <item quantity="other">%1$d notes are waiting. They are added when you unlock.</item>
     </plurals>
     <string name="lock_unlock">Unlock</string>
     <string name="lock_use_phrase">Use my backup words</string>
@@ -192,7 +192,7 @@
 
     <string name="person_not_person">This is not a person</string>
     <string name="person_not_person_title">Remove %1$s?</string>
-    <string name="person_not_person_body">Engram will not make them again. The captures that mention them stay.</string>
+    <string name="person_not_person_body">Engram will not make them again. The notes that mention them stay.</string>
     <string name="person_forget">Forget this person</string>
     <string name="person_forget_title">Forget %1$s?</string>
     <string name="person_forget_body">Engram forgets the person, their links and their promises. This cannot be undone.</string>
@@ -206,7 +206,7 @@
         <item quantity="other">%1$d memories kept.</item>
     </plurals>
     <string name="privacy_sources">What Engram may notice</string>
-    <string name="privacy_sources_body">Switching a source off stops new things from it. What is already kept stays until you forget it below.</string>
+    <string name="privacy_sources_body">Switch one off and Engram stops keeping new things from it. What it already kept stays until you forget it below.</string>
     <string name="privacy_notification_apps">Apps whose notifications are kept</string>
     <string name="metrics_title">Staying quiet</string>
     <plurals name="metrics_waited">
@@ -218,13 +218,13 @@
     <string name="metrics_dismissed">Cards you dismissed</string>
     <string name="metrics_note">Counted on this phone only. Never sent anywhere.</string>
     <string name="audit_callers">Apps that asked for your memories</string>
-    <string name="audit_callers_none">No other app has read anything.</string>
+    <string name="audit_callers_none">No other app has read anything. Apps you allow show up here.</string>
     <plurals name="audit_reads">
         <item quantity="one">%1$d request, %2$d things returned</item>
         <item quantity="other">%1$d requests, %2$d things returned</item>
     </plurals>
     <string name="audit_log">Activity log</string>
-    <string name="audit_none">Nothing recorded yet.</string>
+    <string name="audit_none">Nothing here yet. When an app or Atom reads your memory, it shows up here.</string>
     <string name="audit_more">Show more</string>
     <string name="audit_actor_you">You</string>
     <string name="audit_actor_engram">Engram</string>
@@ -241,17 +241,17 @@
     <string name="lock_delay_15m">After 15 minutes</string>
     <string name="lock_screen_off">Lock when the screen turns off</string>
     <string name="forget_body">To forget one memory or one person, open it and choose Forget. Here you can forget a whole source, the days you choose, or everything.</string>
-    <string name="forget_source">Forget everything from a source</string>
+    <string name="forget_source">Forget everything of one kind</string>
     <string name="forget_source_title">Forget everything from %1$s?</string>
-    <string name="forget_source_body">Every memory that came from this source is deleted from this phone. This cannot be undone.</string>
+    <string name="forget_source_body">Everything of this kind is deleted from this phone. This cannot be undone.</string>
     <string name="forget_everything">Forget everything</string>
     <string name="forget_everything_title">Forget everything?</string>
     <string name="forget_everything_body">All memories, people, files and promises are deleted from this phone. Your settings stay. Your backup words are replaced by new ones (an export you made earlier still opens only with the old words). This cannot be undone.</string>
     <string name="forget_everything_phrase">forget everything</string>
-    <string name="forget_delete_vault">Delete the vault and start over</string>
-    <string name="forget_delete_title">Delete the vault?</string>
+    <string name="forget_delete_vault">Delete your whole memory and start over</string>
+    <string name="forget_delete_title">Delete your whole memory?</string>
     <string name="forget_delete_body">Everything is deleted, including the keys and settings, and your backup words will no longer open anything on this phone. Engram goes back to its first screen.</string>
-    <string name="forget_delete_phrase">delete vault</string>
+    <string name="forget_delete_phrase">delete memory</string>
 
     <!-- permissions for sources -->
     <string name="action_not_now">Not now</string>
@@ -294,8 +294,8 @@
     <string name="audit_action_forget">Forgot</string>
     <string name="audit_action_write">Kept a new memory</string>
     <string name="audit_action_read">Read memories</string>
-    <string name="audit_action_refused">Refused a capture</string>
-    <string name="audit_action_dropped">Dropped a damaged capture</string>
+    <string name="audit_action_refused">Refused a note</string>
+    <string name="audit_action_dropped">Threw away a damaged note</string>
     <string name="audit_class_item">a memory</string>
     <string name="audit_class_entity">a person</string>
     <string name="audit_class_all">everything</string>

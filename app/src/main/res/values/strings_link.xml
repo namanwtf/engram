@@ -2,9 +2,9 @@
 <resources>
     <string name="link_title">Let this app use your memory?</string>
     <string name="link_app">%1$s</string>
-    <string name="link_package">Package: %1$s</string>
+    <string name="link_package">App ID: %1$s</string>
     <string name="link_cert">Signing certificate (SHA-256):</string>
-    <string name="link_cert_note">The app name can be set by anyone. The package and certificate say who it really is.</string>
+    <string name="link_cert_note">Anyone can set an app’s name. Its app ID and signature say who it really is.</string>
     <string name="link_wants">It is asking for:</string>
     <string name="link_allow">Allow</string>
     <string name="link_not_now">Not now</string>
@@ -17,7 +17,7 @@
     <string name="link_unknown_caller">Engram could not tell which app is asking, so it cannot show you a request.</string>
     <string name="link_close">Close</string>
     <string name="link_already">This app is already allowed to do this.</string>
-    <string name="link_change_note">You can turn this off again in Settings, Apps and AIs.</string>
+    <string name="link_change_note">You can turn this off again in Settings, More, Apps and AIs.</string>
     <string name="link_class_general">Read general notes and facts</string>
     <string name="link_class_personal">Read personal items (messages, bookings, people)</string>
     <string name="link_class_sensitive">Read sensitive items (health, money, ID numbers)</string>
@@ -27,7 +27,7 @@
     <string name="link_unlock_prompt_title">Unlock Engram</string>
     <string name="link_unlock_prompt_subtitle">An app is asking to use your memory</string>
 
-    <string name="privacy_apps_none">No app has been allowed.</string>
+    <string name="privacy_apps_none">No app can read your memory. When an app asks, you can allow it here.</string>
     <string name="privacy_pending">Waiting for your tap</string>
     <string name="privacy_pending_body">An app asked for these. Nothing happens unless you confirm.</string>
     <string name="privacy_pending_confirm">Confirm</string>

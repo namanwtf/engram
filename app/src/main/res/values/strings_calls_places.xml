@@ -18,15 +18,12 @@
     <string name="calls_settings_body">Android will not ask again. Open Engram\'s settings, choose Permissions, then Call logs, and allow it. Then switch Calls on again.</string>
     <string name="calls_restricted_body">Engram was installed from a file, so Android may treat the call log as a restricted setting and refuse it without asking. You can allow it for Engram:</string>
     <string name="calls_restricted_step_4">4. Come back here and tap Try again, then allow Call logs.</string>
-    <string name="msg_calls_denied">Calls stay off: Engram needs call log access to read them.</string>
     <string name="places_explain_title">Let Engram know where you stay?</string>
     <string name="places_explain_body">Engram keeps where you stayed for ten minutes or more, not the way between. It only uses location Android already found for other apps, so it costs no extra battery and never asks an online location service; it may miss places where no app asked for your location. Next, Android asks: precise location makes stays at the right building; approximate only tells the area, about 2 km.</string>
     <string name="places_background_title">One more step: allow all the time</string>
     <string name="places_background_body">A stay ends when you leave, usually while Engram is closed, so Android has to let Engram get the location in the background. On the next page choose Allow all the time. Engram still gets location only when the phone moves, and never sends it anywhere.</string>
     <string name="places_settings_title">Location access is blocked</string>
     <string name="places_settings_body">Android will not ask again. Open Engram\'s settings, choose Permissions, then Location, and choose Allow all the time. Then switch Places on again.</string>
-    <string name="msg_places_denied">Places stay off: Engram needs location access to notice stays.</string>
-    <string name="msg_places_background_denied">Places stay off: without location all the time, a stay cannot end while Engram is closed.</string>
 
     <!-- what a call or a stay says in lists -->
     <string name="call_with">Call with %1$s, %2$s</string>
@@ -91,7 +88,7 @@
     <string name="action_not_this_place">Don\'t ask about this place</string>
 
     <!-- Settings, Sources -->
-    <string name="local_only_note">Stays on this phone. Not in Cosmos Link, not sent to any AI; only in your encrypted export.</string>
+    <string name="local_only_note">Stays on this phone. Never shared with other apps, never sent to any AI. Only in your locked backup file.</string>
     <string name="action_pause">Pause</string>
     <string name="action_resume">Resume</string>
     <string name="pause_title">Pause %1$s</string>
@@ -111,6 +108,13 @@
     <string name="action_delete">Delete</string>
     <string name="action_read_calls_now">Read the call log now</string>
     <string name="places_named">Named places</string>
+    <!-- Android's dialog was refused and would ask again (D434) -->
+    <string name="calls_denied_title">Calls are still off</string>
+    <string name="calls_denied_body">Engram needs to see your call list to keep your calls. Tap Try again and choose Allow, or leave it off for now.</string>
+    <string name="places_denied_title">Places are still off</string>
+    <string name="places_denied_body">Engram needs your location to notice where you spend time. Tap Try again and choose Allow, or leave it off for now.</string>
+    <string name="places_background_denied_title">Places are still off</string>
+    <string name="places_background_denied_body">To notice when you leave a place, Engram needs your location all the time, also while it is closed. Tap Try again and choose Allow all the time, or leave it off for now.</string>
     <string name="places_none">No named places yet. When you spend time somewhere on two days, Engram asks you to name it.</string>
     <string name="places_battery">Passive only: Engram uses only the location other apps already asked Android for, at most once every 5 minutes. Almost no battery, no request of its own, no online location service. It may miss places where no app asked for your location.</string>
     <string name="places_gps">Use GPS now and then</string>

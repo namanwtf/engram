@@ -2,7 +2,7 @@
 <!-- A person a capture mentions, under "Why Engram noticed this" (D341; the person pages and open loops page are gone, D340). -->
 <resources>
     <string name="person_split">About someone else…</string>
-    <string name="person_split_title">Who is this capture about?</string>
+    <string name="person_split_title">Who is this note about?</string>
     <string name="person_split_label">Their name</string>
     <string name="msg_split">Moved to %1$s</string>
     <!-- a name on a capture: a tap searches for it (D340) -->
@@ -10,7 +10,7 @@
     <string name="links_person_more">More about %1$s</string>
     <!-- the switch of "Forget this person", with the number of captures it would forget (D341) -->
     <plurals name="person_forget_items">
-        <item quantity="one">Also forget the %1$d capture that mentions them</item>
-        <item quantity="other">Also forget the %1$d captures that mention them</item>
+        <item quantity="one">Also forget the %1$d note that mentions them</item>
+        <item quantity="other">Also forget the %1$d notes that mention them</item>
     </plurals>
 </resources>

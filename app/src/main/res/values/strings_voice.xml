@@ -10,11 +10,13 @@
     <string name="voice_hold_again">Microphone allowed. Press and hold again to record.</string>
     <string name="voice_record_error">The microphone stopped working during the recording. What was recorded until then is being saved.</string>
     <string name="voice_mic_failed">The microphone could not be opened. A call or another app may be using it.</string>
-    <string name="voice_mic_denied">Nothing was recorded: voice notes need the microphone.</string>
+    <string name="voice_mic_denied">Nothing was recorded. Voice notes need the microphone. Tap Try again and choose Allow, or leave it off for now.</string>
     <string name="mic_explain_title">Let Engram use the microphone?</string>
     <string name="mic_explain_body">To record a voice note, Android has to let Engram use the microphone. Engram listens only from when you tap or hold the microphone until you stop or let go, while this screen is open, never in the background. The recording is kept encrypted on this phone and turned into text on this phone. Nothing is sent anywhere. Android asks next.</string>
     <string name="mic_settings_title">Microphone access is blocked</string>
     <string name="mic_settings_body">Android will not ask again. To record voice notes, open the settings of Engram, choose Permissions, then Microphone, and allow it while the app is in use.</string>
+    <!-- Android's dialog was refused and would ask again (D434); the body is voice_mic_denied -->
+    <string name="mic_denied_title">The microphone is still off</string>
 
     <!-- playing -->
     <string name="voice_play">Play voice note</string>
@@ -25,24 +27,24 @@
     <string name="voice_seek">Position in the voice note</string>
 
     <!-- transcript -->
-    <string name="transcript_title">Transcript</string>
-    <string name="transcript_no_model">Transcript: import the speech model in Settings, AI and reading to enable</string>
-    <string name="msg_speech_mismatch">The speech model\'s files do not belong together. Nothing was transcribed; see Settings, AI and reading.</string>
-    <string name="msg_speech_damaged">A speech model file is damaged or could not be opened. Nothing was transcribed; see Settings, AI and reading.</string>
-    <string name="transcript_model_problem">Transcript: the speech model needs attention (a file is damaged or does not belong to it). See Settings, AI and reading. The recording is kept.</string>
-    <string name="transcript_low_memory">Transcript: this phone has %1$d MB of memory and the speech model needs about %2$d MB, so it is not used. The recording is kept.</string>
-    <string name="transcript_waiting">Waiting to be turned into text. This happens on this phone only while Engram is open and the phone is charging, or now with Transcribe now. Engram locks when the screen turns off, and nothing is transcribed while it is locked.</string>
+    <string name="transcript_title">What was said</string>
+    <string name="transcript_no_model">Not written out yet: add the speech file in Settings, More, AI and reading</string>
+    <string name="msg_speech_mismatch">The speech files do not belong together. Nothing was written out. See Settings, More, AI and reading.</string>
+    <string name="msg_speech_damaged">A speech file is damaged or could not be opened. Nothing was written out. See Settings, More, AI and reading.</string>
+    <string name="transcript_model_problem">Not written out: a speech file is damaged or does not belong. See Settings, More, AI and reading. The recording is kept.</string>
+    <string name="transcript_low_memory">Not written out: this phone has %1$d MB of memory and the speech files need about %2$d MB. The recording is kept.</string>
+    <string name="transcript_waiting">Waiting to be written out. This happens on this phone only while Engram is open and the phone is charging, or now with Write it out now. Engram locks when the screen turns off, and nothing is written out while it is locked.</string>
     <string name="transcript_running">Turning speech into text…</string>
     <string name="transcript_running_part">Turning speech into text… part %1$d of %2$d</string>
     <string name="transcript_failed">This recording could not be turned into text.</string>
-    <string name="transcript_now">Transcribe now</string>
+    <string name="transcript_now">Write it out now</string>
     <string name="transcript_empty">No speech was heard in this recording.</string>
     <!-- "Transcribed on this phone by Whisper base · Hindi, English · 82% sure" -->
-    <string name="transcript_source">Transcribed on this phone by %1$s · %2$s · %3$d%% sure</string>
+    <string name="transcript_source">Written out on this phone by %1$s · %2$s · %3$d%% sure</string>
     <string name="transcript_written">Written by you</string>
-    <string name="transcript_corrected">Transcribed on this phone by %1$s, corrected by you</string>
-    <string name="transcript_edit">Edit transcript</string>
-    <string name="transcript_edit_title">Edit the transcript</string>
+    <string name="transcript_corrected">Written out on this phone by %1$s, fixed by you</string>
+    <string name="transcript_edit">Fix the words</string>
+    <string name="transcript_edit_title">Fix what was said</string>
     <string name="transcript_edit_note">Your text replaces what was heard, and is never replaced by a later run.</string>
     <string name="speech_model_base">Whisper base</string>
     <string name="speech_model_tiny">Whisper tiny</string>

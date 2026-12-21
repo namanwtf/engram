@@ -64,7 +64,7 @@ class SourceSwitches(private val c: AppController) {
         val source = CaptureSource.SCREENSHOT
         if (current != null) return FlowAction.NONE
         if (SourceAccess.granted(c.app, source)) { keepScreenshotsByDefault(); return FlowAction.NONE }
-        val flow = PermissionFlow(AccessKind.RUNTIME)
+        val flow = PermissionFlow(AccessKind.RUNTIME, refusalAsMessage = true)
         current = source to flow
         stage = SourceAccess.STAGE_FIRST
         flow.start(granted = false)
@@ -152,7 +152,10 @@ class SourceSwitches(private val c: AppController) {
         return block(flow).also { publish() }
     }
 
-    /** Shows the step as a dialog, or acts on it: granted switches the source on, a plain refusal of Android's dialog is said in a message. */
+    /**
+     * Shows the step as a dialog, or acts on it: granted switches the source on. A plain refusal of Android's dialog is a small card that
+     * says what stays off and offers "Try again" (D434; a message that only said so before), for every kind of access alike.
+     */
     private fun publish() {
         val (source, flow) = current ?: run { _prompt.value = null; return }
         when (val step = flow.step) {
@@ -175,24 +178,18 @@ class SourceSwitches(private val c: AppController) {
                 _prompt.value = null // Android's own dialog or page is up
                 c.prefs.pendingFlow = source.wire // so a grant survives Engram's process being stopped meanwhile
             }
-            FlowStep.DENIED -> if (flow.kind == AccessKind.RUNTIME) {
+            // the first run's photo request is left as it was (a message), until the first run itself is redone (D434)
+            FlowStep.DENIED -> if (!flow.refusalCard) {
                 current = null; _prompt.value = null
                 abandon(source)
-                c.message(deniedMessage(source))
-            } else _prompt.value = SourcePrompt(source, step)
+                c.message(R.string.msg_photo_denied)
+            } else _prompt.value = SourcePrompt(source, step, stage)
             FlowStep.NEEDS_RESTRICTED_SETTINGS -> {
                 SourceAccess.markRestricted(source, true)
                 _prompt.value = SourcePrompt(source, step, stage)
             }
             else -> _prompt.value = SourcePrompt(source, step, stage)
         }
-    }
-
-    private fun deniedMessage(source: CaptureSource) = when (source) {
-        CaptureSource.CALENDAR -> R.string.msg_calendar_denied
-        CaptureSource.CALL_LOG -> R.string.msg_calls_denied
-        CaptureSource.PLACES -> if (stage == SourceAccess.STAGE_BACKGROUND) R.string.msg_places_background_denied else R.string.msg_places_denied
-        else -> R.string.msg_photo_denied
     }
 
     // ---- switching ------------------------------------------------------------------------------------------------------------

@@ -107,6 +107,9 @@ class LeftoverScreensTest(private val device: ScreensTest.Device, private val da
 
     @Test fun promptDenied() = shoot("source-denied") { Prompt(CaptureSource.NOTIFICATION, FlowStep.DENIED) }
 
+    // a refusal of Android's dialog is a card with Try again (D434), not a message
+    @Test fun promptDeniedPhotos() = shoot("source-denied-photos") { Prompt(CaptureSource.SCREENSHOT, FlowStep.DENIED) }
+
     @Test fun promptSettings() = shoot("source-settings") { Prompt(CaptureSource.CALENDAR, FlowStep.PERMANENTLY_DENIED) }
 
     @Test fun promptRestricted() = shoot("source-restricted") { Prompt(CaptureSource.NOTIFICATION, FlowStep.NEEDS_RESTRICTED_SETTINGS) }

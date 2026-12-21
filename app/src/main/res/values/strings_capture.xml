@@ -2,7 +2,7 @@
 <resources>
     <string name="capture_saved">Saved to Engram</string>
     <string name="capture_not_set_up">Open Engram once to set it up</string>
-    <string name="capture_source_off">This capture source is switched off in Engram</string>
+    <string name="capture_source_off">Engram is not keeping these right now</string>
     <string name="capture_failed">Could not save this</string>
     <string name="tile_label">Engram note</string>
     <string name="share_label">Save to Engram</string>

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Engram speaks more plainly. Words like "capture", "vault", "transcript" and "model" are gone: you see notes, your memory,
+  what was said, and Atom's AI on this phone. Empty lists say what to do next.
+- When you say no to Android's question for access, Engram now shows a small card that says what stays off, with Try again,
+  instead of a message that went away.
+- Settings is shorter: What Engram keeps, Backup, Lock and security, Forget and More. Apps and AIs, the activity log, AI and
+  reading, Calls and places, old pictures and recordings, Keep Engram running and About are under More. When an app waits for
+  your answer, Apps and AIs shows at the top.
+
 - Places uses much less battery. Engram now takes the location other apps asked for at most once every 5 minutes, and "Use
   GPS now and then" no longer keeps the GPS on a schedule all day: it asks for one fix when you open Engram and its last location
   is old or rough, or when another app got only a rough one, at most every 30 minutes and 12 times a day, and the GPS stops after a

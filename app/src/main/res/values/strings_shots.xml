@@ -8,23 +8,23 @@
         <item quantity="other">%d screenshots have waited 5 days for their text; plug in the phone while Engram is open, or Read now</item>
     </plurals>
     <plurals name="health_text_waiting_models">
-        <item quantity="one">%d screenshot has waited 5 days for its text; the text-reading models are not in yet</item>
-        <item quantity="other">%d screenshots have waited 5 days for their text; the text-reading models are not in yet</item>
+        <item quantity="one">%d screenshot has waited 5 days for its text. The reading files are not added yet</item>
+        <item quantity="other">%d screenshots have waited 5 days for their text. The reading files are not added yet</item>
     </plurals>
     <plurals name="health_text_failed">
         <item quantity="one">%d screenshot could not be read; try again</item>
         <item quantity="other">%d screenshots could not be read; try again</item>
     </plurals>
     <plurals name="health_text_failed_models">
-        <item quantity="one">%d screenshot could not be read; the text-reading models are not in yet</item>
-        <item quantity="other">%d screenshots could not be read; the text-reading models are not in yet</item>
+        <item quantity="one">%d screenshot could not be read. The reading files are not added yet</item>
+        <item quantity="other">%d screenshots could not be read. The reading files are not added yet</item>
     </plurals>
     <string name="shots_read_again">Read again</string>
     <string name="shots_leave_it">Leave it</string>
     <string name="shots_leave_it_for">Leave it, for %1$s</string>
     <string name="health_text_waiting_name">Screenshot text</string>
     <string name="shots_read_now">Read now</string>
-    <string name="shots_open_models">Open Models</string>
+    <string name="shots_open_models">Open reading files</string>
     <string name="shots_read_done">Pictures read: %1$s</string>
     <string name="shots_item_waiting">Waiting for its text since %1$s. Plug in the phone while Engram is open to read it, or read it now.</string>
 
@@ -43,8 +43,8 @@
         <item quantity="other">%d screenshots wait for their text. They are read the next time the phone charges while Engram is open, or now.</item>
     </plurals>
     <plurals name="shots_waiting_models">
-        <item quantity="one">%d screenshot waits for its text. Import the text-reading models in Settings, AI and reading to read it.</item>
-        <item quantity="other">%d screenshots wait for their text. Import the text-reading models in Settings, AI and reading to read them.</item>
+        <item quantity="one">%d screenshot waits for its text. Add the reading files in Settings, More, AI and reading to read it.</item>
+        <item quantity="other">%d screenshots wait for their text. Add the reading files in Settings, More, AI and reading to read them.</item>
     </plurals>
 
     <!-- the item screen (D190, D193) -->

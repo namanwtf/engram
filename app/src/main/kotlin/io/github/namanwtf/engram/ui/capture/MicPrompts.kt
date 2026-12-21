@@ -23,6 +23,13 @@ fun MicPromptDialogs(voice: VoiceNotes, onAskPermission: () -> Unit, onOpenSetti
                 DialogButton(stringResource(R.string.action_continue), { voice.dismissPrompt(); onAskPermission() }, primary = true),
             ),
         )
+        MicPrompt.DENIED -> CalmDialog(
+            title = stringResource(R.string.mic_denied_title), text = stringResource(R.string.voice_mic_denied), onDismiss = voice::dismissPrompt,
+            buttons = listOf(
+                DialogButton(stringResource(R.string.action_not_now), voice::dismissPrompt),
+                DialogButton(stringResource(R.string.action_try_again), { voice.dismissPrompt(); onAskPermission() }, primary = true),
+            ),
+        )
         MicPrompt.SETTINGS -> CalmDialog(
             title = stringResource(R.string.mic_settings_title), text = stringResource(R.string.mic_settings_body), onDismiss = voice::dismissPrompt,
             buttons = listOf(

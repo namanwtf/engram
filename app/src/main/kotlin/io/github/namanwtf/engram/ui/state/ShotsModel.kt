@@ -49,7 +49,7 @@ class ShotsModel(private val c: AppController, private val scope: CoroutineScope
     private suspend fun load(): ShotsState {
         val ocr = withContext(Dispatchers.IO) { runCatching { OcrRunner.availability(c.app) }.getOrNull() }
         val backlog = c.store { ScreenshotBacklog(this).backlog(now()) } ?: return ShotsState()
-        // counted while Sources is open (this flow runs only while it is shown), never in the background; reads only
+        // counted while a page that shows it is open (this flow runs only then), never in the background; reads only
         val originals = c.store { retention.dryRun(now()) }
         return ShotsState(
             true, backlog, ocr is ModelPacks.OcrAvailability.Ready, sourceOn = c.app.prefs.sourceOn(CaptureSource.SCREENSHOT.wire, false),

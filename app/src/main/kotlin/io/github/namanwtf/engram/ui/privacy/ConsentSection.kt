@@ -45,7 +45,6 @@ import io.github.namanwtf.engram.ui.common.icon
 import io.github.namanwtf.engram.ui.common.labelRes
 import io.github.namanwtf.engram.ui.common.shortRes
 import io.github.namanwtf.engram.ui.common.whyRes
-import io.github.namanwtf.engram.ui.settings.OriginalsTrial
 import io.github.namanwtf.engram.ui.settings.ScreenshotsReading
 import io.github.namanwtf.engram.ui.settings.ShotsActions
 import io.github.namanwtf.engram.ui.settings.loadFailedItem
@@ -135,7 +134,7 @@ fun SourcesPage(
             }
         }
         if (shots != null && shots.shownOnSources()) item(key = "screenshots") { ScreenshotsReading(shots, reading, shotsActions) }
-        shots?.originals?.let { report -> item(key = "originals") { OriginalsTrial(report) } }
+        // what the retention of originals would free is on More now (D434)
         if (state.consents[CaptureSource.NOTIFICATION] == true) item(key = "notification-apps") { NotificationApps(state, actions) }
         if (state.consents[CaptureSource.CALENDAR] == true) {
             item(key = "calendars") { Calendars(state, actions, access[CaptureSource.CALENDAR] == AccessState.GRANTED) }

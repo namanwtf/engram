@@ -28,6 +28,16 @@ private fun explainText(source: CaptureSource, stage: Int) = when (source) {
     else -> PromptText(R.string.photo_explain_title, R.string.photo_explain_body)
 }
 
+/** Refused in Android's dialog, which would ask again (D434): what stays off, and that "Try again" asks once more. */
+private fun deniedText(source: CaptureSource, stage: Int) = when (source) {
+    CaptureSource.NOTIFICATION -> PromptText(R.string.notif_denied_title, R.string.notif_denied_body)
+    CaptureSource.CALENDAR -> PromptText(R.string.calendar_denied_title, R.string.calendar_denied_body)
+    CaptureSource.CALL_LOG -> PromptText(R.string.calls_denied_title, R.string.calls_denied_body)
+    CaptureSource.PLACES -> if (stage == SourceAccess.STAGE_BACKGROUND) PromptText(R.string.places_background_denied_title, R.string.places_background_denied_body)
+        else PromptText(R.string.places_denied_title, R.string.places_denied_body)
+    else -> PromptText(R.string.photo_denied_title, R.string.photo_denied_body)
+}
+
 private fun settingsText(source: CaptureSource) = when (source) {
     CaptureSource.CALENDAR -> PromptText(R.string.calendar_settings_title, R.string.calendar_settings_body)
     CaptureSource.CALL_LOG -> PromptText(R.string.calls_settings_title, R.string.calls_settings_body)
@@ -105,11 +115,14 @@ internal fun SourcePromptDialog(p: SourcePrompt, onDismiss: () -> Unit, onContin
                 buttons = listOf(cancel, DialogButton(stringResource(R.string.action_open_settings), onOpenAppDetails, primary = true)),
             ) { DialogText(stringResource(t.body)) }
         }
-        FlowStep.DENIED -> CalmDialog(
-            title = stringResource(R.string.notif_denied_title),
-            onDismiss = onDismiss,
-            buttons = listOf(cancel, tryAgain),
-        ) { DialogText(stringResource(R.string.notif_denied_body)) }
+        FlowStep.DENIED -> {
+            val t = deniedText(source, p.stage)
+            CalmDialog(
+                title = stringResource(t.title),
+                onDismiss = onDismiss,
+                buttons = listOf(DialogButton(stringResource(R.string.action_not_now), onDismiss), tryAgain),
+            ) { DialogText(stringResource(t.body)) }
+        }
         FlowStep.NEEDS_RESTRICTED_SETTINGS -> CalmDialog(
             title = stringResource(R.string.restricted_title),
             onDismiss = onDismiss,

@@ -2,6 +2,7 @@ package io.github.namanwtf.engram.ui.state
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -140,5 +141,27 @@ class PermissionFlowTest {
         val g = runtime()
         g.start(false); g.accept()
         assertEquals(FlowStep.DENIED, g.onRuntimeResult(false, canAskAgain = true, restrictedPossible = true))
+    }
+
+    @Test fun aRefusalIsACardWithTryAgainExceptTheFirstRunsWhichStaysAMessage() {
+        for (f in listOf(runtime(), page())) {
+            f.start(false)
+            assertFalse(f.refusalCard, "no card before a refusal")
+            f.accept()
+            if (f.kind == AccessKind.RUNTIME) f.onRuntimeResult(false, canAskAgain = true) else { f.onLeft(); f.onResumed(false, restrictedPossible = false) }
+            assertEquals(FlowStep.DENIED, f.step)
+            assertTrue(f.refusalCard, "a card (D434)")
+            assertNotEquals(FlowAction.NONE, f.retry(), "Try again asks once more")
+            assertFalse(f.refusalCard, "asking again: the card is gone")
+        }
+        val firstRun = PermissionFlow(AccessKind.RUNTIME, refusalAsMessage = true)
+        firstRun.start(false); firstRun.accept()
+        firstRun.onRuntimeResult(false, canAskAgain = true)
+        assertEquals(FlowStep.DENIED, firstRun.step)
+        assertFalse(firstRun.refusalCard, "the first run's photo request is left as it was: a message")
+        val forGood = runtime()
+        forGood.start(false); forGood.accept()
+        forGood.onRuntimeResult(false, canAskAgain = false)
+        assertFalse(forGood.refusalCard, "refused for good: the settings advice, not Try again")
     }
 }

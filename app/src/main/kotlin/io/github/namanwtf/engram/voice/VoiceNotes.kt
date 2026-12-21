@@ -26,6 +26,8 @@ enum class MicPrompt {
     EXPLAIN,
     /** Android will not ask again: only the app's settings can allow the microphone. */
     SETTINGS,
+    /** Refused, and Android would ask again: a small card that says so and offers "Try again" (D434). */
+    DENIED,
 }
 
 /**
@@ -126,8 +128,8 @@ class VoiceNotes(
             return
         }
         startOnGrant = true
-        tell(Outcome.Problem(R.string.voice_mic_denied))
-        if (permanent) _prompt.value = MicPrompt.SETTINGS
+        // a card, not only a message (D434): "Try again" asks Android once more, or says where to allow it when Android will not
+        _prompt.value = if (permanent) MicPrompt.SETTINGS else MicPrompt.DENIED
     }
 
     /** Android will not show its request: say where to allow the microphone. */

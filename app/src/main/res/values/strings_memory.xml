@@ -62,7 +62,7 @@
     <string name="note_summary_yours">Your summary</string>
     <string name="note_summary_atom">Summary by Atom · on this phone</string>
     <string name="note_summary_atom_cloud">Summary by Atom · in the cloud</string>
-    <string name="note_captured">What was captured</string>
+    <string name="note_captured">What was kept</string>
     <string name="note_captured_you">You wrote</string>
     <!-- %1$s: who sent it, as the message said -->
     <string name="note_captured_sender">%1$s wrote</string>
@@ -70,8 +70,8 @@
     <string name="note_captured_app">From %1$s</string>
     <string name="note_captured_shared">What was shared</string>
     <string name="note_captured_calendar">From your calendar</string>
-    <string name="note_captured_transcript">Transcript, made on this phone</string>
-    <string name="note_captured_transcript_corrected">Transcript, corrected by you</string>
+    <string name="note_captured_transcript">What was said, written out on this phone</string>
+    <string name="note_captured_transcript_corrected">What was said, fixed by you</string>
     <string name="note_appears_in">Appears in</string>
     <!-- a person, place, organisation or project in this note only: "Person · only in this note" -->
     <string name="note_appears_only_here">%1$s · only in this note</string>

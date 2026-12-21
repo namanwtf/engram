@@ -1,16 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Originals over time (D427): a trial run of the retention of originals. Nothing is deleted in this build. -->
 <resources>
-    <string name="retention_title">Originals over time</string>
+    <string name="retention_title">Old pictures and recordings</string>
+    <!-- the group on that page -->
+    <string name="retention_group">If old pictures and recordings could go</string>
+    <string name="retention_counting">Counting…</string>
     <!-- %1$s: a size such as "12.4 MB"; %2$d: how many originals -->
     <plurals name="retention_would_free">
-        <item quantity="one">Would free %1$s, %2$d original</item>
-        <item quantity="other">Would free %1$s, %2$d originals</item>
+        <item quantity="one">Would free %1$s, %2$d picture or recording</item>
+        <item quantity="other">Would free %1$s, %2$d pictures and recordings</item>
     </plurals>
-    <string name="retention_would_free_none">Would free nothing now: every original is kept</string>
+    <string name="retention_would_free_none">Would free nothing now: every picture and recording is kept</string>
     <!-- %1$s: a size such as "1.2 GB" -->
-    <string name="retention_held">Originals take %1$s now</string>
-    <string name="retention_budget_unmet">Past the space limit, but too few originals may go to come back under it, so none would go for space.</string>
+    <string name="retention_held">Pictures and recordings take %1$s now</string>
+    <string name="retention_budget_unmet">Past the space limit, but too few may go to get back under it, so none would go for space.</string>
     <!-- %1$d: months; %2$d: gigabytes -->
     <plurals name="retention_trial_footer">
         <item quantity="one">A trial run: nothing is deleted yet. Counted with the default rule: once a note is done and checked, its originals (pictures, recordings) could go after %1$d month, and the oldest first past %2$d GB. The note, its words and a small preview stay. Pinned notes, kept images, and notes with anything still due keep theirs.</item>

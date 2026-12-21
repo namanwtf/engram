@@ -5,7 +5,7 @@
 
     <!-- Memory and search -->
     <string name="home_show_more">Show more</string>
-    <string name="search_nothing">Nothing found.</string>
+    <string name="search_nothing">Nothing found. Try other words.</string>
     <string name="msg_no_link_app">No app on this phone opens that link</string>
     <string name="pane_empty_settings">Pick a setting on the left.</string>
     <string name="feed_voice_length">%1$d:%2$02d</string>
@@ -18,7 +18,7 @@
 
     <string name="capture_picture_failed">That picture could not be read. Try another one.</string>
     <string name="capture_no_picker">This phone has no app to choose pictures.</string>
-    <string name="capture_picture_off">Pictures are off. Switch them on in Settings, Sources.</string>
+    <string name="capture_picture_off">Pictures are off. Switch them on in Settings, What Engram keeps.</string>
 
     <!-- item screen -->
     <string name="item_why">Why Engram noticed this</string>
@@ -40,7 +40,7 @@
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
-    <string name="settings_sources">Sources</string>
+    <string name="settings_sources">What Engram keeps</string>
     <string name="settings_backup">Backup</string>
     <string name="settings_forget">Forget</string>
     <string name="privacy_hide_screens">Hide Engram in screenshots and recent apps</string>

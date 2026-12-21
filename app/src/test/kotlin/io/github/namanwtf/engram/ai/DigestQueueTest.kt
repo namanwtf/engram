@@ -79,7 +79,7 @@ class DigestQueueTest {
         r.worker.hold = CompletableDeferred()
         r.active.value = true; settle()
         assertTrue(r.queue.state.value.running)
-        // "Let Atom use a cloud model" changed while a request waited: that run is let go, and one run goes again
+        // "Let Atom use online AI" changed while a request waited: that run is let go, and one run goes again
         r.queue.restart(); settle()
         assertEquals(1, r.worker.cancelled)
         assertEquals(listOf(DigestWork.PER_OPENING, DigestWork.PER_OPENING), r.worker.budgets, "the second run starts once the first is over")

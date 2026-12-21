@@ -39,7 +39,7 @@ enum class FlowAction { NONE, REQUEST_RUNTIME, OPEN_ACCESS_SETTINGS, OPEN_APP_DE
  * settings page), and then, depending on the answer, done, refused, blocked by restricted settings, or refused for good. A settings
  * page gives no answer, so the flow waits until the app comes back to the front (it must have gone away first) and checks then.
  */
-class PermissionFlow(val kind: AccessKind) {
+class PermissionFlow(val kind: AccessKind, private val refusalAsMessage: Boolean = false) {
     var step: FlowStep? = null
         private set
 
@@ -48,6 +48,12 @@ class PermissionFlow(val kind: AccessKind) {
     private var left = false
 
     val active: Boolean get() = step != null && step != FlowStep.GRANTED
+
+    /**
+     * A refusal that Android would ask again about ([FlowStep.DENIED]) is a card with "Try again" (D434), unless this flow was made to
+     * say it in a message ([refusalAsMessage]: the first run's photo request, left as it was until the first run is redone).
+     */
+    val refusalCard: Boolean get() = step == FlowStep.DENIED && !refusalAsMessage
 
     /** The person switched the source on. Already allowed: done at once; otherwise the explanation comes first. */
     fun start(granted: Boolean): FlowStep {

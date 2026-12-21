@@ -43,16 +43,18 @@ the page should show under a band. The clock is fixed (Friday 11 December 2026, 
 | Note: a phone screenshot of a booking (D431), its picture cut at the top so its title and facts are in sight (phone only) | `note-picture-*` |
 | Note: the same, scrolled to what was read in it and the two web addresses in that, each to open (phone only) | `note-picture-links-*` |
 | Note: "Type of note", opened from its type pill (D425), every type a person may give with the current one checked; unfolded, beside Memory | `note-type-*` |
-| Settings: its rows in groups under the monogram, opened from the gear on Memory | `settings-*` |
+| Settings: five rows under the monogram (What Engram keeps, Backup, Lock and security, Forget, More; D434), opened from the gear on Memory | `settings-*` |
+| Settings while an app's request waits for an answer: Apps and AIs on top, with how many wait (D434; phone only) | `settings-list-waiting-*` |
+| Settings, More (D434): Apps and AIs, Activity log, AI and reading, Calls and places, Old pictures and recordings, Keep Engram running, About | `settings-more-*` |
 | Settings, Backup: the backup words shown | `backup-words-*` |
 | Settings, Backup for a memory set up with 0.1.0 (phone only) | `backup-from-0.1.0-*` |
 | Lock | `lock-*` |
-| Settings, Sources (D422): what the phone stopped on top (the screenshots' watcher), then the switches, one notification source lost its access | `settings-sources-*` |
+| Settings, What Engram keeps (called Sources until D434; D422): what the phone stopped on top (the screenshots' watcher), then the switches, one notification source lost its access | `settings-sources-*` |
 | Settings, Sources lower down: the screenshots' text waiting, with Read now (folded in from the Screenshots page, D416; phone only) | `settings-sources-screenshots-*` |
-| Settings, Sources: Originals over time, the trial run of the retention of originals with the default rule; nothing is deleted (D427; phone only) | `settings-sources-originals-*` |
 | Settings, Sources at the bottom: notification apps, calendars, Calls and places, Keep Engram running (phone only) | `settings-sources-lower-*` |
 | Settings, Sources on a new memory: every source off, nothing stopped, nothing waiting | `settings-sources-empty-*` |
 | Settings, Sources at the largest font size (200 %, phone only) | `settings-sources-font-200-*` |
+| Settings, More, Old pictures and recordings: the trial run of the retention of originals with the default rule; nothing is deleted (D427, on More since D434; phone only) | `settings-more-retention-*` |
 | Settings, Lock and security (D423): lock now, when it locks (the Lock page folded in), hide in screenshots | `settings-security-*` |
 | Settings, Lock and security lower down: the quiet numbers, where the key is kept, the promise (phone only) | `settings-security-lower-*` |
 | Settings, Apps and AIs (D422): a request waiting, an app allowed with its switches, how much it read, Cut off this app | `settings-access-*` |
@@ -77,6 +79,7 @@ the page should show under a band. The clock is fixed (Friday 11 December 2026, 
 | Backup words: the phone's key is gone (phone only) | `recovery-*` |
 | "Name this place?" under another suggestion, and at 200 % (phone only) | `suggestion-name-place-*`, `suggestion-name-place-font-200-*` |
 | Switching a source on: why, refused, refused for good, blocked by restricted settings (phone only) | `source-explain-*`, `source-denied-*`, `source-settings-*`, `source-restricted-*` |
+| Refused in Android's dialog: a card that says what stays off, with Try again (D434; phone only) | `source-denied-photos-*` |
 | Bring in earlier screenshots? (once, after photo access for a new memory; phone only) | `past-screenshots-*` |
 | Restricted settings for the call log at the largest font size (200 %, phone only) | `source-restricted-font-200-*` |
 | Another app asks to use the memory; unfolded, the column in the middle | `link-approval-*` |

@@ -7,11 +7,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.ui.common.LocalCallsPlaces
 import io.github.namanwtf.engram.ui.item.ItemDetailScreen
@@ -42,11 +44,16 @@ fun ListContent(models: SessionModels, nav: NavState, onAdd: () -> Unit = {}, on
             onAdd = onAdd,
             onHoldAdd = onHoldAdd,
         )
-        Dest.SETTINGS -> SettingsList(
-            selected = (first as? Detail.Settings)?.page,
-            onOpen = { nav.select(Detail.Settings(it)) },
-            onBack = { nav.go(Dest.MEMORY) },
-        )
+        Dest.SETTINGS -> {
+            // an app's request that waits for an answer brings Apps and AIs to the top of the list (D434)
+            val privacy by models.privacy.state.collectAsStateWithLifecycle()
+            SettingsList(
+                selected = (first as? Detail.Settings)?.page,
+                onOpen = { nav.select(Detail.Settings(it)) },
+                onBack = { nav.go(Dest.MEMORY) },
+                waiting = privacy.pending.size,
+            )
+        }
     }
 }
 

@@ -29,8 +29,8 @@ class OriginalsTrialTest {
     @Test fun whatWouldGo() {
         val c = RetentionCandidate("a", 1, 2L * 1024 * 1024, 2, byBudget = false)
         show(RetentionReport(listOf(c, c.copy(itemId = "b", originals = 1)), 10L * 1024 * 1024, budgetUnmet = false, dryRun = true))
-        rule.onNodeWithText("Would free 4.0 MB, 3 originals").assertIsDisplayed()
-        rule.onNodeWithText("Originals take 10.0 MB now").assertIsDisplayed()
+        rule.onNodeWithText("Would free 4.0 MB, 3 pictures and recordings").assertIsDisplayed()
+        rule.onNodeWithText("Pictures and recordings take 10.0 MB now").assertIsDisplayed()
         rule.onNodeWithText("A trial run: nothing is deleted yet.", substring = true).assertIsDisplayed()
         rule.onNodeWithText("after 3 months, and the oldest first past 2 GB", substring = true).assertIsDisplayed()
         assertEquals(0, rule.onAllNodesWithText("too few", substring = true).fetchSemanticsNodes().size)
@@ -39,12 +39,12 @@ class OriginalsTrialTest {
 
     @Test fun oneOriginal() {
         show(RetentionReport(listOf(RetentionCandidate("a", 1, 40_000, 1, byBudget = true)), 40_000, budgetUnmet = false, dryRun = true))
-        rule.onNodeWithText("Would free 39 KB, 1 original").assertIsDisplayed()
+        rule.onNodeWithText("Would free 39 KB, 1 picture or recording").assertIsDisplayed()
     }
 
     @Test fun nothingAndTheBudgetUnmet() {
         show(RetentionReport(emptyList(), 3L * 1024 * 1024, budgetUnmet = true, dryRun = true))
-        rule.onNodeWithText("Would free nothing now: every original is kept").assertIsDisplayed()
-        rule.onNodeWithText("too few originals may go", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Would free nothing now: every picture and recording is kept").assertIsDisplayed()
+        rule.onNodeWithText("too few may go", substring = true).assertIsDisplayed()
     }
 }

@@ -38,6 +38,8 @@ import io.github.namanwtf.engram.ui.privacy.SourcesPage
 import io.github.namanwtf.engram.ui.settings.AboutContent
 import io.github.namanwtf.engram.ui.settings.AiReadingContent
 import io.github.namanwtf.engram.core.ai.DigestCounts
+import io.github.namanwtf.engram.ui.settings.MorePage
+import io.github.namanwtf.engram.ui.settings.RetentionContent
 import io.github.namanwtf.engram.ui.settings.SettingsList
 import io.github.namanwtf.engram.ui.settings.SettingsPage
 import io.github.namanwtf.engram.ui.setup.SetupContent
@@ -130,13 +132,17 @@ class SettingsScreensTest(private val device: ScreensTest.Device, private val da
     // the screenshots' text, folded in from the old Screenshots page (D416, D422): what waits to be read, what could not be read
     @Test fun sourcesScreenshots() = shoot("settings-sources-screenshots", scrollTo = R.string.shots_read_now) { PopulatedSources() }
 
-    // what the retention of originals would free (D427): a trial run with the default rule; nothing is deleted in this build
-    @Test fun sourcesOriginals() = shoot("settings-sources-originals", scrollTo = R.string.retention_title) {
-        SourcesPage(
-            SettingsFakes.privacy, SettingsFakes.access, privacyActions, onBack = {}, onOpenCallsPlaces = {},
-            health = SettingsFakes.setup.health, shots = SettingsFakes.shotsOriginals,
-        )
+    // what the retention of originals would free (D427): a trial run with the default rule; nothing is deleted in this build. On
+    // More since D434 (it was a group of Sources)
+    @Test fun moreRetention() = shoot("settings-more-retention") { RetentionContent(SettingsFakes.shotsOriginals.originals, onBack = {}) }
+
+    // More (D434): everything most people never need, one row each, beside the list with More lit on an unfolded phone
+    @Test fun more() = shoot("settings-more", devices = ScreensTest.Device.entries) { two ->
+        InSettings(SettingsPage.MORE, two) { MorePage({}, onBack = if (two) null else ({})) }
     }
+
+    // the list while an app's request waits for an answer: Apps and AIs on top (D434)
+    @Test fun listWaiting() = shoot("settings-list-waiting") { SettingsList(null, {}, {}, waiting = 1) }
 
     @Test fun sourcesLargeFont() = shoot("settings-sources-font-200", fontScale = 2f) { PopulatedSources() }
 

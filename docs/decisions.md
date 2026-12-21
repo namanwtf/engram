@@ -4128,3 +4128,34 @@ GPS when it is switched off; and after every test, no network or fused request).
 a try requested on the receiver's thread but not yet written down is not removed as a leftover. Known limit below Android 12: the
 hourly request is made again with every `arm` (as the 15-minute one was), and Android may start a search again when it is; the
 owner's phone (Android 12+) makes no standing request at all.
+
+**D434. Usability, part 1: plain words, a card when access is refused, and one "More".** Owner priority, 2026-12-21 (ahead of
+step 6), in the part that carries no security trade-off. Copy and Settings layout only: no permission, manifest, schema, crypto or
+wire change, and no code symbol renamed.
+- **Plain words.** The English strings no longer use the words of the code. "Capture" is a note; "vault" is your whole memory (the
+  phrase typed to delete it is now "delete memory"); "transcript" and "transcribe" are "what was said" and "write it out"; "audit
+  log" is the activity log; "on-device model" and "cloud model" are Atom's AI on this phone and online AI; "package" is the app ID;
+  "Cosmos Link" is "other apps"; "originals" are old pictures and recordings; "text-reading models" are reading files. Sources is
+  called "What Engram keeps", and the paths in the strings follow ("Settings, More, AI and reading"). Lists that were only "nothing
+  yet" now say what to do or what will show up there. `PlainWordsTest` keeps out the code's words from every English string. The
+  Reading files page itself still names the model files a person downloads (encoder, tokenizer, SHA-256), since those are what the
+  publisher's page shows.
+- **Permissions only when needed.** Checked, not changed: every runtime permission is already asked when its feature first needs
+  it, with Engram's own sentence first (calendar, calls, location and "all the time" when that source is switched on; notifications
+  through their settings page; the microphone at its first tap), none batched. The one exception is the first run's photo request
+  (D417), which is part of the first run: left as it is. New: **a refusal of Android's dialog that Android would ask again about is
+  a small card** ("Calendar is still off", one plain sentence why, "Try again" and "Not now"), for every source and for the
+  microphone, instead of a message that only said so. "Try again" asks Android once more; refused for good, the existing card says
+  where to allow it. The first run's photo refusal stays a message (`PermissionFlow.refusalAsMessage`) until the first run is redone.
+- **One "More".** Settings has five rows: What Engram keeps, Backup, Lock and security, Forget (red) and More. More holds Apps and
+  AIs (with who may read the memory and their requests), the Activity log, AI and reading, Calls and places, Old pictures and
+  recordings (the retention trial run of D427, moved off Sources), Keep Engram running and About. A request from an app that waits
+  for an answer is never hidden there: while one waits, Apps and AIs is also at the top of Settings with how many wait. A page opened
+  from More keeps More lit beside it on an unfolded phone. Old saved places still open (pages are saved by name, D223).
+Not in this part (waiting for the owner, or coupled to work that waits): screenshots of Engram and "Hide Engram in screenshots",
+the first run, the lock and the backup words, the one-time "Allow Atom", and Today with Search and Add. Tests: `PlainWordsTest`,
+`DeniedCardTest` (each source's card, Try again and Not now, the all-the-time words), `PermissionFlowTest` (a refusal is a card
+with Try again, the first run's is not, refused for good is not), `VoiceHoldTest` (the microphone's card, then refused for good,
+then allowed records), `SettingsMoreTest` (five rows, every page reachable, More opens each of its pages, a waiting request on top,
+Old pictures counting) and `OriginalsTrialTest` in the new words; screenshots `settings-*`, `settings-more-*`,
+`settings-more-retention-*`, `settings-list-waiting-*` and `source-denied-photos-*`.

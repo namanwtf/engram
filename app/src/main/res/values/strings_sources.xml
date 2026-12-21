@@ -4,9 +4,14 @@
     <string name="notification_listener_label">Engram: keep notifications from apps you pick</string>
 
     <string name="notif_explain_title">Let Engram keep notifications?</string>
-    <string name="notif_explain_body">Engram can keep the notifications of apps you pick, so a question or a booking that arrives there is not lost. It keeps only the title, the text, the app and the time, and only from apps you add to the list in Settings, Sources; nothing from any other app. When Android hides what a notification says (one-time codes, hidden content), Engram keeps nothing of it. Everything stays encrypted on this phone. Android\'s settings open next: find Engram and allow notification access.</string>
+    <string name="notif_explain_body">Engram can keep the notifications of apps you pick, so a question or a booking that arrives there is not lost. It keeps only the title, the text, the app and the time, and only from apps you add to the list in Settings, What Engram keeps; nothing from any other app. When Android hides what a notification says (one-time codes, hidden content), Engram keeps nothing of it. Everything stays encrypted on this phone. Android\'s settings open next: find Engram and allow notification access.</string>
     <string name="notif_denied_title">Notification access is still off</string>
     <string name="notif_denied_body">Android\'s settings did not allow Engram to read notifications, so this stays off. Try again and switch Engram on in the list, or cancel. If the switch is greyed out, open Engram\'s App info, tap the menu at the top right and allow restricted settings first.</string>
+    <!-- Android's dialog was refused and would ask again (D434): what stays off, and Try again asks once more -->
+    <string name="calendar_denied_title">Calendar is still off</string>
+    <string name="calendar_denied_body">Engram needs to see your calendar to keep your events. Tap Try again and choose Allow, or leave it off for now.</string>
+    <string name="photo_denied_title">Screenshots are still off</string>
+    <string name="photo_denied_body">Engram needs to see your photos to keep new screenshots. Tap Try again and choose Allow, or leave it off for now.</string>
 
     <string name="restricted_title">Android blocked this setting</string>
     <string name="restricted_body">Engram was installed from a file, so Android may show notification access as a restricted setting and grey it out. You can allow it for Engram:</string>
@@ -20,7 +25,6 @@
     <string name="calendar_explain_body">Engram reads the events of the next 30 days from the calendars you choose, so meetings and trips are kept next to your notes. It only reads: it never adds, changes or deletes anything in your calendar. What it reads stays encrypted on this phone. Android asks next.</string>
     <string name="calendar_settings_title">Calendar access is blocked</string>
     <string name="calendar_settings_body">Android will not ask again. To read your calendar, open the settings of Engram, choose Permissions, then Calendar, and allow it. Then switch this on again.</string>
-    <string name="msg_calendar_denied">Calendar stays off: Engram needs calendar access to read it.</string>
 
     <!-- Settings > Sources -->
     <string name="access_needs_permission">Android does not allow this yet.</string>
@@ -34,15 +38,15 @@
     <string name="notif_apps_none">No apps yet. Add the ones whose notifications you want to keep.</string>
     <string name="action_add_apps">Add apps</string>
     <string name="notif_picker_title">Keep notifications from</string>
-    <string name="notif_picker_empty">No other apps found.</string>
+    <string name="notif_picker_empty">No other apps found on this phone.</string>
 
     <string name="privacy_calendars">Calendars that are read</string>
     <string name="calendar_hint">Only the calendars switched on here are read, for the next 30 days.</string>
-    <string name="calendar_none">No calendars on this phone.</string>
+    <string name="calendar_none">No calendars on this phone. Add one in your calendar app, then come back.</string>
     <string name="calendar_no_access">Allow calendar access to choose calendars.</string>
     <string name="action_read_calendar_now">Read the calendar now</string>
 
-    <string name="forget_source_switches_off">This source is also switched off, and its list of apps or calendars is cleared, so nothing comes back on its own. Switch it on again to start over.</string>
+    <string name="forget_source_switches_off">It is also switched off, and its list of apps or calendars is cleared, so nothing comes back on its own. Switch it on again to start over.</string>
     <string name="calendar_needs_choosing">This calendar changed on the phone since you chose it. It is not read until you switch it on again.</string>
     <plurals name="notif_dropped">
         <item quantity="one">%1$d notification was not kept: Engram was locked and its waiting space was full.</item>
