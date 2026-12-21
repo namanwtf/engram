@@ -79,8 +79,8 @@
     <!-- naming a place -->
     <string name="name_place_card_title">Name this place?</string>
     <plurals name="name_place_card_body">
-        <item quantity="one">You have been here on %1$d day since %3$s, %2$s in all. Name it, and the stays there will say so. Engram asks only once.</item>
-        <item quantity="other">You have been here on %1$d days since %3$s, %2$s in all. Name it, and the stays there will say so. Engram asks only once.</item>
+        <item quantity="one">%1$d day here since %3$s (%2$s). Its name will show on those stays. Engram asks only once.</item>
+        <item quantity="other">%1$d days here since %3$s (%2$s). Its name will show on those stays. Engram asks only once.</item>
     </plurals>
     <string name="name_place_title">Name this place</string>
     <string name="name_place_hint">Name</string>

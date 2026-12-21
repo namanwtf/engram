@@ -20,9 +20,10 @@ class PlaceAskTest {
 
     private fun fixture(): StoreFixture = StoreFixture().also { it.store.consents.set(LocalSources.CONSENT_PLACES, true, "test") }
 
-    private fun StoreFixture.stay(daysAgo: Int, north: Double = 0.0, hours: Long = 2): String {
+    /** A stay [daysAgo] days ago, from 6 am ([minutesEarlier] earlier: a stay is keyed by when it began, so two on one day need two times). */
+    private fun StoreFixture.stay(daysAgo: Int, north: Double = 0.0, hours: Long = 2, minutesEarlier: Long = 0): String {
         val lat = lat0 + north / 111_195.0
-        val from = clock - daysAgo * day - 4 * h
+        val from = clock - daysAgo * day - 4 * h - minutesEarlier * 60_000
         return (store.capture(store.local.capture(DetectedStay(lat, lon0, 20.0, from, from + hours * h, 5))) as CaptureResult.Stored).itemId
     }
 
@@ -124,11 +125,89 @@ class PlaceAskTest {
         assertNull(f.store.db.query("SELECT value FROM meta WHERE key = ?", listOf(LocalSources.META_PLACE_ASKED)) { it.getString(0) }.firstOrNull())
     }
 
-    @Test fun onlyTheFirstQuestionShownCountsAndAStayAlreadyNamedIsNotRecorded() {
+    private fun StoreFixture.askedRow(): String? =
+        store.db.query("SELECT value FROM meta WHERE key = ?", listOf(LocalSources.META_PLACE_ASKED)) { it.getString(0) }.firstOrNull()
+
+    @Test fun aStayAlreadyNamedIsNotRecorded() {
         val f = fixture()
         val a = f.stay(10); f.stay(5); f.stay(1)
         f.store.local.nameFromStay(a, "Home", PlaceLabel.HOME)
         f.store.local.asked(a)
-        assertNull(f.store.db.query("SELECT value FROM meta WHERE key = ?", listOf(LocalSources.META_PLACE_ASKED)) { it.getString(0) }.firstOrNull())
+        assertNull(f.askedRow())
+    }
+
+    @Test fun aSecondQuestionDoesNotOverwriteTheOpenOne() {
+        val f = fixture()
+        f.stay(10); f.stay(5); val a = f.stay(1)
+        val b = f.stay(2, north = 3_000.0).also { f.stay(10, north = 3_000.0, minutesEarlier = 30); f.stay(6, north = 3_000.0) }
+        f.store.local.asked(a)
+        val recorded = f.askedRow()
+        assertTrue(recorded!!.startsWith("$a|"))
+        f.clock += h
+        f.store.local.asked(b) // another place's card, the same day
+        assertEquals(recorded, f.askedRow(), "the first question and the day it was shown stay as they were")
+        f.clock += day
+        // the next day only the first question is settled as Don't ask: the second place was never recorded, so it is asked now
+        val next = assertNotNull(f.store.local.placeToAsk())
+        assertTrue(Geo.distanceM(next.lat, next.lon, lat0 + 3_000.0 / 111_195.0, lon0) < LocalSources.GROUP_RADIUS_M)
+        assertEquals(1, f.store.db.query("SELECT state FROM places") { it.getString(0) }.count { it == LocalSources.STATE_IGNORED })
+    }
+
+    // ---- the edges of the rule ----
+
+    @Test fun twoDaysMoreThanAWeekApartAreNotRegular() {
+        val f = fixture()
+        f.stay(10); f.stay(0)
+        assertTrue(f.store.local.namingCandidates().isEmpty(), "a third day is needed, however far apart the two are")
+        f.stay(5)
+        assertEquals(1, f.store.local.namingCandidates().size)
+    }
+
+    @Test fun aVisitOutsideTheFourWeeksDoesNotMakeAPlaceRegular() {
+        val f = fixture()
+        f.stay(30); f.stay(25); f.stay(22)
+        assertTrue(f.store.local.namingCandidates().isEmpty(), "only two of the three days fall inside 28 days")
+    }
+
+    @Test fun threeDaysInsideTheFourWeeksAreRegular() {
+        val f = fixture()
+        f.stay(27); f.stay(22); f.stay(18)
+        assertEquals(3, f.store.local.namingCandidates().single().days.size, "all three days fall inside 28 days")
+    }
+
+    // ---- the card shown is the question recorded ----
+
+    @Test fun anOpenQuestionIsAskedHoweverManyNewerPlacesComeBeforeIt() {
+        val f = fixture()
+        f.stay(20); f.stay(14); f.stay(10)
+        val first = assertNotNull(f.store.local.placeToAsk())
+        f.store.local.asked(first.anchorItemId)
+        // the same day, five newer regular places, each newer than every stay of the asked one
+        for (k in 1..5) { val n = k * 3_000.0; val m = k * 15L; f.stay(19, n, minutesEarlier = m); f.stay(9, n, minutesEarlier = m); f.stay(0, n, minutesEarlier = m) }
+        assertEquals(5, f.store.local.namingCandidates(max = 10).count { Geo.distanceM(it.lat, it.lon, lat0, lon0) > 2_000 })
+        repeat(2) {
+            val shown = assertNotNull(f.store.local.placeToAsk())
+            assertTrue(Geo.distanceM(shown.lat, shown.lon, lat0, lon0) < LocalSources.GROUP_RADIUS_M, "the open question's place, not a newer one")
+            f.store.local.asked(shown.anchorItemId)
+        }
+        f.clock += day
+        // the next day the asked place is settled, and a newer place is asked: it was never shown before, so this is its first ask
+        val next = assertNotNull(f.store.local.placeToAsk())
+        assertTrue(Geo.distanceM(next.lat, next.lon, lat0, lon0) > 2_000)
+        assertNull(f.askedRow())
+    }
+
+    @Test fun anOpenQuestionWhosePlaceIsNoLongerRegularShowsNothingElseThatDay() {
+        val f = fixture()
+        f.stay(20); val middle = f.stay(14); f.stay(10)
+        val asked = assertNotNull(f.store.local.placeToAsk())
+        f.store.local.asked(asked.anchorItemId)
+        f.stay(19, north = 3_000.0); f.stay(9, north = 3_000.0); f.stay(0, north = 3_000.0)
+        f.store.forgetter.forgetItem(middle) // the asked place keeps its asked stay but is down to two days
+        assertNull(f.store.local.placeToAsk(), "no other place is shown while the open question cannot be")
+        assertTrue(f.askedRow()!!.startsWith("${asked.anchorItemId}|"))
+        f.clock += day
+        val next = assertNotNull(f.store.local.placeToAsk(), "settled the next day, then the other place")
+        assertTrue(Geo.distanceM(next.lat, next.lon, lat0, lon0) > 2_000)
     }
 }

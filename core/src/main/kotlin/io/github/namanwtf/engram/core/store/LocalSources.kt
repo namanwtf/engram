@@ -226,6 +226,11 @@ class LocalSources internal constructor(private val store: MemoryStore) {
      * days apart (an office from Monday to the Tuesday after; a gym once a week, at its third visit). Newest first, at most [max].
      */
     fun namingCandidates(now: Long = store.now(), windowDays: Int = WINDOW_DAYS, max: Int = 3): List<NamingCandidate> = synchronized(store.lock) {
+        candidates(now, windowDays, max, containing = null)
+    }
+
+    /** [namingCandidates], or, with [containing], only the regular place whose stays include that stay (however many come before it). */
+    private fun candidates(now: Long, windowDays: Int, max: Int, containing: String?): List<NamingCandidate> {
         val rows = db.query(
             "SELECT item_id, lat, lon, arrived_at, left_at FROM stays WHERE place_id IS NULL AND arrived_at >= ? ORDER BY arrived_at DESC",
             listOf(now - windowDays * 86_400_000L),
@@ -239,23 +244,26 @@ class LocalSources internal constructor(private val store: MemoryStore) {
             group.forEach { used += it[0] as String }
             val days = group.map { Instant.ofEpochMilli(it[3] as Long).atZone(store.zone).toLocalDate() }.distinct().sorted()
             if (days.size < REGULAR_DAYS || ChronoUnit.DAYS.between(days.first(), days.last()) <= REGULAR_SPAN_DAYS) continue
+            if (containing != null && group.none { it[0] == containing }) continue
             out += NamingCandidate(id, group.map { it[1] as Double }.average(), group.map { it[2] as Double }.average(), days, group.sumOf { (it[4] as Long) - (it[3] as Long) }, group.size)
-            if (out.size >= max) break
+            if (out.size >= max || containing != null) break
         }
-        out
+        return out
     }
 
     /**
      * The place to ask about on Memory (D424), at most one: once a place's question has been shown ([asked]), it is asked that day only.
      * A question left unanswered past the day it was first shown counts as "Don't ask" ([ignoreFromStay]), so a place is asked once and
      * never again; it can still be named from one of its stays. A question shown and then answered, or whose stay was forgotten, is
-     * settled too. While a question is open, its place comes first. Never asks about a place before its question has been shown.
+     * settled too. Never asks about a place before its question has been shown.
+     *
+     * While a question is open, only its own place is offered, however many newer regular places there are; if its place is no longer
+     * regular (some of its stays were forgotten), nothing is offered until the question is settled. So the card on Memory is always the
+     * place whose question is recorded, and no other place is shown unrecorded in the meantime.
      */
     fun placeToAsk(now: Long = store.now()): NamingCandidate? = synchronized(store.lock) {
-        val open = settleAsked(now)
-        val candidates = namingCandidates(now, max = 3)
-        if (open == null) return candidates.firstOrNull()
-        candidates.firstOrNull { Geo.distanceM(it.lat, it.lon, open.first, open.second) <= GROUP_RADIUS_M } ?: candidates.firstOrNull()
+        val open = settleAsked(now) ?: return namingCandidates(now, max = 1).firstOrNull()
+        candidates(now, WINDOW_DAYS, 1, containing = open).firstOrNull()
     }
 
     /**
@@ -268,14 +276,14 @@ class LocalSources internal constructor(private val store: MemoryStore) {
         }
     }
 
-    /** Settles a question shown on an earlier day ("Don't ask"), answered, or whose stay is gone; returns where an open one is asked. */
-    private fun settleAsked(now: Long): Pair<Double, Double>? {
+    /** Settles a question shown on an earlier day ("Don't ask"), answered, or whose stay is gone; returns the stay of an open one. */
+    private fun settleAsked(now: Long): String? {
         val (anchor, shownAt) = meta(META_PLACE_ASKED)?.split('|')?.takeIf { it.size == 2 }?.let { it[0] to it[1].toLongOrNull() } ?: return null
-        val stay = db.queryOne("SELECT lat, lon, place_id FROM stays WHERE item_id = ?", listOf(anchor)) { Triple(it.getDouble(0), it.getDouble(1), it.getStringOrNull(2)) }
+        val stay = db.queryOne("SELECT place_id FROM stays WHERE item_id = ?", listOf(anchor)) { listOf(it.getStringOrNull(0)) }
         val today = Instant.ofEpochMilli(now).atZone(store.zone).toLocalDate()
-        val open = stay != null && stay.third == null && shownAt != null && !Instant.ofEpochMilli(shownAt).atZone(store.zone).toLocalDate().isBefore(today)
-        if (open) return stay!!.first to stay.second
-        if (stay != null && stay.third == null && shownAt != null) ignoreFromStay(anchor) // asked on an earlier day, never answered
+        val open = stay != null && stay[0] == null && shownAt != null && !Instant.ofEpochMilli(shownAt).atZone(store.zone).toLocalDate().isBefore(today)
+        if (open) return anchor
+        if (stay != null && stay[0] == null && shownAt != null) ignoreFromStay(anchor) // asked on an earlier day, never answered
         setMeta(META_PLACE_ASKED, null)
         return null
     }

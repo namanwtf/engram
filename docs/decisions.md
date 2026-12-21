@@ -3748,11 +3748,14 @@ the plan, PR 1 (the behaviour D415 fixed; the "regular for a week" rule and the 
   three within one week, are not enough. Grouping (150 m) is unchanged.
 - **Asked once.** Memory shows at most one place question (`placeToAsk`). When `NamePlaceCard` is first shown, the day is kept
   (`asked`; the meta row `places_asked`, `<stay item id>|<epoch ms>`, in the encrypted memory, not exported: a restore may ask
-  once more). The question stays on Memory that day; while it is open its place comes first. Left unanswered past that day, it
+  once more). The question stays on Memory that day; while it is open, only its place is offered, however many newer regular places
+  there are, and nothing at all if its place stops being regular (some stays forgotten), so the card shown is always the question
+  recorded and no other place is shown unrecorded. Left unanswered past that day, it
   counts as "Don't ask about this place" (`ignoreFromStay`): an ignored place, not listed, never asked again, and still named from
   one of its stays' pages as before. A question answered, or whose stay was forgotten, is settled at the next look. A question
-  never shown (another suggestion sat on Memory) is never settled, so nothing is decided for the person unseen. The card says
-  "Engram asks only once", and since how many days now grows with the window, it gives the first day rather than every day.
+  never shown (another suggestion sat on Memory) is never settled, so nothing is decided for the person unseen. A second card the
+  same day does not replace the first question. The card reads "5 days here since Tue, 1 Dec (41 h 40 min). Its name will show on
+  those stays. Engram asks only once.": since how many days grows with the window, it gives the first day rather than every day.
 - **Office and Hotel.** `PlaceLabel.HOTEL` (`hotel`) is added; `WORK` keeps its wire `work` and is shown as "Office", the owner's
   word. The quick names, on the card and in the name dialog, are Home, Office, Gym and Hotel (`PlaceQuickLabels`).
 - **Schema 12.** No table or column changes: the version moves only so that an export holding a `hotel` place is refused by an older
@@ -3760,6 +3763,7 @@ the plan, PR 1 (the behaviour D415 fixed; the "regular for a week" rule and the 
   schema 10 or 11 holding `hotel` is damaged.
 Places stay local (D142, D371 unchanged): nothing here reaches Cosmos Link, the digest or any AI. No permission, no background work.
 Pictures: changed `memory-name-place-*`, `suggestion-name-place-*` and `suggestion-name-place-font-200-*` (four names, the first
-day). Tests: `PlaceAskTest` (the regular rule at its edges, the window, asked once, never settled unseen, answered, forgotten, the
-open question first), `ExportHotelTest`, `NamePlaceCardTest`; `LocalSourcesTest`'s two naming tests now use stays that meet the rule.
+day). Tests: `PlaceAskTest` (the rule at each edge: two days however far apart, seven days apart and eight, a day just outside and
+three just inside the 28 days; asked once; never settled unseen; a second card not replacing the first; answered; forgotten; the
+open question's place offered past five newer places, and nothing else shown while it cannot be), `ExportHotelTest`, `NamePlaceCardTest`; `LocalSourcesTest`'s two naming tests now use stays that meet the rule.
 Not verified on a phone: the ask over real weeks of stays.
