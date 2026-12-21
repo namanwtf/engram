@@ -4006,3 +4006,53 @@ in an older store, an archived note neither counted nor related, notes of the sa
 mentions count or relate on either side, reading writes nothing), `NoteAppearsTest` (each once in type order with its count, cut, rejected, nameless and unidentified links left out,
 the counts and the search on tap, the cap with its count, a related note's line and the tap that opens it, nothing when there is
 nothing, and the model's last check that drops a sensitive related note).
+
+**D431. The Note screen shows each type of note as the thing it is: a call and a stay as their own table, a picture cut to
+keep the page in sight with the web addresses read in it, a link as a card.** U1c, the last piece of the Note screen (D428,
+D430); the Today dashboard (U2) follows.
+- **A call** is a table headed "Call": who (the name, else the number, else that it was withheld), which way, when, how long,
+  and the number when there is a name. A missed call (missed or voicemail) says "Missed" in the colour of a warning and has no
+  length. Below it only "Stays on this phone" and the corrections (D140, D141): who, when, how long and which way are not said
+  twice. The capture page's card is unchanged (`CallStaySection(item, details = true)`, the default).
+- **A stay** is a table headed "Stay": the place (its name; else "Not named, 300 m from Toit" when a named place is near; else
+  "Not named yet"), when it began and ended, how long, how many stays the place has ("6, this one included"), and how sure the
+  phone was. The count is only for a named place and never on a sensitive stay.
+- **One read-only query in `:core`**, `LocalSources.visitsAt(placeId)`: the number of stays at a place, archived ones not
+  counted. Justified: no read gave it (`dayEvents` is a time range, `places` has no count), and one COUNT keeps the open to one
+  read. It only reads: no write, table, column, index, export field or schema change; a test checks nothing in the database
+  changes. Not offered over Cosmos Link (calls and stays never are, D142): its contract is unchanged.
+- **A picture** is at most 240 dp high (NoteTokens.PictureMaxHeight), its top shown, so a phone screenshot no longer pushes the
+  title, the facts and the summary below the fold; a tap shows the whole picture, another makes it small again (the choice is
+  kept while the note is open).
+- **The web addresses read in a picture** (its recognised text) are rows under "Web addresses in the picture", each its host
+  and address: http and https only, the sentence's end trimmed, each once, in the order read, at most 5
+  (`OriginRules.webAddresses`, the rule of `webAddress`, D426); not the one its way back already opens. A tap opens it as the
+  way back does: `ItemActions.openOrigin` with a web origin (how = SCREEN), so ACTION_VIEW in the app for links, only for an
+  address `isWeb` accepts, and a quiet message when no app opens it. Nothing is kept: the rows are read from the text each time.
+- **A link** (type Link) is a card: the site, the note's title, the address, what opening it does (D426) and the app it came
+  from; a tap opens it. Its address is the web way back when there is one Engram can open (not one it can no longer reach or
+  that is gone; the way-back row then stays as it was); else, for a note that is not sensitive, the first address in its words
+  or read text. When the card opens the way back, the way-back row is not shown again; when the way back is an app, its row
+  stays under the card.
+- **A voice note and a document** use the facts table as it is (D428): their transcript and their file are already said there
+  and in the way back.
+- **Sensitive notes, decided.** A sensitive call or stay shows its own details, as it did before on both pages (they are what it
+  is, as a sensitive note's text is shown on its own page, D411), but nothing from other notes: no count of the place's stays.
+  A sensitive picture is cut the same way and its read text is shown as before, but **no web address in it is offered** to
+  another app (an address on a sensitive screen may carry a sign-in token); its way back, which the person kept, still opens. A
+  sensitive link is a card only of that way back, never of an address taken from its words. A call or a stay never has a
+  card, a web address row or a way back (D142).
+- **The look** is NoteTokens: `PictureMaxHeight` 240 dp, `PictureMinHeight` 160 dp (the old fixed value), and `alert` (the
+  theme's error colour) for a missed call; the facts table takes the heading it is given; `AttachmentPicture` (ui/common) takes
+  an alignment (Center as before) so the cut picture shows its top. No new permission, no network, no background work, and no
+  AI from these blocks; the manifest is unchanged.
+Pictures: new `note-call-*`, `note-call-missed-*`, `note-picture-*`, `note-picture-links-*` (phone) and `note-stay-*`;
+`note-origin-web-*` (now a card) and `note-*` redrawn. Tests: `NoteFactsTest` (a call's rows and their order, missed marked
+with no length, the number only with a name, a stay's rows, the count only for a named place, more than none and not
+sensitive, a sensitive call or stay as the same rows bar the count), `NoteTypesTest` (each table and its heading, the capture
+page's lines not said again, a missed call, the count, an unnamed place, a sensitive stay, the cut picture and the tap both
+ways, the addresses opened as a web origin read from the screen, each once, at most five, only http and https, none for a
+sensitive picture, not the way back again; the card, its tap, no second way-back row, from the words, not for a sensitive note's
+words, not for another type, an address Engram does not open or a way back it cannot reach, and never for a call),
+`OriginRulesTest` (`webAddresses`) and `LocalSourcesTest` (`visitsAt`: a place's stays, another place's not, archived and
+deleted ones not counted, nothing written).

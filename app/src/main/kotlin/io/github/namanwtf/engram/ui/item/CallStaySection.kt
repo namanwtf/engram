@@ -42,10 +42,11 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 /**
  * What a call or a stay holds, on the item screen (D140, D141), in one white card: who and when, or where and when, that it never leaves
  * the phone ("Only on this phone", said in full), and the corrections as rows: who the call was with, the name of the place, and
- * deleting the place with all its stays (in red).
+ * deleting the place with all its stays (in red). [details] false (the Note screen, D431, whose table says who, when and where): only
+ * that it never leaves the phone, and the corrections.
  */
 @Composable
-fun CallStaySection(item: Item) {
+fun CallStaySection(item: Item, details: Boolean = true) {
     val model = LocalCallsPlaces.current
     val call = item.call
     val stay = item.stay
@@ -55,7 +56,9 @@ fun CallStaySection(item: Item) {
     val muted = MiuixTheme.colorScheme.onSurfaceVariantSummary
     GroupCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (call != null) {
+            if (call != null && !details) Text(stringResource(R.string.call_local_only), fontSize = 13.sp, color = muted)
+            if (stay != null && !details) Text(stringResource(R.string.stay_local_only), fontSize = 13.sp, color = muted)
+            if (call != null && details) {
                 Text(stringResource(R.string.call_details), fontSize = 13.sp, color = muted, modifier = Modifier.semantics { heading() })
                 Text(stringResource(R.string.call_who, callWho(call)), fontSize = 17.sp)
                 if (call.number.isNotBlank() && call.name != null) Text(stringResource(R.string.call_number, call.number), fontSize = 15.sp)
@@ -63,7 +66,7 @@ fun CallStaySection(item: Item) {
                 if (!call.missed) Text(stringResource(R.string.call_length, durationText(call.durationS)), fontSize = 15.sp)
                 Text(stringResource(R.string.call_local_only), fontSize = 13.sp, color = muted, modifier = Modifier.padding(top = 4.dp))
             }
-            if (stay != null) {
+            if (stay != null && details) {
                 Text(stringResource(R.string.stay_details), fontSize = 13.sp, color = muted, modifier = Modifier.semantics { heading() })
                 Text(stay.placeName?.let { stringResource(R.string.stay_place, it) } ?: stringResource(R.string.stay_unnamed_place), fontSize = 17.sp)
                 Text(stringResource(R.string.stay_times, Format.dateTime(stay.arrivedAt), Format.dateTime(stay.leftAt)), fontSize = 15.sp)

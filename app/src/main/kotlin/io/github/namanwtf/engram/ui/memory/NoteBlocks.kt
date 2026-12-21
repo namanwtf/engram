@@ -55,6 +55,9 @@ import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.UserState
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.bookingTypeRes
+import io.github.namanwtf.engram.ui.common.callWho
+import io.github.namanwtf.engram.ui.common.distanceText
+import io.github.namanwtf.engram.ui.common.durationText
 import io.github.namanwtf.engram.ui.common.labelRes
 import io.github.namanwtf.engram.ui.state.ItemDetail
 import io.github.namanwtf.engram.ui.theme.NoteTokens
@@ -63,16 +66,17 @@ import top.yukonga.miuix.kmp.basic.Text
 
 /** A block of the note (D428): the card colour, the note's corner, its padding. */
 @Composable
-private fun NoteBlock(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun NoteBlock(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(NoteTokens.BlockRadius)).background(NoteTokens.block).padding(NoteTokens.BlockPadding),
+        // [modifier] inside the rounded corners, so a tap's ripple keeps to them
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(NoteTokens.BlockRadius)).then(modifier).background(NoteTokens.block).padding(NoteTokens.BlockPadding),
         verticalArrangement = Arrangement.spacedBy(NoteTokens.LabelGap),
     ) { content() }
 }
 
 /** A block's label, with a small icon that says who wrote what follows. */
 @Composable
-private fun BlockLabel(text: String, icon: ImageVector?) {
+internal fun BlockLabel(text: String, icon: ImageVector?) {
     Row(Modifier.semantics(mergeDescendants = true) { heading() }, verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) {
             Icon(icon, contentDescription = null, tint = NoteTokens.muted, modifier = Modifier.size(NoteTokens.LabelIcon))
@@ -86,9 +90,9 @@ private fun BlockLabel(text: String, icon: ImageVector?) {
  * [NoteTokens.MaxFactLines] lines each, so what was captured stays close. Each row is read out as one ("Who: Riya").
  */
 @Composable
-fun NoteFactsBlock(facts: List<NoteFact>) {
+fun NoteFactsBlock(facts: List<NoteFact>, label: String = stringResource(R.string.note_facts)) {
     NoteBlock {
-        BlockLabel(stringResource(R.string.note_facts), icon = null)
+        BlockLabel(label, icon = null)
         Column(verticalArrangement = Arrangement.spacedBy(NoteTokens.FactRowGap)) {
             for (f in facts.take(NoteTokens.MaxFactRows)) {
                 Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
@@ -97,7 +101,8 @@ fun NoteFactsBlock(facts: List<NoteFact>) {
                         modifier = Modifier.width(NoteTokens.FactKeyWidth).padding(end = NoteTokens.IconGap),
                     )
                     Text(
-                        factValue(f), fontSize = NoteTokens.FactSize, lineHeight = NoteTokens.FactLine, color = NoteTokens.ink,
+                        factValue(f), fontSize = NoteTokens.FactSize, lineHeight = NoteTokens.FactLine,
+                        color = if (f.alert) NoteTokens.alert else NoteTokens.ink, fontWeight = if (f.alert) FontWeight.Medium else null,
                         maxLines = NoteTokens.MaxFactLines, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                     )
                 }
@@ -121,6 +126,12 @@ private fun factKey(f: NoteFact): String = stringResource(
         FactKey.TODO -> R.string.note_fact_todo
         FactKey.FROM -> R.string.note_fact_from
         FactKey.SAVED -> R.string.note_fact_saved
+        FactKey.WHICH_WAY -> R.string.note_fact_which_way
+        FactKey.NUMBER -> R.string.note_fact_number
+        FactKey.HOW_LONG -> R.string.note_fact_how_long
+        FactKey.PLACE -> R.string.note_fact_place
+        FactKey.VISITS -> R.string.note_fact_visits
+        FactKey.ACCURACY -> R.string.note_fact_accuracy
     },
 )
 
@@ -133,6 +144,15 @@ private fun factValue(f: NoteFact): String {
             is FactValue.Moment -> if (f.key == FactKey.SAVED) Format.dateTime(v.ms) else Format.due(res, v.ms, v.dayOnly)
             is FactValue.Source -> stringResource(v.source.labelRes()).let { s -> v.app?.let { stringResource(R.string.note_fact_source_app, s, it) } ?: s }
             is FactValue.Count -> pluralStringResource(R.plurals.note_fact_todos, v.n, v.n)
+            is FactValue.Caller -> callWho(v.call)
+            is FactValue.CallKind -> stringResource(v.type.labelRes())
+            is FactValue.Duration -> durationText(v.seconds)
+            is FactValue.Span -> stringResource(R.string.stay_times, Format.dateTime(v.from), Format.dateTime(v.to))
+            is FactValue.StayPlace -> v.stay.placeName ?: v.stay.nearName?.let { near ->
+                v.stay.nearM?.let { stringResource(R.string.note_fact_place_near, distanceText(it), near) }
+            } ?: stringResource(R.string.note_fact_place_unnamed)
+            is FactValue.Visits -> pluralStringResource(R.plurals.note_fact_visits_value, v.n, v.n)
+            is FactValue.Distance -> stringResource(R.string.stay_accuracy, distanceText(v.m))
         }
     }
     val joined = parts.joinToString(if (f.key == FactKey.WHEN) " · " else ", ")
@@ -280,7 +300,7 @@ fun NoteRelatedBlock(related: List<RelatedView>, onOpen: (String) -> Unit) {
 
 /** A row of a list in a block: its round mark, a line of words and a quieter line under it, and a chevron; the whole row is one tap. */
 @Composable
-private fun ListRow(mark: @Composable () -> Unit, title: String, line: String, clickLabel: String, onClick: () -> Unit) {
+internal fun ListRow(mark: @Composable () -> Unit, title: String, line: String, clickLabel: String, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(NoteTokens.CalloutRadius))
             .clickable(role = Role.Button, onClickLabel = clickLabel, onClick = onClick)
@@ -303,7 +323,7 @@ private fun AvatarLetter(letter: String) = Box(
 ) { Text(letter, fontSize = NoteTokens.FactSize, fontWeight = FontWeight.Medium, color = NoteTokens.accent) }
 
 @Composable
-private fun AvatarIcon(icon: ImageVector) = Box(
+internal fun AvatarIcon(icon: ImageVector) = Box(
     Modifier.size(NoteTokens.AvatarSize).clip(CircleShape).background(NoteTokens.calloutBackground), contentAlignment = Alignment.Center,
 ) { Icon(icon, contentDescription = null, tint = NoteTokens.accent, modifier = Modifier.size(NoteTokens.AvatarIcon)) }
 

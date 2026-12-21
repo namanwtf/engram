@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -46,10 +47,13 @@ fun decodePicture(encoded: ByteArray, maxPx: Int): ImageBitmap? = try {
 
 /** A picture of the memory, loaded when it comes on screen. A quiet tile until it is ready (or if it cannot be shown). */
 @Composable
-fun AttachmentPicture(attachmentId: String, maxPx: Int, contentDescription: String?, modifier: Modifier = Modifier, scale: ContentScale = ContentScale.Crop) {
+fun AttachmentPicture(
+    attachmentId: String, maxPx: Int, contentDescription: String?, modifier: Modifier = Modifier, scale: ContentScale = ContentScale.Crop,
+    alignment: Alignment = Alignment.Center,
+) {
     val loader = LocalPictureLoader.current
     val image by produceState<ImageBitmap?>(null, attachmentId, maxPx) { value = loader.load(attachmentId, maxPx) }
     val img = image
     if (img == null) Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest))
-    else Image(img, contentDescription = contentDescription, modifier = modifier, contentScale = scale)
+    else Image(img, contentDescription = contentDescription, modifier = modifier, alignment = alignment, contentScale = scale)
 }

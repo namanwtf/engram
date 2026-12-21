@@ -32,6 +32,21 @@
     <string name="note_fact_todo">To-dos</string>
     <string name="note_fact_from">From</string>
     <string name="note_fact_saved">Saved</string>
+    <!-- a call's and a stay's rows (D431) -->
+    <string name="note_fact_which_way">Which way</string>
+    <string name="note_fact_number">Number</string>
+    <string name="note_fact_how_long">How long</string>
+    <string name="note_fact_place">Place</string>
+    <string name="note_fact_visits">Visits</string>
+    <string name="note_fact_accuracy">Accuracy</string>
+    <!-- a stay at no named place: how far the closest named one is, "Not named, 300 m from Home" -->
+    <string name="note_fact_place_near">Not named, %1$s from %2$s</string>
+    <string name="note_fact_place_unnamed">Not named yet</string>
+    <!-- how many stays were kept at the place, this one included -->
+    <plurals name="note_fact_visits_value">
+        <item quantity="one">Only this one so far</item>
+        <item quantity="other">%d, this one included</item>
+    </plurals>
     <!-- how it came in, and the app: "Screenshot · WhatsApp" -->
     <string name="note_fact_source_app">%1$s · %2$s</string>
     <!-- values of a row and how many more: "Riya, Arjun and 2 more" -->
@@ -70,6 +85,11 @@
         <item quantity="other">%d more</item>
     </plurals>
     <string name="note_related">Related notes</string>
+    <!-- the note's picture, cut to keep the page in sight (D431): what a tap does -->
+    <string name="note_picture_whole">Show the whole picture</string>
+    <string name="note_picture_less">Show less of the picture</string>
+    <string name="note_picture_links">Web addresses in the picture</string>
+    <string name="note_picture_link_open">Open %1$s</string>
     <!-- what they share, and when the related note was saved: "Riya Sharma, Indiranagar · Dec 9, 2026" -->
     <string name="note_related_line">%1$s · %2$s</string>
     <string name="note_related_open">Open note</string>

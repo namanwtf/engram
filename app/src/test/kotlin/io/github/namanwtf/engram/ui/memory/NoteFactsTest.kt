@@ -4,6 +4,9 @@ import io.github.namanwtf.engram.core.extract.BookingAttrs
 import io.github.namanwtf.engram.core.extract.DateAttrs
 import io.github.namanwtf.engram.core.extract.Direction
 import io.github.namanwtf.engram.core.model.AtomDigest
+import io.github.namanwtf.engram.core.model.CallDetails
+import io.github.namanwtf.engram.core.model.CallType
+import io.github.namanwtf.engram.core.model.StayDetails
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.Commitment
 import io.github.namanwtf.engram.core.model.EntityType
@@ -53,8 +56,8 @@ class NoteFactsTest {
 
     private fun detail(
         item: Item = item(), found: List<StoredExtraction> = emptyList(), links: List<LinkView> = emptyList(), todos: List<Commitment> = emptyList(),
-        origin: Origin? = null, app: String? = null, transcript: TranscriptInfo? = null,
-    ) = ItemDetail(item, found, links, todos, transcript = transcript, origin = origin, originApp = app)
+        origin: Origin? = null, app: String? = null, transcript: TranscriptInfo? = null, visits: Int? = null,
+    ) = ItemDetail(item, found, links, todos, transcript = transcript, origin = origin, originApp = app, visits = visits)
 
     private fun keys(d: ItemDetail) = NoteFacts.of(d).map { it.key }
     private fun row(d: ItemDetail, key: FactKey) = NoteFacts.of(d).firstOrNull { it.key == key }
@@ -79,6 +82,69 @@ class NoteFactsTest {
     @Test fun aCallOrAStayHasNoRows() {
         assertEquals(emptyList(), NoteFacts.of(detail(item(kind = ItemKind.CALL, source = CaptureSource.CALL_LOG), found = listOf(found("person", "Riya")))))
         assertEquals(emptyList(), NoteFacts.of(detail(item(kind = ItemKind.STAY, source = CaptureSource.PLACES), links = listOf(link("Home", EntityType.PLACE)))))
+    }
+
+    private fun call(c: CallDetails, sensitivity: Sensitivity = Sensitivity.PERSONAL) =
+        item(kind = ItemKind.CALL, source = CaptureSource.CALL_LOG, sensitivity = sensitivity).copy(call = c)
+
+    private fun stay(st: StayDetails, sensitivity: Sensitivity = Sensitivity.PERSONAL) =
+        item(kind = ItemKind.STAY, source = CaptureSource.PLACES, sensitivity = sensitivity).copy(stay = st)
+
+    private val toit = StayDetails(12.97, 77.64, 35.0, at, at + 2 * 3_600_000L + 25 * 60_000L, placeId = "p1", placeName = "Toit")
+
+    @Test fun aCallSaysWhoWhichWayWhenHowLongAndTheNumberOfANamedCaller() {
+        val c = CallDetails("+91 98450 12345", "Riya", CallType.OUTGOING, at, 372)
+        val facts = NoteFacts.of(detail(call(c), found = listOf(found("person", "Asha"))))
+        assertEquals(listOf(FactKey.WHO, FactKey.WHICH_WAY, FactKey.WHEN, FactKey.HOW_LONG, FactKey.NUMBER), facts.map { it.key })
+        assertEquals(
+            listOf<FactValue>(FactValue.Caller(c), FactValue.CallKind(CallType.OUTGOING), FactValue.Moment(at), FactValue.Duration(372), FactValue.Words("+91 98450 12345")),
+            facts.map { it.values.single() },
+        )
+        assertTrue(facts.none { it.alert })
+        assertTrue(NoteFacts.worthATable(facts))
+    }
+
+    @Test fun aMissedCallIsMarkedAndHasNoLength() {
+        for (type in listOf(CallType.MISSED, CallType.VOICEMAIL)) {
+            val facts = NoteFacts.of(detail(call(CallDetails("+91 80 4719 2200", null, type, at, 0))))
+            // no name: the number is who, so it is not said twice
+            assertEquals(listOf(FactKey.WHO, FactKey.WHICH_WAY, FactKey.WHEN), facts.map { it.key }, "$type")
+            assertEquals(listOf(FactKey.WHICH_WAY), facts.filter { it.alert }.map { it.key }, "$type")
+        }
+        for (type in listOf(CallType.INCOMING, CallType.REJECTED)) {
+            val facts = NoteFacts.of(detail(call(CallDetails("+91 80 4719 2200", "Asha", type, at, 9))))
+            assertTrue(facts.none { it.alert }, "$type")
+            assertTrue(facts.any { it.key == FactKey.HOW_LONG }, "$type")
+        }
+        // a blank number is not a row
+        assertNull(row(detail(call(CallDetails(" ", "Asha", CallType.INCOMING, at, 9))), FactKey.NUMBER))
+    }
+
+    @Test fun aStaySaysThePlaceWhenHowLongHowManyStaysAndHowSure() {
+        val facts = NoteFacts.of(detail(stay(toit), links = listOf(link("Home", EntityType.PLACE)), visits = 6))
+        assertEquals(listOf(FactKey.PLACE, FactKey.WHEN, FactKey.HOW_LONG, FactKey.VISITS, FactKey.ACCURACY), facts.map { it.key })
+        assertEquals(
+            listOf<FactValue>(FactValue.StayPlace(toit), FactValue.Span(toit.arrivedAt, toit.leftAt), FactValue.Duration(8700), FactValue.Visits(6), FactValue.Distance(35.0)),
+            facts.map { it.values.single() },
+        )
+    }
+
+    @Test fun theStaysAtAPlaceAreCountedOnlyForANamedPlaceAndNeverOnASensitiveNote() {
+        assertNull(row(detail(stay(toit.copy(placeId = null, placeName = null)), visits = 6), FactKey.VISITS))
+        assertNull(row(detail(stay(toit, Sensitivity.SENSITIVE), visits = 6), FactKey.VISITS))
+        assertNull(row(detail(stay(toit), visits = 0), FactKey.VISITS))
+        assertNull(row(detail(stay(toit), visits = null), FactKey.VISITS))
+        assertEquals(FactValue.Visits(1), row(detail(stay(toit), visits = 1), FactKey.VISITS)!!.values.single())
+    }
+
+    @Test fun aSensitiveCallOrStayShowsWhatItIsAndNothingFromOtherNotes() {
+        // its own details are what it is (as a sensitive note's text is shown on its page); only the count of other stays is held back
+        val c = CallDetails("+91 98450 12345", "Riya", CallType.INCOMING, at, 40)
+        assertEquals(NoteFacts.of(detail(call(c))), NoteFacts.of(detail(call(c, Sensitivity.SENSITIVE))))
+        assertEquals(
+            NoteFacts.of(detail(stay(toit))).map { it.key },
+            NoteFacts.of(detail(stay(toit, Sensitivity.SENSITIVE), visits = 6)).map { it.key },
+        )
     }
 
     @Test fun aSensitiveNoteShowsOnlyHowItCameInAndWhen() {

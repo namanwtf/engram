@@ -456,6 +456,14 @@ class LocalSources internal constructor(private val store: MemoryStore) {
         }
     }
 
+    /**
+     * How many stays were kept at the place [placeId] (D431), for a stay's Note screen ("12 visits"): read only. Stays of archived
+     * items are not counted.
+     */
+    fun visitsAt(placeId: String): Int = synchronized(store.lock) {
+        db.count("SELECT COUNT(*) FROM stays s JOIN items i ON i.id = s.item_id WHERE s.place_id = ? AND i.state != 'archived'", listOf(placeId)).toInt()
+    }
+
     /** Forgets a place and every stay at it (D144). */
     fun forgetPlace(placeId: String): ForgetReport = synchronized(store.lock) {
         val place = placesInternal().firstOrNull { it.id == placeId }

@@ -211,12 +211,7 @@ private fun NoteBody(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = margin, end = margin, top = Spacing.xs, bottom = Spacing.xl),
         verticalArrangement = Arrangement.spacedBy(BlockDefaults.Gap),
     ) {
-        item.pictureId()?.let { pic ->
-            AttachmentPicture(
-                pic, maxPx = 1600, contentDescription = stringResource(R.string.item_picture), scale = ContentScale.FillWidth,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp).clip(RoundedCornerShape(NoteTokens.PictureRadius)),
-            )
-        }
+        item.pictureId()?.let { pic -> NotePicture(item.id, pic) }
         // the person's own title, else Atom's, else the plain first line (D418); a call or a stay is said from what was kept
         val title = localTitle(item) ?: item.displayTitle()
         Column(Modifier.padding(horizontal = 4.dp, vertical = Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
@@ -258,17 +253,25 @@ private fun NoteBody(
                 }
             }
         }
-        if (table) NoteFactsBlock(facts)
+        // the note as the thing it is (D431): a link's card first
+        val card = NoteLinkCards.of(d)
+        if (card != null) NoteLinkCardBlock(card, d.originApp, actions::openOrigin)
+        if (table) NoteFactsBlock(facts, stringResource(item.call?.let { R.string.call_details } ?: item.stay?.let { R.string.stay_details } ?: R.string.note_facts))
         if (!localOnly) NoteSummaryBlock(item, title)
         when {
-            localOnly -> CallStaySection(item)
+            // what is not in the table: that it never leaves the phone, and the corrections
+            localOnly -> CallStaySection(item, details = false)
             // a note of one line is its title: not said twice (as on the capture page)
             item.text.isNotBlank() && item.text.trim() != item.displayTitle() -> NoteCapturedBlock(d, item.text.trim())
         }
         val read = item.recognized.joinToString("\n") { it.text }.trim()
         if (!localOnly && read.isNotEmpty()) NoteReadBlock(read)
+        // the web addresses the picture shows, each to open in the browser (D431); never a sensitive note's, a call's or a stay's,
+        // nor its way back again (NotePictureLinks decides)
+        NotePictureLinksBlock(item.id, item.createdAt, NotePictureLinks.of(d), actions::openOrigin)
         // where the thing lives (D426); a call or a stay has none (it lives in Engram only)
-        if (!localOnly) d.origin?.let { NoteOrigin(it, d.originState, d.originApp, actions::openOrigin) }
+        // a link's card says it already (D431)
+        if (!localOnly && card?.origin != d.origin) d.origin?.let { NoteOrigin(it, d.originState, d.originApp, actions::openOrigin) }
         // where it appears (D430): what it is linked to, with how many notes each is in, then the newest notes that share one
         NoteAppearsInBlock(NoteAppears.of(d), onSearch)
         NoteRelatedBlock(d.related, onOpenNote)

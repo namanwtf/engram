@@ -132,7 +132,8 @@ object Fakes {
         return b.asImageBitmap()
     }
 
-    val pictures = PictureLoader { id, _ -> if (id == "a-shot") picture(0) else picture(1) }
+    // "a-tall": a phone screenshot as it is, taller than the screen is wide (D431 cuts it on the Note screen)
+    val pictures = PictureLoader { id, _ -> when (id) { "a-shot" -> picture(0); "a-tall" -> picture(0, 360, 800); else -> picture(1) } }
 }
 
 /** Does nothing: the screenshots only draw. */

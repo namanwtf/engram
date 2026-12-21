@@ -21,6 +21,10 @@ import io.github.namanwtf.engram.core.ai.AiAnswer
 import io.github.namanwtf.engram.core.ai.AiTask
 import io.github.namanwtf.engram.core.ai.AiWhere
 import io.github.namanwtf.engram.core.model.AtomDigest
+import io.github.namanwtf.engram.core.model.Attachment
+import io.github.namanwtf.engram.core.model.CallDetails
+import io.github.namanwtf.engram.core.model.CallType
+import io.github.namanwtf.engram.core.model.StayDetails
 import io.github.namanwtf.engram.core.model.Commitment
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.EntityType
@@ -215,6 +219,21 @@ class MemoryScreensTest(private val device: ScreensTest.Device, private val dark
     /** Where it came from (D426): a web page shared from the browser, opened there by "Open where it came from". */
     @Test fun noteOriginWeb() = shoot("note-origin-web") { two -> if (two) Memory(true, MemoryFakes.state, MemoryFakes.webNote) else Note(MemoryFakes.webNote) }
 
+    /** A call (D431): its own table, who first; then that it stays on this phone. */
+    @Test fun noteCall() = shoot("note-call", devices = phone) { Note(MemoryFakes.callNote) }
+
+    /** A missed call (D431): marked in the colour of a warning; no length. */
+    @Test fun noteCallMissed() = shoot("note-call-missed", devices = phone) { Note(MemoryFakes.missedCallNote) }
+
+    /** A stay (D431): the place, when, how long, how many stays at it, how sure the phone was. Unfolded, beside the list. */
+    @Test fun noteStay() = shoot("note-stay") { two -> if (two) Memory(true, MemoryFakes.state, MemoryFakes.stayNote) else Note(MemoryFakes.stayNote) }
+
+    /** A phone screenshot (D431): its picture cut at the top, so its title and facts are in sight; a tap shows all of it. */
+    @Test fun notePicture() = shoot("note-picture", devices = phone) { Note(MemoryFakes.bookingNote) }
+
+    /** Scrolled down: what was read in it, and the web addresses in that, each to open. */
+    @Test fun notePictureLinks() = shoot("note-picture-links", devices = phone, scrollTo = "maps.app.goo.gl") { Note(MemoryFakes.bookingNote) }
+
     /** A shared document deleted from the phone since: "No longer on this phone", and the note still holds what was in it. */
     @Test fun noteOriginGone() = shoot("note-origin-gone", devices = phone) { Note(MemoryFakes.goneNote) }
 
@@ -312,6 +331,56 @@ object MemoryFakes {
         emptyList(), emptyList(), atomPackage = "app.atom",
         origin = Origin(lease.id, OriginKind.FILE, location = "content://com.android.providers.downloads.documents/document/1042", label = "Lease 4B.pdf", app = "com.google.android.apps.docs", at = lease.createdAt),
         originState = OriginState.GONE, originApp = "Drive",
+    )
+
+    // as the model reads them: no Atom for a call or a stay (D142), and the type that made them
+    private fun local(id: String, kind: ItemKind, source: CaptureSource, at: Long, call: CallDetails? = null, stay: StayDetails? = null) = Item(
+        id = id, kind = kind, source = source, createdAt = at, updatedAt = at, title = "", text = "", dueAt = null,
+        sensitivity = Sensitivity.PERSONAL, direction = Direction.SELF, sender = null, app = null, thread = null, state = "active",
+        call = call, stay = stay, type = if (call != null) NoteType.CALL else NoteType.PLACE,
+    )
+
+    /** A call with Riya (D431): who, which way, when and how long, as its own table; that it stays on this phone, and nothing else. */
+    val callNote = ItemDetail(
+        local("i-call", ItemKind.CALL, CaptureSource.CALL_LOG, Fakes.today + 10 * HOUR + 5 * 60_000,
+            call = CallDetails("+91 98450 12345", "Riya Sharma", CallType.OUTGOING, Fakes.today + 10 * HOUR + 5 * 60_000, 6 * 60 + 12L)),
+        emptyList(), emptyList(), emptyList(), atomPackage = null,
+    )
+
+    /** A missed call from a number not in contacts (D431): marked, in the colour of a warning, and no length. */
+    val missedCallNote = ItemDetail(
+        local("i-missed", ItemKind.CALL, CaptureSource.CALL_LOG, Fakes.today + 8 * HOUR + 47 * 60_000,
+            call = CallDetails("+91 80 4719 2200", null, CallType.MISSED, Fakes.today + 8 * HOUR + 47 * 60_000, 0L)),
+        emptyList(), emptyList(), emptyList(), atomPackage = null,
+    )
+
+    /** A stay at a named place (D431): the place, when, how long, how many stays there, and how sure the phone was. */
+    val stayNote = ItemDetail(
+        local("i-stay", ItemKind.STAY, CaptureSource.PLACES, Fakes.today - 1 * 24 * HOUR + 20 * HOUR,
+            stay = StayDetails(12.9784, 77.6408, 35.0, Fakes.today - 1 * 24 * HOUR + 20 * HOUR, Fakes.today - 1 * 24 * HOUR + 22 * HOUR + 25 * 60_000,
+                placeId = "p-toit", placeName = "Toit", placeLabel = "other")),
+        emptyList(), emptyList(), emptyList(), atomPackage = null, visits = 6,
+    )
+
+    private val booking = Fakes.screenshot.copy(
+        id = "i-booking", type = NoteType.SCREENSHOT, createdAt = Fakes.today + 9 * HOUR + 31 * 60_000,
+        attachments = listOf(Attachment("a-tall", "i-booking", "image", "image/png", 240_000, Fakes.today)),
+        atom = AtomDigest("Table at Toit, Friday 8 pm", "Booking TX81Q for four", Fakes.ATOM_MODEL),
+        recognized = listOf(
+            RecognizedText(
+                "r-booking", "i-booking", "a-tall", "ocr",
+                "Booking confirmed\nToit, Indiranagar. Friday 18 December, 8:00 pm. Table for 4.\nBooking ID TX81Q\n" +
+                    "Manage your booking: https://www.zomato.com/bookings/TX81Q\nDirections: https://maps.app.goo.gl/Toit42.",
+                0.92f, "latin", Fakes.today + 9 * HOUR + 31 * 60_000,
+            ),
+        ),
+    )
+
+    /** A screenshot of a booking (D431): its picture cut at the top, so its title and facts show; then what was read, and the two web addresses in it to open. */
+    val bookingNote = ItemDetail(
+        booking, listOf(found("x11", booking, "date", "Friday 18 December, 8:00 pm", Fakes.today + 7 * 24 * HOUR + 20 * HOUR), found("x12", booking, "place", "Indiranagar")),
+        listOf(link("l7", booking, "e-toit", "Toit", EntityType.ORG)), emptyList(), atomPackage = "app.atom",
+        origin = Origin(booking.id, OriginKind.APP, app = "Zomato", at = booking.createdAt), originState = OriginState.NONE, originApp = "Zomato",
     )
 
     /**

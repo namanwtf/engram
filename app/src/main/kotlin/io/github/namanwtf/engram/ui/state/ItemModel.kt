@@ -83,6 +83,8 @@ data class ItemDetail(
     val entityCounts: Map<String, Int> = emptyMap(),
     /** The newest notes that share an entity with this one (D430), never a sensitive one. */
     val related: List<RelatedView> = emptyList(),
+    /** For a stay at a named place: how many stays were kept there, this one included (D431); null otherwise, and for a sensitive stay. */
+    val visits: Int? = null,
 )
 
 /** At most this many related notes on the Note screen (D430): the newest few. */
@@ -142,6 +144,8 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
                     entityCounts = graph.noteCounts(
                         graph.linksOf(id).filter { it.srcId == id && it.dstType == "entity" && it.userState != UserState.REJECTED }.map { it.dstId },
                     ),
+                    // how often the person was at a stay's named place (D431): read only, and not for a sensitive stay
+                    visits = item.stay?.takeIf { it.placeName != null && item.sensitivity != Sensitivity.SENSITIVE }?.placeId?.let { local.visitsAt(it) },
                     related = graph.relatedNotes(id, RELATED_NOTES).let { rel ->
                         relatedViews(rel, itemsByIds(rel.map { it.itemId }), names.mapValues { it.value.name })
                     },

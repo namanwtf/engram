@@ -132,6 +132,28 @@ class LocalSourcesTest {
         assertEquals(null, f.store.local.nameFromStay(mon, "  "), "a blank name is no name")
     }
 
+    /** D431: the Note screen of a stay says how many stays its place has; read only, archived ones not counted, other places not. */
+    @Test fun theStaysAtAPlaceAreCountedWithoutWritingAnything() {
+        val f = fixture()
+        val day = 24 * h
+        val mon = f.stay(f.clock - 11 * day, f.clock - 11 * day + 2 * h)
+        f.stay(f.clock - 3 * day, f.clock - 3 * day + 2 * h, north = 40.0)
+        val wed = f.stay(f.clock - 2 * day, f.clock - 2 * day + h, north = -20.0)
+        val elsewhere = f.stay(f.clock - 2 * day + 3 * h, f.clock - 2 * day + 4 * h, north = 5_000.0)
+        val gym = f.store.local.nameFromStay(mon, "Gym", PlaceLabel.GYM)!!
+        val office = f.store.local.nameFromStay(elsewhere, "Office", PlaceLabel.WORK)!!
+        assertEquals(0, f.store.local.visitsAt("no-such-place"))
+        val changes = f.db.count("SELECT total_changes()")
+        assertEquals(3, f.store.local.visitsAt(gym.id))
+        assertEquals(1, f.store.local.visitsAt(office.id))
+        assertEquals(changes, f.db.count("SELECT total_changes()"), "a count writes nothing")
+        // an archived stay (a restore may bring one) is not counted; a deleted one is gone
+        f.db.execute("UPDATE items SET state = 'archived' WHERE id = ?", listOf(wed))
+        assertEquals(2, f.store.local.visitsAt(gym.id))
+        f.store.forgetter.forgetItem(mon)
+        assertEquals(1, f.store.local.visitsAt(gym.id))
+    }
+
     @Test fun anIgnoredPlaceIsNotOfferedAgain() {
         val f = fixture()
         val a = f.stay(f.clock - 48 * h, f.clock - 46 * h)

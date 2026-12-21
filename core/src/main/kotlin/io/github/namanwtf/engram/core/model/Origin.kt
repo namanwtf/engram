@@ -99,6 +99,13 @@ object OriginRules {
     }
 
     /**
+     * Every http or https address in [text] (D431), in the order they come, each once, without the punctuation that ends a sentence,
+     * at most [max]; only those [isWeb] accepts. For the addresses a picture's read text shows, as rows to open in the browser.
+     */
+    fun webAddresses(text: String, max: Int = 5): List<String> =
+        WEB.findAll(text).map { it.value.trimEnd { c -> c in TRAILING } }.filter { isWeb(it) }.distinct().take(max).toList()
+
+    /**
      * The address a screenshot shows (best effort; D426): the first http or https address in its read text, else an address bar's text
      * ("youtube.com/watch?v=…") on one of its first three lines, given https. Null when it shows none, which is most screenshots.
      */

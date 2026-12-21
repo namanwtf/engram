@@ -23,6 +23,21 @@ class OriginRulesTest {
         assertNull(OriginRules.webAddress("https://" + "a".repeat(OriginRules.MAX_URL)), "too long")
     }
 
+    /** D431: every web address read in a picture, in order, once each, without the sentence's end, at most [max]; only ones Engram opens. */
+    @Test fun theWebAddressesInATextInOrderOnceEach() {
+        assertEquals(
+            listOf("https://www.zomato.com/b/TX81Q", "http://maps.app.goo.gl/Toit42"),
+            OriginRules.webAddresses("Manage: https://www.zomato.com/b/TX81Q. Map: http://maps.app.goo.gl/Toit42, again https://www.zomato.com/b/TX81Q!"),
+        )
+        assertEquals(emptyList(), OriginRules.webAddresses("ftp://x.org mailto:a@b.c javascript:alert(1) https:// www.example.com/a"))
+        assertEquals(emptyList(), OriginRules.webAddresses(""))
+        val many = (1..9).joinToString(" ") { "https://s$it.example.com/" }
+        assertEquals((1..5).map { "https://s$it.example.com/" }, OriginRules.webAddresses(many))
+        assertEquals(listOf("https://s1.example.com/", "https://s2.example.com/"), OriginRules.webAddresses(many, max = 2))
+        // the first of them is the one webAddress gives
+        assertEquals(OriginRules.webAddress(many), OriginRules.webAddresses(many).first())
+    }
+
     @Test fun onlyAWebAddressWithAHostIsOneToOpen() {
         for (ok in listOf("https://example.com", "http://example.com/a?b=c#d", "https://xn--e1afmkfd.xn--p1ai/")) assertTrue(OriginRules.isWeb(ok), ok)
         for (bad in listOf(null, "", "https://", "https:///etc/passwd", "https://@evil", "content://media/1", "file:///sdcard/a", "intent://x#Intent;end",

@@ -32,11 +32,16 @@ the page should show under a band. The clock is fixed (Friday 11 December 2026, 
 | Memory with the backup card at the largest font size (200 %, phone only) | `memory-font-200-*` |
 | Note (D419): a screenshot with its picture, Atom's title, its type (D425), Pin, Share, Ask Atom about this, All details (its capture page, D420), Forget, its facts (D428: the app and the time first, then when, who, where), Atom's summary, the text read from it, where it came from (WhatsApp and the time, D426) and its links; unfolded, beside Memory | `note-*` |
 | Note: a message with the person's own summary and Atom's digest (D428): their summary is shown, the facts lead with who and count its open to-do, and its words are said to be the sender's (phone only) | `note-message-*` |
-| Note: "Open where it came from" (D426), a web page shared from the browser: it opens there, and Engram can't check from here whether it is still there; unfolded, beside Memory | `note-origin-web-*` |
+| Note: a link (D431) as a card with its site, title and address, which opens it where it came from (D426): Engram can't check from here whether it is still there; unfolded, beside Memory | `note-origin-web-*` |
 | Note: a shared document deleted from the phone since, "No longer on this phone", and the note still holds what was in it; its facts lead with the amounts (D428) (phone only) | `note-origin-gone-*` |
 | Note: a pinned voice note Atom has not written of yet, its plain first line as the title; nothing found in it, so no facts table (D428), and its transcript said to be made on this phone (phone only) | `note-plain-*` |
 | Note: a sensitive note, its text on its own page, never sent to Atom, no "Ask Atom about this"; where it appears (D430): the bank, in 3 notes, and no related notes | `note-sensitive-*` |
 | Note: where it appears (D430), scrolled to: Indiranagar and Toit, each with how many notes it is in, then the newest notes that share one of them, with what they share (phone only) | `note-appears-*` |
+| Note: a call (D431), its own table: who, which way, when, how long and the number; then only that it stays on this phone (phone only) | `note-call-*` |
+| Note: a missed call from a number not in contacts (D431), "Missed" in the colour of a warning, and no length (phone only) | `note-call-missed-*` |
+| Note: a stay at a named place (D431): the place, when, how long, how many stays there, how sure the phone was; unfolded, beside Memory | `note-stay-*` |
+| Note: a phone screenshot of a booking (D431), its picture cut at the top so its title and facts are in sight (phone only) | `note-picture-*` |
+| Note: the same, scrolled to what was read in it and the two web addresses in that, each to open (phone only) | `note-picture-links-*` |
 | Note: "Type of note", opened from its type pill (D425), every type a person may give with the current one checked; unfolded, beside Memory | `note-type-*` |
 | Settings: its rows in groups under the monogram, opened from the gear on Memory | `settings-*` |
 | Settings, Backup: the backup words shown | `backup-words-*` |

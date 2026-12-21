@@ -4,6 +4,8 @@ import io.github.namanwtf.engram.core.extract.BookingAttrs
 import io.github.namanwtf.engram.core.extract.DateAttrs
 import io.github.namanwtf.engram.core.extract.Direction
 import io.github.namanwtf.engram.core.link.LinkDisplay
+import io.github.namanwtf.engram.core.model.CallDetails
+import io.github.namanwtf.engram.core.model.CallType
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.EntityType
 import io.github.namanwtf.engram.core.model.LocalOnly
@@ -11,12 +13,19 @@ import io.github.namanwtf.engram.core.model.NoteType
 import io.github.namanwtf.engram.core.model.OriginKind
 import io.github.namanwtf.engram.core.model.OriginRules
 import io.github.namanwtf.engram.core.model.Sensitivity
+import io.github.namanwtf.engram.core.model.StayDetails
 import io.github.namanwtf.engram.core.model.UserState
 import io.github.namanwtf.engram.ui.common.firstLink
 import io.github.namanwtf.engram.ui.state.ItemDetail
 
 /** What a row of a note's facts is about (D428). Its key, in words, is the screen's; the order is [NoteFacts]'. */
-enum class FactKey { BOOKING, WHEN, DUE, WHO, WHERE, SITE, AMOUNT, ORG, TOPIC, TODO, FROM, SAVED }
+enum class FactKey {
+    BOOKING, WHEN, DUE, WHO, WHERE, SITE, AMOUNT, ORG, TOPIC, TODO, FROM, SAVED,
+    /** A call's (D431): which way it went, its number, how long it was. */
+    WHICH_WAY, NUMBER, HOW_LONG,
+    /** A stay's (D431): the place, how many stays were kept there, how close the fixes were. */
+    PLACE, VISITS, ACCURACY,
+}
 
 /** One value of a fact, as stored: the screen puts it in words. */
 sealed interface FactValue {
@@ -28,20 +37,36 @@ sealed interface FactValue {
     data class Source(val source: CaptureSource, val app: String?) : FactValue
     /** How many (open to-dos). */
     data class Count(val n: Int) : FactValue
+    /** Who a call was with: its name, else its number, else what the network said (D431). */
+    data class Caller(val call: CallDetails) : FactValue
+    /** Which way a call went. */
+    data class CallKind(val type: CallType) : FactValue
+    /** How long, in seconds. */
+    data class Duration(val seconds: Long) : FactValue
+    /** From a time to a time (a stay). */
+    data class Span(val from: Long, val to: Long) : FactValue
+    /** Where a stay was: its place's name, else the closest named place and how far, else not named. */
+    data class StayPlace(val stay: StayDetails) : FactValue
+    /** How many stays were kept at the place, this one included. */
+    data class Visits(val n: Int) : FactValue
+    /** Within about this many metres. */
+    data class Distance(val m: Double) : FactValue
 }
 
 /**
  * One row: [key], its [values] (at most a few), and how many more there are ([more]). [kind]: for a booking, its type (flight, train,
  * hotel...), which names the row.
  */
-data class NoteFact(val key: FactKey, val values: List<FactValue>, val more: Int = 0, val kind: String? = null)
+data class NoteFact(val key: FactKey, val values: List<FactValue>, val more: Int = 0, val kind: String? = null, val alert: Boolean = false)
 
 /**
  * A note's facts, the scannable top of the Note screen (D428): who, when, where, amounts, a booking, its topic, where it came from and
  * when it was kept, as rows of a table, from what Engram already holds for the note (its fields, what was found in it, what it is
  * linked to, its way back). Nothing is invented and nothing is written: a fact the person removed ([UserState.REJECTED]) never shows,
  * a topic is only a project it is linked to, and a sensitive note shows only how it came in and when ([FactKey.FROM], [FactKey.SAVED]).
- * The note's type picks what comes first. A call or a stay is not given rows here (its own section says who, when and where).
+ * The note's type picks what comes first. A call or a stay (D431) has its own rows instead, from what was kept of it: who, which way
+ * (a missed call marked), when and how long; or the place, when, how long, how many stays were kept there (not for a sensitive
+ * stay: it says nothing of other notes) and how close the fixes were.
  */
 object NoteFacts {
     /** At most this many values in one row; the rest is a count. */
@@ -49,7 +74,7 @@ object NoteFacts {
 
     fun of(d: ItemDetail): List<NoteFact> {
         val item = d.item
-        if (LocalOnly.isLocalOnly(item)) return emptyList()
+        if (LocalOnly.isLocalOnly(item)) return local(d)
         val base = listOf(
             NoteFact(FactKey.FROM, listOf(FactValue.Source(item.source, d.originApp?.trim()?.takeIf { it.isNotEmpty() }))),
             NoteFact(FactKey.SAVED, listOf(FactValue.Moment(item.createdAt))),
@@ -93,6 +118,31 @@ object NoteFacts {
         return order(item.type).mapNotNull { k -> extra.firstOrNull { it.key == k } ?: base.firstOrNull { it.key == k } }
     }
 
+    /** A call's or a stay's rows (D431); none for one without what was kept of it. */
+    private fun local(d: ItemDetail): List<NoteFact> {
+        val item = d.item
+        item.call?.let { c ->
+            return listOfNotNull(
+                NoteFact(FactKey.WHO, listOf(FactValue.Caller(c))),
+                NoteFact(FactKey.WHICH_WAY, listOf(FactValue.CallKind(c.type)), alert = c.type.missed),
+                NoteFact(FactKey.WHEN, listOf(FactValue.Moment(c.startedAt))),
+                if (c.type.missed) null else NoteFact(FactKey.HOW_LONG, listOf(FactValue.Duration(c.durationS))),
+                if (c.name != null && c.number.isNotBlank()) NoteFact(FactKey.NUMBER, listOf(FactValue.Words(c.number))) else null,
+            )
+        }
+        item.stay?.let { st ->
+            val visits = d.visits?.takeIf { it > 0 && st.placeName != null && item.sensitivity != Sensitivity.SENSITIVE }
+            return listOfNotNull(
+                NoteFact(FactKey.PLACE, listOf(FactValue.StayPlace(st))),
+                NoteFact(FactKey.WHEN, listOf(FactValue.Span(st.arrivedAt, st.leftAt))),
+                NoteFact(FactKey.HOW_LONG, listOf(FactValue.Duration(st.durationMs / 1000))),
+                visits?.let { NoteFact(FactKey.VISITS, listOf(FactValue.Visits(it))) },
+                NoteFact(FactKey.ACCURACY, listOf(FactValue.Distance(st.accuracyM))),
+            )
+        }
+        return emptyList()
+    }
+
     /** True when [facts] say more than how the note came in and when: only then is the table shown (else the two are a line of pills). */
     fun worthATable(facts: List<NoteFact>): Boolean = facts.any { it.key != FactKey.FROM && it.key != FactKey.SAVED }
 
@@ -119,6 +169,8 @@ object NoteFacts {
     private val DEFAULT = listOf(
         FactKey.BOOKING, FactKey.WHEN, FactKey.DUE, FactKey.WHO, FactKey.WHERE, FactKey.SITE, FactKey.AMOUNT, FactKey.ORG, FactKey.TOPIC,
         FactKey.TODO, FactKey.FROM, FactKey.SAVED,
+        // a call's and a stay's own (D431): never with the others, in the order [local] gives them
+        FactKey.WHICH_WAY, FactKey.NUMBER, FactKey.HOW_LONG, FactKey.PLACE, FactKey.VISITS, FactKey.ACCURACY,
     )
 
     private val AMOUNT = Regex("""([A-Z]{3}) ([0-9]+(?:\.[0-9]{1,2})?)""")
@@ -148,6 +200,11 @@ object NoteFacts {
             d.item.type == NoteType.LINK -> d.item.firstLink()
             else -> null
         } ?: return null
+        return hostOf(url)
+    }
+
+    /** The host of a web address to show ("zomato.com"), without "www."; null for an address that is not one Engram opens (D426). */
+    fun hostOf(url: String?): String? {
         if (!OriginRules.isWeb(url)) return null
         val host = runCatching { java.net.URI(url).host }.getOrNull()?.removePrefix("www.")?.takeIf { it.isNotBlank() } ?: return null
         return LinkDisplay.safeLabel(host, fallback = host, maxChars = 60)

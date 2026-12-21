@@ -42,6 +42,10 @@ object NoteTokens {
     val AvatarSize: Dp = 36.dp
     /** The icon inside that mark. */
     val AvatarIcon: Dp = 20.dp
+    /** The note's picture is at most this high until it is tapped (D431), so the title, the facts and the summary stay in sight. */
+    val PictureMaxHeight: Dp = 240.dp
+    /** The note's picture is at least this high. */
+    val PictureMinHeight: Dp = 160.dp
     /** Between the rows of "Appears in" and of "Related notes" (each row is at least a touch target high). */
     val ListRowGap: Dp = 2.dp
 
@@ -76,4 +80,6 @@ object NoteTokens {
     val calloutBackground: Color @Composable @ReadOnlyComposable get() = MiuixTheme.colorScheme.primary.copy(alpha = 0.10f)
     /** The person's own summary: a quiet tint, so theirs reads apart from Atom's and from what was captured. */
     val ownBackground: Color @Composable @ReadOnlyComposable get() = MiuixTheme.colorScheme.secondaryVariant
+    /** A fact that asks for a look: a missed call (D431). */
+    val alert: Color @Composable @ReadOnlyComposable get() = MiuixTheme.colorScheme.error
 }

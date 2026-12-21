@@ -246,8 +246,11 @@ The "no network permission" rule (threat model, "Who we defend against" item 5; 
    in one file of tokens. App only. **D429** makes `:core:test` take the source folders it reads as text as inputs, so a change to
    the app alone runs its repo-wide checks (they were skipped from the cache before). **D430** (U1b) ends the Note screen with
    "Appears in" (what it is linked to, each with how many notes it is in; a tap searches for it) and "Related notes" (the newest
-   notes sharing one of them; a tap opens it, never a sensitive note), from two read-only graph queries. U1c (what each type adds,
-   D431) follows.
+   notes sharing one of them; a tap opens it, never a sensitive note), from two read-only graph queries. **D431** (U1c) shows
+   each type as the thing it is: a call (who, which way, when, how long; a missed call marked) and a stay (the place, when, how
+   long, how many stays it has, from one read-only count) as their own table; a picture cut at 240 dp so the page stays in
+   sight, a tap showing all of it, and the web addresses read in it to open (never a sensitive note's); a link as a card with
+   its site and title. The Today dashboard (U2) follows.
 6. **Atom reads and writes Engram as its memory** (search, open, annotate), through the four layers.
 7. **Encrypted sync and the computer companion** serving memory to desktop AIs; then the connector for web and phone AIs.
 
