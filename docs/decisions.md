@@ -3859,3 +3859,59 @@ time; unfolded, it is below the frame); new `note-origin-web-*` (phone and unfol
 `OriginStoreTest` (capture, screen reading for screenshots only, backfill, forget and the file grant given back),
 `ExportOriginsTest`, `LinkOriginTest`, `OriginAccessTest` (the intents, the file and calendar checks, giving a grant back),
 `NoteOriginTest` (the row), `ScreenshotColumnsTest` (the columns, the app from a screenshot's file name).
+
+**D427. The retention of originals is built and runs as a trial only: it counts what would go and deletes nothing.** Step 5 of
+the plan, PR 5 (plan section 1). PR 4 (a link back to the person's own photos and videos, kept by reference) needs the gallery's
+video permission and was put after this; it takes the next free number when it lands. `core/retention/Retention.kt`.
+- **What an original is.** An attachment of a note that is not its preview (`thumb`): a picture, a recording, a file. The note
+  is the unit: every original of a note must pass, or the note keeps them all. A note with no original (typed words, a
+  recording whose audio is gone, a photo or video held only by reference as PR 4 will keep them) has nothing to delete and is
+  never a candidate.
+- **The eight checks** (`RetentionCheck`, each one SQL condition over `items i`, the same text for the plan of every note and
+  for the check of one note at the delete):
+  1. *Active, not pinned, not kept*: `state = 'active'`, `pinned = 0`, no `image_expiry` row in `keep`.
+  2. *Done*: no `pending` job of any kind for the note (reading, transcribing, Atom's digest, a preview), and every original
+     read with its reading stored: a picture has a `recognized_text` row for that attachment (an empty one counts), a recording
+     a `transcripts` row for it. Any other kind (a PDF, a video) is never done, so never deleted. A note with words waits for
+     Atom's digest (D350) as a pending job, so while Atom's AI is off or not there nothing with words passes this check: the
+     retention then keeps everything, which PR 6 may revisit with the owner.
+  3. *Not the only copy of the meaning*: each picture's own reading has words, and a recording's note has words (its transcript
+     is its text). "Words" means something other than spaces, tabs and line breaks. A photo of a view, read empty, keeps its
+     original.
+  4. *Preview*: a note with a picture has a `thumb` of an image type, more than 0 and at most 256 KB, and its file is there
+     (`BlobStore.exists`). A recording's preview is its transcript (checks 2 and 3). Only screenshots keep a preview, so a photo
+     shared in keeps its original until previews are made for it.
+  5. *Link back*: an `origins` row (D426). Notes that live in Engram (a voice note recorded here, a photo added by hand) have
+     none, so they keep their originals.
+  6. *Checked*: Atom's digest of the words the note holds now (a digest made from other words is dropped, D350), or the
+     person's own title or summary.
+  7. *Nothing still due*: no open to-do, no open or snoozed card, no due time from now on, no date found in it from now on
+     (a booking, an event, a deadline) that the person did not reject.
+  8. *Age*: created at or before now less the window (3 calendar months in the store's time zone; 6 is the other choice).
+- **The budget.** Originals' bytes (previews not counted) past the budget (2 GiB): after the window's notes, the oldest notes
+  that pass every check but the age go, oldest first, until what is left is at most 90 % of the budget. If those that qualify
+  cannot bring it that low, the budget takes none of them (`budgetUnmet`); the window's notes still count. Only the age is
+  skipped, never another check.
+- **One path, checked again at the delete.** `Retention.run` is the only path that deletes. Under the store's lock and in one
+  transaction it asks every planned note's checks again (`failing`, the same SQL; the age not for the budget's notes), counts
+  only those that still pass, and takes the budget's notes only all together and only while they are still needed. In this
+  build it refuses anything but a dry run (`require(dryRun)`): it writes nothing.
+- **The delete it is built for has two steps** (not reached): in the run's transaction, each file's name goes into a journal in
+  `meta` (`retention_pending:<file>`, never exported) and its attachment row with its wrapped key is deleted; after the commit
+  the files go and their journal lines are cleared. `Retention.sweep`, after each unlock on the worker after the backfills,
+  finishes what a crash left (a journalled file whose row is gone is deleted; every line cleared); in this build it runs as a
+  dry run, only reports, and refuses anything else (`require(dryRun)`), as `run` does.
+- **Settings, Sources** shows "Originals over time": "Would free X, N originals" (or "nothing now"), what originals take now,
+  and that this is a trial run with the default rule (3 months, 2 GB) that deletes nothing. It is counted while Sources is open
+  only (`ShotsModel`), never in the background. The person's choice of 3 or 6 months and of the budget comes with the change
+  that turns deletion on (PR 6), after the owner reviews this line.
+- **Unchanged.** No new permission, table, column, export field, job, alarm or service; no wake lock or poll. Cosmos Link's
+  contract, `v` and the digest are unchanged and show nothing of retention (a test reads `memory.get` and `memory.search` byte
+  for byte before and after a dry run). `BlobStore` gains `exists` (a default over `names()`; the app's file store checks one
+  file).
+Pictures: new `settings-sources-originals-*` (phone). Tests: `RetentionChecksTest` (each check alone, a case for every part,
+the window to the millisecond, each check asked again at the run, the note as a unit, files Engram cannot read, notes with no
+original, a recording's transcript as its preview), `RetentionBudgetTest` (oldest first to the floor, the window first, the
+floor's edge, too few qualify and none goes, only the age skipped, all or none at the run), `RetentionDryRunTest` (nothing
+changes, a real delete refused, the sweep only reports, Link shows nothing), `RetentionRandomTest` (60 random stores: every
+would-delete note passes every check as the store and a Kotlin oracle read it, and the plan is the oracle's).

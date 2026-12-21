@@ -3,6 +3,7 @@ package io.github.namanwtf.engram.ui.state
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.ocr.OcrOutcome
+import io.github.namanwtf.engram.core.retention.RetentionReport
 import io.github.namanwtf.engram.core.shots.Backlog
 import io.github.namanwtf.engram.core.shots.ScreenshotBacklog
 import io.github.namanwtf.engram.models.ModelPacks
@@ -29,11 +30,13 @@ data class ShotsState(
     val ocrReady: Boolean = false,
     /** The screenshots source is on: every new screenshot is kept (D416). */
     val sourceOn: Boolean = false,
+    /** What the retention of originals would free now, from a trial run (D427; nothing is deleted); null until it is counted. */
+    val originals: RetentionReport? = null,
 )
 
 /**
- * The screenshot pipeline on screen (D191, D416): "Read now" for the screenshots that wait. Nothing here removes an image, and
- * nothing offers to.
+ * The screenshot pipeline on screen (D191, D416): "Read now" for the screenshots that wait, and what the retention of originals would
+ * free (D427, a trial run). Nothing here removes an image, and nothing offers to.
  */
 class ShotsModel(private val c: AppController, private val scope: CoroutineScope) {
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -46,8 +49,11 @@ class ShotsModel(private val c: AppController, private val scope: CoroutineScope
     private suspend fun load(): ShotsState {
         val ocr = withContext(Dispatchers.IO) { runCatching { OcrRunner.availability(c.app) }.getOrNull() }
         val backlog = c.store { ScreenshotBacklog(this).backlog(now()) } ?: return ShotsState()
+        // counted while Sources is open (this flow runs only while it is shown), never in the background; reads only
+        val originals = c.store { retention.dryRun(now()) }
         return ShotsState(
             true, backlog, ocr is ModelPacks.OcrAvailability.Ready, sourceOn = c.app.prefs.sourceOn(CaptureSource.SCREENSHOT.wire, false),
+            originals = originals,
         )
     }
 

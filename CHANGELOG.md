@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Settings, Sources has a new part, "Originals over time". It shows how much space Engram would free by letting go of old
+  originals (pictures, recordings) once their notes are done and checked: after 3 months, or the oldest first past 2 GB. The
+  note, its words and a small preview would stay, and pinned notes and anything still due would keep theirs. This is a trial run
+  only: nothing is deleted yet.
+
 - A note now remembers where it came from: the web page you shared or that your screenshot shows, the file you shared, the
   calendar event, or at least the app and when. "Open where it came from" on the note's page opens it there. If a file or an
   event is no longer on this phone, the note says so and still holds what was in it; for a web page, Engram can't check from

@@ -45,6 +45,7 @@ import io.github.namanwtf.engram.ui.common.icon
 import io.github.namanwtf.engram.ui.common.labelRes
 import io.github.namanwtf.engram.ui.common.shortRes
 import io.github.namanwtf.engram.ui.common.whyRes
+import io.github.namanwtf.engram.ui.settings.OriginalsTrial
 import io.github.namanwtf.engram.ui.settings.ScreenshotsReading
 import io.github.namanwtf.engram.ui.settings.ShotsActions
 import io.github.namanwtf.engram.ui.settings.loadFailedItem
@@ -77,7 +78,8 @@ fun sourceProblems(health: HealthReport?): List<HealthProblem> =
  * Sources, what Engram keeps, each on or off (plan screen 4, D422; D222 before). On top, what the phone stopped (D122), each in its own
  * card with the one tap that may fix it. Then one card of switches, one per way of adding things, each with one plain line, when it
  * last kept something, and an About button for the longer reason; a source that is on but no longer allowed by Android says so in red,
- * with Fix. Then the screenshots' text ([shots], its own page before), the apps whose notifications are kept and the calendars that
+ * with Fix. Then the screenshots' text ([shots], its own page before), what the retention of originals would free (D427, a trial run that
+ * deletes nothing), the apps whose notifications are kept and the calendars that
  * are read, each a switch; rows to Calls and places and to "Keep Engram running"; and the home-screen widget. Turning off stops new
  * things; it does not delete what is there (Forget does). [access]: what Android allows each source now.
  */
@@ -133,6 +135,7 @@ fun SourcesPage(
             }
         }
         if (shots != null && shots.shownOnSources()) item(key = "screenshots") { ScreenshotsReading(shots, reading, shotsActions) }
+        shots?.originals?.let { report -> item(key = "originals") { OriginalsTrial(report) } }
         if (state.consents[CaptureSource.NOTIFICATION] == true) item(key = "notification-apps") { NotificationApps(state, actions) }
         if (state.consents[CaptureSource.CALENDAR] == true) {
             item(key = "calendars") { Calendars(state, actions, access[CaptureSource.CALENDAR] == AccessState.GRANTED) }

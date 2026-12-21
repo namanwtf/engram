@@ -27,6 +27,8 @@ interface BlobStore {
     fun read(name: String): InputStream
     fun delete(name: String)
     fun names(): List<String>
+    /** True when the file [name] is there. The default lists them all; a store on disk looks at the one file. */
+    fun exists(name: String): Boolean = name in names()
 }
 
 class MemoryBlobStore : BlobStore {

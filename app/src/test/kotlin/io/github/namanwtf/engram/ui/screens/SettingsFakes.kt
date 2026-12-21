@@ -33,6 +33,8 @@ import io.github.namanwtf.engram.ui.state.NotificationApp
 import io.github.namanwtf.engram.ui.state.PrivacyState
 import io.github.namanwtf.engram.ui.state.SetupState
 import io.github.namanwtf.engram.ui.state.SetupStep
+import io.github.namanwtf.engram.core.retention.RetentionCandidate
+import io.github.namanwtf.engram.core.retention.RetentionReport
 import io.github.namanwtf.engram.ui.state.ShotsState
 import io.github.namanwtf.engram.ui.state.StepId
 import io.github.namanwtf.engram.ui.state.StepStatus
@@ -143,6 +145,14 @@ object SettingsFakes {
     val shotsEmpty = ShotsState(loaded = true, ocrReady = true, sourceOn = false)
 
     val shots = ShotsState(loaded = true, backlog = Backlog(waiting = 7, overdue = 2, oldestSince = now - 6 * DAY), ocrReady = true, sourceOn = true)
+
+    /** With the trial run of the retention of originals (D427): 186 originals, 391 MB, would go; 820 MB held. */
+    val shotsOriginals = shots.copy(
+        originals = RetentionReport(
+            List(186) { RetentionCandidate("o$it", now - (100 + it) * DAY, if (it < 6) 4_500_000L else 2_060_000L, 1, byBudget = false) },
+            heldBytes = 820L * 1024 * 1024, budgetUnmet = false, dryRun = true,
+        ),
+    )
 
     val setup = SetupState(
         loaded = true,

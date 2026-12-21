@@ -602,7 +602,8 @@ class Vault(private val context: Context, private val clock: () -> Long = System
     }
 
     /**
-     * Titles for items kept before 0.2.0 (D103), then where notes kept before origins existed came from (D426), after the unlock, on the worker
+     * Titles for items kept before 0.2.0 (D103), then where notes kept before origins existed came from (D426), then the retention journal's
+     * sweep (D427, a dry run in this build), after the unlock, on the worker
      * thread, a small batch at a time: the store's lock is held for one item at a time, and a lock stops it after the batch that is
      * running. Each is a pass that ends when nothing is left, not a poll: once done, the next unlock finds nothing to do.
      */
@@ -615,6 +616,9 @@ class Vault(private val context: Context, private val clock: () -> Long = System
             while (session === s) {
                 if (runCatching { s.store.origins.backfill() }.getOrDefault(0) == 0) break
             }
+            // the retention journal (D427): what a delete cut short would be finished here; in this build nothing is deleted, so the
+            // sweep only looks (a dry run) and changes nothing
+            if (session === s) runCatching { s.store.retention.sweep(dryRun = true) }
         }
     }
 

@@ -130,6 +130,14 @@ class SettingsScreensTest(private val device: ScreensTest.Device, private val da
     // the screenshots' text, folded in from the old Screenshots page (D416, D422): what waits to be read, what could not be read
     @Test fun sourcesScreenshots() = shoot("settings-sources-screenshots", scrollTo = R.string.shots_read_now) { PopulatedSources() }
 
+    // what the retention of originals would free (D427): a trial run with the default rule; nothing is deleted in this build
+    @Test fun sourcesOriginals() = shoot("settings-sources-originals", scrollTo = R.string.retention_title) {
+        SourcesPage(
+            SettingsFakes.privacy, SettingsFakes.access, privacyActions, onBack = {}, onOpenCallsPlaces = {},
+            health = SettingsFakes.setup.health, shots = SettingsFakes.shotsOriginals,
+        )
+    }
+
     @Test fun sourcesLargeFont() = shoot("settings-sources-font-200", fontScale = 2f) { PopulatedSources() }
 
     // a new memory with every source off: nothing stopped, nothing waits, no apps or calendars to list

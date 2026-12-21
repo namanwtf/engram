@@ -28,6 +28,8 @@ class FileBlobStore(private val dir: File) : BlobStore {
 
     override fun read(name: String): InputStream = File(dir, name).inputStream()
 
+    override fun exists(name: String): Boolean = name.matches(Regex("[A-Za-z0-9]+")) && File(dir, name).isFile
+
     override fun delete(name: String) {
         val f = File(dir, name)
         // best effort overwrite before unlinking; the content is ciphertext whose key is deleted from the database

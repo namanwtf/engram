@@ -42,6 +42,7 @@ the page should show under a band. The clock is fixed (Friday 11 December 2026, 
 | Lock | `lock-*` |
 | Settings, Sources (D422): what the phone stopped on top (the screenshots' watcher), then the switches, one notification source lost its access | `settings-sources-*` |
 | Settings, Sources lower down: the screenshots' text waiting, with Read now (folded in from the Screenshots page, D416; phone only) | `settings-sources-screenshots-*` |
+| Settings, Sources: Originals over time, the trial run of the retention of originals with the default rule; nothing is deleted (D427; phone only) | `settings-sources-originals-*` |
 | Settings, Sources at the bottom: notification apps, calendars, Calls and places, Keep Engram running (phone only) | `settings-sources-lower-*` |
 | Settings, Sources on a new memory: every source off, nothing stopped, nothing waiting | `settings-sources-empty-*` |
 | Settings, Sources at the largest font size (200 %, phone only) | `settings-sources-font-200-*` |

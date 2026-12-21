@@ -103,6 +103,9 @@ class MemoryStore(
     /** Where each note's thing lives (schema 14, D426): written at capture, shown on the Note screen only. */
     val origins = Origins(this)
 
+    /** When originals may go (D427): in this build only planned and counted, never deleted. */
+    val retention = io.github.namanwtf.engram.core.retention.Retention(this)
+
     /** Loads vectors into memory after unlock. Vectors from another model are recomputed lazily by [reindexVectors]. */
     fun open() = synchronized(lock) {
         db.query("SELECT item_id, vec FROM embeddings WHERE model_id = ?", listOf(embedder.modelId)) { it.getString(0) to it.getBlob(1) }
@@ -815,6 +818,9 @@ class MemoryStore(
     }
 
     internal fun deleteBlob(name: String) { runCatching { blobs.delete(name) } }
+
+    /** True when the encrypted file [name] is there (read only; for the retention's check of a preview, D427). */
+    internal fun blobExists(name: String): Boolean = runCatching { blobs.exists(name) }.getOrDefault(false)
 
     /**
      * The person's edits. [summary]: their own one-line summary; blank removes it (the rules' summary shows again). Their title and

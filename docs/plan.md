@@ -234,6 +234,12 @@ The "no network permission" rule (threat model, "Who we defend against" item 5; 
    it with "Open where it came from" (ACTION_VIEW only), says so plainly when a file or an event is no longer on this phone, and
    says it cannot check a web page from here (no internet). Notes kept before get theirs once, after the next unlock. No new
    permission: a link back to the person's own photos and videos waits for PR 4. Not handed to other apps or AIs until step 6.
+   **D427** (PR 5, before PR 4) builds the retention of originals as a trial run only: the eight checks (active, not pinned
+   and not kept; done; not the only copy of the meaning; preview; link back; checked; nothing still due; old enough), the
+   budget (oldest first to 90 %, only the age skipped, none if too few qualify), and the one delete path, which checks every
+   note again in the transaction at the delete and in this build refuses anything but a dry run. Settings, Sources shows
+   "Would free X, N originals" with the default rule (3 months, 2 GB); nothing is deleted until PR 6 turns it on with the
+   person's choice of window and budget. PR 4 (photos and videos by reference, with the gallery's video permission) is next.
 6. **Atom reads and writes Engram as its memory** (search, open, annotate), through the four layers.
 7. **Encrypted sync and the computer companion** serving memory to desktop AIs; then the connector for web and phone AIs.
 

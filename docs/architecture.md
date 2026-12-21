@@ -156,6 +156,16 @@ screenshots, its Home suggestion, the night review's line and "Keep this image" 
 in `:core`, unused by the app, for the retention rule of the plan (docs/plan.md, section 1); an image removed before D416 still
 shows "Image removed on <date>; text kept" (`ImageExpiry.state`).
 
+## Originals: retention, a trial run only (D427)
+
+`Retention` (`:core`, `store.retention`) decides which notes' originals (every attachment but the `thumb` preview) may go: eight
+checks (`RetentionCheck`), each one SQL condition over `items`, used both to plan over every note and to check one note again;
+then a storage budget (oldest first down to 90 %, skipping only the age, none if too few qualify). `run` is the one delete path:
+under the store's lock, in one transaction, it asks every planned note again and would delete in two steps (journal in `meta` and
+the rows in the transaction; the files after the commit; `sweep` at unlock finishes what a crash left). In this build `run`
+refuses anything but a dry run and `sweep` only reports, so nothing is deleted; Settings, Sources shows the dry run's "Would free
+X, N originals", counted only while it is open. No table, column or export field.
+
 ## Search
 
 Candidates: FTS5 (BM25, unicode61 with diacritics removed, plus a trigram-ish prefix match for Hinglish spelling variants) and
