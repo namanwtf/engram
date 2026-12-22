@@ -1,18 +1,12 @@
 package io.github.namanwtf.engram.ui.privacy
 
-import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.fragment.app.FragmentActivity
 import io.github.namanwtf.engram.R
-import io.github.namanwtf.engram.engram
-import io.github.namanwtf.engram.ui.lock.AuthOutcome
 import io.github.namanwtf.engram.ui.lock.changeAskToUnlock
-import io.github.namanwtf.engram.ui.lock.checkOwner
-import io.github.namanwtf.engram.ui.lock.rememberDeviceAuth
+import io.github.namanwtf.engram.ui.lock.rememberOwnerGate
 import io.github.namanwtf.engram.ui.common.ChoiceRow
 import io.github.namanwtf.engram.ui.common.SettingsGroup
 import io.github.namanwtf.engram.ui.common.SwitchRow
@@ -43,25 +37,15 @@ fun LockGroup(lock: LockSettings, actions: PrivacyActions) {
  */
 @Composable
 fun AskToUnlockGroup(on: Boolean, actions: PrivacyActions, first: Boolean = false) {
-    val context = LocalContext.current
-    val activity = LocalActivity.current as? FragmentActivity
-    val title = stringResource(R.string.lock_ask_off_prompt)
-    val subtitle = stringResource(R.string.prompt_subtitle)
-    val auth = activity?.let {
-        rememberDeviceAuth(it) { o ->
-            context.engram.systemScreenClosed()
-            if (o == AuthOutcome.Success) actions.setAskToUnlock(false)
-        }
-    }
+    // turning it off always asks first, whatever it says now: only a check that succeeded lets it go off (OwnerGate.answered)
+    val gate = rememberOwnerGate(stringResource(R.string.lock_ask_off_prompt), covered = { false })
     SettingsGroup(first = first) {
         SwitchRow(
             title = stringResource(R.string.lock_ask), checked = on, summary = stringResource(R.string.lock_ask_body),
             onCheckedChange = { want ->
                 changeAskToUnlock(
                     want,
-                    check = { proceed ->
-                        auth.checkOwner(context, title, subtitle, beforeSystemScreen = { context.engram.allowSystemScreen() }, proceed = proceed, fail = {})
-                    },
+                    check = { proceed -> gate.run(proceed) },
                     set = actions::setAskToUnlock,
                 )
             },

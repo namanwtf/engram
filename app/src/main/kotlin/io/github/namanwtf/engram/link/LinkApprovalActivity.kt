@@ -29,8 +29,9 @@ import io.github.namanwtf.engram.core.link.LinkConsents
 import io.github.namanwtf.engram.core.link.LinkDisplay
 import io.github.namanwtf.engram.core.link.PinnedStanding
 import io.github.namanwtf.engram.engram
+import io.github.namanwtf.engram.ui.lock.allowCovered
+import io.github.namanwtf.engram.ui.lock.rememberGatedAuth
 import io.github.namanwtf.engram.ui.lock.AuthOutcome
-import io.github.namanwtf.engram.ui.lock.rememberDeviceAuth
 import io.github.namanwtf.engram.ui.theme.EngramTheme
 import io.github.namanwtf.engram.vault.VaultState
 import kotlinx.coroutines.Dispatchers
@@ -105,13 +106,18 @@ class LinkApprovalActivity : FragmentActivity() {
             if (refused == true) finish() // RESULT_CANCELED was set at the start; no screen, no message
             else checked = refused != null
         }
-        val auth = rememberDeviceAuth(this) { outcome ->
+        // the person was checked on this screen (to unlock it): Allow does not ask again
+        var checkedHere by remember { mutableStateOf(false) }
+        // Allow gives lasting access: with "Ask to unlock Engram" off and no check here, confirm it's you first (D436). One prompt for
+        // both uses (Android answers only the last one made)
+        val gated = rememberGatedAuth(this, stringResource(R.string.grant_prompt_title), covered = { allowCovered(app.prefs.askToUnlock, checkedHere) }) { outcome ->
             when (outcome) {
-                AuthOutcome.Success -> failed = !runCatching { app.vault.unlock() }.isSuccess
+                AuthOutcome.Success -> { failed = !runCatching { app.vault.unlock() }.isSuccess; if (!failed) checkedHere = true }
                 is AuthOutcome.Failed -> failed = true
                 AuthOutcome.Cancelled -> Unit
             }
         }
+        val gate = gated.gate
         val title = stringResource(R.string.link_unlock_prompt_title)
         val subtitle = stringResource(R.string.link_unlock_prompt_subtitle)
         val label = remember(pkg) {
@@ -124,10 +130,10 @@ class LinkApprovalActivity : FragmentActivity() {
         LinkApprovalPage(
             label = label, pkg = pkg, certLines = certLines, what = stringResource(classLabel(dataClass)),
             sensitive = dataClass == DataClass.READ_SENSITIVE, unlocked = state == VaultState.UNLOCKED, failed = failed,
-            onAllow = { answer(pkg, certs, dataClass, allow = true) },
+            onAllow = { gate.run { answer(pkg, certs, dataClass, allow = true) } },
             onNotNow = { finish() },
             onNever = { answer(pkg, certs, dataClass, allow = false) },
-            onUnlock = { auth.authenticate(title, subtitle) },
+            onUnlock = { gated.auth?.authenticate(title, subtitle) },
         )
     }
 

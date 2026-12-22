@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.ui.lock.rememberOwnerGate
 import io.github.namanwtf.engram.core.ai.AiSettings
 import io.github.namanwtf.engram.core.link.Confirmations
 import io.github.namanwtf.engram.core.link.DataClass
@@ -82,6 +83,8 @@ fun AccessPage(
 ) {
     var asking by rememberSaveable { mutableStateOf<String?>(null) }
     var cutting by rememberSaveable { mutableStateOf<String?>(null) }
+    // turning an app back on, or online AI on, gives lasting access: confirm it's you when opening Engram did not (D436)
+    val gate = rememberOwnerGate(stringResource(R.string.grant_prompt_title))
     state.pending.firstOrNull { it.id == asking }?.let { p ->
         ConfirmRequestDialog(p, onConfirm = { asking = null; actions.confirm(p.id) }, onCancel = { asking = null })
     }
@@ -135,7 +138,7 @@ fun AccessPage(
                     for (c in app.classes) {
                         SwitchRow(
                             title = stringResource(classLabel(c.dataClass)), checked = c.enabled,
-                            onCheckedChange = { actions.setLinkClass(app.packageName, c.dataClass, it) },
+                            onCheckedChange = { on -> gate.grant(on) { actions.setLinkClass(app.packageName, c.dataClass, it) } },
                             summary = if (!c.enabled) stringResource(R.string.privacy_app_off) else null,
                         )
                     }
@@ -152,7 +155,8 @@ fun AccessPage(
                 SwitchRow(title = stringResource(R.string.ai_use), checked = ai.on, onCheckedChange = aiActions::setUse)
                 if (ai.on) {
                     SwitchRow(
-                        title = stringResource(R.string.ai_allow_cloud), checked = ai.allowCloud, onCheckedChange = aiActions::setAllowCloud,
+                        title = stringResource(R.string.ai_allow_cloud), checked = ai.allowCloud,
+                        onCheckedChange = { on -> gate.grant(on, aiActions::setAllowCloud) },
                         summary = stringResource(R.string.ai_allow_cloud_body),
                     )
                 }

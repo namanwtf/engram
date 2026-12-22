@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.ui.lock.rememberOwnerGate
 import io.github.namanwtf.engram.core.ai.AiErrorKind
 import io.github.namanwtf.engram.core.ai.AiSettings
 import io.github.namanwtf.engram.core.ai.DigestCounts
@@ -49,8 +50,10 @@ fun AiReadingScreen(ai: AiModel, models: ModelsModel, onBack: (() -> Unit)?, onO
         ai.pageShown()
         models.refresh()
     }
+    // online AI on gives lasting access: confirm it's you when opening Engram did not (D436)
+    val gate = rememberOwnerGate(stringResource(R.string.grant_prompt_title))
     AiReadingContent(
-        settings, status, reading, onUse = ai::setUse, onCheck = ai::checkAgain, onAllowCloud = ai::setAllowCloud,
+        settings, status, reading, onUse = ai::setUse, onCheck = ai::checkAgain, onAllowCloud = { on -> gate.grant(on, ai::setAllowCloud) },
         onApproval = { s -> ai.openApproval(s.error, s.provider) }, onOpenFiles = { onOpenPage(SettingsPage.MODELS) }, onBack = onBack,
         summaries = summaries,
     )

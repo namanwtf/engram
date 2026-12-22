@@ -4181,12 +4181,29 @@ included (as D261 did for screenshots).
   automatic backups made while locked and Link approvals keep working as they did.
 - **The fresh checks stay.** Showing the backup words, an export and a restore still need a check of the screen lock, whatever
   the switch says; the approval of another app still asks for it while Engram is locked. Turning the switch off asks for the same
-  check first (a person holding the open app cannot take the gate away for later); turning it on needs nothing.
+  check first (a person holding the open app cannot take the gate away for later); turning it on needs nothing, and only a check
+  that succeeded turns it off (backing out or a failure leaves it on).
+- **Changes that outlive a borrow ask "Confirm it's you" while the switch is off** (`OwnerGate`). Before this decision three
+  changes sat behind the open prompt only; with no prompt, anyone holding the phone could make them, and the access would last
+  after the phone is handed back: Allow on another app's approval (lasting read access, sensitive notes included), turning a
+  refused app back on in Apps and AIs, and "Let Atom use online AI". With the switch off each now asks for the screen lock first,
+  as an export does (`checkOwner`; with no screen lock at all it goes on, D20). With the switch on, opening Engram already checked
+  the person, so they do not ask twice; nor does Allow when the approval screen itself just unlocked Engram with the screen lock.
+  Taking access away (an app off, online AI off) never asks. A screen makes one prompt, shared by its gate and its own use (the
+  approval screen's unlock): Android's biometric prompt answers only the last one made in an activity, so a second one would
+  take the unlock's answer. A change that waits for a prompt when the activity is recreated is dropped, not made. Other changes made in the open app (deleting the memory, Forget,
+  confirming a waiting request) are as before: they take something away rather than give lasting access.
 - "Lock now" shows only while the switch is on: with it off, the memory would open again at once.
-No permission, manifest, schema, crypto or first-run change; the first run still sets up no lock and no passphrase. Tests:
-`OpenGateTest` (off opens without a prompt, on asks, a failure waits for a tap, turning off checks first, and, read from the code,
-nothing but the lock screen and Lock and security reads the switch while the backup words, export, restore and Link approval keep
-their checks), `AskToUnlockTest` (off by default and kept; on needs nothing; off needs the check with a screen lock and goes on
-without one; Lock now only while on), `VaultInstrumentedTest.withAskToUnlockOffTheMemoryIsEncryptedAndStillLocks` (on a phone),
-and `LockTimingTest` unchanged (locking after Engram is left); screenshots `settings-security-*` and `settings-security-ask-*`.
+No permission, manifest, schema, crypto or first-run change; the first run still sets up no lock and no passphrase. Existing
+installs lose the open prompt on upgrade unless the person turns the switch on. Tests: `LockModelTest` (off opens the memory
+without a prompt, once per lock; on shows the prompt once and opens nothing by itself; no screen lock waits for the tap; a lost key
+still leads to the backup words), `OwnerGateTest` (asked only when not covered; only a successful check lets a change through, never
+a cancel or a failure, not even later; taking access away never asks), `OpenGateTest` (the rules, and, read from the code, which
+files read the switch, that the backup words, export, restore and the locked approval keep their checks, and that the three
+grants go through the gate and nowhere else), `LockSettingsStoreTest` (the switch is written and read back at the next start),
+`AskToUnlockTest` (off by default; on needs nothing; off needs the check with a screen lock and goes on without one; Lock now only
+while on), `VaultInstrumentedTest.withAskToUnlockOffTheMemoryIsEncryptedAndStillLocks` (on a phone), and `LockTimingTest`
+unchanged (locking after Engram is left); screenshots `settings-security-*` and `settings-security-ask-*`. Not covered by a JVM test
+yet: the composable wiring of each gate to its prompt (`rememberOwnerGate`, LinkApprovalActivity's `checkedHere`), which needs the
+activity; the code-reading test pins it.
 

@@ -1152,4 +1152,10 @@ the memory**, as they could open any other app on it; the phone's own screen loc
 the switch: the backup words, an export and a restore each still need a fresh check of the screen lock (`checkOwner`), and the
 approval of another app still asks for it while Engram is locked. Turning the switch off asks for the same check first, so someone
 holding the open app cannot remove the gate for later; on a phone with no screen lock at all there is nobody to ask (D20).
+**Escalation a borrower could leave behind.** Without the open prompt, three changes in the open app would give access that lasts
+after the phone is handed back: Allow on another app's approval (lasting read access, sensitive notes included), turning a refused
+app back on, and letting Atom use online AI. While the switch is off, each asks for the screen lock first ("Confirm it's you"),
+and only a check that succeeded lets it through; with the switch on, opening Engram was the check, so they do not ask again.
+What a borrower can still do with the switch off, in the open app, is what any open app allows: read what is on screen, add
+notes, and take things away (delete the memory after typing "delete memory", forget days, turn sources or apps off).
 

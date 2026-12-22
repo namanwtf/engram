@@ -1,7 +1,12 @@
 package io.github.namanwtf.engram.ui.state
 
+import io.github.namanwtf.engram.AppPrefs
 import io.github.namanwtf.engram.core.vault.NotEnoughSpaceException
+import io.github.namanwtf.engram.ui.lock.AuthAvailability
+import io.github.namanwtf.engram.ui.lock.LockStart
+import io.github.namanwtf.engram.ui.lock.lockStart
 import io.github.namanwtf.engram.vault.KeyLostException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -14,8 +19,17 @@ enum class UnlockProblem { NONE, KEY_LOST, FAILED, NO_SPACE }
 /** Why the check of who is holding the phone did not finish (a person backing out is not a problem and is not reported). */
 enum class AuthProblem { NONE, LOCKED_OUT, UNAVAILABLE, OTHER }
 
-/** The lock screen's state: asking the person who they are is the Activity's job, opening the memory is this one's. */
-class LockModel(private val c: AppController) {
+/**
+ * The lock screen's state: asking the person who they are is the Activity's job, opening the memory is this one's, and so is whether
+ * to ask at all ("Ask to unlock Engram", D436). [openVault] and [recoverVault] are the vault's unlock and recover.
+ */
+class LockModel internal constructor(
+    private val scope: CoroutineScope,
+    private val prefs: AppPrefs,
+    private val openVault: () -> Unit,
+    private val recoverVault: (String) -> Boolean,
+) {
+    constructor(c: AppController) : this(c.scope, c.prefs, { c.vault.unlock() }, { c.vault.recover(it) })
     private val _problem = MutableStateFlow(UnlockProblem.NONE)
     val problem: StateFlow<UnlockProblem> = _problem
 
@@ -35,8 +49,29 @@ class LockModel(private val c: AppController) {
     private val _recoveryWrong = MutableStateFlow(false)
     val recoveryWrong: StateFlow<Boolean> = _recoveryWrong
 
-    /** The prompt is shown by itself once per time the lock screen appears; after that the person taps the button. */
+    /** The prompt is shown (or, with "Ask to unlock" off, the memory opened) by itself once per lock; after that the person taps. */
     var autoPrompted = false
+
+    /** Whether opening Engram asks who is holding the phone (D436), read each time. */
+    val asks: Boolean get() = prefs.askToUnlock
+
+    /**
+     * The lock screen appeared ([availability]: whether the phone can be asked). Off, the memory opens now, without a prompt; on, the
+     * screen shows the prompt when this returns [LockStart.PROMPT]. Only the first time per lock: after that the screen waits for a tap.
+     */
+    fun start(availability: AuthAvailability): LockStart {
+        val s = lockStart(prefs.askToUnlock, firstTime = !autoPrompted, availability = availability)
+        autoPrompted = true
+        if (s == LockStart.OPEN) unlock()
+        return s
+    }
+
+    /** "Unlock" tapped: true when the screen must show the prompt; with "Ask to unlock" off the memory opens instead. */
+    fun tap(): Boolean {
+        if (prefs.askToUnlock) return true
+        unlock()
+        return false
+    }
 
     private val _asking = MutableStateFlow(false)
     /** The system prompt (or the screen-lock confirmation) is up: the screen shows no button behind it. */
@@ -53,9 +88,9 @@ class LockModel(private val c: AppController) {
     fun unlock() {
         if (_busy.value) return
         _busy.value = true
-        c.scope.launch {
+        scope.launch {
             val result = withContext(Dispatchers.IO) {
-                try { c.vault.unlock(); UnlockProblem.NONE } catch (e: KeyLostException) { UnlockProblem.KEY_LOST } catch (e: NotEnoughSpaceException) { UnlockProblem.NO_SPACE } catch (e: Exception) { UnlockProblem.FAILED }
+                try { openVault(); UnlockProblem.NONE } catch (e: KeyLostException) { UnlockProblem.KEY_LOST } catch (e: NotEnoughSpaceException) { UnlockProblem.NO_SPACE } catch (e: Exception) { UnlockProblem.FAILED }
             }
             _busy.value = false
             _problem.value = result
@@ -70,9 +105,9 @@ class LockModel(private val c: AppController) {
     fun recover(phrase: String) {
         if (_busy.value) return
         _busy.value = true; _recoveryWrong.value = false
-        c.scope.launch {
+        scope.launch {
             var noSpace = false
-            val ok = withContext(Dispatchers.IO) { try { c.vault.recover(phrase) } catch (e: NotEnoughSpaceException) { noSpace = true; false } catch (e: Exception) { false } }
+            val ok = withContext(Dispatchers.IO) { try { recoverVault(phrase) } catch (e: NotEnoughSpaceException) { noSpace = true; false } catch (e: Exception) { false } }
             _busy.value = false
             when {
                 ok -> { _problem.value = UnlockProblem.NONE; _showRecovery.value = false }

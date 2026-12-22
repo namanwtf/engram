@@ -25,6 +25,8 @@
     <string name="link_class_cards">See and act on Engram\'s cards (replies owed, follow-ups, trips)</string>
     <string name="link_class_sensitive_warning">Sensitive items are the ones Engram keeps most carefully. Only allow this for an app you trust with them.</string>
     <string name="link_unlock_prompt_title">Unlock Engram</string>
+    <!-- before a change that gives lasting access, when opening Engram did not ask (D436) -->
+    <string name="grant_prompt_title">Confirm it\'s you</string>
     <string name="link_unlock_prompt_subtitle">An app is asking to use your memory</string>
 
     <string name="privacy_apps_none">No app can read your memory. When an app asks, you can allow it here.</string>

@@ -59,31 +59,21 @@ fun LockScreen(activity: FragmentActivity, controller: AppController, model: Loc
     val promptTitle = stringResource(R.string.prompt_title)
     val promptSubtitle = stringResource(R.string.prompt_subtitle)
 
-    // read each time the lock screen appears (D436)
-    val askToUnlock = remember { controller.prefs.askToUnlock }
-
     fun ask() { model.clearAuthProblem(); model.askingStarted(); auth.authenticate(promptTitle, promptSubtitle) }
 
-    LaunchedEffect(Unit) {
-        val start = lockStart(askToUnlock, firstTime = !model.autoPrompted, availability = availability)
-        model.autoPrompted = true
-        when (start) {
-            LockStart.OPEN -> model.unlock()
-            LockStart.PROMPT -> ask()
-            LockStart.WAIT -> Unit
-        }
-    }
+    // off (D436) the model opens the memory itself; on, the prompt shows by itself the first time
+    LaunchedEffect(Unit) { if (model.start(availability) == LockStart.PROMPT) ask() }
 
     LockContent(
         // with "Ask to unlock" off there is nobody to ask anyway: "Unlock" opens
-        noScreenLock = askToUnlock && availability == AuthAvailability.NO_SCREEN_LOCK,
+        noScreenLock = model.asks && availability == AuthAvailability.NO_SCREEN_LOCK,
         asking = asking,
         busy = busy,
         waiting = waiting,
         failed = problem == UnlockProblem.FAILED,
         noSpace = problem == UnlockProblem.NO_SPACE,
         authProblem = authProblem,
-        onUnlock = { if (askToUnlock) ask() else model.unlock() },
+        onUnlock = { if (model.tap()) ask() },
         // the one case with nobody to ask: the phone has no screen lock at all. Checked again here, at the moment of the tap (D20).
         onContinueWithoutLock = { if (auth.availability() == AuthAvailability.NO_SCREEN_LOCK) model.unlock() },
         onUseWords = model::openRecovery,
