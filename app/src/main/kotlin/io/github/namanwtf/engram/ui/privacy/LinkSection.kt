@@ -27,7 +27,8 @@ import io.github.namanwtf.engram.ui.common.HardenDialogWindow
 import io.github.namanwtf.engram.ui.common.LazyTitlePage
 import io.github.namanwtf.engram.ui.common.NoteRow
 import io.github.namanwtf.engram.ui.common.RowButtons
-import io.github.namanwtf.engram.ui.common.SecureDialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import io.github.namanwtf.engram.ui.common.SettingsGroup
 import io.github.namanwtf.engram.ui.common.SmallButton
 import io.github.namanwtf.engram.ui.common.SwitchRow
@@ -174,7 +175,8 @@ fun AccessPage(
 private fun ConfirmRequestDialog(p: Confirmations.Pending, onConfirm: () -> Unit, onCancel: () -> Unit) {
     AlertDialog(
         onDismissRequest = onCancel,
-        properties = SecureDialog,
+        // no backup words here: like the screen under it, it follows "Hide Engram in screenshots" (D435)
+        properties = DialogProperties(securePolicy = SecureFlagPolicy.Inherit),
         title = { Text(stringResource(R.string.privacy_pending_sure)) },
         text = {
             HardenDialogWindow()

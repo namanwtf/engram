@@ -6,7 +6,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
@@ -24,6 +23,8 @@ import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.ui.EngramHost
 import io.github.namanwtf.engram.ui.EngramRoot
 import io.github.namanwtf.engram.ui.common.SensitiveClip
+import io.github.namanwtf.engram.ui.common.secureFor
+import io.github.namanwtf.engram.ui.common.setSecure
 import io.github.namanwtf.engram.ui.common.hardenAgainstOverlays
 import io.github.namanwtf.engram.ui.state.FlowAction
 import io.github.namanwtf.engram.ui.state.MainViewModel
@@ -32,8 +33,9 @@ import io.github.namanwtf.engram.voice.MicSource
 /**
  * The one screen of the app. A FragmentActivity because the biometric prompt needs one. While "Hide Engram in screenshots and recent
  * apps" is on (off unless the person turns it on, D261) everything it shows is behind FLAG_SECURE, so the recents thumbnail is blank and
- * screenshots and screen recording are blocked; the Backup screen lifts it while the words are shown (D100). A field where the backup
- * words or the export phrase are typed is secure whatever the switch says (D106, D416). It ignores touches while another window covers it
+ * screenshots and screen recording are blocked. The backup words are never captured, whatever the switch says (D435, [secureFor]): the
+ * window is secure while the Backup screen shows them and while a field where they or the export phrase are typed is on screen (D106,
+ * D416). It ignores touches while another window covers it
  * and asks Android to hide overlay windows (API 31+), since its Settings confirm things other apps asked for.
  */
 class MainActivity : FragmentActivity(), EngramHost {
@@ -65,7 +67,7 @@ class MainActivity : FragmentActivity(), EngramHost {
         if (uri != null) model.controller.pickedPicture.value = uri
     }
 
-    /** The Backup screen shows the words (D100). */
+    /** The Backup screen shows the words (D100): the window is secure meanwhile (D435). */
     private val showingWords = MutableStateFlow(false)
 
     /** Between onPause and onResume (see [onPause]). */
@@ -78,24 +80,17 @@ class MainActivity : FragmentActivity(), EngramHost {
     private val modelFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> model.controller.models.picked(uri) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        applySecure(engram.hideInScreenshots.value) // before anything is drawn
+        window.setSecure(engram.hideInScreenshots.value) // before anything is drawn
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         lifecycleScope.launch {
             combine(engram.hideInScreenshots, showingWords, typingWords) { hide, words, typing -> secureFor(hide, words, typing) }
                 // while paused the window only ever becomes more secure: the words hidden on pause must not lift it before the recents picture
-                .collect { if (!paused || it) applySecure(it) }
+                .collect { if (!paused || it) window.setSecure(it) }
         }
         setContent { EngramRoot(activity = this, host = this) }
         // Settings has buttons that confirm other apps' requests (forget, card actions asked over Cosmos Link): a window drawn on top must not be able to tap them
         window.hardenAgainstOverlays()
-    }
-
-    private fun secureFor(hide: Boolean, words: Boolean, typing: Boolean) = (hide && !words) || typing
-
-    private fun applySecure(secure: Boolean) {
-        if (secure) window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
-        else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 
     override fun onStart() {
@@ -116,7 +111,7 @@ class MainActivity : FragmentActivity(), EngramHost {
         super.onResume()
         paused = false
         // onPause may have made the window secure for the words; back in front, the setting decides again
-        applySecure(secureFor(engram.hideInScreenshots.value, showingWords.value, typingWords.value))
+        window.setSecure(secureFor(engram.hideInScreenshots.value, showingWords.value, typingWords.value))
         model.sources.onHostResumed() // back from Android's settings: look at the access again
     }
 
@@ -125,7 +120,7 @@ class MainActivity : FragmentActivity(), EngramHost {
         // setting, so the picture is blank (below Android 13 there is no other way; 13+ also has setRecentsScreenshotEnabled). The
         // Backup screen hides the words on the same pause.
         paused = true
-        if (showingWords.value) applySecure(true)
+        if (showingWords.value) window.setSecure(true)
         super.onPause()
         model.sources.onHostLeft()
     }
@@ -145,10 +140,10 @@ class MainActivity : FragmentActivity(), EngramHost {
 
     override fun typingWords(typing: Boolean) { typingWords.value = typing }
 
-    override fun allowScreenshots(allow: Boolean) {
-        showingWords.value = allow
-        // the recents thumbnail never shows the words, even when screenshots are allowed (Android 13+)
-        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!allow)
+    override fun wordsOnScreen(shown: Boolean) {
+        showingWords.value = shown
+        // the recents thumbnail never shows the words (Android 13+), besides FLAG_SECURE
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!shown)
     }
 
     /** The person read why and said continue: Android's dialog, its access page, or (when it will not ask again) the advice for settings. */

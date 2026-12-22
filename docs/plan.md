@@ -137,6 +137,9 @@ From the audit of the code at 5405fc1:
   (`PlaceLabel`, with `HOTEL` added) to use inside Engram. Places remain local: never in Cosmos Link, never to any AI. As built
   (D424): three days in 28, the first and last more than seven apart; asked the day the question is first shown, and an unanswered
   question counts as "Don't ask".
+- **Easy by default, part 1: screenshots (D435, 2026-12-22).** As built: screenshots of Engram allowed by default (as since D261);
+  the window is secure only while the backup words are shown or typed, or when the person turns hiding on; the approval of another
+  app follows the switch. The optional app lock is part 2.
 - **Usability, part 1 (D434, 2026-12-21).** Owner priority, ahead of step 6. As built: plain words in every English string (no
   word of the code, empty lists say what to do next), a small card with Try again when Android's dialog is refused, and Settings
   cut to five rows with everything else on More. The first run, the lock, screenshots of Engram, "Allow Atom" and Today wait.

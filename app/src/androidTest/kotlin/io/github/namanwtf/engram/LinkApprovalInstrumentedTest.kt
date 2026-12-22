@@ -6,6 +6,8 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.namanwtf.engram.link.LinkApprovalActivity
+import android.view.WindowManager
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,6 +22,25 @@ class LinkApprovalInstrumentedTest {
         // started with startActivity, not for a result: Android names no calling package, so there is nobody to approve
         ActivityScenario.launch<LinkApprovalActivity>(intent).use { s ->
             s.onActivity { a -> assertNull(a.callingPackage); assertNull(a.identifiedCaller) }
+        }
+    }
+
+    /** The approval follows "Hide Engram in screenshots" (D435): blank in screenshots only while the switch is on, changing live. */
+    @Test fun screenshotsFollowTheSwitch() {
+        val app = ctx.applicationContext as EngramApp
+        val before = app.hideInScreenshots.value
+        fun secure(a: LinkApprovalActivity) = a.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0
+        val intent = Intent(ctx, LinkApprovalActivity::class.java).putExtra(LinkApprovalActivity.EXTRA_DATA_CLASS, "memory.read.sensitive")
+        try {
+            app.setHideInScreenshots(false)
+            ActivityScenario.launch<LinkApprovalActivity>(intent).use { s ->
+                s.onActivity { a -> assertEquals(false, secure(a)) }
+                app.setHideInScreenshots(true)
+                InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+                s.onActivity { a -> assertEquals(true, secure(a)) }
+            }
+        } finally {
+            app.setHideInScreenshots(before)
         }
     }
 }

@@ -4164,3 +4164,28 @@ the trial run) and `OriginalsTrialTest` in the new words; screenshots `settings-
 `SourceSwitches.publish` routes a refusal (card or message) and how `ShellContent` passes the waiting count are not yet covered by
 a test (their mutants survive); that needs an `AppController` test harness, which is blocked by AndroidKeyStore under Robolectric.
 The routing itself rests on `PermissionFlow.refusalCard`, which is covered.
+
+**D435. Easy by default: screenshots of Engram are allowed, and only the backup words are never captured.** Owner decision,
+2026-12-22 ("easy by default"; first of two parts, the app lock follows on its own). Supersedes D100's screenshots of the shown
+words and D101's secure approval screens; confirms D261's default.
+- **The default stays off.** "Hide Engram in screenshots and recent apps" was already off for a person who never used the switch
+  (D261, `AppPrefs.HIDE_DEFAULT`), and deleting the memory already put it back to that default without writing a value. Both are
+  kept and now cite this decision; a choice the person made, on or off, is kept.
+- **The backup words are never captured, whatever the switch says** (`secureFor(hide, wordsShown, typingWords) = hide ||
+  wordsShown || typingWords`). The window is secure while the Backup screen shows the words (before, D100 lifted `FLAG_SECURE`
+  then, so people could screenshot them) and, as before, while any field where they or the export phrase are typed is on screen
+  (restore, recovery, the 0.1.0 words, the export phrase). The Backup screen now says screenshots of the words are blocked and
+  offers writing them down or Copy. The screenshot watcher still skips screenshots taken while the words were shown, in case a phone
+  ignores the flag, and the recents picture stays blank (Android 13+ also `setRecentsScreenshotEnabled(false)`).
+- **The approval of another app follows the switch.** `LinkApprovalActivity` set `FLAG_SECURE` always; it shows no memory and no
+  words, so it now follows the switch live, like the quick note (`secureWhileHiding`). So does the confirmation of a waiting
+  request in Apps and AIs (its dialog inherits the window's flag instead of forcing it). What protects them from the asking app is
+  unchanged and does not depend on the switch: touches are ignored while another window covers them, overlay windows are hidden on
+  Android 12+, and the caller is the one Android names. Recording the screen needs the person's consent in Android's own dialog.
+- **The switch still hides everything else, app-wide and live**, for anyone who wants the old behaviour.
+No permission, manifest, schema, crypto, lock, first-run or key change. Tests: `ScreenSecurityTest` (the default allows
+screenshots; the words shown or typed are secure with the switch off and on; the switch hides everything else and is kept; a
+window without words follows the switch live and starts secure when it is on; which window uses which rule, read from the code,
+since the activities need the Keystore to start under Robolectric) and `LinkApprovalInstrumentedTest.screenshotsFollowTheSwitch`
+(on a phone). docs/threat-model.md ("Backup words", "Screens") is updated.
+

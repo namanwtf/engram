@@ -89,12 +89,12 @@ document is written before the code it constrains. If the code and this text dis
   after a tap (D20). **Anyone who has the unlocked phone and passes its screen lock can read them**, and with them open a copy of the
   memory anywhere (an export, or `mk.rec` from a copy of the data directory): before 0.2.0 nobody could, the owner included. A root
   process running as Engram's UID while the memory is open could read them as it can read everything else (see "What root can and
-  cannot do"). While the words are on screen, screenshots are allowed (the person may want one); a screenshot is then a copy of the
-  words in the gallery and, if it syncs, in a cloud. Engram itself never files it: the screenshot watcher skips every screenshot taken
-  while the words were shown or within 30 seconds after (times only are recorded, in memory and in plain preferences). Pausing the app
-  hides the words and makes the window secure on that pause, so the recents picture is blank on every Android version. **Screen
-  recording, casting and accessibility services can read the words while they are shown**: the screen allows capture then, and an
-  accessibility service the person has enabled reads the screen's text whatever FLAG_SECURE says. Copy puts them on the clipboard
+  cannot do"). While the words are on screen the window is secure whatever the screenshot setting (D435; before it, D100 allowed
+  screenshots then), so screenshots, screen recording and casting show nothing, and no copy of the words lands in the gallery or a
+  cloud. The screenshot watcher still skips every screenshot taken while the words were shown or within 30 seconds after (times only
+  are recorded, in memory and in plain preferences), in case a phone ignores the flag. Pausing the app hides the words, so the recents
+  picture is blank on every Android version. **Accessibility services can read the words while they are shown**: an accessibility
+  service the person has enabled reads the screen's text whatever FLAG_SECURE says. Copy puts them on the clipboard
   marked sensitive on every version (Android 13+ hides it from the preview; keyboards that honour the extra keep it out of their
   suggestions) and clears the clipboard after 60 seconds only if it still holds Engram's clip; in the background Android does not let
   Engram look, so the clearing waits until Engram is in front again. A clipboard manager or keyboard app may already have kept a copy,
@@ -843,10 +843,14 @@ battery cost (expected to be near zero; not measured).
 "Hide Engram in screenshots and recent apps" is off by default (D261, which replaces D101's "on", so the person can take a
 screenshot of Engram to share). Off, screenshots, screen recordings and the recents thumbnail show whatever Engram shows, memories
 included: another app that records the screen with the person's consent, a screenshot synced to a cloud, or someone glancing at the
-recent apps sees them. Turned on, the main screen and the quick note over the lock screen set `FLAG_SECURE`, which blanks all three. That is the
-person's choice, and the switch says both. A choice made before D261, on or off, is kept. Whatever the switch says, the
-approval of another app (LinkApprovalActivity) and every field where the backup words are typed stay secure; the Backup screen allows
-screenshots while the words are shown (D100), and the screenshot watcher never files one taken then (see "Backup words").
+recent apps sees them. Turned on, the main screen, the quick note over the lock screen and the approval of another app set
+`FLAG_SECURE`, which blanks all three. That is the person's choice, and the switch says both. A choice made before D261, on or off, is
+kept. Whatever the switch says, the backup words are never captured (D435): the window is secure while the Backup screen shows them
+and while any field where they or the export phrase are typed is on screen, and the screenshot watcher never files one taken then
+(see "Backup words"). Since D435 the approval of another app (LinkApprovalActivity, and the confirmation in Apps and AIs) follows the
+switch: it shows no memory and no words, and what protects it from the asking app is kept whatever the switch says (touches are
+ignored while another window covers it, overlay windows are hidden on Android 12+, and the caller comes from Android, not the intent).
+An app that records the screen needs the person's consent through Android's own dialog first.
 The capture pill is drawn inside the main window (or the quick note's own window), so it takes `FLAG_SECURE` from it directly. The dialogs of the content pages are miuix windows (D212, D217), made with the default secure policy, so they
 take `FLAG_SECURE` from the activity as Material's sheet and dialogs did; this was read in miuix's code, not seen on a phone. The same
 holds for the dialogs redrawn last (D241 to D243): the questions before a source is switched on, the reply draft and the

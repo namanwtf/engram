@@ -121,8 +121,8 @@ fun BackupScreen(models: SessionModels, onBack: (() -> Unit)?) {
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { model.hide() }
     val shown = view is BackupView.Shown
     DisposableEffect(shown) {
-        host.allowScreenshots(shown)
-        onDispose { host.allowScreenshots(false) }
+        host.wordsOnScreen(shown)
+        onDispose { host.wordsOnScreen(false) }
     }
     // the record the screenshot watcher reads is renewed while the words stay on screen
     LaunchedEffect(shown) {
@@ -221,7 +221,7 @@ fun BackupContent(
                             copy(Modifier.weight(1f)); saved(Modifier.weight(1f))
                         }
                         if (copied) NoteRow(stringResource(R.string.backup_copied))
-                        NoteRow(stringResource(R.string.backup_screenshot_ok))
+                        NoteRow(stringResource(R.string.backup_no_screenshot))
                         ArrowRow(title = stringResource(R.string.backup_hide), onClick = actions::hide)
                     }
                 }

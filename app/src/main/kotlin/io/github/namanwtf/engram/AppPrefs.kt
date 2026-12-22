@@ -44,8 +44,9 @@ class AppPrefs(context: Context) {
 
     /**
      * Hide Engram in screenshots and in the recent apps screen (FLAG_SECURE). Off unless the person switches it on (D261, which
-     * supersedes D101's "on"). The value is written only when the switch is used, so an install that never touched it reads the new
-     * default, and a choice the person made, on or off, is kept.
+     * supersedes D101's "on"; confirmed by the owner in D435, where FLAG_SECURE is kept whatever this says only for the backup words).
+     * The value is written only when the switch is used, so an install that never touched it reads the default, and a choice the
+     * person made, on or off, is kept.
      */
     var hideInScreenshots: Boolean
         get() = hideFrom(if (p.contains(KEY_HIDE)) p.getBoolean(KEY_HIDE, HIDE_DEFAULT) else null)
@@ -247,7 +248,7 @@ class AppPrefs(context: Context) {
             "matters_card_snoozed_until", "extra_briefs", "extra_matters", "extras_decided",
         )
 
-        /** "Hide Engram in screenshots and recent apps" for a person who never used the switch: off (D261). */
+        /** "Hide Engram in screenshots and recent apps" for a person who never used the switch: off (D261, D435). */
         const val HIDE_DEFAULT = false
 
         /** The switch from what is stored: the person's own choice when there is one (null: never used), else [HIDE_DEFAULT]. */
