@@ -64,7 +64,7 @@ class SourceSwitches(private val c: AppController) {
         val source = CaptureSource.SCREENSHOT
         if (current != null) return FlowAction.NONE
         if (SourceAccess.granted(c.app, source)) { keepScreenshotsByDefault(); return FlowAction.NONE }
-        val flow = PermissionFlow(AccessKind.RUNTIME, refusalAsMessage = true)
+        val flow = PermissionFlow.firstRunPhotos()
         current = source to flow
         stage = SourceAccess.STAGE_FIRST
         flow.start(granted = false)

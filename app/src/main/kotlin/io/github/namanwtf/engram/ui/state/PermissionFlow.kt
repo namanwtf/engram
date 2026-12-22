@@ -55,6 +55,14 @@ class PermissionFlow(val kind: AccessKind, private val refusalAsMessage: Boolean
      */
     val refusalCard: Boolean get() = step == FlowStep.DENIED && !refusalAsMessage
 
+    companion object {
+        /**
+         * The first run's photo request (D417): its refusal stays a message, not the "Try again" card (D434). The first run waits for
+         * the owner; this keeps it as it was until then, and PermissionFlowTest guards it.
+         */
+        fun firstRunPhotos() = PermissionFlow(AccessKind.RUNTIME, refusalAsMessage = true)
+    }
+
     /** The person switched the source on. Already allowed: done at once; otherwise the explanation comes first. */
     fun start(granted: Boolean): FlowStep {
         reset()

@@ -4155,7 +4155,12 @@ wire change, and no code symbol renamed.
 Not in this part (waiting for the owner, or coupled to work that waits): screenshots of Engram and "Hide Engram in screenshots",
 the first run, the lock and the backup words, the one-time "Allow Atom", and Today with Search and Add. Tests: `PlainWordsTest`,
 `DeniedCardTest` (each source's card, Try again and Not now, the all-the-time words), `PermissionFlowTest` (a refusal is a card
-with Try again, the first run's is not, refused for good is not), `VoiceHoldTest` (the microphone's card, then refused for good,
-then allowed records), `SettingsMoreTest` (five rows, every page reachable, More opens each of its pages, a waiting request on top,
-Old pictures counting) and `OriginalsTrialTest` in the new words; screenshots `settings-*`, `settings-more-*`,
-`settings-more-retention-*`, `settings-list-waiting-*` and `source-denied-photos-*`.
+with Try again; the first run's, made by `PermissionFlow.firstRunPhotos()`, is not, even after Try again; refused for good is
+not), `VoiceHoldTest` (the microphone's card, then refused for good, then allowed records), `MicPromptDialogsTest` (the
+microphone's Try again asks once and the card goes; Not now only closes it), `SettingsMoreTest` (five rows, every page reachable,
+More opens each of its pages, 2 and 1 waiting requests on top and none when nothing waits, Old pictures counting and then showing
+the trial run) and `OriginalsTrialTest` in the new words; screenshots `settings-*`, `settings-more-*`,
+`settings-more-retention-*`, `settings-list-waiting-*` and `source-denied-photos-*`. Known limit, a test-harness follow-up: how
+`SourceSwitches.publish` routes a refusal (card or message) and how `ShellContent` passes the waiting count are not yet covered by
+a test (their mutants survive); that needs an `AppController` test harness, which is blocked by AndroidKeyStore under Robolectric.
+The routing itself rests on `PermissionFlow.refusalCard`, which is covered.

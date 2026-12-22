@@ -1,6 +1,9 @@
 package io.github.namanwtf.engram.ui.settings
 
 import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -8,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.ui.screens.SettingsFakes
 import io.github.namanwtf.engram.ui.theme.EngramTheme
 import org.junit.Rule
 import org.junit.Test
@@ -57,10 +61,20 @@ class SettingsMoreTest {
 
     @Test fun aWaitingRequestBringsAppsAndAisToTheTop() {
         var opened: SettingsPage? = null
-        rule.setContent { EngramTheme(dark = false) { SettingsList(null, { opened = it }, null, waiting = 2) } }
+        var waiting by mutableIntStateOf(2)
+        rule.setContent { EngramTheme(dark = false) { SettingsList(null, { opened = it }, null, waiting = waiting) } }
         rule.onNodeWithText("2 requests are waiting for you").assertIsDisplayed()
         rule.onNodeWithText(title(SettingsPage.LINK)).performClick()
         assertEquals(SettingsPage.LINK, opened)
+        waiting = 1
+        rule.waitForIdle()
+        rule.onNodeWithText("1 request is waiting for you").assertIsDisplayed()
+        assertEquals(1, count(title(SettingsPage.LINK)))
+        // nothing waits: no such row, and Apps and AIs is only on More
+        waiting = 0
+        rule.waitForIdle()
+        assertEquals(0, rule.onAllNodesWithText("waiting for you", substring = true).fetchSemanticsNodes().size)
+        assertEquals(0, count(title(SettingsPage.LINK)))
     }
 
     @Test fun moreOpensEachOfItsPages() {
@@ -68,6 +82,13 @@ class SettingsMoreTest {
         rule.setContent { EngramTheme(dark = false) { MorePage({ opened += it }, onBack = null) } }
         for (p in MorePages) rule.onNodeWithText(title(p)).performClick()
         assertEquals(MorePages, opened)
+    }
+
+    @Test fun oldPicturesShowsTheTrialRunOnceCounted() {
+        rule.setContent { EngramTheme(dark = false) { RetentionContent(SettingsFakes.shotsOriginals.originals, onBack = null) } }
+        rule.onNodeWithText("Would free 379.4 MB, 186 pictures and recordings").assertIsDisplayed()
+        rule.onNodeWithText("Pictures and recordings take 820.0 MB now").assertIsDisplayed()
+        assertEquals(0, count(app.getString(R.string.retention_counting)))
     }
 
     @Test fun oldPicturesSaysItIsCountingUntilTheReportComes() {

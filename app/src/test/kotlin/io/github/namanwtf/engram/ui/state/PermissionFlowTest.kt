@@ -154,11 +154,16 @@ class PermissionFlowTest {
             assertNotEquals(FlowAction.NONE, f.retry(), "Try again asks once more")
             assertFalse(f.refusalCard, "asking again: the card is gone")
         }
-        val firstRun = PermissionFlow(AccessKind.RUNTIME, refusalAsMessage = true)
+        val firstRun = PermissionFlow.firstRunPhotos()
+        assertEquals(AccessKind.RUNTIME, firstRun.kind)
         firstRun.start(false); firstRun.accept()
         firstRun.onRuntimeResult(false, canAskAgain = true)
         assertEquals(FlowStep.DENIED, firstRun.step)
         assertFalse(firstRun.refusalCard, "the first run's photo request is left as it was: a message")
+        // Try again from the message's state still works the same way, and a second refusal is still no card
+        assertEquals(FlowAction.REQUEST_RUNTIME, firstRun.retry())
+        firstRun.onRuntimeResult(false, canAskAgain = true)
+        assertFalse(firstRun.refusalCard)
         val forGood = runtime()
         forGood.start(false); forGood.accept()
         forGood.onRuntimeResult(false, canAskAgain = false)

@@ -10,8 +10,8 @@ import kotlin.test.assertTrue
 /**
  * Plain words (D434): what Engram says uses words a ten-year-old knows. No word of the code ("capture", "vault", "transcript", "audit
  * log", "on-device model", "cloud model", "package", "provenance", "ingest", "OCR", "metadata", "Cosmos Link") in the English strings,
- * and no screen named the old way ("Settings, Sources"). The reading files page ("models_" strings) still names the files a person
- * downloads, so it is left out of the model words only.
+ * and no screen named the old way ("Settings, Sources"). No string is exempt. The Reading files page still names the files a person
+ * downloads (encoder, tokenizer, SHA-256): none of those words is on the list.
  */
 class PlainWordsTest {
     private val banned = listOf(
