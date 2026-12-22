@@ -6,6 +6,9 @@
   (your profile). A newer line replaces an older one without deleting it; a guess waits until you confirm it or it comes up on
   three different days; codes, passwords, card, bank and identity numbers are never kept; health, money and other sensitive
   lines never leave Engram. It is all in your encrypted backup. The page to see and correct these lines comes next.
+
+## 0.7.0 — 2026-12-22
+
 - Atom uses less battery with Engram: when it asks Engram for something Engram does not offer yet, Engram now says so in the way
   Atom understands, so Atom waits hours before it asks again instead of asking on every save.
 - For developers: the contract between Engram and Atom for step 6 is written down
