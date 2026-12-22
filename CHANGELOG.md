@@ -83,6 +83,8 @@
   by search, and apps you allowed over Cosmos Link see it next to the capture. A new switch, "Let Atom use a cloud model", off
   until you turn it on, lets Atom answer with its cloud model; a summary written there says so. Sensitive captures, calls and
   places are never sent.
+- Opening Engram no longer asks for your fingerprint or PIN. Your memory is still encrypted. To be asked each time, turn on
+  "Ask to unlock Engram" in Lock and security. Showing your backup words still asks.
 
 ## 0.6.1
 

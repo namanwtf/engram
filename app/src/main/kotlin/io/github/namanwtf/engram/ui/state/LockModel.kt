@@ -46,7 +46,10 @@ class LockModel(private val c: AppController) {
 
     fun askingEnded() { _asking.value = false }
 
-    /** The person has been checked (biometric, screen lock, or they chose to go on without one): open the memory. */
+    /**
+     * The person has been checked (biometric, screen lock, or they chose to go on without one), or "Ask to unlock Engram" is off (D436):
+     * open the memory. The key comes out of the Keystore either way.
+     */
     fun unlock() {
         if (_busy.value) return
         _busy.value = true

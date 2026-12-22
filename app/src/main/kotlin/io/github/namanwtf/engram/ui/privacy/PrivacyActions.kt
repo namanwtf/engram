@@ -32,6 +32,7 @@ interface PrivacyActions {
     fun retry() {}
     fun setLockDelay(ms: Long) {}
     fun setLockOnScreenOff(on: Boolean) {}
+    fun setAskToUnlock(on: Boolean) {}
     fun setHideInScreenshots(on: Boolean) {}
     fun lockNow() {}
 }
@@ -57,6 +58,7 @@ fun PrivacyModel.actions(): PrivacyActions = object : PrivacyActions {
     override fun retry() = m.retry()
     override fun setLockDelay(ms: Long) = m.setLockDelay(ms)
     override fun setLockOnScreenOff(on: Boolean) = m.setLockOnScreenOff(on)
+    override fun setAskToUnlock(on: Boolean) = m.setAskToUnlock(on)
     override fun setHideInScreenshots(on: Boolean) = m.setHideInScreenshots(on)
     override fun lockNow() = m.lockNow()
 }

@@ -190,11 +190,16 @@ class SettingsScreensTest(private val device: ScreensTest.Device, private val da
             aiStatus = AiStatus.Ready(SettingsFakes.atomInfo), aiActions = object : AccessAiActions {}, onOpenActivity = {})
     }
 
-    // Lock and security (D423): lock now, when it locks (the Lock page folded in), the screenshot switch; lower down the numbers and the key
+    // Lock and security (D423, D436): "Ask to unlock Engram" (off), when it locks (the Lock page folded in), the screenshot switch; lower down the numbers and the key
     @Test fun security() = shoot("settings-security", devices = ScreensTest.Device.entries) { two ->
         InSettings(SettingsPage.PRIVACY, two) {
             PrivacyPage(SettingsFakes.privacy, SettingsFakes.lock, privacyActions, onBack = if (two) null else ({}))
         }
+    }
+
+    // "Ask to unlock Engram" turned on (D436): Lock now comes back
+    @Test fun securityAsk() = shoot("settings-security-ask") {
+        PrivacyPage(SettingsFakes.privacy, SettingsFakes.lock.copy(askToUnlock = true), privacyActions, onBack = {})
     }
 
     @Test fun securityLower() = shoot("settings-security-lower", scrollTo = R.string.privacy_promise) {

@@ -146,7 +146,8 @@ private fun accessAiActions(models: SessionModels, onOpenPage: (SettingsPage) ->
 }
 
 /**
- * Lock and security (D423; Privacy and lock of D303 and D422 before): lock Engram now; when it locks after it is left, and on screen off
+ * Lock and security (D423; Privacy and lock of D303 and D422 before): "Ask to unlock Engram" (D436), and while it is on, lock Engram now;
+ * when it locks after it is left, and on screen off
  * (the Lock page folded in); whether Engram shows in screenshots and recent apps (D101); the counts that hold Engram to staying quiet;
  * and at the foot where the key is kept and the promise. The other apps and the activity log are on Apps and AIs (D422), Atom's AI on
  * AI and reading (D370).
@@ -155,8 +156,10 @@ private fun accessAiActions(models: SessionModels, onOpenPage: (SettingsPage) ->
 fun PrivacyPage(state: PrivacyState, lock: LockSettings, actions: PrivacyActions, onBack: (() -> Unit)?) {
     LazyTitlePage(title = stringResource(R.string.settings_security), onBack = onBack) {
         loadFailedItem(state.failed, actions::retry)
-        item(key = "lock-now") {
-            SettingsGroup(first = !state.failed) {
+        item(key = "ask") { AskToUnlockGroup(lock.askToUnlock, actions, first = !state.failed) }
+        // locking by hand means something only while opening asks who it is (D436)
+        if (lock.askToUnlock) item(key = "lock-now") {
+            SettingsGroup {
                 ActionRow(title = stringResource(R.string.privacy_lock_now), icon = Icons.Outlined.Lock, onClick = actions::lockNow)
             }
         }

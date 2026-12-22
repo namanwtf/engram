@@ -4164,3 +4164,29 @@ the trial run) and `OriginalsTrialTest` in the new words; screenshots `settings-
 `SourceSwitches.publish` routes a refusal (card or message) and how `ShellContent` passes the waiting count are not yet covered by
 a test (their mutants survive); that needs an `AppController` test harness, which is blocked by AndroidKeyStore under Robolectric.
 The routing itself rests on `PermissionFlow.refusalCard`, which is covered.
+
+**D436. Easy by default, part 2: opening Engram asks nothing unless the person turns "Ask to unlock Engram" on.** Owner decision,
+2026-12-22: "Yes, easy by default." A switch on Lock and security, off by default: "Your memory is always encrypted. Turn this on to
+also ask for your fingerprint or PIN each time you open Engram." It applies to a person who never used it, existing installs
+included (as D261 did for screenshots).
+- **Only the open gate.** Off, the lock screen opens the memory by itself, with no prompt (`lockStart` gives `OPEN`); "Unlock"
+  after a failure does the same. On, it asks as before (biometric or the screen lock; with no screen lock at all, D20's "Continue
+  without a lock check"). Nothing else reads it: the vault, `KeystoreWrapper`, the backup words and the lock timing do not.
+- **Encryption at rest is the same.** The master key is still wrapped by the Keystore key `engram.wrap.v1` (StrongBox or the TEE)
+  in `mk.ks` and by the backup words in `mk.rec`; the words are sealed in `words.sealed`; the database, files and inbox are
+  encrypted. No key or passphrase is added or removed anywhere: the Keystore key never required the person's check, so the prompt
+  was always Engram's own gate.
+- **Engram still locks.** After it is left (1 minute by default), when the screen turns off and when Android trims it, the keys
+  leave memory and the database closes, as before; with the switch off, opening again simply asks nothing. Background reading,
+  automatic backups made while locked and Link approvals keep working as they did.
+- **The fresh checks stay.** Showing the backup words, an export and a restore still need a check of the screen lock, whatever
+  the switch says; the approval of another app still asks for it while Engram is locked. Turning the switch off asks for the same
+  check first (a person holding the open app cannot take the gate away for later); turning it on needs nothing.
+- "Lock now" shows only while the switch is on: with it off, the memory would open again at once.
+No permission, manifest, schema, crypto or first-run change; the first run still sets up no lock and no passphrase. Tests:
+`OpenGateTest` (off opens without a prompt, on asks, a failure waits for a tap, turning off checks first, and, read from the code,
+nothing but the lock screen and Lock and security reads the switch while the backup words, export, restore and Link approval keep
+their checks), `AskToUnlockTest` (off by default and kept; on needs nothing; off needs the check with a screen lock and goes on
+without one; Lock now only while on), `VaultInstrumentedTest.withAskToUnlockOffTheMemoryIsEncryptedAndStillLocks` (on a phone),
+and `LockTimingTest` unchanged (locking after Engram is left); screenshots `settings-security-*` and `settings-security-ask-*`.
+

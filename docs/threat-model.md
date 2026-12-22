@@ -23,7 +23,8 @@ document is written before the code it constrains. If the code and this text dis
 
 1. **A thief or finder of a locked phone.** Disk is encrypted by Android; Engram adds its own layer so that unlocking the
    phone's screen is not enough to read memories without Engram's own unlock.
-2. **Someone who borrows the unlocked phone.** App lock (biometric or device PIN), auto-lock, and, when the person turns on
+2. **Someone who borrows the unlocked phone.** App lock (biometric or device PIN) when the person turns on "Ask to unlock Engram"
+   (off by default since D436, see "Opening Engram"), auto-lock, and, when the person turns on
    "Hide Engram in screenshots and recent apps" (off by default since D261), no content in the recents preview and `FLAG_SECURE`
    on screens that show memory. With it off, the recents preview shows the screen Engram was on when it was left.
 3. **Another app on the phone.** No exported component serves data without a check of the caller's UID, package and
@@ -1139,3 +1140,16 @@ rooted by its owner who knows this is fine; a phone that is rooted by an attacke
 - The model files come from third parties: we record the licence of every one and pin their SHA-256 (`docs/models.md`). Every one
   is pinned (D386): its size and SHA-256 were measured by the Models workflow from the publisher's file at a fixed revision and
   checked against the publisher's own record, and an import of any other bytes is refused; see "Imported models".
+
+## Opening Engram (D436)
+
+"Ask to unlock Engram" is off by default (the owner's "easy by default"). Off, the lock screen opens the memory without a prompt:
+the master key is unwrapped by the Keystore key, which never needed the person's check (it is device-bound, StrongBox or the TEE,
+with no user-authentication requirement). Nothing on disk changes: `mk.ks`, `mk.rec` and `words.sealed` are written as before, the
+database, the files and the inbox are encrypted as before, and Engram still locks after it is left or when the screen turns off,
+which takes the keys out of memory. What changes is who can open Engram: with it off, **anyone holding the unlocked phone can open
+the memory**, as they could open any other app on it; the phone's own screen lock is then the gate. Unchanged and not governed by
+the switch: the backup words, an export and a restore each still need a fresh check of the screen lock (`checkOwner`), and the
+approval of another app still asks for it while Engram is locked. Turning the switch off asks for the same check first, so someone
+holding the open app cannot remove the gate for later; on a phone with no screen lock at all there is nobody to ask (D20).
+

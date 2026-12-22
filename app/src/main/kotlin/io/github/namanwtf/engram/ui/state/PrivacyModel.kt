@@ -83,7 +83,12 @@ data class PrivacyState(
 )
 
 /** The lock options kept in plain preferences. */
-data class LockSettings(val delayMs: Long, val lockOnScreenOff: Boolean, val hideInScreenshots: Boolean = AppPrefs.HIDE_DEFAULT)
+data class LockSettings(
+    val delayMs: Long,
+    val lockOnScreenOff: Boolean,
+    val hideInScreenshots: Boolean = AppPrefs.HIDE_DEFAULT,
+    val askToUnlock: Boolean = AppPrefs.ASK_TO_UNLOCK_DEFAULT,
+)
 
 class PrivacyModel(private val c: AppController, private val scope: CoroutineScope) {
 
@@ -91,7 +96,7 @@ class PrivacyModel(private val c: AppController, private val scope: CoroutineSco
     val state: StateFlow<PrivacyState> = c.version.mapLatest { load() }
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), PrivacyState())
 
-    private val _lock = MutableStateFlow(LockSettings(c.prefs.lockDelayMs, c.prefs.lockOnScreenOff, c.app.hideInScreenshots.value))
+    private val _lock = MutableStateFlow(LockSettings(c.prefs.lockDelayMs, c.prefs.lockOnScreenOff, c.app.hideInScreenshots.value, c.prefs.askToUnlock))
     val lockSettings: StateFlow<LockSettings> = _lock
 
     private suspend fun load(): PrivacyState {
@@ -346,6 +351,9 @@ class PrivacyModel(private val c: AppController, private val scope: CoroutineSco
     fun setLockDelay(ms: Long) { c.prefs.lockDelayMs = ms; _lock.update { it.copy(delayMs = ms) } }
 
     fun setLockOnScreenOff(on: Boolean) { c.prefs.lockOnScreenOff = on; _lock.update { it.copy(lockOnScreenOff = on) } }
+
+    /** "Ask to unlock Engram" (D436); the screen checks the person before it turns this off. */
+    fun setAskToUnlock(on: Boolean) { c.prefs.askToUnlock = on; _lock.update { it.copy(askToUnlock = on) } }
 
     /** Settings > Privacy, "Hide Engram in screenshots and recent apps" (D101): applied at once to the open screens. */
     fun setHideInScreenshots(on: Boolean) { c.app.setHideInScreenshots(on); _lock.update { it.copy(hideInScreenshots = on) } }

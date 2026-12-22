@@ -203,6 +203,25 @@ class VaultInstrumentedTest {
         assertFalse(AppPrefs(ctx).hideInScreenshots)
     }
 
+    /**
+     * "Ask to unlock Engram" off (the default, D436) changes nothing on disk: the master key is still wrapped by the Keystore and by the
+     * backup words, the words are sealed, the database is ciphertext, and locking still takes the keys out of memory.
+     */
+    @Test fun withAskToUnlockOffTheMemoryIsEncryptedAndStillLocks() {
+        assertFalse(AppPrefs(ctx).askToUnlock)
+        val v = Vault(ctx)
+        v.create()
+        v.lock()
+        assertEquals(VaultState.LOCKED, v.state.value)
+        assertNull("the keys left memory", v.session)
+        val root = File(ctx.filesDir, "vault")
+        for (name in listOf("mk.ks", "mk.rec", "words.sealed")) assertTrue(name, File(root, name).isFile)
+        val raw = File(ctx.filesDir, "engram.db").readBytes()
+        assertFalse("header must not be plain SQLite", String(raw.copyOf(15), Charsets.ISO_8859_1) == "SQLite format 3")
+        v.unlock() // through the Keystore, as the lock screen does with no prompt
+        assertEquals(VaultState.UNLOCKED, v.state.value)
+    }
+
     @Test fun purgeInboxRemovesWaitingEnvelopesBySource() {
         val v = Vault(ctx)
         v.create()

@@ -1,6 +1,7 @@
 package io.github.namanwtf.engram
 
 import android.content.Context
+import androidx.core.content.edit
 
 /** Settings that are not secrets (plain SharedPreferences): lock behaviour and which onboarding steps are done. */
 class AppPrefs(context: Context) {
@@ -10,6 +11,14 @@ class AppPrefs(context: Context) {
     var lockDelayMs: Long
         get() = p.getLong("lock_delay_ms", 60_000L)
         set(v) { p.edit().putLong("lock_delay_ms", v).apply() }
+
+    /**
+     * "Ask to unlock Engram" (D436): whether opening Engram asks for the fingerprint or the screen lock. Off unless the person turns
+     * it on; it governs only that gate (see [io.github.namanwtf.engram.ui.lock.lockStart]).
+     */
+    var askToUnlock: Boolean
+        get() = p.getBoolean(KEY_ASK_TO_UNLOCK, ASK_TO_UNLOCK_DEFAULT)
+        set(v) { p.edit { putBoolean(KEY_ASK_TO_UNLOCK, v) } }
 
     var lockOnScreenOff: Boolean
         get() = p.getBoolean("lock_on_screen_off", true)
@@ -249,6 +258,10 @@ class AppPrefs(context: Context) {
 
         /** "Hide Engram in screenshots and recent apps" for a person who never used the switch: off (D261). */
         const val HIDE_DEFAULT = false
+
+        /** "Ask to unlock Engram" for a person who never used the switch: off, easy by default (D436). */
+        const val ASK_TO_UNLOCK_DEFAULT = false
+        private const val KEY_ASK_TO_UNLOCK = "ask_to_unlock"
 
         /** The switch from what is stored: the person's own choice when there is one (null: never used), else [HIDE_DEFAULT]. */
         fun hideFrom(stored: Boolean?): Boolean = stored ?: HIDE_DEFAULT

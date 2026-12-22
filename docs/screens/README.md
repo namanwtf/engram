@@ -55,7 +55,8 @@ the page should show under a band. The clock is fixed (Friday 11 December 2026, 
 | Settings, Sources on a new memory: every source off, nothing stopped, nothing waiting | `settings-sources-empty-*` |
 | Settings, Sources at the largest font size (200 %, phone only) | `settings-sources-font-200-*` |
 | Settings, More, Old pictures and recordings: the trial run of the retention of originals with the default rule; nothing is deleted (D427, on More since D434; phone only) | `settings-more-retention-*` |
-| Settings, Lock and security (D423): lock now, when it locks (the Lock page folded in), hide in screenshots | `settings-security-*` |
+| Settings, Lock and security (D423, D436): "Ask to unlock Engram" (off), when it locks (the Lock page folded in), hide in screenshots | `settings-security-*` |
+| Settings, Lock and security with "Ask to unlock Engram" on: Lock now comes back (D436; phone only) | `settings-security-ask-*` |
 | Settings, Lock and security lower down: the quiet numbers, where the key is kept, the promise (phone only) | `settings-security-lower-*` |
 | Settings, Apps and AIs (D422): a request waiting, an app allowed with its switches, how much it read, Cut off this app | `settings-access-*` |
 | Settings, Apps and AIs lower down: Atom's AI with its switches, the newest reads and Full activity log (phone only) | `settings-access-lower-*` |

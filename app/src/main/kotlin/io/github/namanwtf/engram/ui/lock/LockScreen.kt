@@ -27,8 +27,9 @@ import io.github.namanwtf.engram.ui.state.UnlockProblem
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * Nothing of the memory is on this screen. The system prompt opens by itself; the one "Unlock" button shows only once the person has
- * closed the prompt (or it could not be shown).
+ * Nothing of the memory is on this screen. With "Ask to unlock Engram" off (the default, D436) it opens the memory by itself, without a
+ * prompt, and "Unlock" (after a failure) does the same. On, the system prompt opens by itself; the one "Unlock" button shows only once
+ * the person has closed the prompt (or it could not be shown).
  */
 @Composable
 fun LockScreen(activity: FragmentActivity, controller: AppController, model: LockModel) {
@@ -58,21 +59,31 @@ fun LockScreen(activity: FragmentActivity, controller: AppController, model: Loc
     val promptTitle = stringResource(R.string.prompt_title)
     val promptSubtitle = stringResource(R.string.prompt_subtitle)
 
+    // read each time the lock screen appears (D436)
+    val askToUnlock = remember { controller.prefs.askToUnlock }
+
     fun ask() { model.clearAuthProblem(); model.askingStarted(); auth.authenticate(promptTitle, promptSubtitle) }
 
     LaunchedEffect(Unit) {
-        if (!model.autoPrompted && availability == AuthAvailability.READY) { model.autoPrompted = true; ask() }
+        val start = lockStart(askToUnlock, firstTime = !model.autoPrompted, availability = availability)
+        model.autoPrompted = true
+        when (start) {
+            LockStart.OPEN -> model.unlock()
+            LockStart.PROMPT -> ask()
+            LockStart.WAIT -> Unit
+        }
     }
 
     LockContent(
-        noScreenLock = availability == AuthAvailability.NO_SCREEN_LOCK,
+        // with "Ask to unlock" off there is nobody to ask anyway: "Unlock" opens
+        noScreenLock = askToUnlock && availability == AuthAvailability.NO_SCREEN_LOCK,
         asking = asking,
         busy = busy,
         waiting = waiting,
         failed = problem == UnlockProblem.FAILED,
         noSpace = problem == UnlockProblem.NO_SPACE,
         authProblem = authProblem,
-        onUnlock = ::ask,
+        onUnlock = { if (askToUnlock) ask() else model.unlock() },
         // the one case with nobody to ask: the phone has no screen lock at all. Checked again here, at the moment of the tap (D20).
         onContinueWithoutLock = { if (auth.availability() == AuthAvailability.NO_SCREEN_LOCK) model.unlock() },
         onUseWords = model::openRecovery,

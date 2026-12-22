@@ -240,6 +240,10 @@
     <string name="lock_delay_5m">After 5 minutes</string>
     <string name="lock_delay_15m">After 15 minutes</string>
     <string name="lock_screen_off">Lock when the screen turns off</string>
+    <!-- the app-open gate (D436): off by default -->
+    <string name="lock_ask">Ask to unlock Engram</string>
+    <string name="lock_ask_body">Your memory is always encrypted. Turn this on to also ask for your fingerprint or PIN each time you open Engram.</string>
+    <string name="lock_ask_off_prompt">Stop asking to unlock Engram</string>
     <string name="forget_body">To forget one memory or one person, open it and choose Forget. Here you can forget a whole source, the days you choose, or everything.</string>
     <string name="forget_source">Forget everything of one kind</string>
     <string name="forget_source_title">Forget everything from %1$s?</string>
