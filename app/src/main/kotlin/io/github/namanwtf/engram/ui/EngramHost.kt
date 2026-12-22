@@ -25,10 +25,10 @@ interface EngramHost {
     fun pickPicture()
 
     /**
-     * The backup words are on screen (D100): screenshots are allowed while [allow] is true, whatever the setting of D101. The recents
-     * thumbnail stays blank on Android 13+.
+     * The backup words are on screen (D100) while [shown]: the window is secure meanwhile, whatever the screenshot setting (D435), and
+     * the recents thumbnail stays blank.
      */
-    fun allowScreenshots(allow: Boolean)
+    fun wordsOnScreen(shown: Boolean)
 
     /** A field for typing the backup words is on screen (restore, recovery): the window is secure while [typing], whatever the setting. */
     fun typingWords(typing: Boolean)
@@ -40,7 +40,7 @@ object NoHost : EngramHost {
     override fun perform(source: CaptureSource, action: FlowAction) = Unit
     override fun pickModelFile(modelId: String) = Unit
     override fun pickPicture() = Unit
-    override fun allowScreenshots(allow: Boolean) = Unit
+    override fun wordsOnScreen(shown: Boolean) = Unit
     override fun typingWords(typing: Boolean) = Unit
 }
 

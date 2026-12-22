@@ -61,7 +61,7 @@
     <string name="backup_hide">Hide words</string>
     <string name="backup_saved">I saved them</string>
     <string name="backup_copied">Copied. The clipboard is cleared in a minute.</string>
-    <string name="backup_screenshot_ok">You can take a screenshot of this screen. Keep it somewhere private.</string>
+    <string name="backup_no_screenshot">Screenshots of these words are blocked, to keep them safe. Write them down or tap Copy, and keep them somewhere private.</string>
     <string name="backup_none">Engram did not keep this memory\'s backup words: it was set up with an older version. If you wrote them down then, type them here to keep them. If you no longer have them, make new ones.</string>
     <string name="backup_type">Type your words to keep them</string>
     <string name="backup_type_title">Type your backup words</string>

@@ -34,7 +34,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.lifecycleScope
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.ItemKind
@@ -46,6 +45,7 @@ import io.github.namanwtf.engram.ui.capture.CapturePillContent
 import io.github.namanwtf.engram.ui.capture.MicPromptDialogs
 import io.github.namanwtf.engram.ui.capture.PillScrim
 import io.github.namanwtf.engram.ui.common.decodePicture
+import io.github.namanwtf.engram.ui.common.secureWhileHiding
 import io.github.namanwtf.engram.voice.MicSource
 import io.github.namanwtf.engram.voice.VoiceNotes
 import kotlinx.coroutines.Dispatchers
@@ -78,14 +78,8 @@ class QuickCaptureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         @Suppress("DEPRECATION") window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
-        if (engram.hideInScreenshots.value) window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
-        // while "Hide Engram in screenshots and recent apps" is on (D101), nothing typed here shows up in screenshots or the recents preview
-        lifecycleScope.launch {
-            engram.hideInScreenshots.collect { hide ->
-                if (hide) window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
-                else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            }
-        }
+        // while "Hide Engram in screenshots and recent apps" is on (D101, D261), nothing typed here shows up in screenshots or the recents preview
+        secureWhileHiding(engram.hideInScreenshots)
         val attachTo = read(intent)
         val first = model.voice(this, actor)
         if (attachTo != null) adopt(attachTo, intent.getLongExtra(EXTRA_SHOT, -1L))

@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
-import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -29,6 +28,7 @@ import io.github.namanwtf.engram.core.link.LinkConsents
 import io.github.namanwtf.engram.core.link.LinkDisplay
 import io.github.namanwtf.engram.core.link.PinnedStanding
 import io.github.namanwtf.engram.engram
+import io.github.namanwtf.engram.ui.common.secureWhileHiding
 import io.github.namanwtf.engram.ui.lock.allowCovered
 import io.github.namanwtf.engram.ui.lock.rememberGatedAuth
 import io.github.namanwtf.engram.ui.lock.AuthOutcome
@@ -44,8 +44,10 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * Who is asking is not taken from the intent: it is [getCallingPackage], which the system fills in only for `startActivityForResult`
  * and which another app cannot forge. Without it there is nothing to approve. The screen shows the package and its certificate, since
  * a label is whatever the app calls itself (it is shown cut to one line, without control or direction-changing characters), and the
- * whole certificate digest, not part of it. It draws nothing from the memory, is secure against screenshots, ignores touches while
- * another window is on top of it (tapjacking), and does not remember its answer in saved state.
+ * whole certificate digest, not part of it. It draws nothing from the memory and shows no backup words, so it follows "Hide Engram in
+ * screenshots and recent apps" like every other screen (D435; secure against screenshots only while that is on). It ignores touches
+ * while another window is on top of it (tapjacking) and hides overlay windows, whatever the setting, and does not remember its answer
+ * in saved state.
  *
  * An app that has the package name of a pinned Cosmos app but not its key is an impersonator: it is told no, and the user is not asked.
  * An app the user already refused for this class is not shown the screen again: it finishes with RESULT_CANCELED and no UI (the user
@@ -62,7 +64,7 @@ class LinkApprovalActivity : FragmentActivity() {
     private var impersonates: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        secureWhileHiding(engram.hideInScreenshots) // before anything is drawn
         super.onCreate(null) // nothing from an earlier instance
         if (Build.VERSION.SDK_INT >= 31) runCatching { window.setHideOverlayWindows(true) }
         window.decorView.filterTouchesWhenObscured = true

@@ -23,7 +23,7 @@ fun HardenDialogWindow() {
     SideEffect { (view.parent as? DialogWindowProvider)?.window?.hardenAgainstOverlays() }
 }
 
-/** Always blank in screenshots and recordings, whatever the screenshot setting (the approval of another app, D101). */
+/** Always blank in screenshots and recordings, whatever the screenshot setting: a dialog where the backup words are typed (D106, D435). */
 val SecureDialog = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn)
 
 /** While this is in the composition the window is secure, whatever the screenshot setting: a field for typing the backup words (D106). */

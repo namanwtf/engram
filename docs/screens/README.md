@@ -46,7 +46,7 @@ the page should show under a band. The clock is fixed (Friday 11 December 2026, 
 | Settings: five rows under the monogram (What Engram keeps, Backup, Lock and security, Forget, More; D434), opened from the gear on Memory | `settings-*` |
 | Settings while an app's request waits for an answer: Apps and AIs on top, with how many wait (D434; phone only) | `settings-list-waiting-*` |
 | Settings, More (D434): Apps and AIs, Activity log, AI and reading, Calls and places, Old pictures and recordings, Keep Engram running, About | `settings-more-*` |
-| Settings, Backup: the backup words shown | `backup-words-*` |
+| Settings, Backup: the backup words shown; screenshots of them are blocked (D435), so the screen offers writing them down or Copy | `backup-words-*` |
 | Settings, Backup for a memory set up with 0.1.0 (phone only) | `backup-from-0.1.0-*` |
 | Lock | `lock-*` |
 | Settings, What Engram keeps (called Sources until D434; D422): what the phone stopped on top (the screenshots' watcher), then the switches, one notification source lost its access | `settings-sources-*` |
