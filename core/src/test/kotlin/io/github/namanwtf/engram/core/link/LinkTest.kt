@@ -10,9 +10,11 @@ import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.store.MemoryStore
 import io.github.namanwtf.engram.core.store.StoreFixture
 import io.github.namanwtf.engram.core.store.StubExtractor
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -20,6 +22,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -72,11 +75,52 @@ class LinkTest {
         assertEquals(-32700, code("{not json"))
         assertEquals(-32600, code("[1,2]"))
         assertEquals(-32601, code("""{"jsonrpc":"2.0","id":1,"method":"nope"}"""))
-        assertEquals(-32602, code("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"memory.nope","arguments":{}}}"""))
+        assertEquals(-32601, code("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"memory.nope","arguments":{}}}"""))
         assertEquals(-32602, code("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"v":1,"name":"memory.get","arguments":{}}}"""))
         // unknown fields are ignored
         assertTrue(handler.handle("""{"jsonrpc":"2.0","id":7,"method":"initialize","params":{"v":1,"future":true}}""", valence).contains("\"id\":7"))
         assertEquals(-32600, code("x".repeat(300_000)))
+    }
+
+    /** D438: a tool Engram does not offer is -32601 `unknown_tool`, locked or not; a tool it serves, with bad arguments, stays -32602. */
+    @Test fun anUnknownToolIsNotOfferedAndBadArgumentsStayInvalidParams() {
+        setUp()
+        fun error(req: String, caller: Caller = valence) = Json.parseToJsonElement(handler.handle(req, caller)).jsonObject["error"]!!.jsonObject
+        fun callOf(name: String, args: String = "{}") = """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"v":1,"name":"$name","arguments":$args}}"""
+
+        val unknown = error(callOf("memory.remember", """{"text":"likes tea"}"""))
+        assertEquals(-32601, unknown["code"]!!.jsonPrimitive.int)
+        assertEquals(1, unknown["data"]!!.jsonObject["v"]!!.jsonPrimitive.int)
+        assertEquals("unknown_tool", unknown["data"]!!.jsonObject["name"]!!.jsonPrimitive.content)
+        val e = assertFailsWith<LinkException> { client(valence).call("memory.nope") }
+        assertEquals(-32601, e.code); assertEquals("unknown_tool", e.name)
+        // an unknown method keeps its own name
+        assertEquals("method_not_found", error("""{"jsonrpc":"2.0","id":1,"method":"nope"}""")["data"]!!.jsonObject["name"]!!.jsonPrimitive.content)
+        // an app that may read nothing learns no more than tools/list tells anyone
+        assertEquals(-32601, error(callOf("memory.nope"), stranger)["code"]!!.jsonPrimitive.int)
+
+        // served tools with bad arguments: still invalid params
+        for (req in listOf(callOf("memory.get"), callOf("memory.search", """{"query":"${"x".repeat(LinkHandler.MAX_QUERY_CHARS + 1)}"}"""), callOf("memory.capture", """{"text":"   "}"""))) {
+            val bad = error(req)
+            assertEquals(-32602, bad["code"]!!.jsonPrimitive.int, req)
+            assertEquals("invalid_params", bad["data"]!!.jsonObject["name"]!!.jsonPrimitive.content, req)
+        }
+        // a missing tool name is a bad argument too, not an unknown tool
+        assertEquals(-32602, error("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"v":1,"arguments":{}}}""")["code"]!!.jsonPrimitive.int)
+
+        // what tools/list offers is exactly what is served: none of its names is unknown
+        assertEquals(client(stranger).tools().toSet(), LinkHandler.TOOL_NAMES)
+        for (name in LinkHandler.TOOL_NAMES) {
+            val answer = Json.parseToJsonElement(handler.handle(callOf(name), valence)).jsonObject
+            val code = answer["error"]?.jsonObject?.get("code")?.jsonPrimitive?.int
+            assertNotEquals(-32601, code, name)
+            assertTrue(code != null || answer["result"] != null, name)
+        }
+
+        // locked: an unknown tool is still not offered, a served one is locked
+        host.store = null
+        assertEquals(-32601, error(callOf("memory.remember", """{"text":"likes tea"}"""))["code"]!!.jsonPrimitive.int)
+        assertEquals(-32001, error(callOf("memory.search", """{"query":"tea"}"""))["code"]!!.jsonPrimitive.int)
     }
 
     @Test fun strangerNeedsApprovalThenGrantThenRevoke() {

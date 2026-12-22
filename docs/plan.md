@@ -272,6 +272,8 @@ The "no network permission" rule (threat model, "Who we defend against" item 5; 
    [spec/cosmos-link-v1-memory.md](../spec/cosmos-link-v1-memory.md). It covers the memory calls Engram will serve to Atom,
    the skill copies, the worker calls Engram makes to Atom on a nudge, the Signal and the sensitive classes, and the
    requirements both apps keep. It was checked against Atom's code. No app code yet: the build order waits for the owner.
+   **D438** answers a tool Engram does not offer with `-32601` `unknown_tool` (section 1 of that addendum), so Atom's current
+   build waits 6 hours instead of asking again on every save.
 7. **Encrypted sync and the computer companion** serving memory to desktop AIs; then the connector for web and phone AIs.
 
 Decisions this replaces, to be rewritten as each step lands: D10, D11, D12, D102, D103, D104, D120, D121, D123, D160 to D169,

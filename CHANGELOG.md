@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Atom uses less battery with Engram: when it asks Engram for something Engram does not offer yet, Engram now says so in the way
+  Atom understands, so Atom waits hours before it asks again instead of asking on every save.
 - For developers: the contract between Engram and Atom for step 6 is written down
   ([spec/cosmos-link-v1-memory.md](spec/cosmos-link-v1-memory.md)). Nothing in the app changes yet.
 - You can take screenshots of every Engram screen, including an app asking to use your memory. Your backup words are the

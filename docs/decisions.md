@@ -4291,3 +4291,23 @@ crypto change: nothing is built until the build order is confirmed.
   copies and nudges (a schema change); the new `skills` class and its pin for Atom, and per-class approval for `include`
   (consent changes); `POST_NOTIFICATIONS` for nudges, and `WRITE_CALENDAR` if the calendar is ever written (manifest changes;
   the latter also replaces D28). Calls and places stay on the phone (D142).
+
+**D438. A tool Engram does not offer is `-32601` `unknown_tool`, not `-32602`.** Standalone, ahead of step 6's build order
+(D437). Atom's current build waits 6 hours before it asks again only when a tool answers `-32601`, so against Engram's old
+`-32602` "unknown tool" it asked for `memory.remember`, `memory.import`, `memory.changes` and the skill copies again on every
+save and every refresh: a bind and a call each time, for nothing.
+- `LinkHandler` checks the tool name against `TOOL_NAMES` (exactly what `tools/list` lists) before it looks at the lock or the
+  grants, and answers an unknown name with `-32601`, `error.data` `{"v":1,"name":"unknown_tool"}`. Before the lock, because a
+  locked Engram offers the same tools and Atom writes in the background while Engram is usually locked; before the grants,
+  because `tools/list` already tells anyone the names, so an app that may read nothing learns nothing more.
+- Everything else stays `-32602 invalid_params`: a tool Engram serves called with bad arguments (a missing id, a query over
+  1 000 characters, an empty capture, a forged cursor), and a `tools/call` with no tool name. An unknown method stays
+  `-32601 method_not_found`.
+- The addendum's section 1 also says what Atom asked: `retryAfterMs` is in milliseconds, and Engram sends at most 900 000 (15
+  minutes), the value a caller assumes when it is absent.
+Link protocol logic only: no manifest, permission, schema, consent or crypto change. Tests: `LinkTest.protocolErrors` (an
+unknown tool is `-32601`, `memory.get` with no id stays `-32602`) and
+`LinkTest.anUnknownToolIsNotOfferedAndBadArgumentsStayInvalidParams` (the wire's `data.name`, through the raw JSON and through
+the sample client; an app with no grant gets the same; three served tools with bad arguments and a missing name stay
+`-32602 invalid_params`; `TOOL_NAMES` equals `tools/list` and none of its names is unknown; while locked, an unknown tool is
+still `-32601` and a served one is `-32001`).

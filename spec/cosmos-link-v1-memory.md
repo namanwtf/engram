@@ -21,9 +21,10 @@ is the caller. In section 5 Atom is the provider and Engram is the caller.
   `"v":1` and sits in `structuredContent`. Unknown fields are ignored by both sides. The one exception to the copy in
   `content[0].text` is `memory.skills` (section 4).
 - **Is a tool offered?** The caller reads `tools/list` after `initialize`. A tool that is not listed is not offered. A provider
-  answers a `tools/call` for a tool it does not offer with `-32601`, `data:{"v":1,"name":"unknown_tool"}`. **(Engram)** Engram's
-  current `LinkHandler` answers `-32602` "unknown tool" and Atom's `CosmosAi` answers `-32602` "Unknown tool.". Both change to
-  `-32601` when they build this addendum. A caller treats either answer to a tool missing from `tools/list` as "not offered".
+  answers a `tools/call` for a tool it does not offer with `-32601`, `data:{"v":1,"name":"unknown_tool"}`, whether it is locked
+  or not. **(Engram)** Engram does so since D438: before, it answered `-32602` "unknown tool". Atom's `CosmosAi` still answers
+  `-32602` "Unknown tool." and changes to `-32601` when it builds this addendum. A caller treats either answer to a tool missing
+  from `tools/list` as "not offered".
 - **Ids** are opaque strings of at most 200 characters from `A-Z a-z 0-9 _ : . -`. The prefix says what the id names: `f_`
   fact, `t_` to-do, `s_` session, `sg_` signal, `r_` routine, `n_` nudge, `p_` person link, `q_` queued write. Item ids (`01J...`) are those of the base contract.
   Skill ids are the caller's own.
@@ -39,7 +40,8 @@ is the caller. In section 5 Atom is the provider and Engram is the caller.
   of their normal result, and are applied in order at the next unlock. A caller counts `queued` as delivered. The inbox holds
   at most 500 writes or 4 MB per caller. Past that, the answer is `-32006 busy` with `data.retryAfterMs`.
 - **`-32006 busy`** always carries `data:{"v":1,"name":"busy","retryAfterMs":<ms>}`. The caller waits at least that long
-  before it asks again, and never retries in a loop. If `retryAfterMs` is missing, it waits 15 minutes.
+  before it asks again, and never retries in a loop. If `retryAfterMs` is missing, it waits 15 minutes. `retryAfterMs` is in
+  milliseconds; Engram sends at most 900000 (15 minutes), the same value a caller assumes when it is absent.
 - **Battery.** Base section 6 holds. No tool here makes the provider do background work for the caller. Engram calls Atom
   (section 5) only for something the person did or is about to see. It never polls Atom.
 
@@ -594,9 +596,9 @@ Each point is what the shapes above assume.
    `taskId` for an `id` it already started (5.3, 6.9).
 4. **`-32006` without `retryAfterMs`.** `CosmosAi.rateLimited()` and `busy()` carry no `data.retryAfterMs`. Engram copes (15
    minutes), but the field is part of this contract.
-5. **Unknown tool `-32602`.** Atom (and Engram) answer `-32602` for a tool they do not offer. Atom's `EngramMemoryLink` waits 6
-   hours only on `-32601`, so against today's Engram it asks again on every save and on every refresh. Both change to
-   `-32601` (section 1).
+5. **Unknown tool `-32602`.** Atom answers `-32602` for a tool it does not offer, and changes to `-32601` (section 1). Engram
+   answered `-32602` too until D438. Atom's `EngramMemoryLink` waits 6 hours only on `-32601`, so against an Engram before D438
+   it asked again on every save and on every refresh.
 6. **`memory.remember`** sends no `origin` (read as `extracted`) and no `type` (read as `fact`). That is fine. Atom stops
    on the first failed fact. A `refused` fact is a normal result and does not stop it.
 7. **`memory.session`** sends no `workId`. For a task started by `agent.act`, it should send the act's `id`, so that Engram

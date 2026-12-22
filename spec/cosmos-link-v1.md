@@ -76,6 +76,9 @@ JSON-RPC errors: `-32700` parse, `-32600` invalid request, `-32601` unknown meth
 | -32005 | `not_found` | Unknown id or uri, or an archived item. |
 | -32006 | `busy` | **(Engram)** Try again later: the caller already has a search or card list running (one at a time per caller), or has 20 requests waiting for the user's tap. |
 
+**(Engram, D438)** A `tools/call` naming a tool Engram does not offer is `-32601` with `data.name` `unknown_tool`, locked or not;
+`-32602` stays for a tool it serves called with bad arguments, and for a call with no tool name.
+
 **(Engram)** `-32602 invalid_params` also covers a `query` over 1 000 characters and any cursor that was not made by this provider, for this
 caller and these arguments, in this process.
 

@@ -93,6 +93,14 @@ class LinkHandler(
 
     private fun invalidParams(message: String) = RpcError(-32602, "invalid_params", message)
 
+    /**
+     * A tool Engram does not offer (D438, spec/cosmos-link-v1-memory.md section 1): `-32601` with `data.name` `unknown_tool`, not
+     * `-32602`, so a caller can tell "not offered" from "bad arguments" and wait hours before it asks again. It is answered before the
+     * lock is looked at: a locked Engram offers the same tools, so a caller in the background learns this at once, not at its next
+     * unlocked call.
+     */
+    private fun unknownTool() = RpcError(-32601, "unknown_tool", "unknown tool")
+
     fun handle(request: String, caller: Caller): String {
         var id: JsonElement = JsonNull
         try {
@@ -241,6 +249,7 @@ class LinkHandler(
 
     private fun call(rpcId: JsonElement, params: JsonObject, caller: Caller): JsonObject {
         val name = (params["name"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: throw invalidParams("missing tool name")
+        if (name !in TOOL_NAMES) throw unknownTool()
         val args = (params["arguments"] as? JsonObject) ?: JsonObject(emptyMap())
         val store = host.store()
         val grants = grantsOf(caller, store)
@@ -254,7 +263,7 @@ class LinkHandler(
                     "memory.forget" -> forget(args, caller, grants, store)
                     "cards.list" -> heavy(caller) { cardsList(rpcId, args, caller, grants, store) }
                     "cards.act" -> cardsAct(args, caller, grants, store)
-                    else -> throw invalidParams("unknown tool")
+                    else -> throw IllegalStateException("$name is offered but not served")
                 }
             }
         }
@@ -529,6 +538,8 @@ class LinkHandler(
     private fun JsonObject.list(k: String): List<String> = (this[k] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.contentOrNull }?.take(MAX_LIST) ?: emptyList()
 
     companion object {
+        /** The tools Engram serves, as `tools/list` lists them; any other name is [unknownTool]. */
+        val TOOL_NAMES: Set<String> = setOf("memory.capture", "memory.search", "memory.get", "memory.forget", "cards.list", "cards.act")
         const val MAX_BYTES = 262_144
         /** Target for one response: a Binder transaction buffer is about 1 MB per process and a Java string is two bytes per char in a Parcel. */
         const val TARGET_BYTES = 200_000
