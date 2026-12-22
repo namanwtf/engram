@@ -139,7 +139,8 @@ From the audit of the code at 5405fc1:
   question counts as "Don't ask".
 - **Easy by default, part 1: screenshots (D435, 2026-12-22).** As built: screenshots of Engram allowed by default (as since D261);
   the window is secure only while the backup words are shown or typed, or when the person turns hiding on; the approval of another
-  app follows the switch. The optional app lock is part 2.
+  app follows the switch. The optional app lock is part 2. Tests guard the wiring itself: the main window's rule on a real window,
+  the Backup page telling it, and the copied words on the clipboard (sensitive, cleared after a minute).
 - **Usability, part 1 (D434, 2026-12-21).** Owner priority, ahead of step 6. As built: plain words in every English string (no
   word of the code, empty lists say what to do next), a small card with Try again when Android's dialog is refused, and Settings
   cut to five rows with everything else on More. The first run, the lock, screenshots of Engram, "Allow Atom" and Today wait.

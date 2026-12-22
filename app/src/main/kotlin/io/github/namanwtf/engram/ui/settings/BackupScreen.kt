@@ -98,7 +98,6 @@ fun BackupScreen(models: SessionModels, onBack: (() -> Unit)?) {
     val privacy = models.privacy
     val view by model.view.collectAsStateWithLifecycle()
     val privacyState by privacy.state.collectAsStateWithLifecycle()
-    val host = LocalEngramHost.current
     val context = LocalContext.current
     val activity = LocalActivity.current as? FragmentActivity
     val title = stringResource(R.string.backup_prompt_title)
@@ -120,10 +119,6 @@ fun BackupScreen(models: SessionModels, onBack: (() -> Unit)?) {
     // pausing (the recents screen, another app on top) hides the words before Android can take the recents picture
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { model.hide() }
     val shown = view is BackupView.Shown
-    DisposableEffect(shown) {
-        host.wordsOnScreen(shown)
-        onDispose { host.wordsOnScreen(false) }
-    }
     // the record the screenshot watcher reads is renewed while the words stay on screen
     LaunchedEffect(shown) {
         while (shown) { delay(WORDS_RENEW_MS); model.stillShown() }
@@ -160,6 +155,9 @@ fun BackupScreen(models: SessionModels, onBack: (() -> Unit)?) {
 
 private const val WORDS_RENEW_MS = 60_000L
 
+/** Whether the window must be secure for the backup words: shown, or on their way (the check passed, they are being read). */
+fun secureForWords(view: BackupView): Boolean = view is BackupView.Shown || view == BackupView.Loading
+
 /**
  * The Backup page (D226): the backup words in their own card (what they are, the warning, and Show; once shown, the words, Copy and
  * "I saved them"), then [more] (automatic backup, export and restore).
@@ -173,6 +171,14 @@ fun BackupContent(
     more: @Composable () -> Unit = {},
 ) {
     var copied by remember { mutableStateOf(false) }
+    // the window is secure from the moment the words are being fetched (no first frame of them before the flag), while they are
+    // shown, and until the page is gone, whatever the screenshot setting (D435); the host also blanks the recents thumbnail
+    val host = LocalEngramHost.current
+    val secure = secureForWords(view)
+    DisposableEffect(secure) {
+        host.wordsOnScreen(secure)
+        onDispose { host.wordsOnScreen(false) }
+    }
     val colors = MiuixTheme.colorScheme
     LazyTitlePage(title = stringResource(R.string.settings_backup), onBack = onBack) {
         item(key = "words") {

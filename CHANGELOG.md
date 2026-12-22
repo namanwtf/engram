@@ -3,7 +3,8 @@
 ## Unreleased
 
 - You can take screenshots of every Engram screen, including an app asking to use your memory. Your backup words are the
-  one thing that can never be captured. "Hide Engram in screenshots" still blanks everything if you turn it on.
+  one thing that can never be captured: the screen is blocked from the moment they are being opened. Copied words are cleared
+  from the clipboard after about a minute. "Hide Engram in screenshots" still blanks everything if you turn it on.
 - Engram speaks more plainly. Words like "capture", "vault", "transcript" and "model" are gone: you see notes, your memory,
   what was said, and Atom's AI on this phone. Empty lists say what to do next.
 - When you say no to Android's question for access, Engram now shows a small card that says what stays off, with Try again,

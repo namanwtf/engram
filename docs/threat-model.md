@@ -89,8 +89,8 @@ document is written before the code it constrains. If the code and this text dis
   after a tap (D20). **Anyone who has the unlocked phone and passes its screen lock can read them**, and with them open a copy of the
   memory anywhere (an export, or `mk.rec` from a copy of the data directory): before 0.2.0 nobody could, the owner included. A root
   process running as Engram's UID while the memory is open could read them as it can read everything else (see "What root can and
-  cannot do"). While the words are on screen the window is secure whatever the screenshot setting (D435; before it, D100 allowed
-  screenshots then), so screenshots, screen recording and casting show nothing, and no copy of the words lands in the gallery or a
+  cannot do"). While the words are on screen, and from the moment they are being read after the check, the window is secure
+  whatever the screenshot setting (D435; before it, D100 allowed screenshots then), so screenshots, screen recording and casting show nothing, and no copy of the words lands in the gallery or a
   cloud. The screenshot watcher still skips every screenshot taken while the words were shown or within 30 seconds after (times only
   are recorded, in memory and in plain preferences), in case a phone ignores the flag. Pausing the app hides the words, so the recents
   picture is blank on every Android version. **Accessibility services can read the words while they are shown**: an accessibility

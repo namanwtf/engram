@@ -3,7 +3,6 @@ package io.github.namanwtf.engram
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.compose.setContent
@@ -13,18 +12,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.launch
 import io.github.namanwtf.engram.capture.NotificationAccess
 import io.github.namanwtf.engram.capture.SourceAccess
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.ui.EngramHost
 import io.github.namanwtf.engram.ui.EngramRoot
 import io.github.namanwtf.engram.ui.common.SensitiveClip
-import io.github.namanwtf.engram.ui.common.secureFor
-import io.github.namanwtf.engram.ui.common.setSecure
+import io.github.namanwtf.engram.ui.common.MainWindowSecurity
 import io.github.namanwtf.engram.ui.common.hardenAgainstOverlays
 import io.github.namanwtf.engram.ui.state.FlowAction
 import io.github.namanwtf.engram.ui.state.MainViewModel
@@ -33,7 +27,7 @@ import io.github.namanwtf.engram.voice.MicSource
 /**
  * The one screen of the app. A FragmentActivity because the biometric prompt needs one. While "Hide Engram in screenshots and recent
  * apps" is on (off unless the person turns it on, D261) everything it shows is behind FLAG_SECURE, so the recents thumbnail is blank and
- * screenshots and screen recording are blocked. The backup words are never captured, whatever the switch says (D435, [secureFor]): the
+ * screenshots and screen recording are blocked. The backup words are never captured, whatever the switch says (D435, [MainWindowSecurity]): the
  * window is secure while the Backup screen shows them and while a field where they or the export phrase are typed is on screen (D106,
  * D416). It ignores touches while another window covers it
  * and asks Android to hide overlay windows (API 31+), since its Settings confirm things other apps asked for.
@@ -67,27 +61,16 @@ class MainActivity : FragmentActivity(), EngramHost {
         if (uri != null) model.controller.pickedPicture.value = uri
     }
 
-    /** The Backup screen shows the words (D100): the window is secure meanwhile (D435). */
-    private val showingWords = MutableStateFlow(false)
-
-    /** Between onPause and onResume (see [onPause]). */
-    private var paused = false
-
-    /** A field for typing the backup words is on screen: always secure, whatever the setting (D106). */
-    private val typingWords = MutableStateFlow(false)
+    /** The switch, and the backup words on screen or being typed (D100, D106): the window's rule (D435). */
+    private val security by lazy { MainWindowSecurity(this, engram.hideInScreenshots) }
 
     // the system file picker for a model file: Android grants read access to the one file picked, no storage permission is needed
     private val modelFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> model.controller.models.picked(uri) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        window.setSecure(engram.hideInScreenshots.value) // before anything is drawn
+        security.start() // before anything is drawn
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        lifecycleScope.launch {
-            combine(engram.hideInScreenshots, showingWords, typingWords) { hide, words, typing -> secureFor(hide, words, typing) }
-                // while paused the window only ever becomes more secure: the words hidden on pause must not lift it before the recents picture
-                .collect { if (!paused || it) window.setSecure(it) }
-        }
         setContent { EngramRoot(activity = this, host = this) }
         // Settings has buttons that confirm other apps' requests (forget, card actions asked over Cosmos Link): a window drawn on top must not be able to tap them
         window.hardenAgainstOverlays()
@@ -109,9 +92,8 @@ class MainActivity : FragmentActivity(), EngramHost {
 
     override fun onResume() {
         super.onResume()
-        paused = false
         // onPause may have made the window secure for the words; back in front, the setting decides again
-        window.setSecure(secureFor(engram.hideInScreenshots.value, showingWords.value, typingWords.value))
+        security.resumed()
         model.sources.onHostResumed() // back from Android's settings: look at the access again
     }
 
@@ -119,8 +101,7 @@ class MainActivity : FragmentActivity(), EngramHost {
         // leaving while the words are shown: the window is made secure before Android takes the recents picture, whatever the
         // setting, so the picture is blank (below Android 13 there is no other way; 13+ also has setRecentsScreenshotEnabled). The
         // Backup screen hides the words on the same pause.
-        paused = true
-        if (showingWords.value) window.setSecure(true)
+        security.paused()
         super.onPause()
         model.sources.onHostLeft()
     }
@@ -138,13 +119,9 @@ class MainActivity : FragmentActivity(), EngramHost {
         catch (_: android.content.ActivityNotFoundException) { engram.systemScreenClosed(); model.controller.message(R.string.capture_no_picker) }
     }
 
-    override fun typingWords(typing: Boolean) { typingWords.value = typing }
+    override fun typingWords(typing: Boolean) = security.typingWords(typing)
 
-    override fun wordsOnScreen(shown: Boolean) {
-        showingWords.value = shown
-        // the recents thumbnail never shows the words (Android 13+), besides FLAG_SECURE
-        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!shown)
-    }
+    override fun wordsOnScreen(shown: Boolean) = security.wordsOnScreen(shown)
 
     /** The person read why and said continue: Android's dialog, its access page, or (when it will not ask again) the advice for settings. */
     override fun onNeedsPermission(source: CaptureSource) {
