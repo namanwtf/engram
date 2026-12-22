@@ -28,8 +28,9 @@ class LockModel internal constructor(
     private val prefs: AppPrefs,
     private val openVault: () -> Unit,
     private val recoverVault: (String) -> Boolean,
+    private val openedViaCheck: () -> Unit,
 ) {
-    constructor(c: AppController) : this(c.scope, c.prefs, { c.vault.unlock() }, { c.vault.recover(it) })
+    constructor(c: AppController) : this(c.scope, c.prefs, { c.vault.unlock() }, { c.vault.recover(it) }, { c.app.checkedSession.openedViaCheck() })
     private val _problem = MutableStateFlow(UnlockProblem.NONE)
     val problem: StateFlow<UnlockProblem> = _problem
 
@@ -62,14 +63,14 @@ class LockModel internal constructor(
     fun start(availability: AuthAvailability): LockStart {
         val s = lockStart(prefs.askToUnlock, firstTime = !autoPrompted, availability = availability)
         autoPrompted = true
-        if (s == LockStart.OPEN) unlock()
+        if (s == LockStart.OPEN) unlock(checked = false)
         return s
     }
 
     /** "Unlock" tapped: true when the screen must show the prompt; with "Ask to unlock" off the memory opens instead. */
     fun tap(): Boolean {
         if (prefs.askToUnlock) return true
-        unlock()
+        unlock(checked = false)
         return false
     }
 
@@ -82,15 +83,16 @@ class LockModel internal constructor(
     fun askingEnded() { _asking.value = false }
 
     /**
-     * The person has been checked (biometric, screen lock, or they chose to go on without one), or "Ask to unlock Engram" is off (D436):
-     * open the memory. The key comes out of the Keystore either way.
+     * Open the memory. [checked]: the person has been checked (biometric, screen lock, or they chose to go on without one on a phone with
+     * no screen lock, D20); false when "Ask to unlock Engram" is off (D436). Only a checked opening counts as a check for the changes
+     * that give lasting access ([io.github.namanwtf.engram.ui.lock.CheckedSession]). The key comes out of the Keystore either way.
      */
-    fun unlock() {
+    fun unlock(checked: Boolean = false) {
         if (_busy.value) return
         _busy.value = true
         scope.launch {
             val result = withContext(Dispatchers.IO) {
-                try { openVault(); UnlockProblem.NONE } catch (e: KeyLostException) { UnlockProblem.KEY_LOST } catch (e: NotEnoughSpaceException) { UnlockProblem.NO_SPACE } catch (e: Exception) { UnlockProblem.FAILED }
+                try { openVault(); if (checked) openedViaCheck(); UnlockProblem.NONE } catch (e: KeyLostException) { UnlockProblem.KEY_LOST } catch (e: NotEnoughSpaceException) { UnlockProblem.NO_SPACE } catch (e: Exception) { UnlockProblem.FAILED }
             }
             _busy.value = false
             _problem.value = result

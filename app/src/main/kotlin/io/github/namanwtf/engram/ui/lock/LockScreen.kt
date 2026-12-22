@@ -36,7 +36,7 @@ fun LockScreen(activity: FragmentActivity, controller: AppController, model: Loc
     val auth = rememberDeviceAuth(activity) { outcome ->
         model.askingEnded()
         when (outcome) {
-            AuthOutcome.Success -> model.unlock()
+            AuthOutcome.Success -> model.unlock(checked = true)
             AuthOutcome.Cancelled -> Unit
             is AuthOutcome.Failed -> model.authFailed(outcome.problem)
         }
@@ -75,7 +75,7 @@ fun LockScreen(activity: FragmentActivity, controller: AppController, model: Loc
         authProblem = authProblem,
         onUnlock = { if (model.tap()) ask() },
         // the one case with nobody to ask: the phone has no screen lock at all. Checked again here, at the moment of the tap (D20).
-        onContinueWithoutLock = { if (auth.availability() == AuthAvailability.NO_SCREEN_LOCK) model.unlock() },
+        onContinueWithoutLock = { if (auth.availability() == AuthAvailability.NO_SCREEN_LOCK) model.unlock(checked = true) },
         onUseWords = model::openRecovery,
     )
 }

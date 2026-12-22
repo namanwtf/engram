@@ -24,6 +24,9 @@ import kotlinx.coroutines.launch
 class EngramApp : Application() {
     lateinit var vault: Vault
         private set
+
+    /** Whether the open memory was opened through a check of the owner (D436): the gates of lasting access read it. */
+    val checkedSession = io.github.namanwtf.engram.ui.lock.CheckedSession { if (::vault.isInitialized) vault.session else null }
     lateinit var prefs: AppPrefs
         private set
     lateinit var voice: VoiceTranscription

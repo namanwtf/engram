@@ -30,6 +30,7 @@ import io.github.namanwtf.engram.core.link.PinnedStanding
 import io.github.namanwtf.engram.engram
 import io.github.namanwtf.engram.ui.common.secureWhileHiding
 import io.github.namanwtf.engram.ui.lock.allowCovered
+import io.github.namanwtf.engram.ui.lock.openedThroughACheck
 import io.github.namanwtf.engram.ui.lock.rememberGatedAuth
 import io.github.namanwtf.engram.ui.lock.AuthOutcome
 import io.github.namanwtf.engram.ui.theme.EngramTheme
@@ -112,9 +113,12 @@ class LinkApprovalActivity : FragmentActivity() {
         var checkedHere by remember { mutableStateOf(false) }
         // Allow gives lasting access: with "Ask to unlock Engram" off and no check here, confirm it's you first (D436). One prompt for
         // both uses (Android answers only the last one made)
-        val gated = rememberGatedAuth(this, stringResource(R.string.grant_prompt_title), covered = { allowCovered(app.prefs.askToUnlock, checkedHere) }) { outcome ->
+        val gated = rememberGatedAuth(this, stringResource(R.string.grant_prompt_title), covered = { allowCovered(openedThroughACheck(app.checkedSession), checkedHere) }) { outcome ->
             when (outcome) {
-                AuthOutcome.Success -> { failed = !runCatching { app.vault.unlock() }.isSuccess; if (!failed) checkedHere = true }
+                AuthOutcome.Success -> {
+                    failed = !runCatching { app.vault.unlock() }.isSuccess
+                    if (!failed) { checkedHere = true; app.checkedSession.openedViaCheck() }
+                }
                 is AuthOutcome.Failed -> failed = true
                 AuthOutcome.Cancelled -> Unit
             }

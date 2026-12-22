@@ -89,7 +89,7 @@
 - Opening Engram no longer asks for your fingerprint or PIN, also on a phone where Engram is already installed: after this
   update it opens without asking until you turn on "Ask to unlock Engram" in Lock and security. Your memory is still encrypted.
   Showing your backup words still asks, and so does letting another app read your memory or letting Atom use online AI, unless
-  Engram already asked when it opened.
+  Engram asked when it was opened this time.
 
 ## 0.6.1
 

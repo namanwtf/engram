@@ -1159,7 +1159,10 @@ holding the open app cannot remove the gate for later; on a phone with no screen
 **Escalation a borrower could leave behind.** Without the open prompt, three changes in the open app would give access that lasts
 after the phone is handed back: Allow on another app's approval (lasting read access, sensitive notes included), turning a refused
 app back on, and letting Atom use online AI. While the switch is off, each asks for the screen lock first ("Confirm it's you"),
-and only a check that succeeded lets it through; with the switch on, opening Engram was the check, so they do not ask again.
+and only a check that succeeded lets it through. They do not ask again only when the memory open now was opened through a check
+(the prompt's yes, or "continue" with no screen lock): that is remembered for the one session and gone at lock. The switch itself
+is not taken as proof, since turning it on needs no check: a borrower who opens an unchecked Engram and turns the switch on is
+still asked for each of the three.
 What a borrower can still do with the switch off, in the open app, is what any open app allows: read what is on screen, add
 notes, and take things away (delete the memory after typing "delete memory", forget days, turn sources or apps off).
 

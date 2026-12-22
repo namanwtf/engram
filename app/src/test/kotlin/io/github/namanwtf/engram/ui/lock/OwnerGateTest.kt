@@ -95,9 +95,46 @@ class OwnerGateTest {
         assertTrue(passed(AuthOutcome.Success))
         assertFalse(passed(AuthOutcome.Cancelled))
         for (p in AuthProblem.entries) assertFalse(passed(AuthOutcome.Failed(p)), p.name)
-        // Allow on another app's approval: asked unless opening asks, or this screen just checked the person
-        assertFalse(allowCovered(askToUnlock = false, checkedHere = false))
-        assertTrue(allowCovered(askToUnlock = false, checkedHere = true))
-        assertTrue(allowCovered(askToUnlock = true, checkedHere = false))
+        // Allow on another app's approval: asked unless the memory was opened through a check, or this screen just checked the person
+        assertFalse(allowCovered(openedThroughACheck = false, checkedHere = false))
+        assertTrue(allowCovered(openedThroughACheck = false, checkedHere = true))
+        assertTrue(allowCovered(openedThroughACheck = true, checkedHere = false))
+    }
+
+    /** What every gate counts as a check by default: only a checked opening of the session open now. */
+    @Test fun theDefaultIsACheckedOpeningOfThisSession() {
+        var open: Any? = null
+        val session = CheckedSession { open }
+        assertFalse(openedThroughACheck(null), "no app to ask: not covered")
+        assertFalse(openedThroughACheck(session), "locked")
+        open = Any()
+        assertFalse(openedThroughACheck(session), "opened without a check")
+        session.openedViaCheck()
+        assertTrue(openedThroughACheck(session))
+        open = null
+        assertFalse(openedThroughACheck(session), "locked again")
+        open = Any()
+        assertFalse(openedThroughACheck(session), "the next opening is a new session")
+        session.openedViaCheck(); open = null; session.openedViaCheck(); open = Any()
+        assertFalse(openedThroughACheck(session), "a check made while locked counts for nothing")
+    }
+
+    /** The one prompt of a screen: its answer goes to the gate while a change waits, else to the screen's own use. */
+    @Test fun aRouterSendsEachAnswerWhereItBelongs() {
+        val other = mutableListOf<AuthOutcome>()
+        var asked = 0
+        val router = PromptRouter({ false }, { _, _, _ -> asked++ }) { other += it }
+        var made = 0
+        assertFalse(router.answered(AuthOutcome.Success), "nothing waits: the screen's own answer")
+        assertEquals(listOf<AuthOutcome>(AuthOutcome.Success), other)
+        router.gate.run { made++ }
+        assertEquals(1, asked)
+        assertTrue(router.answered(AuthOutcome.Success), "the gate's")
+        assertEquals(1, made)
+        assertEquals(1, other.size)
+        router.gate.run { made++ }
+        assertTrue(router.answered(AuthOutcome.Cancelled))
+        assertEquals(1, made)
+        assertEquals(1, other.size)
     }
 }

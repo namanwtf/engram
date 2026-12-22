@@ -55,7 +55,7 @@ class OpenGateTest {
         val readers = code.filter { (_, text) -> "asktounlock" in text.lowercase() || "ask_to_unlock" in text }.keys.sorted()
         assertEquals(
             listOf(
-                "AppPrefs.kt", "link/LinkApprovalActivity.kt", "ui/lock/OpenGate.kt", "ui/lock/OwnerGate.kt", "ui/privacy/LockSection.kt",
+                "AppPrefs.kt", "ui/lock/OpenGate.kt", "ui/privacy/LockSection.kt",
                 "ui/privacy/PrivacyActions.kt", "ui/privacy/PrivacyPages.kt", "ui/state/LockModel.kt", "ui/state/LockSettingsStore.kt",
                 "ui/state/PrivacyModel.kt",
             ),
@@ -74,7 +74,22 @@ class OpenGateTest {
         // the three changes that give lasting access go through the gate (OwnerGateTest), and nowhere else
         val link = code.getValue("link/LinkApprovalActivity.kt")
         assertTrue("onAllow = { gate.run { answer(pkg, certs, dataClass, allow = true) } }" in link)
-        assertTrue("covered = { allowCovered(app.prefs.askToUnlock, checkedHere) }" in link)
+        assertTrue("covered = { allowCovered(openedThroughACheck(app.checkedSession), checkedHere) }" in link)
+        assertTrue("if (!failed) { checkedHere = true; app.checkedSession.openedViaCheck() }" in link)
+        // a gate's default is a checked opening of this session, never what the switch says now (OwnerGateTest, LockModelTest)
+        val gates = code.getValue("ui/lock/OwnerGate.kt")
+        assertTrue("rememberUpdatedState(covered ?: { openedThroughACheck(app?.checkedSession) })" in gates)
+        assertTrue("router.prompt = auth" in gates)
+        assertTrue("askToUnlock" !in gates.substringAfter("fun openedThroughACheck"), "the gates never read the switch")
+        assertTrue("rememberOwnerGate(stringResource(R.string.grant_prompt_title))\n" in code.getValue("ui/privacy/LinkSection.kt"), "the default")
+        assertTrue("rememberOwnerGate(stringResource(R.string.grant_prompt_title))\n" in code.getValue("ui/settings/AiReadingScreen.kt"), "the default")
+        // only an opening through a check counts: the prompt's yes, or going on with no screen lock (D20)
+        assertTrue("AuthOutcome.Success -> model.unlock(checked = true)" in lock)
+        assertTrue("NO_SCREEN_LOCK) model.unlock(checked = true) }" in lock)
+        assertEquals(2, Regex("checked = true").findAll(lock).count())
+        val model = code.getValue("ui/state/LockModel.kt")
+        assertTrue("try { openVault(); if (checked) openedViaCheck(); UnlockProblem.NONE }" in model)
+        assertTrue("checked = true" !in model, "the model opens by itself only unchecked")
         val access = code.getValue("ui/privacy/LinkSection.kt")
         assertTrue("gate.grant(on) { actions.setLinkClass(app.packageName, c.dataClass, it) }" in access)
         assertTrue("gate.grant(on, aiActions::setAllowCloud)" in access)

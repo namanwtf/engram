@@ -8,15 +8,15 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.fragment.app.FragmentActivity
-import io.github.namanwtf.engram.AppPrefs
+import io.github.namanwtf.engram.EngramApp
 import io.github.namanwtf.engram.R
-import io.github.namanwtf.engram.engram
 
 /**
  * "Confirm it's you" before a change that gives lasting access (D436): letting another app read the memory (its approval, or turning
  * a refused app back on) and letting Atom use online AI. With "Ask to unlock Engram" off, anyone holding the phone can open Engram,
- * so these would outlive the borrow; they ask for the screen lock first. With it on, opening Engram already checked the person, so
- * they do not ask twice ([covered]). On a phone with no screen lock there is nobody to ask (D20).
+ * so these would outlive the borrow; they ask for the screen lock first. When the open memory was opened through a check (the switch
+ * was on when it opened), they do not ask twice ([covered], [openedThroughACheck]). On a phone with no screen lock there is nobody to
+ * ask (D20).
  *
  * [check] runs `checkOwner`: it calls its first argument when the check passes at once (no screen lock), its second when it cannot
  * be done, and otherwise shows the prompt, whose answer comes back through [answered].
@@ -56,28 +56,47 @@ fun answerTo(gate: OwnerGate?, outcome: AuthOutcome, other: (AuthOutcome) -> Uni
 /** Whether a change that gives lasting access needs a fresh check: when the person was not already checked to get here. */
 fun needsOwnerCheck(covered: Boolean): Boolean = !covered
 
-/** Allow on another app's approval: covered when opening Engram asks ("Ask to unlock" on), or this screen just checked the person. */
-fun allowCovered(askToUnlock: Boolean, checkedHere: Boolean): Boolean = askToUnlock || checkedHere
+/** Allow on another app's approval: covered when the open memory was opened through a check, or this screen just checked the person. */
+fun allowCovered(openedThroughACheck: Boolean, checkedHere: Boolean): Boolean = openedThroughACheck || checkedHere
 
 /** Only a check that succeeded counts: backing out or a failure never lets the change through. */
 fun passed(outcome: AuthOutcome): Boolean = outcome == AuthOutcome.Success
+
+/**
+ * What a gate counts as a check already made, unless the screen says otherwise: that the open memory was opened through a check of
+ * the owner ([CheckedSession]). Never the switch itself: turning "Ask to unlock Engram" on needs no check.
+ */
+fun openedThroughACheck(session: CheckedSession<*>?): Boolean = session?.covered() == true
 
 /** An [OwnerGate] and the prompt it uses, for a screen that also asks for other reasons ([rememberGatedAuth]). */
 class GatedAuth(val gate: OwnerGate, val auth: DeviceAuth?)
 
 /**
- * An [OwnerGate] for this screen. [covered] is read at the moment of the change; by default, whether "Ask to unlock Engram" is on (an
- * open Engram then means the person was checked when it opened).
+ * A screen's gate and the screen's other use of the same prompt ([other]): Android's biometric prompt answers only the last one made in
+ * an activity, so a screen makes one, and its answer goes to the gate while a change waits for it ([OwnerGate.waiting]), else to
+ * [other]. [check] is handed the prompt of the moment, set with [prompt].
+ */
+class PromptRouter(covered: () -> Boolean, check: (DeviceAuth?, proceed: () -> Unit, fail: () -> Unit) -> Unit, private val other: (AuthOutcome) -> Unit) {
+    var prompt: DeviceAuth? = null
+    val gate = OwnerGate(covered) { proceed, fail -> check(prompt, proceed, fail) }
+
+    /** The prompt answered. True when the answer was the gate's. */
+    fun answered(outcome: AuthOutcome): Boolean {
+        val gates = gate.waiting
+        answerTo(gate, outcome, other)
+        return gates
+    }
+}
+
+/**
+ * An [OwnerGate] for this screen. [covered] is read at the moment of the change; by default, whether the open memory was opened
+ * through a check ([openedThroughACheck]).
  */
 @Composable
 fun rememberOwnerGate(title: String, covered: (() -> Boolean)? = null): OwnerGate =
     rememberGatedAuth(LocalActivity.current as? FragmentActivity, title, covered).gate
 
-/**
- * The one prompt of a screen, shared by its [OwnerGate] and its own use ([otherwise], e.g. unlocking). Android's biometric prompt
- * answers only the last one made in an activity, so a screen must not make two: an answer goes to the gate while a change waits for
- * it ([OwnerGate.waiting]), else to [otherwise].
- */
+/** The one prompt of a screen, shared by its [OwnerGate] and its own use ([otherwise], e.g. unlocking): see [PromptRouter]. */
 @Composable
 fun rememberGatedAuth(
     activity: FragmentActivity?,
@@ -87,21 +106,15 @@ fun rememberGatedAuth(
 ): GatedAuth {
     val context = LocalContext.current
     val subtitle = stringResource(R.string.prompt_subtitle)
-    val isCovered by rememberUpdatedState(covered ?: { AppPrefs(context).askToUnlock })
+    val app = context.applicationContext as? EngramApp
+    val isCovered by rememberUpdatedState(covered ?: { openedThroughACheck(app?.checkedSession) })
     val other by rememberUpdatedState(otherwise)
-    val holder = remember { arrayOfNulls<OwnerGate>(1) }
-    val auth = activity?.let {
-        rememberDeviceAuth(it) { o ->
-            val g = holder[0]
-            if (g != null && g.waiting) context.engram.systemScreenClosed()
-            answerTo(g, o, other)
-        }
+    val router = remember {
+        PromptRouter({ isCovered() }, { auth, proceed, fail ->
+            auth.checkOwner(context, title, subtitle, beforeSystemScreen = { app?.allowSystemScreen() }, proceed = proceed, fail = fail)
+        }) { other(it) }
     }
-    val gate = remember(auth) {
-        OwnerGate({ isCovered() }) { proceed, fail ->
-            auth.checkOwner(context, title, subtitle, beforeSystemScreen = { context.engram.allowSystemScreen() }, proceed = proceed, fail = fail)
-        }
-    }
-    holder[0] = gate
-    return remember(gate, auth) { GatedAuth(gate, auth) }
+    val auth = activity?.let { rememberDeviceAuth(it) { o -> if (router.answered(o)) app?.systemScreenClosed() } }
+    router.prompt = auth
+    return remember(router, auth) { GatedAuth(router.gate, auth) }
 }
