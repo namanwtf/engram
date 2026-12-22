@@ -4175,7 +4175,9 @@ words and D101's secure approval screens; confirms D261's default.
   wordsShown || typingWords`). The window is secure while the Backup screen shows the words (before, D100 lifted `FLAG_SECURE`
   then, so people could screenshot them) and, as before, while any field where they or the export phrase are typed is on screen
   (restore, recovery, the 0.1.0 words, the export phrase). The Backup screen now says screenshots of the words are blocked and
-  offers writing them down or Copy. The screenshot watcher still skips screenshots taken while the words were shown, in case a phone
+  offers writing them down or Copy. This is the owner's own answer, 2026-12-22: "block screenshots of the recovery words, with easy
+  Copy", which supersedes D100's screenshots of the shown words; Copy puts them on the clipboard marked sensitive and clears it after
+  a minute (D100). The screenshot watcher still skips screenshots taken while the words were shown, in case a phone
   ignores the flag, and the recents picture stays blank (Android 13+ also `setRecentsScreenshotEnabled(false)`).
 - **The approval of another app follows the switch.** `LinkApprovalActivity` set `FLAG_SECURE` always; it shows no memory and no
   words, so it now follows the switch live, like the quick note (`secureWhileHiding`). So does the confirmation of a waiting
