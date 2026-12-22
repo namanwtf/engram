@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.7.0 — 2026-12-22
+
 - Atom uses less battery with Engram: when it asks Engram for something Engram does not offer yet, Engram now says so in the way
   Atom understands, so Atom waits hours before it asks again instead of asking on every save.
 - For developers: the contract between Engram and Atom for step 6 is written down
