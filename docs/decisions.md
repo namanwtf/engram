@@ -4248,3 +4248,46 @@ unchanged (locking after Engram is left); screenshots `settings-security-*` and 
 yet: LinkApprovalActivity's own wiring (`checkedHere`, marking its unlock as checked) and which screens use the default, since the
 activities need the whole app; the code-reading test pins them.
 
+
+**D437. Step 6's contract is written before it is built: the memory and worker calls between Engram and Atom.** Owner
+decision, 2026-12-22. Engram is the memory and the one dashboard: it plans the day and sends the nudges, and Atom does the task
+when the person answers. Atom's skills stay in Atom, with a copy in Engram so a new phone can restore them. Only raw
+screenshots, screen recordings and videos expire (after 3 or 6 months); memory and context are kept for years. The method
+names were agreed with Atom's side. This decision records the exact shapes in a new addendum,
+[spec/cosmos-link-v1-memory.md](../spec/cosmos-link-v1-memory.md). No app code, no manifest, permission, schema, consent or
+crypto change: nothing is built until the build order is confirmed.
+- **What Engram will serve to Atom:** `memory.profile`, `memory.remember`, `memory.annotate`, `memory.session`,
+  `memory.upcoming`, `memory.patterns`, `memory.changes`, `memory.import`, and `memory.todo.add`, `.list` and `.done`.
+  `memory.search` is unchanged except for `include`. **Skills, read-only on Engram's side:** `memory.skill.put`,
+  `memory.skills`, `memory.skill.used`. **What Engram asks Atom**, only on the person's tap or just before they see a nudge,
+  never by polling: `agent.prepare`, `agent.prepared`, `agent.act`, `agent.status`. `agent.act`'s `id` is the nudge id and
+  the idempotency key.
+- **The two replies Atom keeps state from are fixed field by field.** `memory.changes` answers `{items, deleted, cursor,
+  more, reset?}`. Items are whole records with `type` and `text` always present. `deleted` means "drop from your copy" (also
+  superseded, past, rejected, turned sensitive). The cursor is durable, tombstones are kept for 400 days, and `reset` tells
+  the caller to drop its copy. `memory.skills` answers `{skills, nextCursor?, total}`. Each record carries every field
+  `memory.skill.put` took, plus `partial`, `keptAt`, `lastUsedAt` and `uses`. Pages hold whole records only. For this one
+  tool, `content[0].text` is a short summary rather than a second copy, because two copies of a 240 KB skill do not fit one
+  message.
+- **Shapes shared by both apps:** the Signal (stable id, open `kind`, people, place name, travel details, never a sensitive
+  or place signal over the Link), and the sensitive classes `health`, `money`, `identity`, `beliefs`, `intimate`, `location`,
+  `legal`. These are never in the profile, changes, upcoming, patterns or to-dos, and never sent to Atom. Search returns
+  one only when `include` names it and the person approved that class for that caller.
+- **Locked Engram:** reads answer `locked`. Writes from a pinned caller are queued in the sealed inbox (`status:"queued"`),
+  as `memory.capture` already is, because Atom writes in the background and Engram locks after a minute.
+- **Requirements written into the contract:** nudge actions need the phone unlocked (`setAuthenticationRequired(true)` on
+  API 31 and later; before that, Engram's own check) and the lock screen shows only "A reminder from Engram"; inferred facts
+  wait for the person or for 3 days of evidence; no secret is kept (codes, passwords, card, bank, CVV and identity numbers);
+  everything is in the encrypted backup; a one-time import on day one; nudge fatigue (5 ignored in a row sends a kind to a
+  weekly summary, at most 4 a day, meetings, travel and the person's own reminders not counted); no circles between the apps;
+  captured text only in `signal` and `draft`, never in `instruction`; stable nudge ids where the first answer wins; one-step
+  setup; long material cut into chunks of about 20 000 characters for `ai.generate` (Atom's limits: 50 items, 120 000
+  characters in, 8 000 out, 60 s).
+- **Checked against Atom's code** (`namanwtf/atom` `dd888b1`), read-only. Section 9 of the addendum lists what Atom does
+  differently today: no `reset` handling, only the first page of `memory.skills`, `agent.act` not idempotent, no
+  `retryAfterMs`, `-32602` for an unknown tool (Engram does the same today; both move to `-32601`), and no `workId` on
+  `memory.session`.
+- **Not decided here; each needs the owner's approval when it is built:** the stores for facts, to-dos, sessions, skill
+  copies and nudges (a schema change); the new `skills` class and its pin for Atom, and per-class approval for `include`
+  (consent changes); `POST_NOTIFICATIONS` for nudges, and `WRITE_CALENDAR` if the calendar is ever written (manifest changes;
+  the latter also replaces D28). Calls and places stay on the phone (D142).

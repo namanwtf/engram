@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- For developers: the contract between Engram and Atom for step 6 is written down
+  ([spec/cosmos-link-v1-memory.md](spec/cosmos-link-v1-memory.md)). Nothing in the app changes yet.
 - You can take screenshots of every Engram screen, including an app asking to use your memory. Your backup words are the
   one thing that can never be captured: the screen is blocked from the moment they are being opened. Copied words are cleared
   from the clipboard after about a minute. "Hide Engram in screenshots" still blanks everything if you turn it on.

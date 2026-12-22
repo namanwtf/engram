@@ -268,6 +268,10 @@ The "no network permission" rule (threat model, "Who we defend against" item 5; 
    sight, a tap showing all of it, and the web addresses read in it to open (never a sensitive note's); a link as a card with
    its site and title. The Today dashboard (U2) follows.
 6. **Atom reads and writes Engram as its memory** (search, open, annotate), through the four layers.
+   As built so far: **D437** writes the contract only, in
+   [spec/cosmos-link-v1-memory.md](../spec/cosmos-link-v1-memory.md). It covers the memory calls Engram will serve to Atom,
+   the skill copies, the worker calls Engram makes to Atom on a nudge, the Signal and the sensitive classes, and the
+   requirements both apps keep. It was checked against Atom's code. No app code yet: the build order waits for the owner.
 7. **Encrypted sync and the computer companion** serving memory to desktop AIs; then the connector for web and phone AIs.
 
 Decisions this replaces, to be rewritten as each step lands: D10, D11, D12, D102, D103, D104, D120, D121, D123, D160 to D169,

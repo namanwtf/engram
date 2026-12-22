@@ -196,3 +196,7 @@ as an extra surface over the same tools.
 
 An app with a language model can also be an **AI provider** (text in, text out, for another app that asks): that role is defined in
 the addendum [cosmos-link-v1-ai.md](cosmos-link-v1-ai.md), over this same transport and trust.
+
+The memory Atom reads and writes in Engram, the copies of Atom's skills, and the worker calls Engram makes to Atom when the
+person answers a nudge are defined in the addendum [cosmos-link-v1-memory.md](cosmos-link-v1-memory.md) (D437). It is agreed
+but not built yet: nothing in sections 1 to 6 changes until it is.
