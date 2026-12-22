@@ -66,7 +66,7 @@ class LinkTest {
         val r = client(stranger).initialize()
         assertEquals(1, r["v"]!!.jsonPrimitive.content.toInt())
         assertEquals("engram", r["serverInfo"]!!.jsonObject["name"]!!.jsonPrimitive.content)
-        assertEquals(listOf("memory.capture", "memory.search", "memory.get", "memory.forget", "cards.list", "cards.act"), client(stranger).tools())
+        assertEquals(listOf("memory.capture", "memory.search", "memory.get", "memory.forget", "cards.list", "cards.act", "memory.profile", "memory.remember"), client(stranger).tools())
     }
 
     @Test fun protocolErrors() {
@@ -88,7 +88,7 @@ class LinkTest {
         fun error(req: String, caller: Caller = valence) = Json.parseToJsonElement(handler.handle(req, caller)).jsonObject["error"]!!.jsonObject
         fun callOf(name: String, args: String = "{}") = """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"v":1,"name":"$name","arguments":$args}}"""
 
-        val unknown = error(callOf("memory.remember", """{"text":"likes tea"}"""))
+        val unknown = error(callOf("memory.session", """{"text":"likes tea"}"""))
         assertEquals(-32601, unknown["code"]!!.jsonPrimitive.int)
         assertEquals(1, unknown["data"]!!.jsonObject["v"]!!.jsonPrimitive.int)
         assertEquals("unknown_tool", unknown["data"]!!.jsonObject["name"]!!.jsonPrimitive.content)
@@ -96,6 +96,12 @@ class LinkTest {
         assertEquals(-32601, e.code); assertEquals("unknown_tool", e.name)
         // an unknown method keeps its own name
         assertEquals("method_not_found", error("""{"jsonrpc":"2.0","id":1,"method":"nope"}""")["data"]!!.jsonObject["name"]!!.jsonPrimitive.content)
+        // names are exact: another case is another, unknown tool, not a served one with bad arguments
+        for (odd in listOf("Memory.Search", "MEMORY.REMEMBER", "memory.Profile")) {
+            val e2 = error(callOf(odd, """{"query":"tea","text":"tea"}"""))
+            assertEquals(-32601, e2["code"]!!.jsonPrimitive.int, odd)
+            assertEquals("unknown_tool", e2["data"]!!.jsonObject["name"]!!.jsonPrimitive.content, odd)
+        }
         // an app that may read nothing learns no more than tools/list tells anyone
         assertEquals(-32601, error(callOf("memory.nope"), stranger)["code"]!!.jsonPrimitive.int)
 
@@ -119,7 +125,7 @@ class LinkTest {
 
         // locked: an unknown tool is still not offered, a served one is locked
         host.store = null
-        assertEquals(-32601, error(callOf("memory.remember", """{"text":"likes tea"}"""))["code"]!!.jsonPrimitive.int)
+        assertEquals(-32601, error(callOf("memory.session", """{"text":"likes tea"}"""))["code"]!!.jsonPrimitive.int)
         assertEquals(-32001, error(callOf("memory.search", """{"query":"tea"}"""))["code"]!!.jsonPrimitive.int)
     }
 

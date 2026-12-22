@@ -9,12 +9,19 @@ import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.LocalOnly
 import io.github.namanwtf.engram.core.model.NewCapture
 import io.github.namanwtf.engram.core.model.NewOrigin
+import io.github.namanwtf.engram.core.model.FactOrigin
+import io.github.namanwtf.engram.core.model.FactType
+import io.github.namanwtf.engram.core.model.NewFact
+import io.github.namanwtf.engram.core.model.RememberResult
+import io.github.namanwtf.engram.core.model.SensitiveClass
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.store.ActResult
 import io.github.namanwtf.engram.core.store.AttachmentSource
 import io.github.namanwtf.engram.core.store.AuditAction
 import io.github.namanwtf.engram.core.store.CaptureResult
 import io.github.namanwtf.engram.core.store.Digests
+import io.github.namanwtf.engram.core.store.FactRules
+import io.github.namanwtf.engram.core.store.Facts
 import io.github.namanwtf.engram.core.store.MemoryStore
 import io.github.namanwtf.engram.core.store.SearchEngine
 import io.github.namanwtf.engram.core.store.SearchFilter
@@ -233,6 +240,10 @@ class LinkHandler(
             add(tool("memory.forget", "Ask to delete an item. The user must confirm in Engram.", "id" to "string", required = listOf("id")))
             add(tool("cards.list", "Quiet suggestions: replies owed, follow-ups, travel. Each card says why.", "kinds" to "array", "limit" to "integer", "cursor" to "string"))
             add(tool("cards.act", "Run a card action. Actions that send or book need the user's confirmation.", "id" to "string", "actionId" to "string", required = listOf("id", "actionId")))
+            add(tool("memory.profile", "A few lines the user lets apps know about them: current, confirmed facts and preferences, never sensitive ones. At most 1200 characters."))
+            add(tool("memory.remember", "Keep one short fact, preference or lesson about the user. A newer fact replaces the ones it names; a guess (origin inferred) waits for the user. Secrets are never kept.",
+                "text" to "string", "type" to "string", "about" to "string", "validFrom" to "integer", "validTo" to "integer", "supersedes" to "array",
+                "confidence" to "number", "source" to "string", "origin" to "string", "sensitive" to "string", required = listOf("text")))
         }
     }
 
@@ -255,6 +266,7 @@ class LinkHandler(
         val grants = grantsOf(caller, store)
         val out = when (name) {
             "memory.capture" -> capture(args, caller, grants, store)
+            "memory.remember" -> remember(args, caller, grants, store)
             else -> {
                 if (store == null) throw RpcError(-32001, "locked", "Engram is locked")
                 when (name) {
@@ -263,6 +275,7 @@ class LinkHandler(
                     "memory.forget" -> forget(args, caller, grants, store)
                     "cards.list" -> heavy(caller) { cardsList(rpcId, args, caller, grants, store) }
                     "cards.act" -> cardsAct(args, caller, grants, store)
+                    "memory.profile" -> profile(caller, grants, store)
                     else -> throw IllegalStateException("$name is offered but not served")
                 }
             }
@@ -272,7 +285,7 @@ class LinkHandler(
 
     private fun <T> heavy(caller: Caller, block: () -> T): T {
         val gate = heavy.computeIfAbsent(caller.label) { Semaphore(1) }
-        if (!gate.tryAcquire()) throw RpcError(-32006, "busy", "one search or card list at a time: try again in a moment")
+        if (!gate.tryAcquire()) throw busy("one search or card list at a time: try again in a moment", BUSY_HEAVY_RETRY_MS)
         try { return block() } finally { gate.release() }
     }
 
@@ -341,6 +354,99 @@ class LinkHandler(
         }
     }
 
+    // ---- what Engram knows about the person (D439, spec/cosmos-link-v1-memory.md sections 3.1 and 3.2) -------------------------
+
+    /**
+     * `memory.remember`: one fact. While locked, a pinned caller that may write has it sealed into the inbox and filed at the next unlock
+     * (`queued`); a secret is refused before anything is sealed. A caller that may not read facts closes none with `supersedes`.
+     */
+    private fun remember(args: JsonObject, caller: Caller, grants: Grants, store: MemoryStore?): JsonObject {
+        val f = newFact(args, caller, grants)
+        if (store == null) {
+            if (grants.pinned == null || !grants.has(DataClass.WRITE)) throw RpcError(-32001, "locked", "Engram is locked")
+            if (FactRules.anySecret(f)) return refused(RememberResult.Reason.SECRET)
+            val queued = NewCapture(source = CaptureSource.LINK, kind = ItemKind.NOTE, text = "", createdAt = f.at, actor = caller.label, fact = f)
+            // the inbox is full: try again later, as the contract says for a full inbox
+            try { host.enqueue(queued) } catch (e: Exception) { throw busy("the sealed inbox is full", BUSY_RETRY_MS) }
+            return buildJsonObject { put("v", 1); put("status", "queued"); put("queuedId", "q_" + Ids.new(host.now())) }
+        }
+        need(grants, DataClass.WRITE, caller, store)
+        val r = store.facts.remember(f)
+        store.audit.log(caller.label, AuditAction.REMEMBER, DataClass.WRITE, AuditAction.rememberDetail(r), if (r is RememberResult.Stored) 1 else 0)
+        return when (r) {
+            is RememberResult.Refused -> refused(r.reason)
+            is RememberResult.Stored -> buildJsonObject {
+                put("v", 1); put("status", "stored"); put("id", r.id)
+                putJsonArray("superseded") { r.superseded.forEach { add(JsonPrimitive(it)) } }
+                put("gated", r.gated); put("duplicate", r.duplicate)
+            }
+        }
+    }
+
+    private fun refused(reason: RememberResult.Reason) = buildJsonObject { put("v", 1); put("status", "refused"); put("reason", reason.wire) }
+
+    /** The arguments of `memory.remember`, checked: a field of the wrong type or over its limit is `-32602`, never read as absent. */
+    private fun newFact(args: JsonObject, caller: Caller, grants: Grants): NewFact {
+        fun text(k: String, max: Int, required: Boolean = false): String? {
+            val e = args[k]
+            if (e == null || e is JsonNull) { if (required) throw invalidParams("$k is required"); return null }
+            val raw = (e as? JsonPrimitive)?.takeIf { it.isString }?.content ?: throw invalidParams("$k must be a string")
+            val t = FactRules.clean(raw)
+            if (t.length > max) throw invalidParams("$k is longer than $max characters")
+            if (required && t.isEmpty()) throw invalidParams("$k is required")
+            return t.takeIf { it.isNotEmpty() }
+        }
+        fun time(k: String): Long? {
+            val e = args[k]
+            if (e == null || e is JsonNull) return null
+            return (e as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull?.takeIf { it >= 0 } ?: throw invalidParams("$k must be a time in milliseconds")
+        }
+        fun <T> word(k: String, parse: (String) -> T?): T? = text(k, 40)?.let { w -> parse(w) ?: throw invalidParams("$k: unknown value") }
+        val body = text("text", FactRules.MAX_TEXT_CHARS, required = true)!!
+        val validFrom = time("validFrom")
+        val validTo = time("validTo")
+        val now = host.now()
+        if (validTo != null && validTo < (validFrom ?: now)) throw invalidParams("validTo is before validFrom")
+        val supersedes = when (val e = args["supersedes"]) {
+            null, is JsonNull -> emptyList()
+            is JsonPrimitive -> listOf(e.takeIf { it.isString }?.content ?: throw invalidParams("supersedes must be ids"))
+            is JsonArray -> e.map { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content ?: throw invalidParams("supersedes must be ids") }
+            else -> throw invalidParams("supersedes must be ids")
+        }
+        if (supersedes.size > FactRules.MAX_SUPERSEDES) throw invalidParams("supersedes names more than ${FactRules.MAX_SUPERSEDES} facts")
+        if (supersedes.any { !LINK_ID.matches(it) }) throw invalidParams("supersedes must be ids")
+        val confidence = when (val e = args["confidence"]) {
+            null, is JsonNull -> null
+            else -> (e as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull?.takeIf { it in 0.0..1.0 } ?: throw invalidParams("confidence must be 0 to 1")
+        }
+        return NewFact(
+            text = body, type = word("type", FactType::parse) ?: FactType.FACT, about = text("about", FactRules.MAX_ABOUT_CHARS),
+            validFrom = validFrom, validTo = validTo, supersedes = supersedes, confidence = confidence,
+            source = text("source", FactRules.MAX_SOURCE_CHARS), origin = word("origin", FactOrigin::parse) ?: FactOrigin.EXTRACTED,
+            sensitive = word("sensitive", SensitiveClass::parse),
+            // who wrote it, as Engram knows the caller: its pinned name, else its package
+            author = grants.pinned?.name ?: caller.label,
+            // closing a fact needs reading facts: a caller cannot close what it may not see
+            canSupersede = grants.has(DataClass.READ_PERSONAL), at = now,
+        )
+    }
+
+    /** `memory.profile`: what the person lets apps know about them, under the personal read class. */
+    private fun profile(caller: Caller, grants: Grants, store: MemoryStore): JsonObject {
+        need(grants, DataClass.READ_PERSONAL, caller, store)
+        val lines = store.facts.profile()
+        store.audit.log(caller.label, AuditAction.PROFILE, DataClass.READ_PERSONAL, "", lines.size)
+        return buildJsonObject {
+            put("v", 1)
+            putJsonArray("lines") {
+                for (l in lines) add(buildJsonObject { put("id", l.id); put("text", l.text); put("source", l.source); put("updatedAt", l.updatedAt) })
+            }
+            put("capChars", Facts.PROFILE_CAP_CHARS)
+        }
+    }
+
+    private fun busy(why: String, retryAfterMs: Long) = RpcError(-32006, "busy", why, mapOf("retryAfterMs" to JsonPrimitive(retryAfterMs)))
+
     private fun search(rpcId: JsonElement, args: JsonObject, caller: Caller, grants: Grants, store: MemoryStore): JsonObject {
         val readable = needAnyRead(grants, caller, store)
         val query = args.str("query") ?: ""
@@ -393,7 +499,7 @@ class LinkHandler(
      */
     private fun shareable(store: MemoryStore, id: String): Item? = store.getItem(id)?.takeIf { it.state != "archived" && !LocalOnly.isLocalOnly(it) }
 
-    private fun busyPending() = RpcError(-32006, "busy", "too many requests are waiting for the user: ask again after they have answered some")
+    private fun busyPending() = busy("too many requests are waiting for the user: ask again after they have answered some", BUSY_RETRY_MS)
 
     // ---- cards.* --------------------------------------------------------------------------------------------------------
 
@@ -539,7 +645,13 @@ class LinkHandler(
 
     companion object {
         /** The tools Engram serves, as `tools/list` lists them; any other name is [unknownTool]. */
-        val TOOL_NAMES: Set<String> = setOf("memory.capture", "memory.search", "memory.get", "memory.forget", "cards.list", "cards.act")
+        /** What a caller is told to wait when the sealed inbox is full: the most Engram ever says (spec section 1). */
+        const val BUSY_RETRY_MS = 900_000L
+        /** An id on the Link: at most 200 characters from `A-Z a-z 0-9 _ : . -` (spec/cosmos-link-v1-memory.md section 1). */
+        private val LINK_ID = Regex("[A-Za-z0-9_:.\\-]{1,200}")
+        /** What a caller is told to wait when its own search or card list is still running. */
+        const val BUSY_HEAVY_RETRY_MS = 1_000L
+        val TOOL_NAMES: Set<String> = setOf("memory.capture", "memory.search", "memory.get", "memory.forget", "cards.list", "cards.act", "memory.profile", "memory.remember")
         const val MAX_BYTES = 262_144
         /** Target for one response: a Binder transaction buffer is about 1 MB per process and a Java string is two bytes per char in a Parcel. */
         const val TARGET_BYTES = 200_000

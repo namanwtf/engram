@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Atom can now tell Engram what it learns about you, one short line at a time, and read back the few lines you let apps know
+  (your profile). A newer line replaces an older one without deleting it; a guess waits until you confirm it or it comes up on
+  three different days; codes, passwords, card, bank and identity numbers are never kept; health, money and other sensitive
+  lines never leave Engram. It is all in your encrypted backup. The page to see and correct these lines comes next.
 - Atom uses less battery with Engram: when it asks Engram for something Engram does not offer yet, Engram now says so in the way
   Atom understands, so Atom waits hours before it asks again instead of asking on every save.
 - For developers: the contract between Engram and Atom for step 6 is written down

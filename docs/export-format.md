@@ -9,12 +9,13 @@ Automatic backups (decisions D130 to D139) are named `engram-backup-<set>-<UTC t
 made with "Back up now" is an export in this format; the nightly one, made while Engram is locked, is a vault snapshot in **snapshot
 format 1** (the last section below). The restore screen tells them apart by their first four bytes (`ENGX` or `ENGS`).
 
-Engram writes **format 2** (database schema 14) and reads formats 1 and 2. Format 2 is format 1 with one more field at the end of
+Engram writes **format 2** (database schema 15) and reads formats 1 and 2. Format 2 is format 1 with one more field at the end of
 a commitment's record, who wrote it (`origin`, D352), and, from schema 11, one more at the end of an item's record, whether the person
 pinned it (`pinned`, D419); schema 12 only allows a place the label `hotel` (D424); schema 13 adds two more at the end of an item's
 record, its type and who gave it (`type`, `type_by`, D425); schema 14 adds table 19, where each note's thing lives (`origins`,
-D426). Everything else below holds for both. An older Engram, which reads
-format 1 only, refuses a format 2 file as made by a newer Engram, and one that reads format 2 up to schema 10, 11, 12 or 13 only refuses a
+D426); schema 15 adds tables 20 and 21, what Engram knows about the person (`facts`) and the hashes of what they said is not
+true (`fact_rejections`, D439). Everything else below holds for both. An older Engram, which reads
+format 1 only, refuses a format 2 file as made by a newer Engram, and one that reads format 2 up to schema 10, 11, 12, 13 or 14 only refuses a
 file of a later schema the same way.
 
 The format is meant to be reused later (a sync between two phones of the same person would send the same records). Nothing in this
@@ -154,6 +155,8 @@ a file, a row after the first file, a file for an item that is not in the export
 | 17 | feedback | id, ts, signal, item_id, shown, person?, app?, goal_id?, off | all: each "Not important" (`less`) and "More like this" (`more`) tap, what it was shown as, the features it teaches, and the features undone (`off`, a comma list) (schema 7, D173) |
 | 18 | image_expiry | item_id, state, at | all (schema 8): per screenshot, `keep` (the person keeps its full image) or `removed` (its full image was removed at `at`; its text, facts and preview stay) (D190, D193) |
 | 19 | origins | item_id, kind, url?, app?, location?, label?, at, how | all (schema 14, D426): at most one per note, where its thing lives. `kind` is `web` (an http or https `url`), `file` (a `content://` `location` that is not the gallery's, and its file name as `label`), `calendar` (an event id of 1 to 19 digits as `location`) or `app` (only `app`, a package or an app's name, and the time); `how` is `capture`, `screen` (a web address read from a screenshot; `web` only) or `backfill`. `at` is positive. Only for a note from a share, a screenshot, a notification, the calendar or another app over Cosmos Link that is not a call or a stay, and its item must be in the file. `gallery` (the person's own photos and videos) is kept for a later schema and is damage here |
+| 20 | facts | id, type, text, norm, about?, valid_from, valid_to?, superseded_by?, origin, confidence (double)?, gated, seen_days, source, author, note_id?, sensitive?, in_profile, pinned, created_at, updated_at | all (schema 15, D439): what Engram knows about the person, one line each. `id` is `f_` and 1 to 64 letters or digits; `type` is `fact`, `pref` or `lesson`; `text` is 1 to 300 characters as Engram cleans them; `norm`, its compared form, is worked out again from it at restore; `about` at most 80; `valid_to`, if any, not before `valid_from`; `superseded_by` a fact id; `origin` is `user`, `extracted` or `inferred`; `confidence` 0 to 1; `gated` 1 only for `inferred`; `seen_days` at most 3 local epoch days, comma-separated; `source` 1 to 80 and `author` 1 to 200 characters; `note_id` an item in the file; `sensitive` one of `health`, `money`, `identity`, `beliefs`, `intimate`, `location`, `legal`; `in_profile` and `pinned` 0 or 1 |
+| 21 | fact_rejections | hash, created_at | all (schema 15, D439): the SHA-256 (64 lower-case hex characters) of the compared form of each text the person marked "Not true", never its words; each once |
 
 Format 1 is written at database schema 9 (`FORMAT1_SCHEMA`) and read at schemas 5 to 9 (`FORMAT1_MIN_SCHEMA` to `FORMAT1_SCHEMA`):
 a reader refuses any other value as an unsupported version, saying whether the file is older (an earlier schema) or newer. Schema 6
@@ -184,6 +187,8 @@ of its files (other than a screenshot's preview) once all its files are in: by s
 `calendar`, `notification`, `day_page`: screenshot, call, place, event, message, journal), else by kind (`screenshot`, `voice`,
 `call`, `stay`, `event`, `message`, `web`: screenshot, voice, call, place, event, message, link), else by its files (any `video/`:
 video, else any `image/`: photo, else any `audio/`: voice, else any file: document), else `photo` for kind `photo`, else `note`.
+Schema 15 (D439) only added tables 20 and 21, `facts` and `fact_rejections`, after the others with their `since` set, so format 2
+holds them as it held schema 14's: a file of an earlier schema that holds either is damaged, and one without them restores none.
 Schema 14 (D426) only added table 19, `origins`, after the others with its `since` set, so format 2 holds it: a file of an earlier
 schema that holds an origin is damaged. At the end of restoring a file of an earlier schema, every note it may have one for gets
 the origin its own content allows, as the app does after an unlock: a calendar event's id from its source key, the first web
@@ -230,6 +235,8 @@ Restore goes into a **new, empty memory only** (D92); it never merges and never 
    make the file damaged.
    Then the origins (schema 14, D426) as they are, each checked (a known kind other than `gallery`, a known `how`, the fields that
    kind needs and no others, an item in the file from a source that can have one and not a call or a stay, one per note).
+   Then the facts and the rejections (schema 15, D439) as they are, each checked as table 20 and 21 say; one id or one hash twice
+   makes the file damaged.
 5. Store each file under a new random key and a new name (its id stays, so transcripts and readings still point at it), encrypting
    it while it is read. Only what was never done waits for a model again: a voice note with no text and no transcript is queued for
    transcription; a picture with no reading (of that picture, or of the whole item) is queued for OCR, even when the person typed
@@ -285,10 +292,10 @@ than 1 MiB.
 ## Versioning
 
 A change to the layout, the header keys, the key derivation, the record types or a table's columns is a new format number (byte 5
-and the `format` line both change). Format 2 is written at schema 14 and read at schemas 10 to 14; format 1 is read at schemas 5 to 9: a
+and the `format` line both change). Format 2 is written at schema 15 and read at schemas 10 to 15; format 1 is read at schemas 5 to 9: a
 reader refuses any other `format` or `schema` (`UNSUPPORTED_VERSION`, with older and newer told apart so the screen can say which).
 A schema change that only adds tables (or file kinds) may stay in the current format, with the new tables after the others and
-their `since` set (as schemas 6, 7 and 8 did in format 1, D145, D170 and D193, and schema 14 in format 2, D426); any other change, or one that stores what the format
+their `since` set (as schemas 6, 7 and 8 did in format 1, D145, D170 and D193, and schemas 14 and 15 in format 2, D426 and D439); any other change, or one that stores what the format
 cannot carry, is a new format number (as schema 10's `origin` column made format 2, D352). Within format 2, a column added at the
 end of a record with its `since` set (schema 11's `pinned`, schema 13's `type` and `type_by`) stays in the format: a record is read
 with the columns of the file's own schema, and the restore fills in what an older file lacks as the migration does. A later build must keep reading every

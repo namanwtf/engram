@@ -104,8 +104,14 @@ class JdbcSqlDb(file: File? = null) : SqlDb {
             execute("ALTER TABLE items DROP COLUMN pinned")
         }
 
-        /** Takes a database of the current schema back to schema 13: without where notes came from (D426). */
+        /** Takes a database of the current schema back to schema 14: without what Engram knows about the person (D439). */
+        fun JdbcSqlDb.dropSchemaFifteen() {
+            for (t in listOf("facts", "fact_rejections")) execute("DROP TABLE $t")
+        }
+
+        /** Takes a database of the current schema back to schema 13: without where notes came from (D426), nor schema 15's. */
         fun JdbcSqlDb.dropSchemaFourteen() {
+            dropSchemaFifteen()
             execute("DROP TABLE origins")
         }
 

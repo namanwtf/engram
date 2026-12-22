@@ -87,7 +87,7 @@ class ExportHeader internal constructor(
 }
 
 object ExportFormat {
-    /** The format this build writes (format 2, schema 14). It reads format 1 too, see [FORMAT1_SCHEMA]. */
+    /** The format this build writes (format 2, schema 15). It reads format 1 too, see [FORMAT1_SCHEMA]. */
     const val FORMAT = 2
     /** The oldest format this build reads. */
     const val MIN_FORMAT = 1
@@ -137,8 +137,13 @@ object ExportFormat {
      * restore (`Origins.backfill`), as an unlock after the migration gives them.
      */
     const val ORIGINS_SCHEMA = 14
+    /**
+     * Schema 15 (D439) added two tables after all the others, `facts` (what Engram knows about the person) and `fact_rejections` (the
+     * hashes of what the person said is not true), so it stays in format 2 as schema 14 did: a file of an earlier schema has neither.
+     */
+    const val FACTS_SCHEMA = 15
     /** The schema of the files this build writes. */
-    const val SCHEMA = ORIGINS_SCHEMA
+    const val SCHEMA = FACTS_SCHEMA
 
     /** The format that holds [schema] (format 1 up to schema 9, format 2 from schema 10). */
     internal fun formatOf(schema: Int): Int = if (schema > FORMAT1_SCHEMA) 2 else 1
@@ -333,7 +338,15 @@ internal enum class Table(val code: Int, val sqlName: String, val cols: List<Col
     IMAGE_EXPIRY(18, "image_expiry", listOf(Col("item_id", ColType.TEXT), Col("state", ColType.TEXT), Col("at", ColType.INT)), since = 8),
     /** Where each note's thing lives, to open it there again (schema 14, D426): a web address, a shared file, a calendar event, or the app and time. */
     ORIGINS(19, "origins", listOf(Col("item_id", ColType.TEXT), Col("kind", ColType.TEXT), Col("url", ColType.TEXT, true), Col("app", ColType.TEXT, true),
-        Col("location", ColType.TEXT, true), Col("label", ColType.TEXT, true), Col("at", ColType.INT), Col("how", ColType.TEXT)), since = ExportFormat.ORIGINS_SCHEMA);
+        Col("location", ColType.TEXT, true), Col("label", ColType.TEXT, true), Col("at", ColType.INT), Col("how", ColType.TEXT)), since = ExportFormat.ORIGINS_SCHEMA),
+    /** What Engram knows about the person, one line each (schema 15, D439): a fact, a preference or a lesson, with when it was true. */
+    FACTS(20, "facts", listOf(Col("id", ColType.TEXT), Col("type", ColType.TEXT), Col("text", ColType.TEXT), Col("norm", ColType.TEXT), Col("about", ColType.TEXT, true),
+        Col("valid_from", ColType.INT), Col("valid_to", ColType.INT, true), Col("superseded_by", ColType.TEXT, true), Col("origin", ColType.TEXT),
+        Col("confidence", ColType.REAL, true), Col("gated", ColType.INT), Col("seen_days", ColType.TEXT), Col("source", ColType.TEXT), Col("author", ColType.TEXT),
+        Col("note_id", ColType.TEXT, true), Col("sensitive", ColType.TEXT, true), Col("in_profile", ColType.INT), Col("pinned", ColType.INT),
+        Col("created_at", ColType.INT), Col("updated_at", ColType.INT)), since = ExportFormat.FACTS_SCHEMA),
+    /** The hashes of the texts the person said are not true, so they stay refused (schema 15, D439). */
+    FACT_REJECTIONS(21, "fact_rejections", listOf(Col("hash", ColType.TEXT), Col("created_at", ColType.INT)), since = ExportFormat.FACTS_SCHEMA);
 
     /** The columns a file of [schema] holds for this table. */
     fun colsAt(schema: Int): List<Col> = if (cols.all { it.since <= schema }) cols else cols.filter { it.since <= schema }

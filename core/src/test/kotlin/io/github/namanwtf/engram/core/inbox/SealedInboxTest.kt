@@ -5,9 +5,13 @@ import io.github.namanwtf.engram.core.crypto.SealedBox
 import io.github.namanwtf.engram.core.crypto.StreamAead
 import io.github.namanwtf.engram.core.db.count
 import io.github.namanwtf.engram.core.model.CaptureSource
+import io.github.namanwtf.engram.core.model.FactOrigin
+import io.github.namanwtf.engram.core.model.FactType
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewAttachment
 import io.github.namanwtf.engram.core.model.NewCapture
+import io.github.namanwtf.engram.core.model.NewFact
+import io.github.namanwtf.engram.core.model.SensitiveClass
 import io.github.namanwtf.engram.core.store.CaptureResult
 import io.github.namanwtf.engram.core.store.StoreFixture
 import io.github.namanwtf.engram.core.voice.VoiceFormat
@@ -19,6 +23,7 @@ import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -48,6 +53,31 @@ class SealedInboxTest {
         val c = voice()
         assertContentEquals(Envelope.encode(c), Envelope.encodeStream(c).readBytes())
         assertContentEquals(c.attachments.single().bytes, Envelope.open(priv, pub, Envelope.seal(pub, c)).attachments.single().bytes)
+    }
+
+    /** D439: a fact sent while locked is sealed whole and comes back the same, then is remembered, not kept as a note. */
+    @Test fun aQueuedFactRoundTripsAndIsRemembered() {
+        val fact = NewFact("Works at Globex", FactType.FACT, "work", 5L, 9L, listOf("f_ABC"), 0.7, "chat", FactOrigin.INFERRED, SensitiveClass.MONEY, "atom", true, 42L)
+        val c = NewCapture(CaptureSource.LINK, ItemKind.NOTE, "", createdAt = 42L, actor = "io.github.namanwtf.atom", fact = fact)
+        val back = Envelope.open(priv, pub, Envelope.seal(pub, c))
+        assertEquals(fact, back.fact)
+        assertEquals(c.copy(fact = null), back.copy(fact = null))
+        // an envelope without one (every one sealed before schema 15) has none
+        assertEquals(null, Envelope.open(priv, pub, Envelope.seal(pub, NewCapture(CaptureSource.LINK, ItemKind.NOTE, "x", createdAt = 1L))).fact)
+        // a type, origin or class this build does not know is damage
+        for ((field, bad) in listOf("\"type\":\"fact\"" to "\"type\":\"opinion\"", "\"origin\":\"inferred\"" to "\"origin\":\"guess\"", "\"sensitive\":\"money\"" to "\"sensitive\":\"food\"")) {
+            val bytes = Envelope.encode(c)
+            val header = String(bytes, 4, bytes.size - 4, Charsets.UTF_8) // no attachments: the rest is the header
+            assertTrue(field in header, field)
+            val edited = header.replace(field, bad).toByteArray(Charsets.UTF_8)
+            val framed = java.nio.ByteBuffer.allocate(4).putInt(edited.size).array() + edited
+            assertFailsWith<CryptoException>(field) { Envelope.decode(framed) }
+        }
+        val f = StoreFixture()
+        val filed = SealedInbox.fileOne(put(c.copy(fact = fact.copy(origin = FactOrigin.USER, supersedes = emptyList()))), priv, pub, Envelope.MAX_SEALED_BYTES) { f.store.capture(it) is CaptureResult.Stored }
+        assertEquals(Filed.STORED, filed)
+        assertEquals(listOf("Works at Globex"), f.store.facts.all().map { it.text })
+        assertEquals(0L, f.db.count("SELECT COUNT(*) FROM items"))
     }
 
     @Test fun anEnvelopeIsStoredAndItsPlaintextZeroed() {

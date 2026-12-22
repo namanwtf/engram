@@ -74,7 +74,7 @@ JSON-RPC errors: `-32700` parse, `-32600` invalid request, `-32601` unknown meth
 | -32003 | `approval_required` | Same, but the user can approve: `data.dataClass` names the class, `data.approveAction` is the activity action to start with `startActivityForResult`. |
 | -32004 | `too_large` | `memory.get` only: the item is larger than the 200 KB target (read it from a search page, which cuts its text). |
 | -32005 | `not_found` | Unknown id or uri, or an archived item. |
-| -32006 | `busy` | **(Engram)** Try again later: the caller already has a search or card list running (one at a time per caller), or has 20 requests waiting for the user's tap. |
+| -32006 | `busy` | **(Engram)** Try again later: the caller already has a search or card list running (one at a time per caller), has 20 requests waiting for the user's tap, or (D439) the sealed inbox is full. `data.retryAfterMs` says how long to wait, at most 900 000. |
 
 **(Engram, D438)** A `tools/call` naming a tool Engram does not offer is `-32601` with `data.name` `unknown_tool`, locked or not;
 `-32602` stays for a tool it serves called with bad arguments, and for a call with no tool name.

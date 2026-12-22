@@ -4311,3 +4311,67 @@ unknown tool is `-32601`, `memory.get` with no id stays `-32602`) and
 the sample client; an app with no grant gets the same; three served tools with bad arguments and a missing name stay
 `-32602 invalid_params`; `TOOL_NAMES` equals `tools/list` and none of its names is unknown; while locked, an unknown tool is
 still `-32601` and a served one is `-32001`).
+
+**D439. What Engram knows about the person: the facts store, `memory.remember` and `memory.profile`.** The first slice of
+step 6 (D437), built to spec/cosmos-link-v1-memory.md sections 2.1, 2.6, 3.1, 3.2 and requirements 6.2 to 6.4. **The owner
+approved the new encrypted stores of step 6** (D437 listed them among the changes the owner approves when they are built).
+- **Schema 15** adds two tables to the same encrypted database as the notes (the same SQLCipher file, the same key: nothing in
+  the key chain changes). `facts` holds one line each: `type` (`fact`, `pref`, `lesson`), `text` (1 to 300 characters, cleaned),
+  `norm` (how two facts are compared: cleaned, NFKC, lower case), `about`, `valid_from`, `valid_to`, `superseded_by`, `origin`
+  (`user`, `extracted`, `inferred`), `confidence`, `gated`, `seen_days` (the local days a guess was said, at most 3), `source`,
+  `author` (the spec's `from`, a word SQL keeps for itself: the calling app's pinned name, else its package), `note_id`,
+  `sensitive` (one of the seven classes of 2.6 or null), `in_profile`, `pinned` and two times. `fact_rejections` keeps the
+  SHA-256 of `norm` for each text the person marked "Not true", never its words.
+- **`memory.remember`** (class `memory.write`). The text, `about` and `source` are cleaned (invisible characters removed,
+  white space collapsed) and checked first: a secret is `refused` / `secret` and nothing is kept (6.3, below); a text marked
+  "Not true" before is `refused` / `rejected`. Then:
+  - **The same fact once.** A fact not yet ended with the same `type` and `norm` is the one answered, with `duplicate:true`.
+    A gated guess counts as the same fact here (the spec's "current" leaves it out), so the days it is said again are counted.
+  - **Guesses wait** (6.2). `origin:"inferred"` is stored `gated`. The same guess said on a third different local day, or the
+    same text sent as `user` or `extracted`, or the person's Confirm (`Facts.confirm`, for the page of a later slice) ungates it.
+    A gated fact closes nothing and is in no profile.
+  - **Replaced, never deleted.** Each id in `supersedes` (one id, or up to 10) that names a fact that is current, not gated and
+    has no sensitive class gets `valid_to` = the new fact's `validFrom` (never before its own start) and `superseded_by`. Only
+    a caller that may read facts (`memory.read.personal`) closes any: an app that may only write cannot close what it cannot
+    see. `superseded` lists exactly what was closed. Nothing a caller sends deletes a fact; Not true (the person's) does.
+  - **The class only goes up.** Engram's own words for the seven classes (`FactRules.sensitiveClass`, on the text and the
+    `about`, English and Hindi, with the Latin keyword edges of D410 and on a folded copy) decide first; the caller's
+    `sensitive` counts only where Engram's give none; a fact said again keeps its class or takes one, never loses it.
+  - A field of the wrong type, an unknown `type`, `origin` or class, a time that is not a non-negative number, `validTo` before
+    `validFrom` (or before now, when `validFrom` is left out), a confidence outside 0..1, an id outside the Link's id characters or over 200, or a text over its limit is
+    `-32602 invalid_params`; nothing is cut.
+  - **Locked**: a pinned caller that may write has the fact checked for a secret, sealed into the inbox as a capture that
+    carries the fact (`NewCapture.fact`, the envelope's `fact` header), and answered `{"status":"queued","queuedId":"q_..."}`.
+    At the next unlock filing it remembers the fact (the same checks, "Not true" included) instead of keeping a note. A full
+    inbox is `-32006 busy` with `retryAfterMs` 900 000. Anyone else is `-32001 locked`.
+  - The audit row says what came of it (`stored`, `duplicate`, `gated`, `superseded N`, `refused secret|rejected`, and
+    "waited while locked"), never the words.
+- **The secret rule** (6.3) is `SecretWords` (codes, passwords and PINs given) plus `FactRules`: a CVV, MPIN or a card's or
+  UPI's PIN with its digits, a 13 to 19 digit number that passes the Luhn check, an account number given with its words, an
+  Aadhaar number (three groups of four digits, or twelve together near its name), a PAN (`ABCDE1234F`) and a passport number
+  near its name. Each runs on the text as sent and on its folded copy (full-width letters, invisible characters, look-alikes).
+  A postal PIN code, a phone number, "Card ending 1234" and a number that fails the Luhn check stay.
+- **`memory.profile`** (class `memory.read.personal`; `-32001` while locked): `{"v":1,"lines":[{"id","text","source",
+  "updatedAt"}],"capChars":1200}`. Facts and preferences only, current, not gated, no class, the ones the person leaves in the
+  profile (`in_profile`), the ones they pinned first, then the newest. Each text is cut to 200 characters (never inside a
+  surrogate pair), and lines are taken while each line's length plus one still fits 1 200; the first that does not ends the
+  list. `source` is the fact's `from`. Each read is an audit row with the number of lines; it counts as a read on the
+  Privacy screen.
+- `tools/list` (and `TOOL_NAMES`, D438) now offers exactly the eight tools built: the six of the base contract,
+  `memory.profile` and `memory.remember`. Every other tool of the addendum is still `-32601 unknown_tool`.
+- **Backup and forgetting** (6.4). Both tables are in the export, after the others with `since = 15`, so format 2 holds them as
+  it held schema 14's table; a file of an earlier schema that holds either is damaged. The restore reads only what the store
+  writes: an `f_` id, cleaned text (its `norm` is worked out again from it, so a phone with a newer Unicode never refuses a
+  backup over one folded letter), known type, origin and class, a time that does not end before it
+  starts, a gate only on a guess, at most 3 days, a note that is in the file, a 64-character hex hash. Forget all empties both
+  tables; forgetting a note forgets the facts learned from it (`note_id`).
+- Kept for later slices: the "What Engram knows" page (Confirm, Not true, pin, in or out of the profile, on or off per app; the
+  store's setters are built and tested), `from = person|engram` for what the person and Engram write, and the per-caller inbox
+  share of section 1 (500 writes or 4 MB per caller; today the inbox's own cap of 500 envelopes and 256 MB for all callers together applies, and a full inbox is `busy`).
+- Every `-32006 busy` now carries `retryAfterMs`, as section 1 requires: 1 000 for a search or card list still running, 900 000
+  for a full inbox or too many requests waiting for the person.
+- Two review notes on D438 folded in: tool names are exact (`Memory.Search` is an unknown tool, `-32601`, not a served one with
+  bad arguments; `LinkTest` checks three such names), and section 1 of the addendum says which `retryAfterMs` Engram sends.
+Schema change (approved by the owner), Link logic, export format 2 at schema 15. No manifest, permission, consent class or crypto
+change; INTERNET stays absent. Tests: `FactRulesTest`, `FactsTest`, `LinkFactsTest`, `ExportFactsTest`,
+`SealedInboxTest.aQueuedFactRoundTripsAndIsRemembered`, and `LinkTest`'s tool list.

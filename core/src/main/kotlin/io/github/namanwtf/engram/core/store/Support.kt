@@ -6,6 +6,7 @@ import io.github.namanwtf.engram.core.extract.SecretWords
 import io.github.namanwtf.engram.core.extract.WordEdge
 import io.github.namanwtf.engram.core.model.AuditEntry
 import io.github.namanwtf.engram.core.model.CaptureSource
+import io.github.namanwtf.engram.core.model.RememberResult
 import io.github.namanwtf.engram.core.model.Sensitivity
 import java.io.InputStream
 import java.io.OutputStream
@@ -55,8 +56,27 @@ object AuditAction {
     const val OPEN_IN_ATOM = "open_in_atom"
     /** A note written for a screenshot joined that screenshot's item (D320): the note's own item went, its words did not. */
     const val JOIN_SCREENSHOT = "join_screenshot"
+    /** An app read the person's profile (`memory.profile`, D439). */
+    const val PROFILE = "memory.profile"
+    /** An app sent a fact (`memory.remember`, D439); the detail says what came of it, never the words. */
+    const val REMEMBER = "memory.remember"
+    /** The class a write is logged under (the Link's `memory.write`). */
+    const val WRITE_CLASS = "memory.write"
     /** Every action that hands memory content to another app: counted per app on the Privacy screen. */
-    val reads = listOf(READ, SEARCH, GET, OPEN, CARDS_LIST, AI_GENERATE, OPEN_IN_ATOM)
+    val reads = listOf(READ, SEARCH, GET, OPEN, CARDS_LIST, AI_GENERATE, OPEN_IN_ATOM, PROFILE)
+
+    /** The audit detail of a [REMEMBER]: kept, the same as one kept, a guess kept, or refused and why. */
+    fun rememberDetail(r: RememberResult, queued: Boolean = false): String {
+        val what = when (r) {
+            is RememberResult.Stored -> when {
+                r.duplicate -> "duplicate"
+                r.gated -> "gated"
+                else -> "stored"
+            } + if (r.superseded.isEmpty()) "" else " superseded ${r.superseded.size}"
+            is RememberResult.Refused -> "refused ${r.reason.wire}"
+        }
+        return if (queued) "$what (waited while locked)" else what
+    }
 }
 
 /**

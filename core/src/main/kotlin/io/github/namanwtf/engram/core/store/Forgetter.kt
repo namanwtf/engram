@@ -187,7 +187,7 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
         val r = forgetItems(ids, "all", tombstone = false)
         db.transaction {
             db.execute("INSERT INTO forget_lock(id) VALUES(1)")
-            for (t in listOf("links", "commitments", "entity_aliases", "entities", "extractions", "recognized_text", "cards", "jobs", "transcripts", "pending_confirmations", "events", "source_tombstones", "calls", "stays", "places", "image_expiry", "digests", "origins")) db.execute("DELETE FROM $t")
+            for (t in listOf("links", "commitments", "entity_aliases", "entities", "extractions", "recognized_text", "cards", "jobs", "transcripts", "pending_confirmations", "events", "source_tombstones", "calls", "stays", "places", "image_expiry", "digests", "origins", "facts", "fact_rejections")) db.execute("DELETE FROM $t")
             HealthMarks.forget(db, null)
             db.execute("DELETE FROM meta WHERE key LIKE ?", listOf("$LOOP_MARK%")) // every mark of an open loop (D186)
             // the call log is not read again before now (the forgotten calls of the last days would come back), and no stay is open
@@ -244,6 +244,7 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
                 db.execute("DELETE FROM digests WHERE item_id = ?", listOf(id)) // Atom's title and summary of it (D350)
                 db.query("SELECT location FROM origins WHERE item_id = ? AND kind = 'file' AND location IS NOT NULL", listOf(id)) { it.getString(0) }.let { sharedFiles.addAll(it) }
                 db.execute("DELETE FROM origins WHERE item_id = ?", listOf(id)) // where it came from (D426)
+                db.execute("DELETE FROM facts WHERE note_id = ?", listOf(id)) // what was learned from it (D439)
                 db.execute("DELETE FROM cards WHERE item_id = ?", listOf(id))
                 db.execute("DELETE FROM calls WHERE item_id = ?", listOf(id))
                 db.execute("DELETE FROM stays WHERE item_id = ?", listOf(id))

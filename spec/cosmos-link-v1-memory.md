@@ -9,8 +9,9 @@ apps and changed by neither alone.
 **Status: agreed names, not built yet (D437).** The method names and their main fields were agreed between the two apps' owners
 (owner decision, 2026-12-22). The exact shapes below are Engram's proposal for those methods. They were checked against Atom's
 code at `namanwtf/atom` `dd888b1` (`docs/LINK.md`, `app/.../link/EngramMemory.kt`, `EngramMemoryLink.kt`, `EngramBackup.kt`,
-`AgentLink.kt`, `AgentLinkHost.kt`, `CosmosAi.kt`). Where Atom does something else today, section 9 lists it. Engram serves
-none of the tools in section 3 or 4 yet. Until it does, they are absent from Engram's `tools/list`.
+`AgentLink.kt`, `AgentLinkHost.kt`, `CosmosAi.kt`). Where Atom does something else today, section 9 lists it. **(Engram)**
+Engram serves `memory.profile` (3.1) and `memory.remember` (3.2) since D439 (the owner approved step 6's new stores). It
+serves none of the other tools in section 3 or 4 yet; until it does, they are absent from its `tools/list`.
 
 Words: the **caller** sends the request and the **provider** answers it. In sections 3 and 4 Engram is the provider and Atom
 is the caller. In section 5 Atom is the provider and Engram is the caller.
@@ -41,7 +42,9 @@ is the caller. In section 5 Atom is the provider and Engram is the caller.
   at most 500 writes or 4 MB per caller. Past that, the answer is `-32006 busy` with `data.retryAfterMs`.
 - **`-32006 busy`** always carries `data:{"v":1,"name":"busy","retryAfterMs":<ms>}`. The caller waits at least that long
   before it asks again, and never retries in a loop. If `retryAfterMs` is missing, it waits 15 minutes. `retryAfterMs` is in
-  milliseconds; Engram sends at most 900000 (15 minutes), the same value a caller assumes when it is absent.
+  milliseconds, from 1 to 900000 (15 minutes, the same value a caller assumes when it is absent). **(Engram)** Every busy
+  Engram sends carries it since D439: 1000 while the caller's own search or card list is still running, 900000 when 20 of its
+  requests wait for the person or the sealed inbox is full.
 - **Battery.** Base section 6 holds. No tool here makes the provider do background work for the caller. Engram calls Atom
   (section 5) only for something the person did or is about to see. It never polls Atom.
 
@@ -571,8 +574,9 @@ writes `memory.session` with `workId` = the act's `id` (3.4).
 
 ## 8. Checklist for Engram's build (informative)
 
-- [ ] `tools/list` lists exactly the tools built. A tool that is not offered answers `-32601` `unknown_tool`.
-- [ ] Stores for facts, to-dos, sessions, skill copies, signal and nudge state: a schema change, approved first.
+- [x] `tools/list` lists exactly the tools built. A tool that is not offered answers `-32601` `unknown_tool` (D438, D439).
+- [ ] Stores for facts, to-dos, sessions, skill copies, signal and nudge state: a schema change, approved first. The owner approved
+      them; facts are built (D439, schema 15).
 - [ ] Locked writes go to the sealed inbox with `queued`. Locked reads answer `-32001`.
 - [ ] `memory.changes`: a durable cursor, tombstones for 400 days, `reset`.
 - [ ] `memory.skills`: whole records only, the short `content[0].text`.

@@ -47,6 +47,8 @@
     <string name="audit_action_cards_list">An app looked at your cards</string>
     <string name="audit_action_cards_act">An app acted on a card</string>
     <string name="audit_action_capture">An app added a memory</string>
+    <string name="audit_action_profile">An app read what Engram knows about you</string>
+    <string name="audit_action_remember">An app saved something about you</string>
     <string name="audit_action_turned_away">Turned an app away</string>
     <string name="audit_action_link_allowed">App allowed</string>
     <string name="audit_action_link_denied">App refused</string>

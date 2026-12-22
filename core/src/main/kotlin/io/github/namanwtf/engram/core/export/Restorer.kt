@@ -12,6 +12,8 @@ import io.github.namanwtf.engram.core.model.CallPresentation
 import io.github.namanwtf.engram.core.model.CallType
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.CommitmentOrigin
+import io.github.namanwtf.engram.core.model.FactOrigin
+import io.github.namanwtf.engram.core.model.FactType
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.LocalOnly
 import io.github.namanwtf.engram.core.model.NoteType
@@ -19,11 +21,14 @@ import io.github.namanwtf.engram.core.model.Origin
 import io.github.namanwtf.engram.core.model.OriginHow
 import io.github.namanwtf.engram.core.model.OriginKind
 import io.github.namanwtf.engram.core.model.OriginRules
+import io.github.namanwtf.engram.core.model.SensitiveClass
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.model.TypeBy
 import io.github.namanwtf.engram.core.places.Geo
 import io.github.namanwtf.engram.core.places.StayConfig
 import io.github.namanwtf.engram.core.search.Text
+import io.github.namanwtf.engram.core.store.FactRules
+import io.github.namanwtf.engram.core.store.Facts
 import io.github.namanwtf.engram.core.store.LocalSources
 import io.github.namanwtf.engram.core.shots.ShotFiles
 import io.github.namanwtf.engram.core.store.MemoryStore
@@ -363,7 +368,49 @@ class Restorer(private val store: MemoryStore) {
                     if (db.count("SELECT COUNT(*) FROM origins WHERE item_id = ?", listOf(o.itemId)) > 0) throw damaged("two origins for one item")
                     insert(t, v)
                 }
+                Table.FACTS -> insert(t, fact(v))
+                Table.FACT_REJECTIONS -> {
+                    // a text the person said is not true, as its hash only (D439)
+                    if (v[0] !is String || !HASH.matches(v[0] as String)) throw damaged("a rejected fact that is not a hash")
+                    if ((v[1] as Long) < 0L) throw damaged("rejection time")
+                    if (db.count("SELECT COUNT(*) FROM fact_rejections WHERE hash = ?", listOf(v[0])) > 0) throw damaged("one rejection twice")
+                    insert(t, v)
+                }
             }
+        }
+
+        /**
+         * A fact (D439): only what the store itself writes. Its words as Engram cleans them, known type, origin and class, a time that
+         * does not end before it begins, a guess gated only when it is one, and the note it came from in the file. Its compared form is
+         * worked out again from its words, as this build compares them (a newer Unicode may fold a letter another way): the row to keep.
+         */
+        private fun fact(v: List<Any?>): List<Any?> {
+            val id = v[0] as? String
+            if (id == null || !FactRules.ID.matches(id)) throw damaged("a fact id that Engram does not make")
+            if (db.count("SELECT COUNT(*) FROM facts WHERE id = ?", listOf(id)) > 0) throw damaged("two facts with one id")
+            if (FactType.parse(v[1] as String) == null) throw damaged("fact type")
+            val text = v[2] as String
+            if (text.isEmpty() || text.length > FactRules.MAX_TEXT_CHARS || FactRules.clean(text) != text) throw damaged("fact text")
+            (v[4] as String?)?.let { if (it.isEmpty() || it.length > FactRules.MAX_ABOUT_CHARS || FactRules.clean(it) != it) throw damaged("what a fact is about") }
+            val from = v[5] as Long
+            val to = v[6] as Long?
+            if (from < 0L || (to != null && to < from)) throw damaged("when a fact was true")
+            (v[7] as String?)?.let { if (!FactRules.ID.matches(it)) throw damaged("what replaced a fact") }
+            val origin = FactOrigin.parse(v[8] as String) ?: throw damaged("fact origin")
+            (v[9] as Double?)?.let { if (it !in 0.0..1.0) throw damaged("fact confidence") }
+            val gated = v[10] as Long
+            if (gated !in 0L..1L || (gated == 1L && origin != FactOrigin.INFERRED)) throw damaged("a gated fact that is not a guess")
+            val days = v[11] as String
+            if (days.isNotEmpty() && days.split(',').let { d -> d.size > Facts.GATE_DAYS || d.any { it.toLongOrNull() == null } }) throw damaged("the days a guess was said")
+            val source = v[12] as String
+            if (source.isEmpty() || source.length > FactRules.MAX_SOURCE_CHARS) throw damaged("fact source")
+            val author = v[13] as String
+            if (author.isEmpty() || author.length > Facts.MAX_AUTHOR_CHARS) throw damaged("who wrote a fact")
+            (v[14] as String?)?.let { note -> if (db.count("SELECT COUNT(*) FROM items WHERE id = ?", listOf(note)) == 0L) throw damaged("a fact from a note that is not in the file") }
+            (v[15] as String?)?.let { if (SensitiveClass.parse(it) == null) throw damaged("fact class") }
+            if ((v[16] as Long) !in 0L..1L || (v[17] as Long) !in 0L..1L) throw damaged("fact flags")
+            if ((v[18] as Long) < 0L || (v[19] as Long) < 0L) throw damaged("fact times")
+            return v.toMutableList().also { it[3] = FactRules.norm(text) }
         }
 
         private fun insert(t: Table, v: List<Any?>) {
