@@ -4422,3 +4422,19 @@ release now also has `engram-<version>-x86_64.apk`, signed with the same key and
 The signed path was run here on APKs signed with a throwaway key (all four; the x86_64 or an ARM one missing; an arm64 APK named
 x86_64 and the other way round; one extra; one left unsigned), and the publish step's checks with a stub `gh` (four APKs, one
 missing, sums over three, a draft, a published release). No manifest, permission, app code or version change.
+
+**D443. Six clarifications to the `agent.*` worker contract (nudges), asked by Atom before it builds its side.** Atom built
+each nudge kind (branch `feat/nudge-kinds`, 4.0.39) and found six points section 5 left open. Resolved in
+`spec/cosmos-link-v1-memory.md`, adding two optional wire fields and tightening the rest; spec-only, no code or transport
+change. Atom builds to the interim where a new field is not yet wired on both sides.
+- **One recipient per send.** A `confirmed` `agent.act` carries exactly one person in `signal.people`, and the send is bound
+  to that person and to `people[0].app`. Engram emits a separate nudge per person, so it never asks Atom to send to several at
+  once; a send that arrives with ≠ 1 person is `failed` ("no single recipient"), never a guess at the first (5.3).
+- **Send versus read is explicit.** `agent.prepared` gains `action: "send"|"read"`, set by Atom, so Engram never infers it from
+  the kind and shows a Send button only for `send`. An older Atom uses the interim kind rule (5.2).
+- **`retryAt`.** `agent.act` and `agent.status` gain an optional `retryAt` (epoch ms) for an action whose window has not opened
+  (a check-in), so Engram re-posts the nudge on time instead of dropping it (5.3, 5.4).
+- **The app is part of the approval.** Sending through an app other than the one shown is not approved; Atom asks again (5.3).
+- **No "partly done".** Atom answers `done` and names what was skipped, or `cancelled` when nothing was done (5.4).
+- **Atom's words are shown verbatim.** `summary`, `draft` and the status `message` are shown to the person word for word,
+  attributed to Atom, as untrusted plain text with no markup or links acted on (5.2, 5.4, 6.8).

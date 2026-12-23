@@ -479,10 +479,15 @@ Result: `{"v":1,"preparedId":"p-..."}`. The same `id` asked again while its prep
 
 ### 5.2 `agent.prepared`
 
-Argument: `preparedId`. Result: `{"v":1,"status":"pending"|"ready"|"failed"|"expired","summary":"...","draft":"..."}`.
+Argument: `preparedId`. Result: `{"v":1,"status":"pending"|"ready"|"failed"|"expired","action":"send"|"read","summary":"...","draft":"..."}`.
 `summary` (≤ 300) and `draft` (≤ 4 000) are present when `ready`, and `summary` may also explain a `failed`. An unknown id is
-`expired`. Engram shows `draft` as plain text only, never on the lock screen (section 6.1), and never stores it beyond the
-nudge's life unless the person sends it.
+`expired`. `action` is present when `ready` and says what the draft is for, so send-versus-read is never inferred from the
+kind: `send` means the `draft` is a message meant to go to the one person in `signal.people`, and Engram shows a Send button;
+`read` means it is a brief to read, and Engram shows no Send button and never sends it. Atom sets `action` from what it
+prepared, not Engram from the kind. When `action` is absent (an Atom built before this addendum), Engram uses this interim:
+`send` only for `birthday` and `anniversary`, and for `followup`/`free`/`todo` when `signal.people` names at least one person;
+`read` otherwise. Engram shows `draft` and `summary` as plain text only, never on the lock screen (section 6.1), attributed to
+Atom and treated as untrusted (section 6.8), and never stores them beyond the nudge's life unless the person sends them.
 
 ### 5.3 `agent.act`
 
@@ -493,17 +498,23 @@ nudge's life unless the person sends it.
 | `signal` | Signal, optional | |
 | `preparedId` | string, optional | A ready preparation to use. |
 | `draft` | string ≤ 4 000, optional | The exact text the person saw. |
-| `confirmed` | boolean, optional | True only when the person read that exact `draft` in Engram's notification or page, after unlock, and tapped Send. Atom then sends exactly that text to exactly the person in `signal.people` without asking again, and asks for anything else (Atom's rule). |
+| `confirmed` | boolean, optional | True only when the person read that exact `draft` in Engram's notification or page, after unlock, and tapped Send. When `confirmed` is true, `signal.people` holds **exactly one** person — the recipient — and the send is bound to that person **and** the app shown in `people[0].app`: Atom sends exactly that text to exactly that person through that app, without asking again, and asks afresh for any other person, app or wording (Atom's rule). Engram guarantees a single recipient for any sendable nudge, emitting a separate nudge, with its own id, per person. If `confirmed` arrives with zero or more than one person, Atom does not guess: it sends nothing and answers `failed` with `message` "no single recipient". |
 
-Result: `{"v":1,"status":"started"|"failed","taskId":"t-...","message":"..."}`. `taskId` is present with `started`. A repeat of
-an `id` already started answers `started` with the same `taskId`, whatever the task's state now. The caller reads that state
-with `agent.status`.
+Result: `{"v":1,"status":"started"|"failed","taskId":"t-...","retryAt":<epoch ms|null>,"message":"..."}`. `taskId` is present
+with `started`. `retryAt` is present on a `failed` that is only early — the action has a window that has not opened yet, such
+as a check-in that opens at a set time — and gives the epoch ms to try again: Engram re-posts the nudge at `retryAt` rather
+than dropping it, and `message` carries the plain-words reason ("opens at 14:30"). A repeat of an `id` already started answers
+`started` with the same `taskId`, whatever the task's state now. The caller reads that state with `agent.status`.
 
 ### 5.4 `agent.status`
 
-Argument: `taskId`. Result: `{"v":1,"status":"running"|"waiting_for_approval"|"done"|"failed"|"cancelled"|"unknown","message":"..."}`.
-A caller sees only its own tasks. Atom keeps finished tasks for 7 days, and then `unknown`. When the task ends, Atom also
-writes `memory.session` with `workId` = the act's `id` (3.4).
+Argument: `taskId`. Result: `{"v":1,"status":"running"|"waiting_for_approval"|"done"|"failed"|"cancelled"|"unknown","retryAt":<epoch ms|null>,"message":"..."}`.
+A caller sees only its own tasks. There is no "partly done" status: when the person approved some steps and declined others,
+Atom answers `done` and names what was skipped in `message` ("You said no to …"); `cancelled` means nothing was done.
+`retryAt` carries the same early-window time as in 5.3 when it applies. `message` is Atom's own plain words about the task,
+and Engram shows it to the person word for word, as plain text attributed to Atom and treated as untrusted (section 6.8).
+Atom keeps finished tasks for 7 days, and then `unknown`. When the task ends, Atom also writes `memory.session` with
+`workId` = the act's `id` (3.4).
 
 ### 5.5 Errors Engram handles
 
@@ -549,7 +560,9 @@ writes `memory.session` with `workId` = the act's `id` (3.4).
 8. **Untrusted text goes only in `signal` and `draft`.** `instruction` is a fixed English template per kind, with no captured
    words at all. `title` is a fixed template per kind, filled with at most one display name (≤ 60) of a person or place.
    Everything read from notes, messages or screenshots travels in `signal`, and the text for the person's approval in
-   `draft`. Atom builds its task from its own wording and passes Engram's fields as data (Atom's rule).
+   `draft`. Atom builds its task from its own wording and passes Engram's fields as data (Atom's rule). Atom's own output back
+   to Engram — `summary`, `draft` and the status `message` — is likewise shown to the person as plain text, word for word,
+   attributed to Atom, with no markup or links acted on, and is never run as an instruction.
 9. **Stable nudge ids, and the first answer wins.** A nudge id is `n_` + 26 characters derived from the signal id, the kind
    and the local day of the occurrence. The same nudge has the same id on every device restored from the same memory. It is
    the `id` of `agent.prepare` and `agent.act`. Once one tap started the task, a second tap, a second device or a retry gets
