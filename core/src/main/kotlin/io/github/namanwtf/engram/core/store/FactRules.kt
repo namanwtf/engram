@@ -61,17 +61,19 @@ object FactRules {
 
     /** A Permanent Account Number: five capitals, four digits, a capital. */
     private val PAN = Regex("""$B[A-Z]{5}[0-9]{4}[A-Z]$E""")
+    /** The same in any case near its name ("my pan is abcde1234f"); a lower-case word of that shape alone is not one. */
+    private val PAN_NEAR = Regex("""(?i)${B}pan$E[^\n]{0,30}?$B[a-z]{5}[0-9]{4}[a-z]$E""")
     /**
      * Twelve digits in three groups of four (not three groups of a longer run, a card's), or twelve together near the word: an Aadhaar
      * number (a phone number is not one).
      */
     private val AADHAAR = Regex("""$NB(?<![0-9][ \-])[0-9]{4}[ \-][0-9]{4}[ \-][0-9]{4}$NE(?![ \-][0-9])|(?i)(?:${B}aadhaa?r$E|${B}uid(?:ai)?$E|आधार)[^\n]{0,30}?$NB[0-9]{12}$NE""")
     /** 13 to 19 digits, alone or in groups: a card number when it passes the Luhn check ([luhn]). */
-    private val CARD = Regex("""$NB[0-9](?:[ \-]?[0-9]){12,18}$NE""")
+    private val CARD = Regex("""$NB[0-9](?:[ .\-]?[0-9]){12,18}$NE""")
     /** An account number given: the words, then 6 to 18 digits (a masked one, "XX1234", is not the number). */
     private val ACCOUNT = Regex("""(?i)$B(?:account|a/c|acct)\.?\s{0,2}(?:number|num|no)?\.?\s{0,2}(?:is\s+)?[:#\-]?\s{0,2}[0-9]{6,18}$NE""")
-    /** A passport number near the word: a capital and seven digits. */
-    private val PASSPORT = Regex("""(?i)${B}passport$E[^\n]{0,30}?(?-i:$B[A-Z][0-9]{7}$E)""")
+    /** A passport number near the word: a letter, in either case, and seven digits. */
+    private val PASSPORT = Regex("""(?i)${B}passport$E[^\n]{0,30}?$B[A-Z][0-9]{7}$E""")
     /** A CVV, CVC, MPIN or a card's or UPI's PIN given with its digits (a PIN alone is [SecretWords]'s, which knows a postal PIN). */
     private val CODE_GIVEN = Regex("""(?i)$B(?:cvv|cvc|mpin|upi\s?pin|atm\s?pin|card\s?pin)$E\s{0,2}(?:no\.?|number|code)?\s{0,2}(?:is\s+)?[:#\-=]?\s{0,2}[0-9]{3,8}$NE""")
 
@@ -83,7 +85,7 @@ object FactRules {
         val plain = clean(text)
         return listOf(plain, DigestParser.folded(plain)).any { t ->
             SecretWords.hasSecretCode(t) || SecretWords.hides(t, SecretWords.speaksOfSecret(t)) ||
-                PAN.containsMatchIn(t) || AADHAAR.containsMatchIn(t) || ACCOUNT.containsMatchIn(t) || PASSPORT.containsMatchIn(t) ||
+                PAN.containsMatchIn(t) || PAN_NEAR.containsMatchIn(t) || AADHAAR.containsMatchIn(t) || ACCOUNT.containsMatchIn(t) || PASSPORT.containsMatchIn(t) ||
                 CODE_GIVEN.containsMatchIn(t) || CARD.findAll(t).any { luhn(it.value) }
         }
     }

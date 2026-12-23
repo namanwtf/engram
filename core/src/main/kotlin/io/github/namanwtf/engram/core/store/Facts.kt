@@ -77,7 +77,9 @@ class Facts(private val store: MemoryStore) {
 
     /**
      * Closes the facts [f] names that are current and not sensitive (what the caller could have read), at [validFrom] (never before the
-     * closed fact began), and says which. A caller that may not read facts closes none.
+     * closed fact began), and says which. A caller that may not read facts closes none. What a reader can see is the profile: a
+     * fact or preference the person leaves in it. Anything else (a lesson, a line the person took out of the profile) only the app
+     * that wrote it may close: ids are long and random, but an id is not a permission (the review of D439).
      */
     private fun supersede(f: NewFact, by: String, validFrom: Long, now: Long): List<String> {
         if (!f.canSupersede) return emptyList()
@@ -86,8 +88,9 @@ class Facts(private val store: MemoryStore) {
             if (old == by) continue
             val n = db.execute(
                 "UPDATE facts SET valid_to = MAX(valid_from, ?), superseded_by = ?, updated_at = ? " +
-                    "WHERE id = ? AND gated = 0 AND sensitive IS NULL AND (valid_to IS NULL OR valid_to > ?)",
-                listOf(validFrom, by, now, old, now),
+                    "WHERE id = ? AND gated = 0 AND sensitive IS NULL AND (valid_to IS NULL OR valid_to > ?) " +
+                    "AND ((in_profile = 1 AND type IN (${FactType.inProfile.joinToString(",") { "'${it.wire}'" }})) OR author = ?)",
+                listOf(validFrom, by, now, old, now, cut(f.author, MAX_AUTHOR_CHARS)),
             )
             if (n > 0) closed += old
         }
@@ -143,7 +146,7 @@ class Facts(private val store: MemoryStore) {
         val out = ArrayList<ProfileLine>()
         var used = 0
         for (l in rows) {
-            if (used + l.text.length > capChars) break
+            if (used + l.text.length + 1 > capChars) break
             out += l
             used += l.text.length + 1
         }

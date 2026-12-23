@@ -423,6 +423,7 @@ class LinkHardeningTest {
         assertEquals(-32006, e.code); assertEquals("busy", e.name)
         // every busy says when to try again (spec/cosmos-link-v1-memory.md section 1, D439)
         assertEquals(LinkHandler.BUSY_HEAVY_RETRY_MS, e.data["retryAfterMs"]!!.jsonPrimitive.long)
+        assertEquals(1_000L, LinkHandler.BUSY_HEAVY_RETRY_MS)
         embedder.armed = false
         embedder.release.countDown()
         t.join(10_000)
@@ -593,6 +594,7 @@ class LinkHardeningTest {
         val e = err { client(app).forget(over) }
         assertEquals(-32006, e.code); assertEquals("busy", e.name)
         assertEquals(LinkHandler.BUSY_RETRY_MS, e.data["retryAfterMs"]!!.jsonPrimitive.long)
+        assertEquals(900_000L, LinkHandler.BUSY_RETRY_MS)
         // asking again for something already waiting is not "too many": it returns the waiting request
         val again = f.db.query("SELECT payload FROM pending_confirmations WHERE id = ?", listOf(ids[3])) { it.getString(0) }.single()
         assertEquals(ids[3], client(app).forget(again)["requestId"]!!.jsonPrimitive.content)

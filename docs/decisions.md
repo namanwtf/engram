@@ -4333,7 +4333,10 @@ approved the new encrypted stores of step 6** (D437 listed them among the change
   - **Replaced, never deleted.** Each id in `supersedes` (one id, or up to 10) that names a fact that is current, not gated and
     has no sensitive class gets `valid_to` = the new fact's `validFrom` (never before its own start) and `superseded_by`. Only
     a caller that may read facts (`memory.read.personal`) closes any: an app that may only write cannot close what it cannot
-    see. `superseded` lists exactly what was closed. Nothing a caller sends deletes a fact; Not true (the person's) does.
+    see. And a reader sees the profile, not every fact: it may close a fact or preference the person leaves in the profile, or
+    anything it wrote itself (its own lessons, its own lines the person took out of the profile), never another app's lesson
+    or a line the person took out (the review: ids are long and random, but an id is not a permission). `superseded` lists
+    exactly what was closed. Nothing a caller sends deletes a fact; Not true (the person's) does.
   - **The class only goes up.** Engram's own words for the seven classes (`FactRules.sensitiveClass`, on the text and the
     `about`, English and Hindi, with the Latin keyword edges of D410 and on a folded copy) decide first; the caller's
     `sensitive` counts only where Engram's give none; a fact said again keeps its class or takes one, never loses it.
@@ -4347,9 +4350,9 @@ approved the new encrypted stores of step 6** (D437 listed them among the change
   - The audit row says what came of it (`stored`, `duplicate`, `gated`, `superseded N`, `refused secret|rejected`, and
     "waited while locked"), never the words.
 - **The secret rule** (6.3) is `SecretWords` (codes, passwords and PINs given) plus `FactRules`: a CVV, MPIN or a card's or
-  UPI's PIN with its digits, a 13 to 19 digit number that passes the Luhn check, an account number given with its words, an
-  Aadhaar number (three groups of four digits, or twelve together near its name), a PAN (`ABCDE1234F`) and a passport number
-  near its name. Each runs on the text as sent and on its folded copy (full-width letters, invisible characters, look-alikes).
+  UPI's PIN with its digits, a 13 to 19 digit number that passes the Luhn check (in groups split by spaces, dashes or dots), an
+  account number given with its words, an Aadhaar number (three groups of four digits, or twelve together near its name), a
+  PAN (`ABCDE1234F`, or in any case near the word "PAN") and a passport number near its name, in either case. Each runs on the text as sent and on its folded copy (full-width letters, invisible characters, look-alikes).
   A postal PIN code, a phone number, "Card ending 1234" and a number that fails the Luhn check stay.
 - **`memory.profile`** (class `memory.read.personal`; `-32001` while locked): `{"v":1,"lines":[{"id","text","source",
   "updatedAt"}],"capChars":1200}`. Facts and preferences only, current, not gated, no class, the ones the person leaves in the

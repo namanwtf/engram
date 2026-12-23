@@ -41,6 +41,9 @@ class FactRulesTest {
             "account number 123456789012",
             "A/c no: 50100123456",
             "passport number K1234567",
+            "my pan is abcde1234f",
+            "passport j1234567",
+            "card 4111.1111.1111.1111",
         )) assertTrue(FactRules.holdsSecret(s), s)
     }
 
@@ -57,6 +60,11 @@ class FactRulesTest {
             "Has a passport",
             "Takes the 8:15 train",
             "Order 123456789012 arrived", // twelve digits, not said to be an Aadhaar
+            "abcde1234f", // the shape of a PAN in lower case, with no word for it
+            "Pincode 411001",
+            "PNR 4521367890",
+            "Likes tea",
+            "Version 1.2.3.4 is out",
         )) assertFalse(FactRules.holdsSecret(s), s)
     }
 

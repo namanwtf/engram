@@ -1,5 +1,7 @@
 package io.github.namanwtf.engram.core.link
 
+import io.github.namanwtf.engram.core.crypto.SealedBox
+import io.github.namanwtf.engram.core.inbox.Envelope
 import io.github.namanwtf.engram.core.model.FactOrigin
 import io.github.namanwtf.engram.core.model.FactType
 import io.github.namanwtf.engram.core.model.NewCapture
@@ -31,15 +33,18 @@ class LinkFactsTest {
     private val atomCert = "ab".repeat(32)
     private val strangerCert = "cd".repeat(32)
     private val readerCert = "ef".repeat(32)
+    private val onlyReadsCert = "12".repeat(32)
     private val trust = TrustPolicy(
         listOf(
             PinnedApp("atom", "io.github.namanwtf.atom", setOf(atomCert), setOf(DataClass.READ_GENERAL, DataClass.READ_PERSONAL, DataClass.WRITE, DataClass.CARDS)),
             PinnedApp("writer", "io.github.namanwtf.writer", setOf(readerCert), setOf(DataClass.WRITE)), // may write, may not read
+            PinnedApp("reader", "io.github.namanwtf.reader", setOf(onlyReadsCert), setOf(DataClass.READ_GENERAL, DataClass.READ_PERSONAL)), // may read, may not write
         ),
     )
     private val atom = Caller(10001, listOf(CallerPackage("io.github.namanwtf.atom", setOf(atomCert))))
     private val writer = Caller(10003, listOf(CallerPackage("io.github.namanwtf.writer", setOf(readerCert))))
     private val stranger = Caller(10002, listOf(CallerPackage("com.example.stranger", setOf(strangerCert))))
+    private val reader = Caller(10004, listOf(CallerPackage("io.github.namanwtf.reader", setOf(onlyReadsCert))))
 
     private class Host(var store: MemoryStore?, val f: StoreFixture) : LinkHost {
         val queued = ArrayList<NewCapture>()
@@ -201,8 +206,9 @@ class LinkFactsTest {
         // a secret is refused before anything is sealed
         assertEquals("secret", remember("My OTP is 482913")["reason"]!!.jsonPrimitive.content)
         assertEquals(1, host.queued.size)
-        // a stranger, and the profile, are locked
+        // a stranger, a pinned app that may not write, and the profile, are locked
         assertEquals(-32001, assertFailsWith<LinkException> { remember("Likes tea", stranger) }.code)
+        assertEquals(-32001, assertFailsWith<LinkException> { remember("Likes tea", reader) }.code)
         assertEquals(-32001, assertFailsWith<LinkException> { profile() }.code)
         // a full inbox: busy, with when to try again
         host.full = true
@@ -210,11 +216,28 @@ class LinkFactsTest {
         assertEquals(-32006, busy["code"]!!.jsonPrimitive.int)
         assertEquals("busy", busy["data"]!!.jsonObject["name"]!!.jsonPrimitive.content)
         assertEquals(LinkHandler.BUSY_RETRY_MS, busy["data"]!!.jsonObject["retryAfterMs"]!!.jsonPrimitive.long)
+        assertEquals(900_000L, LinkHandler.BUSY_RETRY_MS) // the most the addendum lets Engram say (section 1)
         // filed at the next unlock: remembered, not a note
         host.store = f.store
         val filed = assertIs<CaptureResult.Stored>(f.store.capture(q))
         assertEquals(listOf("Likes tea"), lines())
         assertEquals(filed.itemId, profile()["lines"]!!.jsonArray.single().jsonObject["id"]!!.jsonPrimitive.content)
+    }
+
+    /** A fact queued by an app that may not read facts closes nothing when it is filed, after the envelope's round trip too. */
+    @Test fun aQueuedFactFromAnAppThatMayNotReadClosesNothing() {
+        setUp()
+        val old = remember("Works at Acme")["id"]!!.jsonPrimitive.content
+        host.store = null
+        assertEquals("queued", remember("Works at Globex", writer, "supersedes" to JsonArray(listOf(s(old))))["status"]!!.jsonPrimitive.content)
+        val q = host.queued.single()
+        assertFalse(q.fact!!.canSupersede)
+        val kp = SealedBox.generateKeyPair()
+        val filed = Envelope.open(kp.private.encoded, kp.public.encoded, Envelope.seal(kp.public.encoded, q))
+        host.store = f.store
+        assertIs<CaptureResult.Stored>(f.store.capture(filed))
+        assertNull(f.store.facts.get(old)!!.validTo)
+        assertEquals(setOf("Works at Acme", "Works at Globex"), lines().toSet())
     }
 
     @Test fun theProfileShapeOrderAndCap() {
@@ -235,7 +258,7 @@ class LinkFactsTest {
         for (i in 0 until 10) { remember("Fact $i " + "z".repeat(250)); f.clock += 1000 }
         val capped = lines()
         assertTrue(capped.all { it.length <= 200 })
-        assertTrue(capped.sumOf { it.length + 1 } - 1 <= 1200)
+        assertTrue(capped.sumOf { it.length + 1 } <= 1200)
         assertEquals("Prefers window seats", capped.first())
         // each read is in the audit, with how many lines it gave
         val read = f.store.audit.list(1).first()

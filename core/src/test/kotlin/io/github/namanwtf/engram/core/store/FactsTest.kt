@@ -140,6 +140,24 @@ class FactsTest {
         assertTrue(g.gated); assertEquals(emptyList(), g.superseded); assertNull(f.store.facts.get(plain.id)!!.validTo)
     }
 
+    @Test fun anAppClosesWhatIsInTheProfileOrWhatItWroteItself() {
+        val f = StoreFixture()
+        fun by(author: String, text: String, type: FactType = FactType.FACT, supersedes: List<String> = emptyList()) =
+            stored(f.store.facts.remember(f.fact(text, type, supersedes = supersedes, author = author)))
+        val othersLesson = by("valence", "Check the cache first", FactType.LESSON)
+        val othersHidden = by("valence", "Plays chess")
+        f.store.facts.setInProfile(othersHidden.id, false)
+        val othersShown = by("valence", "Works at Acme")
+        val ownLesson = by("atom", "Retry after a timeout", FactType.LESSON)
+        val ownHidden = by("atom", "Learns Python")
+        f.store.facts.setInProfile(ownHidden.id, false)
+        f.clock += 1000
+        val r = by("atom", "Works at Globex", supersedes = listOf(othersLesson.id, othersHidden.id, othersShown.id, ownLesson.id, ownHidden.id))
+        // another app's lesson and a line the person took out of the profile are not this app's to close
+        assertEquals(listOf(othersShown.id, ownLesson.id, ownHidden.id), r.superseded)
+        assertNull(f.store.facts.get(othersLesson.id)!!.validTo); assertNull(f.store.facts.get(othersHidden.id)!!.validTo)
+    }
+
     @Test fun aGuessWaitsForThePersonOrThreeDays() {
         val f = StoreFixture()
         val g = stored(f.remember("Likes jazz", origin = FactOrigin.INFERRED))
@@ -246,7 +264,7 @@ class FactsTest {
         assertTrue(lines.all { it.text.length == Facts.PROFILE_LINE_CHARS })
         // 200 + 1 per line: five lines fit in 1200 (1005), the sixth would make 1205
         assertEquals(5, lines.size)
-        assertTrue(lines.sumOf { it.text.length + 1 } - 1 <= Facts.PROFILE_CAP_CHARS)
+        assertTrue(lines.sumOf { it.text.length + 1 } <= Facts.PROFILE_CAP_CHARS)
         assertEquals("Fact 8", lines.first().text.substring(0, 6))
         // the cap ends the list at the first line that does not fit, as a caller reads it
         val g = StoreFixture()
@@ -255,6 +273,16 @@ class FactsTest {
         stored(g.remember("c".repeat(10))); g.clock += 1000
         assertEquals(listOf(10, 200), g.store.facts.profile(capChars = 215).map { it.text.length })
         assertEquals(listOf(10), g.store.facts.profile(capChars = 205).map { it.text.length })
+        // the edge: each line's length plus one, 1200 at most. 195 + 5 x 200 would be 196 + 1005 = 1201: four of the 200 fit
+        val h = StoreFixture()
+        for (i in 0 until 5) { stored(h.remember("$i" + "y".repeat(199))); h.clock += 1000 }
+        stored(h.remember("z".repeat(195))); h.clock += 1000
+        assertEquals(listOf(195, 200, 200, 200, 200), h.store.facts.profile().map { it.text.length })
+        // six lines of 199 are exactly 1200, and all six fit; a seventh does not
+        val k = StoreFixture()
+        for (i in 0 until 7) { stored(k.remember("$i" + "w".repeat(198))); k.clock += 1000 }
+        val six = k.store.facts.profile()
+        assertEquals(6, six.size); assertEquals(1200, six.sumOf { it.text.length + 1 })
         // a line is never cut inside a surrogate pair
         assertEquals("a", Facts.cut("a\uD83D\uDE00", 2))
         assertEquals("ab", Facts.cut("ab", 2))
