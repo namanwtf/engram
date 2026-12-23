@@ -86,6 +86,11 @@ See [docs/decisions.md](docs/decisions.md), [docs/threat-model.md](docs/threat-m
 Releases are on the GitHub Releases page and work with Obtainium. A release is signed with the project key; its certificate
 SHA-256 is in the release notes. Until the signing key was configured, only a clearly labelled debug test build was published.
 
+Each release has three APKs, all signed the same way and listed in `SHA256SUMS.txt`: `engram-<version>-arm64-v8a.apk` for
+almost every phone made since 2017 (the smallest download), `engram-<version>-armeabi-v7a.apk` for older 32-bit phones, and
+`engram-<version>.apk`, which runs on both. In Obtainium, set the APK filter to `arm64-v8a` to get the smaller one; without a
+filter it asks which to install.
+
 ## Models (optional)
 
 Speech, OCR and the sentence-embedding model are optional files (see [docs/models.md](docs/models.md)). Engram checks each

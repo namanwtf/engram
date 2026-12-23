@@ -4311,3 +4311,23 @@ unknown tool is `-32601`, `memory.get` with no id stays `-32602`) and
 the sample client; an app with no grant gets the same; three served tools with bad arguments and a missing name stay
 `-32602 invalid_params`; `TOOL_NAMES` equals `tools/list` and none of its names is unknown; while locked, an unknown tool is
 still `-32601` and a served one is `-32001`).
+
+**D440. One APK per phone ABI next to the universal one, and the libraries' translations left out.** The release APK was
+25 MB, 86 % of it native libraries (ONNX Runtime about 80 %; the models are downloaded, not bundled, and R8 already shrinks the
+code). Every phone downloaded both ARM ABIs' libraries and used one.
+- `splits.abi` builds `arm64-v8a` and `armeabi-v7a` APKs and keeps the universal APK (`isUniversalApk`) for installing by hand.
+  Each holds only the ABIs its build type keeps (D50, D72: release arm64 and armv7, debug also x86_64, in the universal debug
+  APK only), with D72's compressed native libraries. Sizes of this build, unsigned: arm64-v8a 14.5 MB, armeabi-v7a 13.2 MB,
+  universal 24.8 MB (it was 25.5 MB); debug: arm64 37.7 MB, armv7 36.0 MB, universal 63.6 MB.
+- `androidResources.localeFilters = en`: Engram's own text is English only, and the libraries' strings in about 100 other
+  languages (0.7 MB) are left out. The default resources stay, so nothing shows untranslated text it did not before.
+- The release workflow signs, checks and publishes all three: for each APK the signature against `ENGRAM_CERT_SHA256`, the
+  package, version name and code, its native code (exactly its own ABI, both for the universal one), the manifest check and the
+  trust-asset check. It names them `engram-<version>-arm64-v8a.apk`, `engram-<version>-armeabi-v7a.apk` and `engram-<version>.apk`,
+  fails on a missing, extra or mislabelled one, and puts all three in `SHA256SUMS.txt` and on the release. The guards stay as
+  they were: nothing is signed without the expected key, a `-dev` version is never published, and a version that already has a
+  release (found by its `engram-<version>.apk`) is not published again. The universal debug APK is the labelled test build.
+- All three carry the same version code. Obtainium asks which APK to install unless its APK filter is set (`arm64-v8a`).
+The signed publish path runs only on main after a merge, so a pull request's CI cannot exercise it; it was run here on APKs
+signed with a throwaway key (all three, one missing, one mislabelled, one extra). No manifest, permission, code or version
+change. CI uploads only the universal debug APK as its artifact.

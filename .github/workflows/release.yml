@@ -3,8 +3,9 @@ name: Release
 # On every push to main (and on a manual run from main): build, then
 #   * if the four ENGRAM_RELEASE_* secrets are present, load the keystore, build the minified release APK signed with it, verify the
 #     signature against the certificate fingerprint in the repository variable ENGRAM_CERT_SHA256, run the manifest check on the
-#     signed APK and - when the version in app/build.gradle.kts has no GitHub Release yet - publish it (engram-<version>.apk plus
-#     SHA256SUMS.txt) for Obtainium;
+#     signed APKs and - when the version in app/build.gradle.kts has no GitHub Release yet - publish them (one per phone ABI,
+#     engram-<version>-arm64-v8a.apk and engram-<version>-armeabi-v7a.apk, the universal engram-<version>.apk, and SHA256SUMS.txt
+#     over all three) for Obtainium (D440);
 #   * if a secret is missing, the keystore cannot be opened, the variable is empty or the fingerprints differ, NOTHING is signed or
 #     published: the job says why and uploads a clearly named debug test build as a workflow artifact instead. It never creates or
 #     substitutes a signing key.
@@ -137,7 +138,7 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/engram-release.p12" "$RUNNER_TEMP/keytool.txt" "$RUNNER_TEMP/keytool.err"
 
-      - name: Verify the signature and name the APK
+      - name: Verify the signature of each APK and name it
         id: apks
         if: steps.key.outputs.ok == 'true'
         env:
@@ -151,21 +152,38 @@ jobs:
           want="$(tr -cd '0-9a-fA-F' <<< "$EXPECTED_CERT_SHA256" | tr 'A-F' 'a-f')"
           apks=(app/build/outputs/apk/release/*.apk)
           [ "${#apks[@]}" -gt 0 ] || { echo "::error::no release APK was built"; exit 1; }
+          # the ABI splits (D440): one APK per phone ABI and the universal one, each checked the same way
           for f in "${apks[@]}"; do
             case "$f" in *-unsigned.apk) echo "::error::$f is not signed"; exit 1 ;; esac
+            case "$(basename "$f")" in
+              app-arm64-v8a-release.apk) abi=arm64-v8a; dest="engram-$VERSION-arm64-v8a.apk"; native="'arm64-v8a'" ;;
+              app-armeabi-v7a-release.apk) abi=armeabi-v7a; dest="engram-$VERSION-armeabi-v7a.apk"; native="'armeabi-v7a'" ;;
+              app-universal-release.apk) abi=universal; dest="engram-$VERSION.apk"; native="'arm64-v8a' 'armeabi-v7a'" ;;
+              *) echo "::error::$f is not one of the expected release APKs"; exit 1 ;;
+            esac
+            [ ! -e "$out/$dest" ] || { echo "::error::two APKs would be $dest"; exit 1; }
             "$bt/apksigner" verify --verbose --print-certs "$f" > "$RUNNER_TEMP/certs.txt"
             cert="$(sed -n 's/^.*certificate SHA-256 digest: //p' "$RUNNER_TEMP/certs.txt" | sort -u)"
             [ "$cert" = "$want" ] || { echo "::error::$f is signed with $cert, expected $want"; exit 1; }
-            package="$("$bt/aapt2" dump badging "$f" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
+            badging="$("$bt/aapt2" dump badging "$f")"
+            package="$(sed -n "s/^package: name='\([^']*\)'.*/\1/p" <<< "$badging")"
             [ "$package" = "$APPLICATION_ID" ] || { echo "::error::$f has package $package, expected $APPLICATION_ID"; exit 1; }
-            apk_name="$("$bt/aapt2" dump badging "$f" | sed -n "s/^package: .* versionName='\([^']*\)'.*/\1/p")"
-            apk_code="$("$bt/aapt2" dump badging "$f" | sed -n "s/^package: .* versionCode='\([^']*\)'.*/\1/p")"
+            apk_name="$(sed -n "s/^package: .* versionName='\([^']*\)'.*/\1/p" <<< "$badging")"
+            apk_code="$(sed -n "s/^package: .* versionCode='\([^']*\)'.*/\1/p" <<< "$badging")"
             [ "$apk_name" = "$VERSION" ] && [ "$apk_code" = "$CODE" ] || { echo "::error::$f is $apk_name ($apk_code), the sources say $VERSION ($CODE)"; exit 1; }
-            cp "$f" "$out/engram-$VERSION.apk"
+            got_native="$(sed -n "s/^native-code: //p" <<< "$badging")"
+            [ "$got_native" = "$native" ] || { echo "::error::$f ($abi) holds native code for $got_native, expected $native"; exit 1; }
+            cp "$f" "$out/$dest"
           done
-          [ "$(ls "$out"/*.apk | wc -l)" = 1 ] || { echo "::error::expected exactly one release APK"; exit 1; }
-          # no INTERNET, no network classes, no trackers, only the expected exported components
-          python3 -I tools/ci/manifest_check.py --aapt2 "$bt/aapt2" "$out/engram-$VERSION.apk"
+          for dest in "engram-$VERSION-arm64-v8a.apk" "engram-$VERSION-armeabi-v7a.apk" "engram-$VERSION.apk"; do
+            [ -f "$out/$dest" ] || { echo "::error::$dest was not built"; exit 1; }
+          done
+          [ "$(ls "$out"/*.apk | wc -l)" = 3 ] || { echo "::error::expected exactly three release APKs"; exit 1; }
+          # each APK: no INTERNET, no network classes, no trackers, only the expected exported components, the pinned trust list
+          for f in "$out"/*.apk; do
+            python3 -I tools/ci/manifest_check.py --aapt2 "$bt/aapt2" "$f"
+            python3 -I tools/ci/check_trust_asset.py --aapt2 "$bt/aapt2" "$f"
+          done
           (cd "$out" && sha256sum -- *.apk > SHA256SUMS.txt)
           cat "$out/SHA256SUMS.txt"
           echo "dist=$out" >> "$GITHUB_OUTPUT"
@@ -196,7 +214,7 @@ jobs:
           set -euo pipefail
           tools/ci/retry_on_download_error.sh ./gradlew --no-daemon :app:assembleDebug --stacktrace
           mkdir -p "$RUNNER_TEMP/debug-dist"
-          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/debug-dist/engram-DEBUG-TEST-BUILD-not-a-release.apk"
+          cp app/build/outputs/apk/debug/app-universal-debug.apk "$RUNNER_TEMP/debug-dist/engram-DEBUG-TEST-BUILD-not-a-release.apk"
           {
             echo "### Debug test build only: no release was published"
             echo
@@ -238,6 +256,10 @@ jobs:
           set -euo pipefail
           tag="v$VERSION"
           (cd dist && sha256sum -c SHA256SUMS.txt)
+          # the three APKs and the sums over exactly them (D440)
+          files=("dist/engram-$VERSION-arm64-v8a.apk" "dist/engram-$VERSION-armeabi-v7a.apk" "dist/engram-$VERSION.apk")
+          for f in "${files[@]}"; do [ -f "$f" ] || { echo "::error::$f is missing from the build"; exit 1; }; done
+          [ "$(wc -l < dist/SHA256SUMS.txt)" = 3 ] || { echo "::error::SHA256SUMS.txt does not list exactly the three APKs"; exit 1; }
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" > /dev/null 2> "$RUNNER_TEMP/gh.err"; then
             tag_exists=1
           elif grep -q "HTTP 404" "$RUNNER_TEMP/gh.err"; then
@@ -261,8 +283,9 @@ jobs:
             echo "Add this repository to Obtainium to follow updates. The APK has no internet permission."
           } >> "$RUNNER_TEMP/notes.md"
           pre=(); case "$VERSION" in *-*) pre=(--prerelease) ;; esac
-          gh release create "$tag" dist/engram-"$VERSION".apk dist/SHA256SUMS.txt \
+          gh release create "$tag" "${files[@]}" dist/SHA256SUMS.txt \
             --draft "${pre[@]}" --target "$GITHUB_SHA" --title "Engram $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
-          gh release view "$tag" --json assets --jq '.assets[].name' | grep -qx "engram-$VERSION.apk"
+          assets="$(gh release view "$tag" --json assets --jq '.assets[].name')"
+          for f in "${files[@]}" dist/SHA256SUMS.txt; do grep -qx "$(basename "$f")" <<< "$assets" || { echo "::error::$(basename "$f") is not attached to the draft"; exit 1; }; done
           gh release edit "$tag" --draft=false
           echo "Published $tag." >> "$GITHUB_STEP_SUMMARY"

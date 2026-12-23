@@ -15,7 +15,8 @@ for f in "$out"/files/*; do
   adb push "$f" "$dev/$(basename "$f")" > /dev/null || { echo "::error::could not push $f"; exit 1; }
 done
 adb shell ls -l "$dev"
-adb install -r -t app/build/outputs/apk/debug/app-debug.apk || exit 1
+# the universal debug APK: the only one with x86_64, the emulator's ABI (D440)
+adb install -r -t app/build/outputs/apk/debug/app-universal-debug.apk || exit 1
 adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk || exit 1
 adb shell cat /proc/meminfo | head -3
 

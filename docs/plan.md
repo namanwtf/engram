@@ -153,6 +153,9 @@ From the audit of the code at 5405fc1:
   request is one fix in 5 minutes, and "Use GPS now and then" is one GPS try that ends within a minute, at most every 30 minutes and
   12 times a day, when Engram's newest fix is old or rough (hourly standing request below Android 12). No network location (D147),
   no new permission, manifest unchanged.
+- **A lighter download (D440, 2026-12-22).** The owner asked for a lighter app. As built: one release APK per phone ABI next to
+  the universal one (arm64 14.5 MB instead of 25 MB) and the libraries' translations left out; the release workflow checks and
+  publishes all three. The models stay downloads, R8 already shrinks the code, and the battery work above stays as it is.
 - **Kept (mechanical, or protects data before it leaves):** `SensitivityRules`, `SecretWords`, `WordEdge` and `WordEdgeCases`,
   OCR, transcription, full-text search and vectors, source health, the OCR queue, the calls-and-places store (`LocalSources`).
 - **Changes to the AI link:**

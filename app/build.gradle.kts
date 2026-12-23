@@ -120,6 +120,22 @@ android {
 
     sourceSets["main"].aidl.directories.add(rootProject.file("spec/aidl").path)
 
+    // One APK per phone ABI next to the universal one (D440): an arm64 phone downloads about 16 MB instead of 25 MB. The universal
+    // APK stays for installing by hand. Each holds only the ABIs the build type keeps (abiFilters above).
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = true
+        }
+    }
+
+    // English is the only language of Engram's own text; the libraries' translations of their few strings are left out
+    androidResources {
+        localeFilters += listOf("en")
+    }
+
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
         // ONNX Runtime's native libraries are compressed in the APK (about a third of their size) and unpacked once at install: a much

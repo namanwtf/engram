@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A smaller download: each release now has an APK for 64-bit phones (about 15 MB, almost every phone since 2017) and one for
+  older 32-bit phones (about 13 MB), next to the APK that runs on both (about 25 MB). In Obtainium, set the APK filter to
+  `arm64-v8a` to get the small one.
+
 ## 0.7.0 — 2026-12-22
 
 - Atom uses less battery with Engram: when it asks Engram for something Engram does not offer yet, Engram now says so in the way
