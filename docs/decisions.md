@@ -4428,10 +4428,13 @@ each nudge kind (branch `feat/nudge-kinds`, 4.0.39) and found six points section
 `spec/cosmos-link-v1-memory.md`, adding two optional wire fields and tightening the rest; spec-only, no code or transport
 change. Atom builds to the interim where a new field is not yet wired on both sides.
 - **One recipient per send.** A `confirmed` `agent.act` carries exactly one person in `signal.people`, and the send is bound
-  to that person and to `people[0].app`. Engram emits a separate nudge per person, so it never asks Atom to send to several at
-  once; a send that arrives with ≠ 1 person is `failed` ("no single recipient"), never a guess at the first (5.3).
+  to that person and to `people[0].app`. Engram emits a separate nudge per person — each with the same `signal.id`, `people`
+  cut to the one person, and its own stable id derived with that person's key (6.9) — so it never asks Atom to send to several
+  at once; a send that arrives with ≠ 1 person is `failed` ("no single recipient"), never a guess at the first; when the
+  person's app is unknown Atom asks before sending (5.3).
 - **Send versus read is explicit.** `agent.prepared` gains `action: "send"|"read"`, set by Atom, so Engram never infers it from
-  the kind and shows a Send button only for `send`. An older Atom uses the interim kind rule (5.2).
+  the kind and shows a Send button only for `send` and only when exactly one person is named; an unrecognised `action` is
+  `read`. An older Atom uses the interim kind rule (5.2).
 - **`retryAt`.** `agent.act` and `agent.status` gain an optional `retryAt` (epoch ms) for an action whose window has not opened
   (a check-in), so Engram re-posts the nudge on time instead of dropping it (5.3, 5.4).
 - **The app is part of the approval.** Sending through an app other than the one shown is not approved; Atom asks again (5.3).
