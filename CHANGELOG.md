@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.7.1 — 2026-12-23
+
 - Atom can now tell Engram what it learns about you, one short line at a time, and read back the few lines you let apps know
   (your profile). A newer line replaces an older one without deleting it; a guess waits until you confirm it or it comes up on
   three different days; codes, passwords, card, bank and identity numbers are never kept; health, money and other sensitive

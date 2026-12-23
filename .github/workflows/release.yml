@@ -268,6 +268,13 @@ jobs:
             echo "::error::could not check for tag $tag"; cat "$RUNNER_TEMP/gh.err"; exit 1
           fi
           if [ "$tag_exists" = 1 ] || gh release view "$tag" > /dev/null 2>&1; then
+            # a draft is what a run that stopped half-way leaves behind: it is not a release that is out, so it is never skipped
+            # as one (it may hold the universal APK and miss the others); a person deletes it, then this workflow runs again
+            draft="$(gh release view "$tag" --json isDraft --jq .isDraft 2> /dev/null || true)"
+            if [ "$draft" = true ]; then
+              echo "::error::a draft release $tag exists from an earlier run; delete it by hand, then run this workflow again"
+              exit 1
+            fi
             if gh release view "$tag" --json assets --jq '.assets[].name' 2> /dev/null | grep -qx "engram-$VERSION.apk"; then
               echo "Release $tag already exists with its APK; bump engramVersionName in app/build.gradle.kts to publish a new one."
               echo "Release $tag already exists, nothing published." >> "$GITHUB_STEP_SUMMARY"
