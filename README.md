@@ -89,7 +89,8 @@ SHA-256 is in the release notes. Until the signing key was configured, only a cl
 Each release has three APKs, all signed the same way and listed in `SHA256SUMS.txt`: `engram-<version>-arm64-v8a.apk` for
 almost every phone made since 2017 (the smallest download), `engram-<version>-armeabi-v7a.apk` for older 32-bit phones, and
 `engram-<version>.apk`, which runs on both. In Obtainium, set the APK filter to `arm64-v8a` to get the smaller one; without a
-filter it asks which to install.
+filter it asks which to install. A fourth, `engram-<version>-x86_64.apk`, is for x86_64 emulators only (other apps' end-to-end
+tests), never for a phone.
 
 ## Models (optional)
 

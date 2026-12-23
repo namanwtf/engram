@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- For developers: each release also has `engram-<version>-x86_64.apk`, for x86_64 emulators (other Cosmos apps' end-to-end tests).
+  It is not for a phone; the phone downloads stay exactly as they were.
+
 ## 0.7.1 — 2026-12-23
 
 - Atom can now tell Engram what it learns about you, one short line at a time, and read back the few lines you let apps know

@@ -156,6 +156,8 @@ From the audit of the code at 5405fc1:
 - **A lighter download (D440, 2026-12-22).** The owner asked for a lighter app. As built: one release APK per phone ABI next to
   the universal one (arm64 14.5 MB instead of 25 MB) and the libraries' translations left out; the release workflow checks and
   publishes all three. The models stay downloads, R8 already shrinks the code, and the battery work above stays as it is.
+  **D442** adds a signed x86_64 APK to each release for Atom's end-to-end Link tests on x86_64 emulators: its own build
+  (`-Pengram.x86_64=true`, in `app/build/x86_64`), so the phone APKs and the universal one stay ARM only and unchanged.
 - **Kept (mechanical, or protects data before it leaves):** `SensitivityRules`, `SecretWords`, `WordEdge` and `WordEdgeCases`,
   OCR, transcription, full-text search and vectors, source health, the OCR queue, the calls-and-places store (`LocalSources`).
 - **Changes to the AI link:**

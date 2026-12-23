@@ -4398,3 +4398,27 @@ code). Every phone downloaded both ARM ABIs' libraries and used one.
 The signed publish path runs only on main after a merge, so a pull request's CI cannot exercise it; it was run here on APKs
 signed with a throwaway key (all three, one missing, one mislabelled, one extra). No manifest, permission, code or version
 change. CI uploads only the universal debug APK as its artifact.
+
+**D442. A signed x86_64 APK in each release, for end-to-end tests on emulators only.** Atom's phone tests run on x86_64 emulators,
+where an ARM-only Engram cannot load SQLCipher's native library, so its end-to-end Link test could not install a release. Each
+release now also has `engram-<version>-x86_64.apk`, signed with the same key and checked the same way. It is not for real phones
+(D50 stays: phones are ARM), and the release notes and the README say so.
+- **Its own build, so the phone downloads do not change.** Adding `x86_64` to D440's splits would also put the x86_64 libraries
+  (more than 10 MB) into the universal APK. Instead the Gradle property `-Pengram.x86_64=true` makes a release build with
+  no `abiFilters` (AGP allows them next to a split only with a universal APK) and the split `x86_64` only, no universal APK, in
+  its own build directory (`app/build/x86_64`). Its one output is `app-x86_64-release.apk` (16.5 MB unsigned). A normal build is
+  unchanged: arm64-v8a, armeabi-v7a and the ARM-only universal APK, the same sizes as before (14,511,656, 13,176,820 and
+  24,820,291 bytes unsigned for 0.7.1). The cost is a second minified build in the release workflow (and in CI, unsigned).
+- **The release workflow** runs that build in the signing step, right after the phone build, with the same keystore and nothing
+  else changed in how the key is handled. The x86_64 APK goes through the same per-APK checks as the others: the signature against
+  `ENGRAM_CERT_SHA256`, the package, the version name and code, its native code (exactly `'x86_64'`), the manifest check
+  (INTERNET absent) and the trust-asset check. It is named `engram-<version>-x86_64.apk`, the build needs exactly four APKs, and
+  `SHA256SUMS.txt` lists all four. The `-dev`, existing-release and draft guards are as they were; a published release is still
+  found by its `engram-<version>.apk`.
+- **CI** builds the x86_64 APK on every pull request and checks that it is the only APK of its build, holds only x86_64 code,
+  passes the manifest and trust-asset checks, and that the phone APKs of the normal build are still there and hold no x86 code.
+  Debug builds keep x86_64 in their universal APK for CI's emulators, as before.
+- Obtainium users with the `arm64-v8a` filter get the same APK as before; without a filter it now offers four.
+The signed path was run here on APKs signed with a throwaway key (all four; the x86_64 or an ARM one missing; an arm64 APK named
+x86_64 and the other way round; one extra; one left unsigned), and the publish step's checks with a stub `gh` (four APKs, one
+missing, sums over three, a draft, a published release). No manifest, permission, app code or version change.
