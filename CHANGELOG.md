@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Atom can now tell Engram what it learns about you, one short line at a time, and read back the few lines you let apps know
+  (your profile). A newer line replaces an older one without deleting it; a guess waits until you confirm it or it comes up on
+  three different days; codes, passwords, card, bank and identity numbers are never kept; health, money and other sensitive
+  lines never leave Engram. It is all in your encrypted backup. The page to see and correct these lines comes next.
 - A smaller download: each release now has an APK for 64-bit phones (about 15 MB, almost every phone since 2017) and one for
   older 32-bit phones (about 13 MB), next to the APK that runs on both (about 25 MB). In Obtainium, set the APK filter to
   `arm64-v8a` to get the small one.

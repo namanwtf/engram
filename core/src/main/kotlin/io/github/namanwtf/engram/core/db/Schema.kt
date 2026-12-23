@@ -5,7 +5,7 @@ package io.github.namanwtf.engram.core.db
  * `PRAGMA user_version` holds the applied version.
  */
 object Schema {
-    const val VERSION = 14
+    const val VERSION = 15
 
     val MIGRATIONS: List<String> = listOf(
         """
@@ -456,6 +456,39 @@ object Schema {
             at INTEGER NOT NULL,
             how TEXT NOT NULL CHECK (how IN ('capture', 'screen', 'backfill'))
         );
+        """.trimIndent(),
+        // 15: what Engram knows about the person, one line each (D439, spec/cosmos-link-v1-memory.md section 2.1): a fact, a preference
+        // or a lesson, with when it was true. A newer fact closes an older one (`valid_to`, `superseded_by`); nothing a caller sends
+        // deletes one. A guess (`origin = 'inferred'`) is `gated` until the person confirms it or it was said on three days
+        // (`seen_days`, local days). `norm` is the text as two facts are compared ([FactRules.norm]). `author` is who wrote it: the
+        // person, Engram, or the calling app's pinned name or package. `fact_rejections` keeps, as a hash only, each text the person
+        // marked "Not true", so it is refused from then on. Both exported.
+        """
+        CREATE TABLE facts(
+            id TEXT PRIMARY KEY,
+            type TEXT NOT NULL CHECK (type IN ('fact', 'pref', 'lesson')),
+            text TEXT NOT NULL CHECK (length(text) BETWEEN 1 AND 300),
+            norm TEXT NOT NULL,
+            about TEXT,
+            valid_from INTEGER NOT NULL,
+            valid_to INTEGER,
+            superseded_by TEXT,
+            origin TEXT NOT NULL CHECK (origin IN ('user', 'extracted', 'inferred')),
+            confidence REAL,
+            gated INTEGER NOT NULL DEFAULT 0 CHECK (gated IN (0, 1)),
+            seen_days TEXT NOT NULL DEFAULT '',
+            source TEXT NOT NULL,
+            author TEXT NOT NULL,
+            note_id TEXT,
+            sensitive TEXT CHECK (sensitive IS NULL OR sensitive IN ('health', 'money', 'identity', 'beliefs', 'intimate', 'location', 'legal')),
+            in_profile INTEGER NOT NULL DEFAULT 1 CHECK (in_profile IN (0, 1)),
+            pinned INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1)),
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        );
+        CREATE INDEX facts_norm ON facts(norm);
+        CREATE INDEX facts_note ON facts(note_id) WHERE note_id IS NOT NULL;
+        CREATE TABLE fact_rejections(hash TEXT PRIMARY KEY, created_at INTEGER NOT NULL);
         """.trimIndent(),
     )
 

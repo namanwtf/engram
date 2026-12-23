@@ -85,6 +85,11 @@ data class NewCapture(
      * stays an item of its own. Only the app sets it: a share or a link never carries one.
      */
     val attachTo: String? = null,
+    /**
+     * A fact another app sent through Cosmos Link while Engram was locked (`memory.remember`, D439): the envelope carries it, and filing
+     * it remembers the fact ([io.github.namanwtf.engram.core.store.Facts.remember]) instead of keeping a note. Only the Link sets it.
+     */
+    val fact: NewFact? = null,
 )
 
 /** Calls: how a call went, as the call log says it. The wire names are stored. */

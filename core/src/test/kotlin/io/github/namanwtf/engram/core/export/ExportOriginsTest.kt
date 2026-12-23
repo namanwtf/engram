@@ -51,7 +51,7 @@ class ExportOriginsTest {
         a.store.setImageText(shot, null, "youtube.com/watch?v=abc\nTitle", 0.9f, "ocr")
         val typed = a.note("typed")
         val bytes = exportOf(a, p)
-        assertEquals(ExportFormat.ORIGINS_SCHEMA, ExportFormat.readHeader(ByteArrayInputStream(bytes)).schema)
+        assertEquals(ExportFormat.SCHEMA, ExportFormat.readHeader(ByteArrayInputStream(bytes)).schema)
         val b = restore(bytes)
         for (id in listOf(web, file, shot)) assertEquals(a.store.origins.of(id), b.store.origins.of(id), id)
         assertEquals(OriginHow.SCREEN, b.store.origins.of(shot)!!.how)

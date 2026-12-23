@@ -5,10 +5,14 @@ import io.github.namanwtf.engram.core.crypto.SealedBox
 import io.github.namanwtf.engram.core.extract.Direction
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.EventDetails
+import io.github.namanwtf.engram.core.model.FactOrigin
+import io.github.namanwtf.engram.core.model.FactType
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewAttachment
 import io.github.namanwtf.engram.core.model.NewCapture
+import io.github.namanwtf.engram.core.model.NewFact
 import io.github.namanwtf.engram.core.model.NewOrigin
+import io.github.namanwtf.engram.core.model.SensitiveClass
 import io.github.namanwtf.engram.core.model.Sensitivity
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -33,6 +37,24 @@ private data class EventHeader(
     val allDay: Boolean = false,
     val location: String = "",
     val attendees: List<String> = emptyList(),
+)
+
+/** A fact sent while locked (D439); its fields are those of [NewFact], checked again when it is filed. */
+@Serializable
+private data class FactHeader(
+    val text: String,
+    val type: String = "fact",
+    val about: String? = null,
+    val validFrom: Long? = null,
+    val validTo: Long? = null,
+    val supersedes: List<String> = emptyList(),
+    val confidence: Double? = null,
+    val source: String? = null,
+    val origin: String = "extracted",
+    val sensitive: String? = null,
+    val author: String,
+    val canSupersede: Boolean = false,
+    val at: Long,
 )
 
 @Serializable
@@ -62,6 +84,8 @@ private data class Header(
     val attachTo: String? = null,
     /** What the source said about where the thing lives (D426); checked again by the store. */
     val origin: OriginHeader? = null,
+    /** A fact to remember instead of a note to keep (D439). */
+    val fact: FactHeader? = null,
 )
 
 /**
@@ -85,6 +109,8 @@ object Envelope {
             event = c.event?.let { EventHeader(it.calendarId, it.eventId, it.start, it.end, it.allDay, it.location, it.attendees) },
             attachTo = c.attachTo,
             origin = c.origin?.let { OriginHeader(it.fileUri, it.fileName, it.app) },
+            fact = c.fact?.let { FactHeader(it.text, it.type.wire, it.about, it.validFrom, it.validTo, it.supersedes, it.confidence, it.source,
+                it.origin.wire, it.sensitive?.wire, it.author, it.canSupersede, it.at) },
         )
         return json.encodeToString(header).toByteArray(Charsets.UTF_8)
     }
@@ -122,6 +148,16 @@ object Envelope {
         event = h.event?.let { EventDetails(it.calendarId, it.eventId, it.start, it.end, it.allDay, it.location, it.attendees) },
         attachTo = h.attachTo,
         origin = h.origin?.let { NewOrigin(it.fileUri, it.fileName, it.app) },
+        fact = h.fact?.let { f ->
+            // a type, origin or class this build does not know is damage, never read as a default
+            NewFact(
+                text = f.text, type = FactType.parse(f.type) ?: throw CryptoException("bad fact type"), about = f.about, validFrom = f.validFrom,
+                validTo = f.validTo, supersedes = f.supersedes, confidence = f.confidence, source = f.source,
+                origin = FactOrigin.parse(f.origin) ?: throw CryptoException("bad fact origin"),
+                sensitive = f.sensitive?.let { SensitiveClass.parse(it) ?: throw CryptoException("bad fact class") },
+                author = f.author, canSupersede = f.canSupersede, at = f.at,
+            )
+        },
     )
 
     fun seal(inboxPublic: ByteArray, c: NewCapture): ByteArray = SealedBox.seal(inboxPublic, encode(c))

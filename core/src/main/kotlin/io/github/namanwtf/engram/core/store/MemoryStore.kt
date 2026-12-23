@@ -20,6 +20,7 @@ import io.github.namanwtf.engram.core.extract.GistRules
 import io.github.namanwtf.engram.core.extract.OwnerWritten
 import io.github.namanwtf.engram.core.extract.RuleExtractor
 import io.github.namanwtf.engram.core.model.AnalysedText
+import io.github.namanwtf.engram.core.model.RememberResult
 import io.github.namanwtf.engram.core.ai.AiTemplates
 import io.github.namanwtf.engram.core.ai.DigestWork
 import io.github.namanwtf.engram.core.model.Attachment
@@ -103,6 +104,9 @@ class MemoryStore(
     /** Where each note's thing lives (schema 14, D426): written at capture, shown on the Note screen only. */
     val origins = Origins(this)
 
+    /** What Engram knows about the person (schema 15, D439): facts, preferences and lessons, served as the profile over the Link. */
+    val facts = Facts(this)
+
     /** When originals may go (D427): in this build only planned and counted, never deleted. */
     val retention = io.github.namanwtf.engram.core.retention.Retention(this)
 
@@ -136,7 +140,18 @@ class MemoryStore(
      * Stores a capture. [collectOrphans] = false leaves the clean-up of people no longer named anywhere to the caller (a calendar sync
      * updates many items and cleans up once at the end).
      */
-    fun capture(raw: NewCapture, collectOrphans: Boolean = true): CaptureResult = captureImpl(raw, collectOrphans, checkConsent = true)
+    fun capture(raw: NewCapture, collectOrphans: Boolean = true): CaptureResult {
+        // a fact that waited in the sealed inbox while Engram was locked (D439): remembered, not kept as a note
+        raw.fact?.let { f ->
+            val r = facts.remember(f)
+            audit.log(raw.actor, AuditAction.REMEMBER, AuditAction.WRITE_CLASS, AuditAction.rememberDetail(r, queued = true), if (r is RememberResult.Stored) 1 else 0)
+            return when (r) {
+                is RememberResult.Stored -> CaptureResult.Stored(r.id, "")
+                is RememberResult.Refused -> CaptureResult.Refused(r.reason.wire)
+            }
+        }
+        return captureImpl(raw, collectOrphans, checkConsent = true)
+    }
 
     /**
      * The part of a stay the person kept when they deleted an hour out of its middle (D144): not new data from a source, so it does
