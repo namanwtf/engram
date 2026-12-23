@@ -12,6 +12,9 @@ import io.github.namanwtf.engram.core.model.NewAttachment
 import io.github.namanwtf.engram.core.model.NewCapture
 import io.github.namanwtf.engram.core.model.NewFact
 import io.github.namanwtf.engram.core.model.NewOrigin
+import io.github.namanwtf.engram.core.model.NewSession
+import io.github.namanwtf.engram.core.model.NewTodo
+import io.github.namanwtf.engram.core.model.TodoDone
 import io.github.namanwtf.engram.core.model.SensitiveClass
 import io.github.namanwtf.engram.core.model.Sensitivity
 import kotlinx.serialization.Serializable
@@ -57,6 +60,38 @@ private data class FactHeader(
     val at: Long,
 )
 
+/** A to-do sent while locked (D441); its fields are those of [NewTodo], checked again when it is filed. */
+@Serializable
+private data class TodoHeader(
+    val text: String,
+    val due: Long? = null,
+    val remindAt: Long? = null,
+    val label: String,
+    val noteId: String? = null,
+    val people: List<String> = emptyList(),
+    val author: String,
+    val readable: List<String> = emptyList(),
+    val at: Long,
+)
+
+/** A session sent while locked (D441); its fields are those of [NewSession]. */
+@Serializable
+private data class SessionHeader(
+    val label: String,
+    val task: String,
+    val outcome: String,
+    val decided: List<String> = emptyList(),
+    val learned: List<String> = emptyList(),
+    val todo: List<String> = emptyList(),
+    val at: Long,
+    val workId: String? = null,
+    val author: String,
+)
+
+/** A to-do ticked off while locked (D441). */
+@Serializable
+private data class TodoDoneHeader(val id: String, val author: String, val at: Long)
+
 @Serializable
 private data class OriginHeader(val fileUri: String? = null, val fileName: String? = null, val app: String? = null)
 
@@ -86,6 +121,10 @@ private data class Header(
     val origin: OriginHeader? = null,
     /** A fact to remember instead of a note to keep (D439). */
     val fact: FactHeader? = null,
+    /** A to-do, a session or a tick from another app instead of a note to keep (D441). */
+    val todo: TodoHeader? = null,
+    val session: SessionHeader? = null,
+    val todoDone: TodoDoneHeader? = null,
 )
 
 /**
@@ -111,6 +150,9 @@ object Envelope {
             origin = c.origin?.let { OriginHeader(it.fileUri, it.fileName, it.app) },
             fact = c.fact?.let { FactHeader(it.text, it.type.wire, it.about, it.validFrom, it.validTo, it.supersedes, it.confidence, it.source,
                 it.origin.wire, it.sensitive?.wire, it.author, it.canSupersede, it.at) },
+            todo = c.todo?.let { TodoHeader(it.text, it.due, it.remindAt, it.label, it.noteId, it.people, it.author, it.readable.map { r -> r.wire }.sorted(), it.at) },
+            session = c.session?.let { SessionHeader(it.label, it.task, it.outcome, it.decided, it.learned, it.todo, it.at, it.workId, it.author) },
+            todoDone = c.todoDone?.let { TodoDoneHeader(it.id, it.author, it.at) },
         )
         return json.encodeToString(header).toByteArray(Charsets.UTF_8)
     }
@@ -158,6 +200,13 @@ object Envelope {
                 author = f.author, canSupersede = f.canSupersede, at = f.at,
             )
         },
+        todo = h.todo?.let { t ->
+            // a class this build does not know is damage, never read as one it may read
+            NewTodo(t.text, t.due, t.remindAt, t.label, t.noteId, t.people, t.author,
+                t.readable.map { r -> Sensitivity.entries.firstOrNull { it.wire == r } ?: throw CryptoException("bad class") }.toSet(), t.at)
+        },
+        session = h.session?.let { NewSession(it.label, it.task, it.outcome, it.decided, it.learned, it.todo, it.at, it.workId, it.author) },
+        todoDone = h.todoDone?.let { TodoDone(it.id, it.author, it.at) },
     )
 
     fun seal(inboxPublic: ByteArray, c: NewCapture): ByteArray = SealedBox.seal(inboxPublic, encode(c))

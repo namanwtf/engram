@@ -7,6 +7,8 @@ import io.github.namanwtf.engram.core.extract.WordEdge
 import io.github.namanwtf.engram.core.model.AuditEntry
 import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.RememberResult
+import io.github.namanwtf.engram.core.model.SessionResult
+import io.github.namanwtf.engram.core.model.TodoResult
 import io.github.namanwtf.engram.core.model.Sensitivity
 import java.io.InputStream
 import java.io.OutputStream
@@ -60,10 +62,37 @@ object AuditAction {
     const val PROFILE = "memory.profile"
     /** An app sent a fact (`memory.remember`, D439); the detail says what came of it, never the words. */
     const val REMEMBER = "memory.remember"
+    /** An app sent a session (`memory.session`, D441); the detail says what came of it, never the words. */
+    const val SESSION = "memory.session"
+    /** An app sent a to-do (`memory.todo.add`, D441). */
+    const val TODO_ADD = "memory.todo.add"
+    /** An app read the person's to-dos (`memory.todo.list`, D441). */
+    const val TODO_LIST = "memory.todo.list"
+    /** An app ticked off a to-do (`memory.todo.done`, D441). */
+    const val TODO_DONE = "memory.todo.done"
     /** The class a write is logged under (the Link's `memory.write`). */
     const val WRITE_CLASS = "memory.write"
     /** Every action that hands memory content to another app: counted per app on the Privacy screen. */
-    val reads = listOf(READ, SEARCH, GET, OPEN, CARDS_LIST, AI_GENERATE, OPEN_IN_ATOM, PROFILE)
+    val reads = listOf(READ, SEARCH, GET, OPEN, CARDS_LIST, AI_GENERATE, OPEN_IN_ATOM, PROFILE, TODO_LIST)
+
+    /** The audit detail of a [TODO_ADD]: kept, the same as one kept, or refused and why. */
+    fun todoDetail(r: TodoResult, queued: Boolean = false): String {
+        val what = when (r) {
+            is TodoResult.Stored -> if (r.duplicate) "duplicate" else "stored"
+            is TodoResult.Refused -> "refused ${r.reason.wire}"
+        }
+        return if (queued) "$what (waited while locked)" else what
+    }
+
+    /** The audit detail of a [SESSION]: kept or updated, with how many to-dos and lessons, or refused and why. */
+    fun sessionDetail(r: SessionResult, queued: Boolean = false): String {
+        val what = when (r) {
+            is SessionResult.Stored -> (if (r.updated) "updated" else "stored") + " todos ${r.todos} lessons ${r.lessons}"
+            is SessionResult.Refused -> "refused ${r.reason.wire}"
+            SessionResult.Forgotten -> "refused forgotten"
+        }
+        return if (queued) "$what (waited while locked)" else what
+    }
 
     /** The audit detail of a [REMEMBER]: kept, the same as one kept, a guess kept, or refused and why. */
     fun rememberDetail(r: RememberResult, queued: Boolean = false): String {

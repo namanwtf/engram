@@ -4398,3 +4398,47 @@ code). Every phone downloaded both ARM ABIs' libraries and used one.
 The signed publish path runs only on main after a merge, so a pull request's CI cannot exercise it; it was run here on APKs
 signed with a throwaway key (all three, one missing, one mislabelled, one extra). No manifest, permission, code or version
 change. CI uploads only the universal debug APK as its artifact.
+
+**D441. Other apps' to-dos and sessions: `memory.session` and `memory.todo.add`, `.list` and `.done`, in the one to-do table.**
+Step 6's second slice (D437), built to spec/cosmos-link-v1-memory.md sections 2.2, 2.3, 3.4 and 3.10. The owner approved step 6's
+new stores (D439); the coordinator chose the shape, recorded here.
+- **One to-do table.** A to-do an app sends is a row of `commitments`, the table every to-do of Home's TASKS, the note page and
+  the Day page already is, so retention, the backup and every forget treat it as the person's own. No second to-do store. It has
+  the new origin `app` (D351's set grows by one), its `author` (the caller as Engram knows it: its pinned name, else its package;
+  required for `app`), the `label` it gave (`from`), `remind_at`, and like every commitment now `done_at` and `updated_at`.
+  The person's edit makes it theirs (`person`), as for Atom's; its author stays. It is a task as Atom's to-dos are (confidence
+  0.7, D395); the rules and Atom's digest never touch it (they only rewrite their own rows).
+- **On a note.** Every to-do keeps a note (`item_id`): the one the caller names when it may read it (an item id, or a session's
+  `s_` id; else `-32005`, so a caller cannot learn which ids exist), else the caller's own "AI to-dos" note, one per caller,
+  made with its first to-do (type AI chat, source `link`, titled with that to-do's label, source key `todos:<author>`).
+  Forgetting that note forgets its to-dos; the caller's next to-do makes a new one (a forgotten key does not stop it).
+- **A session is an AI chat note** (D425, `type_by` capture: the type comes from how it came in, so `ai` stays reserved):
+  the task is its title, the outcome and each `decided` line its words. Each `todo` is a to-do on it with the caller's label,
+  each `learned` a lesson (`facts.note_id` = the note), so forgetting the session forgets both. Its key is (author, `workId`),
+  or without one (author, end time, task): sent again it is the same note, its words replaced and its untouched open to-dos from
+  that caller replaced by the new list. A forgotten session stays forgotten (`refused`, `forgotten`). Engram does not queue an
+  Atom digest for an AI chat note an app sent: an AI wrote it, and summing it up again is battery for nothing.
+- **Never a secret** (D439's rule) in a to-do's words, label or names: `refused`, `secret`. In a session, a secret in the task or
+  outcome refuses it; a line holding one is left out. A to-do the person deleted is not taken again from that caller
+  (`refused`, `rejected`), as a fact they marked "Not true" is not. The same open words from the same caller are that to-do.
+- **What another app sees** (`memory.todo.list`, `memory.read.personal`): the person's own to-dos, Engram's, Atom's and the apps',
+  never one on a sensitive note, a call or a stay (D142), an archived note, nor one whose words give a sensitive class or hold a
+  secret. Open first by due (or reminder) then newest; with `open:false` the ticked-off ones after, latest first; signed cursors
+  as for search, one list at a time per caller. `memory.todo.done` needs `memory.write` and `memory.read.personal`, ticks a to-do
+  the caller may list (as the person's tap: the follow-up card goes at the next refresh), and says `ok` again for one ticked.
+- **Locked.** A pinned caller that may write has `memory.session`, `memory.todo.add` and (when it may also read)
+  `memory.todo.done` sealed into the inbox and filed at the next unlock, with the classes it could read when it sent them; a
+  to-do whose note it may no longer read then goes on its own note, and a tick of a to-do that has gone is refused when filed.
+- **Schema 16.** The five columns; the origin triggers allow `app` and refuse one without its author; three triggers keep
+  `done_at` and `updated_at` true for every writer (a tick that sets no time gets the tick's, a to-do opened again loses it, a
+  change that sets no `updated_at` gets the change's; null means "not changed since written"). Format 2 at schema 16: a
+  commitment's record ends with the five fields; every `app` row is exported, open or not; a file of an earlier schema restores
+  each commitment without them and refuses an `app` row (docs/export-format.md).
+- **Not built here:** posting `remindAt` (with the nudges, which need `POST_NOTIFICATIONS`, a later slice with its own call-out),
+  `suggestion` (checked, not kept until nudge fatigue exists), the per-caller inbox share (as D439), and a mark on the to-do row
+  for an app's to-do (its note, titled with the app, says where it came from).
+- Also: the busy retry constants are named for what they mean (`BUSY_BACKLOG_RETRY_MS` 900000, `BUSY_IN_FLIGHT_RETRY_MS` 1000)
+  and the Link handler's `TOOL_NAMES` has its KDoc back (the review of D439).
+Schema change (approved by the owner), Link logic, export format 2 at schema 16, four audit actions with their strings. No
+manifest, permission or consent class change; INTERNET stays absent. Tests: `LinkTodosTest`, `LinkTodosLinkTest`,
+`ExportTodosTest`, and the tool lists of `LinkTest` and `LinkFactsTest`.

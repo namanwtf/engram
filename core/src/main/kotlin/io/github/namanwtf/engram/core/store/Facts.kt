@@ -67,9 +67,9 @@ class Facts(private val store: MemoryStore) {
             val gated = f.origin == FactOrigin.INFERRED
             db.execute(
                 "INSERT INTO facts(id, type, text, norm, about, valid_from, valid_to, superseded_by, origin, confidence, gated, seen_days, source, author, note_id, sensitive, in_profile, pinned, created_at, updated_at) " +
-                    "VALUES(?,?,?,?,?,?,?,NULL,?,?,?,?,?,?,NULL,?,1,0,?,?)",
+                    "VALUES(?,?,?,?,?,?,?,NULL,?,?,?,?,?,?,?,?,1,0,?,?)",
                 listOf(id, f.type.wire, text, norm, about, validFrom, f.validTo, f.origin.wire, f.confidence?.coerceIn(0.0, 1.0), if (gated) 1 else 0,
-                    if (gated) daysText(setOf(day)) else "", source, cut(f.author, MAX_AUTHOR_CHARS), sensitive?.wire, now, now),
+                    if (gated) daysText(setOf(day)) else "", source, cut(f.author, MAX_AUTHOR_CHARS), f.noteId, sensitive?.wire, now, now),
             )
             RememberResult.Stored(id, if (gated) emptyList() else supersede(f, id, validFrom, now), gated, duplicate = false)
         }

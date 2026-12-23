@@ -90,6 +90,17 @@ data class NewCapture(
      * it remembers the fact ([io.github.namanwtf.engram.core.store.Facts.remember]) instead of keeping a note. Only the Link sets it.
      */
     val fact: NewFact? = null,
+    /** A to-do another app sent while Engram was locked (`memory.todo.add`, D441): filed as a to-do, not a note. Only the Link sets it. */
+    val todo: NewTodo? = null,
+    /** A session another app sent while Engram was locked (`memory.session`, D441): filed as an "AI chat" note. Only the Link sets it. */
+    val session: NewSession? = null,
+    /** A to-do another app ticked off while Engram was locked (`memory.todo.done`, D441). Only the Link sets it. */
+    val todoDone: TodoDone? = null,
+    /**
+     * The type the note is kept with, in place of the one its source, kind and files give it (D425). Set only by Engram's own code for
+     * the notes it makes (a session, D441), never carried by an envelope.
+     */
+    val type: NoteType? = null,
 )
 
 /** Calls: how a call went, as the call log says it. The wire names are stored. */
@@ -289,16 +300,19 @@ data class Commitment(
      * until the day is over (D315). Read from the fact the commitment came from; nothing new is stored.
      */
     val dueDayOnly: Boolean = false,
-    /** Whose words it is (D351): the rules', Atom's, or the person's (written by hand, or edited). */
+    /** Whose words it is (D351): the rules', Atom's, another app's (D441), or the person's (written by hand, or edited). */
     val origin: CommitmentOrigin = CommitmentOrigin.RULES,
 )
 
 /**
  * Who wrote a commitment (D351). [PERSON]: written by hand on a capture's page (then also [UserState.KEPT]) or edited by the person;
- * [ATOM]: written by Atom's on-device model; [RULES]: found by Engram's rules. A row's origin only moves to [PERSON].
+ * [ATOM]: written by Atom's on-device model; [RULES]: found by Engram's rules; [APP]: sent by another app over the Link (D441). A row's
+ * origin only moves to [PERSON].
  */
 enum class CommitmentOrigin(val wire: String) {
-    RULES("rules"), ATOM("atom"), PERSON("person");
+    RULES("rules"), ATOM("atom"), PERSON("person"),
+    /** Sent by another app over Cosmos Link (`memory.todo.add` or `memory.session`, D441); who sent it is the commitment's author. */
+    APP("app");
 
     companion object { fun parse(s: String?): CommitmentOrigin = entries.firstOrNull { it.wire == s } ?: RULES }
 }

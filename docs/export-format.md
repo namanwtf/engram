@@ -9,13 +9,15 @@ Automatic backups (decisions D130 to D139) are named `engram-backup-<set>-<UTC t
 made with "Back up now" is an export in this format; the nightly one, made while Engram is locked, is a vault snapshot in **snapshot
 format 1** (the last section below). The restore screen tells them apart by their first four bytes (`ENGX` or `ENGS`).
 
-Engram writes **format 2** (database schema 15) and reads formats 1 and 2. Format 2 is format 1 with one more field at the end of
+Engram writes **format 2** (database schema 16) and reads formats 1 and 2. Format 2 is format 1 with one more field at the end of
 a commitment's record, who wrote it (`origin`, D352), and, from schema 11, one more at the end of an item's record, whether the person
 pinned it (`pinned`, D419); schema 12 only allows a place the label `hotel` (D424); schema 13 adds two more at the end of an item's
 record, its type and who gave it (`type`, `type_by`, D425); schema 14 adds table 19, where each note's thing lives (`origins`,
 D426); schema 15 adds tables 20 and 21, what Engram knows about the person (`facts`) and the hashes of what they said is not
-true (`fact_rejections`, D439). Everything else below holds for both. An older Engram, which reads
-format 1 only, refuses a format 2 file as made by a newer Engram, and one that reads format 2 up to schema 10, 11, 12, 13 or 14 only refuses a
+true (`fact_rejections`, D439); schema 16 adds five more at the end of a commitment's record, who sent it over the Link, the
+label it gave, its reminder, when it was ticked off and when it last changed (`author`, `label`, `remind_at`, `done_at`,
+`updated_at`, D441). Everything else below holds for both. An older Engram, which reads
+format 1 only, refuses a format 2 file as made by a newer Engram, and one that reads format 2 up to schema 10, 11, 12, 13, 14 or 15 only refuses a
 file of a later schema the same way.
 
 The format is meant to be reused later (a sync between two phones of the same person would send the same records). Nothing in this
@@ -142,7 +144,7 @@ a file, a row after the first file, a file for an item that is not in the export
 | 4 | entity_aliases | entity_id, alias_norm | all |
 | 5 | extractions | id, item_id, kind, value, span_start, span_end, confidence (double), extractor, epoch_ms?, attrs, user_state, created_at | all except what the rules found and nobody judged (`user_state = 'auto' AND extractor LIKE 'extractor:%'`): so the person's confirmed, corrected and rejected facts, and the facts a source stated (a calendar event's time, place, attendees: extractor `source:calendar`), and the rules' fact of a promise the person judged (`kind = 'promise'` that a commitment with `user_state != 'auto'` points at). The restore keeps such a promise fact only until the analysis, which keeps its id when it finds it again and deletes it when it does not, so a promise in the person's own words stays tied to it and is not made a second time; an older Engram drops it, as it always did |
 | 6 | links | id, src_type, src_id, rel, dst_type, dst_id, confidence (double), item_id?, extraction_id?, how, created_at, user_state | all except automatic extractor links |
-| 7 | commitments | id, item_id, extraction_id?, direction, entity_id?, what, due_at?, state, confidence (double), created_at, user_state, origin (format 2 only) | judged by the user (among them the to-dos written by hand, `kept`, schema 9), written or edited by the person (`origin = 'person'`), or no longer open. `origin` is `rules`, `atom` or `person` (schema 10, D351); a `kept` row is always `person`, and a `person` row is never `auto` |
+| 7 | commitments | id, item_id, extraction_id?, direction, entity_id?, what, due_at?, state, confidence (double), created_at, user_state, origin (format 2 only), author?, label?, remind_at?, done_at?, updated_at? (schema 16) | judged by the user (among them the to-dos written by hand, `kept`, schema 9), written or edited by the person (`origin = 'person'`), sent by another app (`origin = 'app'`, schema 16), or no longer open. `origin` is `rules`, `atom` or `person` (schema 10, D351), or `app` (schema 16, D441); a `kept` row is always `person`, a `person` row is never `auto`, and an `app` row always has its `author` (1 to 200 characters). `label` is 1 to 40 characters; the three times are not negative; `done_at` only on a row that is `done` |
 | 8 | capture_consents | source, enabled, updated_at, detail, identity? | all (per source, per app `notification:<package>`, per calendar `calendar:<id>` with the identity it was given for) |
 | 9 | source_tombstones | source, key_hash, created_at | all: the SHA-256 (hex) of the source key of each item forgotten on its own |
 | 10 | transcripts | item_id, attachment_id, model_id, language, confidence (double), created_at, updated_at, user_state | all |
@@ -187,6 +189,9 @@ of its files (other than a screenshot's preview) once all its files are in: by s
 `calendar`, `notification`, `day_page`: screenshot, call, place, event, message, journal), else by kind (`screenshot`, `voice`,
 `call`, `stay`, `event`, `message`, `web`: screenshot, voice, call, place, event, message, link), else by its files (any `video/`:
 video, else any `image/`: photo, else any `audio/`: voice, else any file: document), else `photo` for kind `photo`, else `note`.
+Schema 16 (D441) added five fields at the end of a commitment's record (`author`, `label`, `remind_at`, `done_at`, `updated_at`)
+and the origin `app`. A commitment of a file of an earlier schema is restored with none of them; such a file that holds an `app`
+row is damaged. Every `app` row is written, open or not: no analysis finds it again.
 Schema 15 (D439) only added tables 20 and 21, `facts` and `fact_rejections`, after the others with their `since` set, so format 2
 holds them as it held schema 14's: a file of an earlier schema that holds either is damaged, and one without them restores none.
 Schema 14 (D426) only added table 19, `origins`, after the others with its `since` set, so format 2 holds it: a file of an earlier

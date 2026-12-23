@@ -5,7 +5,7 @@ package io.github.namanwtf.engram.core.db
  * `PRAGMA user_version` holds the applied version.
  */
 object Schema {
-    const val VERSION = 15
+    const val VERSION = 16
 
     val MIGRATIONS: List<String> = listOf(
         """
@@ -489,6 +489,40 @@ object Schema {
         CREATE INDEX facts_norm ON facts(norm);
         CREATE INDEX facts_note ON facts(note_id) WHERE note_id IS NOT NULL;
         CREATE TABLE fact_rejections(hash TEXT PRIMARY KEY, created_at INTEGER NOT NULL);
+        """.trimIndent(),
+        // 16: to-dos and sessions from other apps (D441, spec/cosmos-link-v1-memory.md sections 2.2, 3.4 and 3.10), kept in the one
+        // to-do table there is, so Home, the Day page, the backup and every forget see them as they see the person's own. A commitment
+        // gains who sent it (`author`, the calling app as Engram knows it; required when `origin = 'app'`), the label it gave
+        // (`label`, its `from`), when the person wants to be reminded (`remind_at`), when it was ticked off (`done_at`) and when it
+        // last changed (`updated_at`; null: not since it was written). The triggers keep the last two true for every writer: a tick
+        // that does not set `done_at` gets the time of the tick, a to-do opened again loses it, and a change that does not set
+        // `updated_at` gets the time of the change. All exported.
+        """
+        ALTER TABLE commitments ADD COLUMN author TEXT;
+        ALTER TABLE commitments ADD COLUMN label TEXT;
+        ALTER TABLE commitments ADD COLUMN remind_at INTEGER;
+        ALTER TABLE commitments ADD COLUMN done_at INTEGER;
+        ALTER TABLE commitments ADD COLUMN updated_at INTEGER;
+        CREATE INDEX commitments_author ON commitments(author) WHERE author IS NOT NULL;
+        DROP TRIGGER commitments_origin_insert;
+        DROP TRIGGER commitments_origin_update;
+        CREATE TRIGGER commitments_origin_insert BEFORE INSERT ON commitments
+            WHEN NEW.origin NOT IN ('rules', 'atom', 'person', 'app') OR (NEW.user_state = 'kept' AND NEW.origin != 'person')
+                OR (NEW.origin = 'app' AND NEW.author IS NULL)
+            BEGIN SELECT RAISE(ABORT, 'a commitment of no known origin, a hand-written one that is not the person''s, or an app''s without its author'); END;
+        CREATE TRIGGER commitments_origin_update BEFORE UPDATE OF origin, user_state, author ON commitments
+            WHEN NEW.origin NOT IN ('rules', 'atom', 'person', 'app') OR (NEW.user_state = 'kept' AND NEW.origin != 'person')
+                OR (NEW.origin = 'app' AND NEW.author IS NULL)
+            BEGIN SELECT RAISE(ABORT, 'a commitment of no known origin, a hand-written one that is not the person''s, or an app''s without its author'); END;
+        CREATE TRIGGER commitments_done_at_set AFTER UPDATE OF state ON commitments
+            WHEN NEW.state = 'done' AND OLD.state != 'done' AND NEW.done_at IS OLD.done_at
+            BEGIN UPDATE commitments SET done_at = CAST(ROUND((julianday('now') - 2440587.5) * 86400000) AS INTEGER) WHERE id = NEW.id; END;
+        CREATE TRIGGER commitments_done_at_clear AFTER UPDATE OF state ON commitments
+            WHEN NEW.state != 'done' AND NEW.done_at IS NOT NULL
+            BEGIN UPDATE commitments SET done_at = NULL WHERE id = NEW.id; END;
+        CREATE TRIGGER commitments_updated_at AFTER UPDATE OF what, due_at, state, user_state, origin, entity_id, label, remind_at, done_at ON commitments
+            WHEN NEW.updated_at IS OLD.updated_at
+            BEGIN UPDATE commitments SET updated_at = CAST(ROUND((julianday('now') - 2440587.5) * 86400000) AS INTEGER) WHERE id = NEW.id; END;
         """.trimIndent(),
     )
 

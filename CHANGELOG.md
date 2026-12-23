@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Atom can now save a chat with you as a note of its own, with what it decided, what it learned about how you like things done,
+  and what is left to do. Those to-dos, and any Atom adds on its own, join your TASKS next to yours, and Atom can read and tick
+  off your to-dos (never sensitive ones). Forgetting the note forgets them all. Codes, passwords and card numbers are never kept.
 - Atom can now tell Engram what it learns about you, one short line at a time, and read back the few lines you let apps know
   (your profile). A newer line replaces an older one without deleting it; a guess waits until you confirm it or it comes up on
   three different days; codes, passwords, card, bank and identity numbers are never kept; health, money and other sensitive

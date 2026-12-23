@@ -142,8 +142,15 @@ object ExportFormat {
      * hashes of what the person said is not true), so it stays in format 2 as schema 14 did: a file of an earlier schema has neither.
      */
     const val FACTS_SCHEMA = 15
+    /**
+     * Schema 16 (D441) added five fields at the end of a commitment's record: who sent it over the Link (`author`), the label it gave
+     * (`label`), when to remind (`remind_at`), when it was ticked off (`done_at`) and when it last changed (`updated_at`); and the origin
+     * `app` (sent by another app), which a file of an earlier schema cannot hold. A file of an earlier schema restores each commitment
+     * with none of them. A build that knows schema 15 only refuses a file of schema 16 as made by a newer Engram.
+     */
+    const val LINK_TODOS_SCHEMA = 16
     /** The schema of the files this build writes. */
-    const val SCHEMA = FACTS_SCHEMA
+    const val SCHEMA = LINK_TODOS_SCHEMA
 
     /** The format that holds [schema] (format 1 up to schema 9, format 2 from schema 10). */
     internal fun formatOf(schema: Int): Int = if (schema > FORMAT1_SCHEMA) 2 else 1
@@ -298,14 +305,19 @@ internal enum class Table(val code: Int, val sqlName: String, val cols: List<Col
         Col("dst_id", ColType.TEXT), Col("confidence", ColType.REAL), Col("item_id", ColType.TEXT, true), Col("extraction_id", ColType.TEXT, true), Col("how", ColType.TEXT),
         Col("created_at", ColType.INT), Col("user_state", ColType.TEXT)), where = "NOT (user_state = 'auto' AND how LIKE 'extractor:%')"),
     /**
-     * Promises and to-dos the user judged, wrote or edited, and those no longer open (done, dropped), so a re-analysis keeps them done.
+     * Promises and to-dos the user judged, wrote or edited, those no longer open (done, dropped), so a re-analysis keeps them done, and
+     * every to-do another app sent (D441).
      * Who wrote each (`origin`) came with schema 10 (D352). A row of the person's (`origin` person) is never `auto` (D393: every writer
      * of one marks it judged, and the [Restorer] refuses a file that says otherwise), so the first condition already takes all of them.
      */
     COMMITMENTS(7, "commitments", listOf(Col("id", ColType.TEXT), Col("item_id", ColType.TEXT), Col("extraction_id", ColType.TEXT, true), Col("direction", ColType.TEXT),
         Col("entity_id", ColType.TEXT, true), Col("what", ColType.TEXT), Col("due_at", ColType.INT, true), Col("state", ColType.TEXT), Col("confidence", ColType.REAL),
-        Col("created_at", ColType.INT), Col("user_state", ColType.TEXT), Col("origin", ColType.TEXT, since = ExportFormat.FORMAT2_SCHEMA)),
-        where = "user_state != 'auto' OR state != 'open'"),
+        Col("created_at", ColType.INT), Col("user_state", ColType.TEXT), Col("origin", ColType.TEXT, since = ExportFormat.FORMAT2_SCHEMA),
+        Col("author", ColType.TEXT, true, since = ExportFormat.LINK_TODOS_SCHEMA), Col("label", ColType.TEXT, true, since = ExportFormat.LINK_TODOS_SCHEMA),
+        Col("remind_at", ColType.INT, true, since = ExportFormat.LINK_TODOS_SCHEMA), Col("done_at", ColType.INT, true, since = ExportFormat.LINK_TODOS_SCHEMA),
+        Col("updated_at", ColType.INT, true, since = ExportFormat.LINK_TODOS_SCHEMA)),
+        // another app's to-do is not found again by analysis: it is always written (D441)
+        where = "user_state != 'auto' OR state != 'open' OR origin = 'app'"),
     CONSENTS(8, "capture_consents", listOf(Col("source", ColType.TEXT), Col("enabled", ColType.INT), Col("updated_at", ColType.INT), Col("detail", ColType.TEXT),
         Col("identity", ColType.TEXT, true))),
     /** Items forgotten one by one from a source that sends them again: they stay forgotten after a restore. */

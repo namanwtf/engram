@@ -21,6 +21,8 @@ import io.github.namanwtf.engram.core.extract.OwnerWritten
 import io.github.namanwtf.engram.core.extract.RuleExtractor
 import io.github.namanwtf.engram.core.model.AnalysedText
 import io.github.namanwtf.engram.core.model.RememberResult
+import io.github.namanwtf.engram.core.model.SessionResult
+import io.github.namanwtf.engram.core.model.TodoResult
 import io.github.namanwtf.engram.core.ai.AiTemplates
 import io.github.namanwtf.engram.core.ai.DigestWork
 import io.github.namanwtf.engram.core.model.Attachment
@@ -106,6 +108,8 @@ class MemoryStore(
 
     /** What Engram knows about the person (schema 15, D439): facts, preferences and lessons, served as the profile over the Link. */
     val facts = Facts(this)
+    /** To-dos and sessions from other apps, in the one to-do table (D441). */
+    val linkTodos = LinkTodos(this)
 
     /** When originals may go (D427): in this build only planned and counted, never deleted. */
     val retention = io.github.namanwtf.engram.core.retention.Retention(this)
@@ -150,7 +154,39 @@ class MemoryStore(
                 is RememberResult.Refused -> CaptureResult.Refused(r.reason.wire)
             }
         }
+        // a to-do, a tick or a session that waited in the sealed inbox (D441): filed as the Link files one, not kept as a note
+        raw.todo?.let { t ->
+            val r = linkTodos.add(t)
+            audit.log(raw.actor, AuditAction.TODO_ADD, AuditAction.WRITE_CLASS, AuditAction.todoDetail(r, queued = true), if (r is TodoResult.Stored) 1 else 0)
+            return when (r) {
+                is TodoResult.Stored -> CaptureResult.Stored(r.id, "")
+                is TodoResult.Refused -> CaptureResult.Refused(r.reason.wire)
+            }
+        }
+        raw.todoDone?.let { d ->
+            val ok = linkTodos.done(d.id)
+            audit.log(raw.actor, AuditAction.TODO_DONE, AuditAction.WRITE_CLASS, if (ok) "done (waited while locked)" else "not found (waited while locked)", if (ok) 1 else 0)
+            return if (ok) CaptureResult.Stored(d.id, "") else CaptureResult.Refused(NOT_FOUND)
+        }
+        raw.session?.let { s ->
+            val r = linkTodos.session(s)
+            audit.log(raw.actor, AuditAction.SESSION, AuditAction.WRITE_CLASS, AuditAction.sessionDetail(r, queued = true), if (r is SessionResult.Stored) 1 else 0)
+            return when (r) {
+                is SessionResult.Stored -> CaptureResult.Stored(r.id, "")
+                is SessionResult.Refused -> CaptureResult.Refused(r.reason.wire)
+                SessionResult.Forgotten -> CaptureResult.Refused(FORGOTTEN)
+            }
+        }
         return captureImpl(raw, collectOrphans, checkConsent = true)
+    }
+
+    /**
+     * A note Engram makes for another app's to-dos or session (D441): from the Link, so no capture switch is asked. With [honourTombstone]
+     * false a key the person forgot does not stop it (an app's "AI to-dos" note holds nothing of its own).
+     */
+    internal fun captureNote(c: NewCapture, honourTombstone: Boolean): CaptureResult {
+        require(c.source == CaptureSource.LINK && c.todo == null && c.session == null && c.todoDone == null && c.fact == null)
+        return captureImpl(c, collectOrphans = true, checkConsent = false, honourTombstone = honourTombstone)
     }
 
     /**
@@ -162,7 +198,7 @@ class MemoryStore(
         return captureImpl(c, collectOrphans = false, checkConsent = false)
     }
 
-    private fun captureImpl(raw: NewCapture, collectOrphans: Boolean, checkConsent: Boolean): CaptureResult = synchronized(lock) {
+    private fun captureImpl(raw: NewCapture, collectOrphans: Boolean, checkConsent: Boolean, honourTombstone: Boolean = true): CaptureResult = synchronized(lock) {
         // one huge item must not make every list and search fail (a cursor window is about 2 MB); names and keys a source sends are
         // bounded too, so whatever is stored also passes the checks of a restore
         val c = raw.copy(
@@ -178,7 +214,7 @@ class MemoryStore(
         }
         if (c.sourceKey != null) {
             // forgotten one by one earlier: the source sending it again does not bring it back (and is not worth an audit line each time)
-            if (tombstoned(c.source, c.sourceKey)) return CaptureResult.Refused(FORGOTTEN)
+            if (honourTombstone && tombstoned(c.source, c.sourceKey)) return CaptureResult.Refused(FORGOTTEN)
             val existing = db.queryOne("SELECT id, source_hash FROM items WHERE source = ? AND source_key = ?", listOf(c.source.wire, c.sourceKey)) { it.getString(0) to it.getStringOrNull(1) }
             if (existing != null) return updateFromSource(existing.first, existing.second, c, consentKey, collectOrphans)
         }
@@ -309,7 +345,7 @@ class MemoryStore(
     }
 
     /** The type a capture is kept with (D425): from its source, kind and the files it keeps (a preview does not count). */
-    private fun typeOf(c: NewCapture): NoteType = NoteType.derive(c.kind.wire, c.source.wire, keptFiles(c).filter { it.kind != ShotFiles.THUMB }.map { it.mime })
+    private fun typeOf(c: NewCapture): NoteType = c.type ?: NoteType.derive(c.kind.wire, c.source.wire, keptFiles(c).filter { it.kind != ShotFiles.THUMB }.map { it.mime })
 
     /**
      * The files of a capture that are kept: all of them, except a screenshot preview (D192) that is not one: a preview comes only with a
@@ -939,6 +975,8 @@ class MemoryStore(
         const val SOURCE_CALENDAR = "source:calendar"
         /** The reason of a [CaptureResult.Refused] for an item the person forgot on its own. */
         const val FORGOTTEN = "forgotten"
+        /** The reason of a [CaptureResult.Refused] for a queued tick of a to-do that is not there (or not one the app may see) any more. */
+        const val NOT_FOUND = "not_found"
 
         /** The hash kept for a forgotten source key (the key itself names a calendar and an event; the hash only lets it be recognised). */
         /**

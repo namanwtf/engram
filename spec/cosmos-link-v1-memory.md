@@ -10,8 +10,9 @@ apps and changed by neither alone.
 (owner decision, 2026-12-22). The exact shapes below are Engram's proposal for those methods. They were checked against Atom's
 code at `namanwtf/atom` `dd888b1` (`docs/LINK.md`, `app/.../link/EngramMemory.kt`, `EngramMemoryLink.kt`, `EngramBackup.kt`,
 `AgentLink.kt`, `AgentLinkHost.kt`, `CosmosAi.kt`). Where Atom does something else today, section 9 lists it. **(Engram)**
-Engram serves `memory.profile` (3.1) and `memory.remember` (3.2) since D439 (the owner approved step 6's new stores). It
-serves none of the other tools in section 3 or 4 yet; until it does, they are absent from its `tools/list`.
+Engram serves `memory.profile` (3.1) and `memory.remember` (3.2) since D439 (the owner approved step 6's new stores), and
+`memory.session` (3.4) and the to-dos (3.10) since D441. It serves none of the other tools in section 3 or 4 yet; until it does,
+they are absent from its `tools/list`.
 
 Words: the **caller** sends the request and the **provider** answers it. In sections 3 and 4 Engram is the provider and Atom
 is the caller. In section 5 Atom is the provider and Engram is the caller.
@@ -265,6 +266,12 @@ Result: `{"v":1,"status":"stored","id":"s_..."}`.
 - The pair (real caller, `workId`) is unique: sending it again updates that session. Without `workId`, a session with the same
   caller, `at` and `task` is not kept twice.
 - `suggestion` and the outcome of a `workId` feed nudge fatigue (section 6.6).
+- **(Engram, D441)** The session is a note of type AI chat: `task` is its title, `outcome` and each `decided` line its words.
+  A secret in `task` or `outcome` refuses the whole session (`{"status":"refused","reason":"secret"}`); a `decided`, `learned`
+  or `todo` line that holds one is left out. Sent again, the note's words are replaced, and its open to-dos from that caller that
+  the person has not touched give way to the new list. A session the person forgot stays forgotten: the answer is
+  `{"status":"refused","reason":"forgotten"}`. Forgetting the note forgets its to-dos and lessons. `suggestion` is checked and
+  not kept until nudges are built. Engram does not ask Atom to sum up a session note.
 
 ### 3.5 `memory.search`
 
@@ -357,6 +364,15 @@ harmless. Facts come in with `origin:"extracted"`, ungated. To-dos keep their `r
   Done to-dos follow, most recently done first.
 - `memory.todo.done` on a to-do already done answers `ok:true` again. An unknown id, or one the caller may not read, is `-32005`.
 - An open to-do with the same text from the same caller is not added twice. The answer is its id.
+- **(Engram, D441)** A to-do is kept where every to-do of the TASKS list is, on a note: `noteId` when the caller may read that
+  note (an item id, or a session's `s_` id; another is `-32005`), else the caller's own "AI to-dos" note, one per caller. One the
+  person deleted is not taken again from that caller: `{"status":"refused","reason":"rejected"}`. The first of `people` is who
+  the to-do is for, and the one `people` lists back; every name is on its note. `remindAt` is kept; Engram posts the reminder
+  with the nudges (section 6.6), a later slice. `memory.todo.list` lists the person's own to-dos, Engram's, Atom's and the
+  callers', never one on a sensitive note, a call or a stay, an archived note, nor one whose words give a sensitive class;
+  `from` is `person`, `engram`, `atom`, or the caller's label. `memory.todo.done` needs `memory.read.personal` as well as
+  `memory.write`. While locked, a pinned caller's `memory.todo.add`, `memory.session` and `memory.todo.done` are queued; a
+  queued to-do whose note the caller may no longer read at unlock goes on its own note.
 
 ## 4. Skills: a copy kept for Atom, read-only on Engram's side
 
@@ -576,7 +592,7 @@ writes `memory.session` with `workId` = the act's `id` (3.4).
 
 - [x] `tools/list` lists exactly the tools built. A tool that is not offered answers `-32601` `unknown_tool` (D438, D439).
 - [ ] Stores for facts, to-dos, sessions, skill copies, signal and nudge state: a schema change, approved first. The owner approved
-      them; facts are built (D439, schema 15).
+      them; facts are built (D439, schema 15), to-dos and sessions too (D441, schema 16, in the one to-do table and as AI chat notes).
 - [ ] Locked writes go to the sealed inbox with `queued`. Locked reads answer `-32001`.
 - [ ] `memory.changes`: a durable cursor, tombstones for 400 days, `reset`.
 - [ ] `memory.skills`: whole records only, the short `content[0].text`.

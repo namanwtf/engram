@@ -191,6 +191,10 @@ private fun auditActionRes(action: String): Int? = when (action) {
     AuditAction.CAPTURE -> R.string.audit_action_capture
     AuditAction.PROFILE -> R.string.audit_action_profile
     AuditAction.REMEMBER -> R.string.audit_action_remember
+    AuditAction.SESSION -> R.string.audit_action_session
+    AuditAction.TODO_ADD -> R.string.audit_action_todo_add
+    AuditAction.TODO_LIST -> R.string.audit_action_todo_list
+    AuditAction.TODO_DONE -> R.string.audit_action_todo_done
     AuditAction.REFUSED -> R.string.audit_action_turned_away
     "link_allowed" -> R.string.audit_action_link_allowed
     "link_denied" -> R.string.audit_action_link_denied

@@ -15,6 +15,14 @@ import io.github.namanwtf.engram.core.model.NewFact
 import io.github.namanwtf.engram.core.model.RememberResult
 import io.github.namanwtf.engram.core.model.SensitiveClass
 import io.github.namanwtf.engram.core.model.Sensitivity
+import io.github.namanwtf.engram.core.model.LinkTodo
+import io.github.namanwtf.engram.core.model.NewSession
+import io.github.namanwtf.engram.core.model.NewTodo
+import io.github.namanwtf.engram.core.model.SessionResult
+import io.github.namanwtf.engram.core.model.TodoDone
+import io.github.namanwtf.engram.core.model.TodoResult
+import io.github.namanwtf.engram.core.store.LinkTodos
+import io.github.namanwtf.engram.core.store.Todos
 import io.github.namanwtf.engram.core.store.ActResult
 import io.github.namanwtf.engram.core.store.AttachmentSource
 import io.github.namanwtf.engram.core.store.AuditAction
@@ -244,6 +252,13 @@ class LinkHandler(
             add(tool("memory.remember", "Keep one short fact, preference or lesson about the user. A newer fact replaces the ones it names; a guess (origin inferred) waits for the user. Secrets are never kept.",
                 "text" to "string", "type" to "string", "about" to "string", "validFrom" to "integer", "validTo" to "integer", "supersedes" to "array",
                 "confidence" to "number", "source" to "string", "origin" to "string", "sensitive" to "string", required = listOf("text")))
+            add(tool("memory.session", "Keep what one AI task asked, how it ended, and what it decided, learned and left to do, as an AI chat note. Its to-dos join the user's TASKS; what it learned is kept as lessons. Sending the same workId again updates it.",
+                "caller" to "string", "task" to "string", "outcome" to "string", "decided" to "array", "learned" to "array", "todo" to "array", "at" to "integer",
+                "workId" to "string", "suggestion" to "object", required = listOf("caller", "task", "outcome", "at")))
+            add(tool("memory.todo.add", "Add a to-do to the user's TASKS. The same open to-do from the same app is not added twice; secrets are never kept.",
+                "text" to "string", "due" to "integer", "remindAt" to "integer", "from" to "string", "noteId" to "string", "people" to "array", required = listOf("text", "from")))
+            add(tool("memory.todo.list", "The user's to-dos: open ones first, by when they are due. Never sensitive ones.", "open" to "boolean", "limit" to "integer", "cursor" to "string"))
+            add(tool("memory.todo.done", "Tick off one of the user's to-dos.", "id" to "string", required = listOf("id")))
         }
     }
 
@@ -267,6 +282,9 @@ class LinkHandler(
         val out = when (name) {
             "memory.capture" -> capture(args, caller, grants, store)
             "memory.remember" -> remember(args, caller, grants, store)
+            "memory.session" -> session(args, caller, grants, store)
+            "memory.todo.add" -> todoAdd(args, caller, grants, store)
+            "memory.todo.done" -> todoDone(args, caller, grants, store)
             else -> {
                 if (store == null) throw RpcError(-32001, "locked", "Engram is locked")
                 when (name) {
@@ -276,6 +294,7 @@ class LinkHandler(
                     "cards.list" -> heavy(caller) { cardsList(rpcId, args, caller, grants, store) }
                     "cards.act" -> cardsAct(args, caller, grants, store)
                     "memory.profile" -> profile(caller, grants, store)
+                    "memory.todo.list" -> heavy(caller) { todoList(rpcId, args, caller, grants, store) }
                     else -> throw IllegalStateException("$name is offered but not served")
                 }
             }
@@ -285,7 +304,7 @@ class LinkHandler(
 
     private fun <T> heavy(caller: Caller, block: () -> T): T {
         val gate = heavy.computeIfAbsent(caller.label) { Semaphore(1) }
-        if (!gate.tryAcquire()) throw busy("one search or card list at a time: try again in a moment", BUSY_HEAVY_RETRY_MS)
+        if (!gate.tryAcquire()) throw busy("one search or card list at a time: try again in a moment", BUSY_IN_FLIGHT_RETRY_MS)
         try { return block() } finally { gate.release() }
     }
 
@@ -367,7 +386,7 @@ class LinkHandler(
             if (FactRules.anySecret(f)) return refused(RememberResult.Reason.SECRET)
             val queued = NewCapture(source = CaptureSource.LINK, kind = ItemKind.NOTE, text = "", createdAt = f.at, actor = caller.label, fact = f)
             // the inbox is full: try again later, as the contract says for a full inbox
-            try { host.enqueue(queued) } catch (e: Exception) { throw busy("the sealed inbox is full", BUSY_RETRY_MS) }
+            try { host.enqueue(queued) } catch (e: Exception) { throw busy("the sealed inbox is full", BUSY_BACKLOG_RETRY_MS) }
             return buildJsonObject { put("v", 1); put("status", "queued"); put("queuedId", "q_" + Ids.new(host.now())) }
         }
         need(grants, DataClass.WRITE, caller, store)
@@ -445,6 +464,168 @@ class LinkHandler(
         }
     }
 
+    // ---- sessions and to-dos (D441, spec/cosmos-link-v1-memory.md sections 3.4 and 3.10) -----------------------------------------
+
+    /** Who wrote it, as Engram knows the caller: its pinned name, else its package. */
+    private fun authorOf(caller: Caller, grants: Grants) = grants.pinned?.name ?: caller.label
+
+    /**
+     * A write that may wait while Engram is locked: a pinned caller that may write has [queued] sealed into the inbox and filed at the next
+     * unlock; any other caller is told Engram is locked. A full inbox is `busy`, as for every queued write.
+     */
+    private fun queue(grants: Grants, queued: NewCapture): JsonObject {
+        lockedWriter(grants)
+        try { host.enqueue(queued) } catch (e: Exception) { throw busy("the sealed inbox is full", BUSY_BACKLOG_RETRY_MS) }
+        return buildJsonObject { put("v", 1); put("status", "queued"); put("queuedId", "q_" + Ids.new(host.now())) }
+    }
+
+    /** While locked only a pinned caller that may write is heard: everyone else is told Engram is locked. */
+    private fun lockedWriter(grants: Grants) {
+        if (grants.pinned == null || !grants.has(DataClass.WRITE)) throw RpcError(-32001, "locked", "Engram is locked")
+    }
+
+    /** `memory.session`: one AI task, kept as an AI chat note with its to-dos and lessons. */
+    private fun session(args: JsonObject, caller: Caller, grants: Grants, store: MemoryStore?): JsonObject {
+        val a = Args(args)
+        val label = a.text("caller", LinkTodos.MAX_LABEL_CHARS, required = true)!!
+        val task = a.text("task", LinkTodos.MAX_TASK_CHARS, required = true)!!
+        val outcome = a.text("outcome", LinkTodos.MAX_OUTCOME_CHARS, required = true)!!
+        val decided = a.lines("decided", LinkTodos.MAX_LINES, LinkTodos.MAX_LINE_CHARS)
+        val learned = a.lines("learned", LinkTodos.MAX_LINES, LinkTodos.MAX_LINE_CHARS)
+        val todo = a.lines("todo", LinkTodos.MAX_LINES, LinkTodos.MAX_LINE_CHARS)
+        val at = a.time("at") ?: throw invalidParams("at is required")
+        val workId = a.text("workId", MAX_WORK_ID_CHARS)
+        // how the person answered a suggestion feeds the nudges, which come later: checked, then not kept
+        when (val sg = args["suggestion"]) {
+            null, is JsonNull -> {}
+            is JsonObject -> {
+                val sa = Args(sg)
+                sa.text("id", MAX_WORK_ID_CHARS, required = true)
+                if (sa.text("outcome", 40, required = true) !in SUGGESTION_OUTCOMES) throw invalidParams("suggestion.outcome: unknown value")
+            }
+            else -> throw invalidParams("suggestion must be an object")
+        }
+        val s = NewSession(label, task, outcome, decided, learned, todo, at, workId, authorOf(caller, grants))
+        if (store == null) {
+            lockedWriter(grants)
+            if (FactRules.holdsSecret(task) || FactRules.holdsSecret(outcome)) return refused(RememberResult.Reason.SECRET)
+            return queue(grants, NewCapture(source = CaptureSource.LINK, kind = ItemKind.NOTE, text = "", createdAt = at, actor = caller.label, session = s))
+        }
+        need(grants, DataClass.WRITE, caller, store)
+        val r = store.linkTodos.session(s)
+        store.audit.log(caller.label, AuditAction.SESSION, DataClass.WRITE, AuditAction.sessionDetail(r), if (r is SessionResult.Stored) 1 else 0)
+        return when (r) {
+            is SessionResult.Stored -> buildJsonObject { put("v", 1); put("status", "stored"); put("id", r.id) }
+            is SessionResult.Refused -> refused(r.reason)
+            SessionResult.Forgotten -> buildJsonObject { put("v", 1); put("status", "refused"); put("reason", "forgotten") }
+        }
+    }
+
+    /** `memory.todo.add`: one to-do on the note the caller names (one it may read), else on its own "AI to-dos" note. */
+    private fun todoAdd(args: JsonObject, caller: Caller, grants: Grants, store: MemoryStore?): JsonObject {
+        val a = Args(args)
+        val text = a.text("text", Todos.MAX_CHARS, required = true)!!
+        val label = a.text("from", LinkTodos.MAX_LABEL_CHARS, required = true)!!
+        val due = a.time("due")
+        val remindAt = a.time("remindAt")
+        val noteId = a.text("noteId", MAX_ID)?.also { if (!LINK_ID.matches(it)) throw invalidParams("noteId must be an id") }
+        val people = a.lines("people", LinkTodos.MAX_PEOPLE, LinkTodos.MAX_NAME_CHARS)
+        val t = NewTodo(text, due, remindAt, label, noteId, people, authorOf(caller, grants), grants.readable, host.now())
+        if (store == null) {
+            lockedWriter(grants)
+            if ((listOf(text, label) + people).any(FactRules::holdsSecret)) return refused(RememberResult.Reason.SECRET)
+            return queue(grants, NewCapture(source = CaptureSource.LINK, kind = ItemKind.NOTE, text = "", createdAt = t.at, actor = caller.label, todo = t))
+        }
+        need(grants, DataClass.WRITE, caller, store)
+        // a note it may not read answers as one that is not there: a caller cannot learn which ids exist
+        if (noteId != null && store.linkTodos.noteFor(noteId, grants.readable) == null) throw RpcError(-32005, "not_found", "no such note")
+        val r = store.linkTodos.add(t)
+        store.audit.log(caller.label, AuditAction.TODO_ADD, DataClass.WRITE, AuditAction.todoDetail(r), if (r is TodoResult.Stored) 1 else 0)
+        return when (r) {
+            is TodoResult.Stored -> buildJsonObject { put("v", 1); put("status", "stored"); put("id", r.id) }
+            is TodoResult.Refused -> refused(r.reason)
+        }
+    }
+
+    /** `memory.todo.done`: ticks off a to-do the caller may see in `memory.todo.list`. */
+    private fun todoDone(args: JsonObject, caller: Caller, grants: Grants, store: MemoryStore?): JsonObject {
+        val id = Args(args).text("id", MAX_ID, required = true)!!
+        if (!LINK_ID.matches(id)) throw invalidParams("id must be an id")
+        if (store == null) {
+            lockedWriter(grants)
+            // ticking one needs reading it: a caller that may not read to-dos ticks none, locked or not
+            if (!grants.has(DataClass.READ_PERSONAL)) throw RpcError(-32001, "locked", "Engram is locked")
+            return queue(grants, NewCapture(source = CaptureSource.LINK, kind = ItemKind.NOTE, text = "", createdAt = host.now(), actor = caller.label,
+                todoDone = TodoDone(id, authorOf(caller, grants), host.now())))
+        }
+        need(grants, DataClass.WRITE, caller, store)
+        need(grants, DataClass.READ_PERSONAL, caller, store)
+        if (!store.linkTodos.done(id)) throw RpcError(-32005, "not_found", "no such to-do")
+        store.audit.log(caller.label, AuditAction.TODO_DONE, DataClass.WRITE, "done", 1)
+        return buildJsonObject { put("v", 1); put("status", "stored"); put("ok", true); put("id", id) }
+    }
+
+    /** `memory.todo.list`: the person's to-dos another app may see, under the personal read class. */
+    private fun todoList(rpcId: JsonElement, args: JsonObject, caller: Caller, grants: Grants, store: MemoryStore): JsonObject {
+        need(grants, DataClass.READ_PERSONAL, caller, store)
+        val open = when (val e = args["open"]) {
+            null, is JsonNull -> true
+            else -> (e as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull ?: throw invalidParams("open must be true or false")
+        }
+        val limit = when (val e = args["limit"]) {
+            null, is JsonNull -> TODO_PAGE
+            else -> (e as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull?.takeIf { it in 1..MAX_TODO_PAGE } ?: throw invalidParams("limit must be 1 to $MAX_TODO_PAGE")
+        }
+        val scope = arrayOf(caller.label, "todos", open.toString())
+        val offset = decodeCursor(args.str("cursor"), scope)
+        val page = store.linkTodos.list(open, limit, offset)
+        val body = fitPage(rpcId, "todos", page.todos, page.more, { kept -> encodeCursor(offset + kept, scope) }) { t, _ -> todoJson(t) }
+        store.audit.log(caller.label, AuditAction.TODO_LIST, DataClass.READ_PERSONAL, "", (body["todos"] as JsonArray).size)
+        return body
+    }
+
+    private fun todoJson(t: LinkTodo) = buildJsonObject {
+        put("id", t.id); put("text", t.text); put("due", t.due?.let { JsonPrimitive(it) } ?: JsonNull); put("remindAt", t.remindAt?.let { JsonPrimitive(it) } ?: JsonNull)
+        put("from", t.from); put("noteId", t.noteId)
+        putJsonArray("people") { t.people.forEach { add(JsonPrimitive(it.take(MAX_NAME_CHARS))) } }
+        put("done", t.done); put("doneAt", t.doneAt?.let { JsonPrimitive(it) } ?: JsonNull); put("createdAt", t.createdAt); put("updatedAt", t.updatedAt)
+    }
+
+    /**
+     * The arguments of a write, checked: a field of the wrong type or over its limit is `-32602`, never read as absent. Text is cleaned
+     * as it is kept ([FactRules.clean]) before it is measured.
+     */
+    private inner class Args(private val args: JsonObject) {
+        fun text(k: String, max: Int, required: Boolean = false): String? {
+            val e = args[k]
+            if (e == null || e is JsonNull) { if (required) throw invalidParams("$k is required"); return null }
+            val raw = (e as? JsonPrimitive)?.takeIf { it.isString }?.content ?: throw invalidParams("$k must be a string")
+            val t = FactRules.clean(raw)
+            if (t.length > max) throw invalidParams("$k is longer than $max characters")
+            if (required && t.isEmpty()) throw invalidParams("$k is required")
+            return t.takeIf { it.isNotEmpty() }
+        }
+
+        fun time(k: String): Long? {
+            val e = args[k]
+            if (e == null || e is JsonNull) return null
+            return (e as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull?.takeIf { it >= 0 } ?: throw invalidParams("$k must be a time in milliseconds")
+        }
+
+        /** A list of at most [maxItems] strings of at most [maxChars] each; blank ones are left out. */
+        fun lines(k: String, maxItems: Int, maxChars: Int): List<String> {
+            val e = args[k]
+            if (e == null || e is JsonNull) return emptyList()
+            val arr = e as? JsonArray ?: throw invalidParams("$k must be a list of strings")
+            if (arr.size > maxItems) throw invalidParams("$k has more than $maxItems entries")
+            return arr.map { x ->
+                val t = FactRules.clean((x as? JsonPrimitive)?.takeIf { it.isString }?.content ?: throw invalidParams("$k must be a list of strings"))
+                if (t.length > maxChars) throw invalidParams("$k: an entry is longer than $maxChars characters")
+                t
+            }.filter { it.isNotEmpty() }
+        }
+    }
+
     private fun busy(why: String, retryAfterMs: Long) = RpcError(-32006, "busy", why, mapOf("retryAfterMs" to JsonPrimitive(retryAfterMs)))
 
     private fun search(rpcId: JsonElement, args: JsonObject, caller: Caller, grants: Grants, store: MemoryStore): JsonObject {
@@ -499,7 +680,7 @@ class LinkHandler(
      */
     private fun shareable(store: MemoryStore, id: String): Item? = store.getItem(id)?.takeIf { it.state != "archived" && !LocalOnly.isLocalOnly(it) }
 
-    private fun busyPending() = busy("too many requests are waiting for the user: ask again after they have answered some", BUSY_RETRY_MS)
+    private fun busyPending() = busy("too many requests are waiting for the user: ask again after they have answered some", BUSY_BACKLOG_RETRY_MS)
 
     // ---- cards.* --------------------------------------------------------------------------------------------------------
 
@@ -644,14 +825,20 @@ class LinkHandler(
     private fun JsonObject.list(k: String): List<String> = (this[k] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.contentOrNull }?.take(MAX_LIST) ?: emptyList()
 
     companion object {
-        /** The tools Engram serves, as `tools/list` lists them; any other name is [unknownTool]. */
-        /** What a caller is told to wait when the sealed inbox is full: the most Engram ever says (spec section 1). */
-        const val BUSY_RETRY_MS = 900_000L
+        /**
+         * What a caller is told to wait when a backlog is full: the sealed inbox, or 20 of its requests waiting for the person. The most
+         * Engram ever says (spec section 1).
+         */
+        const val BUSY_BACKLOG_RETRY_MS = 900_000L
+        /** What a caller is told to wait when its own search or card list is still in flight. */
+        const val BUSY_IN_FLIGHT_RETRY_MS = 1_000L
         /** An id on the Link: at most 200 characters from `A-Z a-z 0-9 _ : . -` (spec/cosmos-link-v1-memory.md section 1). */
         private val LINK_ID = Regex("[A-Za-z0-9_:.\\-]{1,200}")
-        /** What a caller is told to wait when its own search or card list is still running. */
-        const val BUSY_HEAVY_RETRY_MS = 1_000L
-        val TOOL_NAMES: Set<String> = setOf("memory.capture", "memory.search", "memory.get", "memory.forget", "cards.list", "cards.act", "memory.profile", "memory.remember")
+        /** The tools Engram serves, as `tools/list` lists them; any other name is [unknownTool]. */
+        val TOOL_NAMES: Set<String> = setOf(
+            "memory.capture", "memory.search", "memory.get", "memory.forget", "cards.list", "cards.act", "memory.profile", "memory.remember",
+            "memory.session", "memory.todo.add", "memory.todo.list", "memory.todo.done",
+        )
         const val MAX_BYTES = 262_144
         /** Target for one response: a Binder transaction buffer is about 1 MB per process and a Java string is two bytes per char in a Parcel. */
         const val TARGET_BYTES = 200_000
@@ -668,5 +855,12 @@ class LinkHandler(
         /** The longest summary of Atom's digest given to another app (D418). */
         private const val MAX_DIGEST_SUMMARY_CHARS = 1000
         private const val MAX_TRIM_STEPS = 12
+        /** The longest id an argument may be (spec section 1). */
+        private const val MAX_ID = 200
+        private const val MAX_WORK_ID_CHARS = 200
+        /** `memory.todo.list`'s page: the default and the most (spec section 3.10). */
+        private const val TODO_PAGE = 50
+        private const val MAX_TODO_PAGE = 200
+        private val SUGGESTION_OUTCOMES = setOf("done", "dismissed", "not_now")
     }
 }

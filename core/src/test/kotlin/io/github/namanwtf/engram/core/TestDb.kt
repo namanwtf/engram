@@ -104,8 +104,29 @@ class JdbcSqlDb(file: File? = null) : SqlDb {
             execute("ALTER TABLE items DROP COLUMN pinned")
         }
 
-        /** Takes a database of the current schema back to schema 14: without what Engram knows about the person (D439). */
+        /** Takes a database of the current schema back to schema 15: without the to-dos of other apps (D441). */
+        fun JdbcSqlDb.dropSchemaSixteen() {
+            for (t in listOf("commitments_done_at_set", "commitments_done_at_clear", "commitments_updated_at", "commitments_origin_insert", "commitments_origin_update")) {
+                execute("DROP TRIGGER $t")
+            }
+            execute("DROP INDEX commitments_author")
+            for (c in listOf("author", "label", "remind_at", "done_at", "updated_at")) execute("ALTER TABLE commitments DROP COLUMN $c")
+            // schema 10's triggers, as they were before schema 16
+            executeScript(
+                """
+                CREATE TRIGGER commitments_origin_insert BEFORE INSERT ON commitments
+                    WHEN NEW.origin NOT IN ('rules', 'atom', 'person') OR (NEW.user_state = 'kept' AND NEW.origin != 'person')
+                    BEGIN SELECT RAISE(ABORT, 'a commitment of no known origin, or a hand-written one that is not the person''s'); END;
+                CREATE TRIGGER commitments_origin_update BEFORE UPDATE OF origin, user_state ON commitments
+                    WHEN NEW.origin NOT IN ('rules', 'atom', 'person') OR (NEW.user_state = 'kept' AND NEW.origin != 'person')
+                    BEGIN SELECT RAISE(ABORT, 'a commitment of no known origin, or a hand-written one that is not the person''s'); END;
+                """.trimIndent(),
+            )
+        }
+
+        /** Takes a database of the current schema back to schema 14: without what Engram knows about the person (D439), nor schema 16's. */
         fun JdbcSqlDb.dropSchemaFifteen() {
+            dropSchemaSixteen()
             for (t in listOf("facts", "fact_rejections")) execute("DROP TABLE $t")
         }
 

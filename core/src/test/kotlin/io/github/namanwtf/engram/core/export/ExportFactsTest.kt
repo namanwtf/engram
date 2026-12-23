@@ -47,7 +47,7 @@ class ExportFactsTest {
         a.store.facts.setPinned(pinned, true)
         a.store.facts.reject(keep("Is a cat"))
         val bytes = exportOf(a, p)
-        assertEquals(ExportFormat.FACTS_SCHEMA, ExportFormat.readHeader(ByteArrayInputStream(bytes)).schema)
+        assertEquals(ExportFormat.SCHEMA, ExportFormat.readHeader(ByteArrayInputStream(bytes)).schema)
         val b = restore(bytes)
         assertEquals(a.store.facts.all(), b.store.facts.all())
         b.clock = a.clock // what is current depends on the time

@@ -74,7 +74,7 @@ class LinkFactsTest {
         assertTrue("memory.profile" in tools && "memory.remember" in tools)
         assertEquals(tools.toSet(), LinkHandler.TOOL_NAMES)
         // the next slice's tools are still not offered (D438)
-        assertEquals(-32601, error("memory.session", "{}")["code"]!!.jsonPrimitive.int)
+        assertEquals(-32601, error("memory.annotate", "{}")["code"]!!.jsonPrimitive.int)
         assertEquals(-32601, error("todo.add", "{}")["code"]!!.jsonPrimitive.int)
     }
 
@@ -215,8 +215,8 @@ class LinkFactsTest {
         val busy = error("memory.remember", """{"text":"Likes coffee"}""")
         assertEquals(-32006, busy["code"]!!.jsonPrimitive.int)
         assertEquals("busy", busy["data"]!!.jsonObject["name"]!!.jsonPrimitive.content)
-        assertEquals(LinkHandler.BUSY_RETRY_MS, busy["data"]!!.jsonObject["retryAfterMs"]!!.jsonPrimitive.long)
-        assertEquals(900_000L, LinkHandler.BUSY_RETRY_MS) // the most the addendum lets Engram say (section 1)
+        assertEquals(LinkHandler.BUSY_BACKLOG_RETRY_MS, busy["data"]!!.jsonObject["retryAfterMs"]!!.jsonPrimitive.long)
+        assertEquals(900_000L, LinkHandler.BUSY_BACKLOG_RETRY_MS) // the most the addendum lets Engram say (section 1)
         // filed at the next unlock: remembered, not a note
         host.store = f.store
         val filed = assertIs<CaptureResult.Stored>(f.store.capture(q))

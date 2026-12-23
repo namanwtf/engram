@@ -280,8 +280,11 @@ The "no network permission" rule (threat model, "Who we defend against" item 5; 
    **D439** (the owner approved step 6's new stores) builds the facts store (schema 15, in the
    encrypted database and the export), `memory.remember` (duplicates, supersession that never deletes, gated guesses, the
    secret rule, the class only raised, queued while locked) and `memory.profile` (pinned first, newest next, 200 and 1 200
-   characters). Next: `memory.session` and lessons, then to-dos and `memory.import`, `memory.changes`, `memory.annotate`, the
-   "What Engram knows" page, `memory.upcoming` and patterns, the skill copies, and nudges, each its own pull request.
+   characters). **D441** builds `memory.session` (an AI chat note with its to-dos and lessons, the same `workId` updating it) and
+   the to-dos (`memory.todo.add`, `.list`, `.done`) in the one to-do table (schema 16: an app's to-do is a commitment with its
+   author, on the note it names or on the app's own "AI to-dos" note), queued while locked, with the secret rule, and never a
+   sensitive one listed. Next: `memory.import`, `memory.changes`, `memory.annotate`, the "What Engram knows" page,
+   `memory.upcoming` and patterns, the skill copies, and nudges (which post `remindAt`), each its own pull request.
 7. **Encrypted sync and the computer companion** serving memory to desktop AIs; then the connector for web and phone AIs.
 
 Decisions this replaces, to be rewritten as each step lands: D10, D11, D12, D102, D103, D104, D120, D121, D123, D160 to D169,

@@ -29,6 +29,7 @@ import io.github.namanwtf.engram.core.places.StayConfig
 import io.github.namanwtf.engram.core.search.Text
 import io.github.namanwtf.engram.core.store.FactRules
 import io.github.namanwtf.engram.core.store.Facts
+import io.github.namanwtf.engram.core.store.LinkTodos
 import io.github.namanwtf.engram.core.store.LocalSources
 import io.github.namanwtf.engram.core.shots.ShotFiles
 import io.github.namanwtf.engram.core.store.MemoryStore
@@ -251,12 +252,21 @@ class Restorer(private val store: MemoryStore) {
                     // a hand-written to-do came with schema 9 (D285): an older file cannot hold one
                     if (v[10] == "kept" && header.schema < KEPT_SINCE) throw damaged("a to-do schema ${header.schema} does not have")
                     // who wrote it came with schema 10 (D352): an older file's are the rules', but a hand-written one is the person's
-                    val c = if (v.size == t.cols.size) v else v + (if (v[10] == "kept") CommitmentOrigin.PERSON.wire else CommitmentOrigin.RULES.wire)
+                    val o = if (v.size > 11) v else v + (if (v[10] == "kept") CommitmentOrigin.PERSON.wire else CommitmentOrigin.RULES.wire)
+                    // who sent it, its label, reminder and times came with schema 16 (D441): an older file's have none
+                    val c = if (o.size == t.cols.size) o else o + listOf(null, null, null, null, null)
                     val origin = c[11]
                     if (origin !in ORIGINS) throw damaged("origin")
                     // a hand-written to-do is the person's; a person's words are a row they judged (never one the rules may drop)
                     if ((c[10] == "kept" && origin != CommitmentOrigin.PERSON.wire) || (origin == CommitmentOrigin.PERSON.wire && c[10] == "auto")) throw damaged("origin")
-                    if (c[10] != "auto" || c[7] != "open") { id(c[0]); id(c[1]); id(c[2], nullable = true); id(c[4], nullable = true); insert(t, c) }
+                    // another app's to-do came with schema 16, and always says which app sent it
+                    val app = origin == CommitmentOrigin.APP.wire
+                    if (app && (header.schema < ExportFormat.LINK_TODOS_SCHEMA || c[12] == null)) throw damaged("origin")
+                    if ((c[12] as String?)?.let { it.isEmpty() || it.length > Facts.MAX_AUTHOR_CHARS } == true) throw damaged("to-do author")
+                    if ((c[13] as String?)?.let { it.isEmpty() || it.length > LinkTodos.MAX_LABEL_CHARS } == true) throw damaged("to-do label")
+                    if (listOf(c[14], c[15], c[16]).any { (it as Long?)?.let { x -> x < 0L } == true }) throw damaged("to-do times")
+                    if (c[15] != null && c[7] != "done") throw damaged("a to-do ticked off that is not done")
+                    if (c[10] != "auto" || c[7] != "open" || app) { id(c[0]); id(c[1]); id(c[2], nullable = true); id(c[4], nullable = true); insert(t, c) }
                 }
                 Table.CONSENTS -> {
                     // every switch comes back, and every one comes back off: one app's notifications, one calendar (with what it was

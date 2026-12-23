@@ -55,6 +55,8 @@ data class NewFact(
     val canSupersede: Boolean = true,
     /** When the caller sent it (a queued one keeps the time it was sent, not the time it was filed). */
     val at: Long,
+    /** The note it was learned from (a session's lesson, D441): forgetting that note forgets it. Kept only when the fact is new. */
+    val noteId: String? = null,
 )
 
 /** A fact as Engram keeps it. */

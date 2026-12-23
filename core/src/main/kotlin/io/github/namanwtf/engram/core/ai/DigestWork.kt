@@ -4,9 +4,11 @@ import io.github.namanwtf.engram.core.Ids
 import io.github.namanwtf.engram.core.db.count
 import io.github.namanwtf.engram.core.db.queryOne
 import io.github.namanwtf.engram.core.model.AtomDigest
+import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.CommitmentOrigin
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.LocalOnly
+import io.github.namanwtf.engram.core.model.NoteType
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.model.UserState
 import io.github.namanwtf.engram.core.store.Digests
@@ -48,7 +50,7 @@ data class DigestCounts(val done: Int, val waiting: Int)
  * Atom's digests of captures, the part that does not need Android (D390 to D394): which captures wait for one (jobs of kind
  * [JOB], queued by the store's analysis), the request for one, and writing the answer. The app's queue runs [run] while Engram is open.
  *
- *  - A capture is queued when it may go to Atom ([mayQueue]: not sensitive, not a call or a stay, has words) and has no current digest.
+ *  - A capture is queued when it may go to Atom ([mayQueue]: not sensitive, not a call or a stay, has words, not an AI chat note an app sent) and has no current digest.
  *    "Current" is [Digests.isCurrent]: made from the same words ([inputHash]) with this template ([AiTemplates.DIGEST_V]). A capture
  *    analysed again with the same words is not asked about again; a new model in Atom alone never makes one again.
  *  - The answer is read by [DigestParser]; an answer it refuses, or none, leaves the capture with its plain title (`PlainTitle`),
@@ -93,9 +95,13 @@ object DigestWork {
     /** The words a digest is made from: the title, the text (a voice note's transcript is its text), then the text read from its pictures. */
     fun inputHash(item: Item): String = Digests.inputHash(listOf(item.title, item.text) + item.recognized.map { it.text })
 
-    /** May [item] wait for a digest by Atom: never a sensitive item, a call or a stay (D371, D142), nor one with no words. */
+    /**
+     * May [item] wait for a digest by Atom: never a sensitive item, a call or a stay (D371, D142), nor one with no words, nor an AI chat
+     * note an app sent (a session or an app's to-dos, D441): an AI wrote it, and asking Atom to sum it up again is battery for nothing.
+     */
     fun mayQueue(item: Item): Boolean =
-        item.sensitivity != Sensitivity.SENSITIVE && !LocalOnly.isLocalOnly(item) && AiEligibility.textOf(item).isNotBlank()
+        item.sensitivity != Sensitivity.SENSITIVE && !LocalOnly.isLocalOnly(item) && AiEligibility.textOf(item).isNotBlank() &&
+            !(item.source == CaptureSource.LINK && item.type == NoteType.AI_SESSION)
 
     /**
      * Called by the store's analysis, in its transaction: a digest made from other words or with an older template is dropped (it is
