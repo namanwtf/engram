@@ -1,9 +1,10 @@
 package io.github.namanwtf.engram.ui.people
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.runtime.Composable
@@ -18,10 +19,12 @@ import io.github.namanwtf.engram.ui.common.ArrowRow
 import io.github.namanwtf.engram.ui.common.BlockDefaults
 import io.github.namanwtf.engram.ui.common.EmptyState
 import io.github.namanwtf.engram.ui.common.Format
-import io.github.namanwtf.engram.ui.common.GroupCard
+import io.github.namanwtf.engram.ui.common.RowDivider
+import io.github.namanwtf.engram.ui.common.cardSlice
 import io.github.namanwtf.engram.ui.common.LargeTitlePage
 import io.github.namanwtf.engram.ui.state.SessionModels
 import io.github.namanwtf.engram.ui.theme.Spacing
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** The People screen (D445): everyone the notes mention, newest first; a tap searches Memory for that person. */
 @Composable
@@ -37,21 +40,20 @@ fun PeopleContent(people: List<HomePerson>?, onBack: (() -> Unit)?, onOpenPerson
         when {
             people == null -> Unit
             people.isEmpty() -> EmptyState(Icons.Outlined.Group, stringResource(R.string.people_empty_title), stringResource(R.string.people_empty_body))
+            // one lazy item per person (keyed by entity id), drawn as slices of a single card, so a long list still virtualizes
             else -> LazyColumn(
                 Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = BlockDefaults.PageMargin, end = BlockDefaults.PageMargin, top = Spacing.s, bottom = BlockDefaults.BarClearance),
-                verticalArrangement = Arrangement.spacedBy(BlockDefaults.Gap),
             ) {
-                item {
-                    GroupCard {
-                        people.forEach { p ->
-                            val notes = pluralStringResource(R.plurals.people_notes, p.mentions, p.mentions)
-                            ArrowRow(
-                                title = p.name,
-                                summary = "$notes · " + stringResource(R.string.people_last_noted, Format.ago(p.lastNotedAt)),
-                                onClick = { onOpenPerson(p.name) },
-                            )
-                        }
+                itemsIndexed(people, key = { _, p -> p.entityId }) { i, p ->
+                    val notes = pluralStringResource(R.plurals.people_notes, p.mentions, p.mentions)
+                    Column(Modifier.cardSlice(i, people.size, MiuixTheme.colorScheme.surfaceContainer)) {
+                        if (i > 0) RowDivider()
+                        ArrowRow(
+                            title = p.name,
+                            summary = "$notes · " + stringResource(R.string.people_last_noted, Format.ago(p.lastNotedAt)),
+                            onClick = { onOpenPerson(p.name) },
+                        )
                     }
                 }
             }

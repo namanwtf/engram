@@ -28,11 +28,11 @@ import io.github.namanwtf.engram.ui.state.SessionModels
 import io.github.namanwtf.engram.ui.theme.Spacing
 
 /**
- * The list side: the Memory screen (D419, the start screen since D420) or the list of Settings pages. The highlighted row is the one that
- * was picked. [onAdd]: Memory's "Add"; [onHoldAdd]: "Add" held and let go (D291).
+ * The list side: Home (D445, the start screen), the Memory screen (the "Notes" list), People, or the list of Settings pages. The
+ * highlighted row is the one that was picked. "Add" lives in the bottom navigation now (D445), not on any of these screens.
  */
 @Composable
-fun ListContent(models: SessionModels, nav: NavState, onAdd: () -> Unit = {}, onHoldAdd: (Boolean) -> Unit = {}) = CompositionLocalProvider(
+fun ListContent(models: SessionModels, nav: NavState) = CompositionLocalProvider(
     LocalCallsPlaces provides models.local,
 ) {
     val first = nav.stack.firstOrNull()
@@ -55,8 +55,6 @@ fun ListContent(models: SessionModels, nav: NavState, onAdd: () -> Unit = {}, on
             onOpenNote = { nav.select(Detail.Note(it)) },
             onSettings = { nav.go(Dest.SETTINGS) },
             onOpenPage = { nav.openSettings(it) },
-            onAdd = onAdd,
-            onHoldAdd = onHoldAdd,
         )
         Dest.SETTINGS -> {
             // an app's request that waits for an answer brings Apps and AIs to the top of the list (D434)

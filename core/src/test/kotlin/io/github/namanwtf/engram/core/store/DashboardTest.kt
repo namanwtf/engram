@@ -65,6 +65,38 @@ class DashboardTest {
         assertEquals(2, hit.sameDayCount) // the 2025 and 2024 notes, not today's and not June's
     }
 
+    @Test fun onThisDayMatchesThePhonesLocalDayNotTheMachinesUtcDay() {
+        // a note made just after local midnight: 2025-12-11 01:00 in the fixture's +05:30 zone is 2025-12-10 19:30 UTC.
+        // its UTC calendar day is the 10th, its local day the 11th, so only applying the offset lands it on "12-11".
+        f.note("just after midnight", createdAt = f.at(2025, 12, 11, 1, 0))
+        val startOfToday = f.at(2026, 12, 11, 0, 0)
+
+        // with the phone's offset it resurfaces today (12-11) ...
+        val hit = assertNotNull(d.onThisDay("12-11", startOfToday, kolkataOffset))
+        assertEquals("just after midnight", hit.title)
+        // ... and the offset is doing real work: a machine on UTC (offset 0) would read the same note as the 10th,
+        // so it must NOT appear for today (12-11) and MUST appear for 12-10 — this fails if offsetSeconds is dropped or ignored
+        assertNull(d.onThisDay("12-11", startOfToday, 0L))
+        assertNotNull(d.onThisDay("12-10", startOfToday, 0L))
+    }
+
+    @Test fun peopleAndQuietNeverCountSensitiveNotes() {
+        // noted four times, but every mention is in a sensitive note: the person must not surface, and no timing is leaked
+        noteAbout("Mallory", 4, f.at(2026, 11, 1))
+        f.db.execute("UPDATE items SET sensitivity = ? WHERE id IN (SELECT src_id FROM links WHERE rel = 'mentions')", listOf(Sensitivity.SENSITIVE.wire))
+        noteAbout("Ravi", 3, f.at(2026, 10, 1)) // an ordinary quiet person, for contrast
+
+        assertEquals(listOf("Ravi"), d.people(10).map { it.name })
+        assertEquals(listOf("Ravi"), d.quietPeople(now = f.clock, staleMs = 21 * day, minMentions = 3, limit = 5).map { it.name })
+    }
+
+    @Test fun newTodayNeverCountsASensitiveNote() {
+        f.note("ordinary today")
+        f.note("secret today")
+        f.db.execute("UPDATE items SET sensitivity = ? WHERE text = ?", listOf(Sensitivity.SENSITIVE.wire, "secret today"))
+        assertEquals(1, d.newSince(f.at(2026, 12, 11, 0, 0)))
+    }
+
     @Test fun onThisDayNeverResurfacesASensitiveNote() {
         f.note("bank PIN", source = io.github.namanwtf.engram.core.model.CaptureSource.MANUAL, createdAt = f.at(2025, 12, 11))
         // force the one candidate to be sensitive, then confirm it is not offered

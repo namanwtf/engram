@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import java.time.Instant
+import java.util.Locale
 
 /**
  * Everything the Home screen (D445) shows, read in one pass when the screen opens. [now] is the phone's clock at that read, so the
@@ -53,7 +54,9 @@ class HomeModel(private val c: AppController, scope: CoroutineScope) {
             val nowMs = now()
             val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
             val startOfToday = today.atStartOfDay(zone).toInstant().toEpochMilli()
-            val monthDay = "%02d-%02d".format(today.monthValue, today.dayOfMonth)
+            // matched as ASCII "MM-DD" against SQLite's strftime, so format with Locale.ROOT: a device locale with non-Latin digits
+            // (Arabic, Persian, some Indic) would otherwise emit localized digits that never match, silently hiding the On-this-day card
+            val monthDay = "%02d-%02d".format(Locale.ROOT, today.monthValue, today.dayOfMonth)
             val offsetSeconds = zone.rules.getOffset(Instant.ofEpochMilli(nowMs)).totalSeconds.toLong()
             // one read of the to-dos (open and done), split for the card and its "all N" count
             val everyTodo = linkTodos.list(open = false, limit = TODO_SCAN, offset = 0).todos

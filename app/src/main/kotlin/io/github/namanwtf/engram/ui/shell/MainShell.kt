@@ -69,11 +69,8 @@ fun MainShell(models: SessionModels) {
                 Modifier.fillMaxSize().padding(padding),
             ) {
                 val twoPane = isTwoPane(maxWidth, maxHeight)
-                // "Add" is on Memory: a tap opens the pill for a note, a hold records while held (D291)
+                // the bottom navigation's "Add" opens the capture pill; recording is on the pill's microphone (a tap, or press and hold, D291)
                 val add = { showCapture = true }
-                val holdAdd = { pressed: Boolean ->
-                    if (pressed) { showCapture = true; models.capture.holdStart() } else models.capture.holdEnd()
-                }
                 val top = nav.top
                 // the bottom navigation (D445) rides with the list on Home, Notes and People; Settings is its own flow, with no bar
                 val bar: (@Composable () -> Unit)? = if (nav.dest != Dest.SETTINGS) {
@@ -83,12 +80,12 @@ fun MainShell(models: SessionModels) {
                 }
                 when {
                     twoPane -> TwoPaneLayout(
-                        list = { ListContent(models, nav, onAdd = add, onHoldAdd = holdAdd) },
+                        list = { ListContent(models, nav) },
                         detail = { if (top == null) DetailPlaceholder(nav.dest) else DetailContent(models, nav, top, showBack = nav.stack.size > 1) },
                         bottomBar = bar,
                     )
                     top != null -> DetailContent(models, nav, top, showBack = true)
-                    else -> SinglePaneLayout(list = { ListContent(models, nav, onAdd = add, onHoldAdd = holdAdd) }, bottomBar = bar)
+                    else -> SinglePaneLayout(list = { ListContent(models, nav) }, bottomBar = bar)
                 }
             }
         }

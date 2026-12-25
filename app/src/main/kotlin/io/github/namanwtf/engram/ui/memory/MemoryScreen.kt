@@ -75,10 +75,6 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 interface MemoryActions {
     fun query(q: String) {}
     fun openNote(id: String) {}
-    /** "Add": the capture pill (a note, or a picture). */
-    fun add() {}
-    /** "Add" held (true) and let go (false): the pill records a voice note while it is held (D291). */
-    fun holdAdd(pressed: Boolean) {}
     fun loadMore() {}
     fun searchMore() {}
     fun retry() {}
@@ -119,7 +115,6 @@ data class MemoryTop(
 @Composable
 fun MemoryScreen(
     models: SessionModels, selectedNoteId: String?, onOpenNote: (String) -> Unit, onSettings: () -> Unit, onOpenPage: (SettingsPage) -> Unit,
-    onAdd: () -> Unit, onHoldAdd: (Boolean) -> Unit,
 ) {
     val memory = models.memory
     val search = memory.search
@@ -149,8 +144,6 @@ fun MemoryScreen(
     val actions = object : MemoryActions {
         override fun query(q: String) { search.query = q; ai.queryChanged(q) }
         override fun openNote(id: String) = onOpenNote(id)
-        override fun add() = onAdd()
-        override fun holdAdd(pressed: Boolean) = onHoldAdd(pressed)
         override fun loadMore() = memory.loadMore()
         override fun searchMore() = search.loadMore()
         override fun retry() = memory.retry()

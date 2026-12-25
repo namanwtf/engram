@@ -4532,3 +4532,17 @@ in the session notes; this records how it was built against what the app actuall
   later.
 - **No new permission, no network, no key.** The whole screen is on-device reads of the encrypted store; the manifest is
   unchanged and INTERNET stays absent.
+
+After an independent review, four refinements before merge:
+- **Nothing sensitive reaches Home, anywhere.** On this day already left sensitive notes out; now People, the quiet-people nudge
+  and "N new today" do too (`sensitivity != 'sensitive'` in the `Dashboard` queries), the same rule the to-dos and related notes
+  already follow. So a person mentioned only in a sensitive note never appears on Home, and the nudge and the count never hint at a
+  sensitive note's existence or timing.
+- **The day match is locale-proof.** "N new today" compares an ASCII `"MM-DD"` against SQLite's `strftime`, so it is built with
+  `Locale.ROOT`: a device whose default locale uses non-Latin digits (Arabic, Persian, some Indic) would otherwise format the day
+  with localized digits that never match, silently hiding the On this day card.
+- **People stays lazy.** The People list draws one row per person as slices of a single card (the same `cardSlice` the Notes list
+  uses), so a long list still virtualizes instead of composing every row at once.
+- **Add is a plain tap; recording lives on the pill.** The bottom bar's Add opens the capture pill, whose microphone still records
+  on a tap or a press-and-hold (D291). The old press-and-hold-the-bar shortcut that opened the pill already recording is dropped
+  (its dead plumbing removed), so the capability stays, one tap further in.
