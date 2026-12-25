@@ -25,6 +25,8 @@ robolectricAndroidAll = "16-robolectric-13921718-i7"
 roborazzi = "1.81.0"
 # the HyperOS look (docs/decisions.md D200): Apache-2.0, no permissions, providers, services or receivers in its manifests
 miuix = "0.9.4"
+# frosted translucent bars (docs/decisions.md D446): Apache-2.0, no permissions; GPU backdrop blur with a plain-tint fallback
+haze = "2.1.0"
 
 [libraries]
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
@@ -50,6 +52,8 @@ roborazzi = { module = "io.github.takahirom.roborazzi:roborazzi", version.ref = 
 roborazzi-compose = { module = "io.github.takahirom.roborazzi:roborazzi-compose", version.ref = "roborazzi" }
 miuix-ui = { module = "top.yukonga.miuix.kmp:miuix-ui", version.ref = "miuix" }
 miuix-preference = { module = "top.yukonga.miuix.kmp:miuix-preference", version.ref = "miuix" }
+haze = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }
+haze-blur = { module = "dev.chrisbanes.haze:haze-blur", version.ref = "haze" }
 androidx-exifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "exifinterface" }
 
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }

@@ -221,6 +221,9 @@ dependencies {
     implementation(libs.miuix.ui)
     // its settings rows (ArrowPreference, the dropdowns): Settings and its pages (D220)
     implementation(libs.miuix.preference)
+    // frosted translucent bars, ATOM's look (docs/decisions.md D446): GPU backdrop blur, plain-tint fallback when off
+    implementation(libs.haze)
+    implementation(libs.haze.blur)
     debugImplementation(libs.compose.ui.tooling)
 
     testImplementation(libs.kotlin.test.junit)

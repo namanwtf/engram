@@ -29,7 +29,10 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import io.github.namanwtf.engram.ui.capture.CapturePill
 import io.github.namanwtf.engram.ui.common.BlockDefaults
+import io.github.namanwtf.engram.ui.common.LocalGlassState
 import io.github.namanwtf.engram.ui.common.LocalPictureLoader
+import io.github.namanwtf.engram.ui.common.glassSource
+import io.github.namanwtf.engram.ui.common.rememberGlassState
 import io.github.namanwtf.engram.ui.common.largeFont
 import io.github.namanwtf.engram.ui.state.SessionModels
 
@@ -94,24 +97,33 @@ fun MainShell(models: SessionModels) {
     if (showCapture) CapturePill(models.capture, onDismiss = { showCapture = false })
 }
 
-/** One pane: the list, and [bottomBar] (if any) across its bottom. */
+/**
+ * One pane: the list, and [bottomBar] (if any) across its bottom. The bar is glass (D446): the list is marked as what it blurs
+ * ([glassSource]) and the shared [LocalGlassState] reaches the bar, so the list shows through it.
+ */
 @Composable
 fun SinglePaneLayout(list: @Composable () -> Unit, bottomBar: (@Composable () -> Unit)?) {
+    val glass = rememberGlassState()
     Box(Modifier.fillMaxSize()) {
-        list()
-        if (bottomBar != null) Box(Modifier.align(Alignment.BottomCenter)) { bottomBar() }
+        Box(Modifier.fillMaxSize().glassSource(glass)) { list() }
+        if (bottomBar != null) CompositionLocalProvider(LocalGlassState provides glass) {
+            Box(Modifier.align(Alignment.BottomCenter)) { bottomBar() }
+        }
     }
 }
 
-/** List on the left (about two fifths, 300 to 420 dp), the opened thing on the right. The bottom bar stays with the list. */
+/** List on the left (about two fifths, 300 to 420 dp), the opened thing on the right. The bottom bar stays with the list, as glass (D446). */
 @Composable
 fun TwoPaneLayout(list: @Composable () -> Unit, detail: @Composable () -> Unit, bottomBar: (@Composable () -> Unit)?) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val listWidth = (maxWidth * 0.4f).coerceIn(300.dp, 420.dp)
+        val glass = rememberGlassState()
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.width(listWidth).fillMaxHeight()) {
-                list()
-                if (bottomBar != null) Box(Modifier.align(Alignment.BottomCenter)) { bottomBar() }
+                Box(Modifier.fillMaxSize().glassSource(glass)) { list() }
+                if (bottomBar != null) CompositionLocalProvider(LocalGlassState provides glass) {
+                    Box(Modifier.align(Alignment.BottomCenter)) { bottomBar() }
+                }
             }
             VerticalDivider()
             Box(Modifier.weight(1f).fillMaxHeight()) { detail() }

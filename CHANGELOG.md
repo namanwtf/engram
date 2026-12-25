@@ -6,6 +6,9 @@
   saved, and a memory from this day in an earlier year. Tap a card to jump in. A bottom bar switches between Home, your notes,
   people and adding something. It is all read from this phone when the screen opens — nothing runs in the background, so it sits
   light on the battery.
+- The bars are now translucent “glass,” the same frosted look as Atom: what you scroll shows softly through the bottom bar. On a
+  recent phone it is a real blur of what is behind; it turns itself off in battery saver, and on older phones it is a plain
+  translucent tint instead — either way nothing extra runs in the background.
 - Atom can now save a chat with you as a note of its own, with what it decided, what it learned about how you like things done,
   and what is left to do. Those to-dos, and any Atom adds on its own, join your TASKS next to yours, and Atom can read and tick
   off your to-dos (never sensitive ones). Forgetting the note forgets them all. Codes, passwords and card numbers are never kept.

@@ -4546,3 +4546,21 @@ After an independent review, four refinements before merge:
 - **Add is a plain tap; recording lives on the pill.** The bottom bar's Add opens the capture pill, whose microphone still records
   on a tap or a press-and-hold (D291). The old press-and-hold-the-bar shortcut that opened the pill already recording is dropped
   (its dead plumbing removed), so the capability stays, one tap further in.
+
+**D446. The bars are glass, the suite's translucent look, with a plain-tint fallback so it never costs the battery when it cannot
+afford to.** The owner, comparing Home with Atom, asked for "that transparent style of atom." Atom draws its bars as frosted glass:
+a tint of the page colour that lets what scrolls under show through, and, where the phone can afford it, a real GPU backdrop blur of
+that content. Engram now does the same, so the two apps of the suite read as one. It is built on the same library (Haze, Apache-2.0,
+no permissions) with the same numbers as Atom (24 dp radius, no noise, tint and fallback alphas), ported as `ui/common/Glass.kt`.
+- **Battery first (D444 is still the rule).** The blur is real backdrop blur that re-renders only when the content behind it moves;
+  it is not an always-on effect. It runs only when the phone can afford it — Android 12+, not in battery saver, not a low-RAM phone
+  — and turns itself off the moment battery saver comes on, observed live. When it is off, the very same bar is a plain translucent
+  tint of the page colour: nothing extra to draw, and the look stays, only without the blur. No new permission; the manifest's zero
+  INTERNET is untouched.
+- **The genuine system bar underneath.** The bottom navigation stays miuix's own `NavigationBar` (D445); the glass only clears its
+  fill and draws the frosted band behind it, so the shape, insets and selected tint are still the system's.
+- **The screenshot runtime shows the tint, not the blur.** Robolectric has no GPU, so the goldens show the translucent fallback; the
+  frosted blur is a device-only effect. The glass code touches the blur library only when the blur is actually on, so the screenshot
+  tests never exercise a GPU path.
+- **A switch is coming.** Blur is on by default (as in Atom) and already turns off in battery saver; a "Translucent bars" switch in
+  Settings, to turn the blur off by hand, is the immediate follow-up.
