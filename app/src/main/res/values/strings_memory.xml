@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Memory screen, the start screen since D420, and the Note screen (D419). -->
+<!-- The Memory screen (the start screen from D420 to D432) and the Note screen (D419). -->
 <resources>
     <string name="memory_title">Memory</string>
     <string name="memory_search_clear">Clear search</string>
@@ -10,6 +10,8 @@
     <string name="memory_empty_title">Nothing kept yet</string>
     <string name="memory_empty_body">Tap Add to write a note, or hold it to record one. Screenshots and what you share to Engram come here too.</string>
     <string name="memory_pane_empty">Pick a note to read it here.</string>
+    <!-- the field on the Ask tab (D432): the question goes to Atom when sent -->
+    <string name="memory_ask_hint">Ask about what you kept</string>
 
     <string name="note_title">Note</string>
     <string name="note_pin">Pin</string>

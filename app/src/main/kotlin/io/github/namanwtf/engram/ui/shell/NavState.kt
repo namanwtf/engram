@@ -12,10 +12,16 @@ import androidx.compose.runtime.setValue
 import io.github.namanwtf.engram.ui.settings.SettingsPage
 
 /**
- * Two places (D420, replacing D102's Home): Memory, the start screen, and Settings behind its gear. Home, For you and the brief are gone;
- * a place saved with Home (by an older version) comes back on Memory.
+ * Where the person is (D432, replacing D420's two places): Today, the start screen, and Memory, Search and Ask, the tabs at the bottom
+ * ([tab]); Settings behind the gear. Search and Ask are the Memory screen with its field ready to type in (to find, or to ask Atom). A
+ * place saved with Home (by an older version) comes back on Today.
  */
-enum class Dest { MEMORY, SETTINGS }
+enum class Dest {
+    TODAY, MEMORY, SEARCH, ASK, SETTINGS;
+
+    /** A tab at the bottom (all but Settings). */
+    val tab: Boolean get() = this != SETTINGS
+}
 
 /**
  * What is open beside or over the list: a note, a capture page or a Settings page. Only ids, so it can be saved and restored. The Day
@@ -55,11 +61,15 @@ internal fun decodeDetail(s: String): Detail? = when {
 class NavState(initialDest: Dest, initialStack: List<Detail>) {
     var dest by mutableStateOf(initialDest)
         private set
+
+    /** The tab Settings was opened from: back from Settings returns to it (D432). */
+    var from by mutableStateOf(Dest.TODAY)
+        private set
     val stack = mutableStateListOf<Detail>().apply { addAll(initialStack) }
 
     val top: Detail? get() = stack.lastOrNull()
 
-    fun go(to: Dest) { dest = to; stack.clear() }
+    fun go(to: Dest) { if (to == Dest.SETTINGS && dest.tab) from = dest; dest = to; stack.clear() }
 
     /** Pick something from a list: it replaces what was open. */
     fun select(detail: Detail) { stack.clear(); stack.add(detail) }
@@ -78,35 +88,49 @@ class NavState(initialDest: Dest, initialStack: List<Detail>) {
     /** "All details" on a note (D420): its capture page over the note, so back returns to the note. */
     fun openDetails(id: String) = push(Detail.Item(id))
 
-    /** Open a capture page from anywhere (a jump): it lands on Memory with that page open. */
+    /** Open a capture page from anywhere (a jump): it lands on Memory with that page open; back then goes to Today. */
     fun openItem(id: String) { dest = Dest.MEMORY; select(Detail.Item(id)) }
 
     /** The Memory screen, with nothing open. */
     fun openMemory() = go(Dest.MEMORY)
 
-    /** Open a Settings page from anywhere (the backup card on Memory opens Backup). */
-    fun openSettings(page: SettingsPage) { dest = Dest.SETTINGS; select(Detail.Settings(page)) }
+    /** Memory's search, with nothing open: a name tapped on a note searches for it (D340). */
+    fun openSearch() = go(Dest.SEARCH)
 
-    /** Back: closes the top thing, then leaves Settings for Memory. False when there is nowhere left to go back to. */
+    /** Open a Settings page from anywhere (the suggestion on Today opens Backup). */
+    fun openSettings(page: SettingsPage) { go(Dest.SETTINGS); select(Detail.Settings(page)) }
+
+    /**
+     * Back: closes the top thing; then leaves Settings for the tab it was opened from, and a tab for Today. False on Today with nothing
+     * open: the app is left.
+     */
     fun back(): Boolean {
         if (stack.isNotEmpty()) { stack.removeAt(stack.lastIndex); return true }
-        if (dest != Dest.MEMORY) { dest = Dest.MEMORY; return true }
+        if (dest == Dest.SETTINGS) { dest = from; return true }
+        if (dest != Dest.TODAY) { dest = Dest.TODAY; return true }
         return false
     }
+
+    /** The back arrow on the list of Settings pages: the tab Settings was opened from, with nothing open. */
+    fun leaveSettings() = go(from)
 
     fun closeAll() { stack.clear() }
 
     companion object {
         val Saver: Saver<NavState, Any> = listSaver(
-            save = { listOf(it.dest.name) + it.stack.map(Detail::encode) },
-            // an unknown or missing destination (Home, saved by an older version, or damaged state) falls back to Memory; nothing here may throw
+            // where Settings was opened from is saved after the destination as "<TAB" (a detail is "x:..." so the two never meet)
+            save = { n -> listOf(n.dest.name) + (if (n.dest == Dest.SETTINGS) listOf("<" + n.from.name) else emptyList()) + n.stack.map(Detail::encode) },
+            // an unknown or missing destination (Home, saved by an older version, or damaged state) falls back to Today; nothing here may throw
             restore = { l ->
                 val strings = l.filterIsInstance<String>()
-                NavState(Dest.entries.firstOrNull { it.name == strings.firstOrNull() } ?: Dest.MEMORY, strings.drop(1).mapNotNull(::decodeDetail))
+                val rest = strings.drop(1)
+                NavState(Dest.entries.firstOrNull { it.name == strings.firstOrNull() } ?: Dest.TODAY, rest.mapNotNull(::decodeDetail)).also { n ->
+                    rest.firstOrNull { it.startsWith("<") }?.let { f -> Dest.entries.firstOrNull { it.name == f.drop(1) && it.tab } }?.let { n.from = it }
+                }
             },
         )
     }
 }
 
 @Composable
-fun rememberNavState(): NavState = rememberSaveable(saver = NavState.Saver) { NavState(Dest.MEMORY, emptyList()) }
+fun rememberNavState(): NavState = rememberSaveable(saver = NavState.Saver) { NavState(Dest.TODAY, emptyList()) }

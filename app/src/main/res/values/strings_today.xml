@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Today, the start screen (D432), and the tabs at the bottom. -->
+<resources>
+    <string name="today_title">Today</string>
+    <string name="today_empty_title">Nothing kept today yet</string>
+    <string name="today_empty_body">Screenshots, shared links, notes and voice you keep today show here, grouped by kind. Tap Add to write one.</string>
+    <!-- above the groups: how many things were kept today -->
+    <plurals name="today_kept">
+        <item quantity="one">%d thing kept today</item>
+        <item quantity="other">%d things kept today</item>
+    </plurals>
+    <!-- a group's heading: its kind and how many, for example "Pictures · 4" -->
+    <string name="today_group">%1$s · %2$d</string>
+    <string name="today_places">Places</string>
+    <string name="today_calls">Calls</string>
+    <string name="today_messages">Messages</string>
+    <string name="today_pictures">Pictures</string>
+    <string name="today_saved">Saved</string>
+    <string name="today_voice">Voice</string>
+    <string name="today_notes">Notes</string>
+    <!-- under a long group: shows the rest of it in place -->
+    <plurals name="today_show_more">
+        <item quantity="one">Show %d more</item>
+        <item quantity="other">Show %d more</item>
+    </plurals>
+    <string name="today_pane_empty">Pick something from today to read it here.</string>
+
+    <string name="tab_today">Today</string>
+    <string name="tab_memory">Memory</string>
+    <string name="tab_search">Search</string>
+    <string name="tab_ask">Ask</string>
+</resources>

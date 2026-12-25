@@ -411,6 +411,9 @@ fun CalmSearchField(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     focusNow: Boolean = false,
+    /** The keyboard's search key: this, when given (Ask, D432); else it only puts the keyboard away. */
+    onSubmit: (() -> Unit)? = null,
+    icon: androidx.compose.ui.graphics.vector.ImageVector = androidx.compose.material.icons.Icons.Outlined.Search,
 ) {
     val colors = MiuixTheme.colorScheme
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
@@ -420,7 +423,7 @@ fun CalmSearchField(
         modifier.fillMaxWidth().heightIn(min = 52.dp).clip(CircleShape).background(colors.surfaceContainer).padding(start = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(androidx.compose.material.icons.Icons.Outlined.Search, contentDescription = null, tint = colors.onSurfaceVariantSummary, modifier = Modifier.size(20.dp))
+        Icon(icon, contentDescription = null, tint = colors.onSurfaceVariantSummary, modifier = Modifier.size(20.dp))
         Box(Modifier.weight(1f).padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
             if (value.isEmpty()) Text(placeholder, fontSize = 16.sp, color = colors.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             androidx.compose.foundation.text.BasicTextField(
@@ -428,7 +431,7 @@ fun CalmSearchField(
                 textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, color = colors.onSurface),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(colors.primary),
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { focus.clearFocus() }),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onSubmit?.invoke(); focus.clearFocus() }),
                 modifier = Modifier.fillMaxWidth().focusRequester(requester).semantics { contentDescription = placeholder },
             )
         }

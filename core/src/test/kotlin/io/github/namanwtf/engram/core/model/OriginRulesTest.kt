@@ -59,6 +59,10 @@ class OriginRulesTest {
         assertEquals(later, OriginRules.offerable(note(CaptureSource.SHARE, Sensitivity.SENSITIVE), later))
         assertEquals(app, OriginRules.offerable(secret, app))
         assertNull(OriginRules.offerable(secret, null))
+        // a sensitive screenshot whose way back is its app and the time, worked out later (no address): still offered, it opens nothing
+        val appLater = Origin("i1", OriginKind.APP, app = "com.whatsapp", at = at, how = OriginHow.BACKFILL)
+        assertEquals(appLater, OriginRules.offerable(secret, appLater))
+        assertFalse(OriginRules.readOffScreen(secret, appLater))
         // a note that is not sensitive offers them all
         for (o in listOf(screen, later, said, app)) assertEquals(o, OriginRules.offerable(note(CaptureSource.SCREENSHOT, Sensitivity.PERSONAL), o))
         assertTrue(OriginRules.readOffScreen(secret, screen) && OriginRules.readOffScreen(secret, later))

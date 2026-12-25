@@ -15,25 +15,27 @@ import androidx.compose.ui.text.style.TextAlign
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.ui.common.LocalCallsPlaces
 import io.github.namanwtf.engram.ui.item.ItemDetailScreen
+import io.github.namanwtf.engram.ui.memory.MemoryMode
 import io.github.namanwtf.engram.ui.memory.MemoryScreen
 import io.github.namanwtf.engram.ui.memory.NoteScreen
 import io.github.namanwtf.engram.ui.settings.SettingsList
 import io.github.namanwtf.engram.ui.settings.SettingsPage
 import io.github.namanwtf.engram.ui.settings.SettingsPageScreen
 import io.github.namanwtf.engram.ui.state.SessionModels
+import io.github.namanwtf.engram.ui.today.TodayScreen
 import io.github.namanwtf.engram.ui.theme.Spacing
 
 /**
- * The list side: the Memory screen (D419, the start screen since D420) or the list of Settings pages. The highlighted row is the one that
- * was picked. [onAdd]: Memory's "Add"; [onHoldAdd]: "Add" held and let go (D291).
+ * The list side: Today (D432, the start screen), the Memory screen (D419) as Memory, Search or Ask, or the list of Settings pages. The
+ * highlighted row is the one that was picked. [onAdd]: "Add"; [onHoldAdd]: "Add" held and let go (D291).
  */
 @Composable
 fun ListContent(models: SessionModels, nav: NavState, onAdd: () -> Unit = {}, onHoldAdd: (Boolean) -> Unit = {}) = CompositionLocalProvider(
     LocalCallsPlaces provides models.local,
 ) {
     val first = nav.stack.firstOrNull()
-    when (nav.dest) {
-        Dest.MEMORY -> MemoryScreen(
+    when (val d = nav.dest) {
+        Dest.TODAY -> TodayScreen(
             models = models,
             selectedNoteId = (first as? Detail.Note)?.id,
             onOpenNote = { nav.select(Detail.Note(it)) },
@@ -42,10 +44,22 @@ fun ListContent(models: SessionModels, nav: NavState, onAdd: () -> Unit = {}, on
             onAdd = onAdd,
             onHoldAdd = onHoldAdd,
         )
+        // one Memory screen for three tabs; each its own, so Search and Ask put the field in front when they open
+        Dest.MEMORY, Dest.SEARCH, Dest.ASK -> key(d) {
+            MemoryScreen(
+                models = models,
+                selectedNoteId = (first as? Detail.Note)?.id,
+                onOpenNote = { nav.select(Detail.Note(it)) },
+                onSettings = { nav.go(Dest.SETTINGS) },
+                onAdd = onAdd,
+                onHoldAdd = onHoldAdd,
+                mode = when (d) { Dest.SEARCH -> MemoryMode.SEARCH; Dest.ASK -> MemoryMode.ASK; else -> MemoryMode.LIST },
+            )
+        }
         Dest.SETTINGS -> SettingsList(
             selected = (first as? Detail.Settings)?.page,
             onOpen = { nav.select(Detail.Settings(it)) },
-            onBack = { nav.go(Dest.MEMORY) },
+            onBack = { nav.leaveSettings() },
         )
     }
 }
@@ -56,7 +70,7 @@ fun DetailContent(models: SessionModels, nav: NavState, top: Detail, showBack: B
     CompositionLocalProvider(LocalCallsPlaces provides models.local) { key(top) {
         val back: (() -> Unit) = { nav.back() }
         // a name on a note or a capture searches the Memory screen for it, with the page closed (D340)
-        val searchFor = { name: String -> models.searchFor(name); nav.openMemory() }
+        val searchFor = { name: String -> models.searchFor(name); nav.openSearch() }
         when (top) {
             is Detail.Item -> ItemDetailScreen(
                 itemId = top.id, model = models.item, digests = models.digests.state, onBack = if (showBack) back else null,
@@ -87,7 +101,8 @@ fun DetailPlaceholder(dest: Dest) {
         Text(
             stringResource(
                 when (dest) {
-                    Dest.MEMORY -> R.string.memory_pane_empty
+                    Dest.TODAY -> R.string.today_pane_empty
+                    Dest.MEMORY, Dest.SEARCH, Dest.ASK -> R.string.memory_pane_empty
                     Dest.SETTINGS -> R.string.pane_empty_settings
                 },
             ),

@@ -12,8 +12,10 @@ import kotlinx.coroutines.flow.combine
 class SessionModels(val controller: AppController, val scope: CoroutineScope) {
     val capture = CaptureModel(controller, scope)
     val item = ItemModel(controller, scope)
-    /** The Memory screen (D419, the start screen since D420): its lists, its own search and the backup card. */
+    /** The Memory screen (D419; a tab since D432): its lists, its own search and the backup card (shown on Today). */
     val memory = MemoryModel(controller, scope)
+    /** The Today screen (D432), the start screen: what was kept today, read when it is shown. */
+    val today = TodayModel(controller, scope)
     val privacy = PrivacyModel(controller, scope)
     val export = ExportModel(controller, scope)
     val backup = BackupModel(controller, scope)
@@ -56,6 +58,12 @@ class SessionModels(val controller: AppController, val scope: CoroutineScope) {
         if (q.isEmpty()) return
         memory.search.query = q
         ai.queryChanged(q)
+    }
+
+    /** The Memory tab shows the list (D432): the words of a search are cleared, as the field's close button does. */
+    fun clearSearch() {
+        memory.search.query = ""
+        ai.queryChanged("")
     }
 
     /** Pictures for the lists and the item screen, decoded from the encrypted files when shown; nothing is cached on disk. */

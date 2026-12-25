@@ -686,6 +686,20 @@ class MemoryStore(
         db.query("SELECT $ITEM_COLS FROM items WHERE ${where.joinToString(" AND ")} ORDER BY created_at DESC, rid DESC LIMIT ?", args) { toItem(it) }.map { withExtras(it) }
     }
 
+    /**
+     * What was kept from [from] (included) to [to] (not included), newest first, at most [limit], not archived (D432): the Today screen's
+     * list of the day. Every kind and sensitivity: a list shows a sensitive note only by its safe title (D411). Read only.
+     */
+    fun itemsBetween(from: Long, to: Long, limit: Int = TODAY_LIMIT): List<Item> = synchronized(lock) {
+        if (to <= from || limit <= 0) return emptyList()
+        itemsByIds(
+            db.query(
+                "SELECT id FROM items WHERE state != 'archived' AND created_at >= ? AND created_at < ? ORDER BY created_at DESC, rid DESC LIMIT ?",
+                listOf(from, to, limit),
+            ) { it.getString(0) },
+        )
+    }
+
     fun itemsByIds(ids: List<String>): List<Item> = synchronized(lock) { itemsByIdsLight(ids).map { withExtras(it) } }
 
     /** Like [itemsByIds] in the order of [ids], without people and attachments (for ranking many candidates before a page is chosen). */
@@ -937,6 +951,8 @@ class MemoryStore(
 
         /** The most pinned notes the Memory screen shows at once (D419). */
         const val MAX_PINNED_SHOWN = 50
+        /** At most this many notes of one day on the Today screen (D432): far more than a day holds, so a day is never cut in practice. */
+        const val TODAY_LIMIT = 500
         const val ITEM_COLS = "id, kind, source, created_at, updated_at, title, text, due_at, sensitivity, direction, sender, app, thread, state, auto_title, auto_summary, summary, pinned, type, type_by"
     }
 }

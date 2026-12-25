@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.ui.capture.CapturePill
 import io.github.namanwtf.engram.ui.common.BlockDefaults
 import io.github.namanwtf.engram.ui.common.LocalPictureLoader
@@ -40,8 +41,9 @@ fun isTwoPane(width: androidx.compose.ui.unit.Dp, height: androidx.compose.ui.un
     WindowSizeClass.calculateFromSize(DpSize(width, height)).widthSizeClass != WindowWidthSizeClass.Compact
 
 /**
- * The open app (D420): Memory, and Settings behind its gear. No tabs at the bottom. On an unfolded phone (or any wide window) the list is
- * on the left and the opened note, capture or Settings page on the right; folding it again keeps the place.
+ * The open app (D432, after D420): Today, the start screen, and the tabs at the bottom (Today, Memory, Search, Ask); Settings behind the
+ * gear. On an unfolded phone (or any wide window) the list is on the left and the opened note, capture or Settings page on the right;
+ * folding it again keeps the place. The tabs show under a tab's list, not over an opened page on a phone or on Settings.
  */
 @Composable
 fun MainShell(models: SessionModels) {
@@ -51,11 +53,24 @@ fun MainShell(models: SessionModels) {
 
     EventEffects(models, nav, snackbar)
 
-    BackHandler(enabled = nav.stack.isNotEmpty() || nav.dest != Dest.MEMORY) { nav.back() }
+    BackHandler(enabled = nav.stack.isNotEmpty() || nav.dest != Dest.TODAY) { nav.back() }
+    val aiSettings by models.ai.settings.collectAsStateWithLifecycle()
+    val atomPresent by models.ai.present.collectAsStateWithLifecycle()
+    val ask = aiSettings.on && atomPresent
 
     CompositionLocalProvider(LocalPictureLoader provides models.pictures) {
         Scaffold(
             contentWindowInsets = WindowInsets(0),
+            bottomBar = {
+                BoxWithConstraints {
+                    val shown = nav.dest.tab && (nav.top == null || isTwoPane(maxWidth, maxHeight))
+                    if (shown) BottomTabs(nav.dest, ask, onTab = { d ->
+                        // Memory shows its list: the words of a search are cleared (Search keeps them)
+                        if (d == Dest.MEMORY) models.clearSearch()
+                        nav.go(d)
+                    })
+                }
+            },
             snackbarHost = {
                 // where Memory's list shows, the message (and its Undo) sits above its Add button, not over it
                 BoxWithConstraints {
