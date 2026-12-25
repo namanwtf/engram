@@ -58,6 +58,8 @@ class LinkTodosTest {
         assertEquals("Atom", note.title)
         assertEquals(CommitmentOrigin.APP.wire, col(t, "origin"))
         assertEquals("atom", col(t, "author")); assertEquals("Atom", col(t, "label"))
+        // a label that cleans to nothing is the app's name
+        assertEquals("atom", col(id(todo("Feed the cat", label = " \u200B ")), "label"))
         assertEquals("auto", col(t, "user_state")); assertEquals("mine", col(t, "direction"))
         // Home's TASKS list and the note's page show it, as any to-do
         assertTrue(f.store.graph.commitments().any { it.id == raw(t) && it.origin == CommitmentOrigin.APP })
@@ -84,6 +86,8 @@ class LinkTodosTest {
         val t = id(todo("Renew the passport photos"))
         assertTrue(Todos.delete(f.store, raw(t)))
         assertEquals(TodoResult.Refused(RememberResult.Reason.REJECTED), todo("Renew the passport photos"))
+        // nor is it another app's to see or tick any more
+        assertNull(todos.byId(t)); assertFalse(todos.done(t)); assertEquals("dropped", col(t, "state"))
         // another app may still say it
         assertIs<TodoResult.Stored>(todo("Renew the passport photos", author = "valence"))
     }
@@ -152,6 +156,20 @@ class LinkTodosTest {
         ).map(::id)
         val secretNote = f.note("Plan the surprise").also { f.db.execute("UPDATE items SET sensitivity = 'sensitive' WHERE id = ?", listOf(it)) }
         Todos.add(f.store, secretNote, "Buy the ring")
+        // nor one the person wrote with a secret in it, one on an archived note, a call or a stay, nor one marked wrong
+        Todos.add(f.store, mine, "Send Ravi the OTP 482913")
+        val old = f.note("Last year's trip"); Todos.add(f.store, old, "Pack the old bag")
+        f.db.execute("UPDATE items SET state = 'archived' WHERE id = ?", listOf(old))
+        val call = f.note("Call with Ravi"); Todos.add(f.store, call, "Send Ravi the notes")
+        f.db.execute("UPDATE items SET kind = 'call' WHERE id = ?", listOf(call))
+        val stay = f.note("At the office"); Todos.add(f.store, stay, "Water the office plant")
+        f.db.execute("UPDATE items SET source = 'places' WHERE id = ?", listOf(stay))
+        val wrong = id(todo("Marked wrong"))
+        f.db.execute("UPDATE commitments SET user_state = 'rejected' WHERE id = ?", listOf(raw(wrong)))
+        for (t in listOf("Send Ravi the OTP 482913", "Pack the old bag", "Send Ravi the notes", "Water the office plant", "Marked wrong"))
+            assertFalse(t in listed(open = false), t)
+        assertEquals(5L, f.db.count("SELECT COUNT(*) FROM commitments WHERE what IN ('Send Ravi the OTP 482913', 'Pack the old bag', 'Send Ravi the notes', 'Water the office plant', 'Marked wrong')"))
+        assertNull(todos.byId(wrong))
         assertEquals(listOf("Due soonest", "Remind sooner", "Due later"), listed().take(3))
         assertEquals(listOf("No date, newer", "No date, older"), listed().filter { it.startsWith("No date") })
         assertTrue(listed().any { "plumber" in it }, "the person's own to-dos are there too: ${listed()}")
@@ -166,6 +184,8 @@ class LinkTodosTest {
         assertEquals(2, page.todos.size); assertTrue(page.more)
         assertEquals(listed().drop(2).take(2), todos.list(true, 2, 2).todos.map { it.text })
         assertFalse(todos.list(true, 200, 0).more)
+        assertFalse(todos.list(true, listed().size, 0).more, "a page that holds all that is left has no more")
+        assertTrue(todos.list(true, listed().size - 1, 0).more)
     }
 
     @Test fun doneTicksOffAndTheTickedOnesComeLastLatestFirst() {
@@ -177,6 +197,11 @@ class LinkTodosTest {
         assertTrue(todos.done(b), "ticking one ticked off already says ok again")
         assertEquals(listOf("Third"), listed())
         assertEquals(listOf("Third", "Second", "First"), listed(open = false))
+        // one that is dropped (as the analysis drops a to-do the words call off) is neither seen nor ticked, whoever dropped it
+        val off = id(todo("Called off"))
+        f.db.execute("UPDATE commitments SET state = 'dropped' WHERE id = ?", listOf(raw(off)))
+        assertNull(todos.byId(off)); assertFalse(todos.done(off)); assertEquals("dropped", col(off, "state"))
+        assertFalse("Called off" in listed(open = false))
         val second = todos.byId(b)!!
         assertTrue(second.done); assertEquals(f.clock, second.doneAt); assertEquals(f.clock, second.updatedAt)
         assertEquals("done", col(b, "state"))
@@ -250,6 +275,10 @@ class LinkTodosTest {
         // an untouched one gives way to the new list
         session(outcome = "Booked Ola for 7:20", todo = listOf("Check in online"))
         assertEquals(listOf("Check in online", "Pack the charger and cable"), listed().sorted())
+        // one the person touched without rewriting it (they corrected who it is for) is the app's still, and stays too
+        f.db.execute("UPDATE commitments SET user_state = 'corrected' WHERE what = 'Check in online'")
+        session(outcome = "Booked Ola for 7:20", todo = listOf("Board at gate 4"))
+        assertEquals(listOf("Board at gate 4", "Check in online", "Pack the charger and cable"), listed().sorted())
         assertEquals(1L, f.db.count("SELECT COUNT(*) FROM items WHERE source = 'link'"))
         // another workId is another session; without one, the same end time and task are the same session
         assertNotEquals(first.id, (session(workId = "n_2") as SessionResult.Stored).id)

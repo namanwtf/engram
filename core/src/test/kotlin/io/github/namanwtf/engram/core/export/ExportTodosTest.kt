@@ -71,6 +71,8 @@ class ExportTodosTest {
             b.db.queryOne("SELECT origin, author, label, remind_at, done_at, updated_at FROM commitments WHERE id = 'C1'") { r -> (0..5).map { if (r.isNull(it)) null else r.getString(it) } })
         // an older file cannot hold an app's to-do
         assertEquals(ExportException.Reason.DAMAGED, rejected(craft(p, schema = 15) { w -> w.row(Table.ITEMS, item("N1")); w.row(Table.COMMITMENTS, old(origin = "app")); w.end() }))
+        // nor the fields that came with schema 16
+        assertEquals(ExportException.Reason.DAMAGED, rejected(craft(p, schema = 15) { w -> w.row(Table.ITEMS, item("N1")); w.row(Table.COMMITMENTS, commitment()); w.end() }))
     }
 
     @Test fun aSchemaSixteenFileHoldsOnlyWhatTheStoreWrites() {
