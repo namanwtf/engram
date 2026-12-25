@@ -16,7 +16,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.runtime.Composable
@@ -57,8 +57,8 @@ enum class SettingsPage(val titleRes: Int, val icon: ImageVector, val listed: Bo
     RUNNING(R.string.settings_keep_running, Icons.Outlined.BatteryChargingFull, listed = false),
     /** Sources (plan screen 4, D422): every way of adding things, each on or off, what the phone stopped, and the screenshots' text. */
     SOURCES(R.string.settings_sources, Icons.Outlined.Tune),
-    /** Pause, delete an hour or a day, and the named places (D144, D146): from Sources. */
-    CALLS_PLACES(R.string.settings_calls_places, Icons.Outlined.Place, listed = false),
+    /** Pause, delete an hour or a day, and read the call log now (D144, D146): from Sources. */
+    CALLS_PLACES(R.string.settings_calls_places, Icons.Outlined.Call, listed = false),
     /**
      * Apps and AIs that can read your memory (plan screen 5, D422): every grant, Atom's AI, and who read what. On More (D434); also in
      * the list itself while an app's request waits for the person.

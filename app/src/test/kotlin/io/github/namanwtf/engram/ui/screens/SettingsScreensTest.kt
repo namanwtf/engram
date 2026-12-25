@@ -251,7 +251,7 @@ class SettingsScreensTest(private val device: ScreensTest.Device, private val da
     }
 
     @Test fun callsPlaces() = shoot("settings-calls-places") {
-        CallsPlacesPage(SettingsFakes.callsPlaces, callsOn = false, placesOn = true, actions = object : CallsPlacesActions {}, onBack = {})
+        CallsPlacesPage(SettingsFakes.callsPlaces, callsOn = false, actions = object : CallsPlacesActions {}, onBack = {})
     }
 
     // "Keep Engram running" (D417): the phone stopped the watcher, on an Honor phone

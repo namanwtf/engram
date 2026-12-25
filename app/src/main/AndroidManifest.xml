@@ -13,11 +13,8 @@
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <!-- Calls (D140): who and when, read from the call log while Engram is open. Never audio. Asked for when the source is switched on. -->
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
-    <!-- Places (D141): stays, not tracks, from passive and low-power location. Precise or approximate (the person chooses), then
-         "allow all the time", each asked for when the source is switched on. -->
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <!-- D444: Engram asks for no location permission at all. The Places feature was removed to save battery (owner decision);
+         nothing requests or reads the device location. -->
     <!-- Voice notes: asked for on the first tap of the microphone button, used only between the taps on record and stop while the
          capture sheet is on screen. No foreground service: nothing records in the background. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -169,14 +166,12 @@
             </intent-filter>
         </service>
 
-        <!-- After a restart: re-arms the screenshot watcher (only while that source is on) and the location requests of places. -->
+        <!-- After a restart: re-arms the screenshot watcher (only while that source is on). -->
         <receiver android:name=".capture.BootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
-        <!-- Location fixes for places (D141). Not exported: only Engram's own PendingIntent, filled in by the location service, reaches it. -->
-        <receiver android:name=".capture.PlaceFixReceiver" android:exported="false" />
         <!-- Cosmos Link v1 provider. Exported on purpose: every call is checked against the pinned allowlist and the user's approvals. -->
         <service
             android:name=".link.CosmosLinkService"

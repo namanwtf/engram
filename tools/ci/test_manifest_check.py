@@ -126,13 +126,20 @@ class ComponentTests(unittest.TestCase):
         mc.check_permissions({"android.permission.RECORD_AUDIO"}, "x", errors)
         self.assertEqual([], errors)
 
-    def test_calls_and_places_permissions_are_allowed(self):
+    def test_call_log_permission_is_allowed(self):
+        errors = []
+        mc.check_permissions({"android.permission.READ_CALL_LOG"}, "x", errors)
+        self.assertEqual([], errors)
+
+    def test_location_permissions_are_never_allowed(self):
+        # Places was removed for battery (D444): Engram reads no location, so the build must declare no location permission
         errors = []
         mc.check_permissions({
-            "android.permission.READ_CALL_LOG", "android.permission.ACCESS_COARSE_LOCATION",
-            "android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_BACKGROUND_LOCATION",
+            "android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_FINE_LOCATION",
+            "android.permission.ACCESS_BACKGROUND_LOCATION",
         }, "x", errors)
-        self.assertEqual([], errors)
+        self.assertEqual(3, len(errors))
+        self.assertTrue(all("forbidden permission" in e for e in errors))
 
     def test_contacts_wifi_and_writing_the_call_log_are_not(self):
         # names come from the call log's cached name only; stays never use Wi-Fi scans; the call log is never written

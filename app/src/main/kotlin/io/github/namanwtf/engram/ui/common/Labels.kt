@@ -117,7 +117,7 @@ fun CaptureSource.icon(): ImageVector = when (this) {
  */
 val ToggleableSources: List<CaptureSource> =
     listOf(CaptureSource.SHARE, CaptureSource.TILE, CaptureSource.VOICE, CaptureSource.CAMERA, CaptureSource.SCREENSHOT, CaptureSource.NOTIFICATION, CaptureSource.CALENDAR,
-        CaptureSource.CALL_LOG, CaptureSource.PLACES)
+        CaptureSource.CALL_LOG)
 
 @StringRes fun ItemKind.labelRes(): Int = when (this) {
     ItemKind.NOTE -> R.string.kind_note

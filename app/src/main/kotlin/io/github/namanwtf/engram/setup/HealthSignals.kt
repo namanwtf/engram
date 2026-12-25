@@ -23,8 +23,8 @@ object HealthSignals {
         val prefs = AppPrefs(context)
         val on = SetupGuide.accessSources.filter { prefs.sourceOn(it.wire, false) }.toSet()
         val granted = SetupGuide.accessSources.filter { SourceAccess.granted(context, it) }.toSet()
-        // calls and places (D148) are not setup steps, but a lost access of theirs is a health problem like any other
-        val localLost = listOf(CaptureSource.CALL_LOG, CaptureSource.PLACES).filter { prefs.sourceOn(it.wire, false) && !SourceAccess.granted(context, it) }
+        // the call log (D148) is not a setup step, but a lost access of its is a health problem like any other
+        val localLost = listOf(CaptureSource.CALL_LOG).filter { prefs.sourceOn(it.wire, false) && !SourceAccess.granted(context, it) }
         val screenshotOn = CaptureSource.SCREENSHOT in on && CaptureSource.SCREENSHOT in granted
         val signals = SystemSignals(
             accessMissing = ((on - granted) + localLost).map { it.wire }.toSet(),

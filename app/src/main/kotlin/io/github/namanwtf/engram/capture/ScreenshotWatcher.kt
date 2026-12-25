@@ -283,6 +283,6 @@ class BootReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(context: Context, intent: android.content.Intent) {
         if (intent.action != android.content.Intent.ACTION_BOOT_COMPLETED) return
         ScreenshotWatcher.schedule(context, afterBoot = true)
-        runCatching { PlacesSource.arm(context) } // location requests do not survive a restart (D141)
+        // D444: Places was removed, so there is no location request to re-arm after a restart.
     }
 }

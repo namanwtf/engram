@@ -9,7 +9,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.BatteryChargingFull
-import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -143,7 +143,7 @@ fun SourcesPage(
             SettingsGroup {
                 ArrowRow(
                     title = stringResource(R.string.settings_calls_places), summary = stringResource(R.string.local_only_note),
-                    icon = Icons.Outlined.Place, onClick = onOpenCallsPlaces,
+                    icon = Icons.Outlined.Call, onClick = onOpenCallsPlaces,
                 )
                 ArrowRow(
                     title = stringResource(R.string.settings_keep_running), summary = stringResource(R.string.running_row_body),

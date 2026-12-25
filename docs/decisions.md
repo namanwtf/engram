@@ -4441,3 +4441,24 @@ change. Atom builds to the interim where a new field is not yet wired on both si
 - **No "partly done".** Atom answers `done` and names what was skipped, or `cancelled` when nothing was done (5.4).
 - **Atom's words are shown verbatim.** `summary`, `draft` and the status `message` are shown to the person word for word,
   attributed to Atom, as untrusted plain text with no markup or links acted on (5.2, 5.4, 6.8).
+
+## 2026-12-25 (Places removed for battery)
+
+**D444. The Places source is removed: Engram reads no location and holds no location permission.** The owner found that Places
+cost far more battery than it returned — a standing passive-location subscription plus the boot re-arm kept waking the phone —
+and uninstalled over it. Places is the one source that needs a background subscription; every other source is content-triggered
+(the screenshot job) or runs only while the app is open (the call log) or on demand (voice, OCR). So the feature goes rather
+than the battery cost.
+- **No location permission.** `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION` and `ACCESS_BACKGROUND_LOCATION` are gone from
+  the manifest, so the app cannot request a location fix at all, however any old preference is set. The `PlaceFixReceiver`
+  registration and the boot receiver's location re-arm are removed; the boot receiver still re-arms only the screenshot watcher.
+- **Not offered.** Places is dropped from `ToggleableSources`, so it appears in no setup, settings or consent screen, and the
+  "Calls and places" data page is now a "Call log" page. A health signal can no longer be raised for lost location access.
+- **Staged, not yet a full purge.** The inert data-model scaffolding (the `stay`/`places` tables, `CaptureSource.PLACES`,
+  `StayDetails`, the stay-detection code in `:core`) is kept for now so that restoring an older backup that holds stays does not
+  fail and so the change stays small and low-risk; nothing populates or shows it on a fresh install. A later change removes the
+  dead code. `CaptureSource.PLACES` is kept in the enum for exactly this reason, so `CaptureSource.parse("places")` and the
+  restore of `place`/`stay` rows still resolve; it is simply never offered or written on a fresh install.
+- **Battery, reported.** Before this change the only background drains were this location subscription and the always-bound
+  notification listener (both off until the person switched them on). With Places gone, the notification listener is the only
+  always-on background component, and it is off by default.

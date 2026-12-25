@@ -67,17 +67,18 @@ class LabelsFormatTest {
     }
 
     @Test fun onlySourcesThatWorkAreOffered() {
-        // the share sheet, the tile, voice notes, pictures from the gallery (D102), the screenshot watcher, notifications, the calendar,
-        // the call log and places (D140, D141) exist; the rest must not show a switch that does nothing
+        // the share sheet, the tile, voice notes, pictures from the gallery (D102), the screenshot watcher, notifications, the calendar
+        // and the call log (D140) exist; the rest must not show a switch that does nothing. Places (D141) was removed in D444.
         assertEquals(
             listOf(
                 CaptureSource.SHARE, CaptureSource.TILE, CaptureSource.VOICE, CaptureSource.CAMERA, CaptureSource.SCREENSHOT, CaptureSource.NOTIFICATION, CaptureSource.CALENDAR,
-                CaptureSource.CALL_LOG, CaptureSource.PLACES,
+                CaptureSource.CALL_LOG,
             ),
             ToggleableSources,
         )
-        for (s in listOf(CaptureSource.CLIPBOARD)) {
-            assertTrue(s !in ToggleableSources, "$s is not built yet")
+        // clipboard is not built yet; places was removed for battery (D444) and is offered nowhere
+        for (s in listOf(CaptureSource.CLIPBOARD, CaptureSource.PLACES)) {
+            assertTrue(s !in ToggleableSources, "$s is not offered")
         }
     }
 

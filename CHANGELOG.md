@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Places is gone. Engram no longer reads your location or asks for any location permission. It was draining the battery for too
+  little in return, so the feature was removed; every other source stays. Notes you already had are untouched.
 - For developers: each release also has `engram-<version>-x86_64.apk`, for x86_64 emulators (other Cosmos apps' end-to-end tests).
   It is not for a phone; the phone downloads stay exactly as they were.
 

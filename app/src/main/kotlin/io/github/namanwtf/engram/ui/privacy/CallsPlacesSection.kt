@@ -3,9 +3,6 @@ package io.github.namanwtf.engram.ui.privacy
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,85 +13,54 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
-import io.github.namanwtf.engram.capture.PlacesSource
 import io.github.namanwtf.engram.core.model.CaptureSource
-import io.github.namanwtf.engram.core.store.Place
 import io.github.namanwtf.engram.ui.common.ArrowRow
-import io.github.namanwtf.engram.ui.common.CalmConfirmDialog
 import io.github.namanwtf.engram.ui.common.CalmDialog
 import io.github.namanwtf.engram.ui.common.DialogText
 import io.github.namanwtf.engram.ui.common.Format
-import io.github.namanwtf.engram.ui.common.InfoDialog
 import io.github.namanwtf.engram.ui.common.LazyTitlePage
 import io.github.namanwtf.engram.ui.common.NoteRow
-import io.github.namanwtf.engram.ui.common.PlainRow
-import io.github.namanwtf.engram.ui.common.RowMenuEntry
-import io.github.namanwtf.engram.ui.common.RowMoreMenu
 import io.github.namanwtf.engram.ui.common.SettingsGroup
-import io.github.namanwtf.engram.ui.common.SwitchRow
 import io.github.namanwtf.engram.ui.common.TextRow
 import io.github.namanwtf.engram.ui.common.dialogButtons
 import io.github.namanwtf.engram.ui.common.labelRes
-import io.github.namanwtf.engram.ui.item.NameDialog
 import io.github.namanwtf.engram.ui.state.CallsPlacesModel
 import io.github.namanwtf.engram.ui.state.CallsPlacesState
 import io.github.namanwtf.engram.ui.state.PauseChoice
 import io.github.namanwtf.engram.ui.state.PrivacyModel
 import java.time.LocalDate
-import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** Calls and places, from the models: whether each source is on comes from Privacy, the rest from [local]. */
+/** The call log's kept data, from the models: whether the source is on comes from Privacy, the rest from [local]. */
 @Composable
 fun CallsPlacesScreen(local: CallsPlacesModel, privacy: PrivacyModel, onBack: (() -> Unit)?) {
     val state by local.state.collectAsStateWithLifecycle()
     val consents by privacy.state.collectAsStateWithLifecycle()
     val actions = remember(local) { local.actions() }
     CallsPlacesPage(
-        state, callsOn = consents.consents[CaptureSource.CALL_LOG] == true, placesOn = consents.consents[CaptureSource.PLACES] == true,
+        state, callsOn = consents.consents[CaptureSource.CALL_LOG] == true,
         actions = actions, onBack = onBack,
     )
 }
 
 /**
- * Calls and places (D144, D146): that they stay on this phone; for each, pause with an end (or resume), delete an hour or a day, and
- * read the call log now; for places what they cost in battery, "Use GPS now and then", and the named places with rename and delete.
- * Deleting is offered with a source off too: what was kept can be deleted whatever the switch says.
+ * The call log (D144, D146): that it stays on this phone; pause with an end (or resume), delete an hour or a day, and read the call log
+ * now. Deleting is offered with the source off too: what was kept can be deleted whatever the switch says. (Places was removed in D444,
+ * so no location is read; see docs/decisions.md.)
  */
 @Composable
-fun CallsPlacesPage(state: CallsPlacesState, callsOn: Boolean, placesOn: Boolean, actions: CallsPlacesActions, onBack: (() -> Unit)?) {
+fun CallsPlacesPage(state: CallsPlacesState, callsOn: Boolean, actions: CallsPlacesActions, onBack: (() -> Unit)?) {
     var pausing by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
-    LazyTitlePage(title = stringResource(R.string.settings_calls_places), onBack = onBack) {
+    LazyTitlePage(title = stringResource(CaptureSource.CALL_LOG.labelRes()), onBack = onBack) {
         item(key = "calls") {
             SourceGroup(CaptureSource.CALL_LOG, callsOn, state, actions, onPause = { pausing = it.wire }, onDelete = { deleting = it.wire }, first = true)
         }
-        item(key = "places") {
-            SourceGroup(CaptureSource.PLACES, placesOn, state, actions, onPause = { pausing = it.wire }, onDelete = { deleting = it.wire }) {
-                if (placesOn) {
-                    var gpsInfo by rememberSaveable { mutableStateOf(false) }
-                    // what GPS now and then does differs below Android 12 (D433)
-                    val hourly = PlacesSource.gpsHourly()
-                    val body = if (hourly) R.string.places_gps_body_hourly else R.string.places_gps_body
-                    if (gpsInfo) InfoDialog(stringResource(R.string.places_gps), stringResource(body)) { gpsInfo = false }
-                    SwitchRow(
-                        title = stringResource(R.string.places_gps), checked = state.gps && state.precise, onCheckedChange = actions::setGps,
-                        enabled = state.precise, summary = stringResource(if (hourly) R.string.places_gps_short_hourly else R.string.places_gps_short),
-                        info = { gpsInfo = true }, infoDescription = stringResource(R.string.ui_about_source, stringResource(R.string.places_gps)),
-                        warning = if (!state.precise) stringResource(R.string.places_gps_needs_precise) else null,
-                    )
-                    if (!state.precise) NoteRow(stringResource(R.string.places_coarse_note))
-                    NoteRow(stringResource(R.string.places_battery))
-                }
-            }
-        }
-        item(key = "named") { NamedPlaces(state.places.filter { !it.ignored }, actions) }
         item(key = "foot") { io.github.namanwtf.engram.ui.common.Footnote(stringResource(R.string.local_only_note)) }
     }
-    val sources = listOf(CaptureSource.CALL_LOG, CaptureSource.PLACES)
+    val sources = listOf(CaptureSource.CALL_LOG)
     sources.firstOrNull { it.wire == pausing }?.let { s -> PauseDialog(s, onDismiss = { pausing = null }) { actions.pause(s, it); pausing = null } }
     sources.firstOrNull { it.wire == deleting }?.let { s ->
         DeleteTimeDialog(s, onDismiss = { deleting = null }) { from, to -> actions.deleteBetween(s, from, to); deleting = null }
@@ -129,39 +95,6 @@ private fun SourceGroup(
         ArrowRow(title = stringResource(R.string.action_delete_time), onClick = { onDelete(source) })
         if (source == CaptureSource.CALL_LOG && on) ArrowRow(title = stringResource(R.string.action_read_calls_now), onClick = actions::readCallsNow)
         extra()
-    }
-}
-
-@Composable
-private fun NamedPlaces(places: List<Place>, actions: CallsPlacesActions) {
-    var renaming by rememberSaveable { mutableStateOf<String?>(null) }
-    var removing by rememberSaveable { mutableStateOf<String?>(null) }
-    SettingsGroup(title = stringResource(R.string.places_named)) {
-        if (places.isEmpty()) TextRow(stringResource(R.string.places_none), small = true, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-        for (p in places) {
-            PlainRow(onClick = null, modifier = Modifier.heightIn(min = 56.dp)) {
-                Text(p.name, Modifier.weight(1f), fontSize = 17.sp, color = MiuixTheme.colorScheme.onSurface)
-                RowMoreMenu(
-                    description = stringResource(R.string.ui_more_for, p.name),
-                    entries = listOf(
-                        RowMenuEntry(stringResource(R.string.action_rename_place), Icons.Outlined.Edit) { renaming = p.id },
-                        RowMenuEntry(stringResource(R.string.action_delete_place), Icons.Outlined.Delete, destructive = true) { removing = p.id },
-                    ),
-                )
-            }
-        }
-    }
-    places.firstOrNull { it.id == renaming }?.let { p ->
-        NameDialog(stringResource(R.string.name_place_title), p.name, withLabels = true, onDismiss = { renaming = null }) { name, label ->
-            actions.renamePlace(p.id, name, label); renaming = null
-        }
-    }
-    places.firstOrNull { it.id == removing }?.let { p ->
-        CalmConfirmDialog(
-            title = stringResource(R.string.delete_place_title, p.name), text = stringResource(R.string.delete_place_body),
-            confirmLabel = stringResource(R.string.action_delete_place), destructive = true,
-            onConfirm = { actions.deletePlace(p.id); removing = null }, onDismiss = { removing = null },
-        )
     }
 }
 
