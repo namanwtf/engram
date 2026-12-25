@@ -4442,3 +4442,66 @@ new stores (D439); the coordinator chose the shape, recorded here.
 Schema change (approved by the owner), Link logic, export format 2 at schema 16, four audit actions with their strings. No
 manifest, permission or consent class change; INTERNET stays absent. Tests: `LinkTodosTest`, `LinkTodosLinkTest`,
 `ExportTodosTest`, and the tool lists of `LinkTest` and `LinkFactsTest`.
+**D442. A signed x86_64 APK in each release, for end-to-end tests on emulators only.** Atom's phone tests run on x86_64 emulators,
+where an ARM-only Engram cannot load SQLCipher's native library, so its end-to-end Link test could not install a release. Each
+release now also has `engram-<version>-x86_64.apk`, signed with the same key and checked the same way. It is not for real phones
+(D50 stays: phones are ARM), and the release notes and the README say so.
+- **Its own build, so the phone downloads do not change.** Adding `x86_64` to D440's splits would also put the x86_64 libraries
+  (more than 10 MB) into the universal APK. Instead the Gradle property `-Pengram.x86_64=true` makes a release build with
+  no `abiFilters` (AGP allows them next to a split only with a universal APK) and the split `x86_64` only, no universal APK, in
+  its own build directory (`app/build/x86_64`). Its one output is `app-x86_64-release.apk` (16.5 MB unsigned). A normal build is
+  unchanged: arm64-v8a, armeabi-v7a and the ARM-only universal APK, the same sizes as before (14,511,656, 13,176,820 and
+  24,820,291 bytes unsigned for 0.7.1). The cost is a second minified build in the release workflow (and in CI, unsigned).
+- **The release workflow** runs that build in the signing step, right after the phone build, with the same keystore and nothing
+  else changed in how the key is handled. The x86_64 APK goes through the same per-APK checks as the others: the signature against
+  `ENGRAM_CERT_SHA256`, the package, the version name and code, its native code (exactly `'x86_64'`), the manifest check
+  (INTERNET absent) and the trust-asset check. It is named `engram-<version>-x86_64.apk`, the build needs exactly four APKs, and
+  `SHA256SUMS.txt` lists all four. The `-dev`, existing-release and draft guards are as they were; a published release is still
+  found by its `engram-<version>.apk`.
+- **CI** builds the x86_64 APK on every pull request and checks that it is the only APK of its build, holds only x86_64 code,
+  passes the manifest and trust-asset checks, and that the phone APKs of the normal build are still there and hold no x86 code.
+  Debug builds keep x86_64 in their universal APK for CI's emulators, as before.
+- Obtainium users with the `arm64-v8a` filter get the same APK as before; without a filter it now offers four.
+The signed path was run here on APKs signed with a throwaway key (all four; the x86_64 or an ARM one missing; an arm64 APK named
+x86_64 and the other way round; one extra; one left unsigned), and the publish step's checks with a stub `gh` (four APKs, one
+missing, sums over three, a draft, a published release). No manifest, permission, app code or version change.
+
+**D443. Six clarifications to the `agent.*` worker contract (nudges), asked by Atom before it builds its side.** Atom built
+each nudge kind (branch `feat/nudge-kinds`, 4.0.39) and found six points section 5 left open. Resolved in
+`spec/cosmos-link-v1-memory.md`, adding two optional wire fields and tightening the rest; spec-only, no code or transport
+change. Atom builds to the interim where a new field is not yet wired on both sides.
+- **One recipient per send.** A `confirmed` `agent.act` carries exactly one person in `signal.people`, and the send is bound
+  to that person and to `people[0].app`. Engram emits a separate nudge per person — each with the same `signal.id`, `people`
+  cut to the one person, and its own stable id derived with that person's key (6.9) — so it never asks Atom to send to several
+  at once; a send that arrives with ≠ 1 person is `failed` ("no single recipient"), never a guess at the first; when the
+  person's app is unknown Atom asks before sending (5.3).
+- **Send versus read is explicit.** `agent.prepared` gains `action: "send"|"read"`, set by Atom, so Engram never infers it from
+  the kind and shows a Send button only for `send` and only when exactly one person is named; an unrecognised `action` is
+  `read`. An older Atom uses the interim kind rule (5.2).
+- **`retryAt`.** `agent.act` and `agent.status` gain an optional `retryAt` (epoch ms) for an action whose window has not opened
+  (a check-in), so Engram re-posts the nudge on time instead of dropping it (5.3, 5.4).
+- **The app is part of the approval.** Sending through an app other than the one shown is not approved; Atom asks again (5.3).
+- **No "partly done".** Atom answers `done` and names what was skipped, or `cancelled` when nothing was done (5.4).
+- **Atom's words are shown verbatim.** `summary`, `draft` and the status `message` are shown to the person word for word,
+  attributed to Atom, as untrusted plain text with no markup or links acted on (5.2, 5.4, 6.8).
+
+## 2026-12-25 (Places removed for battery)
+
+**D444. The Places source is removed: Engram reads no location and holds no location permission.** The owner found that Places
+cost far more battery than it returned — a standing passive-location subscription plus the boot re-arm kept waking the phone —
+and uninstalled over it. Places is the one source that needs a background subscription; every other source is content-triggered
+(the screenshot job) or runs only while the app is open (the call log) or on demand (voice, OCR). So the feature goes rather
+than the battery cost.
+- **No location permission.** `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION` and `ACCESS_BACKGROUND_LOCATION` are gone from
+  the manifest, so the app cannot request a location fix at all, however any old preference is set. The `PlaceFixReceiver`
+  registration and the boot receiver's location re-arm are removed; the boot receiver still re-arms only the screenshot watcher.
+- **Not offered.** Places is dropped from `ToggleableSources`, so it appears in no setup, settings or consent screen, and the
+  "Calls and places" data page is now a "Call log" page. A health signal can no longer be raised for lost location access.
+- **Staged, not yet a full purge.** The inert data-model scaffolding (the `stay`/`places` tables, `CaptureSource.PLACES`,
+  `StayDetails`, the stay-detection code in `:core`) is kept for now so that restoring an older backup that holds stays does not
+  fail and so the change stays small and low-risk; nothing populates or shows it on a fresh install. A later change removes the
+  dead code. `CaptureSource.PLACES` is kept in the enum for exactly this reason, so `CaptureSource.parse("places")` and the
+  restore of `place`/`stay` rows still resolve; it is simply never offered or written on a fresh install.
+- **Battery, reported.** Before this change the only background drains were this location subscription and the always-bound
+  notification listener (both off until the person switched them on). With Places gone, the notification listener is the only
+  always-on background component, and it is off by default.

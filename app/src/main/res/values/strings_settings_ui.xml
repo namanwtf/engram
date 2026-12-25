@@ -29,7 +29,7 @@
 
     <!-- Lock and security (D423; Privacy and lock of D303 before) -->
     <string name="privacy_lock_now">Lock Engram now</string>
-    <string name="settings_calls_places">Calls and places</string>
+    <string name="settings_calls_places">Call log</string>
 
     <string name="ui_more_for">More for %1$s</string>
     <string name="calls_places_off">Off. Switch it on in What Engram keeps.</string>

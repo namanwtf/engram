@@ -6,8 +6,14 @@ plugins {
 
 // Version: bump versionName (and the code with it) in the pull request that should produce a new release (the release
 // workflow, once it exists, publishes a GitHub Release when no tag v<versionName> exists yet).
-val engramVersionName = "0.7.0"
-val engramVersionCode = 700
+val engramVersionName = "0.7.1"
+val engramVersionCode = 701
+
+// `-Pengram.x86_64=true`: the release build for x86_64 emulators only (D442), for the other Cosmos apps' end-to-end tests, never for a
+// phone. Its own build directory (app/build/x86_64), so the phone APKs of a normal build are neither rebuilt nor touched, and it makes
+// one APK, app-x86_64-release.apk: the phone APKs and the universal one stay ARM only.
+val x86Only = providers.gradleProperty("engram.x86_64").orNull == "true"
+if (x86Only) layout.buildDirectory.set(layout.projectDirectory.dir("build/x86_64"))
 
 // config/cosmos-trust.json with the certificate fingerprints filled in from the environment (the repository variables ENGRAM_CERT_SHA256,
 // VALENCE_CERT_SHA256 and so on). The result is an asset of the app: the one place the provider reads its allowlist from.
@@ -92,8 +98,9 @@ android {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
             buildConfigField("boolean", "DEBUG_TRUST", "true")
-            // the emulators in CI are x86_64
-            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+            // the emulators in CI are x86_64 (an x86_64-only build, D442, sets none: its split alone says which ABI, as AGP requires
+            // without a universal APK)
+            if (!x86Only) ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         }
         release {
             isMinifyEnabled = true
@@ -102,7 +109,8 @@ android {
             buildConfigField("boolean", "DEBUG_TRUST", "false")
             // Phones are ARM. The speech engine's native library is 20 to 35 MB per ABI, so x86 and x86_64 (emulators, a few
             // Chromebooks) are left out of the release APK; see docs/decisions.md D50.
-            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+            // the x86_64 test APK is the one exception (D442), built on its own with -Pengram.x86_64=true: its split alone says x86_64
+            if (!x86Only) ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
             signingConfigs.findByName("engramRelease")?.let { signingConfig = it }
         }
     }
@@ -126,8 +134,8 @@ android {
         abi {
             isEnable = true
             reset()
-            include("arm64-v8a", "armeabi-v7a")
-            isUniversalApk = true
+            if (x86Only) include("x86_64") else include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = !x86Only
         }
     }
 

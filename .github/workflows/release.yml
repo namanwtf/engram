@@ -4,8 +4,9 @@ name: Release
 #   * if the four ENGRAM_RELEASE_* secrets are present, load the keystore, build the minified release APK signed with it, verify the
 #     signature against the certificate fingerprint in the repository variable ENGRAM_CERT_SHA256, run the manifest check on the
 #     signed APKs and - when the version in app/build.gradle.kts has no GitHub Release yet - publish them (one per phone ABI,
-#     engram-<version>-arm64-v8a.apk and engram-<version>-armeabi-v7a.apk, the universal engram-<version>.apk, and SHA256SUMS.txt
-#     over all three) for Obtainium (D440);
+#     engram-<version>-arm64-v8a.apk and engram-<version>-armeabi-v7a.apk, the universal engram-<version>.apk, D440; the x86_64
+#     emulator APK engram-<version>-x86_64.apk for the Cosmos apps' end-to-end tests, never for a phone, D442; and SHA256SUMS.txt
+#     over all four) for Obtainium;
 #   * if a secret is missing, the keystore cannot be opened, the variable is empty or the fingerprints differ, NOTHING is signed or
 #     published: the job says why and uploads a clearly named debug test build as a workflow artifact instead. It never creates or
 #     substitutes a signing key.
@@ -133,6 +134,8 @@ jobs:
           set -euo pipefail
           export ENGRAM_RELEASE_KEYSTORE_FILE="$RUNNER_TEMP/engram-release.p12"
           tools/ci/retry_on_download_error.sh ./gradlew --no-daemon :app:assembleRelease --stacktrace
+          # the x86_64 emulator APK (D442): its own build in app/build/x86_64, so the phone APKs above are not touched
+          tools/ci/retry_on_download_error.sh ./gradlew --no-daemon :app:assembleRelease -Pengram.x86_64=true --stacktrace
 
       - name: Remove the keystore
         if: always()
@@ -150,15 +153,16 @@ jobs:
           out="$RUNNER_TEMP/dist"; rm -rf "$out"; mkdir -p "$out"
           shopt -s nullglob
           want="$(tr -cd '0-9a-fA-F' <<< "$EXPECTED_CERT_SHA256" | tr 'A-F' 'a-f')"
-          apks=(app/build/outputs/apk/release/*.apk)
+          apks=(app/build/outputs/apk/release/*.apk app/build/x86_64/outputs/apk/release/*.apk)
           [ "${#apks[@]}" -gt 0 ] || { echo "::error::no release APK was built"; exit 1; }
-          # the ABI splits (D440): one APK per phone ABI and the universal one, each checked the same way
+          # the ABI splits (D440): one APK per phone ABI and the universal one, and the x86_64 emulator APK (D442), each checked the same way
           for f in "${apks[@]}"; do
             case "$f" in *-unsigned.apk) echo "::error::$f is not signed"; exit 1 ;; esac
             case "$(basename "$f")" in
               app-arm64-v8a-release.apk) abi=arm64-v8a; dest="engram-$VERSION-arm64-v8a.apk"; native="'arm64-v8a'" ;;
               app-armeabi-v7a-release.apk) abi=armeabi-v7a; dest="engram-$VERSION-armeabi-v7a.apk"; native="'armeabi-v7a'" ;;
               app-universal-release.apk) abi=universal; dest="engram-$VERSION.apk"; native="'arm64-v8a' 'armeabi-v7a'" ;;
+              app-x86_64-release.apk) abi=x86_64; dest="engram-$VERSION-x86_64.apk"; native="'x86_64'" ;;
               *) echo "::error::$f is not one of the expected release APKs"; exit 1 ;;
             esac
             [ ! -e "$out/$dest" ] || { echo "::error::two APKs would be $dest"; exit 1; }
@@ -175,10 +179,10 @@ jobs:
             [ "$got_native" = "$native" ] || { echo "::error::$f ($abi) holds native code for $got_native, expected $native"; exit 1; }
             cp "$f" "$out/$dest"
           done
-          for dest in "engram-$VERSION-arm64-v8a.apk" "engram-$VERSION-armeabi-v7a.apk" "engram-$VERSION.apk"; do
+          for dest in "engram-$VERSION-arm64-v8a.apk" "engram-$VERSION-armeabi-v7a.apk" "engram-$VERSION.apk" "engram-$VERSION-x86_64.apk"; do
             [ -f "$out/$dest" ] || { echo "::error::$dest was not built"; exit 1; }
           done
-          [ "$(ls "$out"/*.apk | wc -l)" = 3 ] || { echo "::error::expected exactly three release APKs"; exit 1; }
+          [ "$(ls "$out"/*.apk | wc -l)" = 4 ] || { echo "::error::expected exactly four release APKs"; exit 1; }
           # each APK: no INTERNET, no network classes, no trackers, only the expected exported components, the pinned trust list
           for f in "$out"/*.apk; do
             python3 -I tools/ci/manifest_check.py --aapt2 "$bt/aapt2" "$f"
@@ -256,10 +260,10 @@ jobs:
           set -euo pipefail
           tag="v$VERSION"
           (cd dist && sha256sum -c SHA256SUMS.txt)
-          # the three APKs and the sums over exactly them (D440)
-          files=("dist/engram-$VERSION-arm64-v8a.apk" "dist/engram-$VERSION-armeabi-v7a.apk" "dist/engram-$VERSION.apk")
+          # the four APKs and the sums over exactly them (D440, D442)
+          files=("dist/engram-$VERSION-arm64-v8a.apk" "dist/engram-$VERSION-armeabi-v7a.apk" "dist/engram-$VERSION.apk" "dist/engram-$VERSION-x86_64.apk")
           for f in "${files[@]}"; do [ -f "$f" ] || { echo "::error::$f is missing from the build"; exit 1; }; done
-          [ "$(wc -l < dist/SHA256SUMS.txt)" = 3 ] || { echo "::error::SHA256SUMS.txt does not list exactly the three APKs"; exit 1; }
+          [ "$(wc -l < dist/SHA256SUMS.txt)" = 4 ] || { echo "::error::SHA256SUMS.txt does not list exactly the four APKs"; exit 1; }
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" > /dev/null 2> "$RUNNER_TEMP/gh.err"; then
             tag_exists=1
           elif grep -q "HTTP 404" "$RUNNER_TEMP/gh.err"; then
@@ -268,6 +272,13 @@ jobs:
             echo "::error::could not check for tag $tag"; cat "$RUNNER_TEMP/gh.err"; exit 1
           fi
           if [ "$tag_exists" = 1 ] || gh release view "$tag" > /dev/null 2>&1; then
+            # a draft is what a run that stopped half-way leaves behind: it is not a release that is out, so it is never skipped
+            # as one (it may hold the universal APK and miss the others); a person deletes it, then this workflow runs again
+            draft="$(gh release view "$tag" --json isDraft --jq .isDraft 2> /dev/null || true)"
+            if [ "$draft" = true ]; then
+              echo "::error::a draft release $tag exists from an earlier run; delete it by hand, then run this workflow again"
+              exit 1
+            fi
             if gh release view "$tag" --json assets --jq '.assets[].name' 2> /dev/null | grep -qx "engram-$VERSION.apk"; then
               echo "Release $tag already exists with its APK; bump engramVersionName in app/build.gradle.kts to publish a new one."
               echo "Release $tag already exists, nothing published." >> "$GITHUB_STEP_SUMMARY"
@@ -281,6 +292,7 @@ jobs:
             echo
             echo "Signed with the Engram release certificate, SHA-256 \`$EXPECTED_CERT_SHA256\` (checked by this workflow before publishing)."
             echo "Add this repository to Obtainium to follow updates. The APK has no internet permission."
+            echo "\`engram-$VERSION-x86_64.apk\` is for x86_64 emulators (other apps' end-to-end tests), not for a phone."
           } >> "$RUNNER_TEMP/notes.md"
           pre=(); case "$VERSION" in *-*) pre=(--prerelease) ;; esac
           gh release create "$tag" "${files[@]}" dist/SHA256SUMS.txt \

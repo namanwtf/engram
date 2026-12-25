@@ -39,10 +39,6 @@ ALLOWED_PERMISSIONS = {
     "android.permission.HIDE_OVERLAY_WINDOWS",
     # calls (D140): number, name the dialer cached, type, time and duration, read while Engram is open; asked for when switched on
     "android.permission.READ_CALL_LOG",
-    # places (D141): stays from passive and low-power location, asked for when switched on (precise or approximate, then all the time)
-    "android.permission.ACCESS_COARSE_LOCATION",
-    "android.permission.ACCESS_FINE_LOCATION",
-    "android.permission.ACCESS_BACKGROUND_LOCATION",
     # "Let Engram run in the background" (D121): shows Android's own dialog, only from that setup step; a normal permission that
     # grants nothing until the person says yes, and nothing here polls or holds a wake lock
     "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
@@ -51,6 +47,10 @@ ALLOWED_PERMISSIONS = {
     "io.github.namanwtf.engram.debug.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
 }
 NEVER_ALLOWED = {
+    # location: the Places feature was removed for battery (D444); Engram reads no location, so the build must declare none
+    "android.permission.ACCESS_COARSE_LOCATION",
+    "android.permission.ACCESS_FINE_LOCATION",
+    "android.permission.ACCESS_BACKGROUND_LOCATION",
     "android.permission.INTERNET",
     "android.permission.ACCESS_NETWORK_STATE",
     "android.permission.ACCESS_WIFI_STATE",

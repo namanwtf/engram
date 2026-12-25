@@ -67,6 +67,25 @@ jobs:
           bt="$ANDROID_HOME/build-tools/37.0.0"
           python3 -I tools/ci/check_trust_asset.py --aapt2 "$bt/aapt2" --debug 'app/build/outputs/apk/debug/*.apk'
           python3 -I tools/ci/check_trust_asset.py --aapt2 "$bt/aapt2" 'app/build/outputs/apk/release/*.apk'
+      - name: The x86_64 emulator APK (D442) is its own build, x86_64 only, with the same checks
+        run: |
+          set -euo pipefail
+          tools/ci/retry_on_download_error.sh ./gradlew --no-daemon :app:assembleRelease -Pengram.x86_64=true --stacktrace
+          bt="$ANDROID_HOME/build-tools/37.0.0"
+          shopt -s nullglob
+          apks=(app/build/x86_64/outputs/apk/release/*.apk)
+          [ "${#apks[@]}" = 1 ] && [ "$(basename "${apks[0]}")" = app-x86_64-release-unsigned.apk ] || { echo "::error::expected only app-x86_64-release-unsigned.apk, got ${apks[*]:-none}"; exit 1; }
+          native="$("$bt/aapt2" dump badging "${apks[0]}" | sed -n 's/^native-code: //p')"
+          [ "$native" = "'x86_64'" ] || { echo "::error::the x86_64 APK holds native code for $native"; exit 1; }
+          python3 -I tools/ci/manifest_check.py --aapt2 "$bt/aapt2" \
+            --merged-manifest 'app/build/x86_64/intermediates/merged_manifest*/release/**/AndroidManifest.xml' "${apks[0]}"
+          python3 -I tools/ci/check_trust_asset.py --aapt2 "$bt/aapt2" "${apks[0]}"
+          # the phone APKs of the build before are where they were, and still ARM only
+          for f in app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk app/build/outputs/apk/release/app-armeabi-v7a-release-unsigned.apk app/build/outputs/apk/release/app-universal-release-unsigned.apk; do
+            [ -f "$f" ] || { echo "::error::$f is gone"; exit 1; }
+            "$bt/aapt2" dump badging "$f" | grep -q "^native-code: .*x86" && { echo "::error::$f holds x86 code"; exit 1; }
+          done
+          echo "x86_64 APK checked"
       - name: A mistyped fingerprint variable fails the build; two fingerprints are accepted
         run: tools/ci/check_trust_vars.sh
       - name: Script tests
