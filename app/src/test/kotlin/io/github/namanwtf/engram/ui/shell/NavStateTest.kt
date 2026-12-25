@@ -48,10 +48,11 @@ class NavStateTest {
         for (gone in listOf("p:p1", "l:", "d:2026-12-11", "d:2026-12-11:e1")) assertNull(decodeDetail(gone), gone)
     }
 
-    @Test fun aPlaceSavedOnHomeTheBriefOrAnExtraComesBackOnMemory() {
-        // D420: Home, the brief ("b:"), What matters, the briefs page and Extras are gone; what was opened beside them stays
+    @Test fun theBriefAndExtrasAreStillGoneButHomeIsBack() {
+        // D420 dropped the brief ("b:"), What matters, the briefs page and Extras; D445 brings Home back as a destination, so a
+        // place saved on Home now opens Home again (with the dropped brief detail left off), and the dropped Settings pages stay gone
         val home = restore(listOf("HOME", "b:morning:2026-12-11", "i:i1"))!!
-        assertEquals(Dest.MEMORY, home.dest)
+        assertEquals(Dest.HOME, home.dest)
         assertEquals(listOf<Detail>(Detail.Item("i1")), home.stack.toList())
         val settings = restore(listOf("SETTINGS", "s:EXTRAS", "s:MATTERS", "s:BRIEFS", "s:BACKUP"))!!
         assertEquals(Dest.SETTINGS, settings.dest)
@@ -69,7 +70,9 @@ class NavStateTest {
         assertNull(decodeDetail("n:"), "a note with no id is dropped")
         assertTrue(back.back(), "back closes the note")
         assertEquals(Dest.MEMORY, back.dest)
-        assertEquals(false, back.back(), "Memory is the start screen: nothing left to go back to")
+        assertTrue(back.back(), "Notes is not the start screen: back leaves it for Home")
+        assertEquals(Dest.HOME, back.dest)
+        assertEquals(false, back.back(), "Home is the start screen: nothing left to go back to")
         val opened = NavState(Dest.SETTINGS, listOf(Detail.Settings(SettingsPage.BACKUP)))
         opened.openMemory()
         assertEquals(Dest.MEMORY, opened.dest)
@@ -126,18 +129,22 @@ class NavStateTest {
         assertEquals(listOf(Detail.Item("ok"), Detail.Item("also-ok"), Detail.Settings(SettingsPage.BACKUP)), back.stack.toList())
     }
 
-    @Test fun anUnknownDestinationFallsBackToMemory() {
+    @Test fun anUnknownDestinationFallsBackToHome() {
         // saved by another version of the app, or damaged
-        assertEquals(Dest.MEMORY, restore(listOf("INBOX_V2", "i:1"))!!.dest)
-        // the tabs of 0.1.0 and Home (D420) are gone: a place saved there opens Memory
-        for (old in listOf("TIMELINE", "SEARCH", "PEOPLE", "PRIVACY", "HOME")) assertEquals(Dest.MEMORY, restore(listOf(old))!!.dest)
-        assertEquals(Dest.MEMORY, restore(listOf("memory"))!!.dest)
+        assertEquals(Dest.HOME, restore(listOf("INBOX_V2", "i:1"))!!.dest)
+        // the 0.1.0 tabs and the Lock page's old name are gone destinations: a place saved on one falls back to Home (D445)
+        for (old in listOf("TIMELINE", "SEARCH", "PRIVACY")) assertEquals(Dest.HOME, restore(listOf(old))!!.dest)
+        // the name must match exactly: a lower-case "memory" is not the MEMORY destination
+        assertEquals(Dest.HOME, restore(listOf("memory"))!!.dest)
+        // Home and People are real destinations again (D445), so a place saved on one comes back there
+        assertEquals(Dest.HOME, restore(listOf("HOME"))!!.dest)
+        assertEquals(Dest.PEOPLE, restore(listOf("PEOPLE"))!!.dest)
     }
 
     @Test fun anEmptyOrWrongTypedStateDoesNotThrow() {
         val empty = restore(emptyList<Any>())
         assertNotNull(empty)
-        assertEquals(Dest.MEMORY, empty.dest)
+        assertEquals(Dest.HOME, empty.dest)
         assertTrue(empty.stack.isEmpty())
         val odd = restore(listOf(42, "SETTINGS", 7L, "i:9"))!!
         assertEquals(Dest.SETTINGS, odd.dest)
@@ -159,8 +166,8 @@ class NavStateTest {
         n.go(Dest.SETTINGS)
         assertTrue(n.stack.isEmpty())
         assertEquals(Dest.SETTINGS, n.dest)
-        assertTrue(n.back(), "back from Settings goes to Memory")
-        assertEquals(Dest.MEMORY, n.dest)
+        assertTrue(n.back(), "back from any other tab leaves it for Home (D445)")
+        assertEquals(Dest.HOME, n.dest)
         assertEquals(false, n.back())
     }
 
@@ -182,7 +189,7 @@ class NavStateTest {
         assertEquals(Dest.SETTINGS, n.dest)
         assertEquals(Detail.Settings(SettingsPage.BACKUP), n.top)
         assertTrue(n.back()); assertEquals(Dest.SETTINGS, n.dest)
-        assertTrue(n.back()); assertEquals(Dest.MEMORY, n.dest)
+        assertTrue(n.back()); assertEquals(Dest.HOME, n.dest) // back from Settings with nothing open leaves it for Home (D445)
         n.openItem("r1") // a jump to a capture page
         assertEquals(Dest.MEMORY, n.dest)
         assertEquals(listOf<Detail>(Detail.Item("r1")), n.stack.toList())

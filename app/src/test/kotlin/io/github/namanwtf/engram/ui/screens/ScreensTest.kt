@@ -32,8 +32,16 @@ import io.github.namanwtf.engram.ui.settings.SettingsList
 import io.github.namanwtf.engram.ui.settings.SettingsPage
 import io.github.namanwtf.engram.ui.shell.DetailPlaceholder
 import io.github.namanwtf.engram.ui.shell.Dest
+import io.github.namanwtf.engram.ui.shell.BottomNav
 import io.github.namanwtf.engram.ui.shell.SinglePaneLayout
 import io.github.namanwtf.engram.ui.shell.TwoPaneLayout
+import io.github.namanwtf.engram.ui.home.HomeActions
+import io.github.namanwtf.engram.ui.home.HomeContent
+import io.github.namanwtf.engram.ui.people.PeopleContent
+import io.github.namanwtf.engram.ui.state.HomeData
+import io.github.namanwtf.engram.core.store.HomePerson
+import io.github.namanwtf.engram.core.store.OnThisDay
+import io.github.namanwtf.engram.core.model.LinkTodo
 import io.github.namanwtf.engram.ui.state.BackupView
 import io.github.namanwtf.engram.ui.state.ItemDetail
 import io.github.namanwtf.engram.ui.state.ItemLoad
@@ -121,8 +129,8 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
     private fun Memory(twoPane: Boolean, open: ItemDetail? = null) {
         val list = @Composable { MemoryContent(MemoryFakes.state, "", SearchState(), open?.item?.id, noMemory) }
         // "Add" is Memory's own button
-        if (twoPane) TwoPaneLayout(list, detail = { if (open == null) DetailPlaceholder(Dest.MEMORY) else Item(open) }, fab = null)
-        else SinglePaneLayout(list, fab = null)
+        if (twoPane) TwoPaneLayout(list, detail = { if (open == null) DetailPlaceholder(Dest.MEMORY) else Item(open) }, bottomBar = null)
+        else SinglePaneLayout(list, bottomBar = null)
     }
 
     @Composable
@@ -233,13 +241,13 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
     }
 
     @Test fun settings() = shoot("settings") { two ->
-        if (two) TwoPaneLayout(list = { SettingsList(SettingsPage.BACKUP, {}, {}) }, detail = { Backup(BackupView.Hidden) }, fab = null)
+        if (two) TwoPaneLayout(list = { SettingsList(SettingsPage.BACKUP, {}, {}) }, detail = { Backup(BackupView.Hidden) }, bottomBar = null)
         else SettingsList(null, {}, {})
     }
 
     @Test fun backupWords() = shoot("backup-words") { two ->
         val shown = BackupView.Shown(WORDS)
-        if (two) TwoPaneLayout(list = { SettingsList(SettingsPage.BACKUP, {}, {}) }, detail = { Backup(shown) }, fab = null)
+        if (two) TwoPaneLayout(list = { SettingsList(SettingsPage.BACKUP, {}, {}) }, detail = { Backup(shown) }, bottomBar = null)
         else Backup(shown)
     }
 
@@ -256,6 +264,44 @@ class ScreensTest(private val device: Device, private val dark: Boolean) {
         BackupContent(view, noScreenLock = false, onBack = {}, actions = object : BackupActions {}) {
             ExportContent(ExportStage.Idle, loaded = true, empty = false, restoreAsking = false, onExport = {}, onCancel = {}, onDismiss = {}, onRestore = {})
         }
+    }
+
+    // ---- Home (D445) ------------------------------------------------------------------------------------------------------------
+    private val DAY = 24L * 3600 * 1000
+    private val homeData = HomeData(
+        loaded = true, now = Fakes.clock.millis(), newToday = 4,
+        people = listOf(
+            HomePerson("e-ravi", "Ravi", 8, Fakes.today - 2 * DAY),
+            HomePerson("e-asha", "Asha", 5, Fakes.today - 3 * DAY),
+            HomePerson("e-mom", "Mom", 12, Fakes.today - 5 * DAY),
+            HomePerson("e-sam", "Sam", 4, Fakes.today - 24 * DAY),
+            HomePerson("e-priya", "Priya", 3, Fakes.today - 40 * DAY),
+        ),
+        quiet = listOf(HomePerson("e-priya", "Priya", 3, Fakes.today - 40 * DAY), HomePerson("e-sam", "Sam", 4, Fakes.today - 24 * DAY)),
+        todos = listOf(
+            LinkTodo("t_1", "Call the bank about the card", null, null, "person", "i-1", emptyList(), false, null, Fakes.today, Fakes.today),
+            LinkTodo("t_2", "Book Mom’s birthday cake", null, null, "atom", "i-2", emptyList(), false, null, Fakes.today, Fakes.today),
+            LinkTodo("t_3", "Send Asha the deck", null, null, "person", "i-3", emptyList(), true, Fakes.today, Fakes.today, Fakes.today),
+        ),
+        openTodos = 7,
+        recent = listOf(Fakes.screenshot, Fakes.voice),
+        onThisDay = OnThisDay("i-otd", "In Jaipur with Ravi — “best chai of the trip.”", Fakes.today - 365L * DAY, 1, 3),
+    )
+    private val noHome = object : HomeActions {}
+
+    @Composable
+    private fun bottomBarFor(dest: Dest) = BottomNav(dest, onHome = {}, onNotes = {}, onPeople = {}, onAdd = {})
+
+    @Test fun home() = shoot("home") { two ->
+        val list = @Composable { HomeContent(homeData, askAtom = true, selectedNoteId = null, actions = noHome) }
+        if (two) TwoPaneLayout(list, detail = { DetailPlaceholder(Dest.HOME) }, bottomBar = { bottomBarFor(Dest.HOME) })
+        else SinglePaneLayout(list, bottomBar = { bottomBarFor(Dest.HOME) })
+    }
+
+    @Test fun people() = shoot("people-list") { two ->
+        val list = @Composable { PeopleContent(homeData.people, onBack = null, onOpenPerson = {}) }
+        if (two) TwoPaneLayout(list, detail = { DetailPlaceholder(Dest.PEOPLE) }, bottomBar = { bottomBarFor(Dest.PEOPLE) })
+        else SinglePaneLayout(list, bottomBar = { bottomBarFor(Dest.PEOPLE) })
     }
 
     companion object {

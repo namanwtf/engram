@@ -110,6 +110,8 @@ class MemoryStore(
     val facts = Facts(this)
     /** To-dos and sessions from other apps, in the one to-do table (D441). */
     val linkTodos = LinkTodos(this)
+    /** The read-only queries behind the Home screen (D445): run only when Home opens, never in the background. */
+    val dashboard = Dashboard(this)
 
     /** When originals may go (D427): in this build only planned and counted, never deleted. */
     val retention = io.github.namanwtf.engram.core.retention.Retention(this)

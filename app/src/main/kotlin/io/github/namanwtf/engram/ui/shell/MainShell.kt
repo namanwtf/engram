@@ -32,7 +32,6 @@ import io.github.namanwtf.engram.ui.common.BlockDefaults
 import io.github.namanwtf.engram.ui.common.LocalPictureLoader
 import io.github.namanwtf.engram.ui.common.largeFont
 import io.github.namanwtf.engram.ui.state.SessionModels
-import io.github.namanwtf.engram.ui.theme.Spacing
 
 /** Whether a list and the opened thing fit side by side: anything wider than a phone held upright (an unfolded phone, a tablet). */
 @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
@@ -51,7 +50,7 @@ fun MainShell(models: SessionModels) {
 
     EventEffects(models, nav, snackbar)
 
-    BackHandler(enabled = nav.stack.isNotEmpty() || nav.dest != Dest.MEMORY) { nav.back() }
+    BackHandler(enabled = nav.stack.isNotEmpty() || nav.dest != Dest.HOME) { nav.back() }
 
     CompositionLocalProvider(LocalPictureLoader provides models.pictures) {
         Scaffold(
@@ -76,14 +75,20 @@ fun MainShell(models: SessionModels) {
                     if (pressed) { showCapture = true; models.capture.holdStart() } else models.capture.holdEnd()
                 }
                 val top = nav.top
+                // the bottom navigation (D445) rides with the list on Home, Notes and People; Settings is its own flow, with no bar
+                val bar: (@Composable () -> Unit)? = if (nav.dest != Dest.SETTINGS) {
+                    { BottomNav(nav.dest, onHome = { nav.openHome() }, onNotes = { nav.openMemory() }, onPeople = { nav.openPeople() }, onAdd = add) }
+                } else {
+                    null
+                }
                 when {
                     twoPane -> TwoPaneLayout(
                         list = { ListContent(models, nav, onAdd = add, onHoldAdd = holdAdd) },
                         detail = { if (top == null) DetailPlaceholder(nav.dest) else DetailContent(models, nav, top, showBack = nav.stack.size > 1) },
-                        fab = null,
+                        bottomBar = bar,
                     )
                     top != null -> DetailContent(models, nav, top, showBack = true)
-                    else -> SinglePaneLayout(list = { ListContent(models, nav, onAdd = add, onHoldAdd = holdAdd) }, fab = null)
+                    else -> SinglePaneLayout(list = { ListContent(models, nav, onAdd = add, onHoldAdd = holdAdd) }, bottomBar = bar)
                 }
             }
         }
@@ -92,24 +97,24 @@ fun MainShell(models: SessionModels) {
     if (showCapture) CapturePill(models.capture, onDismiss = { showCapture = false })
 }
 
-/** One pane: the list, and [fab] (if any) floating at its bottom end. */
+/** One pane: the list, and [bottomBar] (if any) across its bottom. */
 @Composable
-fun SinglePaneLayout(list: @Composable () -> Unit, fab: (@Composable () -> Unit)?) {
+fun SinglePaneLayout(list: @Composable () -> Unit, bottomBar: (@Composable () -> Unit)?) {
     Box(Modifier.fillMaxSize()) {
         list()
-        if (fab != null) Box(Modifier.align(Alignment.BottomEnd).padding(Spacing.m)) { fab() }
+        if (bottomBar != null) Box(Modifier.align(Alignment.BottomCenter)) { bottomBar() }
     }
 }
 
-/** List on the left (about two fifths, 300 to 420 dp), the opened thing on the right. The add button stays with the list. */
+/** List on the left (about two fifths, 300 to 420 dp), the opened thing on the right. The bottom bar stays with the list. */
 @Composable
-fun TwoPaneLayout(list: @Composable () -> Unit, detail: @Composable () -> Unit, fab: (@Composable () -> Unit)?) {
+fun TwoPaneLayout(list: @Composable () -> Unit, detail: @Composable () -> Unit, bottomBar: (@Composable () -> Unit)?) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val listWidth = (maxWidth * 0.4f).coerceIn(300.dp, 420.dp)
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.width(listWidth).fillMaxHeight()) {
                 list()
-                if (fab != null) Box(Modifier.align(Alignment.BottomEnd).padding(Spacing.m)) { fab() }
+                if (bottomBar != null) Box(Modifier.align(Alignment.BottomCenter)) { bottomBar() }
             }
             VerticalDivider()
             Box(Modifier.weight(1f).fillMaxHeight()) { detail() }

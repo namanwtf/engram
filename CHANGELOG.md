@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A new Home screen greets you with a few useful cards: the people you’ve not noted in a while, your open to-dos, what you just
+  saved, and a memory from this day in an earlier year. Tap a card to jump in. A bottom bar switches between Home, your notes,
+  people and adding something. It is all read from this phone when the screen opens — nothing runs in the background, so it sits
+  light on the battery.
 - Atom can now save a chat with you as a note of its own, with what it decided, what it learned about how you like things done,
   and what is left to do. Those to-dos, and any Atom adds on its own, join your TASKS next to yours, and Atom can read and tick
   off your to-dos (never sensitive ones). Forgetting the note forgets them all. Codes, passwords and card numbers are never kept.

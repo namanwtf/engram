@@ -39,7 +39,6 @@ import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.store.NamingCandidate
 import io.github.namanwtf.engram.core.store.PlaceLabel
-import io.github.namanwtf.engram.ui.common.BarButton
 import io.github.namanwtf.engram.ui.common.BlockDefaults
 import io.github.namanwtf.engram.ui.common.CalmSearchField
 import io.github.namanwtf.engram.ui.common.CaptureRow
@@ -226,10 +225,7 @@ fun MemoryContent(
                     else -> Notes(state, selectedNoteId, actions, suggestion, top)
                 }
             }
-            BarButton(
-                Icons.Outlined.Add, stringResource(R.string.capture_open), actions::add, primary = true, onHold = actions::holdAdd,
-                size = 56.dp, modifier = Modifier.align(Alignment.BottomEnd).padding(end = margin + 4.dp, bottom = Spacing.m),
-            )
+            // "Add" now lives in the bottom navigation (D445), shared by Home, Notes and People
         }
     }
 }

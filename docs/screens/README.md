@@ -3,7 +3,7 @@
 Pictures of the main screens, drawn on the computer (no phone, no emulator) by JVM screenshot tests in
 `app/src/test/kotlin/io/github/namanwtf/engram/ui/screens/ScreensTest.kt`, for Settings' pages and the word-entry pages
 `SettingsScreensTest.kt`, and for the last pages and dialogs redrawn in the calm look (the place card, the source questions, another
-app's request) `LeftoverScreensTest.kt`. Memory, the start screen (D420), and the Note screen (D419) are drawn by `MemoryScreensTest.kt`. The home-screen widget is drawn by `WidgetScreensTest.kt` (its own layout, applied as a launcher does, with no phone frame). Each screen is drawn light and dark, on a phone
+app's request) `LeftoverScreensTest.kt`. Home, the start screen (D445), and People are drawn by `ScreensTest.kt` too. Memory (the "Notes" tab) and the Note screen (D419) are drawn by `MemoryScreensTest.kt`. The home-screen widget is drawn by `WidgetScreensTest.kt` (its own layout, applied as a launcher does, with no phone frame). Each screen is drawn light and dark, on a phone
 (`phone`) and on an unfolded foldable (`unfolded`, two panes). The capture pill with a picture or recording, the booking item, an item's to-dos and the 0.1.0 backup page are
 phone only, and so are those drawn at the largest font size (200 %) and those marked so below. Settings' pages are drawn on a phone;
 Sources, Privacy, Keep Engram running and AI and reading are also drawn unfolded, beside the Settings list (the two panes of a wide screen). Each picture has a phone's bars around it (`PhoneFrame.kt`, D260): a 32 dp status bar at the top and a
@@ -23,7 +23,9 @@ the page should show under a band. The clock is fixed (Friday 11 December 2026, 
 | A booking with its one-tap actions | `item-booking-*` |
 | An item's to-dos: one found with its date, one written by hand, one ticked off (phone only) | `item-todos-*` |
 | Why Engram noticed this: a person mentioned, a tap searches for them, ⋯ for the corrections (phone only) | `item-why-person-*` |
-| Memory (D419, the start screen since D420): the gear, one search field, "Ask Atom" under it, pinned notes, then the newest (a sensitive note's row shows no code); unfolded, beside a note | `memory-*` |
+| Home (D445, the start screen): the greeting and "N new today", the gear, the "Private · on this phone" chip, the "Ask Engram" pill, then the People, To-dos, Recent and On-this-day cards, over the bottom navigation; unfolded, beside the empty detail pane | `home-*` |
+| People (D445): everyone the notes mention, most recently noted first, with "N notes · Last noted …"; unfolded, beside the empty detail pane | `people-list-*` |
+| Memory (D419, the "Notes" tab): the gear, one search field, "Ask Atom" under it, pinned notes, then the newest (a sensitive note's row shows no code); unfolded, beside a note | `memory-*` |
 | Memory with nothing kept yet, Atom's AI off | `memory-empty-*` |
 | Memory: a search with Atom's answer above the results (phone only) | `memory-search-*` |
 | Memory's one suggestion (D420): a source that looks stopped, first of the three (phone only) | `memory-problem-*` |

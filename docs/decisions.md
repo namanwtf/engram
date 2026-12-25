@@ -4505,3 +4505,30 @@ than the battery cost.
 - **Battery, reported.** Before this change the only background drains were this location subscription and the always-bound
   notification listener (both off until the person switched them on). With Places gone, the notification listener is the only
   always-on background component, and it is off by default.
+
+## 2026-12-26 (Life dashboard home)
+
+**D445. A Home dashboard becomes the start screen, with a bottom navigation; nothing it shows runs in the background.** The owner
+asked for a home of purposeful cards after finding the bare Memory list (D420) too plain, and — having just uninstalled over
+battery (D444) — asked that it stay light. So Home replaces Memory as the start screen, and every card is a plain read of what is
+already stored, run only when Home opens: no timer, no polling, no new always-on component, no location. The approved mock-up is
+in the session notes; this records how it was built against what the app actually has.
+- **Four cards, read on open.** People (faces, most recently noted first, with a gentle nudge naming those who matter but have
+  gone quiet), To-dos (the open ones first, with a "from Atom"/"from <app>" tag, D441), Recent (the newest notes, the same list
+  the Memory screen shows), and On this day (one earlier-year note from today's calendar day). Each query lives in `:core`
+  (`Dashboard`) or reuses an existing one (`newestUnpinned`, `LinkTodos.list`); none writes, and they run only while Home is
+  subscribed, so the screen costs nothing while it is off — the point the owner cares about.
+- **On this day, in the person's own day.** The match is "same month and day, an earlier year, not sensitive". The caller passes
+  the day boundaries and the phone's current UTC offset, so the day is the person's local day and the query is the same on the
+  phone and in a test (SQLite's `localtime` follows the machine's zone, which is not the phone's in a test).
+- **Quiet people are a read, not a watcher.** "Not noted in a while" is computed at open from the links already stored (noted at
+  least three times, last over three weeks ago). There is no background scan and no notification; it is shown, never pushed.
+- **Bottom navigation.** Home, Notes (the Memory list, where search lives), People (a new plain list of everyone the notes
+  mention) and Add. This brings back a bottom bar that D420 had removed, because the owner approved a design with one; Settings
+  stays behind Home's gear. The mock-up's separate "Find" tab is dropped, because Find and Notes would open the same Memory
+  screen (its search is always at its top); Add moves off the Memory screen into the shared bar.
+- **To-dos: glance and jump, for now.** A to-do row opens its note, where the person ticks it with the existing, tested control
+  (the undo snackbar, D202); the Home card's circle is a status mark, not a second tick path. Inline ticking on Home can come
+  later.
+- **No new permission, no network, no key.** The whole screen is on-device reads of the encrypted store; the manifest is
+  unchanged and INTERNET stays absent.

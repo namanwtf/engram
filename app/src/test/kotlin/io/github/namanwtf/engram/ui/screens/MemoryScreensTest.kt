@@ -138,8 +138,8 @@ class MemoryScreensTest(private val device: ScreensTest.Device, private val dark
         top: MemoryTop = MemoryTop(),
     ) {
         val list = @Composable { MemoryContent(state, query, found, if (two) note?.item?.id else null, NoMemory, ai, top) }
-        if (!two) return SinglePaneLayout(list, fab = null)
-        TwoPaneLayout(list, detail = { if (note != null) Note(note, back = false) else io.github.namanwtf.engram.ui.shell.DetailPlaceholder(io.github.namanwtf.engram.ui.shell.Dest.MEMORY) }, fab = null)
+        if (!two) return SinglePaneLayout(list, bottomBar = null)
+        TwoPaneLayout(list, detail = { if (note != null) Note(note, back = false) else io.github.namanwtf.engram.ui.shell.DetailPlaceholder(io.github.namanwtf.engram.ui.shell.Dest.MEMORY) }, bottomBar = null)
     }
 
     @Composable

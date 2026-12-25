@@ -110,7 +110,7 @@ class SettingsScreensTest(private val device: ScreensTest.Device, private val da
     /** A page of Settings: alone on a phone, beside the list (with its row selected) on an unfolded phone. */
     @Composable
     private fun InSettings(page: SettingsPage, twoPane: Boolean, content: @Composable () -> Unit) {
-        if (twoPane) TwoPaneLayout(list = { SettingsList(page, {}, {}) }, detail = content, fab = null) else content()
+        if (twoPane) TwoPaneLayout(list = { SettingsList(page, {}, {}) }, detail = content, bottomBar = null) else content()
     }
 
     private val privacyActions = object : PrivacyActions {}

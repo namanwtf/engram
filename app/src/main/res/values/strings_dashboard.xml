@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Home screen (D445, the start screen), its cards, its bottom navigation and the People screen. -->
+<resources>
+    <string name="home_greeting_morning">Good morning</string>
+    <string name="home_greeting_afternoon">Good afternoon</string>
+    <string name="home_greeting_evening">Good evening</string>
+
+    <string name="home_lock">Private · on this phone</string>
+    <string name="home_ask">Ask Engram or search…</string>
+
+    <string name="home_card_people">People</string>
+    <string name="home_card_todos">To-dos</string>
+    <string name="home_card_recent">Recent</string>
+    <string name="home_card_on_this_day">On this day</string>
+
+    <string name="home_people_open">See all people</string>
+    <string name="home_recent_open">See all notes</string>
+    <string name="home_todo_open">Open this note</string>
+    <!-- The small tag on a to-do that another app or Atom sent, e.g. "from Atom". -->
+    <string name="home_todo_from">from %1$s</string>
+    <string name="home_todos_clear">All done</string>
+    <string name="home_on_this_day_open">Open this memory</string>
+
+    <string name="home_empty_title">Your memory starts here</string>
+    <string name="home_empty_body">Save a note, a screenshot or a voice memo, and what matters will show up on this screen.</string>
+
+    <plurals name="home_new_today">
+        <item quantity="one">%d new today</item>
+        <item quantity="other">%d new today</item>
+    </plurals>
+    <plurals name="home_people_nudge">
+        <item quantity="one">You’ve not noted %2$s in a while.</item>
+        <item quantity="other">%1$d people you’ve not noted in a while — %2$s.</item>
+    </plurals>
+    <plurals name="home_todos_open">
+        <item quantity="one">%d open</item>
+        <item quantity="other">%d open</item>
+    </plurals>
+    <plurals name="home_years_ago">
+        <item quantity="one">%d year ago</item>
+        <item quantity="other">%d years ago</item>
+    </plurals>
+    <plurals name="home_on_this_day_notes">
+        <item quantity="one">%d note</item>
+        <item quantity="other">%d notes</item>
+    </plurals>
+
+    <!-- Bottom navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_find">Find</string>
+    <string name="nav_add">Add</string>
+    <string name="nav_people">People</string>
+    <string name="nav_notes">Notes</string>
+
+    <!-- People screen -->
+    <string name="people_title">People</string>
+    <string name="people_empty_title">No people yet</string>
+    <string name="people_empty_body">When your notes mention someone, they show up here.</string>
+    <string name="people_last_noted">Last noted %1$s</string>
+    <plurals name="people_notes">
+        <item quantity="one">%d note</item>
+        <item quantity="other">%d notes</item>
+    </plurals>
+</resources>

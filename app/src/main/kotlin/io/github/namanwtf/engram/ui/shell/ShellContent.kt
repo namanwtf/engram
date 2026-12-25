@@ -16,8 +16,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.ui.common.LocalCallsPlaces
+import io.github.namanwtf.engram.ui.home.HomeScreen
 import io.github.namanwtf.engram.ui.item.ItemDetailScreen
 import io.github.namanwtf.engram.ui.memory.MemoryScreen
+import io.github.namanwtf.engram.ui.people.PeopleScreen
 import io.github.namanwtf.engram.ui.memory.NoteScreen
 import io.github.namanwtf.engram.ui.settings.SettingsList
 import io.github.namanwtf.engram.ui.settings.SettingsPage
@@ -34,7 +36,19 @@ fun ListContent(models: SessionModels, nav: NavState, onAdd: () -> Unit = {}, on
     LocalCallsPlaces provides models.local,
 ) {
     val first = nav.stack.firstOrNull()
+    // a tapped person searches Memory for their name, as a name tapped on a note does (D340)
+    val searchPerson = { name: String -> models.searchFor(name); nav.openMemory() }
     when (nav.dest) {
+        Dest.HOME -> HomeScreen(
+            models = models,
+            selectedNoteId = (first as? Detail.Note)?.id,
+            onSettings = { nav.go(Dest.SETTINGS) },
+            onFind = { nav.openMemory() },
+            onOpenPeople = { nav.openPeople() },
+            onOpenNote = { nav.select(Detail.Note(it)) },
+            onOpenPerson = searchPerson,
+        )
+        Dest.PEOPLE -> PeopleScreen(models = models, onBack = null, onOpenPerson = searchPerson)
         Dest.MEMORY -> MemoryScreen(
             models = models,
             selectedNoteId = (first as? Detail.Note)?.id,
@@ -50,7 +64,7 @@ fun ListContent(models: SessionModels, nav: NavState, onAdd: () -> Unit = {}, on
             SettingsList(
                 selected = (first as? Detail.Settings)?.page,
                 onOpen = { nav.select(Detail.Settings(it)) },
-                onBack = { nav.go(Dest.MEMORY) },
+                onBack = { nav.openHome() },
                 waiting = privacy.pending.size,
             )
         }
@@ -94,8 +108,8 @@ fun DetailPlaceholder(dest: Dest) {
         Text(
             stringResource(
                 when (dest) {
-                    Dest.MEMORY -> R.string.memory_pane_empty
                     Dest.SETTINGS -> R.string.pane_empty_settings
+                    else -> R.string.memory_pane_empty
                 },
             ),
             style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,

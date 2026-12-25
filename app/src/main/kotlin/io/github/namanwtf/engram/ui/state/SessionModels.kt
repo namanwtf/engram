@@ -12,8 +12,12 @@ import kotlinx.coroutines.flow.combine
 class SessionModels(val controller: AppController, val scope: CoroutineScope) {
     val capture = CaptureModel(controller, scope)
     val item = ItemModel(controller, scope)
-    /** The Memory screen (D419, the start screen since D420): its lists, its own search and the backup card. */
+    /** The Memory screen (D419): its lists, its own search and the backup card. */
     val memory = MemoryModel(controller, scope)
+    /** The Home screen (D445, the start screen): the People, To-dos, Recent and On-this-day cards, each read only when Home opens. */
+    val home = HomeModel(controller, scope)
+    /** The People screen (D445): everyone the notes mention, read only when that screen opens. */
+    val people = PeopleModel(controller, scope)
     val privacy = PrivacyModel(controller, scope)
     val export = ExportModel(controller, scope)
     val backup = BackupModel(controller, scope)
