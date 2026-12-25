@@ -107,17 +107,17 @@ class LinkTodos(private val store: MemoryStore) {
      * Keeps [s] as an AI chat note: the task is its title, the outcome and what was decided its words. Each `todo` becomes a to-do on it,
      * each `learned` a lesson ([FactType.LESSON]) learned from it, so forgetting the note forgets both. Sent again (the same app and
      * `workId`, or without one the same app, end time and task), the same note is updated: its words are replaced, and its open to-dos
-     * from that app that the person has not touched give way to the new ones. A secret in the task or the outcome refuses it all; a
-     * line that holds one is left out. A session the person forgot stays forgotten.
+     * from that app that the person has not touched give way to the new ones. A secret in the task, the outcome or the app's label
+     * refuses it all; a line that holds one is left out. A session the person forgot stays forgotten.
      */
     fun session(s: NewSession): SessionResult = synchronized(store.lock) {
         val task = FactRules.clean(s.task)
         val outcome = FactRules.clean(s.outcome)
         require(task.isNotEmpty() && task.length <= MAX_TASK_CHARS && outcome.isNotEmpty() && outcome.length <= MAX_OUTCOME_CHARS) { "a session has a task and an outcome" }
-        if (FactRules.holdsSecret(task) || FactRules.holdsSecret(outcome)) return SessionResult.Refused(RememberResult.Reason.SECRET)
+        val label = Facts.cut(FactRules.clean(s.label), MAX_LABEL_CHARS).trim().ifEmpty { s.author }
+        if (FactRules.holdsSecret(task) || FactRules.holdsSecret(outcome) || FactRules.holdsSecret(label)) return SessionResult.Refused(RememberResult.Reason.SECRET)
         fun lines(l: List<String>) = l.map { FactRules.clean(it) }.filter { it.isNotEmpty() && it.length <= MAX_LINE_CHARS && !FactRules.holdsSecret(it) }.distinct().take(MAX_LINES)
         val decided = lines(s.decided)
-        val label = Facts.cut(FactRules.clean(s.label), MAX_LABEL_CHARS).trim().ifEmpty { s.author }
         val author = Facts.cut(s.author, Facts.MAX_AUTHOR_CHARS)
         val key = SESSION_KEY + author + "\u0000" + (s.workId?.let { "w:$it" } ?: "t:${s.at}:$task")
         val text = outcome + decided.joinToString("") { "\n$BULLET$it" }

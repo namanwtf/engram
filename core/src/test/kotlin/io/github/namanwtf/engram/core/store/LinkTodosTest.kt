@@ -44,8 +44,8 @@ class LinkTodosTest {
 
     private fun session(task: String = "Book a cab to the airport", outcome: String = "Booked Uber for 7:10", workId: String? = "n_1", author: String = "atom",
                         decided: List<String> = listOf("Leave at 7:10"), learned: List<String> = listOf("Prefers Uber over Ola"), todo: List<String> = listOf("Pack charger"),
-                        at: Long = f.clock) =
-        todos.session(NewSession("Atom", task, outcome, decided, learned, todo, at, workId, author))
+                        at: Long = f.clock, label: String = "Atom") =
+        todos.session(NewSession(label, task, outcome, decided, learned, todo, at, workId, author))
 
     @Test fun anAppsToDoIsACommitmentOnItsOwnAiToDosNote() {
         val a = todo("Send Asha the deck")
@@ -231,6 +231,12 @@ class LinkTodosTest {
         assertEquals(f.clock, todos.list(true, 200, 0).todos.first { it.id == "t_$rule" }.updatedAt, "the time it was written stands for it")
         Todos.edit(f.store, rule, "Call the plumber at 9")
         assertTrue(f.db.queryOne("SELECT updated_at FROM commitments WHERE id = ?", listOf(rule)) { it.getLong(0) }!! >= before)
+        // the label and the reminder are changes too: each bumps the time, so memory.changes carries them (reset to 0 first to prove the trigger rewrote it)
+        for ((set, why) in listOf("label = 'Valence'" to "a label write", "remind_at = 123" to "a reminder write")) {
+            f.db.execute("UPDATE commitments SET updated_at = 0 WHERE id = ?", listOf(rule))
+            f.db.execute("UPDATE commitments SET $set WHERE id = ?", listOf(rule))
+            assertTrue(f.db.queryOne("SELECT updated_at FROM commitments WHERE id = ?", listOf(rule)) { it.getLong(0) }!! >= before, "$why bumps updated_at")
+        }
         // an app's to-do always says which app sent it; edited by the person, it is theirs and still says who sent it
         assertFailsWith<Exception> { f.db.execute("UPDATE commitments SET author = NULL WHERE id = ?", listOf(raw(t))) }
         assertFailsWith<Exception> {
@@ -292,7 +298,10 @@ class LinkTodosTest {
     @Test fun aSecretRefusesTheSessionOrLeavesItsLineOut() {
         assertEquals(SessionResult.Refused(RememberResult.Reason.SECRET), session(task = "Log in with password hunter2x"))
         assertEquals(SessionResult.Refused(RememberResult.Reason.SECRET), session(outcome = "The OTP is 482913"))
+        // a secret in the app's own label refuses it all too, so it is never stored nor served back as a to-do's `from`
+        assertEquals(SessionResult.Refused(RememberResult.Reason.SECRET), session(label = "password hunter2x"))
         assertEquals(0L, f.db.count("SELECT COUNT(*) FROM items WHERE source = 'link'"))
+        assertEquals(0L, f.db.count("SELECT COUNT(*) FROM commitments WHERE label = 'password hunter2x'"))
         val r = session(decided = listOf("Use card 4111 1111 1111 1111", "Leave early"), learned = listOf("PIN is 4821"), todo = listOf("OTP 482913", "Pack")) as SessionResult.Stored
         assertEquals(1, r.todos); assertEquals(0, r.lessons)
         assertEquals("Booked Uber for 7:10\n• Leave early", f.store.getItem(r.id.removePrefix("s_"))!!.text)
