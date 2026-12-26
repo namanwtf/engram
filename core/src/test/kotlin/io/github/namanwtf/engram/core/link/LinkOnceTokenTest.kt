@@ -4,6 +4,7 @@ import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.NewAttachment
 import io.github.namanwtf.engram.core.model.NewCapture
+import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.store.MemoryStore
 import io.github.namanwtf.engram.core.store.StoreFixture
 import kotlin.test.Test
@@ -29,14 +30,15 @@ class LinkOnceTokenTest {
     private lateinit var f: StoreFixture
     private lateinit var host: Host
     private lateinit var handler: LinkHandler
+    private lateinit var itemId: String
 
     private fun setUp(): String {
         f = StoreFixture()
         host = Host(f)
         handler = LinkHandler(host, TrustPolicy(emptyList()), "0.1.0", tokens = tokens)
         f.store.consents.set(CaptureSource.SCREENSHOT.wire, true)
-        val id = f.note("", source = CaptureSource.SCREENSHOT, kind = ItemKind.SCREENSHOT, attachments = listOf(NewAttachment("image", "image/png", ByteArray(500) { 1 })))
-        return f.store.getItem(id)!!.attachments.single().id
+        itemId = f.note("", source = CaptureSource.SCREENSHOT, kind = ItemKind.SCREENSHOT, attachments = listOf(NewAttachment("image", "image/png", ByteArray(500) { 1 })))
+        return f.store.getItem(itemId)!!.attachments.single().id
     }
 
     private fun uri(att: String, token: String) = "engram://file/$att${CapabilityTokens.ONCE_PARAM}$token"
@@ -89,5 +91,18 @@ class LinkOnceTokenTest {
         setUp()
         val token = tokens.mint("NOSUCHATTACHMENT", atom, atomCert, 60_000, f.clock)
         assertEquals(LinkHandler.FileResult.NotFound, handler.openFile(uri("NOSUCHATTACHMENT", token), app))
+    }
+
+    @Test fun aValidTokenServesEvenASensitiveItem() {
+        // the token is the whole grant; sensitivity is decided by the caller at mint time, not re-checked in open (M3 / D448). A sensitive
+        // item — which the data-class path would refuse without READ_SENSITIVE — is served on a valid token. The caller must gate the mint.
+        val att = setUp()
+        f.store.setImageText(itemId, null, "zebrapass Your OTP is 482913. Do not share it.", 0.9f, "t")
+        assertEquals(Sensitivity.SENSITIVE, f.store.getItem(itemId)!!.sensitivity)
+        // no grant of any class is given to the app
+        val token = tokens.mint(att, atom, atomCert, 60_000, f.clock)
+        val ok = handler.openFile(uri(att, token), app)
+        assertTrue(ok is LinkHandler.FileResult.Ok, "a valid token serves a sensitive item: gating is at mint time: $ok")
+        (ok as LinkHandler.FileResult.Ok).close()
     }
 }

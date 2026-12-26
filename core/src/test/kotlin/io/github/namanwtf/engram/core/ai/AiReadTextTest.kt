@@ -111,4 +111,19 @@ class AiReadTextTest {
         val info = assertIs<AiOutcome.Ok<AiInfo>>(AiProtocol.parseInfo(r, id)).value
         assertFalse(info.canOnDevice(AiProtocol.CAN_READ_TEXT))
     }
+
+    @Test fun truncatedIsReadAndAWrongArityBoxIsDropped() {
+        val r = ok("""{"v":1,"lines":[{"text":"a","confidence":0.5,"box":[1,2,3]},{"text":"b","confidence":0.5,"box":[1,2,3,4,5]}],
+            "model":"R","where":"on_device","truncated":true}""")
+        val out = assertIs<AiOutcome.Ok<AiReadText>>(AiProtocol.parseReadText(r, id)).value
+        assertTrue(out.truncated)
+        assertNull(out.lines[0].box, "a three-int box is not a box")
+        assertNull(out.lines[1].box, "a five-int box is not a box")
+    }
+
+    @Test fun tooManyLinesAreCapped() {
+        val many = (1..3_000).joinToString(",") { """{"text":"L$it","confidence":0.9}""" }
+        val out = assertIs<AiOutcome.Ok<AiReadText>>(AiProtocol.parseReadText(ok("""{"v":1,"lines":[$many],"model":"R","where":"on_device"}"""), id)).value
+        assertTrue(out.lines.size <= 2_000, "lines are capped; got ${out.lines.size}")
+    }
 }

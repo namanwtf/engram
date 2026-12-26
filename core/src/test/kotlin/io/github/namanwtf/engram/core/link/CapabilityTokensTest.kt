@@ -56,6 +56,37 @@ class CapabilityTokensTest {
         assertFalse(t.redeem("3q2-7wE1Ylm0Kd9xQe4ZJw", "att1", caller(), now = 0))
     }
 
+    @Test fun anExpiredRightAppRedeemStillUsesTheTokenUp() {
+        val t = CapabilityTokens()
+        val token = t.mint("att1", atom, atomCert, ttlMs = 1_000, now = 0)
+        assertFalse(t.redeem(token, "att1", caller(), now = 2_000), "expired")
+        assertEquals(0, t.size(), "the right-app attempt consumed the token even though it had expired")
+    }
+
+    @Test fun onlyOneOfManyConcurrentRedeemsWins() {
+        // the one-time rule must hold under a race: ConcurrentHashMap.remove is the single atomic gate
+        repeat(40) {
+            val t = CapabilityTokens()
+            val token = t.mint("att1", atom, atomCert, 60_000, now = 0)
+            val threads = 64
+            val start = java.util.concurrent.CountDownLatch(1)
+            val done = java.util.concurrent.CountDownLatch(threads)
+            val wins = java.util.concurrent.atomic.AtomicInteger(0)
+            val pool = java.util.concurrent.Executors.newFixedThreadPool(threads)
+            repeat(threads) {
+                pool.submit {
+                    start.await()
+                    if (t.redeem(token, "att1", caller(), now = 1)) wins.incrementAndGet()
+                    done.countDown()
+                }
+            }
+            start.countDown()
+            done.await()
+            pool.shutdown()
+            assertEquals(1, wins.get(), "exactly one concurrent redeem may win")
+        }
+    }
+
     @Test fun mintedTokensAreTwentyTwoCharsBase64Url() {
         val t = CapabilityTokens()
         val token = t.mint("att1", atom, atomCert, 60_000, now = 0)

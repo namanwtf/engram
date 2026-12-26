@@ -202,7 +202,7 @@ object AiProtocol {
 
     private val PROVIDER_ERRORS = listOf(
         AiErrorKind.NOT_ALLOWED, AiErrorKind.APPROVAL_REQUIRED, AiErrorKind.TOO_LARGE, AiErrorKind.BUSY, AiErrorKind.NOT_AVAILABLE,
-        AiErrorKind.CLOUD_REFUSED, AiErrorKind.TIMEOUT, AiErrorKind.USER_DISABLED,
+        AiErrorKind.CLOUD_REFUSED, AiErrorKind.TIMEOUT, AiErrorKind.USER_DISABLED, AiErrorKind.UNSUPPORTED_MEDIA,
     )
     private val ACTION_NAME = Regex("[A-Za-z0-9_.]{1,200}")
 

@@ -212,8 +212,11 @@ class LinkHandler(
     }
 
     /**
-     * Serves a file for a valid one-time token (D360). The token is the whole grant, so no data class is looked at; but a bad token, or one
-     * for a call or a stay, answers as an unknown id (NotFound), and the token is used up by the first `open` from the right app whatever the
+     * Serves a file for a valid one-time token (D360). The token is the whole grant, so **no data class and no sensitivity is checked here**:
+     * which items may be read, and the rule that a `sensitive` item is read only before its first read, are decided by the caller side when it
+     * mints the token, not in `open`. This is the one place a mint bug would hand out a sensitive file, so the minting code must gate it. As
+     * defence in depth this still refuses a call or a stay (local-only) and an archived item through [shareable], since no token is ever minted
+     * for those. A bad token answers as an unknown id (NotFound), and the token is used up by the first `open` from the right app whatever the
      * outcome. A token is only ever minted while unlocked, and [store] is non-null here, so a read is served only while Engram is unlocked.
      */
     private fun openWithToken(id: String, token: String, caller: Caller, store: MemoryStore): FileResult {
