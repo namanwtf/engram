@@ -51,25 +51,28 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"
-      # the bundled English text reader (D449): its files are fetched once from their pinned links and cached, keyed by models.json, so
-      # steady-state CI does not hit the publishers again. The app has no network; the fetch runs here.
-      - name: Cache the bundled OCR model files
+      # the bundled models (D449 English reader, D450 whisper-tiny voice): fetched once from their pinned links and cached, keyed by
+      # models.json, so steady-state CI does not hit the publishers again. The app has no network; the fetch runs here.
+      - name: Cache the bundled model files
         id: ocr-cache
         uses: actions/cache@v4
         with:
           path: build/ocr-models/files
-          key: ocr-models-latin-${{ hashFiles('core/src/main/resources/io/github/namanwtf/engram/core/models/models.json') }}
-      - name: Fetch the bundled English reader (on cache miss)
+          key: bundled-models-latin-tiny-${{ hashFiles('core/src/main/resources/io/github/namanwtf/engram/core/models/models.json') }}
+      - name: Fetch the bundled English reader and voice model (on cache miss)
         if: steps.ocr-cache.outputs.cache-hit != 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -uo pipefail
-          python3 -I tools/models/fetch.py --only ocr-det-ppocrv4 --only ocr-rec-latin-ppocrv4 --only ocr-dict-latin \
+          python3 -I tools/models/fetch.py \
+            --only ocr-det-ppocrv4 --only ocr-rec-latin-ppocrv4 --only ocr-dict-latin \
+            --only speech-whisper-tiny-encoder --only speech-whisper-tiny-decoder --only speech-whisper-tiny-tokenizer --only speech-whisper-tiny-generation-config \
             --out build/ocr-models --catalog core/src/main/resources/io/github/namanwtf/engram/core/models/models.json || true
-          # the pins are re-checked by the build; here only assert the download produced the three files, so a bad run never caches
-          for id in ocr-det-ppocrv4 ocr-rec-latin-ppocrv4 ocr-dict-latin; do
-            [ -s "build/ocr-models/files/$id" ] || { echo "::error::could not fetch $id for the bundled reader"; exit 1; }
+          # the pins are re-checked by the build; here only assert the download produced each file, so a run that fetched nothing fails loud
+          for id in ocr-det-ppocrv4 ocr-rec-latin-ppocrv4 ocr-dict-latin \
+                    speech-whisper-tiny-encoder speech-whisper-tiny-decoder speech-whisper-tiny-tokenizer speech-whisper-tiny-generation-config; do
+            [ -s "build/ocr-models/files/$id" ] || { echo "::error::could not fetch $id for the bundled models"; exit 1; }
           done
       - name: Unit tests
         run: tools/ci/retry_on_download_error.sh ./gradlew --no-daemon test testDebugUnitTest --stacktrace
@@ -87,7 +90,7 @@ jobs:
           bt="$ANDROID_HOME/build-tools/37.0.0"
           python3 -I tools/ci/check_trust_asset.py --aapt2 "$bt/aapt2" --debug 'app/build/outputs/apk/debug/*.apk'
           python3 -I tools/ci/check_trust_asset.py --aapt2 "$bt/aapt2" 'app/build/outputs/apk/release/*.apk'
-      - name: The APKs carry the bundled English reader, matching the pins (D449)
+      - name: The APKs carry the bundled reader and voice model, matching the pins (D449, D450)
         run: |
           python3 -I tools/ci/check_ocr_assets.py --catalog core/src/main/resources/io/github/namanwtf/engram/core/models/models.json \
             app/build/outputs/apk/debug/*.apk app/build/outputs/apk/release/*.apk

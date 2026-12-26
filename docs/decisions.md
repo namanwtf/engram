@@ -4638,3 +4638,21 @@ This is the first slice of D448's "zero setup" for pictures.
   otherwise its own bundled reader reads the picture. English works out of the box with neither Atom nor a download.
 - A peer session argued Engram should drop its own reader and defer all reading to Atom; the owner's own instruction ("both", one-tap,
   no links) governs, so the bundle stays. Atom's one-tap "Turn on" (its 4.0.46) complements this, it does not replace it.
+
+**D450. The whisper-tiny voice model ships in the APK and is seeded on first run, so voice notes transcribe with no setup (task #33).**
+The owner asked for voice too: "engram reads the voice and record, transcribe… but again make model download easier no links or model
+configuration is needed." Same mechanism as D449, one model group further.
+- **What is bundled:** the four whisper-tiny files from `models.json` — encoder (~10.1 MB), decoder (~30.7 MB), tokenizer (~2.5 MB)
+  and generation config (~3.8 KB), ~43 MB, MIT weights. whisper-base (~82 MB, better quality, especially for Hindi) stays a hand
+  import for larger phones; whisper-tiny runs in ~2 GB of RAM, so it fits essentially every target phone.
+- **Same build + runtime path as D449.** The generalised `BundleModels` Gradle task (now parameterised by a `subdir`) copies the four
+  pinned files into `assets/models/speech/<id>.<format>` after a size + SHA-256 check against the pin; `BundledSeed` installs them on
+  first run through the same hash-checked staged import (`SpeechModels.TINY_FILES` names them). `EngramApp.seedBundledModels` seeds both
+  groups off the main thread and, when the voice model lands, arms any waiting transcription. CI/release fetch the four files alongside
+  the reader, and `check_ocr_assets.py` re-checks every shipped APK carries the pinned bytes under `assets/models/speech/`.
+- **Size.** The per-ABI split (D440) was for a lean download; the bundled models reverse part of that — every phone APK now carries all
+  the model assets (reader ~12.6 MB + voice ~43 MB ≈ 56 MB on top of the code), the explicit price the owner accepted for zero setup.
+  Keeping only tiny (not base) in the bundle holds that price down while still giving transcription out of the box.
+- The whole Whisper transcription pipeline (`VoiceTranscription`, `SpeechModels`, `LogMel`) already existed and only needed a model
+  present; this decision removes the import step, it does not add transcription. The meetings flow (record → transcribe → summarise →
+  to-dos) is task #34, still to build.

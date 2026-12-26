@@ -95,6 +95,9 @@ object SpeechModels {
     /** Used when imported. */
     val OPTIONAL_ROLES = listOf(ROLE_GENERATION_CONFIG, ROLE_DECODER_WITH_PAST)
 
+    /** The whisper-tiny files bundled into the APK (D450): every required file and the generation config (no decoder-with-past). */
+    val TINY_FILES = (REQUIRED_ROLES + ROLE_GENERATION_CONFIG).map { fileId(TINY, it) }
+
     /** whisper-base: 6 layers, 8 heads, d_model 512. About 3 GB of RAM recommended. */
     val base = WhisperConfig(modelId = BASE, layers = 6, heads = 8, minRamMb = 2_700)
     /** whisper-tiny: 4 layers, 6 heads, d_model 384. Works in about 2 GB of RAM; less accurate, especially for Hindi. */

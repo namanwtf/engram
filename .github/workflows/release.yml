@@ -61,17 +61,21 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"
 
-      # the bundled English text reader (D449): fetched from its pinned links so the published APKs read pictures with nothing to
-      # download. No cache in this key-holding job; the build re-checks every file against the pin in models.json.
-      - name: Fetch the bundled English reader
+      # the bundled models (D449 English reader, D450 whisper-tiny voice): fetched from their pinned links so the published APKs read
+      # pictures and transcribe voice with nothing to download. No cache in this key-holding job; the build re-checks every file against
+      # the pin in models.json.
+      - name: Fetch the bundled English reader and voice model
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -uo pipefail
-          python3 -I tools/models/fetch.py --only ocr-det-ppocrv4 --only ocr-rec-latin-ppocrv4 --only ocr-dict-latin \
+          python3 -I tools/models/fetch.py \
+            --only ocr-det-ppocrv4 --only ocr-rec-latin-ppocrv4 --only ocr-dict-latin \
+            --only speech-whisper-tiny-encoder --only speech-whisper-tiny-decoder --only speech-whisper-tiny-tokenizer --only speech-whisper-tiny-generation-config \
             --out build/ocr-models --catalog core/src/main/resources/io/github/namanwtf/engram/core/models/models.json || true
-          for id in ocr-det-ppocrv4 ocr-rec-latin-ppocrv4 ocr-dict-latin; do
-            [ -s "build/ocr-models/files/$id" ] || { echo "::error::could not fetch $id for the bundled reader"; exit 1; }
+          for id in ocr-det-ppocrv4 ocr-rec-latin-ppocrv4 ocr-dict-latin \
+                    speech-whisper-tiny-encoder speech-whisper-tiny-decoder speech-whisper-tiny-tokenizer speech-whisper-tiny-generation-config; do
+            [ -s "build/ocr-models/files/$id" ] || { echo "::error::could not fetch $id for the bundled models"; exit 1; }
           done
 
       - name: Version
@@ -198,7 +202,7 @@ jobs:
           done
           [ "$(ls "$out"/*.apk | wc -l)" = 4 ] || { echo "::error::expected exactly four release APKs"; exit 1; }
           # each APK: no INTERNET, no network classes, no trackers, only the expected exported components, the pinned trust list,
-          # and the bundled English reader matching the pins (D449)
+          # and the bundled English reader and voice model matching the pins (D449, D450)
           for f in "$out"/*.apk; do
             python3 -I tools/ci/manifest_check.py --aapt2 "$bt/aapt2" "$f"
             python3 -I tools/ci/check_trust_asset.py --aapt2 "$bt/aapt2" "$f"

@@ -12,13 +12,15 @@ SPECS = {
     "ocr-det-ppocrv4": {"format": "onnx", "sizeBytes": 100, "sha256": "aa" * 32},
     "ocr-rec-latin-ppocrv4": {"format": "onnx", "sizeBytes": 200, "sha256": "bb" * 32},
     "ocr-dict-latin": {"format": "text", "sizeBytes": 10, "sha256": "cc" * 32},
+    "speech-whisper-tiny-encoder": {"format": "onnx", "sizeBytes": 300, "sha256": "dd" * 32},
     "ocr-unpinned": {"format": "onnx", "sizeBytes": None, "sha256": None},
 }
-IDS = ["ocr-det-ppocrv4", "ocr-rec-latin-ppocrv4", "ocr-dict-latin"]
+IDS = ["ocr-det-ppocrv4", "ocr-rec-latin-ppocrv4", "ocr-dict-latin", "speech-whisper-tiny-encoder"]
 GOOD = {
     "assets/models/ocr/ocr-det-ppocrv4.onnx": (100, "aa" * 32),
     "assets/models/ocr/ocr-rec-latin-ppocrv4.onnx": (200, "bb" * 32),
     "assets/models/ocr/ocr-dict-latin.text": (10, "cc" * 32),
+    "assets/models/speech/speech-whisper-tiny-encoder.onnx": (300, "dd" * 32),
 }
 
 
@@ -31,6 +33,15 @@ def problems(entries, ids=IDS, specs=SPECS):
 class Tests(unittest.TestCase):
     def test_all_present_and_pinned_passes(self):
         self.assertEqual(problems(GOOD), [])
+
+    def test_speech_asset_uses_the_speech_subdir(self):
+        self.assertEqual(coa.asset_name("speech-whisper-tiny-encoder", "onnx"), "assets/models/speech/speech-whisper-tiny-encoder.onnx")
+        self.assertEqual(coa.asset_name("ocr-det-ppocrv4", "onnx"), "assets/models/ocr/ocr-det-ppocrv4.onnx")
+
+    def test_a_missing_speech_asset_is_caught(self):
+        e = dict(GOOD)
+        del e["assets/models/speech/speech-whisper-tiny-encoder.onnx"]
+        self.assertTrue(any("missing" in p and "speech-whisper-tiny-encoder" in p for p in problems(e)), problems(e))
 
     def test_a_missing_asset_is_caught(self):
         e = dict(GOOD)

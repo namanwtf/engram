@@ -17,7 +17,12 @@ PP-OCRv5 recogniser and its dictionary (`ocr-det-ppocrv4`, `ocr-rec-latin-ppocrv
 APK so pictures read with nothing to download. The build still never reaches the network from the app: a Gradle task copies the three
 pinned files into `assets/models/ocr/` after checking each against this table, CI fetches them with `tools/models/fetch.py` and
 `tools/ci/check_ocr_assets.py` re-checks the shipped APKs, and the app seeds them on first run through the same hash-checked import.
-Other scripts (Devanagari, Whisper for voice) stay a hand import.
+Other scripts (Devanagari) stay a hand import.
+
+**Bundled voice model (D450).** The same for voice: the four **whisper-tiny** files (encoder, decoder, tokenizer, generation config;
+~43 MB) ship under `assets/models/speech/` and are seeded on first run, so voice notes transcribe with nothing to import. whisper-base
+stays a hand import for its better quality on larger phones. The path is identical — the generalised `BundleModels` Gradle task
+verifies each file against this table, CI fetches them with the reader, and the app installs them through the same hash-checked import.
 
 | Purpose | Model | Licence | Source | In the import |
 | --- | --- | --- | --- | --- |

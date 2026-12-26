@@ -115,23 +115,33 @@ class EngramApp : Application() {
     }
 
     /**
-     * Installs the bundled English text reader on first run (D449): the detector, the Latin recogniser and its dictionary, read from the
-     * app's own assets and checked against the pins compiled in, so pictures read on this phone with nothing to download. A build made
+     * Installs the bundled models on first run: the English text reader (D449 — detector, Latin recogniser, dictionary) and the
+     * whisper-tiny voice model (D450 — encoder, decoder, tokenizer, generation config), read from the app's own assets and checked
+     * against the pins compiled in, so pictures read and voice notes transcribe on this phone with nothing to download. A build made
      * without the model files (a local build, where the files are not fetched) carries no such assets, and this does nothing. Off the
-     * main thread (it hashes a few megabytes); when it installs something, the charging reader is armed so waiting pictures get read.
+     * main thread (it hashes tens of megabytes); when it installs the reader the charging OCR job is armed so waiting pictures get read,
+     * and when it installs the voice model any waiting transcription is armed.
      */
     private fun seedBundledModels() {
-        val ids = listOf(
-            ModelPacks.OCR_DETECTOR,
-            ModelPacks.recognizerId(io.github.namanwtf.engram.core.ocr.OcrScript.LATIN),
-            ModelPacks.dictionaryId(io.github.namanwtf.engram.core.ocr.OcrScript.LATIN),
-        )
-        val seeded = io.github.namanwtf.engram.core.models.BundledSeed.seed(models.inventory, models.catalog, ids) { id ->
-            val spec = models.spec(id) ?: return@seed null
-            runCatching { assets.open("models/ocr/$id.${spec.format}") }.getOrNull()
-        }
-        if (seeded.isNotEmpty()) runCatching { io.github.namanwtf.engram.ocr.OcrJobService.schedule(this) }
+        seedGroup(
+            "ocr",
+            listOf(
+                ModelPacks.OCR_DETECTOR,
+                ModelPacks.recognizerId(io.github.namanwtf.engram.core.ocr.OcrScript.LATIN),
+                ModelPacks.dictionaryId(io.github.namanwtf.engram.core.ocr.OcrScript.LATIN),
+            ),
+        ).ifNotEmpty { runCatching { io.github.namanwtf.engram.ocr.OcrJobService.schedule(this) } }
+        seedGroup("speech", io.github.namanwtf.engram.core.voice.SpeechModels.TINY_FILES)
+            .ifNotEmpty { runCatching { armTranscription() } }
     }
+
+    private fun seedGroup(subdir: String, ids: List<String>): List<String> =
+        io.github.namanwtf.engram.core.models.BundledSeed.seed(models.inventory, models.catalog, ids) { id ->
+            val spec = models.spec(id) ?: return@seed null
+            runCatching { assets.open("models/$subdir/$id.${spec.format}") }.getOrNull()
+        }
+
+    private inline fun List<String>.ifNotEmpty(block: () -> Unit) { if (isNotEmpty()) block() }
 
     private fun armTranscription() {
         val s = vault.session ?: return
