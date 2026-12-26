@@ -1,9 +1,9 @@
 {
-  "_comment": "The pinned allowlist of Cosmos Link v1 callers. A caller is trusted only if its package name AND the SHA-256 of its signing certificate match. Fingerprints come from environment variables at build time (the repository variables of the same name); an app whose variable is empty never matches. Apps not listed here can still ask the user for approval per data class. A debug build also trusts itself (BuildConfig.DEBUG_TRUST); that is not in this file and is compiled out of release builds.",
+  "_comment": "The pinned allowlist of Cosmos Link v1 callers. A caller is trusted only if its package name AND the SHA-256 of its signing certificate match. An app may carry a committed `cert` here: the public SHA-256 of its signing certificate (not a secret; anyone can read it from the app's APK), so the suite trusts its siblings out of the box. A repository variable of the same name as `certVar`, when set at build time, overrides the committed `cert`; when the variable is empty the committed `cert` is used, and an app with neither never matches. Apps not listed here can still ask the user for approval per data class. A debug build also trusts itself (BuildConfig.DEBUG_TRUST); that is not in this file and is compiled out of release builds.",
   "v": 1,
   "apps": [
     { "name": "valence", "package": "io.github.namanwtf.valence", "certVar": "VALENCE_CERT_SHA256", "classes": ["memory.read.general", "memory.read.personal", "memory.write", "cards"] },
-    { "name": "atom",    "package": "io.github.namanwtf.atom",    "certVar": "ATOM_CERT_SHA256",    "classes": ["memory.read.general", "memory.read.personal", "memory.write", "cards"] },
+    { "name": "atom",    "package": "io.github.namanwtf.atom",    "certVar": "ATOM_CERT_SHA256",    "cert": "d2b83bec14ad2b0ee6a01885461a0a9dbd78a4b3d374d292714de863b47a4578", "classes": ["memory.read.general", "memory.read.personal", "memory.write", "cards"] },
     { "name": "orbit",   "package": "org.orbitmaps.app",   "certVar": "ORBIT_CERT_SHA256",   "classes": ["memory.read.general", "memory.write"] },
     { "name": "kaon",    "package": "io.github.namanwtf.kaon",    "certVar": "KAON_CERT_SHA256",    "classes": ["memory.write"] }
   ]

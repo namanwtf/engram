@@ -4569,3 +4569,23 @@ no permissions) with the same numbers as Atom (24 dp radius, no noise, tint and 
   now closed: a Home person is one button that says the person's name (not just their initial) and fills a 48 dp touch target around the
   42 dp circle; a Home to-do's status dot says "Done" or "To do", since the strike-through and colour are visual only; and the glass
   hairline is one `dp`, not one physical pixel, so it matches the app's other dividers on a hi-DPI screen.
+
+## 2026-12-26 (Atom trusted out of the box)
+
+**D447. Engram ships trusting its sibling Atom by pinning Atom's public signing fingerprint in the committed config.** A person
+reported that Engram showed "This copy of Engram cannot check Atom's signature, so it will not use Atom," with every note left
+waiting and none summarised. The cause was not a bug but a gap: Engram only uses Atom when Atom's package **and** the SHA-256 of its
+signing certificate match a pin built into Engram, and that pin came only from the build-time repository variable `ATOM_CERT_SHA256`.
+That variable was empty, so Engram pinned nothing for Atom, [AiClient.verify] returned `UNVERIFIED`, and — because `UNVERIFIED` stops
+the whole digest batch (`DigestWork.STOPS_BATCH`) — no note was ever sent. Fail-closed is right; being silently empty is the footgun.
+- **The fix: a committed public fingerprint.** `config/cosmos-trust.json` may now carry an app's `cert`, the public SHA-256 of its
+  signing certificate (not a secret — anyone can read it from the app's APK, and Atom's own release workflow already hardcodes it).
+  The build (`ResolveTrust`) uses the repository variable when it is set and falls back to the committed `cert` when it is empty; an
+  app with neither still matches nothing. So the suite trusts its real siblings out of the box, a builder can still override with a
+  variable, and the strict package-and-certificate check is unchanged.
+- **Atom's fingerprint.** `d2b83bec14ad2b0ee6a01885461a0a9dbd78a4b3d374d292714de863b47a4578`, taken from Atom's release workflow
+  (`EXPECTED_CERT_SHA256`, the `Signer #1 certificate SHA-256 digest` that `apksigner` prints), the exact value Engram computes in
+  `CallerIdentity`. Only Atom is committed for now; Valence, Orbit and Kaon keep their variable-only pins until their fingerprints are
+  added the same way.
+- **Reaching the phone.** The pin is baked in at build time, so an installed copy only starts trusting Atom after a new Engram
+  release built from this change (a signed update over the existing install, no data lost).

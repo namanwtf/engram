@@ -17,8 +17,10 @@ if (x86Only) layout.buildDirectory.set(layout.projectDirectory.dir("build/x86_64
 
 // config/cosmos-trust.json with the certificate fingerprints filled in from the environment (the repository variables ENGRAM_CERT_SHA256,
 // VALENCE_CERT_SHA256 and so on). The result is an asset of the app: the one place the provider reads its allowlist from.
-// A variable is empty (the app never matches), or holds one SHA-256 fingerprint, or two for a key rotation (separated by a comma or
-// spaces; colons inside a fingerprint are fine). Anything else fails the build: a typo must not silently pin nothing, or the wrong thing.
+// A variable is empty, or holds one SHA-256 fingerprint, or two for a key rotation (separated by a comma or spaces; colons inside a
+// fingerprint are fine). Anything else fails the build: a typo must not silently pin nothing, or the wrong thing. When a variable is
+// empty, the app's committed `cert` in config/cosmos-trust.json (its public signing fingerprint) is used instead; an app with neither
+// never matches. So the variable overrides the committed fingerprint, and the suite trusts its siblings out of the box without one.
 abstract class ResolveTrust : DefaultTask() {
     @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val config: RegularFileProperty
     @get:Input abstract val fingerprints: MapProperty<String, String>
@@ -43,7 +45,10 @@ abstract class ResolveTrust : DefaultTask() {
         val apps = (root["apps"] as List<*>).map { a ->
             a as Map<*, *>
             val variable = a["certVar"] as String
-            linkedMapOf("name" to a["name"], "package" to a["package"], "certs" to parse(variable, fingerprints.get()[variable].orEmpty()), "classes" to a["classes"])
+            // the repository variable overrides; when it is empty, the committed public fingerprint (`cert`) is used, so the suite trusts
+            // its siblings out of the box. An app with neither matches nothing.
+            val raw = fingerprints.get()[variable].orEmpty().ifBlank { (a["cert"] as? String).orEmpty() }
+            linkedMapOf("name" to a["name"], "package" to a["package"], "certs" to parse(variable, raw), "classes" to a["classes"])
         }
         val out = outDir.get().asFile.resolve("cosmos-trust.json")
         out.parentFile.mkdirs()
