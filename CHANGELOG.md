@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.3 — 2026-12-26
+
+- Reading text in pictures now works the moment you install Engram — nothing to download, no links, no setup. The English reader
+  is built into the app and switched on the first time you open it, so a screenshot or photo gives up its text straight away. For
+  other scripts you can still import a reader, and when you use Atom's AI it can read pictures too.
+- Turning voice notes into text works out of the box the same way. Engram carries a compact speech model (Whisper tiny) inside
+  the app and sets it up on first run, so your recordings are transcribed on this phone with nothing to install. A larger, more
+  accurate model stays an optional import for bigger phones.
+- Because these models travel inside the app, the download is larger than before — the price of needing no setup. Engram still
+  has no internet permission and never downloads anything itself; everything runs on your phone.
+
 ## 0.7.2 — 2026-12-26
 
 - Engram now works with Atom out of the box. It had been refusing to use Atom — “This copy of Engram cannot check Atom’s

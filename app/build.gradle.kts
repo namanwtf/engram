@@ -9,8 +9,8 @@ plugins {
 
 // Version: bump versionName (and the code with it) in the pull request that should produce a new release (the release
 // workflow, once it exists, publishes a GitHub Release when no tag v<versionName> exists yet).
-val engramVersionName = "0.7.2"
-val engramVersionCode = 702
+val engramVersionName = "0.7.3"
+val engramVersionCode = 703
 
 // `-Pengram.x86_64=true`: the release build for x86_64 emulators only (D442), for the other Cosmos apps' end-to-end tests, never for a
 // phone. Its own build directory (app/build/x86_64), so the phone APKs of a normal build are neither rebuilt nor touched, and it makes
