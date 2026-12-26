@@ -110,7 +110,7 @@ fun Modifier.glassBar(state: HazeState, edge: GlassEdge): Modifier {
     }
     return body.drawBehind {
         val y = if (edge == GlassEdge.Top) size.height else 0f
-        drawLine(hairline, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
+        drawLine(hairline, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
     }
 }
 

@@ -14,6 +14,9 @@
     <string name="home_card_on_this_day">On this day</string>
 
     <string name="home_people_open">See all people</string>
+    <string name="home_person_open">See their notes</string>
+    <string name="home_todo_state_done">Done</string>
+    <string name="home_todo_state_open">To do</string>
     <string name="home_recent_open">See all notes</string>
     <string name="home_todo_open">Open this note</string>
     <!-- The small tag on a to-do that another app or Atom sent, e.g. "from Atom". -->

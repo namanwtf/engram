@@ -4565,3 +4565,7 @@ no permissions) with the same numbers as Atom (24 dp radius, no noise, tint and 
 - **A switch to turn it off.** Blur is on by default (as in Atom) and already turns off in battery saver; a "Translucent bars" switch
   in Settings ▸ More ▸ Appearance turns the blur off by hand (`AppearanceStore`, `AppPrefs.translucentBlur`). Off, the bars stay the
   plain translucent tint. The on-its-own guards (battery saver, Android 11 or older, low-RAM) still apply over the top.
+- **TalkBack reads what the eye reads.** An independent review of the restyle found three screen-reader gaps that the new look had made,
+  now closed: a Home person is one button that says the person's name (not just their initial) and fills a 48 dp touch target around the
+  42 dp circle; a Home to-do's status dot says "Done" or "To do", since the strike-through and colour are visual only; and the glass
+  hairline is one `dp`, not one physical pixel, so it matches the app's other dividers on a hi-DPI screen.

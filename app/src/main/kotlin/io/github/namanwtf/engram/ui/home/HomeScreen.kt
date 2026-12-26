@@ -30,6 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -172,11 +174,17 @@ private fun PeopleGroup(data: HomeData, actions: HomeActions) {
 @Composable
 private fun Avatar(name: String, onClick: () -> Unit) {
     val colors = MiuixTheme.colorScheme
+    // a 48 dp touch target (Spacing.minTouch) around a 42 dp circle; the whole node is one TalkBack button that says the person's name
     Box(
-        Modifier.size(42.dp).clip(CircleShape).background(colors.secondaryContainer)
-            .clickable(onClickLabel = name, onClick = onClick),
+        Modifier.size(Spacing.minTouch).clip(CircleShape)
+            .clickable(onClickLabel = stringResource(R.string.home_person_open), onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = name },
         contentAlignment = Alignment.Center,
-    ) { Text(initialOf(name), color = colors.primary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+    ) {
+        Box(Modifier.size(42.dp).clip(CircleShape).background(colors.secondaryContainer), contentAlignment = Alignment.Center) {
+            Text(initialOf(name), color = colors.primary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
 }
 
 @Composable
@@ -203,13 +211,18 @@ private fun TodosGroup(data: HomeData, actions: HomeActions) {
     }
 }
 
-/** The to-do circle on Home: a status mark only (open = ring, done = filled tick), never a tick path — the row opens the note (D445). */
+/**
+ * The to-do circle on Home: a status mark only (open = ring, done = filled tick), never a tick path — the row opens the note (D445). It
+ * says "Done" or "To do" to TalkBack, since the strike-through and colour are visual only.
+ */
 @Composable
 private fun TaskDot(done: Boolean) {
     val colors = MiuixTheme.colorScheme
-    if (done) Box(Modifier.size(22.dp).clip(CircleShape).background(colors.primary), contentAlignment = Alignment.Center) {
+    val state = stringResource(if (done) R.string.home_todo_state_done else R.string.home_todo_state_open)
+    val mark = Modifier.semantics { contentDescription = state }
+    if (done) Box(mark.size(22.dp).clip(CircleShape).background(colors.primary), contentAlignment = Alignment.Center) {
         Icon(Icons.Outlined.Check, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(16.dp))
-    } else Box(Modifier.size(22.dp).border(1.5.dp, colors.onSurfaceVariantSummary, CircleShape))
+    } else Box(mark.size(22.dp).border(1.5.dp, colors.onSurfaceVariantSummary, CircleShape))
 }
 
 @Composable
