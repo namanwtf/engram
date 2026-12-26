@@ -1,3 +1,6 @@
+import java.io.File
+import java.security.MessageDigest
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -56,6 +59,62 @@ abstract class ResolveTrust : DefaultTask() {
         val out = outDir.get().asFile.resolve("cosmos-trust.json")
         out.parentFile.mkdirs()
         out.writeText(groovy.json.JsonOutput.toJson(linkedMapOf("v" to 1, "apps" to apps)))
+    }
+}
+
+// The English text reader bundled into the APK (D449), so pictures read on a fresh phone with nothing to download. It copies the model
+// files for [ids] from the directory -Pengram.ocrModelsDir points at (one file per id, named by its id, as tools/models/fetch.py writes
+// them) into the app's assets under models/ocr/<id>.<format>, after checking each file's size and SHA-256 against the pin in models.json
+// — the same pin the app checks again when it installs the file, so only the pinned bytes can ride along. The app never downloads these
+// (it has no INTERNET permission); the fetch runs on CI. With -Pengram.requireModels=true (release and CI builds) a missing file fails
+// the build; without it (a local build) the file is skipped and the APK ships without the bundled reader, which is a build-time choice,
+// not a runtime one: the app then falls back to Atom or a hand import exactly as before.
+abstract class BundleOcrModels : DefaultTask() {
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val catalog: RegularFileProperty
+    @get:Input abstract val ids: ListProperty<String>
+    @get:Input @get:Optional abstract val filesDir: Property<String>
+    @get:Input abstract val required: Property<Boolean>
+    @get:OutputDirectory abstract val outDir: DirectoryProperty
+
+    @TaskAction fun run() {
+        val outModels = outDir.get().asFile.resolve("models/ocr")
+        outModels.deleteRecursively()
+        outModels.mkdirs()
+        val root = groovy.json.JsonSlurper().parse(catalog.get().asFile) as Map<*, *>
+        val specs = (root["models"] as List<*>).associate { m -> (m as Map<*, *>)["id"] as String to m }
+        val dir = filesDir.orNull?.takeIf { it.isNotBlank() }?.let { File(it) }
+        val missing = ArrayList<String>()
+        for (id in ids.get()) {
+            val spec = specs[id] as? Map<*, *> ?: throw GradleException("bundleOcrModels: $id is not in models.json")
+            val sha = spec["sha256"] as? String
+            val size = (spec["sizeBytes"] as? Number)?.toLong()
+            val format = spec["format"] as String
+            if (sha == null || size == null) throw GradleException("bundleOcrModels: $id is not pinned yet (no sha256/sizeBytes); pin it before bundling")
+            val src = dir?.resolve(id)?.takeIf { it.isFile }
+            if (src == null) { missing += id; continue }
+            if (src.length() != size) throw GradleException("bundleOcrModels: $id is ${src.length()} bytes, the pin says $size")
+            val got = sha256(src)
+            if (got != sha) throw GradleException("bundleOcrModels: $id hash $got does not match the pin $sha")
+            src.copyTo(outModels.resolve("$id.$format"), overwrite = true)
+            logger.lifecycle("bundleOcrModels: bundled $id ($size bytes)")
+        }
+        if (missing.isNotEmpty()) {
+            val where = dir?.toString() ?: "(no -Pengram.ocrModelsDir)"
+            if (required.get()) {
+                throw GradleException(
+                    "bundleOcrModels: no files for ${missing.joinToString()} in $where — a release build must carry the English reader. " +
+                        "Run: python3 -I tools/models/fetch.py --only ${ids.get().joinToString(",")} --out <dir> --catalog ${catalog.get().asFile} " +
+                        "then build with -Pengram.ocrModelsDir=<dir>/files -Pengram.requireModels=true",
+                )
+            }
+            logger.warn("bundleOcrModels: no files for ${missing.joinToString()} in $where — building without the bundled reader (pictures need Atom or a hand import)")
+        }
+    }
+
+    private fun sha256(f: File): String {
+        val d = MessageDigest.getInstance("SHA-256")
+        f.inputStream().use { s -> val buf = ByteArray(1 shl 16); while (true) { val n = s.read(buf); if (n < 0) break; d.update(buf, 0, n) } }
+        return d.digest().joinToString("") { b -> "%02x".format(b.toInt() and 0xff) }
     }
 }
 
@@ -192,8 +251,11 @@ android {
 }
 
 androidComponents {
+    val ocrModelsDir = providers.gradleProperty("engram.ocrModelsDir").orNull
+    val requireModels = providers.gradleProperty("engram.requireModels").orNull == "true"
     onVariants { variant ->
-        val resolve = tasks.register<ResolveTrust>("resolveTrust${variant.name.replaceFirstChar { it.uppercase() }}") {
+        val cap = variant.name.replaceFirstChar { it.uppercase() }
+        val resolve = tasks.register<ResolveTrust>("resolveTrust$cap") {
             config.set(rootProject.layout.projectDirectory.file("config/cosmos-trust.json"))
             fingerprints.set(
                 listOf("ENGRAM_CERT_SHA256", "VALENCE_CERT_SHA256", "ATOM_CERT_SHA256", "ORBIT_CERT_SHA256", "KAON_CERT_SHA256")
@@ -202,6 +264,16 @@ androidComponents {
             outDir.set(layout.buildDirectory.dir("generated/trust/${variant.name}"))
         }
         variant.sources.assets?.addGeneratedSourceDirectory(resolve, ResolveTrust::outDir)
+
+        // the bundled English text reader (D449): the Latin detector, recogniser and dictionary
+        val bundleOcr = tasks.register<BundleOcrModels>("bundleOcrModels$cap") {
+            catalog.set(rootProject.layout.projectDirectory.file("core/src/main/resources/io/github/namanwtf/engram/core/models/models.json"))
+            ids.set(listOf("ocr-det-ppocrv4", "ocr-rec-latin-ppocrv4", "ocr-dict-latin"))
+            ocrModelsDir?.let { filesDir.set(it) }
+            required.set(requireModels)
+            outDir.set(layout.buildDirectory.dir("generated/ocrmodels/${variant.name}"))
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(bundleOcr, BundleOcrModels::outDir)
     }
 }
 

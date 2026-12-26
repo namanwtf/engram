@@ -12,6 +12,13 @@ against the publisher. Importing the right file needs no typed confirmation; any
 workflow read every word of the three fixture screenshots and ran both Whisper models to the end on an x86_64 emulator (see
 "Pinning and verifying"); nothing has yet been run on a phone (see "What is not verified").
 
+**Bundled English reader (D449).** One exception to "models are imported": the English OCR set — the PP-OCRv4 detector, the English
+PP-OCRv5 recogniser and its dictionary (`ocr-det-ppocrv4`, `ocr-rec-latin-ppocrv4`, `ocr-dict-latin`, ~12.6 MB) — ships inside the
+APK so pictures read with nothing to download. The build still never reaches the network from the app: a Gradle task copies the three
+pinned files into `assets/models/ocr/` after checking each against this table, CI fetches them with `tools/models/fetch.py` and
+`tools/ci/check_ocr_assets.py` re-checks the shipped APKs, and the app seeds them on first run through the same hash-checked import.
+Other scripts (Devanagari, Whisper for voice) stay a hand import.
+
 | Purpose | Model | Licence | Source | In the import |
 | --- | --- | --- | --- | --- |
 | OCR | PP-OCRv4 detection (RapidOCR's ONNX conversion) + PP-OCRv5 Latin and Devanagari recognition (PaddlePaddle's ONNX exports), with their character lists | Apache-2.0 | huggingface.co/SWHL/RapidOCR, huggingface.co/PaddlePaddle, github.com/PaddlePaddle/PaddleOCR | yes, pinned (table below) |

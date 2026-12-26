@@ -150,7 +150,7 @@ private fun summariesLine(c: DigestCounts): String {
     ).joinToString(" · ")
 }
 
-/** Text in pictures, read by Engram on this phone until Atom can (D374): ready, or what stops it. */
+/** Text in pictures, read by Engram's own bundled English reader on this phone (D449), or by Atom when you use its AI: ready, or what stops it. */
 @Composable
 private fun picturesLine(s: ModelsState): Pair<String, Color?> {
     val error = MiuixTheme.colorScheme.error

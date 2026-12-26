@@ -99,9 +99,11 @@ class EngramApp : Application() {
                 }
             }
         }
-        // leftovers of a model import that a crash cut off (nothing else is importing this early in the process), then a first look at
-        // models never opened (each under the shared model lock, behind any run already going)
+        // the English text reader ships in the APK (D449): put its files in place on first run, so pictures read with nothing to import.
+        // Then the leftovers of a model import that a crash cut off (nothing else is importing this early in the process), then a first
+        // look at models never opened (each under the shared model lock, behind any run already going)
         Thread({
+            runCatching { seedBundledModels() }
             runCatching { models.inventory.cleanUp() }
             runCatching { io.github.namanwtf.engram.ocr.OcrRunner.probeNew(this, onDemand = false) }
             runCatching { VoiceTranscription.probeNew(this, onDemand = false) }
@@ -110,6 +112,25 @@ class EngramApp : Application() {
         ContextCompat.registerReceiver(this, object : BroadcastReceiver() {
             override fun onReceive(c: Context?, i: Intent?) { if (prefs.lockOnScreenOff) vault.lock() }
         }, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
+    /**
+     * Installs the bundled English text reader on first run (D449): the detector, the Latin recogniser and its dictionary, read from the
+     * app's own assets and checked against the pins compiled in, so pictures read on this phone with nothing to download. A build made
+     * without the model files (a local build, where the files are not fetched) carries no such assets, and this does nothing. Off the
+     * main thread (it hashes a few megabytes); when it installs something, the charging reader is armed so waiting pictures get read.
+     */
+    private fun seedBundledModels() {
+        val ids = listOf(
+            ModelPacks.OCR_DETECTOR,
+            ModelPacks.recognizerId(io.github.namanwtf.engram.core.ocr.OcrScript.LATIN),
+            ModelPacks.dictionaryId(io.github.namanwtf.engram.core.ocr.OcrScript.LATIN),
+        )
+        val seeded = io.github.namanwtf.engram.core.models.BundledSeed.seed(models.inventory, models.catalog, ids) { id ->
+            val spec = models.spec(id) ?: return@seed null
+            runCatching { assets.open("models/ocr/$id.${spec.format}") }.getOrNull()
+        }
+        if (seeded.isNotEmpty()) runCatching { io.github.namanwtf.engram.ocr.OcrJobService.schedule(this) }
     }
 
     private fun armTranscription() {

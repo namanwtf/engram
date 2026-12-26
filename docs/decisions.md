@@ -4616,3 +4616,25 @@ addendum §2.5 and the base `open(uri)` §3. What this decides:
   CI/release build time, seeded on first run). The APK grows (English reader ~13 MB, Whisper tiny ~43 MB); the owner accepted the
   size for zero setup. The bundling, and the in-app voice recorder → transcribe → summarise → to-dos "meetings" flow, land in later
   slices (tasks #31, #33, #34); this decision is the contract + server-side token enforcement + the Atom caller.
+
+**D449. The English text reader ships in the APK and is seeded on first run, so pictures read with nothing to download (task #31).**
+This is the first slice of D448's "zero setup" for pictures.
+- **What is bundled:** the Latin set from `models.json` — the PP-OCRv4 detector (`ocr-det-ppocrv4`, ~4.7 MB), the English PP-OCRv5
+  recogniser (`ocr-rec-latin-ppocrv4`, ~7.8 MB) and its dictionary (`ocr-dict-latin`, ~1.4 KB), all Apache-2.0. ~12.6 MB, inside every
+  phone APK and the x86_64 one. Hindi/Devanagari and any later script are still a hand import (not bundled, to keep the size down).
+- **Build time, not run time.** The app has no INTERNET permission and never downloads a model. A Gradle task (`BundleOcrModels`,
+  alongside `ResolveTrust`) copies the three files — fetched on CI by `tools/models/fetch.py --only …` from their pinned links and
+  cached by `models.json` hash — into the APK's `assets/models/ocr/<id>.<format>`, after checking each file's size and SHA-256 against
+  the pin. `-Pengram.requireModels=true` (CI and release) fails the build if a file is missing or off its pin; a local build without
+  `-Pengram.ocrModelsDir` just ships without the bundle (a build-time choice, not a runtime one). `tools/ci/check_ocr_assets.py`
+  re-checks the shipped APKs carry the pinned bytes, so a packaging regression can never publish a missing or wrong reader.
+- **First run.** `BundledSeed.seed` (core) installs each bundled file through the ordinary staged import — the same size-and-hash check
+  against the pin, so only the pinned bytes are trusted, and a pinned file needs no confirmation. `EngramApp` runs it off the main
+  thread at start, before the usual model clean-up and probe; it is a no-op once installed, or on a build that carries no bundle.
+  With the dictionary present, OCR reads **Ready** at once (the class-count check waits for the first run), so pictures read with no
+  import and no probe step. The files live in `noBackupFilesDir/models` like an imported model: public, never in a backup, removed by
+  "delete the vault", re-seeded on the next start.
+- **Both readers, as the owner chose.** When "Use Atom's AI" is on and Atom offers on-device `read_text` (D448), Engram asks Atom;
+  otherwise its own bundled reader reads the picture. English works out of the box with neither Atom nor a download.
+- A peer session argued Engram should drop its own reader and defer all reading to Atom; the owner's own instruction ("both", one-tap,
+  no links) governs, so the bundle stays. Atom's one-tap "Turn on" (its 4.0.46) complements this, it does not replace it.

@@ -61,6 +61,19 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"
 
+      # the bundled English text reader (D449): fetched from its pinned links so the published APKs read pictures with nothing to
+      # download. No cache in this key-holding job; the build re-checks every file against the pin in models.json.
+      - name: Fetch the bundled English reader
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          python3 -I tools/models/fetch.py --only ocr-det-ppocrv4 --only ocr-rec-latin-ppocrv4 --only ocr-dict-latin \
+            --out build/ocr-models --catalog core/src/main/resources/io/github/namanwtf/engram/core/models/models.json || true
+          for id in ocr-det-ppocrv4 ocr-rec-latin-ppocrv4 ocr-dict-latin; do
+            [ -s "build/ocr-models/files/$id" ] || { echo "::error::could not fetch $id for the bundled reader"; exit 1; }
+          done
+
       - name: Version
         id: version
         run: |
@@ -133,9 +146,10 @@ jobs:
         run: |
           set -euo pipefail
           export ENGRAM_RELEASE_KEYSTORE_FILE="$RUNNER_TEMP/engram-release.p12"
-          tools/ci/retry_on_download_error.sh ./gradlew --no-daemon :app:assembleRelease --stacktrace
+          models="-Pengram.ocrModelsDir=build/ocr-models/files -Pengram.requireModels=true"
+          tools/ci/retry_on_download_error.sh ./gradlew --no-daemon :app:assembleRelease $models --stacktrace
           # the x86_64 emulator APK (D442): its own build in app/build/x86_64, so the phone APKs above are not touched
-          tools/ci/retry_on_download_error.sh ./gradlew --no-daemon :app:assembleRelease -Pengram.x86_64=true --stacktrace
+          tools/ci/retry_on_download_error.sh ./gradlew --no-daemon :app:assembleRelease -Pengram.x86_64=true $models --stacktrace
 
       - name: Remove the keystore
         if: always()
@@ -183,10 +197,12 @@ jobs:
             [ -f "$out/$dest" ] || { echo "::error::$dest was not built"; exit 1; }
           done
           [ "$(ls "$out"/*.apk | wc -l)" = 4 ] || { echo "::error::expected exactly four release APKs"; exit 1; }
-          # each APK: no INTERNET, no network classes, no trackers, only the expected exported components, the pinned trust list
+          # each APK: no INTERNET, no network classes, no trackers, only the expected exported components, the pinned trust list,
+          # and the bundled English reader matching the pins (D449)
           for f in "$out"/*.apk; do
             python3 -I tools/ci/manifest_check.py --aapt2 "$bt/aapt2" "$f"
             python3 -I tools/ci/check_trust_asset.py --aapt2 "$bt/aapt2" "$f"
+            python3 -I tools/ci/check_ocr_assets.py --catalog core/src/main/resources/io/github/namanwtf/engram/core/models/models.json "$f"
           done
           (cd "$out" && sha256sum -- *.apk > SHA256SUMS.txt)
           cat "$out/SHA256SUMS.txt"
@@ -216,7 +232,7 @@ jobs:
           WHY: ${{ steps.key.outputs.why }}
         run: |
           set -euo pipefail
-          tools/ci/retry_on_download_error.sh ./gradlew --no-daemon :app:assembleDebug --stacktrace
+          tools/ci/retry_on_download_error.sh ./gradlew --no-daemon :app:assembleDebug -Pengram.ocrModelsDir=build/ocr-models/files -Pengram.requireModels=true --stacktrace
           mkdir -p "$RUNNER_TEMP/debug-dist"
           cp app/build/outputs/apk/debug/app-universal-debug.apk "$RUNNER_TEMP/debug-dist/engram-DEBUG-TEST-BUILD-not-a-release.apk"
           {

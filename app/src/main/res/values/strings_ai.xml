@@ -52,7 +52,7 @@
     <string name="reading_import_again">Off: a file needs importing again</string>
     <string name="reading_not_on_phone">Not available on this phone</string>
     <string name="reading_files">Reading files</string>
-    <string name="reading_files_body">Engram has no internet, so it reads with files you import. Atom can’t read pictures or voice for other apps yet.</string>
+    <string name="reading_files_body">Engram reads English on this phone with nothing to set up, and has no internet. Import a reader to add another language. Atom can read pictures too when you use its AI.</string>
 
     <!-- Ask, Draft reply, Summarize -->
     <string name="ai_asking">Asking Atom…</string>
