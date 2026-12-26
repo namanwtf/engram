@@ -26,14 +26,19 @@ import io.github.namanwtf.engram.core.store.MemoryStore
  * item's facts and to write the text, never while the Link call runs, so this is safe to call off the main thread and from a job.
  */
 object AtomReader {
-    /** How long a single picture's read may take, and how long its token stays good (a little longer, to cover the open call). */
+    /** How long a single picture's read may take. */
     private const val READ_DEADLINE_MS = 30_000L
-    private const val TOKEN_TTL_MS = READ_DEADLINE_MS + 10_000L
+    /** How long a minted token stays good: the read deadline plus the small margin Engram itself waits beyond it, and no more. */
+    private const val TOKEN_TTL_MS = READ_DEADLINE_MS + 2_000L
+
+    /** One picture read on Atom, held until the whole item has read so the text is filed in one pass. */
+    private data class PicRead(val attachmentId: String, val text: String, val confidence: Float, val model: String)
 
     /**
      * Reads every picture of [itemId] through Atom, files the text with [MemoryStore.setImageText], and returns the outcome; or null to
      * leave the item to Engram's own reader (the switch is off, Atom is not installed or able, it offers no on-device `read_text`, the
-     * item may not be sent, it has no picture, or a read failed). Blocking on the Link call: call it off the main thread.
+     * item may not be sent, it has no picture, or a read failed). Nothing is written until every picture has read, so a failure part way
+     * through leaves the item untouched for a clean fallback. Blocking on the Link call: call it off the main thread.
      */
     suspend fun readItem(app: EngramApp, itemId: String, client: AiClient = AiClient(app)): OcrOutcome? {
         if (!app.prefs.aiUseAtom) return null
@@ -55,30 +60,35 @@ object AtomReader {
             // Atom offers no model that reads text on this phone: leave the whole item to Engram's reader
             if (!b.info.canOnDevice(AiProtocol.CAN_READ_TEXT)) return@batch null
             val cert = CallerIdentity.certs(app.packageManager, b.provider)?.firstOrNull() ?: return@batch null
-            var chars = 0
-            var weighted = 0.0
+            // read every picture first; write and audit only once the whole item succeeds (mirrors OcrItem.read), so a failure part way
+            // through leaves nothing half-written and the local reader takes the item cleanly, with no stale "read by Atom" audit row
+            val reads = ArrayList<PicRead>(pictures.size)
             for (a in pictures) {
                 if (app.vault.session !== session) return@batch OcrOutcome.Locked
+                if (a.mime !in AiProtocol.READ_TEXT_MIMES) return@batch null // a format Atom does not take: Engram reads the item itself
                 val token = app.linkTokens.mint(a.id, b.provider, cert, TOKEN_TTL_MS, System.currentTimeMillis())
                 val uri = "engram://file/${a.id}${CapabilityTokens.ONCE_PARAM}$token"
                 val read = when (val o = b.readText(uri, a.mime, languages, READ_DEADLINE_MS).outcome) {
                     is AiOutcome.Ok -> o.value
                     is AiOutcome.Err -> return@batch null // this picture did not read on Atom: let Engram read the whole item
                 }
-                val text = read.text
                 val conf = read.lines.map { it.confidence }.average().let { if (it.isNaN()) 0.0 else it }.toFloat()
-                onStore { setImageText(itemId, a.id, text, conf, read.model.ifBlank { b.provider }) } ?: return@batch OcrOutcome.Locked
-                // one audit row per ai.read_text call (D448): who, which file, privacy, where it ran, how many lines — never the text
-                onStore {
+                reads += PicRead(a.id, read.text, conf, read.model.ifBlank { b.provider })
+            }
+            onStore {
+                for (r in reads) {
+                    setImageText(itemId, r.attachmentId, r.text, r.confidence, r.model)
+                    // one row per ai.read_text call (D448): the item id goes in ids= so forgetting the item scrubs it; never the text
                     audit.log(
                         actor = b.provider, action = AuditAction.AI_GENERATE, dataClass = AiPrivacy.ON_DEVICE_ONLY.wire,
-                        detail = "task=read_text att=${a.id} where=${read.where.wire} result=ok lines=${read.lines.size}",
+                        detail = "task=read_text chars=${r.text.length} where=on_device result=ok ids=$itemId",
                         n = 1, allowed = true, maxDetail = AiAudit.MAX_DETAIL,
                     )
                 }
-                if (text.isNotEmpty()) { chars += text.length; weighted += conf.toDouble() * text.length }
-            }
-            if (chars == 0) OcrOutcome.NothingFound else OcrOutcome.Read(chars, (weighted / chars).toFloat())
+            } ?: return@batch OcrOutcome.Locked
+            val chars = reads.sumOf { it.text.length }
+            if (chars == 0) OcrOutcome.NothingFound
+            else OcrOutcome.Read(chars, (reads.sumOf { it.confidence.toDouble() * it.text.length } / chars).toFloat())
         }
         // Err from the binding (not installed, no AI role, cloud_refused, bind failed) → null → Engram's own reader takes the item
         return (result as? AiOutcome.Ok)?.value

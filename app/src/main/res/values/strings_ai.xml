@@ -100,6 +100,7 @@
     <string name="audit_ai_task_summarize">Summary</string>
     <string name="audit_ai_task_digest">Summary of a note</string>
     <string name="audit_ai_task_extract">Facts</string>
+    <string name="audit_ai_task_read_text">Text in a picture</string>
     <plurals name="audit_ai_chars">
         <item quantity="one">%1$d character</item>
         <item quantity="other">%1$d characters</item>
