@@ -1,7 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.7.2 — 2026-12-26
 
+- Engram now works with Atom out of the box. It had been refusing to use Atom — “This copy of Engram cannot check Atom’s
+  signature, so it will not use Atom” — whenever a build was made without Atom’s certificate fingerprint set by hand, so your
+  notes sat waiting and none were summarised. Engram now carries Atom’s fingerprint itself, so once you update, Atom reads your
+  waiting notes and writes their short summaries and to-dos. The strict check that it really is Atom — its app ID and its
+  signature — is unchanged; nothing is trusted more loosely.
 - A new Home screen greets you with a few useful cards: the people you’ve not noted in a while, your open to-dos, what you just
   saved, and a memory from this day in an earlier year. Tap a card to jump in. A bottom bar switches between Home, your notes,
   people and adding something. It is all read from this phone when the screen opens — nothing runs in the background, so it sits
