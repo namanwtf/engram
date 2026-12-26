@@ -39,8 +39,12 @@ object AtomReader {
      * leave the item to Engram's own reader (the switch is off, Atom is not installed or able, it offers no on-device `read_text`, the
      * item may not be sent, it has no picture, or a read failed). Nothing is written until every picture has read, so a failure part way
      * through leaves the item untouched for a clean fallback. Blocking on the Link call: call it off the main thread.
+     *
+     * [shouldStop] is checked before each picture: a background run that must give way (the person asked for a transcription, or the job
+     * was stopped) breaks out with [OcrOutcome.Locked] so the batch leaves the item queued, exactly as a mid-read local stop does. A single
+     * picture's Atom read is a remote call that can only be bounded by its deadline, so the window between checks is at most one picture.
      */
-    suspend fun readItem(app: EngramApp, itemId: String, client: AiClient = AiClient(app)): OcrOutcome? {
+    suspend fun readItem(app: EngramApp, itemId: String, shouldStop: () -> Boolean = { false }, client: AiClient = AiClient(app)): OcrOutcome? {
         if (!app.prefs.aiUseAtom) return null
         val session = app.vault.session ?: return null
         fun <T> onStore(block: MemoryStore.() -> T): T? = synchronized(session.store.lock) { if (app.vault.session !== session) null else session.store.block() }
@@ -64,7 +68,7 @@ object AtomReader {
             // through leaves nothing half-written and the local reader takes the item cleanly, with no stale "read by Atom" audit row
             val reads = ArrayList<PicRead>(pictures.size)
             for (a in pictures) {
-                if (app.vault.session !== session) return@batch OcrOutcome.Locked
+                if (shouldStop() || app.vault.session !== session) return@batch OcrOutcome.Locked
                 if (a.mime !in AiProtocol.READ_TEXT_MIMES) return@batch null // a format Atom does not take: Engram reads the item itself
                 val token = app.linkTokens.mint(a.id, b.provider, cert, TOKEN_TTL_MS, System.currentTimeMillis())
                 val uri = "engram://file/${a.id}${CapabilityTokens.ONCE_PARAM}$token"

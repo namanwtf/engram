@@ -7,6 +7,7 @@ import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
 import io.github.namanwtf.engram.EngramApp
+import io.github.namanwtf.engram.link.AtomReader
 import io.github.namanwtf.engram.core.models.ModelWork
 import io.github.namanwtf.engram.core.ocr.ModelProbe
 import io.github.namanwtf.engram.core.ocr.OcrBatch
@@ -21,6 +22,7 @@ import io.github.namanwtf.engram.models.ModelPacks
 import io.github.namanwtf.engram.vault.Session
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
+import kotlinx.coroutines.runBlocking
 
 /**
  * Reads the text in an item's pictures and files it through the store's update path (`MemoryStore.setImageText`). Never during a
@@ -81,7 +83,7 @@ object OcrRunner {
                 override fun retry(itemId: String, why: String, maxAttempts: Int) = onStore(app, s) { retryJob(itemId, MemoryStore.JOB_OCR, why, maxAttempts) } ?: true
             }
             val stop = { shouldStop() || lease.giveWay }
-            val summary = OcrBatch.run(jobs, { stop() || app.vault.session !== s }) { id -> lock.withLock { readLocked(app, id, stop) } }
+            val summary = OcrBatch.run(jobs, { stop() || app.vault.session !== s }) { id -> readOne(app, id, stop) }
             return Run(summary, lease.giveWay)
         } finally {
             batchRunning = false
@@ -123,6 +125,19 @@ object OcrRunner {
     /** Runs [block] on the store of [s] under its lock, or returns null when Engram locked meanwhile. */
     private fun <T> onStore(app: EngramApp, s: Session, block: MemoryStore.() -> T): T? = synchronized(s.store.lock) {
         if (app.vault.session !== s) null else s.store.block()
+    }
+
+    /**
+     * Reads one queued picture in a background run (D452): when "Use Atom's AI" is on, Atom reads it first (on-device only, exactly as
+     * "Read text now" does — [AtomReader.readItem]); a null answer means Atom did not read it (AI off, not ready, sensitive, or no
+     * picture), so Engram reads it itself with the bundled model. Atom is tried outside the OCR model lock; the local read holds it.
+     */
+    private fun readOne(app: EngramApp, itemId: String, shouldStop: () -> Boolean): OcrOutcome {
+        if (app.prefs.aiUseAtom) {
+            val viaAtom = runCatching { runBlocking { AtomReader.readItem(app, itemId, shouldStop) } }.getOrNull()
+            if (viaAtom != null) return viaAtom
+        }
+        return lock.withLock { readLocked(app, itemId, shouldStop) }
     }
 
     private fun readLocked(app: EngramApp, itemId: String, shouldStop: () -> Boolean): OcrOutcome {

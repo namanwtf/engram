@@ -4678,3 +4678,17 @@ download easier no links." The processing half already exists and is generic, so
   streaming step, not a bigger number.
 - **Privacy.** No background recording: the microphone is open only while the meeting screen is on, exactly as a voice note. Leaving the
   screen (or the screen timing out) stops and keeps what was said. Still no internet; the summary is Atom on-device only.
+
+**D452. The background picture-reading run asks Atom first too, not only "Read text now" (task #30).**
+The owner's instruction was "only atom offline model can read it when you ask that too in background." On-demand "Read text now" already tried
+Atom first (D448), but the background OCR job (`OcrRunner.runPending`, from `OcrJobService`) read every queued screenshot with Engram's own
+bundled model only. Now each queued picture goes through `readOne`: when "Use Atom's AI" is on, `AtomReader.readItem` reads it first,
+on-device only (`ai.read_text` is always `on_device_only`, and it skips sensitive / local-only / archived items), and a null answer falls
+back to Engram's bundled model — the same precedence as the on-demand path. Atom is asked outside the OCR model lock; only the local
+fallback holds it. With the AI switch off the path is byte-for-byte the old local read (no `runBlocking`, no IPC). Still no internet.
+The background run threads its stop check into `AtomReader.readItem`, which tests it before each picture and breaks out with `Locked` (job
+left queued) so a run that must give way — the person asked for a transcription, or the job was stopped — is honoured within one picture
+rather than only between items. A single Atom read is a remote call bounded only by its 30 s deadline, so one picture is the smallest window.
+*Known follow-up (not blocking):* the background path opens one Atom binding per item (`AiClient.batch` binds, `initialize`s and unbinds each
+call). For a large one-time backlog that is N binds where one run could amortise them (D390). The per-picture inference dominates that
+handshake, so this is an efficiency refinement, held for a dedicated change that can weigh how long to hold Atom bound against give-way.
