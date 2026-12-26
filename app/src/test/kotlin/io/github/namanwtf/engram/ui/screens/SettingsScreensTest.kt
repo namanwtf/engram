@@ -38,6 +38,7 @@ import io.github.namanwtf.engram.ui.privacy.SourcesPage
 import io.github.namanwtf.engram.ui.settings.AboutContent
 import io.github.namanwtf.engram.ui.settings.AiReadingContent
 import io.github.namanwtf.engram.core.ai.DigestCounts
+import io.github.namanwtf.engram.ui.settings.AppearanceContent
 import io.github.namanwtf.engram.ui.settings.MorePage
 import io.github.namanwtf.engram.ui.settings.RetentionContent
 import io.github.namanwtf.engram.ui.settings.SettingsList
@@ -135,6 +136,9 @@ class SettingsScreensTest(private val device: ScreensTest.Device, private val da
     // what the retention of originals would free (D427): a trial run with the default rule; nothing is deleted in this build. On
     // More since D434 (it was a group of Sources)
     @Test fun moreRetention() = shoot("settings-more-retention") { RetentionContent(SettingsFakes.shotsOriginals.originals, onBack = {}) }
+
+    // Appearance (D446): the "Translucent bars" switch
+    @Test fun appearance() = shoot("settings-appearance") { AppearanceContent(blurBars = true, onBlurBars = {}, onBack = {}) }
 
     // More (D434): everything most people never need, one row each, beside the list with More lit on an unfolded phone
     @Test fun more() = shoot("settings-more", devices = ScreensTest.Device.entries) { two ->

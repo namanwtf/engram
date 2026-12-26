@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_appearance">Appearance</string>
+    <string name="appearance_translucent_bars">Translucent bars</string>
+    <string name="appearance_translucent_summary">Frost the bars so what you scroll shows softly through</string>
+    <string name="appearance_translucent_footer">On a recent phone this is a soft blur of what is behind the bar. It turns itself off in battery saver, and older phones show a plain translucent tint instead \u2014 either way nothing runs in the background.</string>
+</resources>

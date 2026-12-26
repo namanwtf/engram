@@ -4562,5 +4562,6 @@ no permissions) with the same numbers as Atom (24 dp radius, no noise, tint and 
 - **The screenshot runtime shows the tint, not the blur.** Robolectric has no GPU, so the goldens show the translucent fallback; the
   frosted blur is a device-only effect. The glass code touches the blur library only when the blur is actually on, so the screenshot
   tests never exercise a GPU path.
-- **A switch is coming.** Blur is on by default (as in Atom) and already turns off in battery saver; a "Translucent bars" switch in
-  Settings, to turn the blur off by hand, is the immediate follow-up.
+- **A switch to turn it off.** Blur is on by default (as in Atom) and already turns off in battery saver; a "Translucent bars" switch
+  in Settings ▸ More ▸ Appearance turns the blur off by hand (`AppearanceStore`, `AppPrefs.translucentBlur`). Off, the bars stay the
+  plain translucent tint. The on-its-own guards (battery saver, Android 11 or older, low-RAM) still apply over the top.

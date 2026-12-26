@@ -19,6 +19,8 @@ class SessionModels(val controller: AppController, val scope: CoroutineScope) {
     /** The People screen (D445): everyone the notes mention, read only when that screen opens. */
     val people = PeopleModel(controller, scope)
     val privacy = PrivacyModel(controller, scope)
+    /** Look settings (D446): the "Translucent bars" switch, read by the shell to turn the glass blur on or off. */
+    val appearance = AppearanceStore(controller.prefs)
     val export = ExportModel(controller, scope)
     val backup = BackupModel(controller, scope)
     /** Automatic backup into the folder the person picked (D130). */

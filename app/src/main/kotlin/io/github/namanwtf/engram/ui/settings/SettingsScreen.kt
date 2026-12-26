@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.BlurOn
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Key
@@ -80,6 +81,8 @@ enum class SettingsPage(val titleRes: Int, val icon: ImageVector, val listed: Bo
     FORGET(R.string.settings_forget, Icons.Outlined.DeleteSweep),
     /** Forget by date (D423): from Forget. */
     FORGET_DATES(R.string.forget_dates, Icons.Outlined.DateRange, listed = false),
+    /** Appearance (D446): the "Translucent bars" switch over the glass look. On More (D434). */
+    APPEARANCE(R.string.settings_appearance, Icons.Outlined.BlurOn, listed = false),
     /** About (D423): the version, the licence, the source code and the open-source parts. On More (D434). */
     ABOUT(R.string.settings_about, Icons.Outlined.Info, listed = false),
     /** What the retention of originals would free, a trial run (D427): on More (D434), no longer on Sources. */
@@ -109,8 +112,8 @@ internal val SettingsGroups: List<Pair<Int?, List<SettingsPage>>> = listOf(
 
 /** The rows of More (D434), in order: who can read the memory and what they read, AI, what Engram keeps over time, and About. */
 internal val MorePages: List<SettingsPage> = listOf(
-    SettingsPage.LINK, SettingsPage.ACTIVITY, SettingsPage.AI_READING, SettingsPage.CALLS_PLACES, SettingsPage.RETENTION,
-    SettingsPage.RUNNING, SettingsPage.ABOUT,
+    SettingsPage.LINK, SettingsPage.ACTIVITY, SettingsPage.AI_READING, SettingsPage.CALLS_PLACES, SettingsPage.APPEARANCE,
+    SettingsPage.RETENTION, SettingsPage.RUNNING, SettingsPage.ABOUT,
 )
 
 /**
@@ -164,6 +167,7 @@ fun SettingsPageScreen(page: SettingsPage, models: SessionModels, onBack: (() ->
         SettingsPage.AI_READING -> AiReadingScreen(models.ai, models.controller.models, onBack, onOpenPage)
         SettingsPage.MODELS -> ModelsScreen(models.controller.models, onBack)
         SettingsPage.CALLS_PLACES -> CallsPlacesScreen(models.local, models.privacy, onBack)
+        SettingsPage.APPEARANCE -> AppearanceScreen(models.appearance, onBack)
         SettingsPage.ABOUT -> AboutScreen(models, onBack)
         SettingsPage.MORE -> MorePage(onOpenPage, onBack)
         SettingsPage.RETENTION -> RetentionScreen(models, onBack)

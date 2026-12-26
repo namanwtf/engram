@@ -39,8 +39,8 @@ class SettingsMoreTest {
         assertEquals(main, SettingsGroups.flatMap { it.second })
         assertEquals(
             listOf(
-                SettingsPage.LINK, SettingsPage.ACTIVITY, SettingsPage.AI_READING, SettingsPage.CALLS_PLACES, SettingsPage.RETENTION,
-                SettingsPage.RUNNING, SettingsPage.ABOUT,
+                SettingsPage.LINK, SettingsPage.ACTIVITY, SettingsPage.AI_READING, SettingsPage.CALLS_PLACES, SettingsPage.APPEARANCE,
+                SettingsPage.RETENTION, SettingsPage.RUNNING, SettingsPage.ABOUT,
             ),
             MorePages,
         )

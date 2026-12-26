@@ -24,6 +24,15 @@ class AppPrefs(context: Context) {
         get() = p.getBoolean("lock_on_screen_off", true)
         set(v) { p.edit().putBoolean("lock_on_screen_off", v).apply() }
 
+    /**
+     * "Translucent bars" (D446): whether the frosted/blurred glass look is allowed on the app's bars. On by default. Turning it off keeps
+     * the bars as a plain translucent tint. The blur also turns itself off on its own in battery saver, on Android 11 and older, and on a
+     * low-RAM phone, whatever this says; this is the person's own switch over the top.
+     */
+    var translucentBlur: Boolean
+        get() = p.getBoolean("translucent_blur", true)
+        set(v) { p.edit { putBoolean("translucent_blur", v) } }
+
     /** 0.1.0's first run: the person checked three words of the recovery phrase. Read only to hide the backup card for them. */
     var phraseConfirmed: Boolean
         get() = p.getBoolean("phrase_confirmed", false)

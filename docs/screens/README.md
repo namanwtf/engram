@@ -23,7 +23,7 @@ the page should show under a band. The clock is fixed (Friday 11 December 2026, 
 | A booking with its one-tap actions | `item-booking-*` |
 | An item's to-dos: one found with its date, one written by hand, one ticked off (phone only) | `item-todos-*` |
 | Why Engram noticed this: a person mentioned, a tap searches for them, ⋯ for the corrections (phone only) | `item-why-person-*` |
-| Home (D445, the start screen): the greeting and "N new today", the gear, the "Private · on this phone" chip, the "Ask Engram" pill, then the People, To-dos, Recent and On-this-day cards, over the bottom navigation; unfolded, beside the empty detail pane | `home-*` |
+| Home (D445, the start screen; D446 look): the greeting and "N new today", the gear, the "Ask Engram" search field, then the People, To-dos, Recent and On-this-day cards as grey-title sections over white cards, over the glass bottom navigation; a "Private · on this phone" footnote at the foot; unfolded, beside the empty detail pane | `home-*` |
 | People (D445): everyone the notes mention, most recently noted first, with "N notes · Last noted …"; unfolded, beside the empty detail pane | `people-list-*` |
 | Memory (D419, the "Notes" tab): the gear, one search field, "Ask Atom" under it, pinned notes, then the newest (a sensitive note's row shows no code); unfolded, beside a note | `memory-*` |
 | Memory with nothing kept yet, Atom's AI off | `memory-empty-*` |
@@ -47,7 +47,8 @@ the page should show under a band. The clock is fixed (Friday 11 December 2026, 
 | Note: "Type of note", opened from its type pill (D425), every type a person may give with the current one checked; unfolded, beside Memory | `note-type-*` |
 | Settings: five rows under the monogram (What Engram keeps, Backup, Lock and security, Forget, More; D434), opened from the gear on Memory | `settings-*` |
 | Settings while an app's request waits for an answer: Apps and AIs on top, with how many wait (D434; phone only) | `settings-list-waiting-*` |
-| Settings, More (D434): Apps and AIs, Activity log, AI and reading, Calls and places, Old pictures and recordings, Keep Engram running, About | `settings-more-*` |
+| Settings, More (D434): Apps and AIs, Activity log, AI and reading, Calls and places, Appearance, Old pictures and recordings, Keep Engram running, About | `settings-more-*` |
+| Settings, More, Appearance (D446): the "Translucent bars" switch over the glass look (phone only) | `settings-appearance-*` |
 | Settings, Backup: the backup words shown; screenshots of them are blocked (D435), so the screen offers writing them down or Copy | `backup-words-*` |
 | Settings, Backup for a memory set up with 0.1.0 (phone only) | `backup-from-0.1.0-*` |
 | Lock | `lock-*` |

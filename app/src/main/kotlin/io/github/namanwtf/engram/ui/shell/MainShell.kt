@@ -28,7 +28,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import io.github.namanwtf.engram.ui.capture.CapturePill
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.ui.common.BlockDefaults
+import io.github.namanwtf.engram.ui.common.LocalBlurBars
 import io.github.namanwtf.engram.ui.common.LocalGlassState
 import io.github.namanwtf.engram.ui.common.LocalPictureLoader
 import io.github.namanwtf.engram.ui.common.glassSource
@@ -55,7 +57,8 @@ fun MainShell(models: SessionModels) {
 
     BackHandler(enabled = nav.stack.isNotEmpty() || nav.dest != Dest.HOME) { nav.back() }
 
-    CompositionLocalProvider(LocalPictureLoader provides models.pictures) {
+    val blurBars by models.appearance.blurBars.collectAsStateWithLifecycle()
+    CompositionLocalProvider(LocalPictureLoader provides models.pictures, LocalBlurBars provides blurBars) {
         Scaffold(
             contentWindowInsets = WindowInsets(0),
             snackbarHost = {
