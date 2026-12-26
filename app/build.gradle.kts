@@ -47,8 +47,11 @@ abstract class ResolveTrust : DefaultTask() {
             val variable = a["certVar"] as String
             // the repository variable overrides; when it is empty, the committed public fingerprint (`cert`) is used, so the suite trusts
             // its siblings out of the box. An app with neither matches nothing.
-            val raw = fingerprints.get()[variable].orEmpty().ifBlank { (a["cert"] as? String).orEmpty() }
-            linkedMapOf("name" to a["name"], "package" to a["package"], "certs" to parse(variable, raw), "classes" to a["classes"])
+            val fromVar = fingerprints.get()[variable].orEmpty()
+            val raw = fromVar.ifBlank { (a["cert"] as? String).orEmpty() }
+            // point a build error at the value that was actually bad: the variable, or the committed cert it fell back to
+            val source = if (fromVar.isBlank() && raw.isNotBlank()) "$variable (the committed cert in config/cosmos-trust.json)" else variable
+            linkedMapOf("name" to a["name"], "package" to a["package"], "certs" to parse(source, raw), "classes" to a["classes"])
         }
         val out = outDir.get().asFile.resolve("cosmos-trust.json")
         out.parentFile.mkdirs()

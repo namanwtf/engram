@@ -6,6 +6,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -44,8 +45,12 @@ class AtomTrustPinTest {
         assertEquals(atomCert, cert.lowercase())
     }
 
-    /** The built asset the provider actually reads: Atom is pinned even though this build sets no ATOM_CERT_SHA256 variable. */
+    /**
+     * The built asset the provider actually reads: Atom is pinned even though this build sets no ATOM_CERT_SHA256 variable, so the pin
+     * comes from the committed fallback. Skipped (not failed) if a build does set the variable, so it can only pass via the fallback.
+     */
     @Test fun atomIsPinnedInTheBuiltAllowlist() {
+        assumeTrue("ATOM_CERT_SHA256 is set, so the committed fallback is not the source here", System.getenv("ATOM_CERT_SHA256").isNullOrBlank())
         val atom = TrustConfig.pinnedApps(app).single { it.packageName == atomPackage }
         assertTrue(atom.certSha256.isNotEmpty(), "Atom must be pinned out of the box, not left unverified")
         assertTrue(atomCert in atom.certSha256, "the built pin must hold Atom's committed fingerprint")
