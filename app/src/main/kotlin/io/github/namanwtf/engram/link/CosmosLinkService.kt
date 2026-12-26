@@ -39,6 +39,7 @@ class CosmosLinkService : Service() {
             trust = TrustConfig.policy(this),
             serverVersion = BuildConfig.VERSION_NAME,
             approveAction = APPROVE_ACTION,
+            tokens = app.linkTokens, // the one-time file-reading tokens the picture reader mints (D448)
         )
     }
 

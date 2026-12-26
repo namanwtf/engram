@@ -19,6 +19,7 @@ import io.github.namanwtf.engram.core.ai.AiInfo
 import io.github.namanwtf.engram.core.ai.AiOutcome
 import io.github.namanwtf.engram.core.ai.AiPlan
 import io.github.namanwtf.engram.core.ai.AiProtocol
+import io.github.namanwtf.engram.core.ai.AiReadText
 import io.github.namanwtf.engram.core.link.PinnedApp
 import io.github.namanwtf.engram.core.link.PinnedStanding
 import io.github.namanwtf.engram.core.link.TrustPolicy
@@ -243,6 +244,26 @@ class AiClient(
                 if (!mayHandOver()) AiErrorKind.FORGOTTEN else { handedOver = true; onHandedOver(); null }
             }
             val outcome = r.then { raw -> withContext(Dispatchers.Default) { AiFlow.finish(plan, raw) } }
+            return Sent(found.packageName, outcome, synchronized(lock) { handedOver })
+        }
+
+        /**
+         * `ai.read_text` over the batch's binding (D360/D448): the certificate is checked again, then the one-time capability URI in
+         * [input] is sent. No picture bytes cross here — the provider fetches them itself through Engram's `open(uri)`, which redeems the
+         * token. Only `on_device_only` is ever asked (set by [AiProtocol.readTextRequest]); the answer is checked to have run on-device
+         * ([AiProtocol.parseReadText]). [onHandedOver] runs once, just before the request goes.
+         */
+        suspend fun readText(
+            input: String, mime: String, languages: List<String>,
+            deadlineMs: Long = AiProtocol.DEADLINE_MS,
+            onHandedOver: () -> Unit = {},
+        ): Sent<AiReadText> {
+            verifyAgain(found)?.let { return Sent(found.packageName, AiOutcome.Err(it), false) }
+            val request = AiProtocol.readTextRequest(AiFlow.CALL_ID, input, mime, languages, deadlineMs)
+                ?: return Sent(found.packageName, AiOutcome.Err(AiErrorKind.TOO_LARGE), false)
+            var handedOver = false
+            val r = call(request, (deadlineMs + CALL_MARGIN_MS).coerceAtMost(AiProtocol.MAX_HOLD_MS)) { handedOver = true; onHandedOver(); null }
+            val outcome = r.then { raw -> withContext(Dispatchers.Default) { AiProtocol.parseReadText(raw, AiFlow.CALL_ID) } }
             return Sent(found.packageName, outcome, synchronized(lock) { handedOver })
         }
     }

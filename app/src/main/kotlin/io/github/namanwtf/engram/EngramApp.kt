@@ -41,6 +41,12 @@ class EngramApp : Application() {
     /** Imported model files (public, not part of the encrypted memory). */
     val models: ModelPacks by lazy { ModelPacks(this) }
 
+    /**
+     * The one-time capability tokens Engram mints for Atom to read one of its files (D448). The same instance the Cosmos Link service's
+     * handler redeems against and the picture reader mints into; dropped at every lock, since a token is only ever minted while unlocked.
+     */
+    val linkTokens = io.github.namanwtf.engram.core.link.CapabilityTokens()
+
     /** When the lock falls (main thread only). */
     private val timing = LockTiming()
 
@@ -89,6 +95,7 @@ class EngramApp : Application() {
                     io.github.namanwtf.engram.ocr.OcrJobService.cancel(this@EngramApp)
                     io.github.namanwtf.engram.shots.ShotsJobService.cancel(this@EngramApp)
                     models.work.wake() // a run waiting for the model lock sees the lock at once and ends
+                    linkTokens.clear() // a file-reading token minted for Atom does not outlive the lock (D448)
                 }
             }
         }

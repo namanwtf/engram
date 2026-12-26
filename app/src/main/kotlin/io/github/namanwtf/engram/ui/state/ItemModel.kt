@@ -179,7 +179,10 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
         _reading.update { it + id }
         scope.launch {
             try {
-                val o = modelCall { stop ->
+                // ask Atom first when "Use Atom's AI" is on and it can read on-device (D448); null means it did not, so Engram reads itself
+                val viaAtom = try { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { io.github.namanwtf.engram.link.AtomReader.readItem(c.app, id) } }
+                    catch (t: kotlinx.coroutines.CancellationException) { throw t } catch (_: Throwable) { null }
+                val o = viaAtom ?: modelCall { stop ->
                     // nothing that goes wrong in a reading may take the app down: it is said in words
                     try { OcrRunner.readItem(c.app, id, stop) } catch (t: OutOfMemoryError) { OcrOutcome.TooLarge("OutOfMemoryError") }
                     catch (t: kotlinx.coroutines.CancellationException) { throw t } catch (t: Exception) { OcrOutcome.Failed(t.javaClass.simpleName) }
