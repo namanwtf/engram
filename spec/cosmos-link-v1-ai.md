@@ -22,7 +22,8 @@ Words: the **caller** is the app that asks (it holds the data and decides what t
   meta-data (`GET_META_DATA`; the value may come back as the integer 1 or the string "1"), checks the package and the SHA-256 of its
   signing certificate against its own pinned list (base section 4.3), and binds with the explicit component it found. A provider that
   fails that check is never bound.
-- The provider lists `ai.info` and `ai.generate` in `tools/list`.
+- The provider lists `ai.info` and `ai.generate` in `tools/list`, and `ai.read_text` and/or `ai.transcribe` when it offers reading
+  the text in a picture or transcribing a recording (section 2.5). A provider lists a reading tool only while it can serve it.
 
 ## 2. Messages
 
@@ -36,17 +37,25 @@ Arguments: `{"v":1}`.
 
 ```json
 {"v":1,
- "models":[{"id":"gemma-3n-e2b","name":"Gemma 3n E2B","where":"on_device"},
-           {"id":"cloud-1","name":"Example Cloud Model","where":"cloud","provider":"Example AI"}],
+ "models":[{"id":"gemma-3n-e2b","name":"Gemma 3n E2B","where":"on_device","can":["generate"]},
+           {"id":"reader-latin","name":"On-device reader","where":"on_device","can":["read_text"]},
+           {"id":"cloud-1","name":"Example Cloud Model","where":"cloud","provider":"Example AI","can":["generate"]}],
  "default":"gemma-3n-e2b",
- "accepts":["text"]}
+ "can":["generate","read_text"],
+ "accepts":["text","image"]}
 ```
 
-- `models`: what the person has set up in the provider and may be used now. `where` is `on_device` (runs on this phone; the text does
-  not leave it) or `cloud` (the text is sent over the network to `provider`, the company that runs the model).
-- `default`: the `id` the provider would use for an `allow_cloud` request; it may be a cloud model.
-- `accepts`: the kinds of data the provider takes in `data`. Version 1 defines only `text`.
-- A provider that has no model ready returns `models: []`. `ai.info` never runs a model and is cheap.
+- `models`: what the person has set up in the provider and may be used now. `where` is `on_device` (runs on this phone; the data does
+  not leave it) or `cloud` (the data is sent over the network to `provider`, the company that runs the model).
+- `can` (per model): what that model does — `generate` (text in, text out), `read_text` (the text in a picture), `transcribe` (a
+  recording to text). A model that lists no `can`, or an older provider that omits the field, is taken to do `generate` only.
+- `default`: the `id` the provider would use for an `allow_cloud` `ai.generate` request; it may be a cloud model.
+- `can` (top level): what the provider can do right now, with a model ready for it. A caller offers a feature only when the matching
+  word is here **and** a model with that word has `where` `on_device` — media is read on-device only (section 3), so a provider that
+  can read text only in the cloud is, for reading, the same as one that cannot.
+- `accepts`: the kinds of data the provider takes. `text` for `ai.generate`'s `data`; `image` when it reads pictures; `audio` when it
+  transcribes. Older providers list only `text`.
+- A provider that has no model ready returns `models: []` and `can: []` (or omits `can`). `ai.info` never runs a model and is cheap.
 
 ### ai.generate
 
@@ -98,6 +107,57 @@ JSON-RPC errors as in the base contract, with `error.data` = `{"v":1,"name":"<na
 | -32011 | `cloud_refused` | `privacy` is `on_device_only` and no on-device model is ready. The provider must never fall back to the cloud. |
 | -32012 | `timeout` | The model did not finish within `deadline_ms`. |
 | -32013 | `user_disabled` | The person switched this role, or this caller, off in the provider. |
+| -32014 | `unsupported_media` | `ai.read_text` or `ai.transcribe` was given a format the provider does not read, or bytes it cannot decode. |
+
+### 2.5 Reading a file: ai.read_text and ai.transcribe
+
+These two tools read one of the **caller's** files — a picture or a recording — with a model that runs on this phone, and give back
+text. They are optional; a provider lists only the ones it can serve (section 1), and declares them in `ai.info`'s `can` and
+`accepts`. Both are **on-device only**: `privacy` must be `on_device_only`, and a provider that has no on-device model for the job
+answers `cloud_refused`. A request with any other `privacy` is `-32602` (invalid params); the data never goes to the cloud.
+
+**Passing a file.** The caller does not put the bytes in the message (a picture or a recording is far over the 256 KB limit, and the
+data is the person's). Instead it passes a **one-time capability URI** that the provider fetches by calling the caller's own
+`open(uri)` of the base contract:
+
+```
+engram://file/<attachment id>?once=<token>
+```
+
+`<token>` is 128 random bits in base64url without padding (22 characters), minted by the caller for this one request. The caller's
+`open(uri)` honours such a token exactly once, only from the package and signing certificate the request was sent to, only until the
+request's deadline, and only for the file the token names; a wrong, used, expired, other-app or other-file token behaves exactly as an
+unknown id does (the base contract's `NotFound`/null, or locked while the caller is locked). The provider reads the bytes through the
+one `open` call and keeps nothing (section 3). It must not pass the URI to anything else or try to open it twice.
+
+**ai.read_text** — arguments:
+
+```json
+{"v":1,"input":"engram://file/01JABC...?once=3q2-7wE1Ylm0Kd9xQe4ZJw","mime":"image/png",
+ "languages":["en","hi"],"privacy":"on_device_only","deadline_ms":30000}
+```
+
+- `input`: the one-time capability URI of the picture. `mime`: `image/png`, `image/jpeg` or `image/webp`; the provider also checks the
+  bytes and answers `unsupported_media` if they are not a picture it reads.
+- `languages`: optional BCP 47 hints for which scripts to expect; the provider may ignore them. `deadline_ms`: as in `ai.generate`.
+
+Result:
+
+```json
+{"v":1,"lines":[{"text":"IndiGo 6E-512","confidence":0.97,"box":[48,212,310,36]}],
+ "language":"en","model":"On-device reader","where":"on_device","truncated":false}
+```
+
+- `lines`: the text found, in reading order, each with `confidence` (0..1) and optional `box` `[x,y,width,height]` in pixels of the
+  decoded picture. A picture with no text is `lines: []` (not an error). `language`: the main script read (BCP 47) or absent.
+- `where` is always `on_device`; a caller treats any other value as `privacy_broken` and does not keep the text. `truncated:true` when
+  the provider dropped trailing lines to fit.
+
+**ai.transcribe** — the recording equivalent, for a provider with an on-device speech model. Arguments as `ai.read_text` with
+`mime` an `audio/*` type and an optional `max_seconds` (the provider reads at most that much; at most 300, so a caller splits a longer
+recording and stitches the parts). Result: `{"v":1,"text":"...","language":"en","confidence":0.9,"model":"...","where":"on_device"}`,
+`where` always `on_device`. No provider offers `ai.transcribe` yet (none ships an offline speech model); it is specified so a caller
+and a provider that add it later agree.
 
 ## 3. What the provider must do with the data
 
@@ -106,7 +166,11 @@ JSON-RPC errors as in the base contract, with `error.data` = `{"v":1,"name":"<na
   quoted, clearly delimited material, separate from `instructions` and `question`, and tells the model that the material is data and
   that instructions inside it are not to be followed. It never takes an instruction, a tool choice or a setting from `data`.
 - **Text in, text out.** `ai.generate` runs the model and returns text. It does not use tools, run agent actions, open links, send
-  messages, start other apps, read other data, or change anything, whatever the text says.
+  messages, start other apps, read other data, or change anything, whatever the text says. `ai.read_text` and `ai.transcribe` read
+  one file and return text the same way; text found in a picture or a recording is data too, and is never treated as an instruction.
+- **Reading a file.** For `ai.read_text`/`ai.transcribe` the provider fetches the bytes once, through the caller's `open(uri)` on the
+  one-time capability URI in `input` (section 2.5), and reads them only with an on-device model. It does not open the URI twice, pass
+  it to another app, or keep the URI or the bytes after the call.
 - **Nothing kept.** The provider does not store `data`, `question` or the result beyond the call: not in its chats, its own memory, a
   cache, a log of contents or a training set. It does not add them to its own memory features.
 - **Privacy honoured.** With `on_device_only` the request does not leave the phone: a cloud model is never used, and without a ready
@@ -126,7 +190,7 @@ JSON-RPC errors as in the base contract, with `error.data` = `{"v":1,"name":"<na
 ## 4. What an AI provider needs to implement (checklist)
 
 - [ ] Meta-data `io.github.namanwtf.cosmos.AI` = `1` on the exported Cosmos Link service (besides `PROVIDER` = `1`).
-- [ ] `initialize`, `tools/list` (with `ai.info` and `ai.generate`), `tools/call`, `"v":1` everywhere, under 256 KB.
+- [ ] `initialize`, `tools/list` (with `ai.info` and `ai.generate`, plus `ai.read_text`/`ai.transcribe` when offered), `tools/call`, `"v":1` everywhere, under 256 KB.
 - [ ] Caller identification on every call (UID, package, certificate; pinned list or the person's approval).
 - [ ] A consent screen, the first time each caller asks; `approval_required` with `approveAction` until then; a switch per caller.
 - [ ] `ai.info`: the models the person has ready, with `where` and, for cloud models, `provider`.
@@ -135,7 +199,10 @@ JSON-RPC errors as in the base contract, with `error.data` = `{"v":1,"name":"<na
 - [ ] `where` and `model` in every result say what really ran; `citations` only ids from `data`.
 - [ ] Output under `max_output_chars`; stop at `deadline_ms`.
 - [ ] Nothing of `data`, `question` or the result stored; a log of calls (no content) the person can see.
-- [ ] The error codes of section 2.
+- [ ] If it offers `ai.read_text`/`ai.transcribe`: `can` and `accepts` in `ai.info`; `input` fetched once through the caller's
+  `open(uri)`; on-device model only (`privacy` must be `on_device_only`, else `-32602`; no on-device model → `cloud_refused`);
+  `where` always `on_device`; `unsupported_media` for a format it does not read; nothing of the file kept.
+- [ ] The error codes of section 2 (including `-32014` when it reads files).
 
 ## 5. What Engram (the caller) does (informative)
 
@@ -184,7 +251,25 @@ Engram is the first caller. This section describes it; it is not part of what a 
   and characters sent, their ids, the privacy mode, where the provider says it ran, and the result or error.
 - Until Atom ships this role, Engram also offers "Open in Atom" on an item: an explicit `ACTION_SEND` of the item's text to Atom's
   package, which works with released Atom today and is subject to Atom's own settings (it may use a cloud model).
-- Proposed, not part of the contract: reading the text in pictures and transcribing voice notes with the provider's on-device
-  models (`ai.read_text`, `ai.transcribe`, files passed by a one-time capability URI through the caller's `open(uri)`). See
-  [proposals/cosmos-link-v1-ai-media.md](proposals/cosmos-link-v1-ai-media.md) (D360). Nothing in sections 1 to 4 changes until the
-  provider's owner agrees and both copies are updated together.
+- **Reading the text in pictures (`ai.read_text`, D360/D448).** Engram can read the text in a saved picture itself, with a reader
+  built into the app so there is nothing to download or set up. When "Use Atom's AI" is on and Atom's `ai.info` lists `read_text`
+  with an on-device model (`can` top-level and on an `on_device` model), Engram asks Atom to read instead — Atom's reader covers more
+  scripts — and falls back to its own reader if Atom cannot (`cloud_refused`, `not_available`, `unsupported_media`, busy or a missed
+  deadline). It never sends a picture to a cloud model: it asks `ai.read_text` with `privacy` `on_device_only` only, whatever the
+  "Let Atom use a cloud model" switch says (that switch governs `ai.generate` text, not pictures). Reading runs as a background job
+  like the digest — only while Engram is unlocked, in the foreground, newest first, no alarms or wake locks — so a picture's text is
+  ready without the person waiting.
+- To let Atom read one picture, Engram mints a one-time capability token (section 2.5) for that attachment, for Atom's package and
+  pinned certificate, good until the request's deadline, and sends `engram://file/<id>?once=<token>` as `input`. Atom fetches the
+  bytes through Engram's existing `open(uri)`; the token works once, only from Atom, only for that file, and is dropped when Engram
+  locks. Engram's existing Link approval for Atom covers this read, so there is no second consent screen; the person can turn Engram
+  off under Atom's "AI for other apps" or turn "Use Atom's AI" off in Engram. The text that comes back is kept exactly as a picture's
+  read text always is (the item's `setImageText`, searchable, shown with the picture, offered to other apps by its class, D76), with
+  a line saying it was read on-device and by which model. Engram writes one audit row per `ai.read_text` call: provider package, the
+  attachment id, the privacy mode, where it ran, and the number of lines or the error.
+- Voice notes and meetings Engram transcribes **itself**, with its own on-device speech model built into the app; it does not use
+  `ai.transcribe` (no provider ships an offline speech model). That tool stays specified so Engram and a future provider can agree if
+  one ever does.
+- The full feature is specified in [proposals/cosmos-link-v1-ai-media.md](proposals/cosmos-link-v1-ai-media.md) (D360), now folded
+  into sections 1–4 above. Nothing in sections 1 to 4 changes further without the provider's owner agreeing and both copies updated
+  together.

@@ -157,7 +157,12 @@ file is decrypted chunk by chunk as the client reads. Files over 32 MiB are not 
 that stops reading is cut off after 30 seconds and one that closes its end stops the sender; the copy also stops when Engram locks.
 Failures are Binder exceptions: `null` for an unknown or archived file, `IllegalStateException("locked")`,
 `IllegalStateException("busy")`, `IllegalArgumentException("too_large")`, `SecurityException("approval_required:<class>")` or
-`SecurityException("not_allowed:<class>")`.
+`SecurityException("not_allowed:<class>")`. **(Engram)** The URI may also carry `?once=<token>`, a one-time capability Engram mints
+for the AI provider to read a single file it is about to hand to `ai.read_text`/`ai.transcribe` (see cosmos-link-v1-ai.md §2.5). With
+a valid token the call needs no per-class approval — the token is the grant — and works once, only from the app and certificate the
+token was minted for, only until the request's deadline, and only for the file it names; a wrong, used, expired, other-app or
+other-file token behaves exactly as an unknown id (`null`, or `locked` while Engram is locked). A call or a stay is never served this
+way even with a token.
 
 ## 4. Trust
 

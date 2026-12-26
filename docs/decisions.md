@@ -4589,3 +4589,30 @@ the whole digest batch (`DigestWork.STOPS_BATCH`) — no note was ever sent. Fai
   added the same way.
 - **Reaching the phone.** The pin is baked in at build time, so an installed copy only starts trusting Atom after a new Engram
   release built from this change (a signed update over the existing install, no data lost).
+
+**D448. Atom reads the text in pictures (`ai.read_text`); Engram reads voice itself; media never touches the cloud.** The owner asked
+for Engram to read pictures and voice without any model download, URL or configuration, and for the reading to run in the background
+like the digest. D360 had already fully specified `ai.read_text`/`ai.transcribe` on the provider side; Atom (the sibling AI provider)
+accepted and built `ai.read_text` on an on-device model, so the proposal is accepted (its status points here) and folded into the AI
+addendum §2.5 and the base `open(uri)` §3. What this decides:
+- **The contract additions.** `ai.info` gains `can` (per-model and top-level: `generate`/`read_text`/`transcribe`) and `accepts`
+  grows `image`/`audio`; `ai.read_text` takes a picture by a **one-time capability URI** and returns lines of text on-device only;
+  `-32014 unsupported_media` is added. A missing `can` means `generate` only, so older providers are unaffected. `ai.transcribe` is
+  specified but offered by no one yet (no offline speech model exists to ship), so Engram transcribes voice itself.
+- **The one-time capability URI.** Rather than copy picture bytes across Binder (far over the 256 KB limit, and it is the person's
+  data), Engram mints `engram://file/<id>?once=<token>` — 128 random bits, base64url — for one request, for Atom's package and pinned
+  certificate, good until the request deadline. `CapabilityTokens` (in-memory, dropped on lock) and `LinkHandler.open(uri)` honour it
+  **once**, only from the right app, only until the deadline, only for the named file; anything else behaves as an unknown id, and a
+  call or a stay is never served even with a token. The token is the whole grant, so no second consent screen is needed — Engram's
+  existing Link approval for Atom covers the read — and the decision of *which* pictures may be read is made before the token is
+  minted, not in `open`.
+- **On-device only, whatever the cloud switch says.** Engram sends `ai.read_text` with `privacy` `on_device_only` always; the "Let
+  Atom use a cloud model" switch governs `ai.generate` text, not a person's own pictures. It uses Atom only when `ai.info.can` lists
+  `read_text` on an on-device model, and falls back to its own built-in reader otherwise. Reading runs as a foreground-only
+  background job like the digest (no alarms, no wake locks), newest first.
+- **Zero setup reverses part of D417's "model import is never a setup step".** The owner wants one tap, no links. Engram has no
+  INTERNET permission and can never download a model at runtime, so the only way to "no download" is to **build the models into the
+  APK**: Engram's own English reader for pictures and its own Whisper for voice are bundled as assets (fetched and hash-verified at
+  CI/release build time, seeded on first run). The APK grows (English reader ~13 MB, Whisper tiny ~43 MB); the owner accepted the
+  size for zero setup. The bundling, and the in-app voice recorder → transcribe → summarise → to-dos "meetings" flow, land in later
+  slices (tasks #31, #33, #34); this decision is the contract + server-side token enforcement + the Atom caller.

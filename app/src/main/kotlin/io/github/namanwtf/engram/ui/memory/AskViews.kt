@@ -77,7 +77,8 @@ fun aiErrorRes(error: AiError): Int = when (error.kind) {
     AiErrorKind.NO_AI -> R.string.ai_status_no_ai
     AiErrorKind.CERT_MISMATCH -> R.string.ai_status_cert
     AiErrorKind.UNVERIFIED -> R.string.ai_status_unverified
-    AiErrorKind.FAILED, AiErrorKind.BAD_RESPONSE, AiErrorKind.BIND_FAILED, AiErrorKind.GONE -> R.string.ai_err_failed
+    // UNSUPPORTED_MEDIA only arises from ai.read_text/ai.transcribe (picture and voice reading), not from Ask/Draft; shown generically here.
+    AiErrorKind.FAILED, AiErrorKind.BAD_RESPONSE, AiErrorKind.BIND_FAILED, AiErrorKind.GONE, AiErrorKind.UNSUPPORTED_MEDIA -> R.string.ai_err_failed
     AiErrorKind.NOT_LOGGED -> R.string.ai_err_not_logged
     AiErrorKind.LOCKED -> R.string.ai_err_locked
     AiErrorKind.FORGOTTEN -> R.string.ai_err_forgotten

@@ -1,10 +1,9 @@
 # Proposal: the AI provider reads pictures and transcribes voice
 
-**Status: Proposed.** This is not part of the contract. The agreed text is
-[cosmos-link-v1-ai.md](../cosmos-link-v1-ai.md) and [cosmos-link-v1.md](../cosmos-link-v1.md), with
-`spec/aidl/io/github/namanwtf/cosmos/ICosmosProvider.aidl`. Nothing here changes them. This proposal becomes binding only when the
-AI provider's owner agrees to it. Then both copies of the addendum are changed together, in the same words (see "If it is accepted"
-at the end). Until then, no caller sends these methods and no provider has to answer them. Decision: D360.
+**Status: Accepted (D448), folded into the addendum.** `ai.read_text`, the one-time capability URI and `-32014` are now part of the
+contract in [cosmos-link-v1-ai.md](../cosmos-link-v1-ai.md) §2.5 and [cosmos-link-v1.md](../cosmos-link-v1.md) §3 `open(uri)`; read
+those, not this file, for the binding text. `ai.transcribe` is specified there too but no provider offers it yet (none ships an
+offline speech model), and Engram transcribes voice itself. This file is kept as the design rationale. Original decision: D360.
 
 Words are those of the addendum. The **caller** holds the data. The **provider** has the model.
 

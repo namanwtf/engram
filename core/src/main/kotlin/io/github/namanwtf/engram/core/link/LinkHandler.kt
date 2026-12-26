@@ -95,6 +95,8 @@ class LinkHandler(
     /** The approval screen's action, returned to callers that may ask the user. */
     private val approveAction: String = "io.github.namanwtf.engram.action.APPROVE_LINK",
     private val limits: LinkLimits = LinkLimits(),
+    /** The one-time capability tokens Engram mints for a provider to read one of its files (D360). The app passes the same instance its caller side mints with. */
+    private val tokens: CapabilityTokens = CapabilityTokens(),
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -175,12 +177,22 @@ class LinkHandler(
     }
 
     /**
-     * `engram://file/<attachment id>`: the decrypted bytes, if the caller may read the item that owns the file. Grants are checked before
-     * anything is looked up, so a caller with no read grant learns nothing about which ids exist.
+     * `engram://file/<attachment id>`, with an optional `?once=<token>` (D360): the decrypted bytes.
+     *
+     * Without a token, grants are checked before anything is looked up, so a caller with no read grant learns nothing about which ids
+     * exist. With a token, the token is the whole grant: it is checked first (never falling back to the data-class path), and a URI with a
+     * wrong, used, expired, other-app or other-file token answers exactly as an unknown id does in the same state — `null` (NotFound), or
+     * `Locked` while Engram is locked. Only after a valid token do `busy` and `too_large` apply; no approval is looked at. The token is
+     * good for one file of one item; a call or a stay is never served even with one.
      */
     fun openFile(uri: String, caller: Caller): FileResult {
         val store = host.store() ?: return FileResult.Locked
-        val id = uri.removePrefix("engram://file/").takeIf { uri.startsWith("engram://file/") && it.isNotEmpty() && it.length <= 64 && it.all { c -> c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '_' || c == '-' } } ?: return FileResult.NotFound
+        if (!uri.startsWith("engram://file/")) return FileResult.NotFound
+        val rest = uri.removePrefix("engram://file/")
+        val onceAt = rest.indexOf(CapabilityTokens.ONCE_PARAM)
+        val id = (if (onceAt >= 0) rest.substring(0, onceAt) else rest).takeIf { it.isNotEmpty() && it.length <= 64 && it.all { c -> c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '_' || c == '-' } } ?: return FileResult.NotFound
+        val token = if (onceAt >= 0) rest.substring(onceAt + CapabilityTokens.ONCE_PARAM.length) else null
+        if (token != null) return openWithToken(id, token, caller, store)
         val grants = grantsOf(caller, store)
         if (grants.readable.isEmpty()) {
             store.audit.logRefusal(caller.label, DataClass.READ_GENERAL)
@@ -196,6 +208,23 @@ class LinkHandler(
         if (row.second > limits.maxOpenBytes) return FileResult.TooLarge
         val source = store.openAttachment(id) ?: return FileResult.NotFound
         store.audit.log(caller.label, AuditAction.OPEN, cls, "", 1)
+        return FileResult.Ok(source.mime, source.size, source, { host.store() === store }, limits.maxOpenBytes)
+    }
+
+    /**
+     * Serves a file for a valid one-time token (D360). The token is the whole grant, so no data class is looked at; but a bad token, or one
+     * for a call or a stay, answers as an unknown id (NotFound), and the token is used up by the first `open` from the right app whatever the
+     * outcome. A token is only ever minted while unlocked, and [store] is non-null here, so a read is served only while Engram is unlocked.
+     */
+    private fun openWithToken(id: String, token: String, caller: Caller, store: MemoryStore): FileResult {
+        if (token.length !in 1..64 || token.any { c -> !(c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '_' || c == '-') }) return FileResult.NotFound
+        if (!tokens.redeem(token, id, caller, host.now())) return FileResult.NotFound
+        val row = store.db.query("SELECT item_id, size FROM attachments WHERE id = ?", listOf(id)) { it.getString(0) to it.getLong(1) }.firstOrNull() ?: return FileResult.NotFound
+        // defence in depth: a call or a stay (local-only), or an archived item, is never served even with a token — tokens are never minted for them
+        val item = shareable(store, row.first) ?: return FileResult.NotFound
+        if (row.second > limits.maxOpenBytes) return FileResult.TooLarge
+        val source = store.openAttachment(id) ?: return FileResult.NotFound
+        store.audit.log(caller.label, AuditAction.OPEN, DataClass.readFor(item.sensitivity), "once", 1)
         return FileResult.Ok(source.mime, source.size, source, { host.store() === store }, limits.maxOpenBytes)
     }
 

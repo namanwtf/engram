@@ -2,11 +2,13 @@ package io.github.namanwtf.engram.core.ai
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 
@@ -21,6 +23,8 @@ enum class AiErrorKind(val wire: String) {
     CLOUD_REFUSED("cloud_refused"),
     TIMEOUT("timeout"),
     USER_DISABLED("user_disabled"),
+    /** The provider does not take this picture or recording: a format it does not read, or bytes it cannot decode (ai.read_text / ai.transcribe). */
+    UNSUPPORTED_MEDIA("unsupported_media"),
     /** Any other JSON-RPC error (unknown method, invalid params, internal). */
     FAILED("failed"),
     // found by Engram
@@ -64,15 +68,28 @@ sealed interface AiOutcome<out T> {
     }
 }
 
-data class AiModelInfo(val id: String, val name: String, val where: AiWhere, val provider: String?)
+/** [can] is what this model does: `generate`, `read_text`, `transcribe`. A model that lists none is taken to do `generate` (all it could do before `can` existed). */
+data class AiModelInfo(val id: String, val name: String, val where: AiWhere, val provider: String?, val can: List<String> = listOf(AiProtocol.CAN_GENERATE))
 
-data class AiInfo(val models: List<AiModelInfo>, val default: String?, val accepts: List<String>) {
+/** [can] (top level) is what the provider can do now, with a ready model (`generate`, `read_text`, `transcribe`); empty is taken as `generate` only. */
+data class AiInfo(val models: List<AiModelInfo>, val default: String?, val accepts: List<String>, val can: List<String> = listOf(AiProtocol.CAN_GENERATE)) {
     val onDevice: List<AiModelInfo> get() = models.filter { it.where == AiWhere.ON_DEVICE }
     val cloud: List<AiModelInfo> get() = models.filter { it.where == AiWhere.CLOUD }
+    /** The provider offers a capability now AND has an on-device model that does it: the only state in which Engram sends that method (media is on-device only). */
+    fun canOnDevice(capability: String): Boolean = capability in can && models.any { it.where == AiWhere.ON_DEVICE && capability in it.can }
 }
 
 /** A checked answer. [citations] are only ids Engram sent, in the order they were sent; [dropped] counts the others the provider named. */
 data class AiAnswer(val text: String, val model: String, val where: AiWhere, val citations: List<String>, val dropped: Int = 0)
+
+/** One line of text read from a picture: plain [text], [confidence] 0..1, and [box] `[x, y, width, height]` in pixels of the decoded picture (null when the provider gave none). */
+data class AiTextLine(val text: String, val confidence: Double, val box: List<Int>?)
+
+/** A checked `ai.read_text` answer: [lines] in reading order, the main [language] read (BCP 47, or null), the [model] and [where] (always on_device), and [truncated] when the provider dropped trailing lines. */
+data class AiReadText(val lines: List<AiTextLine>, val language: String?, val model: String, val where: AiWhere, val truncated: Boolean) {
+    /** The lines joined top to bottom into one block of plain text, the shape Engram stores as the picture's text. */
+    val text: String get() = lines.joinToString("\n") { it.text }
+}
 
 /**
  * The messages of the AI provider role over Cosmos Link v1: building the requests and checking the answers. Nothing here trusts the
@@ -84,6 +101,16 @@ object AiProtocol {
     const val META_AI = "io.github.namanwtf.cosmos.AI"
     const val TOOL_INFO = "ai.info"
     const val TOOL_GENERATE = "ai.generate"
+    const val TOOL_READ_TEXT = "ai.read_text"
+    /** The capability words of `ai.info`'s `can` (top level and per model). `transcribe` is specified but not yet offered by any provider (no offline speech model). */
+    const val CAN_GENERATE = "generate"
+    const val CAN_READ_TEXT = "read_text"
+    const val CAN_TRANSCRIBE = "transcribe"
+    /** The picture formats `ai.read_text` takes; the provider checks the bytes against this too (unsupported_media otherwise). */
+    val READ_TEXT_MIMES = setOf("image/png", "image/jpeg", "image/webp")
+    private const val MAX_INPUT_CHARS = 2_048
+    private const val MAX_READ_LINES = 2_000
+    private const val MAX_LINE_CHARS = 2_000
     /** Strictly under this, measured on the UTF-8 of the whole message (base contract, section 2). */
     const val MAX_MESSAGE_BYTES = 262_144
     /**
@@ -165,6 +192,7 @@ object AiProtocol {
             -32011 -> AiErrorKind.CLOUD_REFUSED
             -32012 -> AiErrorKind.TIMEOUT
             -32013 -> AiErrorKind.USER_DISABLED
+            -32014 -> AiErrorKind.UNSUPPORTED_MEDIA
             else -> PROVIDER_ERRORS.firstOrNull { it.wire == name } ?: AiErrorKind.FAILED
         }
         // the activity to start is the provider's own: only a plain action name is kept (it is started explicitly in the provider's package)
@@ -186,10 +214,62 @@ object AiProtocol {
             val m = e as? JsonObject ?: return@mapNotNull null
             val mid = m.str("id")?.let(::clean)?.take(MAX_MODEL_CHARS)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             val where = AiWhere.parse(m.str("where")) ?: return@mapNotNull null
-            AiModelInfo(mid, m.str("name")?.let(::clean)?.take(MAX_MODEL_CHARS)?.ifBlank { null } ?: mid, where, m.str("provider")?.let(::clean)?.take(MAX_MODEL_CHARS)?.ifBlank { null })
+            AiModelInfo(mid, m.str("name")?.let(::clean)?.take(MAX_MODEL_CHARS)?.ifBlank { null } ?: mid, where, m.str("provider")?.let(::clean)?.take(MAX_MODEL_CHARS)?.ifBlank { null }, can = caps(m["can"]))
         }.distinctBy { it.id }.take(MAX_MODELS)
         val accepts = (o["accepts"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.take(10)
-        return AiOutcome.Ok(AiInfo(models, o.str("default")?.takeIf { d -> models.any { it.id == d } }, accepts))
+        // top-level `can`: what the provider can do now; absent (an older provider) is `generate` only
+        val can = (o["can"] as? JsonArray)?.let { caps(it) } ?: listOf(CAN_GENERATE)
+        return AiOutcome.Ok(AiInfo(models, o.str("default")?.takeIf { d -> models.any { it.id == d } }, accepts, can))
+    }
+
+    /** A `can` array, read as the known capability words only; a missing or empty array is `generate` (what a model did before `can` existed). */
+    private fun caps(e: JsonElement?): List<String> {
+        val words = (e as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+            .filter { it == CAN_GENERATE || it == CAN_READ_TEXT || it == CAN_TRANSCRIBE }.distinct()
+        return words.ifEmpty { listOf(CAN_GENERATE) }
+    }
+
+    /**
+     * The `ai.read_text` request: reads the text in the picture named by the one-time capability URI [input] (section 2). [privacy] is always
+     * `on_device_only` — a person's own pictures never go to a cloud model, whatever they chose for `ai.generate` (proposal section 5). Returns
+     * null only if it would not fit one message, which the short argument limits make impossible in practice.
+     */
+    fun readTextRequest(id: Int, input: String, mime: String, languages: List<String>, deadlineMs: Long = DEADLINE_MS): String? {
+        val args = buildJsonObject {
+            put("v", 1)
+            put("input", input.take(MAX_INPUT_CHARS))
+            put("mime", mime)
+            if (languages.isNotEmpty()) put("languages", JsonArray(languages.take(8).map { JsonPrimitive(it.take(MAX_MODEL_CHARS)) }))
+            put("privacy", AiPrivacy.ON_DEVICE_ONLY.wire)
+            put("deadline_ms", deadlineMs.coerceIn(1_000L, MAX_HOLD_MS))
+        }
+        val s = rpc(id, TOOL_READ_TEXT, args)
+        return s.takeIf { it.toByteArray(Charsets.UTF_8).size < MAX_MESSAGE_BYTES }
+    }
+
+    /**
+     * Checks an `ai.read_text` answer: `where` must be `on_device` (a picture read anywhere else is not kept, [AiErrorKind.PRIVACY_BROKEN]);
+     * each line's text is cleaned of control and direction characters and cut to size; a line with no text is dropped. A picture with no text
+     * gives an empty list, which is not an error.
+     */
+    fun parseReadText(response: String, id: Int): AiOutcome<AiReadText> {
+        val r = result(response, id)
+        if (r is AiOutcome.Err) return r
+        val o = (r as AiOutcome.Ok).value
+        val where = AiWhere.parse(o.str("where")) ?: return AiOutcome.Err(AiErrorKind.BAD_RESPONSE)
+        if (where != AiWhere.ON_DEVICE) return AiOutcome.Err(AiError(AiErrorKind.PRIVACY_BROKEN, where = where))
+        val lines = (o["lines"] as? JsonArray).orEmpty().take(MAX_READ_LINES).mapNotNull { e ->
+            val l = e as? JsonObject ?: return@mapNotNull null
+            val text = l.str("text")?.let(::clean)?.let { cut(it, MAX_LINE_CHARS) }?.trim().orEmpty()
+            if (text.isEmpty()) return@mapNotNull null
+            val confidence = (l["confidence"] as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull?.coerceIn(0.0, 1.0) ?: 0.0
+            val box = (l["box"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> !p.isString }?.intOrNull }?.takeIf { it.size == 4 }
+            AiTextLine(text, confidence, box)
+        }
+        val language = o.str("language")?.let(::clean)?.trim()?.take(MAX_MODEL_CHARS)?.ifBlank { null }
+        val model = o.str("model")?.let(::clean)?.trim()?.take(MAX_MODEL_CHARS).orEmpty()
+        val truncated = (o["truncated"] as? JsonPrimitive)?.takeIf { !it.isString }?.contentOrNull == "true"
+        return AiOutcome.Ok(AiReadText(lines, language, model, where, truncated))
     }
 
     /**
