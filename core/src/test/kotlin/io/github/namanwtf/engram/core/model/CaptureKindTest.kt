@@ -23,6 +23,7 @@ class CaptureKindTest {
         assertEquals(CaptureKind.SCREENSHOTS, CaptureKind.of(ItemKind.SCREENSHOT, CaptureSource.SCREENSHOT))
         assertEquals(CaptureKind.PICTURES, CaptureKind.of(ItemKind.PHOTO, CaptureSource.SHARE)) // a shared picture is a picture
         assertEquals(CaptureKind.VOICE, CaptureKind.of(ItemKind.VOICE, CaptureSource.VOICE))
+        assertEquals(CaptureKind.VOICE, CaptureKind.of(ItemKind.MEETING, CaptureSource.VOICE)) // a meeting counts as voice (D451)
         assertEquals(CaptureKind.NOTES, CaptureKind.of(ItemKind.NOTE, CaptureSource.MANUAL))
         assertEquals(CaptureKind.NOTES, CaptureKind.of(ItemKind.WEB, CaptureSource.CLIPBOARD))
         assertEquals(CaptureKind.SHARED, CaptureKind.of(ItemKind.WEB, CaptureSource.SHARE))

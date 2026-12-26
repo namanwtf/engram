@@ -14,6 +14,12 @@ enum class Sensitivity(val wire: String) {
 
 enum class ItemKind(val wire: String) {
     NOTE("note"), MESSAGE("message"), SCREENSHOT("screenshot"), PHOTO("photo"), VOICE("voice"), WEB("web"), EVENT("event"), OTHER("other"),
+    /**
+     * A recorded meeting (D451): a long voice recording whose transcript, write-up and to-dos are made the same way a voice note's
+     * are (transcription into [Item.text], then the Atom digest). Its own kind so it reads as a meeting, not a voice note; it is not
+     * local-only, so Atom may summarise it.
+     */
+    MEETING("meeting"),
     /** A call from the phone's call log: who and when only (D140). Local only ([LocalOnly]). */
     CALL("call"),
     /** A stay at a place, from location (D141): where, when it began and ended. Local only ([LocalOnly]). */

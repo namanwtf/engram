@@ -23,6 +23,7 @@ import io.github.namanwtf.engram.ui.common.hardenAgainstOverlays
 import io.github.namanwtf.engram.ui.state.FlowAction
 import io.github.namanwtf.engram.ui.state.MainViewModel
 import io.github.namanwtf.engram.voice.MicSource
+import io.github.namanwtf.engram.voice.VoiceNotes
 
 /**
  * The one screen of the app. A FragmentActivity because the biometric prompt needs one. While "Hide Engram in screenshots and recent
@@ -52,7 +53,10 @@ class MainActivity : FragmentActivity(), EngramHost {
 
     private val micAccess = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val permanent = !granted && !ActivityCompat.shouldShowRequestPermissionRationale(this, Manifest.permission.RECORD_AUDIO)
-        model.controller.voiceNotes.permissionResult(granted, permanent)
+        // which recorder asked is kept on the view model, so the answer still lands right if the Activity was recreated while the dialog was up
+        val target = if (model.micForMeeting) model.controller.meetings else model.controller.voiceNotes
+        model.micForMeeting = false
+        target.permissionResult(granted, permanent)
     }
 
     // one picture from the system photo picker: no storage permission, Android grants read access to the picture chosen
@@ -86,6 +90,7 @@ class MainActivity : FragmentActivity(), EngramHost {
         // folding, unfolding or rotating recreates the Activity: that is not leaving the app
         if (!isChangingConfigurations) {
             model.controller.voiceNotes.stopAndSave() // the microphone is used only while the sheet is on screen
+            model.controller.meetings.stopAndSave() // a meeting records only while its screen is on: no background recording
             engram.onLeft()
         }
     }
@@ -159,8 +164,11 @@ class MainActivity : FragmentActivity(), EngramHost {
         }
     }
 
-    private fun askMicrophone() {
-        val voice = model.controller.voiceNotes
+    /** Opens the meeting recorder's microphone request (D451): the same flow as the voice mic, but the answer goes to the meeting recorder. */
+    override fun onNeedsMeetingPermission() = askMicrophone(model.controller.meetings)
+
+    private fun askMicrophone(voice: VoiceNotes = model.controller.voiceNotes) {
+        model.micForMeeting = voice === model.controller.meetings
         val permission = Manifest.permission.RECORD_AUDIO
         when {
             MicSource.hasPermission(this) -> voice.permissionResult(true, false)

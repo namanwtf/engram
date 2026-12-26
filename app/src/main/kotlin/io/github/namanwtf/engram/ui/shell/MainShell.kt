@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import io.github.namanwtf.engram.ui.capture.CapturePill
+import io.github.namanwtf.engram.ui.capture.MeetingScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.ui.common.BlockDefaults
 import io.github.namanwtf.engram.ui.common.LocalBlurBars
@@ -51,6 +52,7 @@ fun isTwoPane(width: androidx.compose.ui.unit.Dp, height: androidx.compose.ui.un
 fun MainShell(models: SessionModels) {
     val nav = rememberNavState()
     var showCapture by rememberSaveable { mutableStateOf(false) }
+    var showMeeting by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
 
     EventEffects(models, nav, snackbar)
@@ -97,7 +99,8 @@ fun MainShell(models: SessionModels) {
         }
     }
 
-    if (showCapture) CapturePill(models.capture, onDismiss = { showCapture = false })
+    if (showCapture) CapturePill(models.capture, onDismiss = { showCapture = false }, onMeeting = { showMeeting = true })
+    if (showMeeting) MeetingScreen(models, onClose = { showMeeting = false })
 }
 
 /**

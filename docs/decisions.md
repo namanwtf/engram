@@ -4656,3 +4656,25 @@ configuration is needed." Same mechanism as D449, one model group further.
 - The whole Whisper transcription pipeline (`VoiceTranscription`, `SpeechModels`, `LogMel`) already existed and only needed a model
   present; this decision removes the import step, it does not add transcription. The meetings flow (record → transcribe → summarise →
   to-dos) is task #34, still to build.
+
+**D451. A meeting is its own note kind, recorded like a voice note; the write-up and to-dos come from the existing Atom digest (task #34).**
+The owner asked for meetings: "engram reads the voice and record, transcribe, summerise and create todo from meetings… again make model
+download easier no links." The processing half already exists and is generic, so a meeting reuses it rather than growing a parallel stack.
+- **The kind.** `ItemKind.MEETING` ("meeting"). It is *not* local-only, so Atom may read and summarise it, and it carries an `"audio"`
+  attachment, so the whole voice chain fires for it unchanged: the store queues a `transcribe` job off the audio attachment (not off
+  `kind == VOICE`), `setTranscript` writes the transcript into `items.text`, and `DigestWork.mayQueue` then picks it up and asks Atom for
+  `Title:` / `Summary:` / up to five `To-do:` lines — the write-up into the `digests` table and the to-dos into `commitments` (origin
+  `atom`). The item screen already renders the player + transcript (`VoiceSection`, chosen by the audio attachment), the summary
+  (`SummarySection`) and the to-dos (`TodoSection`). `Forgetter` deletes all of it generically. So no new store, AI, or forget code.
+- **The recorder.** The meeting recorder is the voice recorder with two parameters: `kind = MEETING` and a larger cap,
+  `VoiceFormat.MEETING_MAX_SAMPLES` (30 minutes). It shares `VoiceNotes` (the sealed-inbox save that works while locked, the OOM
+  handling, the one-time mic consent under `CaptureSource.VOICE`) through a second app-scoped instance on `AppController`. Entry is a
+  "Record a meeting" chip on the capture pill; `MeetingScreen` is a calm dialog with Start / Stop & save / Discard and an elapsed clock.
+  The mic permission answer is routed to whichever recorder asked (`micFor` in `MainActivity`).
+- **Why 30 minutes, not hours (for now).** The recorder still holds the samples in memory until stop, and the transcriber decodes the
+  whole WAV in memory (`readAttachment` → `Wav.decode`), so an hours-long meeting would need *both* a recorder that streams PCM to sealed
+  disk *and* a transcriber that reads in windows. That is a real subsystem, deferred to a follow-up; 30 minutes stays memory-safe on a
+  modest phone and fails gracefully ("no memory") past it. The cap is a constant, not an architectural ceiling — lifting it is the
+  streaming step, not a bigger number.
+- **Privacy.** No background recording: the microphone is open only while the meeting screen is on, exactly as a voice note. Leaving the
+  screen (or the screen timing out) stops and keeps what was said. Still no internet; the summary is Atom on-device only.

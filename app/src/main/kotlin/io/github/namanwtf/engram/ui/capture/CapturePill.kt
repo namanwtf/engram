@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Stop
@@ -77,7 +78,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * it). A voice note that was saved closes it; while recording, a tap on the dimmed page or back does not.
  */
 @Composable
-fun CapturePill(model: CaptureModel, onDismiss: () -> Unit) {
+fun CapturePill(model: CaptureModel, onDismiss: () -> Unit, onMeeting: (() -> Unit)? = null) {
     val voice = model.voice
     val host = LocalEngramHost.current
     val activity = LocalActivity.current
@@ -105,6 +106,7 @@ fun CapturePill(model: CaptureModel, onDismiss: () -> Unit) {
             onMicHoldEnd = voice::holdEnd,
             onDiscard = voice::discard,
             onPicture = host::pickPicture,
+            onMeeting = onMeeting?.let { open -> { model.reset(); onDismiss(); open() } },
             focus = !model.openedByHold,
             micEnabled = !saving,
         )
@@ -155,6 +157,7 @@ fun CapturePillContent(
     thumbLabel: String? = null,
     pictureFailed: Boolean = false,
     onPicture: (() -> Unit)? = null,
+    onMeeting: (() -> Unit)? = null,
     focus: Boolean = true,
     micEnabled: Boolean = true,
 ) {
@@ -163,6 +166,9 @@ fun CapturePillContent(
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (onPicture != null && !recording && thumb == null) {
             PillChip(stringResource(R.string.pill_picture), icon = Icons.Outlined.Image, onPage = true, onClick = onPicture, action = true)
+        }
+        if (onMeeting != null && !recording && thumb == null) {
+            PillChip(stringResource(R.string.meeting_entry), icon = Icons.Outlined.Groups, onPage = true, onClick = onMeeting, action = true)
         }
         if (pictureFailed && !recording) {
             Text(

@@ -387,8 +387,8 @@ class LinkHandler(
             need(grants, DataClass.WRITE, caller, store)
         }
         val c = NewCapture(
-            // a kind another app cannot make: a screenshot or voice note without its file, a call or stay that no call log or location made
-            source = CaptureSource.LINK, kind = ItemKind.parse(args.str("kind") ?: "note").let { if (it == ItemKind.SCREENSHOT || it == ItemKind.VOICE || it in LocalOnly.kinds) ItemKind.OTHER else it },
+            // a kind another app cannot make: a screenshot, voice note or meeting without its recording, a call or stay that no call log or location made
+            source = CaptureSource.LINK, kind = ItemKind.parse(args.str("kind") ?: "note").let { if (it == ItemKind.SCREENSHOT || it == ItemKind.VOICE || it == ItemKind.MEETING || it in LocalOnly.kinds) ItemKind.OTHER else it },
             text = text, title = args.str("title").orEmpty().take(200), createdAt = host.now(),
             sensitivity = args.str("sensitivity")?.let { s -> Sensitivity.entries.firstOrNull { it.wire == s } },
             dueAt = args.long("dueAt"), people = args.list("people").map { it.take(100) }.take(20), actor = caller.label,

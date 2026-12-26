@@ -97,6 +97,15 @@ class LocalOnlyLinkTest {
         }
     }
 
+    /** A recording only Engram's own microphone makes: a meeting, a voice note or a screenshot sent over the Link is kept as a plain note, not forged as the real kind (D451). */
+    @Test fun anotherAppCannotMakeAMeetingOrVoiceNoteOrScreenshot() {
+        setUp()
+        for (kind in listOf("meeting", "voice", "screenshot")) {
+            val id = c.call("memory.capture", mapOf("text" to JsonPrimitive("a fake recording"), "kind" to JsonPrimitive(kind)))["id"]!!.jsonPrimitive.content
+            assertEquals(ItemKind.OTHER, f.store.getItem(id)!!.kind, kind)
+        }
+    }
+
     @Test fun noCardAboutACallOrAStayIsListedOrActedOn() {
         setUp()
         val msg = f.note("Hi. Can you call me back?", direction = Direction.INCOMING, sender = "Asha Rao", kind = ItemKind.MESSAGE)

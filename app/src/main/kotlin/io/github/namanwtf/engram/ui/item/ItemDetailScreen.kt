@@ -354,7 +354,7 @@ fun EditItemDialog(item: Item, onSave: (title: String, summary: String, text: St
     ) {
         CalmTextField(title, { title = it }, label = stringResource(R.string.edit_title_label), singleLine = true, floatingLabel = true)
         CalmTextField(summary, { summary = it }, label = stringResource(R.string.edit_summary_label), singleLine = true, floatingLabel = true)
-        if (item.kind != ItemKind.VOICE) {
+        if (item.kind != ItemKind.VOICE && item.kind != ItemKind.MEETING) { // a transcript is not edited as plain text here (D451)
             CalmTextField(text, { text = it }, label = stringResource(R.string.edit_text_label), minLines = 4, floatingLabel = true, modifier = Modifier.heightIn(min = 120.dp))
         }
     }

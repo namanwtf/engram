@@ -9,6 +9,7 @@ import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.Downloading
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Mic
@@ -125,6 +126,7 @@ val ToggleableSources: List<CaptureSource> =
     ItemKind.SCREENSHOT -> R.string.kind_screenshot
     ItemKind.PHOTO -> R.string.kind_photo
     ItemKind.VOICE -> R.string.kind_voice
+    ItemKind.MEETING -> R.string.kind_meeting
     ItemKind.WEB -> R.string.kind_web
     ItemKind.EVENT -> R.string.kind_event
     ItemKind.OTHER -> R.string.kind_other
@@ -138,6 +140,7 @@ fun ItemKind.icon(): ImageVector = when (this) {
     ItemKind.SCREENSHOT -> Icons.Outlined.Screenshot
     ItemKind.PHOTO -> Icons.Outlined.Image
     ItemKind.VOICE -> Icons.Outlined.Mic
+    ItemKind.MEETING -> Icons.Outlined.Groups
     ItemKind.WEB -> Icons.Outlined.Language
     ItemKind.EVENT -> Icons.Outlined.Event
     ItemKind.OTHER -> Icons.Outlined.MoreHoriz
@@ -199,7 +202,7 @@ fun ItemKind.icon(): ImageVector = when (this) {
     val booking = extractions.firstOrNull { it.kind == "booking" && it.userState != UserState.REJECTED }
     if (booking != null) return bookingTypeRes(booking.attrs[BookingAttrs.TYPE])
     return when (kind) {
-        ItemKind.PHOTO, ItemKind.SCREENSHOT, ItemKind.VOICE, ItemKind.CALL, ItemKind.STAY -> kind.labelRes()
+        ItemKind.PHOTO, ItemKind.SCREENSHOT, ItemKind.VOICE, ItemKind.MEETING, ItemKind.CALL, ItemKind.STAY -> kind.labelRes()
         else -> R.string.item_title
     }
 }

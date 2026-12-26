@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Meetings (D451): record a meeting, then Engram transcribes it and asks Atom for the write-up and to-dos, all on this phone. -->
+<resources>
+    <string name="kind_meeting">Meeting</string>
+    <string name="meeting_entry">Record a meeting</string>
+    <string name="meeting_title">Meeting</string>
+    <string name="meeting_lead">Engram records the meeting, writes it up, and pulls out the to-dos — all on this phone. Keep the screen on while it records.</string>
+    <string name="meeting_recording">Recording the meeting</string>
+    <string name="meeting_start">Start recording</string>
+    <string name="meeting_stop">Stop &amp; save</string>
+    <string name="meeting_discard">Discard</string>
+</resources>

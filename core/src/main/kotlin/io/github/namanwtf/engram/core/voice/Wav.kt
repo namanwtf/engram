@@ -8,6 +8,14 @@ object VoiceFormat {
     const val SAMPLE_RATE = 16_000
     const val MAX_SECONDS = 600
     const val MAX_SAMPLES = SAMPLE_RATE * MAX_SECONDS
+    /**
+     * A meeting (D451) may run far longer than a voice note, so it has its own cap: 30 minutes. The samples are still held in memory
+     * until [stop] (about 57.6 MB at the cap, transiently doubled while the WAV is built), so this is bounded to stay safe on a
+     * modest phone; running out of memory is caught and reported. Lifting the cap to hours needs a recorder that streams to disk and
+     * a transcriber that reads in windows (a later step), not a bigger number here.
+     */
+    const val MEETING_MAX_SECONDS = 1_800
+    const val MEETING_MAX_SAMPLES = SAMPLE_RATE * MEETING_MAX_SECONDS
     const val MIME = "audio/wav"
     const val ATTACHMENT_KIND = "audio"
     /** A full 10-minute note: 19.2 MB of samples plus the 44-byte header. */

@@ -46,6 +46,10 @@ class VoiceNotes(
     source: () -> PcmSource = { MicSource() },
     private val hasPermission: () -> Boolean = { MicSource.hasPermission(context) },
     private val refusal: () -> Capturer.Outcome? = { Capturer.refusal(context, CaptureSource.VOICE) },
+    /** What is kept: a voice note by default, or a [ItemKind.MEETING] (D451) when this records meetings. The mic consent is the same. */
+    private val kind: ItemKind = ItemKind.VOICE,
+    /** The length cap in samples: ten minutes for a voice note, [VoiceFormat.MEETING_MAX_SAMPLES] (30 minutes) for a meeting. */
+    maxSamples: Int = VoiceFormat.MAX_SAMPLES,
 ) {
     /** What happened, for a short message. */
     sealed interface Outcome {
@@ -53,7 +57,7 @@ class VoiceNotes(
         data class Problem(@StringRes val res: Int) : Outcome
     }
 
-    val recorder = VoiceRecorder(source)
+    val recorder = VoiceRecorder(source, maxSamples)
     val state: StateFlow<RecorderState> get() = recorder.state
 
     private val _prompt = MutableStateFlow<MicPrompt?>(null)
@@ -157,7 +161,7 @@ class VoiceNotes(
                         Capturer.submit(
                             context,
                             NewCapture(
-                                source = CaptureSource.VOICE, kind = ItemKind.VOICE, text = "", title = title, createdAt = created, actor = actor,
+                                source = CaptureSource.VOICE, kind = kind, text = "", title = title, createdAt = created, actor = actor,
                                 attachments = listOf(NewAttachment(VoiceFormat.ATTACHMENT_KIND, VoiceFormat.MIME, wav)), attachTo = attachTo,
                             ),
                         ),

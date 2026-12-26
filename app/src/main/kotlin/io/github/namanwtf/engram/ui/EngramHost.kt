@@ -12,6 +12,9 @@ interface EngramHost {
     /** [source] needs a system permission and the person has been told why: show Android's request (or, if it will not be shown again, the way to settings). */
     fun onNeedsPermission(source: CaptureSource)
 
+    /** The meeting recorder (D451) needs the microphone and the person said continue: show Android's request for the meeting recorder. */
+    fun onNeedsMeetingPermission()
+
     /** Opens Android's settings page of this app. */
     fun openAppSettings()
 
@@ -36,6 +39,7 @@ interface EngramHost {
 
 object NoHost : EngramHost {
     override fun onNeedsPermission(source: CaptureSource) = Unit
+    override fun onNeedsMeetingPermission() = Unit
     override fun openAppSettings() = Unit
     override fun perform(source: CaptureSource, action: FlowAction) = Unit
     override fun pickModelFile(modelId: String) = Unit

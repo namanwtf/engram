@@ -22,6 +22,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val lock = LockModel(controller)
     val sources: SourceSwitches get() = controller.sources
 
+    /**
+     * Which recorder is waiting for the microphone grant (D451): true for the meeting recorder, false for the voice-note mic. Kept on
+     * the view model, not the Activity, so the answer still reaches the right recorder when the Activity is recreated while Android's
+     * permission dialog is up.
+     */
+    @Volatile var micForMeeting: Boolean = false
+
     private val _session = MutableStateFlow<SessionModels?>(null)
     /** The models of the open memory, or null while locked. */
     val session: StateFlow<SessionModels?> = _session
