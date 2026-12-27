@@ -20,5 +20,16 @@
             <meta-data android:name="io.github.namanwtf.cosmos.PROVIDER" android:value="1" />
             <meta-data android:name="io.github.namanwtf.cosmos.AI" android:value="1" />
         </service>
+
+        <!-- Runs one nudge pass on demand, so a joint round-trip test can make a real reminder appear and then exercise the hand-off to
+             Atom (test #84). Debug builds only, never merged into release. Exported so `adb shell am broadcast` can reach it; it only
+             reads already-stored events and posts local notifications, and no-ops while the memory is locked. -->
+        <receiver
+            android:name=".nudge.NudgeDebugReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="io.github.namanwtf.engram.debug.action.RUN_NUDGES" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

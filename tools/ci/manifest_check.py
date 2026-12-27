@@ -42,6 +42,9 @@ ALLOWED_PERMISSIONS = {
     # "Let Engram run in the background" (D121): shows Android's own dialog, only from that setup step; a normal permission that
     # grants nothing until the person says yes, and nothing here polls or holds a wake lock
     "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+    # nudges (D461): Engram shows its own reminders; asked for only when the first nudge is ready, and a reminder on the lock screen
+    # shows only "A reminder from Engram" (spec 6.1). No network: the reminders are worked out and shown entirely on the device
+    "android.permission.POST_NOTIFICATIONS",
     # Android adds this for every app that uses the new permission model
     "io.github.namanwtf.engram.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
     "io.github.namanwtf.engram.debug.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
@@ -96,7 +99,13 @@ NEEDS_PERMISSION = {
     APP_ID + ".capture.EngramNotificationListener": "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE",
 }
 # only in debug builds: Compose tooling and the Compose test manifest
-DEBUG_EXPORTED = {"androidx.compose.ui.tooling.PreviewActivity", "androidx.activity.ComponentActivity"}
+DEBUG_EXPORTED = {
+    "androidx.compose.ui.tooling.PreviewActivity",
+    "androidx.activity.ComponentActivity",
+    # debug-only nudge trigger (D461): lets a joint round-trip test run one nudge pass via `adb am broadcast`. Reads only
+    # already-stored events and posts local notifications; never in a release build (it lives in the debug source set)
+    APP_ID + ".nudge.NudgeDebugReceiver",
+}
 NETWORK_DEX_PATTERNS = [
     b"Ljava/net/HttpURLConnection;",
     b"Ljava/net/URLConnection;",

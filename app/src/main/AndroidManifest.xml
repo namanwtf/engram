@@ -21,6 +21,9 @@
     <!-- Lets the boot receiver re-arm the screenshot watcher (a JobScheduler content-trigger job, no polling) after a restart. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
+    <!-- Showing Engram's own reminders (nudges). Asked for only when the first real nudge is ready to show; grants nothing until the
+         person says yes, and nothing here reaches the network. On a locked screen a reminder shows only "A reminder from Engram". -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- "Let Engram run in the background" (D121): lets the setup guide show Android's own one-question dialog to stop battery
          optimisation for Engram, asked only when the person taps that step. It grants nothing by itself and adds no network, no
          wake lock and no service; without it a phone that kills background apps stops the screenshot job and the notification
