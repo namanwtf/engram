@@ -234,7 +234,8 @@ class Forgetter(private val store: MemoryStore, @Suppress("unused") private val 
                 db.execute("DELETE FROM events WHERE item_id = ?", listOf(id))
                 db.execute("DELETE FROM attachments WHERE item_id = ?", listOf(id))
                 db.execute("DELETE FROM extractions WHERE item_id = ?", listOf(id))
-                db.execute("DELETE FROM links WHERE item_id = ? OR (src_type = 'item' AND src_id = ?)", listOf(id, id))
+                // links out of or owned by this note, and links other notes made TO it (D453) so no backlink is left dangling
+                db.execute("DELETE FROM links WHERE item_id = ? OR (src_type = 'item' AND src_id = ?) OR (dst_type = 'item' AND dst_id = ?)", listOf(id, id, id))
                 db.execute("DELETE FROM commitments WHERE item_id = ?", listOf(id))
                 db.execute("DELETE FROM embeddings WHERE item_id = ?", listOf(id))
                 db.execute("DELETE FROM recognized_text WHERE item_id = ?", listOf(id))

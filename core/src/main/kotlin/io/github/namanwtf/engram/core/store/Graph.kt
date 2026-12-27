@@ -220,6 +220,58 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
         ) { RelatedNote(it.getString(0), it.getString(1).split(',').filter { s -> s.isNotEmpty() }.sorted()) }
     }
 
+    // ---- note-to-note links (D453): the person links one note to another --------------------------------------------------
+
+    /**
+     * The person links [fromItemId] to [toItemId] — a deliberate `item --links_to--> item` edge in the generic [links] table. It is
+     * directional: the other note shows this one as a backlink ([backlinks]) with nothing to do on its side. Returns false and writes
+     * nothing when the two are the same note, either is missing, or either is local-only (a call or a stay is never linked, D142).
+     * The edge is the person's own (`how = user:link`, `user_state = confirmed`), so re-analysis of the text never cuts it, and the
+     * table's `UNIQUE(src,rel,dst)` makes a repeat link a no-op. Re-linking one the person had removed brings it back.
+     *
+     * Call with the store's lock held (the UI does, through `ItemModel.change { }`): the check-then-insert is not itself synchronised,
+     * so two unsynchronised calls for the same pair could both see no row and the second `INSERT` would hit the `UNIQUE` constraint —
+     * the same convention every other writer here follows ([mention], [splitMention]).
+     */
+    fun linkNotes(fromItemId: String, toItemId: String): Boolean {
+        if (fromItemId == toItemId) return false
+        if (isLocalOnlyItem(fromItemId) || isLocalOnlyItem(toItemId)) return false
+        if (db.count("SELECT COUNT(*) FROM items WHERE id = ?", listOf(fromItemId)) == 0L) return false
+        if (db.count("SELECT COUNT(*) FROM items WHERE id = ?", listOf(toItemId)) == 0L) return false
+        val existing = db.queryOne(
+            "SELECT id, user_state FROM links WHERE src_type = 'item' AND src_id = ? AND rel = ? AND dst_type = 'item' AND dst_id = ?",
+            listOf(fromItemId, REL_LINKS_TO, toItemId),
+        ) { it.getString(0) to it.getString(1) }
+        if (existing != null) {
+            if (existing.second == UserState.REJECTED.wire) db.execute("UPDATE links SET user_state = 'confirmed' WHERE id = ?", listOf(existing.first))
+            return true
+        }
+        db.execute(
+            "INSERT INTO links(id, src_type, src_id, rel, dst_type, dst_id, confidence, item_id, extraction_id, how, created_at, user_state) VALUES(?,?,?,?,?,?,?,?,?,?,?,'confirmed')",
+            listOf(Ids.new(now()), "item", fromItemId, REL_LINKS_TO, "item", toItemId, 1.0, fromItemId, null, HOW_USER_LINK, now()),
+        )
+        return true
+    }
+
+    /** Removes the note-to-note link the person made from [fromItemId] to [toItemId] (the row, not a tombstone: they can link them again). */
+    fun unlinkNotes(fromItemId: String, toItemId: String) {
+        db.execute("DELETE FROM links WHERE src_type = 'item' AND src_id = ? AND rel = ? AND dst_type = 'item' AND dst_id = ?", listOf(fromItemId, REL_LINKS_TO, toItemId))
+    }
+
+    /** The notes [itemId] links out to (D453), the most recently linked first; each a note the person can still open (not archived). */
+    fun outLinks(itemId: String, limit: Int = 50): List<String> = db.query(
+        "SELECT i.id FROM links l JOIN items i ON i.id = l.dst_id WHERE l.src_type = 'item' AND l.src_id = ? AND l.rel = ? AND l.dst_type = 'item' " +
+            "AND l.user_state != 'rejected' AND i.state != 'archived' ORDER BY l.created_at DESC, l.rowid DESC LIMIT ?",
+        listOf(itemId, REL_LINKS_TO, limit),
+    ) { it.getString(0) }
+
+    /** The notes that link to [itemId] — its backlinks (D453), the most recently linked first; each a note the person can still open. */
+    fun backlinks(itemId: String, limit: Int = 50): List<String> = db.query(
+        "SELECT i.id FROM links l JOIN items i ON i.id = l.src_id WHERE l.dst_type = 'item' AND l.dst_id = ? AND l.rel = ? AND l.src_type = 'item' " +
+            "AND l.user_state != 'rejected' AND i.state != 'archived' ORDER BY l.created_at DESC, l.rowid DESC LIMIT ?",
+        listOf(itemId, REL_LINKS_TO, limit),
+    ) { it.getString(0) }
+
     /** Entities whose name or alias matches a word or phrase of the query (used to boost search). */
     fun matchQuery(query: String): List<String> {
         val toks = Text.tokens(query)
@@ -545,6 +597,10 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
         const val HOW_SPLIT = "user:split"
         /** A split of the memory's sender (D184): the person it moved to is now who sent it. */
         const val HOW_SPLIT_SENDER = "user:split:sender"
+        /** The `rel` of a note the person linked to another note (D453): `item --links_to--> item`, directional, a backlink on the other side. */
+        const val REL_LINKS_TO = "links_to"
+        /** The `how` of a note-to-note link: the person made it by hand, so re-extraction (which touches only `extractor:%` rows) never cuts it. */
+        const val HOW_USER_LINK = "user:link"
     }
 
     private fun attrs(s: String): Map<String, String> = try {

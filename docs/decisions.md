@@ -4692,3 +4692,23 @@ rather than only between items. A single Atom read is a remote call bounded only
 *Known follow-up (not blocking):* the background path opens one Atom binding per item (`AiClient.batch` binds, `initialize`s and unbinds each
 call). For a large one-time backlog that is N binds where one run could amortise them (D390). The per-picture inference dominates that
 handshake, so this is an efficiency refinement, held for a dedicated change that can weigh how long to hold Atom bound against give-way.
+
+**D453. The person can link one note to another, and a note shows its backlinks (task #27, step 5 "links back").**
+Engram already relates notes through shared people/places/projects ("Appears in" / "Related notes", D430), but there was no way to link
+two notes *directly* — the deliberate "this note is about that one" connection. We add it as a **user-made** link, not auto-detected: a
+`[[wiki]]`-style or fuzzy-title detector would guess, and a memory app's value is that it does not put words in the person's mouth. A
+deliberate link is predictable and never wrong.
+- **Storage reuses the generic `links` table — no new table, no migration.** A link is one row `src(item) --links_to--> dst(item)`,
+  `how = user:link`, `user_state = confirmed`, `confidence = 1`. The table's existing `UNIQUE(src,rel,dst)` dedupes, and `links_dst`
+  already indexes the backlink lookup. Reusing the table also keeps the export schema guard and the Link model unchanged. `Graph` gains
+  `linkNotes` / `unlinkNotes` / `outLinks` / `backlinks`.
+- **Directional.** A links_to B puts B under "Links" on A and A under "Backlinks" on B, with nothing to do on B's side — backlinks are
+  automatic. Re-analysis of the text never cuts a user link (the extractor only rewrites its own `extractor:%` rows). Re-linking a link
+  that was somehow rejected restores it rather than adding a second row.
+- **Eligibility.** Any two distinct notes, except a call or a stay (local-only, never linked, D142) and a missing note. A sensitive note
+  *can* be linked, because the person chose it deliberately (unlike the auto "Related notes", which never offers a sensitive note beside
+  another); the whole note screen is already behind the app lock. Archived notes drop out of both lists.
+- **Forget cleans both ways.** `Forgetter` now also deletes inbound `item→item` links when a note is forgotten, so a forgotten note leaves
+  no dangling backlink on the notes that pointed at it.
+- **No Cosmos Link change.** Links stay internal; the shared contract exposes no relations field and is untouched (would be an additive,
+  `v`-stays-1, peer-agreed change if ever wanted). This change is the store layer + tests; the note-screen UI and the note picker follow.
