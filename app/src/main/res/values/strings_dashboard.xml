@@ -23,6 +23,9 @@
     <string name="home_todo_open">Open this note</string>
     <!-- The small tag on a to-do that another app or Atom sent, e.g. "from Atom". -->
     <string name="home_todo_from">from %1$s</string>
+    <!-- The gentle "due" nudge on a to-do shown on Home (D455). -->
+    <string name="home_todo_overdue">Overdue</string>
+    <string name="home_todo_due_today">Due today</string>
     <string name="home_todos_clear">All done</string>
     <string name="home_on_this_day_open">Open this memory</string>
 

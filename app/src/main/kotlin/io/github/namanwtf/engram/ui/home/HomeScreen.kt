@@ -221,9 +221,14 @@ private fun TodosGroup(data: HomeData, actions: HomeActions) {
     val count = if (data.openTodos > 0) pluralStringResource(R.plurals.home_todos_open, data.openTodos, data.openTodos) else stringResource(R.string.home_todos_clear)
     SettingsGroup(title = stringResource(R.string.home_card_todos), footer = count) {
         data.todos.forEach { t ->
+            val line = when (t.id) {
+                in data.overdueTodoIds -> stringResource(R.string.home_todo_overdue)
+                in data.dueTodayTodoIds -> stringResource(R.string.home_todo_due_today)
+                else -> todoChip(t.from)
+            }
             TaskRow(
                 title = t.text,
-                line = todoChip(t.from),
+                line = line,
                 checked = t.done,
                 onClick = { actions.openNote(t.noteId.removePrefix("s_")) },
                 onClickLabel = stringResource(R.string.home_todo_open),

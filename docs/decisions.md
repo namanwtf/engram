@@ -4739,6 +4739,21 @@ events, earliest first, each row opening its note, with the start time (or "All 
   sensitivity rule every Home card follows. The card is first when shown (People drops its `first` marker), and hidden when there are no
   events, so an empty or event-less memory looks exactly as before. Events on the card are kept out of the Recent card, so a just-synced
   event is never listed twice.
-- **Not here, on purpose (later slices):** surfacing to-dos due today/overdue (they already have their own card; folding a due emphasis in
-  is its own change), birthdays (no person↔date data exists yet — net-new), and the nudges themselves (`POST_NOTIFICATIONS` + the
-  `agent.*` worker calls Atom already serves + a debug-only nudge test hook for the joint CI round trip). Each is its own pull request.
+- **Not here, on purpose (later slices):** surfacing to-dos due today/overdue (folded in next, D455), birthdays (no person↔date data
+  exists yet — net-new), and the nudges themselves (`POST_NOTIFICATIONS` + the `agent.*` worker calls Atom already serves + a debug-only
+  nudge test hook for the joint CI round trip). Each is its own pull request.
+
+**D455. Home flags a to-do that is overdue or due today, in place on the To-dos card — the second slice of U2 "Today with nudges" (task #22).**
+The first slice put the day's events on Home (D454); this is the to-do half of the same "nudge" idea, kept deliberately small.
+- **In place, not a new card.** The To-dos card already lists open to-dos most-due-first (the `commitments` query orders by
+  `COALESCE(due_at, remind_at)`), so the items that need attention are already at the top. The only thing missing was *saying so*: a to-do
+  whose due time is **before today** now shows "Overdue", and one **within today** shows "Due today", in place of its usual "from …" tag.
+  No second list, no reordering, no duplication — and the Today events card stays events-only.
+- **The split is pure and zone-correct.** `HomeModel.dueBuckets(open, startOfToday, endOfToday)` returns the ids of the overdue and the
+  due-today to-dos, using the same day bounds the events card uses (worked out in the phone's zone inside the read). It places a to-do by
+  its due time, or by its reminder time when it has no due — the same key the card already sorts by (`COALESCE(due_at, remind_at)`), so a
+  reminder-only to-do that a reminder has pinned to the top of the card is the one that gets the nudge, not a silent neighbour. It is a
+  pure function, unit-tested without a store; the screen only reads the two id-sets. A to-do with neither a due nor a reminder is unchanged.
+- **Text only, for now.** The nudge is a word in the row's existing grey sub-line — no colour, no icon, no new row component — so it is a
+  safe, reversible change that respects the card's HyperOS look. A stronger visual treatment (e.g. a warm colour on "Overdue") is left as
+  a later taste call, not blocked by this.

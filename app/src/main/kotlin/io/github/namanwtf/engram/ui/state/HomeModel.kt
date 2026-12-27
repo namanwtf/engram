@@ -30,6 +30,9 @@ data class HomeData(
     /** The to-dos to show, open ones first; [openTodos] is how many are open in all. */
     val todos: List<LinkTodo> = emptyList(),
     val openTodos: Int = 0,
+    /** Ids of open to-dos falling before today (overdue) or within today, by due or reminder time: the gentle "due" nudge on Home (D455). */
+    val overdueTodoIds: Set<String> = emptySet(),
+    val dueTodayTodoIds: Set<String> = emptySet(),
     val recent: List<Item> = emptyList(),
     val onThisDay: OnThisDay? = null,
     /** Today's calendar events, earliest first: the "Today" card (D454). */
@@ -68,6 +71,7 @@ class HomeModel(private val c: AppController, scope: CoroutineScope) {
             // Today already lists these events; keep them out of Recent so a freshly-synced event is not shown twice (D454)
             val eventIds = events.mapTo(HashSet()) { it.id }
             val recent = newestUnpinned(RECENT_SHOWN + eventIds.size).filter { it.id !in eventIds }.take(RECENT_SHOWN)
+            val (overdue, dueToday) = dueBuckets(open, startOfToday, endOfToday)
             HomeData(
                 loaded = true,
                 now = nowMs,
@@ -79,6 +83,8 @@ class HomeModel(private val c: AppController, scope: CoroutineScope) {
                 recent = recent,
                 onThisDay = dashboard.onThisDay(monthDay, startOfToday, offsetSeconds),
                 events = events,
+                overdueTodoIds = overdue,
+                dueTodayTodoIds = dueToday,
             )
         }
     ) {
@@ -96,5 +102,24 @@ class HomeModel(private val c: AppController, scope: CoroutineScope) {
         const val RECENT_SHOWN = 3
         const val EVENTS_SHOWN = 6
         private const val TODO_SCAN = 100
+
+        /**
+         * Split open to-dos against the day's bounds: ids of those falling before [startOfToday] (overdue), and those within today
+         * ([startOfToday, endOfToday)). A to-do is placed by its due time, or by its reminder time when it has no due — the same key the
+         * To-dos card sorts by (`COALESCE(due_at, remind_at)`), so the item a reminder pins to the top also explains itself. A to-do with
+         * neither is in neither set. Kept pure so it is tested without a store.
+         */
+        fun dueBuckets(open: List<LinkTodo>, startOfToday: Long, endOfToday: Long): Pair<Set<String>, Set<String>> {
+            val overdue = HashSet<String>()
+            val today = HashSet<String>()
+            for (t in open) {
+                val d = t.due ?: t.remindAt ?: continue
+                when {
+                    d < startOfToday -> overdue += t.id
+                    d < endOfToday -> today += t.id
+                }
+            }
+            return overdue to today
+        }
     }
 }
