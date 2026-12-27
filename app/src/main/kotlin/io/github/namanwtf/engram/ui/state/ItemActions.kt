@@ -61,6 +61,14 @@ interface ItemActions {
     /** "Open in Atom" (D116): [text] to Atom's share screen in [packageName]. */
     fun openInAtom(item: Item, packageName: String, text: String) {}
 
+    // note links the person makes by hand (D453)
+    /** "Link a note": the person links [toId] from [fromId]; a backlink appears on [toId]. Ignored for a call, a stay, a local-only note or a missing one. */
+    fun linkNote(fromId: String, toId: String) {}
+    /** Removes a link the person made from [fromId] to [toId]. */
+    fun unlinkNote(fromId: String, toId: String) {}
+    /** Notes the person could link from [itemId]: a search by [query] (the most recent when blank), never itself, a call, a stay, an archived note or one already linked. */
+    suspend fun linkCandidates(itemId: String, query: String): List<Item> = emptyList()
+
     // the to-dos of the capture (D281, D282)
     /** "+ Add a to-do": [what], written by hand on [itemId]. */
     fun addTodo(itemId: String, what: String) {}

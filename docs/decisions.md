@@ -4711,4 +4711,18 @@ deliberate link is predictable and never wrong.
 - **Forget cleans both ways.** `Forgetter` now also deletes inbound `item→item` links when a note is forgotten, so a forgotten note leaves
   no dangling backlink on the notes that pointed at it.
 - **No Cosmos Link change.** Links stay internal; the shared contract exposes no relations field and is untouched (would be an additive,
-  `v`-stays-1, peer-agreed change if ever wanted). This change is the store layer + tests; the note-screen UI and the note picker follow.
+  `v`-stays-1, peer-agreed change if ever wanted).
+
+**D453a. The note-screen UI for note links (task #27, the UI half of D453).**
+The store layer landed first (D453, PR #109); this is the screen.
+- **Two blocks under "Related notes".** "Links" lists the notes this one points at, newest first, each row opening the linked note with
+  a ✕ to remove the link (removes the link only — nothing is forgotten). "Linked from" lists the notes that point here, read-only, each
+  opening that note. Both hide when empty, so a note with no links looks exactly as before.
+- **"Link a note" action pill** sits with Pin/Share, shown for every note except a call or a stay (which are never linkable). It opens a
+  **picker**: a search box over the memory (the most recent notes when the box is empty), narrowed as the person types; a tap links that
+  note and closes. The picker reuses `SearchEngine` with `shareableOnly` (so calls, stays and archived notes never appear) and also drops
+  the note itself and any it already links to. A sensitive note *can* be picked (the whole screen is behind the app lock).
+- **`ItemModel` wiring.** `detail()` now carries `noteLinks` / `backlinks` from `Graph.outLinks` / `backlinks` (store order, archived
+  already excluded); link/unlink go through `change{}` like the other note mutations; `linkCandidates` runs the picker's search off the UI
+  thread via `c.attempt`. The generic entity "Appears in" list is filtered to `dstType == "entity"`, so the new `links_to` rows never leak
+  into it (and `rejectLink` only ever sees entity links).

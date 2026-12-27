@@ -8,6 +8,7 @@ import io.github.namanwtf.engram.core.model.Commitment
 import io.github.namanwtf.engram.core.model.EntityType
 import io.github.namanwtf.engram.core.model.Item
 import io.github.namanwtf.engram.core.model.ItemKind
+import io.github.namanwtf.engram.core.model.LocalOnly
 import io.github.namanwtf.engram.core.model.TranscriptInfo
 import io.github.namanwtf.engram.core.model.Link
 import io.github.namanwtf.engram.core.model.NoteType
@@ -18,6 +19,7 @@ import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.model.StoredExtraction
 import io.github.namanwtf.engram.core.model.UserState
 import io.github.namanwtf.engram.core.store.RelatedNote
+import io.github.namanwtf.engram.core.store.SearchFilter
 import io.github.namanwtf.engram.voice.SpeechStatus
 import io.github.namanwtf.engram.core.voice.TranscribeOutcome
 import io.github.namanwtf.engram.voice.TranscribeProgress
@@ -85,6 +87,10 @@ data class ItemDetail(
     val related: List<RelatedView> = emptyList(),
     /** For a stay at a named place: how many stays were kept there, this one included (D431); null otherwise, and for a sensitive stay. */
     val visits: Int? = null,
+    /** Notes the person linked from this one (D453), newest first; each opens, and can be unlinked. Includes a sensitive note the person linked. */
+    val noteLinks: List<Item> = emptyList(),
+    /** Notes that link to this one (D453), newest first; read-only here. */
+    val backlinks: List<Item> = emptyList(),
 )
 
 /** At most this many related notes on the Note screen (D430): the newest few. */
@@ -128,7 +134,8 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
                 ItemDetail(
                     item = item,
                     extractions = graph.extractionsOf(id),
-                    links = graph.linksOf(id).filter { it.srcId == id }.map { l ->
+                    // only the note's entity mentions here (D430); the note-to-note links the person made (D453) are their own blocks
+                    links = graph.linksOf(id).filter { it.srcId == id && it.dstType == "entity" }.map { l ->
                         val e = if (l.dstType == "entity") names[l.dstId] else null
                         LinkView(l, e?.name, e?.id, e?.type)
                     },
@@ -149,6 +156,9 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
                     related = graph.relatedNotes(id, RELATED_NOTES).let { rel ->
                         relatedViews(rel, itemsByIds(rel.map { it.itemId }), names.mapValues { it.value.name })
                     },
+                    // the note-to-note links the person made (D453): read only, in the store's order (newest first, archived left out); itemsByIds keeps that order
+                    noteLinks = itemsByIds(graph.outLinks(id)),
+                    backlinks = itemsByIds(graph.backlinks(id)),
                 ),
             )
         }
@@ -251,6 +261,19 @@ class ItemModel(private val c: AppController, private val scope: CoroutineScope)
     override fun restoreExtraction(e: StoredExtraction) = change { db.transaction { graph.setExtractionState(e.id, UserState.AUTO); refreshGist(e.itemId) } }
 
     override fun rejectLink(l: Link) = change { graph.setLinkState(l.id, UserState.REJECTED) }
+    override fun linkNote(fromId: String, toId: String) = change { graph.linkNotes(fromId, toId) }
+    override fun unlinkNote(fromId: String, toId: String) = change { graph.unlinkNotes(fromId, toId) }
+    override suspend fun linkCandidates(itemId: String, query: String): List<Item> {
+        val r = c.attempt {
+            // never the note itself, nor one it already links to (the whole out-set, not just the newest shown on the screen)
+            val exclude = graph.outLinks(itemId, Int.MAX_VALUE).toHashSet().apply { add(itemId) }
+            // search leaves out calls, stays and archived notes already (shareableOnly); the recent list still has calls and stays, so filter them
+            val found = if (query.isBlank()) items(40)
+            else search.search(query, 40, 0, SearchFilter(shareableOnly = true)).map { it.item }
+            found.filter { it.id !in exclude && !LocalOnly.isLocalOnly(it) }.take(20)
+        }
+        return (r as? Outcome.Ok)?.value ?: emptyList()
+    }
 
     override fun setCommitmentState(id: String, state: String) = change { graph.setCommitmentState(id, state) }
 

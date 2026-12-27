@@ -26,11 +26,14 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LinkOff
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,6 +69,7 @@ import io.github.namanwtf.engram.ui.common.AttachmentPicture
 import io.github.namanwtf.engram.ui.common.BlockDefaults
 import io.github.namanwtf.engram.ui.common.CalmConfirmDialog
 import io.github.namanwtf.engram.ui.common.CalmDialog
+import io.github.namanwtf.engram.ui.common.CalmTextField
 import io.github.namanwtf.engram.ui.common.ChoiceRow
 import io.github.namanwtf.engram.ui.common.DialogButton
 import io.github.namanwtf.engram.ui.common.EmptyState
@@ -124,6 +128,8 @@ fun NoteContent(
     var atomNote by remember(noteId) { mutableStateOf(false) }
     // the choice of the note's type (D425), opened from its pill
     var typing by remember(noteId) { mutableStateOf(false) }
+    // "Link a note" (D453): the picker that chooses which note this one links to
+    var linking by remember(noteId) { mutableStateOf(false) }
     // the note before the first "Open in Atom" is shown once: after it, this screen hands over at once even before the note is read again
     var atomNoteShown by remember { mutableStateOf(false) }
     val ready = (load as? ItemLoad.Ready)?.detail
@@ -135,7 +141,7 @@ fun NoteContent(
                 ItemLoad.Gone -> EmptyState(Icons.Outlined.ErrorOutline, stringResource(R.string.item_gone_title), stringResource(R.string.item_gone_body))
                 is ItemLoad.Ready -> NoteBody(
                     load.detail, actions, onSearch, onOpenNote,
-                    onForget = { forgetting = true }, onDetails = onDetails, onType = { typing = true },
+                    onForget = { forgetting = true }, onDetails = onDetails, onType = { typing = true }, onLink = { linking = true },
                     // "Ask Atom about this" is the capture page's "Open in Atom" (D116): only when Atom is installed and checks out, and
                     // never for a sensitive note, a call or a stay (the model offers no package then)
                     onAsk = load.detail.atomPackage?.let { atom ->
@@ -169,6 +175,50 @@ fun NoteContent(
             onDismiss = { atomNote = false },
         )
     }
+    // "Link a note" (D453): never offered for a call or a stay, so the picker is never opened for one
+    if (ready != null && linking && !LocalOnly.isLocalOnly(ready.item)) {
+        LinkNoteDialog(fromId = noteId, actions = actions, onPicked = { linking = false }, onDismiss = { linking = false })
+    }
+}
+
+/**
+ * "Link a note" (D453): a search of the memory for the note to link from this one. The box narrows the list as the person types (the
+ * most recent notes when it is empty); a tap links that note and closes. Never itself, a call, a stay, an archived note or one it
+ * already links to. A tap links at once; the person can remove it again from the "Links" block.
+ */
+@Composable
+private fun LinkNoteDialog(fromId: String, actions: ItemActions, onPicked: () -> Unit, onDismiss: () -> Unit) {
+    var query by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<Item>>(emptyList()) }
+    // whether the first search has come back: until it has, show nothing rather than a brief "no notes" while the memory is read
+    var loaded by remember { mutableStateOf(false) }
+    val q = query.trim()
+    LaunchedEffect(q) {
+        if (q.isNotEmpty()) delay(200) // a short wait so a search does not run on every keystroke
+        results = actions.linkCandidates(fromId, q)
+        loaded = true
+    }
+    CalmDialog(
+        title = stringResource(R.string.note_link_pick_title), onDismiss = onDismiss,
+        buttons = listOf(DialogButton(stringResource(R.string.action_cancel), onDismiss)),
+    ) {
+        CalmTextField(query, { query = it }, label = stringResource(R.string.note_link_pick_hint), singleLine = true)
+        if (results.isNotEmpty()) {
+            for (n in results) {
+                ListRow(
+                    mark = { AvatarIcon(n.type.icon()) },
+                    title = n.displayTitle(),
+                    line = Format.date(n.createdAt),
+                    clickLabel = stringResource(R.string.note_link_pick_choose, n.displayTitle()),
+                ) { actions.linkNote(fromId, n.id); onPicked() }
+            }
+        } else if (loaded) {
+            Text(
+                stringResource(if (q.isEmpty()) R.string.note_link_pick_empty else R.string.note_link_pick_none),
+                fontSize = NoteTokens.LabelSize, color = NoteTokens.muted,
+            )
+        }
+    }
 }
 
 /**
@@ -199,7 +249,7 @@ private val margin = BlockDefaults.PageMargin
 @Composable
 private fun NoteBody(
     d: ItemDetail, actions: ItemActions, onSearch: (String) -> Unit, onOpenNote: (String) -> Unit, onForget: () -> Unit, onAsk: (() -> Unit)?,
-    onDetails: (() -> Unit)?, onType: () -> Unit,
+    onDetails: (() -> Unit)?, onType: () -> Unit, onLink: () -> Unit,
 ) {
     val item = d.item
     val colors = MiuixTheme.colorScheme
@@ -241,6 +291,8 @@ private fun NoteBody(
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             NoteAction(stringResource(if (item.pinned) R.string.note_unpin else R.string.note_pin), Icons.Outlined.PushPin, on = item.pinned) { actions.setPinned(item.id, !item.pinned) }
             NoteAction(stringResource(R.string.action_share), Icons.Outlined.Share) { actions.share(shareText(item)) }
+            // "Link a note" (D453): a note-to-note link the person makes; never for a call or a stay (they live only on the phone)
+            if (!localOnly) NoteAction(stringResource(R.string.note_link_add), Icons.Outlined.Link, onClick = onLink)
             if (onAsk != null) NoteAction(stringResource(R.string.note_ask), Icons.Outlined.AutoAwesome, onClick = onAsk)
             // the capture page, for everything this screen does not have yet (step 5 moves the main ones here)
             if (onDetails != null) NoteAction(stringResource(R.string.note_all_details), Icons.Outlined.Info, onClick = onDetails)
@@ -277,6 +329,9 @@ private fun NoteBody(
         // where it appears (D430): what it is linked to, with how many notes each is in, then the newest notes that share one
         NoteAppearsInBlock(NoteAppears.of(d), onSearch)
         NoteRelatedBlock(d.related, onOpenNote)
+        // the links the person made by hand (D453): the ones out of this note (removable), then the ones into it (read only)
+        NoteLinksBlock(d.noteLinks, onOpenNote) { actions.unlinkNote(item.id, it) }
+        NoteBacklinksBlock(d.backlinks, onOpenNote)
     }
 }
 

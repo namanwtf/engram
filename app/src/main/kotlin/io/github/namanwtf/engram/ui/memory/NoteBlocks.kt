@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Mic
@@ -293,6 +294,63 @@ fun NoteRelatedBlock(related: List<RelatedView>, onOpen: (String) -> Unit) {
                     line = if (r.via.isEmpty()) date else stringResource(R.string.note_related_line, r.via.joinToString(", "), date),
                     clickLabel = stringResource(R.string.note_related_open),
                 ) { onOpen(r.item.id) }
+            }
+        }
+    }
+}
+
+/**
+ * "Links" (D453): the notes the person linked from this one, newest first. The row opens the linked note; the ✕ removes the link
+ * (nothing is forgotten, only the link). A sensitive note the person linked is shown here. Nothing when there is none.
+ */
+@Composable
+fun NoteLinksBlock(links: List<Item>, onOpen: (String) -> Unit, onRemove: (String) -> Unit) {
+    if (links.isEmpty()) return
+    NoteBlock {
+        BlockLabel(stringResource(R.string.note_links), icon = null)
+        Column(verticalArrangement = Arrangement.spacedBy(NoteTokens.ListRowGap)) {
+            for (n in links) {
+                Row(
+                    Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(NoteTokens.IconGap),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        Modifier.weight(1f).clip(RoundedCornerShape(NoteTokens.CalloutRadius))
+                            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.note_related_open)) { onOpen(n.id) }
+                            .heightIn(min = Spacing.minTouch).padding(vertical = NoteTokens.LabelGap),
+                        horizontalArrangement = Arrangement.spacedBy(NoteTokens.IconGap), verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AvatarIcon(n.type.icon())
+                        Column(Modifier.weight(1f)) {
+                            Text(n.displayTitle(), fontSize = NoteTokens.BodySize, lineHeight = NoteTokens.FactLine, color = NoteTokens.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(Format.date(n.createdAt), fontSize = NoteTokens.LabelSize, color = NoteTokens.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    Box(
+                        Modifier.size(Spacing.minTouch).clip(CircleShape)
+                            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.note_link_remove, n.displayTitle())) { onRemove(n.id) },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Outlined.Close, contentDescription = null, tint = NoteTokens.muted, modifier = Modifier.size(NoteTokens.LabelIcon + 2.dp)) }
+                }
+            }
+        }
+    }
+}
+
+/** "Linked from" (D453): the notes that link to this one, newest first; read-only here. A tap opens that note. Nothing when there is none. */
+@Composable
+fun NoteBacklinksBlock(links: List<Item>, onOpen: (String) -> Unit) {
+    if (links.isEmpty()) return
+    NoteBlock {
+        BlockLabel(stringResource(R.string.note_backlinks), icon = null)
+        Column(verticalArrangement = Arrangement.spacedBy(NoteTokens.ListRowGap)) {
+            for (n in links) {
+                ListRow(
+                    mark = { AvatarIcon(n.type.icon()) },
+                    title = n.displayTitle(),
+                    line = Format.date(n.createdAt),
+                    clickLabel = stringResource(R.string.note_related_open),
+                ) { onOpen(n.id) }
             }
         }
     }

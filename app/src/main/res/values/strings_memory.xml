@@ -98,6 +98,16 @@
     <string name="note_link_org">Organisation</string>
     <string name="note_link_project">Project</string>
     <string name="note_link_search">Search for %1$s</string>
+    <!-- note-to-note links the person makes by hand (D453) -->
+    <string name="note_link_add">Link a note</string>
+    <string name="note_links">Links</string>
+    <string name="note_backlinks">Linked from</string>
+    <string name="note_link_remove">Remove the link to %1$s</string>
+    <string name="note_link_pick_title">Link a note</string>
+    <string name="note_link_pick_hint">Search your notes</string>
+    <string name="note_link_pick_empty">No other notes to link yet.</string>
+    <string name="note_link_pick_none">No notes match your search.</string>
+    <string name="note_link_pick_choose">Link %1$s</string>
     <string name="note_sensitive">Sensitive</string>
     <string name="note_sensitive_body">Never sent to Atom, and never shared with any app unless you allow it.</string>
     <!-- the note's type (D425): a pill on the Note screen; a tap opens the choice. Engram gives it from how the note came in -->
