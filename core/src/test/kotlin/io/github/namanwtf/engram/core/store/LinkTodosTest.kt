@@ -315,7 +315,7 @@ class LinkTodosTest {
         db.execute("INSERT INTO commitments(id, item_id, direction, what, confidence, created_at, origin) VALUES('c1', 'i1', 'mine', 'Old', 1.0, 5, 'rules')")
         Schema.migrate(db)
         assertEquals(Schema.VERSION, db.queryOne("PRAGMA user_version") { it.getInt(0) })
-        assertEquals(16, Schema.VERSION)
+        assertEquals(17, Schema.VERSION)
         assertEquals<List<Any?>?>(listOf(null, null, null, null, null), db.queryOne("SELECT author, label, remind_at, done_at, updated_at FROM commitments WHERE id = 'c1'") { r -> (0..4).map { if (r.isNull(it)) null else r.getString(it) } })
         // the old triggers are the new ones: an app's row needs its author, and the old rules still hold
         assertFailsWith<Exception> { db.execute("UPDATE commitments SET origin = 'app' WHERE id = 'c1'") }

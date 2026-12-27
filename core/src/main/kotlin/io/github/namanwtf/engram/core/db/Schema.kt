@@ -5,7 +5,7 @@ package io.github.namanwtf.engram.core.db
  * `PRAGMA user_version` holds the applied version.
  */
 object Schema {
-    const val VERSION = 16
+    const val VERSION = 17
 
     val MIGRATIONS: List<String> = listOf(
         """
@@ -523,6 +523,33 @@ object Schema {
         CREATE TRIGGER commitments_updated_at AFTER UPDATE OF what, due_at, state, user_state, origin, entity_id, label, remind_at, done_at ON commitments
             WHEN NEW.updated_at IS OLD.updated_at
             BEGIN UPDATE commitments SET updated_at = CAST(ROUND((julianday('now') - 2440587.5) * 86400000) AS INTEGER) WHERE id = NEW.id; END;
+        """.trimIndent(),
+        // 17: the reminders Engram worked out and what became of them (spec/cosmos-link-v1-memory.md sections 5, 6.6 and 6.9). State
+        // only: no title and no person, because the live signal carries those when a reminder is posted, and the `id` (spec 6.9) already
+        // stands for the one person it is for. `kind` is the signal's kind; `state` is where the reminder is in its life
+        // (pending -> posted -> ended, or held back as a weekly summary, cancelled, or expired); `outcome` is how it ended, which
+        // section 6.6 counts to decide when to ease off. `prepared_id` and `task_id` name Atom's work on it (section 5), and `retry_at`
+        // is when to post it again inside the early window (5.3). The first ending wins (6.9). Exported (6.4), so a restored phone does
+        // not nudge again for a reminder already answered.
+        """
+        CREATE TABLE nudges(
+            id TEXT PRIMARY KEY,
+            signal_id TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            occurrence_day INTEGER NOT NULL,
+            at INTEGER NOT NULL,
+            state TEXT NOT NULL CHECK (state IN ('pending', 'posted', 'ended', 'held', 'cancelled', 'expired')),
+            outcome TEXT CHECK (outcome IS NULL OR outcome IN ('tap', 'done', 'dismissed', 'swipe', 'none', 'not_now')),
+            prepared_id TEXT,
+            task_id TEXT,
+            retry_at INTEGER,
+            posted_at INTEGER,
+            answered_at INTEGER,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        );
+        CREATE INDEX nudges_kind ON nudges(kind);
+        CREATE INDEX nudges_posted ON nudges(posted_at) WHERE posted_at IS NOT NULL;
         """.trimIndent(),
     )
 

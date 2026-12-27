@@ -104,8 +104,14 @@ class JdbcSqlDb(file: File? = null) : SqlDb {
             execute("ALTER TABLE items DROP COLUMN pinned")
         }
 
-        /** Takes a database of the current schema back to schema 15: without the to-dos of other apps (D441). */
+        /** Takes a database of the current schema back to schema 16: without the reminders Engram worked out (D458). Only table dropped. */
+        fun JdbcSqlDb.dropSchemaSeventeen() {
+            execute("DROP TABLE nudges") // its indexes go with it
+        }
+
+        /** Takes a database of the current schema back to schema 15: without the to-dos of other apps (D441), nor schema 17's. */
         fun JdbcSqlDb.dropSchemaSixteen() {
+            dropSchemaSeventeen()
             for (t in listOf("commitments_done_at_set", "commitments_done_at_clear", "commitments_updated_at", "commitments_origin_insert", "commitments_origin_update")) {
                 execute("DROP TRIGGER $t")
             }

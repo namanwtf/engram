@@ -24,6 +24,8 @@ import io.github.namanwtf.engram.core.model.OriginRules
 import io.github.namanwtf.engram.core.model.SensitiveClass
 import io.github.namanwtf.engram.core.model.Sensitivity
 import io.github.namanwtf.engram.core.model.TypeBy
+import io.github.namanwtf.engram.core.nudge.NudgeOutcome
+import io.github.namanwtf.engram.core.nudge.NudgeState
 import io.github.namanwtf.engram.core.places.Geo
 import io.github.namanwtf.engram.core.places.StayConfig
 import io.github.namanwtf.engram.core.search.Text
@@ -386,6 +388,28 @@ class Restorer(private val store: MemoryStore) {
                     if (db.count("SELECT COUNT(*) FROM fact_rejections WHERE hash = ?", listOf(v[0])) > 0) throw damaged("one rejection twice")
                     insert(t, v)
                 }
+                Table.NUDGES -> {
+                    // a reminder Engram worked out and what became of it (D458, spec 5, 6.6, 6.9): only what the store itself writes. Its
+                    // own id and the signal's (both the shapes Engram makes), a known state, and — only once it has ended — a known
+                    // outcome and the time it was answered. Times are never negative, and no two nudges share an id.
+                    val id = v[0] as String
+                    if (!NUDGE_ID.matches(id)) throw damaged("a nudge id that Engram does not make")
+                    if (!SIGNAL_ID.matches(v[1] as String)) throw damaged("a nudge signal id that Engram does not make")
+                    val kind = v[2] as String
+                    if (kind.isEmpty() || kind.length > NUDGE_KIND_MAX) throw damaged("a nudge kind that is empty or too long")
+                    known(v[5], NUDGE_STATES, "nudge state")
+                    val ended = v[5] == NudgeState.ENDED.wire
+                    if ((v[6] != null) != ended || (v[11] != null) != ended) throw damaged("a nudge outcome or answer time without an ending, or an ending without them")
+                    if (v[6] != null) known(v[6], NUDGE_OUTCOMES, "nudge outcome")
+                    // a posted time goes only with being shown or having since ended (a held, cancelled or expired one was never shown), and a
+                    // posted nudge always has one
+                    if (v[10] != null && v[5] != NudgeState.POSTED.wire && v[5] != NudgeState.ENDED.wire) throw damaged("a nudge posted in a state that was never shown")
+                    if (v[5] == NudgeState.POSTED.wire && v[10] == null) throw damaged("a posted nudge with no posted time")
+                    capped(v[7], "nudge prepared id"); capped(v[8], "nudge task id")
+                    if (listOf(v[3], v[4], v[9], v[10], v[11], v[12], v[13]).any { (it as Long?)?.let { x -> x < 0L } == true }) throw damaged("nudge times")
+                    if (db.count("SELECT COUNT(*) FROM nudges WHERE id = ?", listOf(id)) > 0) throw damaged("two nudges with one id")
+                    insert(t, v)
+                }
             }
         }
 
@@ -617,6 +641,12 @@ class Restorer(private val store: MemoryStore) {
         private val SOURCES = CaptureSource.entries.map { it.wire }.toSet()
         private val RECOGNIZED_KINDS = setOf(MemoryStore.KIND_OCR)
         private val HASH = Regex("[0-9a-f]{64}")
+        // the shapes Engram makes for a nudge id and a signal id (spec 6.9, 2.4): a prefix and 26 Crockford base-32 characters (Ids.stable26)
+        private val NUDGE_ID = Regex("n_[0123456789ABCDEFGHJKMNPQRSTVWXYZ]{26}")
+        private val SIGNAL_ID = Regex("sg_[0123456789ABCDEFGHJKMNPQRSTVWXYZ]{26}")
+        private val NUDGE_STATES = NudgeState.entries.map { it.wire }.toSet()
+        private val NUDGE_OUTCOMES = NudgeOutcome.entries.map { it.wire }.toSet()
+        private const val NUDGE_KIND_MAX = 40 // spec 5.1: a kind is at most 40 characters
         private val PLACE_STATES = setOf(LocalSources.STATE_NAMED, LocalSources.STATE_IGNORED)
         private val PLACE_LABELS = PlaceLabel.entries.map { it.wire }.toSet()
         private const val MAX_PLACE_RADIUS = 10_000.0

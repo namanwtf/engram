@@ -149,8 +149,14 @@ object ExportFormat {
      * with none of them. A build that knows schema 15 only refuses a file of schema 16 as made by a newer Engram.
      */
     const val LINK_TODOS_SCHEMA = 16
+    /**
+     * Schema 17 (D458) added the `nudges` table: the reminders Engram worked out and what became of them (spec sections 5, 6.6, 6.9).
+     * A file of an earlier schema holds no nudges, and restores none; a restored phone then works them out afresh from the signals. A
+     * build that knows schema 16 only refuses a file of schema 17 as made by a newer Engram.
+     */
+    const val NUDGES_SCHEMA = 17
     /** The schema of the files this build writes. */
-    const val SCHEMA = LINK_TODOS_SCHEMA
+    const val SCHEMA = NUDGES_SCHEMA
 
     /** The format that holds [schema] (format 1 up to schema 9, format 2 from schema 10). */
     internal fun formatOf(schema: Int): Int = if (schema > FORMAT1_SCHEMA) 2 else 1
@@ -358,7 +364,12 @@ internal enum class Table(val code: Int, val sqlName: String, val cols: List<Col
         Col("note_id", ColType.TEXT, true), Col("sensitive", ColType.TEXT, true), Col("in_profile", ColType.INT), Col("pinned", ColType.INT),
         Col("created_at", ColType.INT), Col("updated_at", ColType.INT)), since = ExportFormat.FACTS_SCHEMA),
     /** The hashes of the texts the person said are not true, so they stay refused (schema 15, D439). */
-    FACT_REJECTIONS(21, "fact_rejections", listOf(Col("hash", ColType.TEXT), Col("created_at", ColType.INT)), since = ExportFormat.FACTS_SCHEMA);
+    FACT_REJECTIONS(21, "fact_rejections", listOf(Col("hash", ColType.TEXT), Col("created_at", ColType.INT)), since = ExportFormat.FACTS_SCHEMA),
+    /** The reminders Engram worked out and what became of them (schema 17, D458; spec sections 5, 6.6, 6.9), so a restore does not nudge again for one already answered. */
+    NUDGES(22, "nudges", listOf(Col("id", ColType.TEXT), Col("signal_id", ColType.TEXT), Col("kind", ColType.TEXT), Col("occurrence_day", ColType.INT), Col("at", ColType.INT),
+        Col("state", ColType.TEXT), Col("outcome", ColType.TEXT, true), Col("prepared_id", ColType.TEXT, true), Col("task_id", ColType.TEXT, true),
+        Col("retry_at", ColType.INT, true), Col("posted_at", ColType.INT, true), Col("answered_at", ColType.INT, true), Col("created_at", ColType.INT), Col("updated_at", ColType.INT)),
+        since = ExportFormat.NUDGES_SCHEMA);
 
     /** The columns a file of [schema] holds for this table. */
     fun colsAt(schema: Int): List<Col> = if (cols.all { it.since <= schema }) cols else cols.filter { it.since <= schema }

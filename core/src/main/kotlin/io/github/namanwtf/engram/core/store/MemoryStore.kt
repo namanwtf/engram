@@ -110,6 +110,8 @@ class MemoryStore(
     val facts = Facts(this)
     /** To-dos and sessions from other apps, in the one to-do table (D441). */
     val linkTodos = LinkTodos(this)
+    /** The reminders Engram worked out and what became of them (schema 17, D458; spec sections 5, 6.6, 6.9). */
+    val nudges = NudgeStore(this)
     /** The read-only queries behind the Home screen (D445): run only when Home opens, never in the background. */
     val dashboard = Dashboard(this)
 
