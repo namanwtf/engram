@@ -4784,3 +4784,19 @@ permission, already in the shared contract (so implementing it is not a contract
   (need the event's extraction), `birthday`/`anniversary` (no person↔date data yet — net-new), and the nudges themselves
   (`POST_NOTIFICATIONS` + the `agent.*` worker) — outward-facing, held for the owner's go-ahead. Serving a subset of kinds is contract-valid:
   a caller treats a kind it does not receive as simply absent.
+
+**D457. The notification nudges (U2) are built, with the owner's go-ahead; the stable nudge id (spec 6.9) is the first, keystone piece (task #22).**
+The owner approved building the nudges — the outward-facing half of U2 (D443): Engram works out what is coming up, hands a fixed template
+to Atom's `agent.*` worker, and posts a reminder the person can act on. It is large and sensitive (a new permission, a worker that binds
+Atom, user-visible notifications, fatigue and per-person rules), so it is built as a sequence of small pieces that each go through the full
+gate on their own, outermost-safe first: (1) the stable nudge id and per-person key — pure, this change; (2) the fatigue/state store
+(schema + export); (3) the signal→nudge decision; (4) the `agent.*` client to Atom; (5) `POST_NOTIFICATIONS` + the notification posting;
+(6) the settings and a debug-only test hook. No notification can fire and no call to Atom is made until the later pieces land.
+- **The nudge id (spec 6.9), settled (the D443 residual task #22 called out).** `NudgeId.of(signalId, kind, localDay, personKey?)` is
+  `n_` + 26 Crockford-base-32 characters, and `NudgeId.personKey(name, phone?, email?)` is the stable per-recipient key. Like the signal id
+  it derives in **UTC** and from the person's own fields, never anything device-local or their position in `people`, so the id is the same
+  for the same nudge on every device restored from the same memory — which is what lets a second tap, a retry or a second device reach the
+  same task so Engram can cancel the other copies (spec 5.3, 6.9). A nudge split per person (a sendable nudge, one recipient) carries the
+  recipient's `personKey`; a whole-signal nudge carries none, and the two never collide.
+- **Shared derivation, no drift.** The 26-character SHA-256→Crockford derivation now lives once, as `Ids.stable26(vararg parts)`, used by
+  both the signal id (2.4) and the nudge id (6.9); `LinkHandler.signalId` was refactored onto it with its output unchanged.

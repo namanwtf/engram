@@ -668,16 +668,7 @@ class LinkHandler(
     }
 
     /** A stable `sg_` id (spec 2.4): the same signal keeps its id across calls and across devices restored from the same memory. */
-    private fun signalId(sourceId: String, kind: String, localDay: Long): String {
-        val h = MessageDigest.getInstance("SHA-256").digest("$sourceId|$kind|$localDay".toByteArray(Charsets.UTF_8))
-        val sb = StringBuilder(26)
-        var acc = 0; var bits = 0; var i = 0
-        while (sb.length < 26) {
-            if (bits < 5) { acc = (acc shl 8) or (h[i % h.size].toInt() and 0xff); bits += 8; i++ }
-            sb.append(CROCKFORD[(acc ushr (bits - 5)) and 31]); bits -= 5
-        }
-        return "sg_$sb"
-    }
+    private fun signalId(sourceId: String, kind: String, localDay: Long): String = "sg_" + Ids.stable26(sourceId, kind, localDay.toString())
 
     private fun todoJson(t: LinkTodo) = buildJsonObject {
         put("id", t.id); put("text", t.text); put("due", t.due?.let { JsonPrimitive(it) } ?: JsonNull); put("remindAt", t.remindAt?.let { JsonPrimitive(it) } ?: JsonNull)
@@ -964,8 +955,6 @@ class LinkHandler(
         private const val MAX_SIGNAL_TITLE = 120
         private const val MAX_SIGNAL_NAME = 60
         private const val MAX_SIGNAL_PEOPLE = 10
-        /** Crockford base 32, as [io.github.namanwtf.engram.core.Ids] uses, for the derived part of a signal id. */
-        private const val CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
         private val SUGGESTION_OUTCOMES = setOf("done", "dismissed", "not_now")
     }
 }
