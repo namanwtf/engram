@@ -99,6 +99,15 @@ class EngramApp : Application() {
                 }
             }
         }
+        // Work out and show the reminders whenever the memory unlocks (D462; spec sections 5 and 6: at the next unlock, never polling).
+        // Each pass is launched on its own so it never holds up the unlock path, and it is a no-op until the notification permission is
+        // granted. Engram locks when the screen turns off, so an alarm would mostly wake to a locked memory it cannot read; unlock is the
+        // real trigger, as it is for the charging jobs above.
+        appScope.launch {
+            vault.state.collect { state ->
+                if (state == VaultState.UNLOCKED) launch { runCatching { io.github.namanwtf.engram.nudge.NudgeRunner.runOnce(this@EngramApp) } }
+            }
+        }
         // the English text reader ships in the APK (D449): put its files in place on first run, so pictures read with nothing to import.
         // Then the leftovers of a model import that a crash cut off (nothing else is importing this early in the process), then a first
         // look at models never opened (each under the shared model lock, behind any run already going)

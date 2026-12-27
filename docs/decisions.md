@@ -4838,3 +4838,11 @@ The first user-visible slice of the nudge worker, built on the owner's "Build nu
 - **The permission, asked late.** `POST_NOTIFICATIONS` is declared (and allowed in `manifest_check.py`), but the runtime request belongs to the scheduler/first-run — asked only when the first real nudge is ready. `INTERNET` stays removed; the reminders are worked out and shown entirely on the device.
 - **A debug-only trigger.** `NudgeDebugReceiver` (debug source set, action `io.github.namanwtf.engram.debug.action.RUN_NUDGES`) runs one pass on demand, so ATOM's joint round-trip test (#84) can make a real reminder appear. Never in a release build; listed in `manifest_check.py`'s `DEBUG_EXPORTED`.
 - **Follow-ups:** tap/swipe outcome feedback into the fatigue count (5b); the no-poll scheduler, unlock + alarm, no wake lock (6); the inline `agent.*` client with per-kind action buttons and nothing sending on its own (7).
+
+## D462 — Run the nudge work-out at unlock (nudges, part 6, the scheduler)
+
+The worker needs driving, without polling (spec section 5). Engram runs one `NudgeRunner.runOnce` pass whenever the memory moves to `UNLOCKED`, observed on the vault's state flow in `EngramApp`. Each pass is launched on its own so it never holds up the unlock path, and it is a no-op until the notification permission is granted.
+
+- **Why unlock, not an alarm.** Engram locks when the screen turns off (D51/D55), so a background alarm would nearly always wake to a locked memory whose events it cannot read — the same reality the charging jobs (transcribe, OCR) already live with. The spec allows "at the next unlock, or at the nudge's own alarm"; unlock is the one that works for the calendar source, and it adds no permission, no wake lock and no service.
+- **Cheap and idempotent.** A pass is a short indexed query plus the planner; a reminder already posted is skipped, so frequent unlocks never double-post.
+- **Follow-ups:** the runtime `POST_NOTIFICATIONS` request, asked when a nudge is pending and the app is open (the feature is invisible on API 33+ until then); a per-nudge alarm for a to-do's self-set `remindAt`, which arrives with that source and is still bounded by the screen-off lock.
