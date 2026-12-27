@@ -4726,3 +4726,19 @@ The store layer landed first (D453, PR #109); this is the screen.
   already excluded); link/unlink go through `change{}` like the other note mutations; `linkCandidates` runs the picker's search off the UI
   thread via `c.attempt`. The generic entity "Appears in" list is filtered to `dstType == "entity"`, so the new `links_to` rows never leak
   into it (and `rejectLink` only ever sees entity links).
+
+**D454. Home shows a "Today" card of the day's calendar events — the first slice of U2 "Today with nudges" (task #22, epic #13).**
+U2 is "Engram plans the day and sends the nudges" (D-note of 2026-12-22). The day plan and the nudges are different in cost and risk, so
+they ship as separate slices. This first slice is the **local day plan only**: a "Today" card at the top of Home listing today's calendar
+events, earliest first, each row opening its note, with the start time (or "All day") on the right. It is deliberately small and safe.
+- **No new permission, no network, no background.** It reads events Engram has *already* synced from the calendar (D28: `event` items,
+  `due_at` = start), through a new read-only `MemoryStore.eventsBetween(from, until, limit)` called once when Home opens — the same
+  read-on-open, no-timer model as the rest of Home (D445). Nothing new is captured and `READ_CALENDAR` is already granted for the sync.
+- **The window is the whole local day** (`[startOfToday, endOfToday)`, worked out in the phone's zone by `HomeModel`, so the store stays
+  zone-free), so the card is a steady "today's schedule", not a shrinking "what's left". Active, non-sensitive events only — the same
+  sensitivity rule every Home card follows. The card is first when shown (People drops its `first` marker), and hidden when there are no
+  events, so an empty or event-less memory looks exactly as before. Events on the card are kept out of the Recent card, so a just-synced
+  event is never listed twice.
+- **Not here, on purpose (later slices):** surfacing to-dos due today/overdue (they already have their own card; folding a due emphasis in
+  is its own change), birthdays (no person↔date data exists yet — net-new), and the nudges themselves (`POST_NOTIFICATIONS` + the
+  `agent.*` worker calls Atom already serves + a debug-only nudge test hook for the joint CI round trip). Each is its own pull request.

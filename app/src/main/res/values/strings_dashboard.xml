@@ -8,6 +8,8 @@
     <string name="home_lock">Private · on this phone</string>
     <string name="home_ask">Ask Engram or search…</string>
 
+    <string name="home_card_today">Today</string>
+    <string name="home_today_all_day">All day</string>
     <string name="home_card_people">People</string>
     <string name="home_card_todos">To-dos</string>
     <string name="home_card_recent">Recent</string>

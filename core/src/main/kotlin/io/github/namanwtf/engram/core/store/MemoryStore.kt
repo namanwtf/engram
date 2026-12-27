@@ -739,6 +739,15 @@ class MemoryStore(
         db.query("SELECT $ITEM_COLS FROM items WHERE ${where.joinToString(" AND ")} ORDER BY created_at DESC, rid DESC LIMIT ?", args) { toItem(it) }.map { withExtras(it) }
     }
 
+    /** Active, non-sensitive calendar events whose start ([due_at]) falls in [from, until), earliest first: the Home "Today" plan (D454). */
+    fun eventsBetween(from: Long, until: Long, limit: Int): List<Item> = synchronized(lock) {
+        db.query(
+            "SELECT $ITEM_COLS FROM items WHERE state = 'active' AND sensitivity != 'sensitive' AND kind = 'event' " +
+                "AND due_at IS NOT NULL AND due_at >= ? AND due_at < ? ORDER BY due_at ASC, rid ASC LIMIT ?",
+            listOf(from, until, limit),
+        ) { toItem(it) }.map { withExtras(it) }
+    }
+
     fun itemsByIds(ids: List<String>): List<Item> = synchronized(lock) { itemsByIdsLight(ids).map { withExtras(it) } }
 
     /** Like [itemsByIds] in the order of [ids], without people and attachments (for ranking many candidates before a page is chosen). */

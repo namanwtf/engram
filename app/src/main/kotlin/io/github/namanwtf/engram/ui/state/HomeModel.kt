@@ -32,8 +32,10 @@ data class HomeData(
     val openTodos: Int = 0,
     val recent: List<Item> = emptyList(),
     val onThisDay: OnThisDay? = null,
+    /** Today's calendar events, earliest first: the "Today" card (D454). */
+    val events: List<Item> = emptyList(),
 ) {
-    val empty: Boolean get() = loaded && people.isEmpty() && todos.isEmpty() && recent.isEmpty() && onThisDay == null
+    val empty: Boolean get() = loaded && people.isEmpty() && todos.isEmpty() && recent.isEmpty() && onThisDay == null && events.isEmpty()
 }
 
 /**
@@ -54,6 +56,7 @@ class HomeModel(private val c: AppController, scope: CoroutineScope) {
             val nowMs = now()
             val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
             val startOfToday = today.atStartOfDay(zone).toInstant().toEpochMilli()
+            val endOfToday = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
             // matched as ASCII "MM-DD" against SQLite's strftime, so format with Locale.ROOT: a device locale with non-Latin digits
             // (Arabic, Persian, some Indic) would otherwise emit localized digits that never match, silently hiding the On-this-day card
             val monthDay = "%02d-%02d".format(Locale.ROOT, today.monthValue, today.dayOfMonth)
@@ -61,6 +64,10 @@ class HomeModel(private val c: AppController, scope: CoroutineScope) {
             // one read of the to-dos (open and done), split for the card and its "all N" count
             val everyTodo = linkTodos.list(open = false, limit = TODO_SCAN, offset = 0).todos
             val open = everyTodo.filter { !it.done }
+            val events = eventsBetween(startOfToday, endOfToday, EVENTS_SHOWN)
+            // Today already lists these events; keep them out of Recent so a freshly-synced event is not shown twice (D454)
+            val eventIds = events.mapTo(HashSet()) { it.id }
+            val recent = newestUnpinned(RECENT_SHOWN + eventIds.size).filter { it.id !in eventIds }.take(RECENT_SHOWN)
             HomeData(
                 loaded = true,
                 now = nowMs,
@@ -69,8 +76,9 @@ class HomeModel(private val c: AppController, scope: CoroutineScope) {
                 quiet = dashboard.quietPeople(nowMs, QUIET_MS, QUIET_MIN_MENTIONS, QUIET_SHOWN),
                 todos = (open + everyTodo.filter { it.done }).take(TODOS_SHOWN),
                 openTodos = open.size,
-                recent = newestUnpinned(RECENT_SHOWN),
+                recent = recent,
                 onThisDay = dashboard.onThisDay(monthDay, startOfToday, offsetSeconds),
+                events = events,
             )
         }
     ) {
@@ -86,6 +94,7 @@ class HomeModel(private val c: AppController, scope: CoroutineScope) {
         const val QUIET_SHOWN = 2
         const val TODOS_SHOWN = 3
         const val RECENT_SHOWN = 3
+        const val EVENTS_SHOWN = 6
         private const val TODO_SCAN = 100
     }
 }

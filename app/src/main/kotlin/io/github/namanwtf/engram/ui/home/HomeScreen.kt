@@ -55,6 +55,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.time.Instant
+import java.time.LocalTime
 
 /** What a tap on the Home screen does. Kept as an interface so [HomeContent] can be drawn on its own for the screenshot tests. */
 interface HomeActions {
@@ -105,7 +106,8 @@ fun HomeContent(data: HomeData, askAtom: Boolean, selectedNoteId: String?, actio
             return@LazyColumn
         }
 
-        if (data.people.isNotEmpty()) item("people") { PeopleGroup(data, actions) }
+        if (data.events.isNotEmpty()) item("today") { TodayGroup(data, actions) }
+        if (data.people.isNotEmpty()) item("people") { PeopleGroup(data, actions, first = data.events.isEmpty()) }
         if (data.todos.isNotEmpty()) item("todos") { TodosGroup(data, actions) }
         if (data.recent.isNotEmpty()) item("recent") { RecentGroup(data, selectedNoteId, actions) }
         data.onThisDay?.let { d -> item("otd") { OnThisDayGroup(d.title, d.yearsAgo, d.sameDayCount) { actions.openNote(d.itemId) } } }
@@ -157,9 +159,29 @@ private fun AskField(askAtom: Boolean, onFind: () -> Unit) {
     }
 }
 
+/**
+ * "Today" (D454): the day's calendar events, earliest first, each opening its note; the start time (or "All day") on the right. Read
+ * once on open from events Engram already synced — no new permission, no network, no background. Hidden when there is none.
+ */
 @Composable
-private fun PeopleGroup(data: HomeData, actions: HomeActions) {
-    SettingsGroup(title = stringResource(R.string.home_card_people), footer = peopleNudge(data.quiet), first = true) {
+private fun TodayGroup(data: HomeData, actions: HomeActions) {
+    SettingsGroup(title = stringResource(R.string.home_card_today), first = true) {
+        data.events.forEach { e ->
+            val due = e.dueAt
+            // an all-day event is stored starting at local midnight (CalendarMapping): show "All day", not "12:00 AM"
+            val at = when {
+                due == null -> null
+                Instant.ofEpochMilli(due).atZone(Format.clock.zone).toLocalTime() == LocalTime.MIDNIGHT -> stringResource(R.string.home_today_all_day)
+                else -> Format.time(due)
+            }
+            ItemRow(item = e, onClick = { actions.openNote(e.id) }, trailing = at)
+        }
+    }
+}
+
+@Composable
+private fun PeopleGroup(data: HomeData, actions: HomeActions, first: Boolean = true) {
+    SettingsGroup(title = stringResource(R.string.home_card_people), footer = peopleNudge(data.quiet), first = first) {
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
