@@ -75,12 +75,21 @@ class NudgeStore(private val store: MemoryStore) {
     }
 
     /**
-     * How many reminders were posted in `[from, to)` (epoch milliseconds), for the daily cap of spec 6.6. It counts every kind: the kinds
-     * the cap does not count (`event`, `trip`, `booking`, and reminders the person set a time for) are the caller's to leave out when it
-     * applies the cap, since whether a kind is exempt is the scheduler's rule, not this store's.
+     * How many reminders were posted in `[from, to)` (epoch milliseconds) whose kind is not in [excludeKinds], for the daily cap of spec
+     * 6.6. The cap counts only the kinds it governs, so the caller passes the exempt kinds (`event`, `trip`, `booking`) here; which kinds
+     * are exempt is the worker's rule, not this store's. A reminder the person set a time for is exempt by how its candidate is built, not
+     * by its kind, so a caller that mixes such reminders into an otherwise-counted kind cannot lean on this filter alone.
      */
-    fun countPosted(from: Long, to: Long): Int = synchronized(store.lock) {
-        db.count("SELECT COUNT(*) FROM nudges WHERE posted_at >= ? AND posted_at < ?", listOf(from, to)).toInt()
+    fun countPosted(from: Long, to: Long, excludeKinds: Set<String> = emptySet()): Int = synchronized(store.lock) {
+        if (excludeKinds.isEmpty()) {
+            db.count("SELECT COUNT(*) FROM nudges WHERE posted_at >= ? AND posted_at < ?", listOf(from, to)).toInt()
+        } else {
+            val holes = excludeKinds.joinToString(",") { "?" }
+            db.count(
+                "SELECT COUNT(*) FROM nudges WHERE posted_at >= ? AND posted_at < ? AND kind NOT IN ($holes)",
+                listOf(from, to) + excludeKinds.toList(),
+            ).toInt()
+        }
     }
 
     private fun Row.toNudge() = Nudge(

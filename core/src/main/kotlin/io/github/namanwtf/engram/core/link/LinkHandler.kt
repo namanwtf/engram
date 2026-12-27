@@ -21,6 +21,7 @@ import io.github.namanwtf.engram.core.model.NewTodo
 import io.github.namanwtf.engram.core.model.SessionResult
 import io.github.namanwtf.engram.core.model.TodoDone
 import io.github.namanwtf.engram.core.model.TodoResult
+import io.github.namanwtf.engram.core.nudge.Signals
 import io.github.namanwtf.engram.core.store.LinkTodos
 import io.github.namanwtf.engram.core.store.Todos
 import io.github.namanwtf.engram.core.store.ActResult
@@ -56,8 +57,6 @@ import java.io.Closeable
 import java.io.IOException
 import java.io.OutputStream
 import java.security.MessageDigest
-import java.time.Instant
-import java.time.ZoneOffset
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
@@ -652,13 +651,10 @@ class LinkHandler(
 
     private fun signalFor(e: Item): UpcomingSignal {
         val at = e.dueAt ?: 0L
-        // The day that seeds the id is taken in UTC, never the device zone, so a signal keeps the same id across a restore onto a
-        // differently-zoned device (spec 2.4). Engram materialises each occurrence as its own item, so the item id already separates
-        // two days of a recurring event; the day here is a stable extra discriminator, not something the user ever sees.
-        val day = Instant.ofEpochMilli(at).atZone(ZoneOffset.UTC).toLocalDate().toEpochDay()
+        val day = Signals.dayOf(at)
         val title = e.title.ifBlank { e.autoTitle }.take(MAX_SIGNAL_TITLE)
         val source = if (e.source == CaptureSource.CALENDAR) "calendar" else "note"
-        return UpcomingSignal(signalId(e.id, "event", day), "event", title, at, e.people, e.id, source)
+        return UpcomingSignal(Signals.id(e.id, "event", day), "event", title, at, e.people, e.id, source)
     }
 
     private fun signalJson(s: UpcomingSignal) = buildJsonObject {
@@ -666,9 +662,6 @@ class LinkHandler(
         putJsonArray("people") { s.people.take(MAX_SIGNAL_PEOPLE).forEach { add(buildJsonObject { put("name", it.take(MAX_SIGNAL_NAME)) }) } }
         put("noteId", s.noteId); put("source", s.source)
     }
-
-    /** A stable `sg_` id (spec 2.4): the same signal keeps its id across calls and across devices restored from the same memory. */
-    private fun signalId(sourceId: String, kind: String, localDay: Long): String = "sg_" + Ids.stable26(sourceId, kind, localDay.toString())
 
     private fun todoJson(t: LinkTodo) = buildJsonObject {
         put("id", t.id); put("text", t.text); put("due", t.due?.let { JsonPrimitive(it) } ?: JsonNull); put("remindAt", t.remindAt?.let { JsonPrimitive(it) } ?: JsonNull)

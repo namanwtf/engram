@@ -109,4 +109,13 @@ class NudgeStoreTest {
         assertEquals(3, f.store.nudges.countPosted(100L, 301L))
         assertEquals(0, f.store.nudges.countPosted(301L, 400L))
     }
+
+    @Test fun countPostedLeavesOutTheExemptKinds() {
+        rec("a", kind = "event"); f.store.nudges.markPosted("a", 100L)
+        rec("b", kind = "followup"); f.store.nudges.markPosted("b", 110L)
+        rec("c", kind = "birthday"); f.store.nudges.markPosted("c", 120L)
+        assertEquals(3, f.store.nudges.countPosted(0L, 1000L), "every kind by default")
+        assertEquals(2, f.store.nudges.countPosted(0L, 1000L, setOf("event")), "the exempt event is left out")
+        assertEquals(1, f.store.nudges.countPosted(0L, 1000L, setOf("event", "trip", "booking", "birthday")))
+    }
 }
