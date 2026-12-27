@@ -78,9 +78,10 @@ class LinkTodosLinkTest {
         val tools = client(stranger).tools()
         for (t in listOf("memory.session", "memory.todo.add", "memory.todo.list", "memory.todo.done")) assertTrue(t in tools, t)
         assertEquals(tools.toSet(), LinkHandler.TOOL_NAMES)
-        // later slices' tools are still not offered (D438)
+        // a later slice's tool is still not offered (D438)
         assertEquals(-32601, code("memory.annotate", "{}"))
-        assertEquals(-32601, code("memory.upcoming", "{}"))
+        // memory.upcoming is offered now (D456), so an empty call is invalid_params (missing from/to), not unknown-tool
+        assertEquals(-32602, code("memory.upcoming", "{}"))
     }
 
     @Test fun addStoresListShowsAndDoneTicksInTheContractShape() {

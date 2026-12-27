@@ -68,6 +68,8 @@ object AuditAction {
     const val TODO_ADD = "memory.todo.add"
     /** An app read the person's to-dos (`memory.todo.list`, D441). */
     const val TODO_LIST = "memory.todo.list"
+    /** An app read what is coming up (`memory.upcoming`, D456). */
+    const val UPCOMING = "memory.upcoming"
     /** An app ticked off a to-do (`memory.todo.done`, D441). */
     const val TODO_DONE = "memory.todo.done"
     /** The class a write is logged under (the Link's `memory.write`). */

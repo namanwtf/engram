@@ -4757,3 +4757,30 @@ The first slice put the day's events on Home (D454); this is the to-do half of t
 - **Text only, for now.** The nudge is a word in the row's existing grey sub-line — no colour, no icon, no new row component — so it is a
   safe, reversible change that respects the card's HyperOS look. A stronger visual treatment (e.g. a warm colour on "Overdue") is left as
   a later taste call, not blocked by this.
+
+**D456. `memory.upcoming` serves what is coming up as a feed of signals over the Link — the read-only foundation of U2's nudges (task #22).**
+The nudge system (U2, D443) is a caller (`agent.*`) and an outward-facing notification; before any of that, Atom needs a way to *ask*
+Engram what is on the horizon. That is `memory.upcoming` (spec §3.6), and it is the clean half to ship first: read-only, no new Android
+permission, already in the shared contract (so implementing it is not a contract change), and directly on U2.
+- **Scope now: calendar events.** The tool returns a `Signal` (spec §2.4) per active, non-sensitive calendar `event` whose start
+  (`due_at`) falls in the half-open window `[from, to)`, through the same `MemoryStore.eventsBetween` the Home "Today" card uses (D454).
+  Each signal carries `kind:"event"`, `source:"calendar"`, the title, the start `at`, the note's people (names only — Engram has no
+  contacts permission, so no phone/email), and `noteId`. Events are the backbone of "what's coming up", and this is data Engram already
+  holds, so the first version is correct and useful without guesswork.
+- **Stable ids.** A signal's `id` is `sg_` + 26 Crockford-base-32 characters derived by SHA-256 from the source item id, the kind and the
+  day the occurrence starts, so the same event keeps its id across calls and — the contract's harder requirement — across a device
+  restored from the same memory, so a caller can dedupe and a future `agent.*` nudge can key off it. The day is taken in **UTC**, not the
+  device zone (which Engram does not persist with the memory): a device-default zone would recompute a different day, and a different id,
+  after a restore onto a differently-zoned phone. Engram materialises each occurrence as its own item, so the item id already separates two
+  days of a recurring event; the day is a stable extra discriminator the user never sees, not a displayed "local day".
+- **`source` is read from the item, not assumed.** A signal's `source` is `"calendar"` for a synced calendar event and `"note"` otherwise,
+  so a `kind:"event"` item a write-granted app happened to capture is not mislabelled as coming from the calendar.
+- **Read-personal, paged, sorted, never sensitive.** It needs the `memory.read.personal` grant (like `memory.profile`/`memory.todo.list`),
+  is logged under that class (`AuditAction.UPCOMING`, "An app read what is coming up"), runs under the one-heavy-read-at-a-time gate, and
+  validates its window (`to > from`, at most 31 days). Signals are sorted by `(at, id)` and paged with the base contract's opaque,
+  per-caller cursor; the window scans up to 500 events. Sensitive events are excluded in the store query, never served whatever the grant.
+- **Not here, on purpose (later slices):** `todo`/`deadline`/`promise` signals (Atom already reads to-dos via `memory.todo.list`; folding
+  them in here is a follow-up), `trip`/`booking` sub-kinds and their `details` (need the booking extraction read), `allDay`/`endAt`/`place`
+  (need the event's extraction), `birthday`/`anniversary` (no person↔date data yet — net-new), and the nudges themselves
+  (`POST_NOTIFICATIONS` + the `agent.*` worker) — outward-facing, held for the owner's go-ahead. Serving a subset of kinds is contract-valid:
+  a caller treats a kind it does not receive as simply absent.

@@ -56,6 +56,8 @@ import java.io.Closeable
 import java.io.IOException
 import java.io.OutputStream
 import java.security.MessageDigest
+import java.time.Instant
+import java.time.ZoneOffset
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
@@ -291,6 +293,8 @@ class LinkHandler(
                 "text" to "string", "due" to "integer", "remindAt" to "integer", "from" to "string", "noteId" to "string", "people" to "array", required = listOf("text", "from")))
             add(tool("memory.todo.list", "The user's to-dos: open ones first, by when they are due. Never sensitive ones.", "open" to "boolean", "limit" to "integer", "cursor" to "string"))
             add(tool("memory.todo.done", "Tick off one of the user's to-dos.", "id" to "string", required = listOf("id")))
+            add(tool("memory.upcoming", "What is coming up for the user in a time window, as signals (calendar events for now). Never sensitive ones.",
+                "from" to "integer", "to" to "integer", "kinds" to "array", "limit" to "integer", "cursor" to "string", required = listOf("from", "to")))
         }
     }
 
@@ -327,6 +331,7 @@ class LinkHandler(
                     "cards.act" -> cardsAct(args, caller, grants, store)
                     "memory.profile" -> profile(caller, grants, store)
                     "memory.todo.list" -> heavy(caller) { todoList(rpcId, args, caller, grants, store) }
+                    "memory.upcoming" -> heavy(caller) { upcoming(rpcId, args, caller, grants, store) }
                     else -> throw IllegalStateException("$name is offered but not served")
                 }
             }
@@ -616,6 +621,64 @@ class LinkHandler(
         return body
     }
 
+    /**
+     * `memory.upcoming` (spec 3.6): signals of what is coming up in `[from, to)`, sorted by `at` then `id`, under the personal read
+     * class. v1 serves calendar events (D456); other kinds (trips, deadlines, birthdays) follow as Engram grows the data behind them.
+     */
+    private fun upcoming(rpcId: JsonElement, args: JsonObject, caller: Caller, grants: Grants, store: MemoryStore): JsonObject {
+        need(grants, DataClass.READ_PERSONAL, caller, store)
+        val from = args.long("from") ?: throw invalidParams("from is required")
+        val to = args.long("to") ?: throw invalidParams("to is required")
+        // from >= 0 keeps `to - from` from overflowing Long, so a negative from can't wrap past the 31-day cap into an unbounded scan.
+        if (from < 0 || to <= from || to - from > UPCOMING_WINDOW_MS) throw invalidParams("from must be >= 0 and to after from, at most 31 days later")
+        val kinds = (args["kinds"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.contentOrNull }?.toSet()
+        val limit = when (val e = args["limit"]) {
+            null, is JsonNull -> UPCOMING_PAGE
+            else -> (e as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull?.takeIf { it in 1..UPCOMING_MAX_PAGE } ?: throw invalidParams("limit must be 1 to $UPCOMING_MAX_PAGE")
+        }
+        val scope = arrayOf(caller.label, "upcoming", from.toString(), to.toString(), kinds?.toSortedSet()?.joinToString(",") ?: "")
+        val offset = decodeCursor(args.str("cursor"), scope)
+        // v1 emits only "event" signals; a kinds filter that leaves it out matches nothing.
+        val all = if (kinds != null && "event" !in kinds) emptyList()
+        else store.eventsBetween(from, to, UPCOMING_SCAN).map { signalFor(it) }.sortedWith(compareBy({ it.at }, { it.id }))
+        val shown = all.drop(offset).take(limit)
+        val more = all.size > offset + shown.size
+        val body = fitPage(rpcId, "signals", shown, more, { kept -> encodeCursor(offset + kept, scope) }) { s, _ -> signalJson(s) }
+        store.audit.log(caller.label, AuditAction.UPCOMING, DataClass.READ_PERSONAL, "", (body["signals"] as JsonArray).size)
+        return body
+    }
+
+    private class UpcomingSignal(val id: String, val kind: String, val title: String, val at: Long, val people: List<String>, val noteId: String, val source: String)
+
+    private fun signalFor(e: Item): UpcomingSignal {
+        val at = e.dueAt ?: 0L
+        // The day that seeds the id is taken in UTC, never the device zone, so a signal keeps the same id across a restore onto a
+        // differently-zoned device (spec 2.4). Engram materialises each occurrence as its own item, so the item id already separates
+        // two days of a recurring event; the day here is a stable extra discriminator, not something the user ever sees.
+        val day = Instant.ofEpochMilli(at).atZone(ZoneOffset.UTC).toLocalDate().toEpochDay()
+        val title = e.title.ifBlank { e.autoTitle }.take(MAX_SIGNAL_TITLE)
+        val source = if (e.source == CaptureSource.CALENDAR) "calendar" else "note"
+        return UpcomingSignal(signalId(e.id, "event", day), "event", title, at, e.people, e.id, source)
+    }
+
+    private fun signalJson(s: UpcomingSignal) = buildJsonObject {
+        put("id", s.id); put("kind", s.kind); put("title", s.title); put("at", s.at)
+        putJsonArray("people") { s.people.take(MAX_SIGNAL_PEOPLE).forEach { add(buildJsonObject { put("name", it.take(MAX_SIGNAL_NAME)) }) } }
+        put("noteId", s.noteId); put("source", s.source)
+    }
+
+    /** A stable `sg_` id (spec 2.4): the same signal keeps its id across calls and across devices restored from the same memory. */
+    private fun signalId(sourceId: String, kind: String, localDay: Long): String {
+        val h = MessageDigest.getInstance("SHA-256").digest("$sourceId|$kind|$localDay".toByteArray(Charsets.UTF_8))
+        val sb = StringBuilder(26)
+        var acc = 0; var bits = 0; var i = 0
+        while (sb.length < 26) {
+            if (bits < 5) { acc = (acc shl 8) or (h[i % h.size].toInt() and 0xff); bits += 8; i++ }
+            sb.append(CROCKFORD[(acc ushr (bits - 5)) and 31]); bits -= 5
+        }
+        return "sg_$sb"
+    }
+
     private fun todoJson(t: LinkTodo) = buildJsonObject {
         put("id", t.id); put("text", t.text); put("due", t.due?.let { JsonPrimitive(it) } ?: JsonNull); put("remindAt", t.remindAt?.let { JsonPrimitive(it) } ?: JsonNull)
         put("from", t.from); put("noteId", t.noteId)
@@ -869,7 +932,7 @@ class LinkHandler(
         /** The tools Engram serves, as `tools/list` lists them; any other name is [unknownTool]. */
         val TOOL_NAMES: Set<String> = setOf(
             "memory.capture", "memory.search", "memory.get", "memory.forget", "cards.list", "cards.act", "memory.profile", "memory.remember",
-            "memory.session", "memory.todo.add", "memory.todo.list", "memory.todo.done",
+            "memory.session", "memory.todo.add", "memory.todo.list", "memory.todo.done", "memory.upcoming",
         )
         const val MAX_BYTES = 262_144
         /** Target for one response: a Binder transaction buffer is about 1 MB per process and a Java string is two bytes per char in a Parcel. */
@@ -893,6 +956,16 @@ class LinkHandler(
         /** `memory.todo.list`'s page: the default and the most (spec section 3.10). */
         private const val TODO_PAGE = 50
         private const val MAX_TODO_PAGE = 200
+        /** `memory.upcoming` (spec 3.6): the default and largest page, the longest window, and how many events one call scans. */
+        private const val UPCOMING_PAGE = 50
+        private const val UPCOMING_MAX_PAGE = 100
+        private const val UPCOMING_WINDOW_MS = 31L * 24 * 60 * 60 * 1000
+        private const val UPCOMING_SCAN = SearchEngine.POOL
+        private const val MAX_SIGNAL_TITLE = 120
+        private const val MAX_SIGNAL_NAME = 60
+        private const val MAX_SIGNAL_PEOPLE = 10
+        /** Crockford base 32, as [io.github.namanwtf.engram.core.Ids] uses, for the derived part of a signal id. */
+        private const val CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
         private val SUGGESTION_OUTCOMES = setOf("done", "dismissed", "not_now")
     }
 }
