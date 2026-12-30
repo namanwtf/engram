@@ -21,7 +21,7 @@ import io.github.namanwtf.engram.core.model.NewTodo
 import io.github.namanwtf.engram.core.model.SessionResult
 import io.github.namanwtf.engram.core.model.TodoDone
 import io.github.namanwtf.engram.core.model.TodoResult
-import io.github.namanwtf.engram.core.nudge.Signals
+import io.github.namanwtf.engram.core.nudge.EventSignal
 import io.github.namanwtf.engram.core.store.LinkTodos
 import io.github.namanwtf.engram.core.store.Todos
 import io.github.namanwtf.engram.core.store.ActResult
@@ -639,28 +639,12 @@ class LinkHandler(
         val offset = decodeCursor(args.str("cursor"), scope)
         // v1 emits only "event" signals; a kinds filter that leaves it out matches nothing.
         val all = if (kinds != null && "event" !in kinds) emptyList()
-        else store.eventsBetween(from, to, UPCOMING_SCAN).map { signalFor(it) }.sortedWith(compareBy({ it.at }, { it.id }))
+        else store.eventsBetween(from, to, UPCOMING_SCAN).map { EventSignal.of(it) }.sortedWith(compareBy({ it.at }, { it.id }))
         val shown = all.drop(offset).take(limit)
         val more = all.size > offset + shown.size
-        val body = fitPage(rpcId, "signals", shown, more, { kept -> encodeCursor(offset + kept, scope) }) { s, _ -> signalJson(s) }
+        val body = fitPage(rpcId, "signals", shown, more, { kept -> encodeCursor(offset + kept, scope) }) { s, _ -> s.json() }
         store.audit.log(caller.label, AuditAction.UPCOMING, DataClass.READ_PERSONAL, "", (body["signals"] as JsonArray).size)
         return body
-    }
-
-    private class UpcomingSignal(val id: String, val kind: String, val title: String, val at: Long, val people: List<String>, val noteId: String, val source: String)
-
-    private fun signalFor(e: Item): UpcomingSignal {
-        val at = e.dueAt ?: 0L
-        val day = Signals.dayOf(at)
-        val title = e.title.ifBlank { e.autoTitle }.take(MAX_SIGNAL_TITLE)
-        val source = if (e.source == CaptureSource.CALENDAR) "calendar" else "note"
-        return UpcomingSignal(Signals.id(e.id, "event", day), "event", title, at, e.people, e.id, source)
-    }
-
-    private fun signalJson(s: UpcomingSignal) = buildJsonObject {
-        put("id", s.id); put("kind", s.kind); put("title", s.title); put("at", s.at)
-        putJsonArray("people") { s.people.take(MAX_SIGNAL_PEOPLE).forEach { add(buildJsonObject { put("name", it.take(MAX_SIGNAL_NAME)) }) } }
-        put("noteId", s.noteId); put("source", s.source)
     }
 
     private fun todoJson(t: LinkTodo) = buildJsonObject {
@@ -945,9 +929,6 @@ class LinkHandler(
         private const val UPCOMING_MAX_PAGE = 100
         private const val UPCOMING_WINDOW_MS = 31L * 24 * 60 * 60 * 1000
         private const val UPCOMING_SCAN = SearchEngine.POOL
-        private const val MAX_SIGNAL_TITLE = 120
-        private const val MAX_SIGNAL_NAME = 60
-        private const val MAX_SIGNAL_PEOPLE = 10
         private val SUGGESTION_OUTCOMES = setOf("done", "dismissed", "not_now")
     }
 }

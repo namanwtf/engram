@@ -4872,3 +4872,10 @@ Every `agent.prepare`/`agent.act` carries a `title` and an `instruction`, and th
 - **The title is fixed per kind too, with at most one display name** of a person or place (6.8). A name is cleaned and cut to 60 like any untrusted string (`AiProtocol.clean`/`cut`); message-leaning kinds (`birthday`, `anniversary`, `followup`, `free`, `promise`) leave room for the recipient's name, briefs name no one, and a blank or all-control name falls back to the nameless title.
 - **Send vs read is not inferred from the kind** (5.2): the instructions describe intent and leave the decision to Atom's `action` and Engram's single-recipient gate.
 - **`place` is never handed to Atom** (2.4) — it has no template and the lookups return null; an unknown kind falls back to a general brief. Titles stay ≤ 200 and instructions ≤ 4 000 (5.1) even with a long name.
+
+## D466 — One event-to-signal builder for the Link and the nudge worker (nudges, part 7c-2)
+
+The Cosmos Link signal for a calendar occurrence (spec 2.4) was built inside `LinkHandler`, for `memory.upcoming`. The nudge worker needs the *same* signal — same stable id, same fields, same caps — to pass to `agent.prepare`/`agent.act`, so the shape is now built in one shared place, `EventSignal` (pure core, next to `Signals`), and `memory.upcoming` calls it. Two builders would have drifted as kinds and fields grow; one cannot.
+
+- `EventSignal.of(item)` returns the scalar fields (for sorting and the id) and `json()`, the exact 2.4 wire object: `id`, `kind` (`event`), `title` (≤ 120, the person's own or the auto title), `at`, `people` (≤ 10 names, each ≤ 60), `noteId`, `source` (`calendar`/`note`).
+- Behaviour is unchanged for `memory.upcoming`; its existing tests cover the move, and a focused `EventSignalTest` pins the builder's own contract. Sensitive items are still filtered out before they reach it (2.6).
