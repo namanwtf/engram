@@ -31,12 +31,25 @@ class FakeAiProviderService : Service() {
         const val ACTION = "io.github.namanwtf.engram.debug.action.FAKE_AI_PROVIDER"
         @Volatile var enabled = false
         @Volatile var mode = Mode.ANSWER
+        /** When set, every `agent.*` call answers this JSON-RPC error code instead of its happy-path result (AgentClient tests). */
+        @Volatile var agentErrorCode: Int? = null
+        /** Carried in a `-32006` error's `data.retryAfterMs`. */
+        @Volatile var agentRetryAfterMs: Long? = null
+        /** Carried in a `-32003` error's `data.approveAction`. */
+        @Volatile var agentApproveAction: String? = null
+        /** What `agent.prepared` reports. */
+        @Volatile var agentPreparedStatus = "ready"
+        /** When true, every `agent.*` call throws across the binder (AgentClient maps it to FAILED). */
+        @Volatile var agentThrows = false
         /** Every request string received, in order. */
         val received = CopyOnWriteArrayList<String>()
         /** Bindings open right now (the client must leave none behind). */
         val bound = AtomicInteger(0)
 
-        fun reset() { enabled = false; mode = Mode.ANSWER; received.clear() }
+        fun reset() {
+            enabled = false; mode = Mode.ANSWER; received.clear()
+            agentErrorCode = null; agentRetryAfterMs = null; agentApproveAction = null; agentPreparedStatus = "ready"; agentThrows = false
+        }
     }
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -48,6 +61,15 @@ class FakeAiProviderService : Service() {
             val o = json.parseToJsonElement(r).jsonObject
             val id = o["id"] ?: JsonPrimitive(0)
             fun result(sc: JsonObject) = buildJsonObject { put("jsonrpc", "2.0"); put("id", id); put("result", buildJsonObject { put("v", 1); put("structuredContent", sc) }) }.toString()
+            fun agentError(code: Int) = buildJsonObject {
+                put("jsonrpc", "2.0"); put("id", id)
+                put("error", buildJsonObject {
+                    put("code", code); put("message", "agent error")
+                    if (agentRetryAfterMs != null || agentApproveAction != null) put("data", buildJsonObject {
+                        put("v", 1); agentRetryAfterMs?.let { put("retryAfterMs", it) }; agentApproveAction?.let { put("approveAction", it) }
+                    })
+                })
+            }.toString()
             if ((o["method"] as? JsonPrimitive)?.contentOrNull == "initialize") {
                 if (mode == Mode.SLOW_INIT) Thread.sleep(8_000)
                 return result(buildJsonObject { put("v", 1); put("serverInfo", buildJsonObject { put("name", "fake-ai") }) })
@@ -94,6 +116,16 @@ class FakeAiProviderService : Service() {
                                 add(JsonPrimitive("not-an-id-that-was-sent"))
                             })
                         })
+                    }
+                }
+                "agent.prepare", "agent.prepared", "agent.act", "agent.status" -> {
+                    if (agentThrows) throw IllegalStateException("boom") // a provider that throws across the binder (-> FAILED)
+                    if (mode == Mode.SLOW) Thread.sleep(8_000) // a slow agent call, to test the deadline and the abandon
+                    agentErrorCode?.let { agentError(it) } ?: when (name) {
+                        "agent.prepare" -> result(buildJsonObject { put("v", 1); put("preparedId", "p-1") })
+                        "agent.prepared" -> result(buildJsonObject { put("v", 1); put("status", agentPreparedStatus); put("action", "send"); put("summary", "A warm note"); put("draft", "Happy birthday, Asha!") })
+                        "agent.act" -> result(buildJsonObject { put("v", 1); put("status", "started"); put("taskId", "t-1") })
+                        else -> result(buildJsonObject { put("v", 1); put("status", "done"); put("message", "Sent to Asha on WhatsApp") })
                     }
                 }
                 else -> buildJsonObject {

@@ -42,6 +42,21 @@ enum class AgentErrorKind(val wire: String) {
     FAILED("failed"),
     /** The answer was not what the contract says (not JSON, wrong id, an unknown status, a missing required field). */
     BAD_RESPONSE("bad_response"),
+    // ---- found by Engram's transport (the app client), not from Atom ----
+    /** Atom is not installed. */
+    NOT_INSTALLED("not_installed"),
+    /** Atom is installed but offers no Cosmos Link provider service to bind. */
+    NO_PROVIDER("no_provider"),
+    /** Atom's package is not signed with Atom's pinned key: refused, never bound. */
+    CERT_MISMATCH("cert_mismatch"),
+    /** This build has no fingerprint for Atom, so nothing can be checked: refused. */
+    UNVERIFIED("unverified"),
+    /** The service would not bind. */
+    BIND_FAILED("bind_failed"),
+    /** Engram stopped waiting (its own deadline). */
+    DEADLINE("deadline"),
+    /** Atom's process went away during the call. */
+    GONE("gone"),
 }
 
 /**
