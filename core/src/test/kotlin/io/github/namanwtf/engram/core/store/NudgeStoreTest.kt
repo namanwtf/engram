@@ -39,6 +39,41 @@ class NudgeStoreTest {
 
     @Test fun missingIsNull() = assertNull(f.store.nudges.get("n_nope"))
 
+    @Test fun markPreparedStoresAtomsPreparedId() {
+        rec("n_1"); f.store.nudges.markPosted("n_1", 100L)
+        assertTrue(f.store.nudges.markPrepared("n_1", "p-1"))
+        assertEquals("p-1", f.store.nudges.get("n_1")!!.preparedId)
+    }
+
+    @Test fun markPreparedDoesNothingOnceEnded() {
+        rec("n_1"); end("n_1", NudgeOutcome.TAP, 100L)
+        assertFalse(f.store.nudges.markPrepared("n_1", "p-1"), "an ended reminder is not prepared afresh")
+        assertNull(f.store.nudges.get("n_1")!!.preparedId)
+    }
+
+    @Test fun markHandedOverStoresTaskIdAndRetryAt() {
+        rec("n_1"); f.store.nudges.markPosted("n_1", 100L)
+        assertTrue(f.store.nudges.markHandedOver("n_1", "t-1", 500L))
+        val n = f.store.nudges.get("n_1")!!
+        assertEquals("t-1", n.taskId)
+        assertEquals(500L, n.retryAt)
+    }
+
+    @Test fun markHandedOverCarriesEitherFieldAlone() {
+        rec("n_1")
+        assertTrue(f.store.nudges.markHandedOver("n_1", "t-1", null), "a started task with no retry")
+        assertEquals("t-1", f.store.nudges.get("n_1")!!.taskId)
+        assertNull(f.store.nudges.get("n_1")!!.retryAt)
+        assertTrue(f.store.nudges.markHandedOver("n_1", null, 900L), "an early failure asks to retry")
+        assertEquals(900L, f.store.nudges.get("n_1")!!.retryAt)
+    }
+
+    @Test fun markHandedOverDoesNothingOnceEnded() {
+        rec("n_1"); end("n_1", NudgeOutcome.TAP, 100L)
+        assertFalse(f.store.nudges.markHandedOver("n_1", "t-1", null))
+        assertNull(f.store.nudges.get("n_1")!!.taskId)
+    }
+
     @Test fun postedOnceKeepsTheFirstTime() {
         rec("n_1")
         assertTrue(f.store.nudges.markPosted("n_1", 100L))

@@ -57,6 +57,30 @@ class NudgeStore(private val store: MemoryStore) {
     }
 
     /**
+     * Writes down Atom's `preparedId` for a reminder (spec 5.1), once Engram has asked Atom to prepare its message or brief. Only while the
+     * reminder is still open ([NudgeState.PENDING] or [NudgeState.POSTED]) — there is nothing to prepare once it has ended — so a late
+     * answer that already ended it is never re-opened. Returns whether this call wrote it.
+     */
+    fun markPrepared(id: String, preparedId: String): Boolean = synchronized(store.lock) {
+        db.execute(
+            "UPDATE nudges SET prepared_id = ?, updated_at = ? WHERE id = ? AND state IN ('pending', 'posted')",
+            listOf(preparedId, store.now(), id),
+        ) > 0
+    }
+
+    /**
+     * Writes down what came back from handing a reminder to Atom (spec 5.3): its `taskId` once Atom started the task, and/or a [retryAt] to
+     * post it again inside the early window when Atom failed early. Only while the reminder is still open, like [markPrepared]; the
+     * orchestrator records the person's own outcome (a Send tap, say) separately through [markEnded]. Returns whether this call wrote it.
+     */
+    fun markHandedOver(id: String, taskId: String?, retryAt: Long?): Boolean = synchronized(store.lock) {
+        db.execute(
+            "UPDATE nudges SET task_id = ?, retry_at = ?, updated_at = ? WHERE id = ? AND state IN ('pending', 'posted')",
+            listOf(taskId, retryAt, store.now(), id),
+        ) > 0
+    }
+
+    /**
      * How many reminders of [kind] the person has let go in a row, most recent first, since the last one they answered (spec 6.6). A tap
      * or a done stops the count; a "not now" is passed over, counting as neither. Five is where section 6.6 holds the kind back to a
      * weekly summary.

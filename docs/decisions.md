@@ -4879,3 +4879,9 @@ The Cosmos Link signal for a calendar occurrence (spec 2.4) was built inside `Li
 
 - `EventSignal.of(item)` returns the scalar fields (for sorting and the id) and `json()`, the exact 2.4 wire object: `id`, `kind` (`event`), `title` (≤ 120, the person's own or the auto title), `at`, `people` (≤ 10 names, each ≤ 60), `noteId`, `source` (`calendar`/`note`).
 - Behaviour is unchanged for `memory.upcoming`; its existing tests cover the move, and a focused `EventSignalTest` pins the builder's own contract. Sensitive items are still filtered out before they reach it (2.6).
+
+## D467 — Store setters for Atom's prepared and handed-over ids (nudges, part 7c-3a)
+
+The nudge row has carried `prepared_id`, `task_id` and `retry_at` since schema 17, but nothing wrote them. The worker-call orchestration (next) needs to: `markPrepared(id, preparedId)` records Atom's `preparedId` (spec 5.1) once Engram has asked Atom to prepare; `markHandedOver(id, taskId, retryAt)` records what `agent.act` returned (spec 5.3) — a started task's `taskId`, and/or a `retryAt` to re-post inside the early window after an early failure.
+
+Both follow the `markPosted`/`markEnded` rule: they act only while the reminder is still open (`pending`/`posted`), so a late reply never re-opens one that already ended (6.9). The person's own outcome (a Send tap, a swipe) is recorded separately through `markEnded`, which keeps fatigue and the hand-over as independent concerns.
