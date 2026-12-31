@@ -272,6 +272,26 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
         listOf(itemId, REL_LINKS_TO, limit),
     ) { it.getString(0) }
 
+    /**
+     * The whole note-to-note graph (D453) for the graph view: every link the person made, as a directed edge [NoteEdge] from one note
+     * to another, with both ends still a note the person can open (not archived; shareable — a call or a stay is never linked, D142,
+     * so neither end is ever one). [NoteGraph.nodes] are the distinct notes that take part in a link, newest-linked first; a note nobody
+     * linked is not interconnected and is left out, so the view draws only the web itself. Capped at [limit] edges (the most recently
+     * linked), so a very tangled memory still builds fast; the UI resolves each node's title through the store's own item read.
+     */
+    fun noteGraph(limit: Int = 2000): NoteGraph {
+        val edges = db.query(
+            "SELECT l.src_id, l.dst_id FROM links l WHERE l.src_type = 'item' AND l.dst_type = 'item' AND l.rel = ? AND l.user_state != 'rejected' " +
+                "AND l.src_id IN (SELECT id FROM items WHERE state != 'archived' AND ${LocalOnly.SQL_SHAREABLE}) " +
+                "AND l.dst_id IN (SELECT id FROM items WHERE state != 'archived' AND ${LocalOnly.SQL_SHAREABLE}) " +
+                "ORDER BY l.created_at DESC, l.rowid DESC LIMIT ?",
+            listOf(REL_LINKS_TO, limit),
+        ) { NoteEdge(it.getString(0), it.getString(1)) }
+        val nodes = LinkedHashSet<String>()
+        for (e in edges) { nodes.add(e.from); nodes.add(e.to) }
+        return NoteGraph(nodes.toList(), edges)
+    }
+
     /** Entities whose name or alias matches a word or phrase of the query (used to boost search). */
     fun matchQuery(query: String): List<String> {
         val toks = Text.tokens(query)
@@ -643,3 +663,9 @@ private const val RULES_OWN = "origin = 'rules' AND user_state = 'auto'"
 
 /** A note that shares something with another (D430): its id, and the ids of the entities they share. */
 data class RelatedNote(val itemId: String, val sharedEntityIds: List<String>)
+
+/** One directed note-to-note link (D453) for the graph view: [from] `--links_to-->` [to], both note ids the person can open. */
+data class NoteEdge(val from: String, val to: String)
+
+/** The note-to-note graph (D453): the notes that take part in a link ([nodes]) and the directed links between them ([edges]). */
+data class NoteGraph(val nodes: List<String>, val edges: List<NoteEdge>)

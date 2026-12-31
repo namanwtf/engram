@@ -151,4 +151,42 @@ class NoteLinksTest {
         assertEquals(listOf(a), g.outLinks(s))
         assertEquals(listOf(s), g.backlinks(a))
     }
+
+    // ---- noteGraph(): the whole web for the graph view (#28) ------------------------------------------------------------
+
+    @Test fun noteGraphReturnsEveryLinkAsADirectedEdgeAndOnlyLinkedNotesAsNodes() {
+        val a = note(); val b = note(); val c = note()
+        note() // an isolated note nobody linked: not part of the web, so not a node
+        g.linkNotes(a, b)
+        g.linkNotes(b, c)
+        val graph = g.noteGraph()
+        assertEquals(setOf(NoteEdge(a, b), NoteEdge(b, c)), graph.edges.toSet())
+        assertEquals(setOf(a, b, c), graph.nodes.toSet()) // the isolated note is left out
+    }
+
+    @Test fun noteGraphKeepsDirectionAndBothDirectionsWhenLinkedEachWay() {
+        val a = note(); val b = note()
+        g.linkNotes(a, b)
+        g.linkNotes(b, a)
+        assertEquals(setOf(NoteEdge(a, b), NoteEdge(b, a)), g.noteGraph().edges.toSet())
+    }
+
+    @Test fun noteGraphDropsAnEdgeWhenEitherEndIsArchivedOrTheLinkIsCut() {
+        val a = note(); val b = note(); val c = note(); val d = note()
+        g.linkNotes(a, b) // b will be archived
+        g.linkNotes(c, d) // this link will be cut
+        f.db.execute("UPDATE items SET state = 'archived' WHERE id = ?", listOf(b))
+        g.unlinkNotes(c, d)
+        val graph = g.noteGraph()
+        assertEquals(emptyList(), graph.edges) // nothing survives
+        assertEquals(emptyList(), graph.nodes)
+    }
+
+    @Test fun noteGraphIsNewestLinkedFirstAndRespectsTheEdgeCap() {
+        val a = note(); val b = note(); val c = note()
+        g.linkNotes(a, b)
+        g.linkNotes(a, c) // linked later
+        val capped = g.noteGraph(limit = 1)
+        assertEquals(listOf(NoteEdge(a, c)), capped.edges) // only the most recently linked edge
+    }
 }

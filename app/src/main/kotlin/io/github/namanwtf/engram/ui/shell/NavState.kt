@@ -31,6 +31,9 @@ sealed interface Detail {
     data class Note(val id: String) : Detail
     /** A reminder opened from its notification (D469): Atom gets a brief ready on tap, shown over Home. */
     data class Nudge(val id: String) : Detail
+
+    /** The note web (#28, D453): the whole graph of linked notes, opened from Memory, over the list. No id — there is only one web. */
+    data object Graph : Detail
 }
 
 internal fun Detail.encode(): String = when (this) {
@@ -38,6 +41,7 @@ internal fun Detail.encode(): String = when (this) {
     is Detail.Settings -> "s:${page.name}"
     is Detail.Note -> "n:$id"
     is Detail.Nudge -> "g:$id"
+    is Detail.Graph -> "w"
 }
 
 /**
@@ -48,6 +52,7 @@ internal fun decodeDetail(s: String): Detail? = when {
     s.startsWith("i:") && s.length > 2 -> Detail.Item(s.substring(2))
     s.startsWith("n:") && s.length > 2 -> Detail.Note(s.substring(2))
     s.startsWith("g:") && s.length > 2 -> Detail.Nudge(s.substring(2))
+    s == "w" -> Detail.Graph
     s.startsWith("s:") -> SettingsPage.parse(s.substring(2))?.let { Detail.Settings(it) }
     else -> null
 }

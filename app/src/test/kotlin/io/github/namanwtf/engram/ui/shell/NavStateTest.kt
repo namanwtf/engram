@@ -19,6 +19,23 @@ class NavStateTest {
         assertNull(decodeDetail("g"))
     }
 
+    @Test fun theNoteWebEncodesAndDecodesAsItsOwnDestination() {
+        val d: Detail = Detail.Graph
+        assertEquals("w", d.encode())
+        assertEquals(Detail.Graph, decodeDetail("w"))
+        // its lone "w" must not be read as the nudge prefix or anything else
+        assertNull(decodeDetail("w:"))
+    }
+
+    @Test fun theStackSurvivesSaveAndRestoreWithTheNoteWebOnTop() {
+        val nav = NavState(Dest.MEMORY, listOf(Detail.Note("n1"), Detail.Graph))
+        @Suppress("UNCHECKED_CAST")
+        val saved = with(NavState.Saver) { TestScope.save(nav) } as List<Any>
+        val restored = NavState.Saver.restore(saved)!!
+        assertEquals(Dest.MEMORY, restored.dest)
+        assertEquals(listOf(Detail.Note("n1"), Detail.Graph), restored.stack.toList())
+    }
+
     @Test fun theStackSurvivesSaveAndRestoreWithANudgeOnTop() {
         val nav = NavState(Dest.HOME, listOf(Detail.Note("n1"), Detail.Nudge("g1")))
         @Suppress("UNCHECKED_CAST")

@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Settings
@@ -95,6 +96,8 @@ interface MemoryActions {
     fun ignorePlace(anchorItemId: String) {}
     /** The question about a place was shown (D424): it is asked that day only. */
     fun placeAsked(anchorItemId: String) {}
+    /** The note web (#28, D453): the graph of linked notes, opened from the bar. */
+    fun openGraph() {}
 }
 
 /**
@@ -115,6 +118,7 @@ data class MemoryTop(
 @Composable
 fun MemoryScreen(
     models: SessionModels, selectedNoteId: String?, onOpenNote: (String) -> Unit, onSettings: () -> Unit, onOpenPage: (SettingsPage) -> Unit,
+    onOpenGraph: () -> Unit = {},
 ) {
     val memory = models.memory
     val search = memory.search
@@ -148,6 +152,7 @@ fun MemoryScreen(
         override fun searchMore() = search.loadMore()
         override fun retry() = memory.retry()
         override fun settings() = onSettings()
+        override fun openGraph() = onOpenGraph()
         override fun ask(question: String) = ai.ask(question)
         override val askActions: AskActions = askActions
         override fun fixHealth(p: HealthProblem) {
@@ -194,7 +199,10 @@ fun MemoryContent(
     val searching = query.isNotBlank()
     LargeTitlePage(
         title = stringResource(R.string.memory_title),
-        actions = { PageIconButton(Icons.Outlined.Settings, stringResource(R.string.settings_title), actions::settings) },
+        actions = {
+            PageIconButton(Icons.Outlined.Hub, stringResource(R.string.graph_open), actions::openGraph)
+            PageIconButton(Icons.Outlined.Settings, stringResource(R.string.settings_title), actions::settings)
+        },
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = Spacing.readableWidth).fillMaxSize()) {

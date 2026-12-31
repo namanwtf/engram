@@ -106,6 +106,11 @@
     <string name="nudge_failed_body">Engram asked Atom to get this reminder ready, but it didn\'t come back. You can try again.</string>
     <string name="nudge_slow_title">Taking longer than usual</string>
     <string name="nudge_slow_body">Atom is still getting this reminder ready. You can keep waiting by trying again.</string>
+    <string name="graph_title">Note web</string>
+    <string name="graph_open">See how your notes connect</string>
+    <string name="graph_empty_title">No links yet</string>
+    <string name="graph_empty_body">Open a note and link it to another to start building a web. The notes you connect show up here, joined by the links between them.</string>
+    <string name="graph_a11y">A web of %1$d linked notes. Tap a note to open it.</string>
     <string name="nudge_no_atom_title">No AI app</string>
     <string name="nudge_no_atom_body">Getting a reminder ready needs Atom, the AI app Engram works with. It isn\'t set up on this phone.</string>
     <string name="nudge_approval_title">Atom needs your OK</string>

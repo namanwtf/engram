@@ -19,6 +19,7 @@ import io.github.namanwtf.engram.link.AiTrust
 import io.github.namanwtf.engram.ui.common.LocalCallsPlaces
 import io.github.namanwtf.engram.ui.home.HomeScreen
 import io.github.namanwtf.engram.ui.item.ItemDetailScreen
+import io.github.namanwtf.engram.ui.memory.GraphScreen
 import io.github.namanwtf.engram.ui.memory.MemoryScreen
 import io.github.namanwtf.engram.ui.people.PeopleScreen
 import io.github.namanwtf.engram.ui.memory.NoteScreen
@@ -58,6 +59,7 @@ fun ListContent(models: SessionModels, nav: NavState) = CompositionLocalProvider
             onOpenNote = { nav.select(Detail.Note(it)) },
             onSettings = { nav.go(Dest.SETTINGS) },
             onOpenPage = { nav.openSettings(it) },
+            onOpenGraph = { nav.push(Detail.Graph) },
         )
         Dest.SETTINGS -> {
             // an app's request that waits for an answer brings Apps and AIs to the top of the list (D434)
@@ -99,6 +101,11 @@ fun DetailContent(models: SessionModels, nav: NavState, top: Detail, showBack: B
             is Detail.Nudge -> NudgeScreen(
                 nudgeId = top.id, onBack = back, onGone = { nav.back() },
                 onApprove = { providerPackage, action -> models.controller.emit(UiEvent.OpenInApp(providerPackage ?: AiTrust.ATOM_PACKAGE, action)) },
+            )
+            // the note web (#28): opened from Memory, over the list; a tapped dot opens that note over the web, so back returns here
+            is Detail.Graph -> GraphScreen(
+                models = models, onBack = back,
+                onOpenNote = { nav.push(Detail.Note(it)) },
             )
             // a Settings page always has a way back to the list (on a wide screen the list is beside it, and back still closes it)
             is Detail.Settings -> SettingsPageScreen(

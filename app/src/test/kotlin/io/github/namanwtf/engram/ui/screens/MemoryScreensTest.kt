@@ -49,7 +49,10 @@ import io.github.namanwtf.engram.core.store.SearchHit
 import io.github.namanwtf.engram.origin.OriginState
 import io.github.namanwtf.engram.ui.common.Format
 import io.github.namanwtf.engram.ui.common.LocalPictureLoader
+import io.github.namanwtf.engram.core.graph.GraphLayout
+import io.github.namanwtf.engram.core.store.NoteEdge
 import io.github.namanwtf.engram.ui.memory.AskActions
+import io.github.namanwtf.engram.ui.memory.GraphContent
 import io.github.namanwtf.engram.ui.memory.MemoryActions
 import io.github.namanwtf.engram.ui.memory.MemoryAi
 import io.github.namanwtf.engram.ui.memory.MemoryTop
@@ -59,6 +62,8 @@ import io.github.namanwtf.engram.ui.shell.SinglePaneLayout
 import io.github.namanwtf.engram.ui.shell.TwoPaneLayout
 import io.github.namanwtf.engram.ui.state.AiOrigin
 import io.github.namanwtf.engram.ui.state.AiRun
+import io.github.namanwtf.engram.ui.state.GraphNode
+import io.github.namanwtf.engram.ui.state.GraphView
 import io.github.namanwtf.engram.ui.state.ItemDetail
 import io.github.namanwtf.engram.ui.state.ItemLoad
 import io.github.namanwtf.engram.ui.state.LinkView
@@ -147,6 +152,23 @@ class MemoryScreensTest(private val device: ScreensTest.Device, private val dark
         NoteContent(d.item.id, ItemLoad.Ready(d), FakeItemActions(), onBack = if (back) ({}) else null, onSearch = {}, onGone = {}, onDetails = {})
     }
 
+    // a small believable web, laid out by the real engine so the picture matches what ships (#28)
+    private val webView: GraphView by lazy {
+        val titles = linkedMapOf(
+            "a" to "Flat 4B lease", "b" to "Landlord — Mr Rao", "c" to "Deposit receipt",
+            "d" to "Move-in: 1 March", "e" to "Kitchen repairs", "f" to "Wifi setup",
+        )
+        val edges = listOf("a" to "b", "a" to "c", "a" to "d", "d" to "e", "b" to "e", "e" to "f")
+        val pos = GraphLayout.layout(titles.keys.toList(), edges).nodes.associateBy { it.id }
+        GraphView(
+            titles.map { (id, t) -> GraphNode(id, t, pos.getValue(id).x, pos.getValue(id).y) },
+            edges.map { NoteEdge(it.first, it.second) },
+        )
+    }
+
+    @Composable
+    private fun Graph(view: GraphView) = GraphContent(view, onBack = {}, onOpenNote = {})
+
     // ---- Memory -----------------------------------------------------------------------------------------------------------------
 
     /** Pinned notes first, then the newest; a sensitive note's row shows no code (D411). Unfolded: the opened note beside the list. */
@@ -154,6 +176,11 @@ class MemoryScreensTest(private val device: ScreensTest.Device, private val dark
 
     /** A new memory: one line of what to do, and Add. "Ask Atom" is not shown while Atom's AI is off. */
     @Test fun memoryEmpty() = shoot("memory-empty") { two -> Memory(two, MemoryState(loaded = true), null, ai = MemoryAi(on = false)) }
+
+    // the note web (#28): a handful of linked notes, and the teaching empty state when nothing is linked yet
+    @Test fun graph() = shoot("graph", devices = phone) { Graph(webView) }
+
+    @Test fun graphEmpty() = shoot("graph-empty", devices = phone) { Graph(GraphView(emptyList(), emptyList())) }
 
     /** Typing searches; "Ask Atom" under the field asks Atom the words typed, and its answer stands above the results. */
     @Test fun memorySearch() = shoot("memory-search", devices = phone) {

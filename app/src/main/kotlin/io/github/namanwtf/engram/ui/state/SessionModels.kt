@@ -18,6 +18,8 @@ class SessionModels(val controller: AppController, val scope: CoroutineScope) {
     val home = HomeModel(controller, scope)
     /** The People screen (D445): everyone the notes mention, read only when that screen opens. */
     val people = PeopleModel(controller, scope)
+    /** The note web (#28, D453): the notes the person linked, laid out, read only while the graph screen is on. */
+    val graph = GraphModel(controller, scope)
     val privacy = PrivacyModel(controller, scope)
     /** Look settings (D446): the "Translucent bars" switch, read by the shell to turn the glass blur on or off. */
     val appearance = AppearanceStore(controller.prefs)
