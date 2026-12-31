@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import io.github.namanwtf.engram.R
 import io.github.namanwtf.engram.core.nudge.AgentErrorKind
 import io.github.namanwtf.engram.core.nudge.AgentOutcome
+import io.github.namanwtf.engram.core.nudge.PrepAction
 import io.github.namanwtf.engram.core.nudge.Preparation
 import io.github.namanwtf.engram.core.nudge.PrepStatus
 import io.github.namanwtf.engram.engram
@@ -156,33 +157,28 @@ private fun Working() {
     }
 }
 
-/** Atom's brief, and the draft if it made one — plain, selectable text attributed to Atom, shown but never acted on (6.8). */
+/** Atom's draft — a message to send, or a brief to read, by its `action` (D477) — plain, selectable text attributed to Atom, shown but never acted on (6.8). */
 @Composable
 private fun Ready(prep: Preparation, inCloud: Boolean) {
-    val summary = prep.summary?.trim().orEmpty()
+    // Atom's draft is the thing to show: a message to send when `action` is "send", otherwise a brief to read (D477). Its `summary` is a
+    // meta line about the draft, not for the person — it is kept for the failure case (the Failed path), where it is the one actionable line.
     val draft = prep.draft?.trim().orEmpty()
-    if (summary.isBlank() && draft.isBlank()) { Failed(AgentErrorKind.BAD_RESPONSE, approveAction = null, providerPackage = null, summary = null, onApprove = null, onAllowCloud = null, onNotNow = null, onRetry = null); return }
+    val body = draft.ifBlank { prep.summary?.trim().orEmpty() } // a brief should carry a draft; fall back to the summary rather than show nothing
+    if (body.isBlank()) { Failed(AgentErrorKind.BAD_RESPONSE, approveAction = null, providerPackage = null, summary = null, onApprove = null, onAllowCloud = null, onNotNow = null, onRetry = null); return }
+    // only a real draft is a message to send; if we fell back to the summary, it is a meta line, never labelled as something to send
+    val isSend = draft.isNotBlank() && prep.action == PrepAction.SEND
     val muted = MiuixTheme.colorScheme.onSurfaceVariantSummary
     val by = stringResource(if (inCloud) R.string.nudge_by_atom_cloud else R.string.nudge_by_atom)
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.l),
         verticalArrangement = Arrangement.spacedBy(Spacing.l),
     ) {
-        if (summary.isNotBlank()) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SectionLabel(stringResource(R.string.nudge_brief))
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SectionLabel(stringResource(if (isSend) R.string.nudge_draft else R.string.nudge_brief))
             GroupCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SelectionContainer { Text(summary, fontSize = 16.sp, lineHeight = 22.sp) }
+                    SelectionContainer { Text(body, fontSize = 16.sp, lineHeight = 22.sp) }
                     Text(by, fontSize = 13.sp, color = muted)
-                }
-            }
-        }
-        if (draft.isNotBlank()) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SectionLabel(stringResource(R.string.nudge_draft))
-            GroupCard {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SelectionContainer { Text(draft, fontSize = 16.sp, lineHeight = 22.sp) }
-                    if (summary.isBlank()) Text(by, fontSize = 13.sp, color = muted)
                 }
             }
         }

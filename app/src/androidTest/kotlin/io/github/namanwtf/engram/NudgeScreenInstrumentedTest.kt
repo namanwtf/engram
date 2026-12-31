@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
@@ -62,14 +64,47 @@ class NudgeScreenInstrumentedTest {
         return nudgeId
     }
 
-    @Test fun itShowsAtomsBrief() {
+    @Test fun itShowsAtomsDraftToSendAndHidesTheMetaSummary() {
+        // a "send" action: the draft is a message the person could send, under the send heading; the summary is meta and not shown (D477)
+        FakeAiProviderService.agentPreparedAction = "send"
+        FakeAiProviderService.agentPreparedSummary = "meta: a one-line description of the draft"
         val nudgeId = postEvent("Dinner with Asha", 1_765_700_000_000L)
         val agent = agent()
         compose.setContent { EngramTheme { NudgeScreen(nudgeId, onBack = {}, onGone = {}, agent = agent) } }
-        // wait for the brief to actually appear on screen, not merely for the request to go out: the prepare/prepared round trip and the
+        // wait for the draft to actually appear on screen, not merely for the request to go out: the prepare/prepared round trip and the
         // recomposition that shows it happen on their own threads, so polling the node avoids a race on a slow emulator
-        compose.waitUntil(15_000) { compose.onAllNodesWithText("A warm note", substring = true).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("A warm note", substring = true).assertIsDisplayed()
+        compose.waitUntil(15_000) { compose.onAllNodesWithText("Happy birthday, Asha!", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Happy birthday, Asha!", substring = true).assertIsDisplayed()
+        // the heading is a SectionLabel: its visible text is upper-cased, but it carries the original-case string as its contentDescription
+        compose.onNodeWithContentDescription("A note you could send", substring = true).assertIsDisplayed()
+        assertTrue("the meta summary is not shown on a successful draft", compose.onAllNodesWithText("meta: a one-line", substring = true).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test fun aBriefForReadingIsLabelledAsABriefNotAMessage() {
+        // a "read" action: the draft is a brief to read, not a message to send, so the heading is the brief heading, not the send one (D477)
+        FakeAiProviderService.agentPreparedAction = "read"
+        FakeAiProviderService.agentPreparedSummary = "meta: a one-line description of the brief"
+        val nudgeId = postEvent("Dinner with Asha", 1_765_700_000_000L)
+        val agent = agent()
+        compose.setContent { EngramTheme { NudgeScreen(nudgeId, onBack = {}, onGone = {}, agent = agent) } }
+        compose.waitUntil(15_000) { compose.onAllNodesWithText("Happy birthday, Asha!", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("What's coming up", substring = true).assertIsDisplayed()
+        assertTrue("a brief is not labelled as a message to send", compose.onAllNodesWithContentDescription("A note you could send", substring = true).fetchSemanticsNodes().isEmpty())
+        assertTrue("the meta summary is not shown on a brief either", compose.onAllNodesWithText("meta: a one-line", substring = true).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test fun aSendWithNoDraftFallsBackToTheBriefHeadingNotTheSendOne() {
+        // a malformed "send" with no draft at all: we show the summary rather than an empty card, but a meta line is never labelled as
+        // something to send, so the heading falls back to the brief one (D477)
+        FakeAiProviderService.agentPreparedAction = "send"
+        FakeAiProviderService.agentPreparedDraft = ""
+        FakeAiProviderService.agentPreparedSummary = "Your dinner with Asha is at 6."
+        val nudgeId = postEvent("Dinner with Asha", 1_765_700_000_000L)
+        val agent = agent()
+        compose.setContent { EngramTheme { NudgeScreen(nudgeId, onBack = {}, onGone = {}, agent = agent) } }
+        compose.waitUntil(15_000) { compose.onAllNodesWithText("Your dinner with Asha", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("What's coming up", substring = true).assertIsDisplayed()
+        assertTrue("a draft-less send is not labelled as a message to send", compose.onAllNodesWithContentDescription("A note you could send", substring = true).fetchSemanticsNodes().isEmpty())
     }
 
     @Test fun itPointsToAtomsOneTimeApproval() {
@@ -115,8 +150,8 @@ class NudgeScreenInstrumentedTest {
         compose.onNodeWithText("Allow online AI", substring = true).performClick()
         compose.waitUntil(5_000) { allowed.get() }
         assertTrue("allowing online AI turns the setting on", app.prefs.aiAllowCloud)
-        compose.waitUntil(15_000) { compose.onAllNodesWithText("A warm note", substring = true).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("A warm note", substring = true).assertIsDisplayed()
+        compose.waitUntil(15_000) { compose.onAllNodesWithText("Happy birthday, Asha!", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Happy birthday, Asha!", substring = true).assertIsDisplayed()
     }
 
     @Test fun theOptInReAsksOnlyAfterTheGrantSucceeds() {
@@ -136,13 +171,13 @@ class NudgeScreenInstrumentedTest {
         compose.waitUntil(5_000) { captured.get() != null }
         compose.waitForIdle()
         compose.onNodeWithText("Allow online AI", substring = true).assertIsDisplayed()
-        assertTrue("no re-prepare before the grant resolves", compose.onAllNodesWithText("A warm note", substring = true).fetchSemanticsNodes().isEmpty())
+        assertTrue("no re-prepare before the grant resolves", compose.onAllNodesWithText("Happy birthday, Asha!", substring = true).fetchSemanticsNodes().isEmpty())
         // the grant succeeds: cloud is on, Atom is unblocked, and only now does the held re-ask run and bring the brief back
         app.prefs.aiAllowCloud = true
         FakeAiProviderService.agentErrorCode = null
         compose.runOnUiThread { captured.get()!!.invoke() }
-        compose.waitUntil(15_000) { compose.onAllNodesWithText("A warm note", substring = true).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("A warm note", substring = true).assertIsDisplayed()
+        compose.waitUntil(15_000) { compose.onAllNodesWithText("Happy birthday, Asha!", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Happy birthday, Asha!", substring = true).assertIsDisplayed()
     }
 
     @Test fun aFailedPreparationShowsAtomsOwnReason() {
