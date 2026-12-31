@@ -1,5 +1,6 @@
 package io.github.namanwtf.engram.ui.nudge
 
+import android.os.SystemClock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -84,17 +85,23 @@ fun NudgeScreen(nudgeId: String, onBack: () -> Unit, onGone: () -> Unit, onAppro
             is AgentOutcome.Err -> { if (p.error.kind == AgentErrorKind.GONE) onGone() else ui = NudgeUi.Failed(p.error.kind, p.error.approveAction); return@LaunchedEffect }
             is AgentOutcome.Ok -> Unit
         }
-        // Atom accepted it; read back until it is ready (a few quiet checks, then give up rather than hold a binding open)
-        repeat(POLLS) { i ->
+        // Atom accepted it; read back until it is ready. Getting a brief ready takes real time — a cloud model is a few seconds, an
+        // on-device model or a slow network can be most of a minute — so poll patiently for up to PREPARED_BUDGET_MS, checking often at
+        // first and then backing off, and only then give up. The wait stays on screen and the back arrow cancels it; one short binding
+        // per check, nothing prepared in the background.
+        val startMs = SystemClock.elapsedRealtime()
+        var wait = POLL_START_MS
+        while (SystemClock.elapsedRealtime() - startMs < PREPARED_BUDGET_MS) {
             when (val r = worker.prepared(nudgeId)) {
                 is AgentOutcome.Err -> { if (r.error.kind == AgentErrorKind.GONE) onGone() else ui = NudgeUi.Failed(r.error.kind, r.error.approveAction); return@LaunchedEffect }
                 is AgentOutcome.Ok -> when (r.value.status) {
                     PrepStatus.READY -> { ui = NudgeUi.Ready(r.value); return@LaunchedEffect }
                     PrepStatus.FAILED, PrepStatus.EXPIRED -> { ui = NudgeUi.Failed(AgentErrorKind.FAILED); return@LaunchedEffect }
-                    PrepStatus.PENDING -> if (i < POLLS - 1) delay(POLL_DELAY_MS) else ui = NudgeUi.Failed(AgentErrorKind.TIMEOUT)
+                    PrepStatus.PENDING -> { delay(wait); wait = (wait * 3 / 2).coerceAtMost(POLL_MAX_MS) }
                 }
             }
         }
+        ui = NudgeUi.Failed(AgentErrorKind.TIMEOUT) // still not ready after the budget; Try again reuses the same preparation (prepare is idempotent per reminder)
     }
 
     SmallTitlePage(title = stringResource(R.string.nudge_title), onBack = onBack) {
@@ -167,11 +174,12 @@ private fun Ready(prep: Preparation, inCloud: Boolean) {
 private fun Failed(kind: AgentErrorKind, approveAction: String?, onApprove: ((String) -> Unit)?, onRetry: (() -> Unit)?) {
     val needsOk = kind == AgentErrorKind.APPROVAL_REQUIRED
     val noAtom = kind == AgentErrorKind.NO_PROVIDER || kind == AgentErrorKind.NOT_INSTALLED
+    val slow = kind == AgentErrorKind.TIMEOUT // still working after the budget, not an error — Try again picks the same preparation back up
     Column(Modifier.fillMaxSize().padding(top = Spacing.xl), horizontalAlignment = Alignment.CenterHorizontally) {
         EmptyState(
-            icon = if (needsOk || noAtom) Icons.Outlined.AutoAwesome else Icons.Outlined.ErrorOutline,
-            title = stringResource(when { needsOk -> R.string.nudge_approval_title; noAtom -> R.string.nudge_no_atom_title; else -> R.string.nudge_failed_title }),
-            body = stringResource(when { needsOk -> R.string.nudge_approval_body; noAtom -> R.string.nudge_no_atom_body; else -> R.string.nudge_failed_body }),
+            icon = if (needsOk || noAtom || slow) Icons.Outlined.AutoAwesome else Icons.Outlined.ErrorOutline,
+            title = stringResource(when { needsOk -> R.string.nudge_approval_title; noAtom -> R.string.nudge_no_atom_title; slow -> R.string.nudge_slow_title; else -> R.string.nudge_failed_title }),
+            body = stringResource(when { needsOk -> R.string.nudge_approval_body; noAtom -> R.string.nudge_no_atom_body; slow -> R.string.nudge_slow_body; else -> R.string.nudge_failed_body }),
         )
         if (needsOk && approveAction != null && onApprove != null) {
             TextButton(onClick = { onApprove(approveAction) }, modifier = Modifier.heightIn(min = Spacing.minTouch).padding(top = Spacing.s)) {
@@ -184,5 +192,8 @@ private fun Failed(kind: AgentErrorKind, approveAction: String?, onApprove: ((St
     }
 }
 
-private const val POLLS = 4
-private const val POLL_DELAY_MS = 1200L
+/** How long to keep reading back before giving up: a cloud model is seconds, an on-device model or slow network can be most of a minute. */
+private const val PREPARED_BUDGET_MS = 90_000L
+/** The first gap between checks, then it backs off up to [POLL_MAX_MS], so a quick result shows fast and a slow one does not hammer Atom. */
+private const val POLL_START_MS = 1_500L
+private const val POLL_MAX_MS = 5_000L
