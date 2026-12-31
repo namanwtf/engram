@@ -63,8 +63,11 @@ enum class AgentErrorKind(val wire: String) {
  * [approveAction]: for [AgentErrorKind.APPROVAL_REQUIRED], Atom's own action to start on a tap. [retryAfterMs]: for
  * [AgentErrorKind.BUSY] — Atom's own backoff, or null when it gave none, in which case the caller waits
  * [AgentProtocol.DEFAULT_BUSY_RETRY_MS]. It is never defaulted here, so the caller can tell "Atom asked for X" from "Atom said nothing".
+ * [providerPackage]: the package of the provider that answered, filled in by the transport (not the wire) for an
+ * [AgentErrorKind.APPROVAL_REQUIRED] so the one-time OK is opened in the exact Atom that was bound — the debug or the release build —
+ * rather than a fixed name that may not be installed. Null when there was no bound provider (the stop came before binding).
  */
-data class AgentError(val kind: AgentErrorKind, val approveAction: String? = null, val retryAfterMs: Long? = null)
+data class AgentError(val kind: AgentErrorKind, val approveAction: String? = null, val retryAfterMs: Long? = null, val providerPackage: String? = null)
 
 sealed interface AgentOutcome<out T> {
     data class Ok<T>(val value: T) : AgentOutcome<T>

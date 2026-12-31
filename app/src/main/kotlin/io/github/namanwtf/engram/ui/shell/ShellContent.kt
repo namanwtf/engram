@@ -98,7 +98,7 @@ fun DetailContent(models: SessionModels, nav: NavState, top: Detail, showBack: B
             // a one-time OK first, the screen opens Atom's own screen for it, in Atom's package only (the shell starts the action).
             is Detail.Nudge -> NudgeScreen(
                 nudgeId = top.id, onBack = back, onGone = { nav.back() },
-                onApprove = { action -> models.controller.emit(UiEvent.OpenInApp(AiTrust.ATOM_PACKAGE, action)) },
+                onApprove = { providerPackage, action -> models.controller.emit(UiEvent.OpenInApp(providerPackage ?: AiTrust.ATOM_PACKAGE, action)) },
             )
             // a Settings page always has a way back to the list (on a wide screen the list is beside it, and back still closes it)
             is Detail.Settings -> SettingsPageScreen(

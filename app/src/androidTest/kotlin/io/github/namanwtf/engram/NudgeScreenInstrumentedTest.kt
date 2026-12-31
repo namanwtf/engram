@@ -78,15 +78,18 @@ class NudgeScreenInstrumentedTest {
         FakeAiProviderService.agentApproveAction = "io.github.namanwtf.atom.action.APPROVE_LINK"
         val nudgeId = postEvent("Dinner with Asha", 1_765_700_000_000L)
         val agent = agent()
-        val approved = AtomicReference<String?>(null)
-        compose.setContent { EngramTheme { NudgeScreen(nudgeId, onBack = {}, onGone = {}, onApprove = { approved.set(it) }, agent = agent) } }
+        val approvedAction = AtomicReference<String?>(null)
+        val approvedPkg = AtomicReference<String?>("unset")
+        compose.setContent { EngramTheme { NudgeScreen(nudgeId, onBack = {}, onGone = {}, onApprove = { pkg, action -> approvedPkg.set(pkg); approvedAction.set(action) }, agent = agent) } }
         // the screen says plainly that Atom needs a one-time OK, and offers the way to it
         compose.waitUntil(15_000) { compose.onAllNodesWithText("needs your OK", substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Open Atom", substring = true).assertIsDisplayed()
         // tapping it opens Atom's own approval action (passed straight through, nothing invented here)
         compose.onNodeWithText("Open Atom", substring = true).performClick()
-        compose.waitUntil(5_000) { approved.get() != null }
-        assertTrue("Open Atom routes to Atom's own approval action", approved.get() == "io.github.namanwtf.atom.action.APPROVE_LINK")
+        compose.waitUntil(5_000) { approvedAction.get() != null }
+        assertTrue("Open Atom routes to Atom's own approval action", approvedAction.get() == "io.github.namanwtf.atom.action.APPROVE_LINK")
+        // ...in the exact package Engram bound (here the test provider), not a fixed name that may not be the installed Atom build
+        assertTrue("Open Atom targets the bound provider package", approvedPkg.get() == ctx.packageName)
     }
 
     @Test fun aReminderThatIsGoneClosesTheScreen() {

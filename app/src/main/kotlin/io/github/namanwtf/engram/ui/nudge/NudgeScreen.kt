@@ -53,8 +53,11 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 private sealed interface NudgeUi {
     data object Working : NudgeUi
     data class Ready(val prep: Preparation) : NudgeUi
-    /** [approveAction]: Atom's own action to open for a one-time OK, when the stop was [AgentErrorKind.APPROVAL_REQUIRED] and Atom named one. */
-    data class Failed(val kind: AgentErrorKind, val approveAction: String? = null) : NudgeUi
+    /**
+     * [approveAction]: Atom's own action to open for a one-time OK, when the stop was [AgentErrorKind.APPROVAL_REQUIRED] and Atom named one.
+     * [providerPackage]: the Atom that answered, so the OK opens in the exact build (debug or release) Engram bound, not a fixed name.
+     */
+    data class Failed(val kind: AgentErrorKind, val approveAction: String? = null, val providerPackage: String? = null) : NudgeUi
 }
 
 /**
@@ -69,11 +72,12 @@ private sealed interface NudgeUi {
  * sendable sources.
  *
  * [onApprove] opens Atom's own screen for the one-time OK it asks for before it will help Engram (`approval_required`); the screen passes
- * Atom the action Atom named, which [NudgeAgent]/the protocol has already checked is a plain action name, and the shell starts it in
- * Atom's package only. Left null in a preview or test.
+ * it the package of the Atom that answered and the action Atom named, which [NudgeAgent]/the protocol has already checked is a plain action
+ * name, and the shell starts that action in that package only. Passing the bound package (not a fixed name) is what makes the OK open on a
+ * debug phone, where Atom is `…atom.debug`, as well as a release one. Left null in a preview or test.
  */
 @Composable
-fun NudgeScreen(nudgeId: String, onBack: () -> Unit, onGone: () -> Unit, onApprove: ((String) -> Unit)? = null, agent: NudgeAgent? = null) {
+fun NudgeScreen(nudgeId: String, onBack: () -> Unit, onGone: () -> Unit, onApprove: ((providerPackage: String?, action: String) -> Unit)? = null, agent: NudgeAgent? = null) {
     val app = LocalContext.current.engram
     val worker = remember(nudgeId, agent) { agent ?: NudgeAgent(app) }
     var attempt by remember(nudgeId) { mutableIntStateOf(0) }
@@ -82,7 +86,7 @@ fun NudgeScreen(nudgeId: String, onBack: () -> Unit, onGone: () -> Unit, onAppro
     LaunchedEffect(nudgeId, attempt) {
         ui = NudgeUi.Working
         when (val p = worker.prepare(nudgeId)) {
-            is AgentOutcome.Err -> { if (p.error.kind == AgentErrorKind.GONE) onGone() else ui = NudgeUi.Failed(p.error.kind, p.error.approveAction); return@LaunchedEffect }
+            is AgentOutcome.Err -> { if (p.error.kind == AgentErrorKind.GONE) onGone() else ui = NudgeUi.Failed(p.error.kind, p.error.approveAction, p.error.providerPackage); return@LaunchedEffect }
             is AgentOutcome.Ok -> Unit
         }
         // Atom accepted it; read back until it is ready. Getting a brief ready takes real time — a cloud model is a few seconds, an
@@ -93,7 +97,7 @@ fun NudgeScreen(nudgeId: String, onBack: () -> Unit, onGone: () -> Unit, onAppro
         var wait = POLL_START_MS
         while (SystemClock.elapsedRealtime() - startMs < PREPARED_BUDGET_MS) {
             when (val r = worker.prepared(nudgeId)) {
-                is AgentOutcome.Err -> { if (r.error.kind == AgentErrorKind.GONE) onGone() else ui = NudgeUi.Failed(r.error.kind, r.error.approveAction); return@LaunchedEffect }
+                is AgentOutcome.Err -> { if (r.error.kind == AgentErrorKind.GONE) onGone() else ui = NudgeUi.Failed(r.error.kind, r.error.approveAction, r.error.providerPackage); return@LaunchedEffect }
                 is AgentOutcome.Ok -> when (r.value.status) {
                     PrepStatus.READY -> { ui = NudgeUi.Ready(r.value); return@LaunchedEffect }
                     PrepStatus.FAILED, PrepStatus.EXPIRED -> { ui = NudgeUi.Failed(AgentErrorKind.FAILED); return@LaunchedEffect }
@@ -108,7 +112,7 @@ fun NudgeScreen(nudgeId: String, onBack: () -> Unit, onGone: () -> Unit, onAppro
         when (val s = ui) {
             NudgeUi.Working -> Working()
             is NudgeUi.Ready -> Ready(s.prep, inCloud = app.prefs.aiAllowCloud)
-            is NudgeUi.Failed -> Failed(s.kind, s.approveAction, onApprove, onRetry = { attempt++ })
+            is NudgeUi.Failed -> Failed(s.kind, s.approveAction, s.providerPackage, onApprove, onRetry = { attempt++ })
         }
     }
 }
@@ -136,7 +140,7 @@ private fun Working() {
 private fun Ready(prep: Preparation, inCloud: Boolean) {
     val summary = prep.summary?.trim().orEmpty()
     val draft = prep.draft?.trim().orEmpty()
-    if (summary.isBlank() && draft.isBlank()) { Failed(AgentErrorKind.BAD_RESPONSE, approveAction = null, onApprove = null, onRetry = null); return }
+    if (summary.isBlank() && draft.isBlank()) { Failed(AgentErrorKind.BAD_RESPONSE, approveAction = null, providerPackage = null, onApprove = null, onRetry = null); return }
     val muted = MiuixTheme.colorScheme.onSurfaceVariantSummary
     val by = stringResource(if (inCloud) R.string.nudge_by_atom_cloud else R.string.nudge_by_atom)
     Column(
@@ -171,7 +175,7 @@ private fun Ready(prep: Preparation, inCloud: Boolean) {
  * have allowed Engram in Atom.
  */
 @Composable
-private fun Failed(kind: AgentErrorKind, approveAction: String?, onApprove: ((String) -> Unit)?, onRetry: (() -> Unit)?) {
+private fun Failed(kind: AgentErrorKind, approveAction: String?, providerPackage: String?, onApprove: ((providerPackage: String?, action: String) -> Unit)?, onRetry: (() -> Unit)?) {
     val needsOk = kind == AgentErrorKind.APPROVAL_REQUIRED
     val noAtom = kind == AgentErrorKind.NO_PROVIDER || kind == AgentErrorKind.NOT_INSTALLED
     val slow = kind == AgentErrorKind.TIMEOUT // still working after the budget, not an error — Try again picks the same preparation back up
@@ -182,7 +186,7 @@ private fun Failed(kind: AgentErrorKind, approveAction: String?, onApprove: ((St
             body = stringResource(when { needsOk -> R.string.nudge_approval_body; noAtom -> R.string.nudge_no_atom_body; slow -> R.string.nudge_slow_body; else -> R.string.nudge_failed_body }),
         )
         if (needsOk && approveAction != null && onApprove != null) {
-            TextButton(onClick = { onApprove(approveAction) }, modifier = Modifier.heightIn(min = Spacing.minTouch).padding(top = Spacing.s)) {
+            TextButton(onClick = { onApprove(providerPackage, approveAction) }, modifier = Modifier.heightIn(min = Spacing.minTouch).padding(top = Spacing.s)) {
                 Text(stringResource(R.string.nudge_open_atom))
             }
         }

@@ -174,7 +174,10 @@ class AgentClient(
                 }
                 call!!.await()
             } ?: AgentOutcome.Err(AgentErrorKind.DEADLINE)
-            return when (raw) { is AgentOutcome.Ok -> withContext(Dispatchers.Default) { parse(raw.value) }; is AgentOutcome.Err -> raw }
+            val outcome = when (raw) { is AgentOutcome.Ok -> withContext(Dispatchers.Default) { parse(raw.value) }; is AgentOutcome.Err -> raw }
+            // Remember which Atom answered, so a one-time-OK is opened in the exact package we bound (debug or release), not a fixed name.
+            return if (outcome is AgentOutcome.Err && outcome.error.kind == AgentErrorKind.APPROVAL_REQUIRED)
+                AgentOutcome.Err(outcome.error.copy(providerPackage = found.packageName)) else outcome
         } finally {
             synchronized(lock) { abandoned = true }
             call?.cancel()
