@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.namanwtf.engram.core.link.PinnedApp
@@ -63,8 +64,9 @@ class NudgeScreenInstrumentedTest {
         val nudgeId = postEvent("Dinner with Asha", 1_765_700_000_000L)
         val agent = agent()
         compose.setContent { EngramTheme { NudgeScreen(nudgeId, onBack = {}, onGone = {}, agent = agent) } }
-        compose.waitUntil(10_000) { FakeAiProviderService.received.any { it.contains("agent.prepared") } }
-        compose.waitForIdle()
+        // wait for the brief to actually appear on screen, not merely for the request to go out: the prepare/prepared round trip and the
+        // recomposition that shows it happen on their own threads, so polling the node avoids a race on a slow emulator
+        compose.waitUntil(15_000) { compose.onAllNodesWithText("A warm note", substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("A warm note", substring = true).assertIsDisplayed()
     }
 

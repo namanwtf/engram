@@ -21,14 +21,17 @@
             <meta-data android:name="io.github.namanwtf.cosmos.AI" android:value="1" />
         </service>
 
-        <!-- Runs one nudge pass on demand, so a joint round-trip test can make a real reminder appear and then exercise the hand-off to
-             Atom (test #84). Debug builds only, never merged into release. Exported so `adb shell am broadcast` can reach it; it only
-             reads already-stored events and posts local notifications, and no-ops while the memory is locked. -->
+        <!-- A handful of adb hooks so a joint round-trip test can drive Engram end to end (test #84): open a test memory, drop in an
+             event, run one nudge pass to post the reminder, then tap it to exercise the hand-off to Atom. Debug builds only, never merged
+             into release. Exported so `adb shell am broadcast` can reach it; it only ever touches this phone (local store, local
+             notifications), never wipes an existing memory, and no-ops while the memory is locked. -->
         <receiver
             android:name=".nudge.NudgeDebugReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="io.github.namanwtf.engram.debug.action.RUN_NUDGES" />
+                <action android:name="io.github.namanwtf.engram.debug.action.SETUP_TEST_VAULT" />
+                <action android:name="io.github.namanwtf.engram.debug.action.ADD_TEST_EVENT" />
             </intent-filter>
         </receiver>
     </application>
