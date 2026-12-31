@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.namanwtf.engram.core.link.PinnedApp
 import io.github.namanwtf.engram.core.model.CaptureSource
@@ -23,6 +24,7 @@ import io.github.namanwtf.engram.nudge.NudgeAgent
 import io.github.namanwtf.engram.ui.nudge.NudgeScreen
 import io.github.namanwtf.engram.ui.theme.EngramTheme
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -68,6 +70,23 @@ class NudgeScreenInstrumentedTest {
         // recomposition that shows it happen on their own threads, so polling the node avoids a race on a slow emulator
         compose.waitUntil(15_000) { compose.onAllNodesWithText("A warm note", substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("A warm note", substring = true).assertIsDisplayed()
+    }
+
+    @Test fun itPointsToAtomsOneTimeApproval() {
+        // Atom answers the first agent.* call with approval_required (-32003) and names its own approval action
+        FakeAiProviderService.agentErrorCode = -32003
+        FakeAiProviderService.agentApproveAction = "io.github.namanwtf.atom.action.APPROVE_LINK"
+        val nudgeId = postEvent("Dinner with Asha", 1_765_700_000_000L)
+        val agent = agent()
+        val approved = AtomicReference<String?>(null)
+        compose.setContent { EngramTheme { NudgeScreen(nudgeId, onBack = {}, onGone = {}, onApprove = { approved.set(it) }, agent = agent) } }
+        // the screen says plainly that Atom needs a one-time OK, and offers the way to it
+        compose.waitUntil(15_000) { compose.onAllNodesWithText("needs your OK", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Open Atom", substring = true).assertIsDisplayed()
+        // tapping it opens Atom's own approval action (passed straight through, nothing invented here)
+        compose.onNodeWithText("Open Atom", substring = true).performClick()
+        compose.waitUntil(5_000) { approved.get() != null }
+        assertTrue("Open Atom routes to Atom's own approval action", approved.get() == "io.github.namanwtf.atom.action.APPROVE_LINK")
     }
 
     @Test fun aReminderThatIsGoneClosesTheScreen() {

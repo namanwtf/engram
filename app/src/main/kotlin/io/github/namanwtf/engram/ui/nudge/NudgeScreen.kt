@@ -52,7 +52,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 private sealed interface NudgeUi {
     data object Working : NudgeUi
     data class Ready(val prep: Preparation) : NudgeUi
-    data class Failed(val kind: AgentErrorKind) : NudgeUi
+    /** [approveAction]: Atom's own action to open for a one-time OK, when the stop was [AgentErrorKind.APPROVAL_REQUIRED] and Atom named one. */
+    data class Failed(val kind: AgentErrorKind, val approveAction: String? = null) : NudgeUi
 }
 
 /**
@@ -65,9 +66,13 @@ private sealed interface NudgeUi {
  *
  * This part serves the read path (a brief for a calendar event); the send path (`agent.act`, a single recipient) follows once there are
  * sendable sources.
+ *
+ * [onApprove] opens Atom's own screen for the one-time OK it asks for before it will help Engram (`approval_required`); the screen passes
+ * Atom the action Atom named, which [NudgeAgent]/the protocol has already checked is a plain action name, and the shell starts it in
+ * Atom's package only. Left null in a preview or test.
  */
 @Composable
-fun NudgeScreen(nudgeId: String, onBack: () -> Unit, onGone: () -> Unit, agent: NudgeAgent? = null) {
+fun NudgeScreen(nudgeId: String, onBack: () -> Unit, onGone: () -> Unit, onApprove: ((String) -> Unit)? = null, agent: NudgeAgent? = null) {
     val app = LocalContext.current.engram
     val worker = remember(nudgeId, agent) { agent ?: NudgeAgent(app) }
     var attempt by remember(nudgeId) { mutableIntStateOf(0) }
@@ -76,13 +81,13 @@ fun NudgeScreen(nudgeId: String, onBack: () -> Unit, onGone: () -> Unit, agent: 
     LaunchedEffect(nudgeId, attempt) {
         ui = NudgeUi.Working
         when (val p = worker.prepare(nudgeId)) {
-            is AgentOutcome.Err -> { if (p.error.kind == AgentErrorKind.GONE) onGone() else ui = NudgeUi.Failed(p.error.kind); return@LaunchedEffect }
+            is AgentOutcome.Err -> { if (p.error.kind == AgentErrorKind.GONE) onGone() else ui = NudgeUi.Failed(p.error.kind, p.error.approveAction); return@LaunchedEffect }
             is AgentOutcome.Ok -> Unit
         }
         // Atom accepted it; read back until it is ready (a few quiet checks, then give up rather than hold a binding open)
         repeat(POLLS) { i ->
             when (val r = worker.prepared(nudgeId)) {
-                is AgentOutcome.Err -> { if (r.error.kind == AgentErrorKind.GONE) onGone() else ui = NudgeUi.Failed(r.error.kind); return@LaunchedEffect }
+                is AgentOutcome.Err -> { if (r.error.kind == AgentErrorKind.GONE) onGone() else ui = NudgeUi.Failed(r.error.kind, r.error.approveAction); return@LaunchedEffect }
                 is AgentOutcome.Ok -> when (r.value.status) {
                     PrepStatus.READY -> { ui = NudgeUi.Ready(r.value); return@LaunchedEffect }
                     PrepStatus.FAILED, PrepStatus.EXPIRED -> { ui = NudgeUi.Failed(AgentErrorKind.FAILED); return@LaunchedEffect }
@@ -96,7 +101,7 @@ fun NudgeScreen(nudgeId: String, onBack: () -> Unit, onGone: () -> Unit, agent: 
         when (val s = ui) {
             NudgeUi.Working -> Working()
             is NudgeUi.Ready -> Ready(s.prep, inCloud = app.prefs.aiAllowCloud)
-            is NudgeUi.Failed -> Failed(s.kind, onRetry = { attempt++ })
+            is NudgeUi.Failed -> Failed(s.kind, s.approveAction, onApprove, onRetry = { attempt++ })
         }
     }
 }
@@ -124,7 +129,7 @@ private fun Working() {
 private fun Ready(prep: Preparation, inCloud: Boolean) {
     val summary = prep.summary?.trim().orEmpty()
     val draft = prep.draft?.trim().orEmpty()
-    if (summary.isBlank() && draft.isBlank()) { Failed(AgentErrorKind.BAD_RESPONSE, onRetry = null); return }
+    if (summary.isBlank() && draft.isBlank()) { Failed(AgentErrorKind.BAD_RESPONSE, approveAction = null, onApprove = null, onRetry = null); return }
     val muted = MiuixTheme.colorScheme.onSurfaceVariantSummary
     val by = stringResource(if (inCloud) R.string.nudge_by_atom_cloud else R.string.nudge_by_atom)
     Column(
@@ -152,16 +157,27 @@ private fun Ready(prep: Preparation, inCloud: Boolean) {
     }
 }
 
-/** Atom did not come back (or is not set up): say so plainly, and offer to try again when trying again could help. */
+/**
+ * Atom did not come back — say so plainly, and offer the way forward that fits the reason. Three cases: it needs a one-time OK
+ * ([AgentErrorKind.APPROVAL_REQUIRED], not an error — point the person to Atom's own screen for it); it is not set up at all (no way
+ * forward here); or it is a passing failure (offer to try again). "Try again" also follows the OK, so the person can retry once they
+ * have allowed Engram in Atom.
+ */
 @Composable
-private fun Failed(kind: AgentErrorKind, onRetry: (() -> Unit)?) {
+private fun Failed(kind: AgentErrorKind, approveAction: String?, onApprove: ((String) -> Unit)?, onRetry: (() -> Unit)?) {
+    val needsOk = kind == AgentErrorKind.APPROVAL_REQUIRED
     val noAtom = kind == AgentErrorKind.NO_PROVIDER || kind == AgentErrorKind.NOT_INSTALLED
     Column(Modifier.fillMaxSize().padding(top = Spacing.xl), horizontalAlignment = Alignment.CenterHorizontally) {
         EmptyState(
-            icon = if (noAtom) Icons.Outlined.AutoAwesome else Icons.Outlined.ErrorOutline,
-            title = stringResource(if (noAtom) R.string.nudge_no_atom_title else R.string.nudge_failed_title),
-            body = stringResource(if (noAtom) R.string.nudge_no_atom_body else R.string.nudge_failed_body),
+            icon = if (needsOk || noAtom) Icons.Outlined.AutoAwesome else Icons.Outlined.ErrorOutline,
+            title = stringResource(when { needsOk -> R.string.nudge_approval_title; noAtom -> R.string.nudge_no_atom_title; else -> R.string.nudge_failed_title }),
+            body = stringResource(when { needsOk -> R.string.nudge_approval_body; noAtom -> R.string.nudge_no_atom_body; else -> R.string.nudge_failed_body }),
         )
+        if (needsOk && approveAction != null && onApprove != null) {
+            TextButton(onClick = { onApprove(approveAction) }, modifier = Modifier.heightIn(min = Spacing.minTouch).padding(top = Spacing.s)) {
+                Text(stringResource(R.string.nudge_open_atom))
+            }
+        }
         if (!noAtom && onRetry != null) TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = Spacing.minTouch).padding(top = Spacing.s)) {
             Text(stringResource(R.string.action_try_again))
         }

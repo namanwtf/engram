@@ -106,6 +106,9 @@
     <string name="nudge_failed_body">Engram asked Atom to get this reminder ready, but it didn\'t come back. You can try again.</string>
     <string name="nudge_no_atom_title">No AI app</string>
     <string name="nudge_no_atom_body">Getting a reminder ready needs Atom, the AI app Engram works with. It isn\'t set up on this phone.</string>
+    <string name="nudge_approval_title">Atom needs your OK</string>
+    <string name="nudge_approval_body">The first time Engram asks Atom to help, Atom checks with you. Allow Engram in Atom, then try again.</string>
+    <string name="nudge_open_atom">Open Atom</string>
 
     <!-- lock -->
     <string name="lock_title">Engram is locked</string>

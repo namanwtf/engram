@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.link.AiTrust
 import io.github.namanwtf.engram.ui.common.LocalCallsPlaces
 import io.github.namanwtf.engram.ui.home.HomeScreen
 import io.github.namanwtf.engram.ui.item.ItemDetailScreen
@@ -26,6 +27,7 @@ import io.github.namanwtf.engram.ui.settings.SettingsList
 import io.github.namanwtf.engram.ui.settings.SettingsPage
 import io.github.namanwtf.engram.ui.settings.SettingsPageScreen
 import io.github.namanwtf.engram.ui.state.SessionModels
+import io.github.namanwtf.engram.ui.state.UiEvent
 import io.github.namanwtf.engram.ui.theme.Spacing
 
 /**
@@ -92,9 +94,11 @@ fun DetailContent(models: SessionModels, nav: NavState, top: Detail, showBack: B
                 // a related note opens over this one (D430); back returns here
                 onOpenNote = { nav.push(Detail.Note(it)) },
             )
-            // a reminder opened from its notification (D469): Atom gets a brief ready on tap; back (or gone) closes it
+            // a reminder opened from its notification (D469): Atom gets a brief ready on tap; back (or gone) closes it. If Atom asks for
+            // a one-time OK first, the screen opens Atom's own screen for it, in Atom's package only (the shell starts the action).
             is Detail.Nudge -> NudgeScreen(
                 nudgeId = top.id, onBack = back, onGone = { nav.back() },
+                onApprove = { action -> models.controller.emit(UiEvent.OpenInApp(AiTrust.ATOM_PACKAGE, action)) },
             )
             // a Settings page always has a way back to the list (on a wide screen the list is beside it, and back still closes it)
             is Detail.Settings -> SettingsPageScreen(
