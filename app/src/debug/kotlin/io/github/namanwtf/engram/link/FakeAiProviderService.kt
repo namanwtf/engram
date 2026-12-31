@@ -39,6 +39,8 @@ class FakeAiProviderService : Service() {
         @Volatile var agentApproveAction: String? = null
         /** What `agent.prepared` reports. */
         @Volatile var agentPreparedStatus = "ready"
+        /** The `summary` `agent.prepared` returns — Atom's own words, shown for a brief (ready) or an explained failure (failed). */
+        @Volatile var agentPreparedSummary = "A warm note"
         /** When true, every `agent.*` call throws across the binder (AgentClient maps it to FAILED). */
         @Volatile var agentThrows = false
         /** Every request string received, in order. */
@@ -48,7 +50,7 @@ class FakeAiProviderService : Service() {
 
         fun reset() {
             enabled = false; mode = Mode.ANSWER; received.clear()
-            agentErrorCode = null; agentRetryAfterMs = null; agentApproveAction = null; agentPreparedStatus = "ready"; agentThrows = false
+            agentErrorCode = null; agentRetryAfterMs = null; agentApproveAction = null; agentPreparedStatus = "ready"; agentPreparedSummary = "A warm note"; agentThrows = false
         }
     }
 
@@ -123,7 +125,7 @@ class FakeAiProviderService : Service() {
                     if (mode == Mode.SLOW) Thread.sleep(8_000) // a slow agent call, to test the deadline and the abandon
                     agentErrorCode?.let { agentError(it) } ?: when (name) {
                         "agent.prepare" -> result(buildJsonObject { put("v", 1); put("preparedId", "p-1") })
-                        "agent.prepared" -> result(buildJsonObject { put("v", 1); put("status", agentPreparedStatus); put("action", "send"); put("summary", "A warm note"); put("draft", "Happy birthday, Asha!") })
+                        "agent.prepared" -> result(buildJsonObject { put("v", 1); put("status", agentPreparedStatus); put("action", "send"); put("summary", agentPreparedSummary); put("draft", "Happy birthday, Asha!") })
                         "agent.act" -> result(buildJsonObject { put("v", 1); put("status", "started"); put("taskId", "t-1") })
                         else -> result(buildJsonObject { put("v", 1); put("status", "done"); put("message", "Sent to Asha on WhatsApp") })
                     }

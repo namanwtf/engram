@@ -111,6 +111,10 @@
     <string name="graph_empty_title">No links yet</string>
     <string name="graph_empty_body">Open a note and link it to another to start building a web. The notes you connect show up here, joined by the links between them.</string>
     <string name="graph_a11y">A web of %1$d linked notes. Tap a note to open it.</string>
+    <string name="nudge_cloud_title">Atom can\'t do this on the phone</string>
+    <string name="nudge_cloud_body">Atom has no AI that runs on this phone to get reminders ready. Let it use online AI instead? You can turn this off later in Settings.</string>
+    <string name="nudge_allow_cloud">Allow online AI</string>
+    <string name="nudge_reason_by_atom">— Atom</string>
     <string name="nudge_no_atom_title">No AI app</string>
     <string name="nudge_no_atom_body">Getting a reminder ready needs Atom, the AI app Engram works with. It isn\'t set up on this phone.</string>
     <string name="nudge_approval_title">Atom needs your OK</string>

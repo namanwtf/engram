@@ -92,6 +92,71 @@ class NudgeScreenInstrumentedTest {
         assertTrue("Open Atom targets the bound provider package", approvedPkg.get() == ctx.packageName)
     }
 
+    @Test fun aNoOnDeviceModelRefusalOffersOnlineAiAndThenPreparesWhenAllowed() {
+        // Atom refuses agent.prepare with cloud_refused (-32011): no on-device model, and the person allows on-device only (D475)
+        FakeAiProviderService.agentErrorCode = -32011
+        val nudgeId = postEvent("Dinner with Asha", 1_765_700_000_000L)
+        val agent = agent()
+        val allowed = AtomicBoolean(false)
+        compose.setContent {
+            EngramTheme {
+                NudgeScreen(
+                    nudgeId, onBack = {}, onGone = {},
+                    // the covered case (no owner prompt): the grant succeeds at once, so it flips the pref, clears the refusal, and re-asks
+                    onAllowCloud = { reAsk -> app.prefs.aiAllowCloud = true; FakeAiProviderService.agentErrorCode = null; allowed.set(true); reAsk() },
+                    agent = agent,
+                )
+            }
+        }
+        // the screen explains and offers the choice in plain words, right at the moment
+        compose.waitUntil(15_000) { compose.onAllNodesWithText("can't do this on the phone", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Allow online AI", substring = true).assertIsDisplayed()
+        // allowing it turns on the setting and re-asks; Atom (now unblocked) returns its brief
+        compose.onNodeWithText("Allow online AI", substring = true).performClick()
+        compose.waitUntil(5_000) { allowed.get() }
+        assertTrue("allowing online AI turns the setting on", app.prefs.aiAllowCloud)
+        compose.waitUntil(15_000) { compose.onAllNodesWithText("A warm note", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("A warm note", substring = true).assertIsDisplayed()
+    }
+
+    @Test fun theOptInReAsksOnlyAfterTheGrantSucceeds() {
+        // the owner check can be an async prompt (the default config): the re-ask must wait for the grant, never race ahead with the old
+        // on-device-only value, and a cancelled check must not re-ask at all (D475)
+        FakeAiProviderService.agentErrorCode = -32011
+        val nudgeId = postEvent("Dinner with Asha", 1_765_700_000_000L)
+        val agent = agent()
+        val captured = AtomicReference<(() -> Unit)?>(null)
+        compose.setContent {
+            // simulate the gate as a pending prompt: hold the re-ask instead of running it now
+            EngramTheme { NudgeScreen(nudgeId, onBack = {}, onGone = {}, onAllowCloud = { reAsk -> captured.set(reAsk) }, agent = agent) }
+        }
+        compose.waitUntil(15_000) { compose.onAllNodesWithText("can't do this on the phone", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Allow online AI", substring = true).performClick()
+        // the prompt has not resolved: nothing re-prepares, no brief, still on the cloud screen
+        compose.waitUntil(5_000) { captured.get() != null }
+        compose.waitForIdle()
+        compose.onNodeWithText("Allow online AI", substring = true).assertIsDisplayed()
+        assertTrue("no re-prepare before the grant resolves", compose.onAllNodesWithText("A warm note", substring = true).fetchSemanticsNodes().isEmpty())
+        // the grant succeeds: cloud is on, Atom is unblocked, and only now does the held re-ask run and bring the brief back
+        app.prefs.aiAllowCloud = true
+        FakeAiProviderService.agentErrorCode = null
+        compose.runOnUiThread { captured.get()!!.invoke() }
+        compose.waitUntil(15_000) { compose.onAllNodesWithText("A warm note", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("A warm note", substring = true).assertIsDisplayed()
+    }
+
+    @Test fun aFailedPreparationShowsAtomsOwnReason() {
+        // Atom accepts the prepare but agent.prepared comes back failed with its own explanation (D475, ask #1)
+        FakeAiProviderService.agentPreparedStatus = "failed"
+        FakeAiProviderService.agentPreparedSummary = "No on-device model is ready in Atom."
+        val nudgeId = postEvent("Dinner with Asha", 1_765_700_000_000L)
+        val agent = agent()
+        compose.setContent { EngramTheme { NudgeScreen(nudgeId, onBack = {}, onGone = {}, agent = agent) } }
+        // the failure is named, and Atom's own reason is shown in place of the generic line
+        compose.waitUntil(15_000) { compose.onAllNodesWithText("Couldn't get it ready", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("No on-device model is ready in Atom.", substring = true).assertIsDisplayed()
+    }
+
     @Test fun aReminderThatIsGoneClosesTheScreen() {
         val gone = AtomicBoolean(false)
         val agent = agent()

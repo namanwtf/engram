@@ -108,6 +108,10 @@ class OpenGateTest {
         assertEquals(listOf("ui/privacy/LinkSection.kt", "ui/privacy/PrivacyActions.kt", "ui/state/PrivacyModel.kt"), callers("setLinkClass("))
         // a grant happens on the approval screen, and in PrivacyModel.setLinkClass, whose only caller on screen is gated above
         assertEquals(listOf("link/LinkApprovalActivity.kt", "ui/state/PrivacyModel.kt"), callers(".grant(pkg, cert, dataClass)"))
-        assertEquals(listOf("ui/privacy/LinkSection.kt", "ui/privacy/PrivacyPages.kt", "ui/settings/AiReadingScreen.kt", "ui/state/AiModel.kt"), callers("setAllowCloud"))
+        assertEquals(listOf("ui/privacy/LinkSection.kt", "ui/privacy/PrivacyPages.kt", "ui/settings/AiReadingScreen.kt", "ui/shell/ShellContent.kt", "ui/state/AiModel.kt"), callers("setAllowCloud"))
+        // the reminder opt-in (D475) turns online AI on through the owner gate, the same bar as the Settings toggle — never ungated
+        val nudgeShell = code.getValue("ui/shell/ShellContent.kt")
+        assertTrue("rememberOwnerGate(stringResource(R.string.grant_prompt_title))" in nudgeShell, "the reminder opt-in's gate is an owner gate")
+        assertTrue("cloudGate.grant(true) { on -> models.ai.setAllowCloud(on)" in nudgeShell, "the reminder opt-in flips online AI only through that gate")
     }
 }

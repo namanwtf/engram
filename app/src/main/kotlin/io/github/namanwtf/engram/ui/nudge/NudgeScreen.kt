@@ -56,8 +56,10 @@ private sealed interface NudgeUi {
     /**
      * [approveAction]: Atom's own action to open for a one-time OK, when the stop was [AgentErrorKind.APPROVAL_REQUIRED] and Atom named one.
      * [providerPackage]: the Atom that answered, so the OK opens in the exact build (debug or release) Engram bound, not a fixed name.
+     * [summary]: Atom's own words for a plain failure it chose to explain (a `prepared` status=failed with a summary) — cleaned, inert,
+     * shown in place of the generic line so the person sees the one thing they can act on (D475).
      */
-    data class Failed(val kind: AgentErrorKind, val approveAction: String? = null, val providerPackage: String? = null) : NudgeUi
+    data class Failed(val kind: AgentErrorKind, val approveAction: String? = null, val providerPackage: String? = null, val summary: String? = null) : NudgeUi
 }
 
 /**
@@ -75,9 +77,20 @@ private sealed interface NudgeUi {
  * it the package of the Atom that answered and the action Atom named, which [NudgeAgent]/the protocol has already checked is a plain action
  * name, and the shell starts that action in that package only. Passing the bound package (not a fixed name) is what makes the OK open on a
  * debug phone, where Atom is `…atom.debug`, as well as a release one. Left null in a preview or test.
+ *
+ * [onAllowCloud] turns on "Let Atom use online AI" when Atom has no on-device model and the person has so far allowed on-device only
+ * (`cloud_refused`, -32011, D475). It routes through the same audited, owner-gated setting the Settings toggle uses (so the choice is
+ * checked, logged and reversible). It is handed the screen's own `reAsk` and must run it only once the grant has actually succeeded —
+ * the owner check can be an async prompt, so re-asking eagerly would re-prepare with the old on-device-only value and a cancelled check
+ * must not re-ask. An explicit tap only, default off: nothing of the person's leaves without their say. Left null in a preview or test.
  */
 @Composable
-fun NudgeScreen(nudgeId: String, onBack: () -> Unit, onGone: () -> Unit, onApprove: ((providerPackage: String?, action: String) -> Unit)? = null, agent: NudgeAgent? = null) {
+fun NudgeScreen(
+    nudgeId: String, onBack: () -> Unit, onGone: () -> Unit,
+    onApprove: ((providerPackage: String?, action: String) -> Unit)? = null,
+    onAllowCloud: ((reAsk: () -> Unit) -> Unit)? = null,
+    agent: NudgeAgent? = null,
+) {
     val app = LocalContext.current.engram
     val worker = remember(nudgeId, agent) { agent ?: NudgeAgent(app) }
     var attempt by remember(nudgeId) { mutableIntStateOf(0) }
@@ -100,7 +113,7 @@ fun NudgeScreen(nudgeId: String, onBack: () -> Unit, onGone: () -> Unit, onAppro
                 is AgentOutcome.Err -> { if (r.error.kind == AgentErrorKind.GONE) onGone() else ui = NudgeUi.Failed(r.error.kind, r.error.approveAction, r.error.providerPackage); return@LaunchedEffect }
                 is AgentOutcome.Ok -> when (r.value.status) {
                     PrepStatus.READY -> { ui = NudgeUi.Ready(r.value); return@LaunchedEffect }
-                    PrepStatus.FAILED, PrepStatus.EXPIRED -> { ui = NudgeUi.Failed(AgentErrorKind.FAILED); return@LaunchedEffect }
+                    PrepStatus.FAILED, PrepStatus.EXPIRED -> { ui = NudgeUi.Failed(AgentErrorKind.FAILED, summary = r.value.summary); return@LaunchedEffect }
                     PrepStatus.PENDING -> { delay(wait); wait = (wait * 3 / 2).coerceAtMost(POLL_MAX_MS) }
                 }
             }
@@ -112,7 +125,15 @@ fun NudgeScreen(nudgeId: String, onBack: () -> Unit, onGone: () -> Unit, onAppro
         when (val s = ui) {
             NudgeUi.Working -> Working()
             is NudgeUi.Ready -> Ready(s.prep, inCloud = app.prefs.aiAllowCloud)
-            is NudgeUi.Failed -> Failed(s.kind, s.approveAction, s.providerPackage, onApprove, onRetry = { attempt++ })
+            is NudgeUi.Failed -> Failed(
+                s.kind, s.approveAction, s.providerPackage, s.summary, onApprove,
+                // the person chose online AI: the shell turns it on the audited, owner-gated way; the re-ask ([attempt]++) is handed in as
+                // the continuation and runs only once the grant actually succeeds (the owner check can be an async prompt), so the re-prepare
+                // never races ahead with the old on_device_only, and a cancelled check never re-asks (D475)
+                onAllowCloud = onAllowCloud?.let { request -> { request { attempt++ } } },
+                onNotNow = onBack,
+                onRetry = { attempt++ },
+            )
         }
     }
 }
@@ -140,7 +161,7 @@ private fun Working() {
 private fun Ready(prep: Preparation, inCloud: Boolean) {
     val summary = prep.summary?.trim().orEmpty()
     val draft = prep.draft?.trim().orEmpty()
-    if (summary.isBlank() && draft.isBlank()) { Failed(AgentErrorKind.BAD_RESPONSE, approveAction = null, providerPackage = null, onApprove = null, onRetry = null); return }
+    if (summary.isBlank() && draft.isBlank()) { Failed(AgentErrorKind.BAD_RESPONSE, approveAction = null, providerPackage = null, summary = null, onApprove = null, onAllowCloud = null, onNotNow = null, onRetry = null); return }
     val muted = MiuixTheme.colorScheme.onSurfaceVariantSummary
     val by = stringResource(if (inCloud) R.string.nudge_by_atom_cloud else R.string.nudge_by_atom)
     Column(
@@ -169,28 +190,55 @@ private fun Ready(prep: Preparation, inCloud: Boolean) {
 }
 
 /**
- * Atom did not come back — say so plainly, and offer the way forward that fits the reason. Three cases: it needs a one-time OK
- * ([AgentErrorKind.APPROVAL_REQUIRED], not an error — point the person to Atom's own screen for it); it is not set up at all (no way
- * forward here); or it is a passing failure (offer to try again). "Try again" also follows the OK, so the person can retry once they
- * have allowed Engram in Atom.
+ * Atom did not come back — say so plainly, and offer the way forward that fits the reason. Cases: it needs a one-time OK
+ * ([AgentErrorKind.APPROVAL_REQUIRED], not an error — point the person to Atom's own screen for it); it has no on-device model and the
+ * person only allows on-device ([AgentErrorKind.CLOUD_REFUSED], -32011, D475 — offer to let Atom use its online AI, right here); it is not
+ * set up at all (no way forward here); or it is a passing failure (offer to try again, and show Atom's own [summary] if it explained the
+ * failure). "Try again" also follows the one-time OK, so the person can retry once they have allowed Engram in Atom.
  */
 @Composable
-private fun Failed(kind: AgentErrorKind, approveAction: String?, providerPackage: String?, onApprove: ((providerPackage: String?, action: String) -> Unit)?, onRetry: (() -> Unit)?) {
+private fun Failed(
+    kind: AgentErrorKind,
+    approveAction: String?,
+    providerPackage: String?,
+    summary: String?,
+    onApprove: ((providerPackage: String?, action: String) -> Unit)?,
+    onAllowCloud: (() -> Unit)?,
+    onNotNow: (() -> Unit)?,
+    onRetry: (() -> Unit)?,
+) {
     val needsOk = kind == AgentErrorKind.APPROVAL_REQUIRED
+    val needsCloud = kind == AgentErrorKind.CLOUD_REFUSED // no on-device model, and the person allows on-device only — offer online AI (D475)
     val noAtom = kind == AgentErrorKind.NO_PROVIDER || kind == AgentErrorKind.NOT_INSTALLED
     val slow = kind == AgentErrorKind.TIMEOUT // still working after the budget, not an error — Try again picks the same preparation back up
+    // a plain failure Atom chose to explain: show its own words, cleaned and inert, in place of the generic line, attributed to Atom so it
+    // does not read as Engram's own (D475, ask #1)
+    val atomSaid = summary?.trim()?.takeIf { it.isNotBlank() }
+    val reasonBy = stringResource(R.string.nudge_reason_by_atom)
     Column(Modifier.fillMaxSize().padding(top = Spacing.xl), horizontalAlignment = Alignment.CenterHorizontally) {
         EmptyState(
-            icon = if (needsOk || noAtom || slow) Icons.Outlined.AutoAwesome else Icons.Outlined.ErrorOutline,
-            title = stringResource(when { needsOk -> R.string.nudge_approval_title; noAtom -> R.string.nudge_no_atom_title; slow -> R.string.nudge_slow_title; else -> R.string.nudge_failed_title }),
-            body = stringResource(when { needsOk -> R.string.nudge_approval_body; noAtom -> R.string.nudge_no_atom_body; slow -> R.string.nudge_slow_body; else -> R.string.nudge_failed_body }),
+            icon = if (needsOk || needsCloud || noAtom || slow) Icons.Outlined.AutoAwesome else Icons.Outlined.ErrorOutline,
+            title = stringResource(when { needsOk -> R.string.nudge_approval_title; needsCloud -> R.string.nudge_cloud_title; noAtom -> R.string.nudge_no_atom_title; slow -> R.string.nudge_slow_title; else -> R.string.nudge_failed_title }),
+            body = when {
+                needsOk -> stringResource(R.string.nudge_approval_body)
+                needsCloud -> stringResource(R.string.nudge_cloud_body)
+                noAtom -> stringResource(R.string.nudge_no_atom_body)
+                slow -> stringResource(R.string.nudge_slow_body)
+                else -> atomSaid?.let { "$it\n\n$reasonBy" } ?: stringResource(R.string.nudge_failed_body)
+            },
         )
         if (needsOk && approveAction != null && onApprove != null) {
             TextButton(onClick = { onApprove(providerPackage, approveAction) }, modifier = Modifier.heightIn(min = Spacing.minTouch).padding(top = Spacing.s)) {
                 Text(stringResource(R.string.nudge_open_atom))
             }
         }
-        if (!noAtom && onRetry != null) TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = Spacing.minTouch).padding(top = Spacing.s)) {
+        if (needsCloud && onAllowCloud != null) TextButton(onClick = onAllowCloud, modifier = Modifier.heightIn(min = Spacing.minTouch).padding(top = Spacing.s)) {
+            Text(stringResource(R.string.nudge_allow_cloud))
+        }
+        if (needsCloud && onNotNow != null) TextButton(onClick = onNotNow, modifier = Modifier.heightIn(min = Spacing.minTouch).padding(top = Spacing.s)) {
+            Text(stringResource(R.string.action_not_now))
+        }
+        if (!noAtom && !needsCloud && onRetry != null) TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = Spacing.minTouch).padding(top = Spacing.s)) {
             Text(stringResource(R.string.action_try_again))
         }
     }

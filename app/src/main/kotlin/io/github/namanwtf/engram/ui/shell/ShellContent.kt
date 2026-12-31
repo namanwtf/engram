@@ -19,6 +19,7 @@ import io.github.namanwtf.engram.link.AiTrust
 import io.github.namanwtf.engram.ui.common.LocalCallsPlaces
 import io.github.namanwtf.engram.ui.home.HomeScreen
 import io.github.namanwtf.engram.ui.item.ItemDetailScreen
+import io.github.namanwtf.engram.ui.lock.rememberOwnerGate
 import io.github.namanwtf.engram.ui.memory.GraphScreen
 import io.github.namanwtf.engram.ui.memory.MemoryScreen
 import io.github.namanwtf.engram.ui.people.PeopleScreen
@@ -98,10 +99,17 @@ fun DetailContent(models: SessionModels, nav: NavState, top: Detail, showBack: B
             )
             // a reminder opened from its notification (D469): Atom gets a brief ready on tap; back (or gone) closes it. If Atom asks for
             // a one-time OK first, the screen opens Atom's own screen for it, in Atom's package only (the shell starts the action).
-            is Detail.Nudge -> NudgeScreen(
-                nudgeId = top.id, onBack = back, onGone = { nav.back() },
-                onApprove = { providerPackage, action -> models.controller.emit(UiEvent.OpenInApp(providerPackage ?: AiTrust.ATOM_PACKAGE, action)) },
-            )
+            is Detail.Nudge -> {
+                // turning on online AI from a reminder meets the same bar as the Settings toggle (D418, D475): the owner gate, which
+                // asks for the owner only when the memory was not already opened through a check, then flips it the audited way
+                val cloudGate = rememberOwnerGate(stringResource(R.string.grant_prompt_title))
+                NudgeScreen(
+                    nudgeId = top.id, onBack = back, onGone = { nav.back() },
+                    onApprove = { providerPackage, action -> models.controller.emit(UiEvent.OpenInApp(providerPackage ?: AiTrust.ATOM_PACKAGE, action)) },
+                    // flip it through the gate, and re-ask only once the grant has actually passed (the owner check may be an async prompt)
+                    onAllowCloud = { reAsk -> cloudGate.grant(true) { on -> models.ai.setAllowCloud(on); if (on) reAsk() } },
+                )
+            }
             // the note web (#28): opened from Memory, over the list; a tapped dot opens that note over the web, so back returns here
             is Detail.Graph -> GraphScreen(
                 models = models, onBack = back,
