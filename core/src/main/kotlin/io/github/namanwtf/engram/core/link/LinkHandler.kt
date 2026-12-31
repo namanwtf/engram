@@ -22,6 +22,7 @@ import io.github.namanwtf.engram.core.model.SessionResult
 import io.github.namanwtf.engram.core.model.TodoDone
 import io.github.namanwtf.engram.core.model.TodoResult
 import io.github.namanwtf.engram.core.nudge.EventSignal
+import io.github.namanwtf.engram.core.nudge.RoutineFinder
 import io.github.namanwtf.engram.core.store.LinkTodos
 import io.github.namanwtf.engram.core.store.Todos
 import io.github.namanwtf.engram.core.store.ActResult
@@ -294,6 +295,8 @@ class LinkHandler(
             add(tool("memory.todo.done", "Tick off one of the user's to-dos.", "id" to "string", required = listOf("id")))
             add(tool("memory.upcoming", "What is coming up for the user in a time window, as signals (calendar events for now). Never sensitive ones.",
                 "from" to "integer", "to" to "integer", "kinds" to "array", "limit" to "integer", "cursor" to "string", required = listOf("from", "to")))
+            add(tool("memory.patterns", "The user's routines: things they do again and again — a note of the same type and title, a session with the same task, or a to-do ticked off with the same words — found by plain counting, the most regular first. Never sensitive ones, never calls or places.",
+                "since" to "integer"))
         }
     }
 
@@ -331,6 +334,7 @@ class LinkHandler(
                     "memory.profile" -> profile(caller, grants, store)
                     "memory.todo.list" -> heavy(caller) { todoList(rpcId, args, caller, grants, store) }
                     "memory.upcoming" -> heavy(caller) { upcoming(rpcId, args, caller, grants, store) }
+                    "memory.patterns" -> heavy(caller) { patterns(args, caller, grants, store) }
                     else -> throw IllegalStateException("$name is offered but not served")
                 }
             }
@@ -647,6 +651,25 @@ class LinkHandler(
         return body
     }
 
+    /**
+     * `memory.patterns` (spec 3.7): the person's routines, found by plain counting over their notes, sessions and ticked-off to-dos, the
+     * most regular first, at most [RoutineFinder.MAX_ROUTINES]. Under the personal read class. Sensitive items, calls and stays are left
+     * out by the store before they are counted; no AI is involved and nothing is written.
+     */
+    private fun patterns(args: JsonObject, caller: Caller, grants: Grants, store: MemoryStore): JsonObject {
+        need(grants, DataClass.READ_PERSONAL, caller, store)
+        val now = host.now()
+        // `since` is a lower bound: the default is 90 days back, and it is clamped to at most 400 days back and never into the future.
+        val since = (args.long("since") ?: (now - PATTERNS_DEFAULT_MS)).coerceIn(now - PATTERNS_MAX_MS, now)
+        val input = store.patternOccurrences(since, now)
+        val routines = RoutineFinder.find(input.notes, input.todos, store.zone)
+        store.audit.log(caller.label, AuditAction.PATTERNS, DataClass.READ_PERSONAL, "", routines.size)
+        return buildJsonObject {
+            put("v", 1)
+            putJsonArray("routines") { routines.forEach { add(it.json()) } }
+        }
+    }
+
     private fun todoJson(t: LinkTodo) = buildJsonObject {
         put("id", t.id); put("text", t.text); put("due", t.due?.let { JsonPrimitive(it) } ?: JsonNull); put("remindAt", t.remindAt?.let { JsonPrimitive(it) } ?: JsonNull)
         put("from", t.from); put("noteId", t.noteId)
@@ -900,7 +923,7 @@ class LinkHandler(
         /** The tools Engram serves, as `tools/list` lists them; any other name is [unknownTool]. */
         val TOOL_NAMES: Set<String> = setOf(
             "memory.capture", "memory.search", "memory.get", "memory.forget", "cards.list", "cards.act", "memory.profile", "memory.remember",
-            "memory.session", "memory.todo.add", "memory.todo.list", "memory.todo.done", "memory.upcoming",
+            "memory.session", "memory.todo.add", "memory.todo.list", "memory.todo.done", "memory.upcoming", "memory.patterns",
         )
         const val MAX_BYTES = 262_144
         /** Target for one response: a Binder transaction buffer is about 1 MB per process and a Java string is two bytes per char in a Parcel. */
@@ -929,6 +952,9 @@ class LinkHandler(
         private const val UPCOMING_MAX_PAGE = 100
         private const val UPCOMING_WINDOW_MS = 31L * 24 * 60 * 60 * 1000
         private const val UPCOMING_SCAN = SearchEngine.POOL
+        /** `memory.patterns` (spec 3.7): how far back `since` defaults to, and the furthest back it may reach. */
+        private const val PATTERNS_DEFAULT_MS = 90L * 24 * 60 * 60 * 1000
+        private const val PATTERNS_MAX_MS = 400L * 24 * 60 * 60 * 1000
         private val SUGGESTION_OUTCOMES = setOf("done", "dismissed", "not_now")
     }
 }

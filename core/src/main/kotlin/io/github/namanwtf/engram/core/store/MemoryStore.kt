@@ -34,6 +34,7 @@ import io.github.namanwtf.engram.core.model.ItemKind
 import io.github.namanwtf.engram.core.model.LocalOnly
 import io.github.namanwtf.engram.core.model.NewCapture
 import io.github.namanwtf.engram.core.model.NoteType
+import io.github.namanwtf.engram.core.nudge.RoutineFinder
 import io.github.namanwtf.engram.core.model.PlainTitle
 import io.github.namanwtf.engram.core.model.RecognizedText
 import io.github.namanwtf.engram.core.model.Sensitivity
@@ -750,6 +751,39 @@ class MemoryStore(
         ) { toItem(it) }.map { withExtras(it) }
     }
 
+    /**
+     * The occurrences `memory.patterns` counts over (spec 3.7): notes and sessions by (type, title), and ticked-off to-dos by their words,
+     * from [from] (inclusive) to [to] (exclusive). Never a call, a stay, an archived or a sensitive-class one — and the words decide too,
+     * as they do for a to-do another app may see: a title or a to-do whose words carry a sensitive class or a secret is left out. A session
+     * is flagged so its example carries its `s_` id. At most [PATTERN_SCAN] of each, newest cut off first.
+     */
+    fun patternOccurrences(from: Long, to: Long): PatternOccurrences = synchronized(lock) {
+        val localKinds = LocalOnly.kinds.joinToString(",") { "'${it.wire}'" }
+        val localSources = LocalOnly.sources.joinToString(",") { "'${it.wire}'" }
+        val notes = db.query(
+            "SELECT id, type, title, created_at, source, source_key FROM items " +
+                "WHERE created_at >= ? AND created_at < ? AND state != 'archived' AND sensitivity != '${Sensitivity.SENSITIVE.wire}' " +
+                "AND ${LocalOnly.SQL_SHAREABLE} AND title != '' ORDER BY created_at DESC LIMIT $PATTERN_SCAN",
+            listOf(from, to),
+        ) {
+            val type = it.getString(1)
+            val isSession = type == NoteType.AI_SESSION.wire && it.getString(4) == CaptureSource.LINK.wire && (it.getStringOrNull(5)?.startsWith(LinkTodos.SESSION_KEY) == true)
+            RoutineFinder.NoteOcc(it.getString(0), type, it.getString(2), it.getLong(3), isSession)
+        }.filter { FactRules.sensitiveClass(it.title) == null && !FactRules.holdsSecret(it.title) }
+        val todos = db.query(
+            "SELECT c.what, c.id, c.done_at FROM commitments c JOIN items i ON i.id = c.item_id " +
+                "WHERE c.direction = 'mine' AND c.state = 'done' AND c.done_at IS NOT NULL AND c.done_at >= ? AND c.done_at < ? " +
+                "AND c.user_state != '${UserState.REJECTED.wire}' AND i.state != 'archived' AND i.sensitivity != '${Sensitivity.SENSITIVE.wire}' " +
+                "AND i.kind NOT IN ($localKinds) AND i.source NOT IN ($localSources) ORDER BY c.done_at DESC LIMIT $PATTERN_SCAN",
+            listOf(from, to),
+        ) { RoutineFinder.TodoOcc(it.getString(0), it.getString(1), it.getLong(2)) }
+            .filter { FactRules.sensitiveClass(it.text) == null && !FactRules.holdsSecret(it.text) }
+        PatternOccurrences(notes, todos)
+    }
+
+    /** What [patternOccurrences] returns: the note/session rows and the ticked-off to-do rows [RoutineFinder] groups and reads cadences from. */
+    class PatternOccurrences(val notes: List<RoutineFinder.NoteOcc>, val todos: List<RoutineFinder.TodoOcc>)
+
     fun itemsByIds(ids: List<String>): List<Item> = synchronized(lock) { itemsByIdsLight(ids).map { withExtras(it) } }
 
     /** Like [itemsByIds] in the order of [ids], without people and attachments (for ranking many candidates before a page is chosen). */
@@ -1004,5 +1038,7 @@ class MemoryStore(
         /** The most pinned notes the Memory screen shows at once (D419). */
         const val MAX_PINNED_SHOWN = 50
         const val ITEM_COLS = "id, kind, source, created_at, updated_at, title, text, due_at, sensitivity, direction, sender, app, thread, state, auto_title, auto_summary, summary, pinned, type, type_by"
+        /** The most notes and the most to-dos one `memory.patterns` scan reads; plenty for 400 days of a person's own notes, and a firm ceiling. */
+        const val PATTERN_SCAN = 5000
     }
 }

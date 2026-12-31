@@ -67,7 +67,7 @@ class LinkTest {
         assertEquals(1, r["v"]!!.jsonPrimitive.content.toInt())
         assertEquals("engram", r["serverInfo"]!!.jsonObject["name"]!!.jsonPrimitive.content)
         assertEquals(listOf("memory.capture", "memory.search", "memory.get", "memory.forget", "cards.list", "cards.act", "memory.profile", "memory.remember",
-            "memory.session", "memory.todo.add", "memory.todo.list", "memory.todo.done", "memory.upcoming"), client(stranger).tools())
+            "memory.session", "memory.todo.add", "memory.todo.list", "memory.todo.done", "memory.upcoming", "memory.patterns"), client(stranger).tools())
     }
 
     @Test fun protocolErrors() {
