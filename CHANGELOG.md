@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.8.0 — 2026-12-31
+
+- Engram now looks ahead and gets your reminders ready. When something is coming up — a trip, a booking, something on your
+  calendar — Engram quietly works it out on your phone and shows it as a private reminder. Tap it and Atom, your AI on this phone,
+  gets it ready for the moment: a short brief of what's coming, or a note you could send, with the reason it suggests it. The
+  work-out is a quick pass when you unlock, nothing grinding in the background, and Engram still has no internet permission.
+- Record a meeting and Engram turns it into notes. It transcribes the recording on your phone and writes a short summary with the
+  to-dos it heard, so you come away with what was decided instead of a wall of text.
+- Your notes can link to each other now. Link one note to another from the note screen, and each note shows what links back to it,
+  so a person, a trip or a project gathers its related notes together.
+- See those links as a map. A new graph view draws your linked notes as a web you can open and explore; tap a dot to jump to that
+  note.
+- Home looks at today. It now shows today's calendar events and flags the to-dos that are due today or overdue, all read from this
+  phone when the screen opens — still nothing running in the background.
+- For Atom and developers: two new read-only feeds Atom can ask for — what's coming up (`memory.upcoming`) and your regular
+  routines worked out by plain counting (`memory.patterns`) — and Engram now reads waiting pictures with Atom in the background
+  too. Codes, passwords, card numbers, and your calls and places never leave this phone, as before.
+
 ## 0.7.3 — 2026-12-26
 
 - Reading text in pictures now works the moment you install Engram — nothing to download, no links, no setup. The English reader
