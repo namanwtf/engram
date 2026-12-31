@@ -103,10 +103,10 @@ fun NudgeScreen(
             is AgentOutcome.Err -> { if (p.error.kind == AgentErrorKind.GONE) onGone() else ui = NudgeUi.Failed(p.error.kind, p.error.approveAction, p.error.providerPackage); return@LaunchedEffect }
             is AgentOutcome.Ok -> Unit
         }
-        // Atom accepted it; read back until it is ready. Getting a brief ready takes real time — a cloud model is a few seconds, an
-        // on-device model or a slow network can be most of a minute — so poll patiently for up to PREPARED_BUDGET_MS, checking often at
-        // first and then backing off, and only then give up. The wait stays on screen and the back arrow cancels it; one short binding
-        // per check, nothing prepared in the background.
+        // Atom accepted it; read back until it is ready. Getting a brief ready takes real time — a cloud model is a few seconds, but a slow
+        // on-device model running a background preparation can take well over two minutes (Atom holds `pending` up to its own limit) — so
+        // poll patiently for up to PREPARED_BUDGET_MS, checking often at first and then backing off, and only then give up. The wait stays
+        // on screen and the back arrow cancels it; one short binding per check, nothing prepared in the background.
         val startMs = SystemClock.elapsedRealtime()
         var wait = POLL_START_MS
         while (SystemClock.elapsedRealtime() - startMs < PREPARED_BUDGET_MS) {
@@ -240,8 +240,12 @@ private fun Failed(
     }
 }
 
-/** How long to keep reading back before giving up: a cloud model is seconds, an on-device model or slow network can be most of a minute. */
-private const val PREPARED_BUDGET_MS = 90_000L
+/**
+ * How long to keep reading back before giving up. A background preparation runs ahead of the person, so Atom gives a slow on-device model
+ * up to ~150 s and answers `pending` until then (D478); the screen waits a little past that. A fast cloud model still returns in a few
+ * seconds, so this only stretches the rare slow case rather than making every nudge feel slow.
+ */
+private const val PREPARED_BUDGET_MS = 160_000L
 /** The first gap between checks, then it backs off up to [POLL_MAX_MS], so a quick result shows fast and a slow one does not hammer Atom. */
 private const val POLL_START_MS = 1_500L
 private const val POLL_MAX_MS = 5_000L
