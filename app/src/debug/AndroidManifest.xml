@@ -32,6 +32,7 @@
                 <action android:name="io.github.namanwtf.engram.debug.action.RUN_NUDGES" />
                 <action android:name="io.github.namanwtf.engram.debug.action.SETUP_TEST_VAULT" />
                 <action android:name="io.github.namanwtf.engram.debug.action.ADD_TEST_EVENT" />
+                <action android:name="io.github.namanwtf.engram.debug.action.PREP_AND_RUN" />
             </intent-filter>
         </receiver>
     </application>
