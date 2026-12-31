@@ -24,6 +24,8 @@ import io.github.namanwtf.engram.R
  */
 object NudgeNotifications {
     const val CHANNEL = "nudges"
+    /** The tapped reminder's id, carried on the open intent so the app opens that reminder (D469). Only an id — no memory text. */
+    const val EXTRA_NUDGE = "io.github.namanwtf.engram.nudge.OPEN"
     private const val LOCKED_TEXT = "A reminder from Engram"
 
     /** Creates the reminders channel if it is not there yet. Cheap and safe to repeat. */
@@ -51,7 +53,9 @@ object NudgeNotifications {
         val open = PendingIntent.getActivity(
             context,
             notifId(nudgeId),
-            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra(EXTRA_NUDGE, nudgeId),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val publicVersion = NotificationCompat.Builder(context, CHANNEL)

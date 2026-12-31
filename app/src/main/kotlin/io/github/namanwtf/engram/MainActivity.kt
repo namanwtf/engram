@@ -74,10 +74,29 @@ class MainActivity : FragmentActivity(), EngramHost {
     override fun onCreate(savedInstanceState: Bundle?) {
         security.start() // before anything is drawn
         super.onCreate(savedInstanceState)
+        takeNudge(intent)
         enableEdgeToEdge()
         setContent { EngramRoot(activity = this, host = this) }
         // Settings has buttons that confirm other apps' requests (forget, card actions asked over Cosmos Link): a window drawn on top must not be able to tap them
         window.hardenAgainstOverlays()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        takeNudge(intent)
+    }
+
+    /**
+     * A reminder's notification was tapped (D469): remember which reminder, so the shell opens it once the memory is unlocked and up. The
+     * extra is read once and cleared off the intent, so folding or rotating does not open it again (within this process; after process
+     * death the task's intent is re-delivered and the reminder opens again on the next unlock — still only ever unlocked). Only the id
+     * travels — never memory text.
+     */
+    private fun takeNudge(intent: Intent?) {
+        val id = intent?.getStringExtra(io.github.namanwtf.engram.nudge.NudgeNotifications.EXTRA_NUDGE) ?: return
+        intent.removeExtra(io.github.namanwtf.engram.nudge.NudgeNotifications.EXTRA_NUDGE)
+        engram.pendingNudge.value = id
     }
 
     override fun onStart() {

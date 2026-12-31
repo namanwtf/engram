@@ -21,6 +21,7 @@ import io.github.namanwtf.engram.ui.item.ItemDetailScreen
 import io.github.namanwtf.engram.ui.memory.MemoryScreen
 import io.github.namanwtf.engram.ui.people.PeopleScreen
 import io.github.namanwtf.engram.ui.memory.NoteScreen
+import io.github.namanwtf.engram.ui.nudge.NudgeScreen
 import io.github.namanwtf.engram.ui.settings.SettingsList
 import io.github.namanwtf.engram.ui.settings.SettingsPage
 import io.github.namanwtf.engram.ui.settings.SettingsPageScreen
@@ -90,6 +91,10 @@ fun DetailContent(models: SessionModels, nav: NavState, top: Detail, showBack: B
                 onDetails = { nav.openDetails(top.id) },
                 // a related note opens over this one (D430); back returns here
                 onOpenNote = { nav.push(Detail.Note(it)) },
+            )
+            // a reminder opened from its notification (D469): Atom gets a brief ready on tap; back (or gone) closes it
+            is Detail.Nudge -> NudgeScreen(
+                nudgeId = top.id, onBack = back, onGone = { nav.back() },
             )
             // a Settings page always has a way back to the list (on a wide screen the list is beside it, and back still closes it)
             is Detail.Settings -> SettingsPageScreen(

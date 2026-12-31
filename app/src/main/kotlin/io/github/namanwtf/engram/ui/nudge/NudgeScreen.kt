@@ -1,0 +1,172 @@
+package io.github.namanwtf.engram.ui.nudge
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.namanwtf.engram.R
+import io.github.namanwtf.engram.core.nudge.AgentErrorKind
+import io.github.namanwtf.engram.core.nudge.AgentOutcome
+import io.github.namanwtf.engram.core.nudge.Preparation
+import io.github.namanwtf.engram.core.nudge.PrepStatus
+import io.github.namanwtf.engram.engram
+import io.github.namanwtf.engram.nudge.NudgeAgent
+import io.github.namanwtf.engram.ui.common.EmptyState
+import io.github.namanwtf.engram.ui.common.GroupCard
+import io.github.namanwtf.engram.ui.common.SectionLabel
+import io.github.namanwtf.engram.ui.common.SmallTitlePage
+import io.github.namanwtf.engram.ui.theme.Spacing
+import kotlinx.coroutines.delay
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+/** What the screen shows: Atom is getting it ready, a brief it got ready, or it did not come back. */
+private sealed interface NudgeUi {
+    data object Working : NudgeUi
+    data class Ready(val prep: Preparation) : NudgeUi
+    data class Failed(val kind: AgentErrorKind) : NudgeUi
+}
+
+/**
+ * The reminder a notification tap opens (D469). On open it asks Atom to get the reminder ready (`agent.prepare`) and reads back what it
+ * made (`agent.prepared`), spec/cosmos-link-v1-memory.md sections 5.1 and 5.2, through [NudgeAgent] — one short binding, on demand, with
+ * the person here to see it. While it waits it shows a plain "getting it ready"; the back arrow abandons the request (leaving the screen
+ * cancels the call, and the transport drops the binding). Atom's brief is shown as plain, selectable text attributed to Atom, never run
+ * as an instruction (6.8) and never on the lock screen (this screen is only ever reached unlocked). A reminder that is gone or has ended
+ * closes the screen ([onGone]).
+ *
+ * This part serves the read path (a brief for a calendar event); the send path (`agent.act`, a single recipient) follows once there are
+ * sendable sources.
+ */
+@Composable
+fun NudgeScreen(nudgeId: String, onBack: () -> Unit, onGone: () -> Unit, agent: NudgeAgent? = null) {
+    val app = LocalContext.current.engram
+    val worker = remember(nudgeId, agent) { agent ?: NudgeAgent(app) }
+    var attempt by remember(nudgeId) { mutableIntStateOf(0) }
+    var ui by remember(nudgeId) { mutableStateOf<NudgeUi>(NudgeUi.Working) }
+
+    LaunchedEffect(nudgeId, attempt) {
+        ui = NudgeUi.Working
+        when (val p = worker.prepare(nudgeId)) {
+            is AgentOutcome.Err -> { if (p.error.kind == AgentErrorKind.GONE) onGone() else ui = NudgeUi.Failed(p.error.kind); return@LaunchedEffect }
+            is AgentOutcome.Ok -> Unit
+        }
+        // Atom accepted it; read back until it is ready (a few quiet checks, then give up rather than hold a binding open)
+        repeat(POLLS) { i ->
+            when (val r = worker.prepared(nudgeId)) {
+                is AgentOutcome.Err -> { if (r.error.kind == AgentErrorKind.GONE) onGone() else ui = NudgeUi.Failed(r.error.kind); return@LaunchedEffect }
+                is AgentOutcome.Ok -> when (r.value.status) {
+                    PrepStatus.READY -> { ui = NudgeUi.Ready(r.value); return@LaunchedEffect }
+                    PrepStatus.FAILED, PrepStatus.EXPIRED -> { ui = NudgeUi.Failed(AgentErrorKind.FAILED); return@LaunchedEffect }
+                    PrepStatus.PENDING -> if (i < POLLS - 1) delay(POLL_DELAY_MS) else ui = NudgeUi.Failed(AgentErrorKind.TIMEOUT)
+                }
+            }
+        }
+    }
+
+    SmallTitlePage(title = stringResource(R.string.nudge_title), onBack = onBack) {
+        when (val s = ui) {
+            NudgeUi.Working -> Working()
+            is NudgeUi.Ready -> Ready(s.prep, inCloud = app.prefs.aiAllowCloud)
+            is NudgeUi.Failed -> Failed(s.kind, onRetry = { attempt++ })
+        }
+    }
+}
+
+/** The wait: a quiet spinner and one line, announced to TalkBack. The back arrow cancels it. */
+@Composable
+private fun Working() {
+    Column(
+        Modifier.fillMaxSize().padding(Spacing.xl),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Spacing.m, Alignment.CenterVertically),
+    ) {
+        CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp, color = MaterialTheme.colorScheme.primary)
+        Text(
+            stringResource(R.string.nudge_getting_ready),
+            fontSize = 15.sp,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
+}
+
+/** Atom's brief, and the draft if it made one — plain, selectable text attributed to Atom, shown but never acted on (6.8). */
+@Composable
+private fun Ready(prep: Preparation, inCloud: Boolean) {
+    val summary = prep.summary?.trim().orEmpty()
+    val draft = prep.draft?.trim().orEmpty()
+    if (summary.isBlank() && draft.isBlank()) { Failed(AgentErrorKind.BAD_RESPONSE, onRetry = null); return }
+    val muted = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val by = stringResource(if (inCloud) R.string.nudge_by_atom_cloud else R.string.nudge_by_atom)
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.l),
+        verticalArrangement = Arrangement.spacedBy(Spacing.l),
+    ) {
+        if (summary.isNotBlank()) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SectionLabel(stringResource(R.string.nudge_brief))
+            GroupCard {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SelectionContainer { Text(summary, fontSize = 16.sp, lineHeight = 22.sp) }
+                    Text(by, fontSize = 13.sp, color = muted)
+                }
+            }
+        }
+        if (draft.isNotBlank()) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SectionLabel(stringResource(R.string.nudge_draft))
+            GroupCard {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SelectionContainer { Text(draft, fontSize = 16.sp, lineHeight = 22.sp) }
+                    if (summary.isBlank()) Text(by, fontSize = 13.sp, color = muted)
+                }
+            }
+        }
+    }
+}
+
+/** Atom did not come back (or is not set up): say so plainly, and offer to try again when trying again could help. */
+@Composable
+private fun Failed(kind: AgentErrorKind, onRetry: (() -> Unit)?) {
+    val noAtom = kind == AgentErrorKind.NO_PROVIDER || kind == AgentErrorKind.NOT_INSTALLED
+    Column(Modifier.fillMaxSize().padding(top = Spacing.xl), horizontalAlignment = Alignment.CenterHorizontally) {
+        EmptyState(
+            icon = if (noAtom) Icons.Outlined.AutoAwesome else Icons.Outlined.ErrorOutline,
+            title = stringResource(if (noAtom) R.string.nudge_no_atom_title else R.string.nudge_failed_title),
+            body = stringResource(if (noAtom) R.string.nudge_no_atom_body else R.string.nudge_failed_body),
+        )
+        if (!noAtom && onRetry != null) TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = Spacing.minTouch).padding(top = Spacing.s)) {
+            Text(stringResource(R.string.action_try_again))
+        }
+    }
+}
+
+private const val POLLS = 4
+private const val POLL_DELAY_MS = 1200L

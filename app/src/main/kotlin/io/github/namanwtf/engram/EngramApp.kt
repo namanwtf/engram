@@ -47,6 +47,13 @@ class EngramApp : Application() {
      */
     val linkTokens = io.github.namanwtf.engram.core.link.CapabilityTokens()
 
+    /**
+     * A reminder whose notification was tapped and that the open app should open (D469). Set from the tap intent (even while locked, since
+     * this is the Application); the shell consumes it once it is up after unlock and clears it. Only an id — no memory text — so it is safe
+     * to hold here. The memory stays private: while the vault is locked this does nothing but wait.
+     */
+    val pendingNudge = MutableStateFlow<String?>(null)
+
     /** When the lock falls (main thread only). */
     private val timing = LockTiming()
 

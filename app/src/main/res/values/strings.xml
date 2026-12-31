@@ -95,6 +95,18 @@
     <string name="action_clear">Clear</string>
     <string name="typed_confirm_prompt">To go on, type: %1$s</string>
 
+    <!-- nudges: the reminder a tap opens, got ready by Atom (spec 5.1/5.2) -->
+    <string name="nudge_title">Reminder</string>
+    <string name="nudge_getting_ready">Getting it ready…</string>
+    <string name="nudge_brief">What\'s coming up</string>
+    <string name="nudge_draft">A note you could send</string>
+    <string name="nudge_by_atom">✦ by Atom · on this phone</string>
+    <string name="nudge_by_atom_cloud">✦ by Atom · in the cloud</string>
+    <string name="nudge_failed_title">Couldn\'t get it ready</string>
+    <string name="nudge_failed_body">Engram asked Atom to get this reminder ready, but it didn\'t come back. You can try again.</string>
+    <string name="nudge_no_atom_title">No AI app</string>
+    <string name="nudge_no_atom_body">Getting a reminder ready needs Atom, the AI app Engram works with. It isn\'t set up on this phone.</string>
+
     <!-- lock -->
     <string name="lock_title">Engram is locked</string>
     <plurals name="lock_waiting">

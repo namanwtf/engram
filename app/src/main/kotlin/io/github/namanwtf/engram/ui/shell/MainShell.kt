@@ -18,6 +18,7 @@ import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,8 +26,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import io.github.namanwtf.engram.engram
 import io.github.namanwtf.engram.ui.capture.CapturePill
 import io.github.namanwtf.engram.ui.capture.MeetingScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -56,6 +59,7 @@ fun MainShell(models: SessionModels) {
     val snackbar = remember { SnackbarHostState() }
 
     EventEffects(models, nav, snackbar)
+    OpenTappedNudge(nav)
 
     BackHandler(enabled = nav.stack.isNotEmpty() || nav.dest != Dest.HOME) { nav.back() }
 
@@ -101,6 +105,22 @@ fun MainShell(models: SessionModels) {
 
     if (showCapture) CapturePill(models.capture, onDismiss = { showCapture = false }, onMeeting = { showMeeting = true })
     if (showMeeting) MeetingScreen(models, onClose = { showMeeting = false })
+}
+
+/**
+ * Opens the reminder whose notification was tapped (D469), once the memory is unlocked and this shell is up. The id was stashed on the
+ * app by the tap; it is read here and cleared, so it opens once. Nothing happened while the memory was locked — only now, in front of the
+ * person.
+ */
+@Composable
+private fun OpenTappedNudge(nav: NavState) {
+    val app = LocalContext.current.engram
+    val pending by app.pendingNudge.collectAsStateWithLifecycle()
+    LaunchedEffect(pending) {
+        val id = pending ?: return@LaunchedEffect
+        app.pendingNudge.value = null
+        nav.openNudge(id)
+    }
 }
 
 /**

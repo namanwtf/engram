@@ -29,12 +29,15 @@ sealed interface Detail {
     data class Settings(val page: SettingsPage) : Detail
     /** A note opened from the Memory screen (D419): the Note screen, beside the capture page that stays. */
     data class Note(val id: String) : Detail
+    /** A reminder opened from its notification (D469): Atom gets a brief ready on tap, shown over Home. */
+    data class Nudge(val id: String) : Detail
 }
 
 internal fun Detail.encode(): String = when (this) {
     is Detail.Item -> "i:$id"
     is Detail.Settings -> "s:${page.name}"
     is Detail.Note -> "n:$id"
+    is Detail.Nudge -> "g:$id"
 }
 
 /**
@@ -44,6 +47,7 @@ internal fun Detail.encode(): String = when (this) {
 internal fun decodeDetail(s: String): Detail? = when {
     s.startsWith("i:") && s.length > 2 -> Detail.Item(s.substring(2))
     s.startsWith("n:") && s.length > 2 -> Detail.Note(s.substring(2))
+    s.startsWith("g:") && s.length > 2 -> Detail.Nudge(s.substring(2))
     s.startsWith("s:") -> SettingsPage.parse(s.substring(2))?.let { Detail.Settings(it) }
     else -> null
 }
@@ -81,6 +85,9 @@ class NavState(initialDest: Dest, initialStack: List<Detail>) {
 
     /** Open a capture page from anywhere (a jump): it lands on Memory with that page open. */
     fun openItem(id: String) { dest = Dest.MEMORY; select(Detail.Item(id)) }
+
+    /** Open a reminder from its notification (D469): over Home, so back returns to Home. */
+    fun openNudge(id: String) { dest = Dest.HOME; select(Detail.Nudge(id)) }
 
     /** The Home screen, with nothing open (the bottom "Home" tab). */
     fun openHome() = go(Dest.HOME)
