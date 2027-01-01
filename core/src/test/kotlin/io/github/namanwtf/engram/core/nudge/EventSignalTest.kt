@@ -69,17 +69,13 @@ class EventSignalTest {
         assertEquals(0L, EventSignal.of(event(at = null)).at)
     }
 
-    // ---- section 2.4 enrichment: end, all-day, place, travel details (the caller reads these from the item's booking facts) ----
+    // ---- section 2.4 enrichment Engram may send: end time and all-day only (never a place — 2.4, D142) ----
 
-    @Test fun endAllDayAndPlaceAreEmittedWhenSupplied() {
+    @Test fun endAndAllDayAreEmittedWhenSupplied() {
         val at = 1_765_000_000_000L
-        val j = EventSignal.of(
-            event(at = at),
-            EventSignal.Extra(endAt = at + 3_600_000L, allDay = true, place = "Koregaon Park, Pune"),
-        ).json()
+        val j = EventSignal.of(event(at = at), EventSignal.Extra(endAt = at + 3_600_000L, allDay = true)).json()
         assertEquals(at + 3_600_000L, j["endAt"]!!.jsonPrimitive.long)
         assertEquals("true", j["allDay"]!!.jsonPrimitive.content)
-        assertEquals("Koregaon Park, Pune", str(j, "place"))
     }
 
     @Test fun anEndAtOrBeforeTheStartIsDropped() {
@@ -94,60 +90,13 @@ class EventSignalTest {
 
     @Test fun noExtraMeansOnlyTheCoreFields() {
         val j = EventSignal.of(event()).json()
-        for (k in listOf("endAt", "allDay", "place", "details")) assertTrue("$k absent without extra", !j.containsKey(k))
+        for (k in listOf("endAt", "allDay")) assertTrue("$k absent without extra", !j.containsKey(k))
     }
 
-    @Test fun aHomeOrStreetAddressPlaceIsNeverSent() {
-        // 2.4 / D142: the phone keeps places for its own nudges but never sends a home or street address over the Link
-        for (addr in listOf("12 MG Road, Flat 4B", "home is at Baner", "pincode 411045", "House no 22")) {
-            assertTrue("dropped: $addr", !EventSignal.of(event(), EventSignal.Extra(place = addr)).json().containsKey("place"))
-        }
-    }
-
-    @Test fun aCoordinatePlaceIsNeverSent() {
-        assertTrue(!EventSignal.of(event(), EventSignal.Extra(place = "18.5204, 73.8567")).json().containsKey("place"))
-    }
-
-    @Test fun aBlankPlaceIsDropped() {
-        assertTrue(!EventSignal.of(event(), EventSignal.Extra(place = "   ")).json().containsKey("place"))
-    }
-
-    @Test fun thePlaceIsCappedAtTheWireLimit() {
-        val j = EventSignal.of(event(), EventSignal.Extra(place = "Venue " + "x".repeat(300))).json()
-        assertTrue(str(j, "place").length <= EventSignal.MAX_PLACE)
-    }
-
-    @Test fun travelDetailsAreEmittedForAFlight() {
-        val j = EventSignal.of(
-            event(),
-            EventSignal.Extra(details = EventSignal.Details(mode = "flight", number = "6E-512", pnr = "ABC123", from = "BLR", to = "PNQ")),
-        ).json()
-        val d = j["details"]!!.let { it as JsonObject }
-        assertEquals("flight", str(d, "mode"))
-        assertEquals("6E-512", str(d, "number"))
-        assertEquals("ABC123", str(d, "pnr"))
-        assertEquals("BLR", str(d, "from"))
-        assertEquals("PNQ", str(d, "to"))
-    }
-
-    @Test fun aCabReadsAsOtherMode() {
-        val d = EventSignal.of(event(), EventSignal.Extra(details = EventSignal.Details(mode = "cab", from = "Home", to = "Airport"))).json()["details"]!!.let { it as JsonObject }
-        assertEquals("other", str(d, "mode"))
-    }
-
-    @Test fun aPlainEventCarriesNoTravelDetails() {
-        // a calendar event's booking fact has type "event"/"appointment": no flight/train/etc, so no details object
-        for (mode in listOf("event", "appointment", "")) {
-            assertTrue("no details for $mode", !EventSignal.of(event(), EventSignal.Extra(details = EventSignal.Details(mode = mode))).json().containsKey("details"))
-        }
-    }
-
-    @Test fun detailStringsAreCappedAtTheWireLimit() {
-        val d = EventSignal.of(
-            event(),
-            EventSignal.Extra(details = EventSignal.Details(mode = "train", number = "n".repeat(200), from = "f".repeat(200))),
-        ).json()["details"]!!.let { it as JsonObject }
-        assertTrue(str(d, "number").length <= EventSignal.MAX_DETAIL)
-        assertTrue(str(d, "from").length <= EventSignal.MAX_DETAIL)
+    @Test fun aPlaceIsNeverSentOverTheLink() {
+        // D142 / spec 2.4 line 134: Engram never sends a place over the Link; it keeps it for its own on-device nudges.
+        // There is no place field on the signal at all — assert it can never appear, whatever the enrichment.
+        val j = EventSignal.of(event(), EventSignal.Extra(endAt = 1_765_000_100_000L, allDay = true)).json()
+        for (k in listOf("place", "details", "location")) assertTrue("$k must never be on the wire", !j.containsKey(k))
     }
 }

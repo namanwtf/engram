@@ -9,7 +9,6 @@ import io.github.namanwtf.engram.core.db.SqlDb
 import io.github.namanwtf.engram.core.db.count
 import io.github.namanwtf.engram.core.db.queryOne
 import io.github.namanwtf.engram.core.extract.BookingAttrs
-import io.github.namanwtf.engram.core.extract.BookingExtraAttrs
 import io.github.namanwtf.engram.core.extract.DateAttrs
 import io.github.namanwtf.engram.core.extract.Direction
 import io.github.namanwtf.engram.core.extract.EventAttrs
@@ -755,9 +754,9 @@ class MemoryStore(
     }
 
     /**
-     * The section 2.4 enrichment — end, all-day flag, place and travel details — for each of [itemIds], read from its source `booking` facts
-     * (the highest-confidence, non-rejected one per item). An item without such a fact is simply absent. The caller hands each to [EventSignal.of],
-     * which bounds and filters it; a home or street address, a pincode or a coordinate given as a place is dropped there, never sent (D142).
+     * The section 2.4 enrichment Engram may send — the end time and the all-day flag — for each of [itemIds], read from its source `booking`
+     * fact (the highest-confidence, non-rejected one per item). An item without such a fact is simply absent. A place is deliberately NOT read
+     * here: a place is never sent over the Link (2.4, D142); Engram keeps it for its own on-device nudges only.
      */
     fun eventExtras(itemIds: Collection<String>): Map<String, EventSignal.Extra> = synchronized(lock) {
         if (itemIds.isEmpty()) return emptyMap()
@@ -772,21 +771,9 @@ class MemoryStore(
             if (out.containsKey(itemId) || attrsStr == null) return@forEach // keep the highest-confidence booking per item
             val attrs = runCatching { Json.parseToJsonElement(attrsStr) as? JsonObject }.getOrNull() ?: return@forEach
             fun a(k: String) = (attrs[k] as? JsonPrimitive)?.content?.trim()?.ifEmpty { null }
-            val number = a(BookingExtraAttrs.NUMBER)
-            val details = a(BookingAttrs.TYPE)?.let { type ->
-                EventSignal.Details(
-                    mode = type,
-                    number = number,
-                    pnr = a(BookingAttrs.REF)?.takeIf { it != number },
-                    from = a(BookingAttrs.FROM),
-                    to = a(BookingAttrs.TO),
-                )
-            }
             out[itemId] = EventSignal.Extra(
                 endAt = a(EventAttrs.END)?.toLongOrNull(),
                 allDay = a(EventAttrs.ALL_DAY) == "true",
-                place = a(EventAttrs.LOCATION),
-                details = details,
             )
         }
         out
