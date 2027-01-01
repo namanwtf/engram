@@ -12,6 +12,7 @@ import io.github.namanwtf.engram.core.extract.Extractor
 import io.github.namanwtf.engram.core.extract.PromiseAttrs
 import io.github.namanwtf.engram.core.extract.SecretWords
 import io.github.namanwtf.engram.core.model.AnalysedText
+import io.github.namanwtf.engram.core.model.CaptureSource
 import io.github.namanwtf.engram.core.model.Commitment
 import io.github.namanwtf.engram.core.model.CommitmentOrigin
 import io.github.namanwtf.engram.core.model.LocalOnly
@@ -423,7 +424,7 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
         }
         for ((id, e) in stored) {
             when (e.kind) {
-                ExtractionKind.PERSON -> if (e.confidence >= 0.6f) mention(item.id, "person", e.value, e.confidence, id, how)
+                ExtractionKind.PERSON -> if (e.confidence >= personFloor(item.source)) mention(item.id, "person", e.value, e.confidence, id, how)
                 ExtractionKind.ORG -> if (e.confidence >= 0.6f) mention(item.id, "org", e.value, e.confidence, id, how)
                 ExtractionKind.PLACE -> if (e.confidence >= 0.6f) mention(item.id, "place", e.value, e.confidence, id, how)
                 ExtractionKind.PROMISE -> if (e.confidence >= 0.5f) addCommitment(item, id, e, stored.map { it.second }, oldCommitments, secretText)
@@ -612,7 +613,22 @@ class Graph(private val db: SqlDb, private val now: () -> Long) {
         )
     }
 
+    /**
+     * The lowest confidence a PERSON extraction needs to reach the people graph, by where the note came from. A bare capitalised word in the
+     * middle of a line is the weakest person cue (0.6); from text the person wrote or a message they had, that weak guess is worth keeping,
+     * but screen text, photos and shared or clipped web pages ([NOISY_SOURCES]) are full of headings, UI labels, product names and words the
+     * OCR cut off mid-word ("Decembe", "Marketi") that look exactly like a bare name, so there a person needs a real cue ("from X", "Hi X,",
+     * "@x", "X:", "Dr. X", "X said"), which the cue rules score at 0.75 and up. The sender a message or calendar event names comes in through
+     * [mention] directly, not here, so this never drops a known sender.
+     */
+    private fun personFloor(source: CaptureSource): Float = if (source in NOISY_SOURCES) 0.75f else 0.6f
+
     companion object {
+        /** Sources whose text is mostly not the person's own prose, so a bare capitalised word there is too weak to be a person ([personFloor]). */
+        private val NOISY_SOURCES = setOf(
+            CaptureSource.SCREENSHOT, CaptureSource.CAMERA, CaptureSource.SHARE, CaptureSource.CLIPBOARD, CaptureSource.LINK, CaptureSource.NOTIFICATION,
+        )
+
         /** The `how` of a link the person moved to another person ([splitMention]). */
         const val HOW_SPLIT = "user:split"
         /** A split of the memory's sender (D184): the person it moved to is now who sent it. */

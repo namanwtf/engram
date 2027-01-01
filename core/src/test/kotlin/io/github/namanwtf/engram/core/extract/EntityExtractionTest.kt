@@ -87,6 +87,25 @@ class EntityExtractionTest {
 
     @Test fun placesAfterAtAreNotPeople() = assertEquals(emptyList(), names("Table booked at Olive Bistro tonight"))
 
+    @Test fun ordinaryCapitalisedWordsAreNotPeople() {
+        // capitalised common words, the shape screen text and headings throw at the rules, must never become people
+        assertEquals(emptyList(), names("opened Search and Music and went Home"))
+        assertEquals(emptyList(), names("tapped Settings then Camera then Gallery"))
+        assertEquals(emptyList(), names("flip the Head over the Tail of the Pair"))
+    }
+
+    @Test fun technicalAndRoleTermsAreNotPeople() {
+        assertEquals(emptyList(), names("spoke to the Engineer and the Tester about it"))
+        assertEquals(emptyList(), names("the Marketing and Sales reports are ready"))
+        assertEquals(emptyList(), names("enable Bluetooth for Device Pairing"))
+    }
+
+    @Test fun realNameInTheSameShapeStillIs() {
+        // the guard is about dictionary words, not about the weak bare-capitalised cue: a real name there still counts
+        assertEquals(listOf("Giang"), names("did you see what Giang posted"))
+        assertEquals(listOf("Kavya"), names("opened the note Kavya shared"))
+    }
+
     // ---- amounts ----
 
     @Test fun rupeeSymbolWithGrouping() = assertEquals(listOf("INR 1200"), amount("₹1,200"))

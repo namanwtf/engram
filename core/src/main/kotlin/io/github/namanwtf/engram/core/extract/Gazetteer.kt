@@ -95,13 +95,45 @@ internal object Gazetteer {
         """,
     )
 
+    /**
+     * Ordinary English words that are not names but that a capitalised heading, a UI label or a technical note throws at the person rules
+     * ("Search", "Music", "Engineer", "Device", "Maps"). A capitalised common word alone is the weakest of all the person cues, and screen
+     * text and web pages are full of them, so these are never a person even capitalised. Kept apart from [STOP] (which drives sentence and
+     * org trimming) and from [NOT_A_NAME] (place and form words) so each list stays about one thing. Deliberately broad: a missed borderline
+     * name costs far less than a People list full of headings. Real names that happen to be a dictionary word (a surname "Head", say) are the
+     * price of that, and the cue rules still find such a name next to "from", "Hi", "@" or a speech verb.
+     */
+    private val COMMON: Set<String> = set(
+        """
+        search find filter sort browse explore discover home profile account settings setting preferences options menu dashboard overview
+        music video videos photo photos picture pictures gallery camera image images audio media player play pause stop record recording
+        device devices pairing paired connect connected disconnect bluetooth wifi network mobile data hotspot screen display keyboard mouse
+        battery storage memory cache backup restore sync syncing reset upgrade downgrade install uninstall setup login logout signin signout
+        signup register password passcode pin fingerprint unlock lock security privacy permission permissions notification notifications
+        download downloads upload share shared sharing export import open close save saved cancel submit send receive delete remove add create
+        edit editing update updating refresh reload retry continue finish start started stop stopped next previous back forward skip done
+        maps map location locations navigation directions route routes nearby search settings calendar clock alarm timer stopwatch weather
+        engineer engineering developer development designer design tester testing qa analyst analytics manager management director founder
+        founders intern interns lead leads consultant consulting officer executive assistant associate coordinator specialist supervisor
+        architect scientist researcher research accountant accounting marketing sales support operations product products project projects
+        head tail pair pairs face faces hand hands foot feet body heart brain mind level levels point points score scores line lines row rows
+        column columns page pages section sections chapter title titles header footer sidebar panel panels button buttons field fields form
+        forms table tables chart charts graph graphs report reports review reviews summary summaries overview version versions release build
+        builds draft drafts sample samples example examples demo template templates default custom general basic advanced standard premium
+        feature features tool tools service services system systems module modules plugin plugins widget widgets dialog toast banner popup
+        test tests task tasks goal goals plan plans meeting call note file folder document documents link links image text label value values
+        type types kind kinds mode modes state states step steps phase stage stages status info detail details content contents category
+        north south east west top bottom left right center centre middle front rear inner outer upper lower
+        """,
+    )
+
     /** Words that are common English / Hinglish words, labels or brands (cities excluded). */
     fun isCommonWord(token: String): Boolean = token.lowercase(Locale.ROOT) in STOP
 
     /** True for words that are never a person's name: common words, labels, brands, weekdays, months, cities. */
     fun isNotName(token: String): Boolean {
         val l = token.lowercase(Locale.ROOT)
-        if (l in STOP || l in NOT_A_NAME || l in CITIES) return true
+        if (l in STOP || l in NOT_A_NAME || l in COMMON || l in CITIES) return true
         val n = Lexicon.norm(token)
         return Lexicon.WEEKDAYS.map.containsKey(n) || Lexicon.MONTHS.map.containsKey(n)
     }
