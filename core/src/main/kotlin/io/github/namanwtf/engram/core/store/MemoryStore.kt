@@ -9,6 +9,7 @@ import io.github.namanwtf.engram.core.db.SqlDb
 import io.github.namanwtf.engram.core.db.count
 import io.github.namanwtf.engram.core.db.queryOne
 import io.github.namanwtf.engram.core.extract.BookingAttrs
+import io.github.namanwtf.engram.core.extract.BookingExtraAttrs
 import io.github.namanwtf.engram.core.extract.DateAttrs
 import io.github.namanwtf.engram.core.extract.Direction
 import io.github.namanwtf.engram.core.extract.EventAttrs
@@ -47,6 +48,8 @@ import io.github.namanwtf.engram.core.shots.ShotFiles
 import io.github.namanwtf.engram.core.search.HashingEmbedder
 import io.github.namanwtf.engram.core.search.VectorCodec
 import io.github.namanwtf.engram.core.search.VectorIndex
+import io.github.namanwtf.engram.core.nudge.EventSignal
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.security.MessageDigest
@@ -749,6 +752,44 @@ class MemoryStore(
                 "AND due_at IS NOT NULL AND due_at >= ? AND due_at < ? ORDER BY due_at ASC, rid ASC LIMIT ?",
             listOf(from, until, limit),
         ) { toItem(it) }.map { withExtras(it) }
+    }
+
+    /**
+     * The section 2.4 enrichment — end, all-day flag, place and travel details — for each of [itemIds], read from its source `booking` facts
+     * (the highest-confidence, non-rejected one per item). An item without such a fact is simply absent. The caller hands each to [EventSignal.of],
+     * which bounds and filters it; a home or street address, a pincode or a coordinate given as a place is dropped there, never sent (D142).
+     */
+    fun eventExtras(itemIds: Collection<String>): Map<String, EventSignal.Extra> = synchronized(lock) {
+        if (itemIds.isEmpty()) return emptyMap()
+        val ids = itemIds.toList()
+        val placeholders = ids.joinToString(",") { "?" }
+        val out = LinkedHashMap<String, EventSignal.Extra>()
+        db.query(
+            "SELECT item_id, attrs FROM extractions WHERE kind = 'booking' AND user_state != '${UserState.REJECTED.wire}' " +
+                "AND item_id IN ($placeholders) ORDER BY confidence DESC",
+            ids,
+        ) { it.getString(0) to it.getStringOrNull(1) }.forEach { (itemId, attrsStr) ->
+            if (out.containsKey(itemId) || attrsStr == null) return@forEach // keep the highest-confidence booking per item
+            val attrs = runCatching { Json.parseToJsonElement(attrsStr) as? JsonObject }.getOrNull() ?: return@forEach
+            fun a(k: String) = (attrs[k] as? JsonPrimitive)?.content?.trim()?.ifEmpty { null }
+            val number = a(BookingExtraAttrs.NUMBER)
+            val details = a(BookingAttrs.TYPE)?.let { type ->
+                EventSignal.Details(
+                    mode = type,
+                    number = number,
+                    pnr = a(BookingAttrs.REF)?.takeIf { it != number },
+                    from = a(BookingAttrs.FROM),
+                    to = a(BookingAttrs.TO),
+                )
+            }
+            out[itemId] = EventSignal.Extra(
+                endAt = a(EventAttrs.END)?.toLongOrNull(),
+                allDay = a(EventAttrs.ALL_DAY) == "true",
+                place = a(EventAttrs.LOCATION),
+                details = details,
+            )
+        }
+        out
     }
 
     /**

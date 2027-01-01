@@ -643,7 +643,10 @@ class LinkHandler(
         val offset = decodeCursor(args.str("cursor"), scope)
         // v1 emits only "event" signals; a kinds filter that leaves it out matches nothing.
         val all = if (kinds != null && "event" !in kinds) emptyList()
-        else store.eventsBetween(from, to, UPCOMING_SCAN).map { EventSignal.of(it) }.sortedWith(compareBy({ it.at }, { it.id }))
+        else store.eventsBetween(from, to, UPCOMING_SCAN).let { events ->
+            val extras = store.eventExtras(events.map { it.id })
+            events.map { EventSignal.of(it, extras[it.id]) }
+        }.sortedWith(compareBy({ it.at }, { it.id }))
         val shown = all.drop(offset).take(limit)
         val more = all.size > offset + shown.size
         val body = fitPage(rpcId, "signals", shown, more, { kept -> encodeCursor(offset + kept, scope) }) { s, _ -> s.json() }
