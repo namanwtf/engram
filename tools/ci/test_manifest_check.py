@@ -141,6 +141,23 @@ class ComponentTests(unittest.TestCase):
         self.assertEqual(3, len(errors))
         self.assertTrue(all("forbidden permission" in e for e in errors))
 
+    def test_microphone_foreground_service_is_allowed(self):
+        # the meeting recorder (D451) keeps recording with the screen off in a microphone foreground service
+        errors = []
+        mc.check_permissions({"android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_MICROPHONE"}, "x", errors)
+        self.assertEqual([], errors)
+
+    def test_other_foreground_service_types_and_wake_lock_stay_forbidden(self):
+        errors = []
+        mc.check_permissions({
+            "android.permission.WAKE_LOCK",
+            "android.permission.FOREGROUND_SERVICE_LOCATION",
+            "android.permission.FOREGROUND_SERVICE_CAMERA",
+            "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
+        }, "x", errors)
+        self.assertEqual(4, len(errors))
+        self.assertTrue(all("forbidden permission" in e for e in errors))
+
     def test_contacts_wifi_and_writing_the_call_log_are_not(self):
         # names come from the call log's cached name only; stays never use Wi-Fi scans; the call log is never written
         errors = []

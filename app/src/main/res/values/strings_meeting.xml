@@ -4,9 +4,13 @@
     <string name="kind_meeting">Meeting</string>
     <string name="meeting_entry">Record a meeting</string>
     <string name="meeting_title">Meeting</string>
-    <string name="meeting_lead">Engram records the meeting, writes it up, and pulls out the to-dos — all on this phone. Keep the screen on while it records.</string>
+    <string name="meeting_lead">Engram records the meeting, writes it up, and pulls out the to-dos — all on this phone. It keeps recording with the screen off until you stop it. Best for meetings spoken in English or Hindi.</string>
     <string name="meeting_recording">Recording the meeting</string>
     <string name="meeting_start">Start recording</string>
     <string name="meeting_stop">Stop &amp; save</string>
     <string name="meeting_discard">Discard</string>
+    <!-- The ongoing notification while a meeting records in the foreground service. -->
+    <string name="meeting_notification_text">Recording on this phone. Tap to return to Engram.</string>
+    <string name="meeting_channel">Meeting recording</string>
+    <string name="meeting_channel_desc">Shows while Engram is recording a meeting, so it keeps going with the screen off.</string>
 </resources>

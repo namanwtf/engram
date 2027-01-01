@@ -38,9 +38,12 @@ class VoiceHoldTest {
     private var allowed = true
     private var refused: Capturer.Outcome? = null
 
+    private val active = mutableListOf<Boolean>()
+
     private fun notes() = VoiceNotes(
         ApplicationProvider.getApplicationContext(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), "user",
         say = { said += it }, source = { Silence() }, hasPermission = { allowed }, refusal = { refused },
+        onRecordingActive = { active += it },
     )
 
     private fun messages(): List<Int> { shadowOf(Looper.getMainLooper()).idle(); return said.filterIsInstance<VoiceNotes.Outcome.Problem>().map { it.res } }
@@ -94,6 +97,35 @@ class VoiceHoldTest {
         assertTrue(v.recorder.isRecording, "a tap asked for it")
         assertFalse(v.isHeld)
         v.discard()
+    }
+
+    @Test fun recordingActiveTurnsOnAtStartAndOffAtStopAndDiscard() {
+        val v = notes()
+        v.toggle()
+        assertTrue(v.recorder.isRecording)
+        assertEquals(listOf(true), active, "on the moment recording starts")
+        v.toggle() // stop and save (silence is dropped as too short, but the recording still ended)
+        assertFalse(v.recorder.isRecording)
+        assertEquals(listOf(true, false), active, "off the moment it stops")
+        v.toggle()
+        v.discard()
+        assertFalse(v.recorder.isRecording)
+        assertEquals(listOf(true, false, true, false), active, "a discard turns it off too")
+    }
+
+    @Test fun recordingActiveStaysOffWhenTheMicrophoneCannotStart() {
+        val v = VoiceNotes(
+            ApplicationProvider.getApplicationContext(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), "user",
+            say = { said += it }, source = { object : PcmSource {
+                override fun start() = error("no microphone")
+                override fun read(buf: ShortArray) = -1
+                override fun stop() = Unit
+            } }, hasPermission = { true }, refusal = { null }, onRecordingActive = { active += it },
+        )
+        v.toggle()
+        assertFalse(v.recorder.isRecording)
+        assertEquals(emptyList(), active, "a failed start never claimed the foreground service")
+        assertEquals(listOf(R.string.voice_mic_failed), messages())
     }
 
     @Test fun aSourceSwitchedOffRecordsNothing() {

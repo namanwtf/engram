@@ -7,7 +7,8 @@ Checks, per APK (by aapt2) and, when given, on the merged manifest XML that Grad
   * no INTERNET permission and no permission that reads network state (docs/threat-model.md: Engram has no network at all);
   * the permissions are within ALLOWED_PERMISSIONS (every new permission is a deliberate edit of this file, with a reason);
   * android:allowBackup is false;
-  * no foreground-service or wake-lock permission (no background polling, no wake locks);
+  * the only foreground-service permissions are the microphone pair for the meeting recorder (D451); no wake-lock permission, and no
+    other foreground-service type (no background polling, no wake locks);
   * every exported component is on the EXPECTED_EXPORTED list, and none is on the NEVER_EXPORTED list;
   * no analytics, crash-reporting or ad SDK class names in the dex files;
   * no class of the app reaches the network classes of the JDK or Android (checked in the dex strings).
@@ -45,6 +46,11 @@ ALLOWED_PERMISSIONS = {
     # nudges (D461): Engram shows its own reminders; asked for only when the first nudge is ready, and a reminder on the lock screen
     # shows only "A reminder from Engram" (spec 6.1). No network: the reminders are worked out and shown entirely on the device
     "android.permission.POST_NOTIFICATIONS",
+    # the meeting recorder (D451): a microphone foreground service so a meeting keeps recording with the screen off, started when the
+    # person starts a meeting and stopped when it ends. MICROPHONE is the only foreground-service type Engram uses; it adds no network,
+    # no wake lock and no polling, and the service captures no audio of its own (the app-scoped recorder does) and reads no memory
+    "android.permission.FOREGROUND_SERVICE",
+    "android.permission.FOREGROUND_SERVICE_MICROPHONE",
     # Android adds this for every app that uses the new permission model
     "io.github.namanwtf.engram.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
     "io.github.namanwtf.engram.debug.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
@@ -60,7 +66,13 @@ NEVER_ALLOWED = {
     "android.permission.CHANGE_NETWORK_STATE",
     "android.permission.CHANGE_WIFI_STATE",
     "android.permission.WAKE_LOCK",
-    "android.permission.FOREGROUND_SERVICE",
+    # FOREGROUND_SERVICE and FOREGROUND_SERVICE_MICROPHONE are allowed above for the meeting recorder (D451); every other
+    # foreground-service type stays off (no location, camera, data-sync or media-playback service)
+    "android.permission.FOREGROUND_SERVICE_LOCATION",
+    "android.permission.FOREGROUND_SERVICE_CAMERA",
+    "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
+    "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+    "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE",
     # never an exact alarm: the reminders and briefs that used inexact ones are gone too (D104, D160, D420)
     "android.permission.SCHEDULE_EXACT_ALARM",
     "android.permission.USE_EXACT_ALARM",

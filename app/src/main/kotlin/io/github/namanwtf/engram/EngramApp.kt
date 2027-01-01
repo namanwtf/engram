@@ -8,10 +8,14 @@ import android.content.IntentFilter
 import android.os.Handler
 import android.os.Looper
 import androidx.core.content.ContextCompat
+import io.github.namanwtf.engram.core.model.ItemKind
+import io.github.namanwtf.engram.core.voice.VoiceFormat
 import io.github.namanwtf.engram.models.ModelPacks
 import io.github.namanwtf.engram.vault.Vault
 import io.github.namanwtf.engram.vault.VaultState
+import io.github.namanwtf.engram.voice.MeetingRecordingService
 import io.github.namanwtf.engram.voice.TranscribeJobService
+import io.github.namanwtf.engram.voice.VoiceNotes
 import io.github.namanwtf.engram.voice.VoiceTranscription
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +38,29 @@ class EngramApp : Application() {
 
     /** For work that must finish even when the screen that started it goes away (saving a voice note). */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /**
+     * Where a meeting recorder's short messages ("Meeting saved", "too short") go: the live [AppController] registers this when a screen
+     * is up, and it is null while Engram is backgrounded or locked (the meeting is still saved through the sealed inbox either way).
+     */
+    @Volatile var onMeetingOutcome: ((VoiceNotes.Outcome) -> Unit)? = null
+
+    /**
+     * The meeting recorder (D451). App-scoped and a single instance, so a meeting survives a rotation, a lock and leaving the screen, and
+     * keeps recording with the screen off inside [MeetingRecordingService] (a microphone foreground service). A plain voice note is
+     * different — it lives on the [AppController] and records only while its sheet is on screen. Records up to 30 minutes and saves
+     * through the same sealed inbox as every other capture.
+     */
+    val meetings: VoiceNotes by lazy {
+        VoiceNotes(
+            this, appScope, actor = "user",
+            say = { o -> onMeetingOutcome?.invoke(o) },
+            kind = ItemKind.MEETING, maxSamples = VoiceFormat.MEETING_MAX_SAMPLES,
+            onRecordingActive = { active ->
+                if (active) MeetingRecordingService.start(this) else MeetingRecordingService.stop(this)
+            },
+        )
+    }
 
     /** Automatic backup into the folder the person picked (D130): a snapshot of the locked vault on the charger, once a day. */
     val backups: io.github.namanwtf.engram.backup.Backups by lazy { io.github.namanwtf.engram.backup.Backups(this, vault) }

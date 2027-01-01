@@ -1,6 +1,5 @@
 package io.github.namanwtf.engram.ui.capture
 
-import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -37,20 +35,19 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * Recording a meeting (D451), as a calm dialog over the app. "Start recording" opens the microphone (asking once, the first time)
  * and records up to 30 minutes; "Stop & save" keeps it, "Discard" throws it away. The recording is saved through the sealed inbox,
  * so it survives a lock, and Engram then transcribes it and asks Atom for the write-up and the to-dos — all on this phone.
- * Leaving the screen while recording keeps what was said: the microphone is never open in the background.
+ * The recording runs in a microphone foreground service, so it keeps going with the screen off or the app in the background until the
+ * person stops it (here, or on its ongoing notification); closing this dialog does not stop it. Reopening "Record a meeting" shows the
+ * recording still in progress.
  */
 @Composable
 fun MeetingScreen(models: SessionModels, onClose: () -> Unit) {
     val meetings = models.controller.meetings
     val host = LocalEngramHost.current
-    val activity = LocalActivity.current
     val state by meetings.state.collectAsStateWithLifecycle()
     val saving by meetings.saving.collectAsStateWithLifecycle()
     val rec = state as? RecorderState.Recording
     val recording = rec != null
 
-    // a rotation recreates the Activity; that is not leaving. Leaving the screen for real keeps what was recorded until then.
-    DisposableEffect(Unit) { onDispose { if (activity?.isChangingConfigurations != true) meetings.stopAndSave() } }
     // the save has begun (a stop, or the 30-minute limit was reached): close the screen; the controller shows the saved message
     LaunchedEffect(saving) { if (saving) onClose() }
 

@@ -17,8 +17,6 @@ import io.github.namanwtf.engram.core.export.ExportFormat
 import io.github.namanwtf.engram.core.export.RestorePhase
 import io.github.namanwtf.engram.core.export.Restorer
 import io.github.namanwtf.engram.core.model.CaptureSource
-import io.github.namanwtf.engram.core.model.ItemKind
-import io.github.namanwtf.engram.core.voice.VoiceFormat
 import io.github.namanwtf.engram.core.store.MemoryStore
 import io.github.namanwtf.engram.core.backup.SnapshotFormat
 import io.github.namanwtf.engram.vault.Vault
@@ -78,12 +76,11 @@ class AppController(val app: EngramApp, val scope: CoroutineScope) {
 
     /**
      * The meeting recorder (D451): the same microphone and the same sealed-inbox save as [voiceNotes], but it keeps a
-     * [ItemKind.MEETING] and records up to 30 minutes. App-scoped, so a meeting being recorded survives a rotation or a lock.
+     * [ItemKind.MEETING], records up to 30 minutes and keeps recording with the screen off in a microphone foreground service. It lives on
+     * the app (a single instance that outlives this controller, a rotation and a lock); this controller only lends it somewhere to show
+     * its messages while a screen is up.
      */
-    val meetings = VoiceNotes(
-        app, app.appScope, actor = "user", say = ::sayVoice,
-        kind = ItemKind.MEETING, maxSamples = VoiceFormat.MEETING_MAX_SAMPLES,
-    )
+    val meetings: VoiceNotes get() = app.meetings
 
     val vaultState: StateFlow<VaultState> = vault.state
     val pendingInbox: StateFlow<Int> = vault.pendingInbox
@@ -101,6 +98,8 @@ class AppController(val app: EngramApp, val scope: CoroutineScope) {
     val pickedPicture = MutableStateFlow<android.net.Uri?>(null)
 
     init {
+        // a meeting's short messages ("Meeting saved") show on whatever screen is up; the recorder itself lives on the app (D451)
+        app.onMeetingOutcome = ::sayVoice
         // the inbox is drained in the background after unlock and after a capture; its count falling to zero means new items exist
         scope.launch { combine(vault.state, vault.pendingInbox) { s, n -> s to n }.collect { changed() } }
         // a transcript was stored (by the charging job or "Transcribe now")

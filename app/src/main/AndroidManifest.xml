@@ -15,9 +15,14 @@
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
     <!-- D444: Engram asks for no location permission at all. The Places feature was removed to save battery (owner decision);
          nothing requests or reads the device location. -->
-    <!-- Voice notes: asked for on the first tap of the microphone button, used only between the taps on record and stop while the
-         capture sheet is on screen. No foreground service: nothing records in the background. -->
+    <!-- Voice notes and meetings: asked for on the first tap of the microphone button. A plain voice note is used only between the taps
+         on record and stop while its sheet is on screen. A meeting (D451) records in a microphone foreground service so it keeps going
+         with the screen off, until the person stops it. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- The meeting recorder's foreground service (D451). FOREGROUND_SERVICE_MICROPHONE (Android 14+) pairs with the service's
+         foregroundServiceType="microphone". These add no network: Engram still has no INTERNET permission. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <!-- Lets the boot receiver re-arm the screenshot watcher (a JobScheduler content-trigger job, no polling) after a restart. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
@@ -215,6 +220,14 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+        <!-- Keeps a meeting recording going with the screen off (D451): a microphone foreground service, started when a meeting begins
+             and stopped the moment it ends. It captures no audio of its own (the app-scoped recorder does) and reads nothing from the
+             memory; it only holds the foreground-service microphone type and the ongoing notification. Not exported. -->
+        <service
+            android:name=".voice.MeetingRecordingService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
         <!-- Turns waiting voice notes into text while the phone charges and Engram is unlocked (a JobScheduler job, no polling). -->
         <service
             android:name=".voice.TranscribeJobService"

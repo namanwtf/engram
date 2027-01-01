@@ -108,8 +108,9 @@ class MainActivity : FragmentActivity(), EngramHost {
         super.onStop()
         // folding, unfolding or rotating recreates the Activity: that is not leaving the app
         if (!isChangingConfigurations) {
-            model.controller.voiceNotes.stopAndSave() // the microphone is used only while the sheet is on screen
-            model.controller.meetings.stopAndSave() // a meeting records only while its screen is on: no background recording
+            model.controller.voiceNotes.stopAndSave() // a plain voice note's microphone is used only while the sheet is on screen
+            // a meeting is NOT stopped here (D451 fix): it keeps recording with the screen off in its microphone foreground service
+            // until the person taps Stop (in the app or on its notification), so locking the phone no longer ends the meeting.
             engram.onLeft()
         }
     }

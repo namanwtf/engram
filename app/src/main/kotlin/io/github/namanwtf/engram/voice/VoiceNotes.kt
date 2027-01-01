@@ -33,10 +33,11 @@ enum class MicPrompt {
 /**
  * The microphone button of the capture sheet and the quick note. A tap starts recording (after the one-time permission questions), a
  * second tap ("Stop and save") stops it, and the note is saved at once through the sealed inbox, the same door every capture uses, so it
- * works while Engram is locked. "Discard" stops it and keeps nothing. Leaving the screen stops and saves ([stopAndSave] from the
- * screen's onStop), so a recording is never lost by switching apps; cancelling the sheet is not offered while recording. The microphone is open only
- * between the two taps; there is no service and nothing records in the background. [scope] must outlive the screen (the app's scope),
- * so a save that has started is never cancelled by the screen closing.
+ * works while Engram is locked. "Discard" stops it and keeps nothing. For a plain voice note the microphone is open only between the two
+ * taps and there is no service: leaving the screen stops and saves it ([stopAndSave] from the screen's onStop), so a note is never lost by
+ * switching apps, and nothing records in the background. A meeting (D451) is different: it passes [onRecordingActive], which runs it inside
+ * a microphone foreground service so it keeps going with the screen off until the person stops it. [scope] must outlive the screen (the
+ * app's scope), so a save that has started is never cancelled by the screen closing.
  */
 class VoiceNotes(
     private val context: Context,
@@ -50,6 +51,14 @@ class VoiceNotes(
     private val kind: ItemKind = ItemKind.VOICE,
     /** The length cap in samples: ten minutes for a voice note, [VoiceFormat.MEETING_MAX_SAMPLES] (30 minutes) for a meeting. */
     maxSamples: Int = VoiceFormat.MAX_SAMPLES,
+    /**
+     * Called with true the moment a recording starts and with false the moment it ends (by a stop, a discard, the length cap or a
+     * microphone failure), on the thread that started or stopped it. A meeting wires this to a microphone foreground service
+     * ([MeetingRecordingService]) so the recording keeps going with the screen off and Android does not mute the microphone or kill the
+     * process in the background (D451 fix); a plain voice note leaves it at its no-op default and stays foreground-only. It is safe to
+     * call the stop side more than once.
+     */
+    private val onRecordingActive: (Boolean) -> Unit = {},
 ) {
     /** What happened, for a short message. */
     sealed interface Outcome {
@@ -120,7 +129,7 @@ class VoiceNotes(
     private fun startNow(byHold: Boolean) {
         startedAt = System.currentTimeMillis()
         held = byHold
-        try { recorder.start() } catch (_: Exception) { held = false; tell(Outcome.Problem(R.string.voice_mic_failed)) }
+        try { recorder.start(); onRecordingActive(true) } catch (_: Exception) { held = false; tell(Outcome.Problem(R.string.voice_mic_failed)) }
     }
 
     /** Android answered the microphone request. [permanent]: refused, and Android will not ask again. */
@@ -148,7 +157,9 @@ class VoiceNotes(
      */
     fun stopAndSave() {
         held = false
-        val wav = try { recorder.stop() } catch (_: OutOfMemoryError) { tell(Outcome.Problem(R.string.voice_no_memory)); return } ?: return
+        val wav = try { recorder.stop() } catch (_: OutOfMemoryError) { onRecordingActive(false); tell(Outcome.Problem(R.string.voice_no_memory)); return }
+        onRecordingActive(false) // the microphone is closed: let go of the foreground service (a no-op for a plain voice note)
+        if (wav == null) return // another stop or the length cap took the recording first
         if (Wav.sampleCount(wav) < MIN_SAMPLES) { wav.fill(0); tell(Outcome.Problem(R.string.voice_too_short)); return }
         _saving.value = true
         val created = startedAt
@@ -178,7 +189,9 @@ class VoiceNotes(
     /** Stops the microphone and throws the recording away (the samples are zeroed); nothing is captured. */
     fun discard() {
         held = false
-        if (recorder.discard()) tell(Outcome.Problem(R.string.voice_discarded))
+        val was = recorder.discard()
+        onRecordingActive(false)
+        if (was) tell(Outcome.Problem(R.string.voice_discarded))
     }
 
     /** Messages are shown on the main thread, whichever thread the recording ended on. */
