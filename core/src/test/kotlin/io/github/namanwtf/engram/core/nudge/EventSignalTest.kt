@@ -68,4 +68,35 @@ class EventSignalTest {
     @Test fun aMissingStartReadsAsZero() {
         assertEquals(0L, EventSignal.of(event(at = null)).at)
     }
+
+    // ---- section 2.4 enrichment Engram may send: end time and all-day only (never a place — 2.4, D142) ----
+
+    @Test fun endAndAllDayAreEmittedWhenSupplied() {
+        val at = 1_765_000_000_000L
+        val j = EventSignal.of(event(at = at), EventSignal.Extra(endAt = at + 3_600_000L, allDay = true)).json()
+        assertEquals(at + 3_600_000L, j["endAt"]!!.jsonPrimitive.long)
+        assertEquals("true", j["allDay"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun anEndAtOrBeforeTheStartIsDropped() {
+        val at = 1_765_000_000_000L
+        assertTrue("endAt == at is not a real end", !EventSignal.of(event(at = at), EventSignal.Extra(endAt = at)).json().containsKey("endAt"))
+        assertTrue("endAt before at is dropped", !EventSignal.of(event(at = at), EventSignal.Extra(endAt = at - 1)).json().containsKey("endAt"))
+    }
+
+    @Test fun allDayFalseIsNotEmitted() {
+        assertTrue(!EventSignal.of(event(), EventSignal.Extra(allDay = false)).json().containsKey("allDay"))
+    }
+
+    @Test fun noExtraMeansOnlyTheCoreFields() {
+        val j = EventSignal.of(event()).json()
+        for (k in listOf("endAt", "allDay")) assertTrue("$k absent without extra", !j.containsKey(k))
+    }
+
+    @Test fun aPlaceIsNeverSentOverTheLink() {
+        // D142 / spec 2.4 line 134: Engram never sends a place over the Link; it keeps it for its own on-device nudges.
+        // There is no place field on the signal at all — assert it can never appear, whatever the enrichment.
+        val j = EventSignal.of(event(), EventSignal.Extra(endAt = 1_765_000_100_000L, allDay = true)).json()
+        for (k in listOf("place", "details", "location")) assertTrue("$k must never be on the wire", !j.containsKey(k))
+    }
 }

@@ -40,7 +40,9 @@ class NudgeAgent(private val app: EngramApp, private val client: AgentClient = A
             val store = session.store
             val n = store.nudges.get(nudgeId) ?: return null
             if (n.state != NudgeState.POSTED && n.state != NudgeState.PENDING) return null // over: nothing to prepare
-            val signal = store.eventsBetween(n.at, n.at + 1, SCAN).map { EventSignal.of(it) }
+            val events = store.eventsBetween(n.at, n.at + 1, SCAN)
+            val extras = store.eventExtras(events.map { it.id })
+            val signal = events.map { EventSignal.of(it, extras[it.id]) }
                 .firstOrNull { it.id == n.signalId }?.json() ?: return null // its event is forgotten or changed
             val title = NudgeTemplates.titleFor(n.kind) ?: return null // never a kind Engram keeps off the Link (place)
             val instruction = NudgeTemplates.instructionFor(n.kind) ?: return null
