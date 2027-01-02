@@ -13,6 +13,8 @@
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <!-- Calls (D140): who and when, read from the call log while Engram is open. Never audio. Asked for when the source is switched on. -->
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <!-- Contacts (D479): READ_CONTACTS is pre-approved on the manifest check's allowed list, but declared here only by the slice that
+         first reads contacts (the on-demand resolver), so a release never asks for contacts access before the feature behind it exists. -->
     <!-- D444: Engram asks for no location permission at all. The Places feature was removed to save battery (owner decision);
          nothing requests or reads the device location. -->
     <!-- Voice notes and meetings: asked for on the first tap of the microphone button. A plain voice note is used only between the taps

@@ -40,6 +40,11 @@ ALLOWED_PERMISSIONS = {
     "android.permission.HIDE_OVERLAY_WINDOWS",
     # calls (D140): number, name the dialer cached, type, time and duration, read while Engram is open; asked for when switched on
     "android.permission.READ_CALL_LOG",
+    # contacts (D479): a person's number and messaging-app handle, and their birthday and anniversary, read on the device only to offer a
+    # reminder and — only after the person reads Atom's draft and taps Send — to let Atom message the one chosen recipient. This reverses
+    # the earlier "never contacts" stance (owner decision, D479); contacts are never uploaded (Engram has no INTERNET) and nothing of a
+    # contact is sent anywhere but that one confirmed recipient's detail to Atom for that one send. Asked for when the feature is switched on
+    "android.permission.READ_CONTACTS",
     # "Let Engram run in the background" (D121): shows Android's own dialog, only from that setup step; a normal permission that
     # grants nothing until the person says yes, and nothing here polls or holds a wake lock
     "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
@@ -78,7 +83,6 @@ NEVER_ALLOWED = {
     "android.permission.USE_EXACT_ALARM",
     "android.permission.SYSTEM_ALERT_WINDOW",
     "android.permission.REQUEST_INSTALL_PACKAGES",
-    "android.permission.READ_CONTACTS",
     # package visibility is asked for per package (<queries> of the pinned Cosmos apps), never for every installed app
     "android.permission.QUERY_ALL_PACKAGES",
 }

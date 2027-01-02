@@ -780,11 +780,22 @@ Settings, Sources turns them off.
 log can be a restricted setting, and the flow explains it when that block is detected). Read only, and only while Engram is open: at
 unlock, when it comes back to the front, on "Read the call log now", and when Android says the log changed while the process lives.
 Kept: the number (empty when it was withheld or unknown, never the dialer's placeholder), the name the dialer cached, which way, when
-and how long. Never the sound of a call, never contacts (READ_CONTACTS is on the manifest check's never list), never the call log
-written to. The read cursor is in the encrypted memory. A call is data from the dialer app: no rule runs on its text, and a name in it
-is shown as text, never acted on. The cached name is used without READ_CONTACTS (for the owner to confirm, D140); it stays in the
-call's row and the call item's own text and never enters the people graph, entities, links, embeddings or another item's index
+and how long. Never the sound of a call, never the call log written to; reading the call log pulls in no contacts of its own (it uses
+the dialer's cached name, not the contacts database). The read cursor is in the encrypted memory. A call is data from the dialer app: no
+rule runs on its text, and a name in it is shown as text, never acted on. The cached name is used without READ_CONTACTS (D140); it stays
+in the call's row and the call item's own text and never enters the people graph, entities, links, embeddings or another item's index
 (D142), so it is shown only on Engram's own screens.
+
+**Contacts (D479).** Being built in slices: the decision is made and READ_CONTACTS is pre-approved on the manifest check's allowed list,
+but it is declared in the manifest only by the slice that first reads contacts, so no release asks for contacts access before the feature
+exists. Once shipped it is off until the contact-based reminders are switched on (READ_CONTACTS, asked after Engram says why). This reverses
+Engram's earlier "never contacts" stance — a deliberate owner decision (D479), recorded because it widens what the app may read. Read only,
+on the device only, and only while Engram is open: to find whose birthday or anniversary is near, and to resolve the one person a reminder
+is for to a number or a messaging-app handle. Engram keeps no standing copy of the contacts database, and a reminder row still stores no
+person, only its id. Nothing of a contact is ever uploaded — Engram has no INTERNET — and nothing of a contact is given to another app
+except the single recipient's detail handed to Atom, and only after the person has read Atom's draft on an unlocked screen and tapped Send
+(spec 5.3, exactly one recipient). A contact's data never enters the people graph, entities, links, embeddings or another item's index; it
+is used for the reminder and then let go.
 
 **Places (D141, D147).** Off until switched on, in two steps (location while in use, then all the time). **No network location:**
 Engram never uses `NETWORK_PROVIDER` or the fused provider and has no Play services, so no location server is asked where the phone is

@@ -158,11 +158,17 @@ class ComponentTests(unittest.TestCase):
         self.assertEqual(4, len(errors))
         self.assertTrue(all("forbidden permission" in e for e in errors))
 
-    def test_contacts_wifi_and_writing_the_call_log_are_not(self):
-        # names come from the call log's cached name only; stays never use Wi-Fi scans; the call log is never written
+    def test_wifi_and_writing_the_call_log_are_forbidden(self):
+        # stays never use Wi-Fi scans; the call log is never written
         errors = []
-        mc.check_permissions({"android.permission.READ_CONTACTS", "android.permission.ACCESS_WIFI_STATE", "android.permission.WRITE_CALL_LOG"}, "x", errors)
-        self.assertEqual(3, len(errors))
+        mc.check_permissions({"android.permission.ACCESS_WIFI_STATE", "android.permission.WRITE_CALL_LOG"}, "x", errors)
+        self.assertEqual(2, len(errors))
+
+    def test_read_contacts_is_allowed(self):
+        # contacts (D479): allowed for the contact-based reminders and the single-recipient send path; reverses the earlier never-list
+        errors = []
+        mc.check_permissions({"android.permission.READ_CONTACTS"}, "x", errors)
+        self.assertEqual([], errors)
 
 
 class DexTests(unittest.TestCase):
